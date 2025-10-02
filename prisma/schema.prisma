@@ -1,0 +1,26 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Piso {
+  id       Int       @id @default(autoincrement())
+  nombre   String
+  casillas Casilla[]
+}
+
+model Casilla {
+  id       Int      @id @default(autoincrement())
+  numero   Int?     
+  tipo     String   
+  estado   String?  
+  issues   String?  // guardaremos JSON como string
+  sala     String?  
+  pisoId   Int
+  piso     Piso     @relation(fields: [pisoId], references: [id])
+}
+
