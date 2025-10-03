@@ -14,13 +14,12 @@ model Piso {
 }
 
 model Casilla {
-  id       Int      @id @default(autoincrement())
-  numero   Int?     
-  tipo     String   
-  estado   String?  
-  issues   String?  // guardaremos JSON como string
-  sala     String?  
-  pisoId   Int
-  piso     Piso     @relation(fields: [pisoId], references: [id])
+  id     Int     @id @default(autoincrement())
+  numero Int?
+  tipo   String
+  estado String?
+  issues String?
+  sala   String?
+  pisoId Int
+  piso   Piso    @relation(fields: [pisoId], references: [id])
 }
-

@@ -4,7 +4,9 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "prisma migrate deploy && next build",
+    "build": "next build",
+    "migrate:local": "prisma migrate dev --name init --schema=prisma/schema.prisma",
+    "migrate:prod": "dotenv -e .env.supabase -- npx prisma migrate deploy",
     "start": "next start",
     "lint": "next lint"
   },
