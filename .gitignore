@@ -198,4 +198,5 @@ vite.config.ts.timestamp-*
 # Archivo de conexiones locales
 _db-connections.txt
 
-
+# Comandos útiles git
+_git_comandos.txt
