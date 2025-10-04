@@ -195,5 +195,7 @@ vite.config.ts.timestamp-*
 # IDE
 .vscode/
 
+# Archivo de conexiones locales
+_db-connections.txt
 
 
