@@ -5,22 +5,70 @@ generator client {
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+  // Especifica la URL directa de la base de datos, obtenida de la variable de entorno "DIRECT_URL". 
+  // Se utiliza para conectar Prisma directamente a la base de datos, omitiendo proxies o herramientas intermedias.
   directUrl= env("DIRECT_URL")
 }
 
 model Piso {
-  id       Int       @id @default(autoincrement())
-  nombre   String
-  casillas Casilla[]
+  id            Int             @id @default(autoincrement())
+  nombre        String
+  descripcion   String?
+  laboratorios  Laboratorio[]
+  layoutJson    Json?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+}
+
+model Laboratorio {
+  id            Int             @id @default(autoincrement())
+  nombre        String
+  numero        String?
+  pisoId        Int?
+  piso          Piso?            @relation(fields: [pisoId], references: [id])
+  casillas      Casilla[]
+  layoutJson    Json?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
 }
 
 model Casilla {
-  id     Int     @id @default(autoincrement())
-  numero Int?
-  tipo   String
-  estado String?
-  issues String?
-  sala   String?
-  pisoId Int
-  piso   Piso    @relation(fields: [pisoId], references: [id])
+  id             Int             @id @default(autoincrement())
+  numero         Int?
+  fila           Int?
+  columna        Int?
+  estado         String?
+  laboratorioId  Int
+  laboratorio    Laboratorio     @relation(fields: [laboratorioId], references: [id])
+  equipo         Equipo?
+}
+
+model Equipo {
+  id             Int             @id @default(autoincrement())
+  codigoQR       String?         @unique
+  tipo           String
+  marca          String?
+  modelo         String?
+  estado         String?
+  descripcion    String?
+  casillaId      Int?            @unique
+  casilla        Casilla?        @relation(fields: [casillaId], references: [id])
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+}
+
+model TipoPreset {
+  id          Int       @id @default(autoincrement())
+  nombre      String    @unique
+  descripcion String?
+  presets     Preset[]
+}
+
+model Preset {
+  id          Int          @id @default(autoincrement())
+  nombre      String
+  tipoId      Int
+  tipo        TipoPreset   @relation(fields: [tipoId], references: [id])
+  estructura  Json
+  createdAt   DateTime     @default(now())
 }

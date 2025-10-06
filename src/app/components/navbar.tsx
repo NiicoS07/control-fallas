@@ -106,6 +106,22 @@ export default function Navbar() {
                 Alertas
               </a>
             </li>
+            <li>
+              <a
+                href="/admin/pisos"
+                className="block py-2 px-3 text-white rounded md:p-0 hover:text-gray-200"
+              >
+                Pisos
+              </a>
+            </li>
+            <li>
+              <a
+                href="/admin/laboratorios"
+                className="block py-2 px-3 text-white rounded md:p-0 hover:text-gray-200"
+              >
+                Laboratorios
+              </a>
+            </li>
           </ul>
         </div>
       </div>

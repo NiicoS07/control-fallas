@@ -1,30 +1,50 @@
-import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
+import { PrismaClient } from "@prisma/client";
 
-// GET /api/pisos → lista todos los pisos
+const prisma = new PrismaClient();
+
+// ✅ Obtener todos los pisos
 export async function GET() {
-  const pisos = await prisma.piso.findMany({
-    include: { casillas: true },
-  });
-  return NextResponse.json(pisos);
+  try {
+    const pisos = await prisma.piso.findMany({
+      include: {
+        laboratorios: {
+          select: {
+            id: true,
+            nombre: true,
+            numero: true,
+            layoutJson: true,
+          },
+        },
+      },
+      orderBy: { id: "asc" },
+    });
+    return NextResponse.json(pisos);
+  } catch (error) {
+    console.error("Error al obtener pisos:", error);
+    return NextResponse.json({ error: "Error al obtener pisos" }, { status: 500 });
+  }
 }
 
-// POST /api/pisos → crea un nuevo piso
+// ✅ Crear nuevo piso
 export async function POST(req: Request) {
-  const data = await req.json();
-  const piso = await prisma.piso.create({
-    data: {
-      nombre: data.nombre,
-      casillas: {
-        create: data.casillas.map((c: any) => ({
-          numero: c.numero,
-          tipo: c.tipo,
-          estado: c.estado,
-          sala: c.sala,
-          issues: c.issues ? JSON.stringify(c.issues) : null,
-        })),
-      },
-    },
-  });
-  return NextResponse.json(piso);
+  try {
+    const { nombre, descripcion } = await req.json();
+
+    if (!nombre) {
+      return NextResponse.json(
+        { error: "El campo 'nombre' es obligatorio." },
+        { status: 400 }
+      );
+    }
+
+    const nuevoPiso = await prisma.piso.create({
+      data: { nombre, descripcion },
+    });
+
+    return NextResponse.json(nuevoPiso, { status: 201 });
+  } catch (error) {
+    console.error("Error al crear piso:", error);
+    return NextResponse.json({ error: "Error al crear piso" }, { status: 500 });
+  }
 }
