@@ -3,7 +3,7 @@ import { PrismaClient } from "@prisma/client";
 
 const prisma = new PrismaClient();
 
-// ✅ Obtener todos los pisos
+// ✅ GET /api/pisos
 export async function GET() {
   try {
     const pisos = await prisma.piso.findMany({
@@ -19,10 +19,11 @@ export async function GET() {
       },
       orderBy: { id: "asc" },
     });
-    return NextResponse.json(pisos);
+
+    return NextResponse.json(pisos); // ✅ siempre un array
   } catch (error) {
     console.error("Error al obtener pisos:", error);
-    return NextResponse.json({ error: "Error al obtener pisos" }, { status: 500 });
+    return NextResponse.json([], { status: 500 }); // ⚠️ devolver array vacío, no objeto
   }
 }
 
