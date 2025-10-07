@@ -1,37 +1,30 @@
 "use client";
 
-import React from "react";
-import { useEffect, useState } from "react";
-
+import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import {
   DndContext,
   rectIntersection,
   useDraggable,
   useDroppable,
 } from "@dnd-kit/core";
-
 import {
   restrictToWindowEdges,
-  restrictToParentElement,
   snapCenterToCursor,
   createSnapModifier,
 } from "@dnd-kit/modifiers";
-
-
 
 interface Piso {
   id: number;
   nombre: string;
   layoutJson?: Casilla[][];
 }
-
 interface Laboratorio {
   id: number;
   nombre: string;
   numero?: string;
   pisoId: number | null;
 }
-
 interface Casilla {
   id: string;
   label?: string;
@@ -42,19 +35,17 @@ interface Casilla {
 }
 
 const DROP_ID_SIN_ASIGNAR = "sin-asignar";
-const gridSize = 80; // ajusta según el tamaño de tus casillas
+const gridSize = 80;
 const snapToGrid = createSnapModifier(gridSize);
 
-
+// 🔗 Cambia esta ruta si tu CRUD de labs está en otra URL
+const RUTA_GESTION_LABS = "/admin/laboratorios/gestion";
 
 export default function GestorLaboratoriosPage() {
   const [pisos, setPisos] = useState<Piso[]>([]);
   const [labs, setLabs] = useState<Laboratorio[]>([]);
   const [loading, setLoading] = useState(true);
-  const [showModal, setShowModal] = useState(false);
-  const [nuevoLab, setNuevoLab] = useState({ nombre: "", numero: "" });
 
-  // 🔹 Cargar pisos y laboratorios
   useEffect(() => {
     async function fetchData() {
       const [resPisos, resLabs] = await Promise.all([
@@ -68,32 +59,6 @@ export default function GestorLaboratoriosPage() {
     fetchData();
   }, []);
 
-
-
-
-  // 🔹 Crear laboratorio (desde modal)
-  async function handleCrear(e: React.FormEvent) {
-    e.preventDefault();
-    if (!nuevoLab.nombre.trim()) {
-      alert("Debes ingresar un nombre de laboratorio.");
-      return;
-    }
-
-    const res = await fetch("/api/laboratorios", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ nombre: nuevoLab.nombre, numero: nuevoLab.numero }),
-    });
-
-    if (res.ok) {
-      const data = await res.json();
-      setLabs((prev) => [...prev, data]);
-      setNuevoLab({ nombre: "", numero: "" });
-      setShowModal(false);
-    }
-  }
-
-  // 🔹 Guardar layout actualizado del piso
   async function handleSaveLayout(pisoId: number, newGrid: Casilla[][]) {
     await fetch(`/api/pisos/${pisoId}`, {
       method: "PUT",
@@ -102,88 +67,63 @@ export default function GestorLaboratoriosPage() {
     });
   }
 
-  // 🔹 Lógica global de drag & drop
- 
-async function handleDragEnd(event: any) {
-  const { active, over } = event;
-  if (!over) return;
+  async function handleDragEnd(event: any) {
+    const { active, over } = event;
+    if (!over) return;
+    const labId = Number(active.id);
 
-  const labId = Number(active.id);
+    // Desasignar
+    if (over.id === DROP_ID_SIN_ASIGNAR) {
+      setPisos((prev) =>
+        prev.map((p) => {
+          const newLayout = p.layoutJson?.map((fila) =>
+            fila.map((c) =>
+              c.labId === labId ? { ...c, labId: null, labNombre: null } : c
+            )
+          );
+          if (newLayout && JSON.stringify(newLayout) !== JSON.stringify(p.layoutJson)) {
+            handleSaveLayout(p.id, newLayout);
+          }
+          return { ...p, layoutJson: newLayout };
+        })
+      );
+      await fetch(`/api/laboratorios/${labId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pisoId: null }),
+      });
+      return;
+    }
 
-  // 🧩 Caso 1: Se soltó en el bloque de "sin asignar"
-  if (over.id === DROP_ID_SIN_ASIGNAR) {
-    console.log("➡️ Desasignando laboratorio", labId);
-
-    // 1️⃣ Quitar de todos los pisos en el estado local
+    // Asignar
+    const [targetX, targetY, targetPisoId] = over.id.split("-").map(Number);
     setPisos((prev) =>
       prev.map((p) => {
-        const newLayout = p.layoutJson?.map((fila) =>
-          fila.map((celda) =>
-            celda.labId === labId
-              ? { ...celda, labId: null, labNombre: null }
-              : celda
+        const clean = p.layoutJson?.map((fila) =>
+          fila.map((c) =>
+            c.labId === labId ? { ...c, labId: null, labNombre: null } : c
           )
         );
-        // guardar cambio del piso si fue modificado
-        if (newLayout && JSON.stringify(newLayout) !== JSON.stringify(p.layoutJson)) {
-          handleSaveLayout(p.id, newLayout);
+        if (p.id === targetPisoId) {
+          const newLayout = clean?.map((fila, fy) =>
+            fila.map((celda, fx) =>
+              fx === targetX && fy === targetY
+                ? { ...celda, labId, labNombre: getLabName(labId) }
+                : celda
+            )
+          );
+          handleSaveLayout(p.id, newLayout!);
+          fetch(`/api/laboratorios/${labId}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ pisoId: p.id }),
+          });
+          return { ...p, layoutJson: newLayout };
         }
-        return { ...p, layoutJson: newLayout };
+        return { ...p, layoutJson: clean };
       })
     );
-
-    // 2️⃣ Actualizar BD (desasignar piso)
-    await fetch(`/api/laboratorios/${labId}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pisoId: null }),
-    });
-
-    return; // ✅ salir, no seguir con el resto
   }
-
-  // 🧩 Caso 2: Se soltó sobre un piso
-  const [targetX, targetY, targetPisoId] = over.id.split("-").map(Number);
-
-  setPisos((prev) =>
-    prev.map((p) => {
-      // Limpiar duplicados
-      const cleanedLayout = p.layoutJson?.map((fila) =>
-        fila.map((celda) =>
-          celda.labId === labId
-            ? { ...celda, labId: null, labNombre: null }
-            : celda
-        )
-      );
-
-      // Piso destino
-      if (p.id === targetPisoId) {
-        const newLayout = cleanedLayout?.map((fila, fy) =>
-          fila.map((celda, fx) =>
-            fx === targetX && fy === targetY
-              ? { ...celda, labId, labNombre: getLabName(labId) }
-              : celda
-          )
-        );
-
-        handleSaveLayout(p.id, newLayout!);
-
-        fetch(`/api/laboratorios/${labId}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ pisoId: p.id }),
-        });
-
-        return { ...p, layoutJson: newLayout };
-      }
-
-      return { ...p, layoutJson: cleanedLayout };
-    })
-  );
-}
-
-
-
 
   function getLabName(labId: number) {
     const lab = labs.find((l) => l.id === labId);
@@ -191,171 +131,105 @@ async function handleDragEnd(event: any) {
   }
 
   if (loading)
-    return <div className="p-10 text-center text-gray-500">Cargando...</div>;
+    return <div className="flex items-center justify-center h-64 text-gray-500">Cargando...</div>;
 
-  // 🔹 Labs sin asignar → no están en ningún layout
-  const labsSinAsignar = labs
-    .filter(
-      (l) =>
-        !pisos.some((p) =>
-          p.layoutJson?.some((fila) =>
-            fila.some((c) => c.labId === l.id)
-          )
-        )
-    )
-    .sort((a, b) => a.id - b.id);
+  const labsSinAsignar = labs.filter(
+    (l) =>
+      !pisos.some((p) =>
+        p.layoutJson?.some((fila) => fila.some((c) => c.labId === l.id))
+      )
+  );
 
   return (
-    <div className="container mx-auto p-6 space-y-10">
-      <h1 className="text-2xl font-semibold">Gestión de Laboratorios</h1>
-      <p className="text-gray-600">
-        Crea nuevos laboratorios y arrástralos sobre los pisos para asignarlos.
-      </p>
+    <div className="min-h-screen bg-slate-100">
+      <header className="max-w-5xl mx-auto px-4 py-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div>
+          <h2 className="text-xl font-semibold">Gestión de Laboratorios</h2>
+          <p className="text-gray-600">
+            Arrastra los laboratorios sobre los pisos para asignarlos o desasignarlos.
+          </p>
+        </div>
 
-      <DndContext
-  collisionDetection={rectIntersection}
-  onDragEnd={handleDragEnd}
-  modifiers={[restrictToWindowEdges, snapCenterToCursor]}
->
+        {/* 📍 Nuevo botón para ir al CRUD de laboratorios */}
+        <Link
+          href={RUTA_GESTION_LABS}
+          className="inline-flex items-center justify-center px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-medium shadow"
+        >
+          Gestionar laboratorios
+        </Link>
+      </header>
 
+      <main className="max-w-5xl mx-auto px-4 pb-10">
+        <DndContext
+          collisionDetection={rectIntersection}
+          onDragEnd={handleDragEnd}
+          modifiers={[restrictToWindowEdges, snapCenterToCursor]}
+        >
+          {/* Lista de laboratorios sin asignar (sin botón de agregar) */}
+          <section className="bg-white rounded-xl shadow p-4 mb-6">
+            <h3 className="font-semibold mb-3 text-gray-700">Laboratorios sin asignar</h3>
+            <DroppableSinAsignar>
+              {labsSinAsignar.map((lab) => (
+                <DraggableLab key={lab.id} lab={lab} />
+              ))}
+            </DroppableSinAsignar>
+          </section>
 
+          {/* Render de pisos */}
+          <div className="flex flex-col gap-6">
+            {pisos.map((p) => (
+              <section
+                key={p.id}
+                className="bg-white rounded-xl shadow-sm border border-gray-100 p-4 flex flex-col gap-3"
+              >
+                <div className="flex items-center justify-between">
+                  <h2 className="font-semibold text-lg">{p.nombre}</h2>
+                  <span className="text-sm bg-gray-100 px-2 py-1 rounded">
+                    {p.layoutJson?.flat().filter((c) => c.labId).length || 0} laboratorios
+                  </span>
+                </div>
 
-        {/* 🔴 Bloque: Laboratorios sin asignar */}
-<section className="bg-gray-50 border border-gray-200 rounded-xl shadow p-4 flex flex-col gap-3">
-  <h3 className="font-semibold text-gray-700">
-    Laboratorios sin asignar
-  </h3>
-  <DroppableSinAsignar>
-    <button
-      onClick={() => setShowModal(true)}
-      className="w-20 h-20 flex items-center justify-center rounded-lg bg-red-600 hover:bg-red-700 text-white font-semibold text-xs shadow-md transition"
-    >
-      + Agregar
-    </button>
-
-    {labsSinAsignar.length > 0 &&
-      labsSinAsignar.map((lab) => <DraggableLab key={lab.id} lab={lab} />)}
-  </DroppableSinAsignar>
-</section>
-
-
-
-
-        {/* 🧱 Renderizar pisos */}
-        {pisos.map((p) => (
-          <section
-            key={p.id}
-            className="bg-blue-50 border border-blue-200 rounded-xl shadow-md p-4"
-          >
-            <h2 className="font-semibold text-lg text-blue-700 mb-4">
-              {p.nombre}
-            </h2>
-
-            {p.layoutJson ? (
-              <div className="flex flex-col gap-2">
-                {p.layoutJson.map((fila, y) => (
-                  <div key={y} className="flex gap-2 justify-center">
-                    {fila.map((celda, x) => (
-                      <DroppableCell
-                        key={celda.id}
-                        celda={celda}
-                        pisoId={p.id}
-                      >
-                        {celda.labId ? (
-                          <DraggableLab
-                            lab={{
-                              id: celda.labId,
-                              nombre: celda.labNombre || "Lab",
-                              pisoId: p.id,
-                            }}
-                          />
-                        ) : (
-                          <span className="text-xs text-gray-400 select-none">
-                            {celda.label || "Vacío"}
-                          </span>
-                        )}
-                      </DroppableCell>
+                {p.layoutJson ? (
+                  <div className="flex flex-col gap-1 sm:gap-2 md:gap-3">
+                    {p.layoutJson.map((fila, y) => (
+                      <div key={y} className="flex justify-center gap-1 sm:gap-2 md:gap-3">
+                        {fila.map((celda, x) => (
+                          <DroppableCell key={celda.id} celda={celda} pisoId={p.id}>
+                            {celda.labId ? (
+                              <DraggableLab
+                                lab={{
+                                  id: celda.labId,
+                                  nombre: celda.labNombre || "Lab",
+                                  pisoId: p.id,
+                                }}
+                                asignado
+                              />
+                            ) : (
+                              <div className="w-14 h-14 sm:w-16 sm:h-16 md:w-20 md:h-20 bg-white border border-gray-300 rounded-xl shadow-[0_1px_4px_rgba(0,0,0,0.06)] flex items-center justify-center text-xs text-gray-400">
+                                {celda.label || ""}
+                              </div>
+                            )}
+                          </DroppableCell>
+                        ))}
+                      </div>
                     ))}
                   </div>
-                ))}
-              </div>
-            ) : (
-              <p className="text-gray-500 text-sm">
-                Este piso no tiene layout generado.
-              </p>
-            )}
-          </section>
-        ))}
-      </DndContext>
-
-      {/* 🧾 Modal de creación */}
-      {showModal && (
-        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center">
-          <div className="bg-white p-6 rounded-lg shadow-lg w-full max-w-sm relative">
-            <button
-              onClick={() => setShowModal(false)}
-              className="absolute top-2 right-2 text-gray-500 hover:text-black"
-            >
-              ✕
-            </button>
-            <h3 className="text-lg font-semibold mb-4">Nuevo laboratorio</h3>
-            <form onSubmit={handleCrear} className="space-y-4">
-              <div>
-                <label className="block mb-1 text-sm font-medium text-gray-700">
-                  Nombre del laboratorio
-                </label>
-                <input
-                  type="text"
-                  value={nuevoLab.nombre}
-                  onChange={(e) =>
-                    setNuevoLab({ ...nuevoLab, nombre: e.target.value })
-                  }
-                  className="border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block w-full p-2.5"
-                  placeholder="Ej: Laboratorio 407"
-                  required
-                />
-              </div>
-              <div>
-                <label className="block mb-1 text-sm font-medium text-gray-700">
-                  Número o código (opcional)
-                </label>
-                <input
-                  type="text"
-                  value={nuevoLab.numero}
-                  onChange={(e) =>
-                    setNuevoLab({ ...nuevoLab, numero: e.target.value })
-                  }
-                  className="border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block w-full p-2.5"
-                  placeholder="Ej: 407"
-                />
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowModal(false)}
-                  className="px-4 py-2 bg-gray-200 rounded hover:bg-gray-300"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700"
-                >
-                  Crear
-                </button>
-              </div>
-            </form>
+                ) : (
+                  <p className="text-gray-500 text-sm">
+                    Este piso no tiene layout generado.
+                  </p>
+                )}
+              </section>
+            ))}
           </div>
-        </div>
-      )}
+        </DndContext>
+      </main>
     </div>
   );
 }
 
+/* ---------- Subcomponentes ---------- */
 
-
-
-/* 🔹 Casillas dropeables */
 function DroppableCell({
   celda,
   children,
@@ -368,64 +242,45 @@ function DroppableCell({
   const { isOver, setNodeRef } = useDroppable({
     id: `${celda.x}-${celda.y}-${pisoId}`,
   });
-
   return (
     <div
       ref={setNodeRef}
-      className={`w-20 h-20 border-2 rounded flex items-center justify-center transition ${
-        isOver ? "border-blue-500 bg-blue-100" : "border-gray-300 bg-white"
-      }`}
+      className={`w-14 h-14 sm:w-16 sm:h-16 md:w-20 md:h-20 rounded-xl flex items-center justify-center transition
+        ${isOver ? "bg-blue-50 shadow-[0_0_0_2px_rgba(59,130,246,0.5)]" : "bg-transparent"}`}
     >
       {children}
     </div>
   );
 }
 
-
-/* 🔹 Componente droppable para "sin asignar" */
 function DroppableSinAsignar({ children }: { children: React.ReactNode }) {
   const { setNodeRef, isOver } = useDroppable({ id: DROP_ID_SIN_ASIGNAR });
-
   return (
     <div
       ref={setNodeRef}
-      className={`relative min-h-[120px] flex flex-wrap gap-3 rounded-lg p-3 justify-start items-start border-2 transition
-        ${
-          isOver
-            ? "border-red-500 bg-red-50 shadow-inner"
-            : "border-dashed border-gray-300 bg-gray-50"
-        }`}
+      className={`relative min-h-[120px] flex flex-wrap gap-2 sm:gap-3 rounded-lg p-3 border-2 transition
+        ${isOver ? "border-red-500 bg-red-50" : "border-dashed border-gray-300 bg-gray-50"}`}
     >
-      {/* Texto de ayuda cuando no hay laboratorios */}
-      {React.Children.count(children) === 0 && (
-        <div className="absolute inset-0 flex items-center justify-center text-gray-400 text-sm select-none">
-          Arrastra aquí para desasignar
-        </div>
-      )}
-
       {children}
     </div>
   );
 }
 
-
-
-/* 🔹 Laboratorios arrastrables */
-function DraggableLab({ lab }: { lab: Laboratorio }) {
+function DraggableLab({
+  lab,
+  asignado = false,
+}: {
+  lab: Laboratorio;
+  asignado?: boolean;
+}) {
   const { attributes, listeners, setNodeRef, transform, isDragging } =
-    useDraggable({
-      id: lab.id,
-    });
+    useDraggable({ id: lab.id });
 
-const style: React.CSSProperties = {
-  transform: transform
-    ? `translate3d(${transform.x}px, ${transform.y}px, 0)`
-    : undefined,
-  opacity: isDragging ? 0.8 : 1,
-  transition: isDragging ? "transform 0.02s linear" : "transform 0.15s ease-out",
-  willChange: "transform", // 👈 activa aceleración por GPU
-};
-
+  const style: React.CSSProperties = {
+    transform: transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined,
+    opacity: isDragging ? 0.8 : 1,
+    transition: isDragging ? "transform 0.02s linear" : "transform 0.15s ease-out",
+  };
 
   return (
     <div
@@ -433,12 +288,20 @@ const style: React.CSSProperties = {
       {...listeners}
       {...attributes}
       style={style}
-      className="cursor-move bg-white border border-gray-300 rounded-md p-2 shadow-sm hover:shadow-md transition w-20 text-center text-xs"
+      className={`w-14 h-14 sm:w-16 sm:h-16 md:w-20 md:h-20 flex flex-col items-center justify-center rounded-xl text-xs text-center cursor-move border shadow-sm transition
+        ${asignado ? "bg-blue-100 border-blue-300 text-blue-800" : "bg-white border-gray-300 text-gray-700"}
+        hover:shadow-md`}
     >
-      <p className="font-medium">{lab.nombre}</p>
-      {lab.numero && (
-        <p className="text-[10px] text-gray-500">N° {lab.numero}</p>
-      )}
+      <div className="flex flex-col items-center justify-center leading-tight text-center">
+        <p className="text-[0.48rem] sm:text-[0.6rem] md:text-xs lg:text-sm text-blue-800">
+          {lab.nombre}
+        </p>
+        {lab.numero && (
+          <p className="text-[0.45rem] sm:text-[0.55rem] md:text-[0.65rem] lg:text-xs text-blue-700 font-medium">
+            N° {lab.numero}
+          </p>
+        )}
+      </div>
     </div>
   );
 }
