@@ -12,17 +12,22 @@ interface Laboratorio {
 }
 
 interface Piso {
+  layoutJson: any;
   id: number;
   nombre: string;
   laboratorios: Laboratorio[];
 }
 
 interface Casilla {
-  id?: number;
-  estado?: Estado;
-  sala?: string;
-  issues?: string[];
+  id?: string | number;
   label?: string;
+  labId?: number | null;
+  labNombre?: string | null;
+  x?: number;
+  y?: number;
+  sala?: string;
+  estado?: Estado;
+  issues?: string[];
 }
 
 type Fila = Casilla[];
@@ -32,9 +37,7 @@ export default function MapaPisos() {
   const [pisos, setPisos] = useState<Piso[]>([]);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<Casilla | null>(null);
-  
 
-  // Obtener pisos reales desde la BD
   useEffect(() => {
     async function fetchPisos() {
       try {
@@ -50,75 +53,120 @@ export default function MapaPisos() {
     fetchPisos();
   }, []);
 
- 
-
-
-  // Renderizar un piso (como grid)
-  function renderPlano(labs: Laboratorio[], pisoNombre: string) {
-    // simula 2 filas con los labs distribuidos (luego se usará layoutJson)
-    const plano: Plano = [];
-    const fila1: Fila = [];
-    const fila2: Fila = [];
-
-    labs.forEach((lab, i) => {
-      const casilla: Casilla = {
-        id: lab.id,
-        estado: i % 3 === 0 ? "ok" : i % 2 === 0 ? "warn" : "down",
-        sala: lab.nombre,
-        label: lab.nombre,
-        issues:
-          i % 2 === 0
-            ? ["Equipo lento", "Mouse sin conexión"]
-            : ["Falla menor detectada"],
-      };
-      if (i < Math.ceil(labs.length / 2)) fila1.push(casilla);
-      else fila2.push(casilla);
-    });
-
-    plano.push(fila1, fila2);
-
+  function renderPlano(piso: Piso) {
+  const layout = piso.layoutJson; // viene de la BD
+  if (!layout || layout.length === 0)
     return (
-      <section className="bg-white rounded-xl shadow p-4">
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="font-semibold">{pisoNombre}</h3>
-          <span className="text-sm bg-gray-100 px-2 py-1 rounded">
-            {labs.length} laboratorios
-          </span>
-        </div>
-        {plano.map((fila, rowIndex) => (
-          <div key={rowIndex} className="flex gap-3 justify-center">
-            {fila.map((c, colIndex) =>
-              c.id ? (
-                <button
-                  key={colIndex}
-                  onClick={() => setSelected(c)}
-                  className={`w-20 h-20 rounded-lg font-semibold border flex items-center justify-center text-sm
-                    ${
-                      c.estado === "ok"
-                        ? "bg-green-50 border-green-300 text-green-700"
-                        : ""
-                    }
-                    ${
-                      c.estado === "warn"
-                        ? "bg-yellow-50 border-yellow-300 text-yellow-800"
-                        : ""
-                    }
-                    ${
-                      c.estado === "down"
-                        ? "bg-red-50 border-red-300 text-red-800"
-                        : ""
-                    }
-                    ${selected?.id === c.id ? "ring-2 ring-red-600" : ""}`}
-                >
-                  {c.label}
-                </button>
-              ) : null
-            )}
-          </div>
-        ))}
-      </section>
+      <p className="text-gray-500 text-sm">
+        Este piso no tiene layout definido.
+      </p>
     );
-  }
+
+  return (
+    <section
+      key={piso.nombre}
+      className="bg-white rounded-xl shadow p-4 flex flex-col gap-3"
+    >
+      <div className="flex items-center justify-between mb-2">
+        <h3 className="font-semibold">{piso.nombre}</h3>
+        <span className="text-sm bg-gray-100 px-2 py-1 rounded">
+          {layout.flat().filter((c: Casilla) => c.labId).length} laboratorios
+        </span>
+      </div>
+
+{/* Render del layout real */}
+<div className="w-full relative overflow-x-auto overflow-y-hidden min-h-fit max-h-none">
+ <div className="flex flex-col gap-2 min-w-max px-1 pt-2 pb-2">
+
+    {layout.length === 0 ||
+    layout.flat().filter((c: Casilla) => c.labId || c.labNombre).length === 0 ? (
+      <div className="flex flex-col items-center justify-center h-48">
+        <p className="text-gray-500 mb-3 text-sm text-center">
+          No hay laboratorios asignados a este piso.
+        </p>
+        <button
+          onClick={() => (window.location.href = "/admin/laboratorios")}
+          className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-sm rounded-lg shadow-sm transition"
+        >
+          Asignar laboratorio
+        </button>
+      </div>
+    ) : (
+      layout.map((fila: Casilla[], y: number) => (
+        <div
+          key={y}
+          className="flex justify-center gap-2 sm:gap-3"
+        >
+          {fila.map((c: Casilla, x: number) => {
+            const estado =
+              (x + y) % 3 === 0
+                ? "ok"
+                : (x + y) % 2 === 0
+                ? "warn"
+                : "down";
+
+            if (!c.labId && !c.labNombre) {
+              return (
+                <div
+                  key={`${x}-${y}`}
+                  className="w-[2.8rem] h-[2.8rem] sm:w-14 sm:h-14 md:w-[4.5rem] md:h-[4.5rem] lg:w-[5rem] lg:h-[5rem]
+                    bg-gray-50 border border-gray-200 rounded-md shadow-inner opacity-70"
+                />
+              );
+            }
+
+            return (
+              <button
+                key={c.id || `${x}-${y}`}
+                onClick={() =>
+                  setSelected({
+                    id: c.labId || 0,
+                    sala: c.labNombre || c.label,
+                    estado,
+                    issues:
+                      estado === "ok"
+                        ? []
+                        : estado === "warn"
+                        ? ["Revisión pendiente"]
+                        : ["Error crítico detectado"],
+                  })
+                }
+                className={`w-[2.8rem] h-[2.8rem] sm:w-14 sm:h-14 md:w-[4.5rem] md:h-[4.5rem] lg:w-[5rem] lg:h-[5rem]
+                  rounded-lg font-semibold border flex flex-col items-center justify-center
+                  text-[0.48rem] sm:text-[0.6rem] md:text-xs lg:text-sm leading-tight text-center
+                  ${
+                    estado === "ok"
+                      ? "bg-green-50 border-green-300 text-green-700"
+                      : estado === "warn"
+                      ? "bg-yellow-50 border-yellow-300 text-yellow-800"
+                      : "bg-red-50 border-red-300 text-red-800"
+                  }
+                  ${selected?.id === c.labId ? "ring-2 ring-red-600" : ""}
+                  hover:scale-[1.04] hover:z-10 relative transition-transform duration-150 ease-out
+
+                `}
+              >
+                <div className="flex flex-col items-center justify-center leading-tight text-center">
+                  <span className="font-medium">{c.labNombre?.split(" ")[0]}</span>
+                  <span className="text-[0.55rem] sm:text-[0.625rem] md:text-xs lg:text-sm">
+                    {c.labNombre?.split(" ")[1] || ""}
+                  </span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      ))
+    )}
+  </div>
+</div>
+
+
+
+    </section>
+  );
+}
+
 
   if (loading) {
     return (
@@ -143,24 +191,9 @@ export default function MapaPisos() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-100">
-      {/* HEADER */}
-      <header className="container mx-auto px-4 py-6 flex items-center justify-between">
-        <div>
+    <>
+      {pisos.map((piso) => renderPlano(piso))}
 
-        </div>
-
-      </header>
-
-      {/* LAYOUT PRINCIPAL */}
-      <main className="container mx-auto px-4 pb-10">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {/* Columna izquierda → mapas */}
-          <div className="md:col-span-2 space-y-6">
-            {pisos.map((piso) => renderPlano(piso.laboratorios, piso.nombre))}
-          </div>
-        </div>
-      </main>
 
       {/* Modal detalle */}
       {selected && (
@@ -208,6 +241,6 @@ export default function MapaPisos() {
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 }

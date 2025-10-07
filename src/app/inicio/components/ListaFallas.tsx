@@ -1,5 +1,9 @@
 export default function ListaFallas() {
-  const fallas: any[] = []; // simula fetch
+  const fallas: any[] = [
+    { id: 1, issue: "Teclado intermitente", sala: "Lab 501" },
+    { id: 2, issue: "Proyector no prende", sala: "Lab 407" },
+    { id: 3, issue: "Bloqueo de acceso", sala: "Lab 407" },
+  ]; // simula fetch
 
   if (fallas.length === 0) {
     return (
@@ -10,11 +14,14 @@ export default function ListaFallas() {
   }
 
   return (
-    <ul className="divide-y bg-white rounded-lg shadow">
-      {fallas.map(f => (
-        <li key={f.id} className="p-4 hover:bg-gray-50">
-          <p className="font-semibold">{f.issue}</p>
-          <p className="text-sm text-gray-500">{f.sala}</p>
+    <ul className="divide-y text-sm">
+      {fallas.map((f) => (
+        <li
+          key={f.id}
+          className="py-2 px-2 cursor-pointer hover:bg-gray-50 transition"
+        >
+          <p className="font-medium">{f.issue}</p>
+          <p className="text-xs text-gray-500">{f.sala}</p>
         </li>
       ))}
     </ul>
