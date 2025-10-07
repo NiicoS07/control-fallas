@@ -1,14 +1,13 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
 generator client {
   provider = "prisma-client-js"
 }
 
-datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
-  // Especifica la URL directa de la base de datos, obtenida de la variable de entorno "DIRECT_URL". 
-  // Se utiliza para conectar Prisma directamente a la base de datos, omitiendo proxies o herramientas intermedias.
-  directUrl= env("DIRECT_URL")
-}
 
 model Piso {
   id            Int             @id @default(autoincrement())
