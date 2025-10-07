@@ -90,20 +90,106 @@ const sensors = useSensors(mouseSensor, touchSensor);
     });
   }
 
-  async function handleDragEnd(event: any) {
+  
+
+async function handleDragEnd(event: any) {
   const { active, over } = event;
   if (!over) return;
 
   const labIdOrigen = Number(active.id);
+  const labNombreOrigen = getLabName(labIdOrigen);
 
-  // Si se suelta en "sin asignar" → desasignar
+  // Si se suelta en una celda
+  if (over.id !== DROP_ID_SIN_ASIGNAR) {
+    const [targetX, targetY, targetPisoId] = over.id.split("-").map(Number);
+
+    setPisos((prev) => {
+  // Creamos una copia profunda de todos los pisos
+  const updatedPisos = prev.map((p) => ({
+    ...p,
+    layoutJson: p.layoutJson
+      ? p.layoutJson.map((fila) => fila.map((celda) => ({ ...celda })))
+      : undefined,
+  }));
+
+  const pisoOrigen = updatedPisos.find((p) =>
+    p.layoutJson?.some((fila) => fila.some((c) => c.labId === labIdOrigen))
+  );
+  const pisoDestino = updatedPisos.find((p) => p.id === targetPisoId);
+
+  if (!pisoDestino || !pisoDestino.layoutJson) return updatedPisos;
+
+  // Encontrar celda destino
+  const destinoCelda = pisoDestino.layoutJson
+    .flat()
+    .find((c) => c.x === targetX && c.y === targetY);
+  if (!destinoCelda) return updatedPisos;
+
+  // Encontrar celda origen (si existe)
+  const origenCelda = pisoOrigen
+    ? pisoOrigen.layoutJson?.flat().find((c) => c.labId === labIdOrigen)
+    : null;
+
+  const labDestinoId = destinoCelda.labId;
+  const labDestinoNombre = destinoCelda.labNombre;
+
+  // Si hay otro lab en destino → swap
+  if (labDestinoId) {
+    destinoCelda.labId = labIdOrigen;
+    destinoCelda.labNombre = getLabName(labIdOrigen);
+
+    if (origenCelda) {
+      origenCelda.labId = labDestinoId;
+      origenCelda.labNombre = labDestinoNombre;
+    } else {
+      // Si venía desde "sin asignar" → solo limpia el destino anterior
+      // (ya no mutamos prev directamente)
+    }
+  } else {
+    // Si no hay lab en destino → mover
+    destinoCelda.labId = labIdOrigen;
+    destinoCelda.labNombre = getLabName(labIdOrigen);
+    if (origenCelda) {
+      origenCelda.labId = null;
+      origenCelda.labNombre = null;
+    }
+  }
+
+  // Guardamos los dos pisos que cambiaron
+  handleSaveLayout(pisoDestino.id, pisoDestino.layoutJson!);
+  if (pisoOrigen && pisoOrigen.id !== pisoDestino.id && pisoOrigen.layoutJson)
+    handleSaveLayout(pisoOrigen.id, pisoOrigen.layoutJson);
+
+  return updatedPisos;
+});
+
+    
+
+    // Actualizar backend
+    await fetch(`/api/laboratorios/${labIdOrigen}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pisoId: targetPisoId }),
+    });
+  }
+
+  // 🧩 Caso especial: si se suelta en “sin asignar”
   if (over.id === DROP_ID_SIN_ASIGNAR) {
+    let labIntercambiado: number | null = null;
+    let labIntercambiadoNombre: string | null = null;
+
+    // Buscar si se arrastró un lab desde una celda ocupada
     setPisos((prev) =>
       prev.map((p) => {
         const newLayout = p.layoutJson?.map((fila) =>
-          fila.map((c) =>
-            c.labId === labIdOrigen ? { ...c, labId: null, labNombre: null } : c
-          )
+          fila.map((c) => {
+            if (c.labId === labIdOrigen) {
+              labIntercambiado = c.labId;
+              labIntercambiadoNombre = c.labNombre ?? null;
+              return { ...c, labId: null, labNombre: null };
+            }
+            return c;
+          })
         );
         if (newLayout && JSON.stringify(newLayout) !== JSON.stringify(p.layoutJson)) {
           handleSaveLayout(p.id, newLayout);
@@ -112,87 +198,33 @@ const sensors = useSensors(mouseSensor, touchSensor);
       })
     );
 
+    // Si había un laboratorio “sin asignar” con el mismo lugar → swap visual
+    if (labIntercambiado) {
+      const yaSinAsignar = labs.find(
+        (l) =>
+          !pisos.some((p) =>
+            p.layoutJson?.some((fila) =>
+              fila.some((c) => c.labId === l.id)
+            )
+          )
+      );
+      if (yaSinAsignar) {
+        await fetch(`/api/laboratorios/${yaSinAsignar.id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ pisoId: null }),
+        });
+      }
+    }
+
     await fetch(`/api/laboratorios/${labIdOrigen}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ pisoId: null }),
     });
-    return;
   }
-
-  // Si el destino es una celda → obtener coordenadas y piso
-  const [targetX, targetY, targetPisoId] = over.id.split("-").map(Number);
-
-  setPisos((prev) =>
-    prev.map((p) => {
-      if (!p.layoutJson) return p;
-
-      const newLayout = p.layoutJson.map((fila) => fila.map((celda) => ({ ...celda })));
-
-      // Buscar celda de origen (donde estaba el lab arrastrado)
-      let origenCelda: Casilla | null = null;
-      let destinoCelda: Casilla | null = null;
-
-      for (const fila of newLayout) {
-        for (const celda of fila) {
-          if (celda.labId === labIdOrigen) origenCelda = celda;
-          if (celda.x === targetX && celda.y === targetY) destinoCelda = celda;
-        }
-      }
-
-      // Si este piso es el de destino
-      if (p.id === targetPisoId && destinoCelda) {
-        const labDestinoId = destinoCelda.labId;
-        const labDestinoNombre = destinoCelda.labNombre;
-
-        // 1️⃣ Si hay otro lab en destino → intercambiamos
-        if (labDestinoId) {
-          destinoCelda.labId = labIdOrigen;
-          destinoCelda.labNombre = getLabName(labIdOrigen);
-
-          // Si había una celda de origen en este mismo piso, le ponemos el labDestino
-          if (origenCelda) {
-            origenCelda.labId = labDestinoId;
-            origenCelda.labNombre = labDestinoNombre;
-          } else {
-            // Si el origen estaba en otro piso → buscamos en todos
-            prev.forEach((p2) => {
-              if (p2.layoutJson) {
-                for (const fila of p2.layoutJson) {
-                  for (const celda of fila) {
-                    if (celda.labId === labIdOrigen) {
-                      celda.labId = labDestinoId;
-                      celda.labNombre = labDestinoNombre;
-                    }
-                  }
-                }
-              }
-            });
-          }
-        } else {
-          // 2️⃣ Si no hay lab en destino → solo moverlo
-          destinoCelda.labId = labIdOrigen;
-          destinoCelda.labNombre = getLabName(labIdOrigen);
-          if (origenCelda) {
-            origenCelda.labId = null;
-            origenCelda.labNombre = null;
-          }
-        }
-
-        handleSaveLayout(p.id, newLayout);
-      }
-
-      return { ...p, layoutJson: newLayout };
-    })
-  );
-
-  // Actualizar la asignación del laboratorio en backend
-  await fetch(`/api/laboratorios/${labIdOrigen}`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ pisoId: targetPisoId }),
-  });
 }
+
 
 
   function getLabName(labId: number) {
