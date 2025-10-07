@@ -3,9 +3,9 @@ import { PrismaClient } from "@prisma/client";
 
 const prisma = new PrismaClient();
 
-// ✅ GET /api/pisos
+// ✅ Obtener todos los pisos
 export async function GET() {
-try {
+  try {
     const pisos = await prisma.piso.findMany({
       include: {
         laboratorios: {
@@ -28,7 +28,7 @@ try {
 
 // ✅ Crear nuevo piso
 export async function POST(req: Request) {
-   try {
+  try {
     const { nombre, descripcion } = await req.json();
 
     if (!nombre) {
