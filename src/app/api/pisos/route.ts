@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { PrismaClient } from "@prisma/client";
 
+const prisma = new PrismaClient();
 
 // ✅ GET /api/pisos
 export async function GET() {
-  try {
+try {
     const pisos = await prisma.piso.findMany({
       include: {
         laboratorios: {
@@ -18,17 +19,16 @@ export async function GET() {
       },
       orderBy: { id: "asc" },
     });
-
-    return NextResponse.json(pisos); // ✅ siempre un array
+    return NextResponse.json(pisos);
   } catch (error) {
     console.error("Error al obtener pisos:", error);
-    return NextResponse.json([], { status: 500 }); // ⚠️ devolver array vacío, no objeto
+    return NextResponse.json({ error: "Error al obtener pisos" }, { status: 500 });
   }
 }
 
 // ✅ Crear nuevo piso
 export async function POST(req: Request) {
-  try {
+   try {
     const { nombre, descripcion } = await req.json();
 
     if (!nombre) {
