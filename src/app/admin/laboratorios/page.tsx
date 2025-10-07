@@ -2,11 +2,16 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+
 import {
   DndContext,
   rectIntersection,
   useDraggable,
   useDroppable,
+  useSensor,
+  useSensors,
+  MouseSensor,
+  TouchSensor,
 } from "@dnd-kit/core";
 import {
   restrictToWindowEdges,
@@ -34,6 +39,10 @@ interface Casilla {
   y: number;
 }
 
+
+
+
+
 const DROP_ID_SIN_ASIGNAR = "sin-asignar";
 const gridSize = 80;
 const snapToGrid = createSnapModifier(gridSize);
@@ -45,6 +54,20 @@ export default function GestorLaboratoriosPage() {
   const [pisos, setPisos] = useState<Piso[]>([]);
   const [labs, setLabs] = useState<Laboratorio[]>([]);
   const [loading, setLoading] = useState(true);
+
+
+const mouseSensor = useSensor(MouseSensor, {
+  activationConstraint: { distance: 5 }, // pequeño retardo para no arrastrar por error
+});
+
+const touchSensor = useSensor(TouchSensor, {
+  activationConstraint: { delay: 150, tolerance: 5 },
+});
+
+const sensors = useSensors(mouseSensor, touchSensor);
+
+
+
 
   useEffect(() => {
     async function fetchData() {
@@ -161,6 +184,7 @@ export default function GestorLaboratoriosPage() {
 
       <main className="max-w-5xl mx-auto px-4 pb-10">
         <DndContext
+          sensors={sensors}
           collisionDetection={rectIntersection}
           onDragEnd={handleDragEnd}
           modifiers={[restrictToWindowEdges, snapCenterToCursor]}
@@ -293,9 +317,10 @@ function DraggableLab({
         hover:shadow-md`}
     >
       <div className="flex flex-col items-center justify-center leading-tight text-center">
-        <p className="text-[0.48rem] sm:text-[0.6rem] md:text-xs lg:text-sm text-blue-800">
-          {lab.nombre}
-        </p>
+<p className="text-[0.6rem] sm:text-[0.7rem] md:text-[0.8rem] lg:text-[0.8rem] font-semibold break-words max-w-full">
+  {lab.nombre}
+</p>
+
         {lab.numero && (
           <p className="text-[0.45rem] sm:text-[0.55rem] md:text-[0.65rem] lg:text-xs text-blue-700 font-medium">
             N° {lab.numero}
