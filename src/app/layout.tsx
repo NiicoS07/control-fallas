@@ -11,17 +11,19 @@ export const metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="es">
-      <body className="bg-slate-50">
+      {/* 👇 flex-col y min-h-screen permiten que el footer quede abajo */}
+      <body className="bg-slate-50 flex flex-col min-h-screen">
 
+        {/* NAVBAR */}
+        <Navbar />
 
-         <Navbar /> {/* Navbar como client component */}
-        
+        {/* CONTENIDO: flex-grow empuja el footer hacia abajo */}
+        <main className="flex-grow max-w-screen-xl mx-auto p-6 pt-24">
+          {children}
+        </main>
 
-        {/* CONTENIDO */}
-        <main className="max-w-screen-xl mx-auto p-6 pt-24">{children}</main>
-
- {/* FOOTER */}
-        <footer className="bg-zinc-800  shadow px-4 sm:px-6 xl:px-8 py-6">
+        {/* FOOTER */}
+        <footer className="bg-zinc-800 mt-auto shadow px-4 sm:px-6 xl:px-8 py-6">
           <div className="sm:flex sm:items-center sm:justify-between">
             <p className="mb-4 text-sm text-center text-red-100 sm:mb-0">
               © {new Date().getFullYear()} Inacap · Control de Fallas. Todos los derechos reservados.
@@ -38,11 +40,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   src="/logos/logo_inacap.png"
                   alt="Logo Inacap"
                   width={512}
-                  height={512} 
+                  height={512}
                 />
               </a>
               <a
-                href="https://github.com"
+                href="https://github.com/NiicoS07/control-fallas"
                 target="_blank"
                 className="text-red-100 hover:text-white transition p-2 rounded-lg hover:bg-slate-700"
               >
