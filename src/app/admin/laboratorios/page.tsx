@@ -359,12 +359,14 @@ export default function GestorLaboratoriosPage() {
             Arrastra los laboratorios sobre los pisos para asignarlos o desasignarlos.
           </p>
         </div>
-        <Link
-          href={RUTA_GESTION_LABS}
-          className="inline-flex items-center justify-center px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-medium shadow"
-        >
-          Gestionar laboratorios
-        </Link>
+        <div className="mt-5">
+            <Link
+            href={RUTA_GESTION_LABS}
+            className="inline-flex items-center justify-center px-1 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-medium shadow"
+            >
+            Gestionar laboratorios
+            </Link>
+        </div>
       </header>
 
       <main className="max-w-4xl mx-auto px-4 pb-10">
@@ -377,15 +379,27 @@ export default function GestorLaboratoriosPage() {
           onDragOver={handleDragOver}
           onDragEnd={handleDragEnd}
         >
-          {/* Sin asignar */}
-          <section className="bg-white rounded-xl shadow p-4 mb-6">
-            <h3 className="font-semibold mb-3 text-gray-700">Laboratorios sin asignar</h3>
-            <DroppableSinAsignar>
-              {labsSinAsignar.map((lab) => (
+            {/* Sin asignar */}
+            <section className="bg-white rounded-xl shadow p-4 mb-6">
+              <h3 className="font-semibold mb-3 text-gray-700">Laboratorios sin asignar</h3>
+              <DroppableSinAsignar>
+              {labsSinAsignar.length === 0 ? (
+                <div className="w-full flex flex-col justify-center items-center py-8 text-gray-400 text-sm gap-2">
+                <span>No hay laboratorios disponibles para asignar.</span>
+                <Link
+                  href={RUTA_GESTION_LABS}
+                  className="text-blue-600 hover:underline text-xs font-medium"
+                >
+                  Gestionar laboratorios aquí
+                </Link>
+                </div>
+              ) : (
+                labsSinAsignar.map((lab) => (
                 <DraggableLab key={lab.id} lab={lab} />
-              ))}
-            </DroppableSinAsignar>
-          </section>
+                ))
+              )}
+              </DroppableSinAsignar>
+            </section>
 
           {/* Pisos con paginación */}
           <div className="flex flex-col gap-6">
