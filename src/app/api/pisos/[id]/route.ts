@@ -3,95 +3,105 @@ import { PrismaClient } from "@prisma/client";
 
 const prisma = new PrismaClient();
 
-// ✅ Obtener un piso por ID
-export async function GET(
-  req: Request,
-  { params }: { params: { id: string } }
-) {
+export const dynamic = "force-dynamic";
+
+// GET /api/pisos/[id]  → obtener un piso (sin caché)
+export async function GET(_req: Request, { params }: { params: { id: string } }) {
+  const pisoId = Number(params.id);
+  if (!Number.isFinite(pisoId)) {
+    return NextResponse.json({ error: "ID inválido" }, { status: 400 });
+  }
+
   try {
     const piso = await prisma.piso.findUnique({
-      where: { id: Number(params.id) },
-      include: { laboratorios: true },
+      where: { id: pisoId },
+      include: {
+        laboratorios: {
+          select: { id: true, nombre: true, numero: true, layoutJson: true },
+        },
+      },
     });
 
     if (!piso) {
       return NextResponse.json({ error: "Piso no encontrado" }, { status: 404 });
     }
 
-    return NextResponse.json(piso);
-  } catch (error) {
-    console.error("Error al obtener piso:", error);
+    return NextResponse.json(piso, {
+      headers: { "Cache-Control": "no-store" },
+    });
+  } catch (err) {
+    console.error("GET piso error:", err);
     return NextResponse.json({ error: "Error al obtener piso" }, { status: 500 });
   }
 }
 
-// ✅ Actualizar piso
+// PUT /api/pisos/[id]  → actualizar nombre/descripcion/layoutJson
 export async function PUT(req: Request, { params }: { params: { id: string } }) {
+  const pisoId = Number(params.id);
+  if (!Number.isFinite(pisoId)) {
+    return NextResponse.json({ error: "ID inválido" }, { status: 400 });
+  }
+
+  let body: any = {};
   try {
-    const pisoId = Number(params.id);
-    const { layoutJson } = await req.json();
+    body = await req.json();
+  } catch {
+    // cuerpo vacío también es válido si no cambias nada, pero devolvemos 400
+    return NextResponse.json({ error: "Cuerpo JSON inválido" }, { status: 400 });
+  }
 
-    if (!layoutJson) {
-      return NextResponse.json({ error: "Falta layoutJson" }, { status: 400 });
+  const data: any = {};
+  if (body.nombre !== undefined) data.nombre = String(body.nombre);
+  if (body.descripcion !== undefined) {
+    const d = String(body.descripcion).trim();
+    data.descripcion = d.length ? d : null; // guarda null si viene vacío
+  }
+  if (body.layoutJson !== undefined) data.layoutJson = body.layoutJson;
+
+  if (Object.keys(data).length === 0) {
+    return NextResponse.json({ error: "Nada para actualizar" }, { status: 400 });
+  }
+
+  try {
+    // Verifica existencia (para devolver 404 en vez de 500)
+    const existente = await prisma.piso.findUnique({ where: { id: pisoId } });
+    if (!existente) {
+      return NextResponse.json({ error: "Piso no encontrado" }, { status: 404 });
     }
 
-    // 🧹 Limpiar el laboratorio de otros pisos antes de guardar
-    const labsEnNuevoLayout = new Set<number>();
-    layoutJson.forEach((fila: any[]) => {
-      fila.forEach((c) => {
-        if (c.labId) labsEnNuevoLayout.add(c.labId);
-      });
-    });
-
-    // Buscar otros pisos que contengan esos labs y limpiarlos
-    const otrosPisos = await prisma.piso.findMany({
-      where: { NOT: { id: pisoId } },
-      select: { id: true, layoutJson: true },
-    });
-
-    for (const otro of otrosPisos) {
-      if (otro.layoutJson) {
-        const nuevoLayout = (otro.layoutJson as any[][]).map((fila) =>
-          fila.map((c) =>
-            labsEnNuevoLayout.has(c.labId)
-              ? { ...c, labId: null, labNombre: null }
-              : c
-          )
-        );
-        await prisma.piso.update({
-          where: { id: otro.id },
-          data: { layoutJson: nuevoLayout },
-        });
-      }
-    }
-
-    // Guardar layout nuevo del piso actual
     const pisoActualizado = await prisma.piso.update({
       where: { id: pisoId },
-      data: { layoutJson },
+      data,
+      include: {
+        laboratorios: {
+          select: { id: true, nombre: true, numero: true, layoutJson: true },
+        },
+      },
     });
 
     return NextResponse.json(pisoActualizado);
-  } catch (error) {
-    console.error("Error al actualizar piso:", error);
-    return NextResponse.json(
-      { error: "Error al actualizar piso" },
-      { status: 500 }
-    );
+  } catch (err) {
+    console.error("PUT piso error:", err);
+    return NextResponse.json({ error: "Error al actualizar piso" }, { status: 500 });
   }
 }
 
+// DELETE /api/pisos/[id]
+export async function DELETE(_req: Request, { params }: { params: { id: string } }) {
+  const pisoId = Number(params.id);
+  if (!Number.isFinite(pisoId)) {
+    return NextResponse.json({ error: "ID inválido" }, { status: 400 });
+  }
 
-// ✅ Eliminar piso
-export async function DELETE(
-  req: Request,
-  { params }: { params: { id: string } }
-) {
   try {
-    await prisma.piso.delete({ where: { id: Number(params.id) } });
-    return NextResponse.json({ message: "Piso eliminado correctamente" });
-  } catch (error) {
-    console.error("Error al eliminar piso:", error);
+    await prisma.piso.delete({ where: { id: pisoId } });
+    return NextResponse.json({ message: "Piso eliminado" });
+  } catch (err: any) {
+    // Prisma lanza P2025 si no existe
+    if (err?.code === "P2025") {
+      return NextResponse.json({ error: "Piso no encontrado" }, { status: 404 });
+    }
+    console.error("DELETE piso error:", err);
     return NextResponse.json({ error: "Error al eliminar piso" }, { status: 500 });
   }
 }
