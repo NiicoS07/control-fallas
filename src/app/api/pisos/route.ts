@@ -3,23 +3,24 @@ import { PrismaClient } from "@prisma/client";
 
 const prisma = new PrismaClient();
 
-// ✅ Obtener todos los pisos
+export const dynamic = "force-dynamic";
+
+// ✅ Obtener todos los pisos (SIN caché)
 export async function GET() {
   try {
     const pisos = await prisma.piso.findMany({
       include: {
         laboratorios: {
-          select: {
-            id: true,
-            nombre: true,
-            numero: true,
-            layoutJson: true,
-          },
+          select: { id: true, nombre: true, numero: true, layoutJson: true },
         },
       },
       orderBy: { id: "asc" },
     });
-    return NextResponse.json(pisos);
+
+    // 👇 Evitar caché
+    return NextResponse.json(pisos, {
+      headers: { "Cache-Control": "no-store" },
+    });
   } catch (error) {
     console.error("Error al obtener pisos:", error);
     return NextResponse.json({ error: "Error al obtener pisos" }, { status: 500 });

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState, useMemo } from "react";
 import Link from "next/link";
 
 import {
@@ -48,20 +48,20 @@ const DROP_ID_SIN_ASIGNAR = "sin-asignar";
 const gridSize = 80;
 const snapToGrid = createSnapModifier(gridSize);
 
-// Paginación y layout fijo (más angosto)
-const COLS_PER_PAGE = 8;
+// Paginación responsiva
 const EDGE_THRESHOLD_PX = 30;
 const PAGE_SWITCH_COOLDOWN_MS = 250;
 
 // Tamaños fijos
 const CELL_PX = 64; // 16 * 4
 const GAP_PX = 8;   // gap-2
-const PAGE_WIDTH =
-  COLS_PER_PAGE * CELL_PX + (COLS_PER_PAGE - 1) * GAP_PX; // 568
 
 // Flechas
 const ARROW_W = 34;
 const ARROW_OFFSET = 10;
+
+
+
 
 // 🔗 Cambia esta ruta si tu CRUD de labs está en otra URL
 const RUTA_GESTION_LABS = "/admin/laboratorios/gestion";
@@ -84,6 +84,43 @@ export default function GestorLaboratoriosPage() {
   const containerRefs = useRef<Record<number, HTMLDivElement | null>>({});
   const lastFlipRef = useRef<number>(0);
 
+
+
+  // 🔹 Cols por página RESPONSIVO
+  const [colsPerPage, setColsPerPage] = useState(8);
+
+
+  useEffect(() => {
+    const computeCols = () => {
+      const w = window.innerWidth;
+      if (w < 380) setColsPerPage(4);
+      else if (w < 480) setColsPerPage(5);
+      else if (w < 640) setColsPerPage(6);
+      else setColsPerPage(8);
+    };
+    computeCols();
+    window.addEventListener("resize", computeCols);
+    return () => window.removeEventListener("resize", computeCols);
+  }, []);
+
+  // 🔹 Ancho de página derivado del colsPerPage (capado a viewport)
+  const pageWidth = useMemo(
+    () => colsPerPage * CELL_PX + (colsPerPage - 1) * GAP_PX,
+    [colsPerPage]
+  );
+
+  // 🔹 Si el grid “choca” con el viewport, saco flechas hacia afuera también en móvil
+  const [outsideMobile, setOutsideMobile] = useState(false);
+  useEffect(() => {
+    const compute = () => {
+      const vw = Math.min(window.innerWidth, document.documentElement.clientWidth || window.innerWidth);
+      setOutsideMobile(pageWidth >= vw - 16); // ~8px margen por lado
+    };
+    compute();
+    window.addEventListener("resize", compute);
+    return () => window.removeEventListener("resize", compute);
+  }, [pageWidth]);
+
   const mouseSensor = useSensor(MouseSensor, {
     activationConstraint: { distance: 5 },
   });
@@ -93,36 +130,60 @@ export default function GestorLaboratoriosPage() {
   const sensors = useSensors(mouseSensor, touchSensor);
 
   /* ----------------- Data ----------------- */
-  useEffect(() => {
-    async function fetchData() {
-      const [resPisos, resLabs] = await Promise.all([
-        fetch("/api/pisos"),
-        fetch("/api/laboratorios"),
-      ]);
-      const pisosData: Piso[] = await resPisos.json();
-      const labsData: Laboratorio[] = await resLabs.json();
 
-      const initial: Record<number, number> = {};
-      pisosData.forEach((p) => (initial[p.id] = 0));
+const bcRef = useRef<BroadcastChannel | null>(null);
 
-      setPisos(pisosData);
-      setLabs(labsData);
-      setPageByPiso(initial);
-      setLoading(false);
-    }
-    fetchData();
-  }, []);
+
+useEffect(() => {
+  async function fetchData() {
+    const [resPisos, resLabs] = await Promise.all([
+      fetch("/api/pisos", { cache: "no-store" }),
+      fetch("/api/laboratorios", { cache: "no-store" }),
+    ]);
+    const pisosData: Piso[] = await resPisos.json();
+    const labsData: Laboratorio[] = await resLabs.json();
+
+    const initial: Record<number, number> = {};
+    pisosData.forEach((p) => (initial[p.id] = 0));
+
+    setPisos(pisosData);
+    setLabs(labsData);
+    setPageByPiso(initial);
+    setLoading(false);
+  }
+
+  fetchData();
+
+  const onVis = () => {
+    if (document.visibilityState === "visible") fetchData();
+  };
+  document.addEventListener("visibilitychange", onVis);
+
+  if (typeof window !== "undefined") {
+    bcRef.current = new BroadcastChannel("labs");
+    bcRef.current.onmessage = (e) => {
+      if (e?.data?.type === "labs-updated") fetchData();
+    };
+  }
+
+  return () => {
+    document.removeEventListener("visibilitychange", onVis);
+    bcRef.current?.close();
+    bcRef.current = null;
+  };
+}, []);
+
 
   /* ----------------- Helpers de paginación ----------------- */
   function totalPagesFor(p: Piso) {
     const cols = p.layoutJson?.[0]?.length ?? 0;
-    return Math.max(1, Math.ceil(cols / COLS_PER_PAGE));
+    return Math.max(1, Math.ceil(cols / colsPerPage));
   }
 
   function sliceRowsForPage(p: Piso, pageIdx: number): Casilla[][] {
     if (!p.layoutJson) return [];
-    const start = pageIdx * COLS_PER_PAGE;
-    const end = start + COLS_PER_PAGE;
+    const start = pageIdx * colsPerPage;
+    const end = start + colsPerPage;
     return p.layoutJson.map((fila) => fila.slice(start, end));
   }
 
@@ -236,7 +297,7 @@ export default function GestorLaboratoriosPage() {
     }
   }
 
-  async function handleDragEnd(event: any) {
+async function handleDragEnd(event: any) {
     setActiveLab(null);
     const { active, over } = event;
     if (!over) return;
@@ -351,7 +412,8 @@ export default function GestorLaboratoriosPage() {
   );
 
   return (
-    <div className="min-h-screen bg-slate-100">
+    // 👇 quitamos min-h-screen para no competir con el layout padre
+    <div className="bg-slate-100">
       <header className="max-w-4xl mx-auto px-4 py-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
           <h2 className="text-xl font-semibold">Gestión de Laboratorios</h2>
@@ -360,12 +422,12 @@ export default function GestorLaboratoriosPage() {
           </p>
         </div>
         <div className="mt-5">
-            <Link
+          <Link
             href={RUTA_GESTION_LABS}
             className="inline-flex items-center justify-center px-1 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-medium shadow"
-            >
+          >
             Gestionar laboratorios
-            </Link>
+          </Link>
         </div>
       </header>
 
@@ -379,27 +441,25 @@ export default function GestorLaboratoriosPage() {
           onDragOver={handleDragOver}
           onDragEnd={handleDragEnd}
         >
-            {/* Sin asignar */}
-            <section className="bg-white rounded-xl shadow p-4 mb-6">
-              <h3 className="font-semibold mb-3 text-gray-700">Laboratorios sin asignar</h3>
-              <DroppableSinAsignar>
+          {/* Sin asignar */}
+          <section className="bg-white rounded-xl shadow p-4 mb-6">
+            <h3 className="font-semibold mb-3 text-gray-700">Laboratorios sin asignar</h3>
+            <DroppableSinAsignar>
               {labsSinAsignar.length === 0 ? (
                 <div className="w-full flex flex-col justify-center items-center py-8 text-gray-400 text-sm gap-2">
-                <span>No hay laboratorios disponibles para asignar.</span>
-                <Link
-                  href={RUTA_GESTION_LABS}
-                  className="text-blue-600 hover:underline text-xs font-medium"
-                >
-                  Gestionar laboratorios aquí
-                </Link>
+                  <span>No hay laboratorios disponibles para asignar.</span>
+                  <Link
+                    href={RUTA_GESTION_LABS}
+                    className="text-blue-600 hover:underline text-xs font-medium"
+                  >
+                    Gestionar laboratorios aquí
+                  </Link>
                 </div>
               ) : (
-                labsSinAsignar.map((lab) => (
-                <DraggableLab key={lab.id} lab={lab} />
-                ))
+                labsSinAsignar.map((lab) => <DraggableLab key={lab.id} lab={lab} />)
               )}
-              </DroppableSinAsignar>
-            </section>
+            </DroppableSinAsignar>
+          </section>
 
           {/* Pisos con paginación */}
           <div className="flex flex-col gap-6">
@@ -426,11 +486,17 @@ export default function GestorLaboratoriosPage() {
                     <>
                       {/* Contenedor visible de una sola página */}
                       <div
-                        ref={(el) => { containerRefs.current[p.id] = el; }}
+                        ref={(el) => {
+                          containerRefs.current[p.id] = el;
+                        }}
                         className="relative mx-auto"
-                        style={{ width: PAGE_WIDTH, minHeight: gHeight }}
+                        style={{
+                          width: pageWidth,      // ancho ideal según columnas actuales
+                          maxWidth: "100vw",     // nunca más ancho que la pantalla
+                          minHeight: gHeight,
+                        }}
                       >
-                        {/* Flecha izquierda */}
+                        {/* Flecha izquierda (dinámica según outsideMobile) */}
                         {totalPages > 1 && (
                           <ArrowPager
                             id={`arrow-left-${p.id}`}
@@ -443,6 +509,7 @@ export default function GestorLaboratoriosPage() {
                                 clamp((pageByPiso[p.id] ?? 0) - 1, 0, totalPages - 1)
                               )
                             }
+                            outsideMobile={outsideMobile}
                           />
                         )}
 
@@ -461,7 +528,7 @@ export default function GestorLaboratoriosPage() {
                                     <DraggableLab
                                       lab={{
                                         id: celda.labId,
-                                        nombre: celda.labNombre || "Lab",
+                                        nombre: getLabName(celda.labId), // ✅ siempre desde labs[]
                                         pisoId: p.id,
                                       }}
                                       asignado
@@ -490,6 +557,7 @@ export default function GestorLaboratoriosPage() {
                                 clamp((pageByPiso[p.id] ?? 0) + 1, 0, totalPages - 1)
                               )
                             }
+                            outsideMobile={outsideMobile}
                           />
                         )}
 
@@ -643,8 +711,7 @@ function DotPagerDroppable({
   const GAP = 12;
   const trackWidth = DOT + (total - 1) * GAP;
 
-  // Escuchá clicks (opcional, si querés navegar con click)
-  React.useEffect(() => {
+  useEffect(() => {
     const handler = (e: any) => {
       if (e?.detail?.pisoId === pisoId) onChange(e.detail.idx);
     };
@@ -660,7 +727,7 @@ function DotPagerDroppable({
           <DotDrop key={i} pisoId={pisoId} idx={i} left={i * GAP} />
         ))}
 
-        {/* Punto rojo que viaja (transición suave, sin re-montar) */}
+        {/* Punto rojo que viaja */}
         <span
           className="absolute top-1/2 -translate-y-1/2 rounded-full bg-red-500 shadow-sm pointer-events-none will-change-transform"
           style={{
@@ -693,7 +760,7 @@ function DotDrop({ pisoId, idx, left }: { pisoId: number; idx: number; left: num
   );
 }
 
-/* ---------- Flechas laterales (droppables + click, más notorias) ---------- */
+/* ---------- Flechas laterales (droppables + click) ---------- */
 
 function ArrowPager({
   id,
@@ -701,12 +768,14 @@ function ArrowPager({
   disabled,
   top,
   onClick,
+  outsideMobile = false, // 👈 nueva prop para decidir si van afuera en móvil
 }: {
   id: string;
   side: "left" | "right";
   disabled: boolean;
   top: number;
   onClick: () => void;
+  outsideMobile?: boolean;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id });
 
@@ -717,11 +786,17 @@ function ArrowPager({
   const disabledBase = "bg-gray-200/90 text-gray-400 border border-gray-200";
   const glow = isOver && !disabled ? "ring-2 ring-red-500 shadow-lg" : "ring-1 ring-black/5";
 
+  // 44 = ARROW_W (34) + ARROW_OFFSET (10)
+  // 👉 si outsideMobile, saco afuera incluso en móvil
+  const sideClasses =
+    side === "left"
+      ? (outsideMobile ? "-left-[44px]" : "left-2 md:-left-[44px]")
+      : (outsideMobile ? "-right-[44px]" : "right-2 md:-right-[44px]");
+
   const style: React.CSSProperties = {
     width: ARROW_W,
     height: ARROW_W,
     top,
-    [side === "left" ? "left" : "right"]: -(ARROW_W + ARROW_OFFSET),
     cursor: disabled ? "not-allowed" : "pointer",
     opacity: disabled ? 0.75 : 1,
   };
@@ -731,7 +806,7 @@ function ArrowPager({
       id={id}
       ref={setNodeRef}
       type="button"
-      className={`${common} ${disabled ? disabledBase : enabledBase} ${glow}`}
+      className={`${common} ${sideClasses} ${disabled ? disabledBase : enabledBase} ${glow}`}
       style={style}
       onClick={() => !disabled && onClick()}
       aria-label={side === "left" ? "Página anterior" : "Página siguiente"}

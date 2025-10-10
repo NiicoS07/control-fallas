@@ -3,16 +3,20 @@ import { PrismaClient } from "@prisma/client";
 
 const prisma = new PrismaClient();
 
-// ✅ GET: obtener laboratorios
+export const dynamic = "force-dynamic";
+
 export async function GET() {
   try {
     const labs = await prisma.laboratorio.findMany({
-      include: {
-        piso: { select: { id: true, nombre: true } },
-      },
+      include: { piso: { select: { id: true, nombre: true } } },
       orderBy: { id: "asc" },
     });
-    return NextResponse.json(labs);
+    // 👇 no-store
+    return NextResponse.json(labs, {
+      headers: {
+        "Cache-Control": "no-store",
+      },
+    });
   } catch (error) {
     console.error("Error al obtener laboratorios:", error);
     return NextResponse.json(

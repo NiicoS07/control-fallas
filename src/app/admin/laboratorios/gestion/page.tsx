@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+
+const CHANNEL = "labs";
 
 interface Laboratorio {
   id: number;
@@ -16,11 +18,39 @@ export default function GestionLaboratoriosPage() {
   const [nuevoLab, setNuevoLab] = useState({ nombre: "", numero: "" });
   const [editando, setEditando] = useState<Laboratorio | null>(null);
 
-  // Cargar laboratorios
+  // ✅ Canal en un ref (no se recrea en cada render)
+  const bcRef = useRef<BroadcastChannel | null>(null);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      bcRef.current = new BroadcastChannel("labs");
+    }
+    // cerrar SOLO al desmontar
+    return () => {
+      bcRef.current?.close();
+      bcRef.current = null;
+    };
+  }, []);
+
+  // ✅ Helper seguro (recrea si estaba cerrado)
+  function notifyLabsUpdated() {
+    try {
+      bcRef.current?.postMessage({ type: "labs-updated" });
+    } catch {
+      // Fast Refresh puede haber cerrado el canal
+      if (typeof window !== "undefined") {
+        bcRef.current = new BroadcastChannel("labs");
+        try {
+          bcRef.current.postMessage({ type: "labs-updated" });
+        } catch {}
+      }
+    }
+  }
+
   useEffect(() => {
     async function fetchLabs() {
       try {
-        const res = await fetch("/api/laboratorios");
+        const res = await fetch("/api/laboratorios", { cache: "no-store" });
         const data = await res.json();
         setLabs(data);
       } catch (err) {
@@ -46,29 +76,39 @@ export default function GestionLaboratoriosPage() {
       const data = await res.json();
       setLabs((prev) => [...prev, data]);
       setNuevoLab({ nombre: "", numero: "" });
+      notifyLabsUpdated(); // ✅
     }
   }
 
   async function handleEliminar(id: number) {
     if (!confirm("¿Seguro que quieres eliminar este laboratorio?")) return;
-    await fetch(`/api/laboratorios/${id}`, { method: "DELETE" });
-    setLabs((prev) => prev.filter((l) => l.id !== id));
+    const res = await fetch(`/api/laboratorios/${id}`, { method: "DELETE" });
+    if (res.ok) {
+      setLabs((prev) => prev.filter((l) => l.id !== id));
+      notifyLabsUpdated(); // ✅
+    }
   }
 
   async function handleActualizar(e: React.FormEvent) {
     e.preventDefault();
     if (!editando) return;
 
+    const payload = {
+      nombre: editando.nombre,
+      numero: editando.numero ?? null,
+    };
+
     const res = await fetch(`/api/laboratorios/${editando.id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(editando),
+      body: JSON.stringify(payload),
     });
 
     if (res.ok) {
       const updated = await res.json();
       setLabs((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
       setEditando(null);
+      notifyLabsUpdated(); // ✅
     }
   }
 
