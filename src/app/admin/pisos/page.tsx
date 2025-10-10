@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 
 interface Piso {
   id: number;
@@ -10,10 +11,11 @@ interface Piso {
 
 export default function GestionPisosPage() {
   const [pisos, setPisos] = useState<Piso[]>([]);
-  const [nuevoPiso, setNuevoPiso] = useState({ nombre: "", descripcion: "" });
   const [loading, setLoading] = useState(true);
+  const [nuevoPiso, setNuevoPiso] = useState({ nombre: "", descripcion: "" });
+  const [editando, setEditando] = useState<Piso | null>(null);
 
-  // Canal para notificar a Home / MapaPisos
+  // Canal para notificar a Home / MapaPisos (mismo patrón)
   const bcRef = useRef<BroadcastChannel | null>(null);
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -24,18 +26,20 @@ export default function GestionPisosPage() {
       bcRef.current = null;
     };
   }, []);
-  const notify = () => {
+  function notify() {
     try {
       bcRef.current?.postMessage({ type: "labs-updated" });
     } catch {
       if (typeof window !== "undefined") {
         bcRef.current = new BroadcastChannel("labs");
-        try { bcRef.current.postMessage({ type: "labs-updated" }); } catch {}
+        try {
+          bcRef.current.postMessage({ type: "labs-updated" });
+        } catch {}
       }
     }
-  };
+  }
 
-  // Obtener pisos (sin caché)
+  // Cargar pisos (sin caché)
   useEffect(() => {
     async function fetchPisos() {
       try {
@@ -51,8 +55,8 @@ export default function GestionPisosPage() {
     fetchPisos();
   }, []);
 
-  // Crear piso
-  async function handleCrearPiso(e: React.FormEvent) {
+  // Crear nuevo piso
+  async function handleCrear(e: React.FormEvent) {
     e.preventDefault();
     if (!nuevoPiso.nombre.trim()) return alert("El nombre es obligatorio.");
 
@@ -74,7 +78,7 @@ export default function GestionPisosPage() {
     const data = await res.json();
     setPisos((prev) => [...prev, data]);
     setNuevoPiso({ nombre: "", descripcion: "" });
-    notify(); // avisa para refrescar mapas/listas
+    notify();
   }
 
   // Eliminar piso
@@ -90,18 +94,17 @@ export default function GestionPisosPage() {
     notify();
   }
 
-  // Actualizar piso (prompt simple)
-  async function handleEditar(piso: Piso) {
-    const nombre = prompt("Nuevo nombre del piso:", piso.nombre);
-    if (nombre === null) return; // cancelado
-    const descripcion = prompt("Nueva descripción:", piso.descripcion ?? "") ?? "";
+  // Guardar edición
+  async function handleActualizar(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editando) return;
 
     const payload = {
-      nombre: nombre.trim(),
-      descripcion: descripcion.trim() || null,
+      nombre: editando.nombre.trim(),
+      descripcion: (editando.descripcion ?? "").toString().trim() || null,
     };
 
-    const res = await fetch(`/api/pisos/${piso.id}`, {
+    const res = await fetch(`/api/pisos/${editando.id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
@@ -115,86 +118,145 @@ export default function GestionPisosPage() {
 
     const data = await res.json();
     setPisos((prev) => prev.map((p) => (p.id === data.id ? data : p)));
+    setEditando(null);
     notify();
   }
 
-  if (loading) {
-    return <div className="p-10 text-center text-gray-500">Cargando pisos...</div>;
-  }
+  if (loading)
+    return <div className="flex items-center justify-center h-64 text-gray-500">Cargando...</div>;
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
-      <h1 className="text-2xl font-semibold">Gestión de Pisos</h1>
-
-      {/* Crear nuevo piso */}
-      <form
-        onSubmit={handleCrearPiso}
-        className="bg-white p-4 rounded-lg shadow flex flex-col sm:flex-row gap-4"
-      >
-        <input
-          type="text"
-          placeholder="Nombre del piso"
-          value={nuevoPiso.nombre}
-          onChange={(e) => setNuevoPiso({ ...nuevoPiso, nombre: e.target.value })}
-          className="border rounded p-2 flex-1"
-        />
-        <input
-          type="text"
-          placeholder="Descripción (opcional)"
-          value={nuevoPiso.descripcion}
-          onChange={(e) => setNuevoPiso({ ...nuevoPiso, descripcion: e.target.value })}
-          className="border rounded p-2 flex-1"
-        />
-        <button
-          type="submit"
-          className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded"
+    <div className="min-h-screen bg-slate-100">
+      <header className="max-w-5xl mx-auto px-4 py-6 flex justify-between items-center">
+        <h2 className="text-xl font-semibold">Gestión de Pisos</h2>
+        <Link
+          href="/admin/laboratorios"
+          className="px-4 py-2 bg-gray-200 rounded hover:bg-gray-300 text-sm font-medium"
         >
-          Crear piso
-        </button>
-      </form>
+          ← Volver al mapa
+        </Link>
+      </header>
 
-      {/* Lista de pisos */}
-      <div className="bg-white rounded-lg shadow p-4">
-        {pisos.length === 0 ? (
-          <p className="text-gray-500">No hay pisos registrados.</p>
-        ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b text-left text-gray-700">
-                <th className="p-2">ID</th>
-                <th className="p-2">Nombre</th>
-                <th className="p-2">Descripción</th>
-                <th className="p-2 text-center">Acciones</th>
-              </tr>
-            </thead>
-            <tbody>
-              {pisos.map((p) => (
-                <tr key={p.id} className="border-b hover:bg-gray-50">
-                  <td className="p-2">{p.id}</td>
-                  <td className="p-2">{p.nombre}</td>
-                  <td className="p-2">{p.descripcion ?? "-"}</td>
-                  <td className="p-2 text-center">
-                    <div className="flex flex-col sm:flex-row gap-2 justify-center items-center">
-                      <button onClick={() => handleEditar(p)} className="text-blue-600 hover:underline">
-                        Editar
-                      </button>
-                      <button
-                        onClick={() => (window.location.href = `/admin/pisos/${p.id}/layout`)}
-                        className="text-green-600 hover:underline"
-                      >
-                        Ver layout
-                      </button>
-                      <button onClick={() => handleEliminar(p.id)} className="text-red-600 hover:underline">
-                        Eliminar
-                      </button>
-                    </div>
-                  </td>
+      <main className="max-w-5xl mx-auto px-4 pb-10 space-y-8">
+        {/* Crear nuevo piso */}
+        <section className="bg-white rounded-xl shadow p-4">
+          <h3 className="font-semibold mb-3 text-gray-700">Agregar piso</h3>
+          <form onSubmit={handleCrear} className="flex flex-wrap gap-3">
+            <input
+              type="text"
+              value={nuevoPiso.nombre}
+              onChange={(e) => setNuevoPiso({ ...nuevoPiso, nombre: e.target.value })}
+              placeholder="Nombre del piso"
+              className="border border-gray-300 rounded-lg p-2 w-full sm:w-60"
+            />
+            <input
+              type="text"
+              value={nuevoPiso.descripcion}
+              onChange={(e) => setNuevoPiso({ ...nuevoPiso, descripcion: e.target.value })}
+              placeholder="Descripción (opcional)"
+              className="border border-gray-300 rounded-lg p-2 w-full sm:w-72"
+            />
+            <button
+              type="submit"
+              className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg shadow-sm"
+            >
+              Crear
+            </button>
+          </form>
+        </section>
+
+        {/* Tabla de pisos */}
+        <section className="bg-white rounded-xl shadow p-4">
+          <h3 className="font-semibold mb-4 text-gray-700">Listado de pisos</h3>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm text-left border-collapse">
+              <thead>
+                <tr className="bg-gray-100 text-gray-700">
+                  <th className="p-2">Nombre</th>
+                  <th className="p-2">Descripción</th>
+                  <th className="p-2 text-center">Acciones</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+              </thead>
+              <tbody>
+                {pisos.map((piso) => (
+                  <tr key={piso.id} className="border-t">
+                    <td className="p-2">
+                      {editando?.id === piso.id ? (
+                        <input
+                          value={editando.nombre}
+                          onChange={(e) => setEditando({ ...editando, nombre: e.target.value })}
+                          className="border border-gray-300 rounded p-1"
+                        />
+                      ) : (
+                        piso.nombre
+                      )}
+                    </td>
+                    <td className="p-2">
+                      {editando?.id === piso.id ? (
+                        <input
+                          value={editando.descripcion ?? ""}
+                          onChange={(e) =>
+                            setEditando({ ...editando, descripcion: e.target.value })
+                          }
+                          className="border border-gray-300 rounded p-1 w-full"
+                        />
+                      ) : (
+                        piso.descripcion ?? "-"
+                      )}
+                    </td>
+                    <td className="p-2 flex gap-2 justify-center">
+                      {editando?.id === piso.id ? (
+                        <>
+                          <button
+                            onClick={handleActualizar}
+                            className="text-green-600 hover:text-green-800 text-sm font-medium"
+                          >
+                            Guardar
+                          </button>
+                          <button
+                            onClick={() => setEditando(null)}
+                            className="text-gray-500 hover:text-gray-700 text-sm font-medium"
+                          >
+                            Cancelar
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            onClick={() => setEditando(piso)}
+                            className="text-blue-600 hover:text-blue-800 text-sm font-medium"
+                          >
+                            Editar
+                          </button>
+                          <Link
+                            href={`/admin/pisos/${piso.id}/layout`}
+                            className="text-green-600 hover:text-green-800 text-sm font-medium"
+                          >
+                            Ver layout
+                          </Link>
+                          <button
+                            onClick={() => handleEliminar(piso.id)}
+                            className="text-red-600 hover:text-red-800 text-sm font-medium"
+                          >
+                            Eliminar
+                          </button>
+                        </>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+                {pisos.length === 0 && (
+                  <tr>
+                    <td colSpan={3} className="text-center py-4 text-gray-500">
+                      No hay pisos registrados.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </main>
     </div>
   );
 }
