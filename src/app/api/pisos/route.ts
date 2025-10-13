@@ -5,7 +5,7 @@ const prisma = new PrismaClient();
 
 export const dynamic = "force-dynamic";
 
-// ✅ Obtener todos los pisos (SIN caché)
+// ✅ Obtener todos los pisos
 export async function GET() {
   try {
     const pisos = await prisma.piso.findMany({
@@ -14,38 +14,57 @@ export async function GET() {
           select: { id: true, nombre: true, numero: true, layoutJson: true },
         },
       },
-      orderBy: { id: "asc" },
+      orderBy: { numero: "asc" },
     });
 
-    // 👇 Evitar caché
     return NextResponse.json(pisos, {
       headers: { "Cache-Control": "no-store" },
     });
   } catch (error) {
     console.error("Error al obtener pisos:", error);
-    return NextResponse.json({ error: "Error al obtener pisos" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Error al obtener pisos" },
+      { status: 500 }
+    );
   }
 }
 
 // ✅ Crear nuevo piso
 export async function POST(req: Request) {
   try {
-    const { nombre, descripcion } = await req.json();
+    const { nombre, descripcion, tipo, numero } = await req.json();
 
-    if (!nombre) {
+    if (!nombre || !tipo || !numero) {
       return NextResponse.json(
-        { error: "El campo 'nombre' es obligatorio." },
+        { error: "Los campos 'nombre', 'tipo' y 'numero' son obligatorios." },
         { status: 400 }
       );
     }
 
-    const nuevoPiso = await prisma.piso.create({
-      data: { nombre, descripcion },
+    // Validar tipo de piso
+    const tipoValido = ["LABORATORIO", "AULA"];
+    if (!tipoValido.includes(tipo)) {
+      return NextResponse.json(
+        { error: "Tipo de piso inválido." },
+        { status: 400 }
+      );
+    }
+
+    const piso = await prisma.piso.create({
+      data: {
+        nombre,
+        descripcion: descripcion || null,
+        numero: Number(numero),
+        tipo, // 👈 enum directamente
+      },
     });
 
-    return NextResponse.json(nuevoPiso, { status: 201 });
+    return NextResponse.json(piso, { status: 201 });
   } catch (error) {
     console.error("Error al crear piso:", error);
-    return NextResponse.json({ error: "Error al crear piso" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Error al crear piso" },
+      { status: 500 }
+    );
   }
 }

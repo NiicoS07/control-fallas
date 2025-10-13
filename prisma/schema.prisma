@@ -9,8 +9,18 @@ generator client {
 }
 
 
+
+
+enum TipoPisoEnum {
+  LABORATORIO
+  AULA
+}
+
+
 model Piso {
   id            Int             @id @default(autoincrement())
+  numero        Int
+  tipo          TipoPisoEnum
   nombre        String
   descripcion   String?
   laboratorios  Laboratorio[]
@@ -18,6 +28,7 @@ model Piso {
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt
 }
+
 
 model Laboratorio {
   id            Int             @id @default(autoincrement())
