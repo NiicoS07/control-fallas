@@ -18,6 +18,7 @@ interface Piso {
 }
 
 interface Casilla {
+  bloqueado: any;
   id?: string | number;
   label?: string;
   labId?: number | null;
@@ -139,6 +140,22 @@ export default function MapaPisos() {
                     const estado: Estado =
                       (x + y) % 3 === 0 ? "ok" : (x + y) % 2 === 0 ? "warn" : "down";
 
+if (c.bloqueado) {
+  return (
+    <div
+      key={`${x}-${y}`}
+      className="w-[2.8rem] h-[2.8rem] sm:w-14 sm:h-14 md:w-[4.5rem] md:h-[4.5rem] lg:w-[5rem] lg:h-[5rem]
+      bg-gray-300 border border-gray-400 rounded-md flex items-center justify-center text-[0.55rem] sm:text-xs font-medium text-gray-700"
+    >
+      {c.label || "Bloqueado"}
+    </div>
+  );
+}
+
+
+
+
+
                     if (!c.labId) {
                       return (
                         <div
@@ -157,6 +174,7 @@ export default function MapaPisos() {
                         key={c.id || `${x}-${y}`}
                         onClick={() =>
                           setSelected({
+                            bloqueado: c.bloqueado,
                             id: c.labId || 0,
                             sala: lab?.nombre || c.label,
                             estado,

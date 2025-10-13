@@ -19,6 +19,7 @@ import {
   snapCenterToCursor,
   createSnapModifier,
 } from "@dnd-kit/modifiers";
+import { toast } from "sonner";
 
 /* ----------------- Tipos ----------------- */
 type Estado = "ok" | "warn" | "down";
@@ -41,6 +42,7 @@ interface Casilla {
   labNombre?: string | null;
   x: number;
   y: number;
+  bloqueado?: boolean;
 }
 
 /* ----------------- Constantes ----------------- */
@@ -328,10 +330,16 @@ async function handleDragEnd(event: any) {
         if (!pisoDestino || !pisoDestino.layoutJson) return updatedPisos;
 
         // celda destino por coordenadas absolutas
-        const destinoCelda = pisoDestino.layoutJson
-          .flat()
-          .find((c) => c.x === targetX && c.y === targetY);
-        if (!destinoCelda) return updatedPisos;
+const destinoCelda = pisoDestino.layoutJson
+  .flat()
+  .find((c) => c.x === targetX && c.y === targetY);
+
+// 🔒 Si la celda está bloqueada, no permitimos drop
+if (!destinoCelda || destinoCelda.bloqueado) {
+  toast.error("❌ No se puede colocar un laboratorio en una zona bloqueada.");
+  return updatedPisos;
+}
+
 
         const origenCelda = pisoOrigen
           ? pisoOrigen.layoutJson?.flat().find((c) => c.labId === labIdOrigen)
@@ -522,24 +530,29 @@ async function handleDragEnd(event: any) {
                         >
                           {rows.map((fila, y) => (
                             <div key={y} className="flex justify-center gap-2">
-                              {fila.map((celda) => (
-                                <DroppableCell key={celda.id} celda={celda} pisoId={p.id}>
-                                  {celda.labId ? (
-                                    <DraggableLab
-                                      lab={{
-                                        id: celda.labId,
-                                        nombre: getLabName(celda.labId), // ✅ siempre desde labs[]
-                                        pisoId: p.id,
-                                      }}
-                                      asignado
-                                    />
-                                  ) : (
-                                    <div className="w-16 h-16 bg-white border border-gray-300 rounded-xl shadow-[0_1px_4px_rgba(0,0,0,0.06)] flex items-center justify-center text-xs text-gray-400">
-                                      {celda.label || ""}
-                                    </div>
-                                  )}
-                                </DroppableCell>
-                              ))}
+{fila.map((celda) => (
+  <DroppableCell key={celda.id} celda={celda} pisoId={p.id}>
+    {celda.bloqueado ? (
+      <div className="w-16 h-16 bg-gray-300 border border-gray-400 rounded-xl flex items-center justify-center text-xs text-gray-700 font-medium">
+        {celda.label || "Bloqueado"}
+      </div>
+    ) : celda.labId ? (
+      <DraggableLab
+        lab={{
+          id: celda.labId,
+          nombre: getLabName(celda.labId),
+          pisoId: p.id,
+        }}
+        asignado
+      />
+    ) : (
+      <div className="w-16 h-16 bg-white border border-gray-300 rounded-xl shadow-sm flex items-center justify-center text-xs text-gray-400">
+        {celda.label || ""}
+      </div>
+    )}
+  </DroppableCell>
+))}
+
                             </div>
                           ))}
                         </div>
