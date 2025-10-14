@@ -1,30 +1,34 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 type Estado = "ok" | "warn" | "down";
 
-interface Laboratorio {
-  id: number;
-  nombre: string;
-  numero?: string;
-}
+interface Laboratorio { id: number; nombre: string; numero?: string; }
+interface Aula { id: number; nombre: string; numero?: string; }
 
 interface Piso {
-  layoutJson: Casilla[][];
   id: number;
   nombre: string;
-  laboratorios: Laboratorio[];
+  tipo: "LABORATORIO" | "AULA";
+  layoutJson: Casilla[][];
+  laboratorios?: Laboratorio[];
+  aulas?: Aula[];
+  // Agregamos el tipo de piso para identificarlo
 }
 
 interface Casilla {
-  bloqueado: any;
+  bloqueado?: boolean;
   id?: string | number;
   label?: string;
+  // genéricos / compat
+  salaId?: number | null;
   labId?: number | null;
+  // opcionales de layout
+  salaNombre?: string | null;
   x?: number;
   y?: number;
-  sala?: string;
   estado?: Estado;
   issues?: string[];
 }
@@ -32,20 +36,33 @@ interface Casilla {
 export default function MapaPisos() {
   const [pisos, setPisos] = useState<Piso[]>([]);
   const [loading, setLoading] = useState(true);
-  const [selected, setSelected] = useState<Casilla | null>(null);
+  const [selected, setSelected] = useState<{ id: number; label?: string; estado: Estado; issues: string[]; pisoId: number; tipoPiso: "LABORATORIO" | "AULA" } | null>(null);
 
   const bcRef = useRef<BroadcastChannel | null>(null);
 
-  // Helpers para nombres (siempre desde la lista de labs del piso)
-  function getLabById(piso: Piso, labId?: number | null) {
-    if (!labId) return null;
-    return piso.laboratorios?.find((l) => l.id === labId) ?? null;
-  }
-  function splitName(n?: string) {
-    if (!n) return ["Lab", ""];
+  // Helpers
+  const assignedId = (piso: Piso, c: Casilla) =>
+    piso.tipo === "AULA" ? (c.salaId ?? c.labId ?? null) : (c.labId ?? c.salaId ?? null);
+
+  const getSalaById = (piso: Piso, id?: number | null) => {
+    if (!id) return null;
+    return piso.tipo === "LABORATORIO"
+      ? piso.laboratorios?.find(l => l.id === id) ?? null
+      : piso.aulas?.find(a => a.id === id) ?? null;
+  };
+
+  const displayName = (piso: Piso, c: Casilla): string | undefined => {
+    // Preferimos el nombre guardado en layout (salaNombre para aulas)
+    if (piso.tipo === "AULA" && c.salaNombre) return c.salaNombre;
+    const n = getSalaById(piso, assignedId(piso, c))?.nombre ?? c.label;
+    return n || undefined;
+  };
+
+  const splitName = (n?: string) => {
+    if (!n) return ["", ""];
     const parts = n.trim().split(/\s+/);
-    return [parts[0] ?? "Lab", parts[1] ?? ""];
-  }
+    return [parts[0] ?? "", parts[1] ?? ""];
+  };
 
   useEffect(() => {
     let mounted = true;
@@ -56,20 +73,19 @@ export default function MapaPisos() {
         const data = await res.json();
         if (!mounted) return;
 
-        // Normaliza en memoria: quita labNombre heredado si existiera
+        // Limpieza de legacy
         for (const p of data as Piso[]) {
           if (!p.layoutJson) continue;
           for (const fila of p.layoutJson) {
             for (const celda of fila) {
-              // @ts-ignore
-              if ("labNombre" in celda) delete (celda as any).labNombre;
+              delete (celda as any).labNombre; // usamos salaNombre como fallback visual
             }
           }
         }
 
         setPisos(data);
-      } catch (error) {
-        console.error("Error al obtener pisos:", error);
+      } catch (e) {
+        console.error("Error al obtener pisos:", e);
       } finally {
         if (mounted) setLoading(false);
       }
@@ -77,18 +93,32 @@ export default function MapaPisos() {
 
     fetchPisos();
 
-    // Refetch al volver el foco (p.ej. al volver desde Gestión)
+    // Refetch al volver el foco
     const onVis = () => {
       if (document.visibilityState === "visible") fetchPisos();
     };
     document.addEventListener("visibilitychange", onVis);
 
-    // Listener de BroadcastChannel
+    // BroadcastChannel (labs + aulas)
     if (typeof window !== "undefined") {
-      bcRef.current = new BroadcastChannel("labs");
-      bcRef.current.onmessage = (e) => {
-        if (e?.data?.type === "labs-updated") fetchPisos();
+      const bcLabs = new BroadcastChannel("labs");
+      const bcAulas = new BroadcastChannel("aulas");
+
+      const handler = (e: MessageEvent) => {
+        if (
+          e?.data?.type === "rooms-updated" ||
+          e?.data?.type === "labs-updated" ||
+          e?.data?.type === "aulas-updated"
+        ) {
+          fetchPisos();
+        }
       };
+
+      bcLabs.onmessage = handler;
+      bcAulas.onmessage = handler;
+
+      // guardamos uno para limpiar seguro
+      bcRef.current = bcLabs;
     }
 
     return () => {
@@ -96,87 +126,94 @@ export default function MapaPisos() {
       document.removeEventListener("visibilitychange", onVis);
       bcRef.current?.close();
       bcRef.current = null;
+      try { new BroadcastChannel("aulas").close(); } catch {}
     };
   }, []);
+
+  // Bloquear scroll cuando el modal está abierto
+  useEffect(() => {
+    if (!selected) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = prev; };
+  }, [selected]);
 
   function renderPlano(piso: Piso) {
     const layout = piso.layoutJson;
     if (!layout || layout.length === 0) {
-      return (
-        <p className="text-gray-500 text-sm">Este piso no tiene layout definido.</p>
-      );
+      return <p className="text-gray-500 text-sm">Este piso no tiene layout definido.</p>;
     }
 
-    const countLabs = layout.flat().filter((c) => c.labId).length;
+    const countSalas = layout.flat().filter((c) => assignedId(piso, c)).length;
+    const esLab = piso.tipo === "LABORATORIO";
+    const tipoNombre = esLab ? "laboratorio" : "aula";
 
     return (
       <section key={piso.id} className="bg-white rounded-xl shadow p-4 flex flex-col gap-3">
         <div className="flex items-center justify-between mb-2">
           <h3 className="font-semibold">{piso.nombre}</h3>
           <span className="text-sm bg-gray-100 px-2 py-1 rounded">
-            {countLabs} laboratorios
+            {countSalas} {esLab ? "laboratorios" : "aulas"}
           </span>
         </div>
 
-        {/* Render del layout real */}
-        <div className="w-full relative overflow-x-auto overflow-y-hidden min-h-fit max-h-none">
+        <div className="w-full relative overflow-x-auto overflow-y-hidden">
           <div className="flex flex-col gap-2 min-w-max px-1 pt-2 pb-2">
-            {countLabs === 0 ? (
+            {countSalas === 0 ? (
               <div className="flex flex-col items-center justify-center h-48">
                 <p className="text-gray-500 mb-3 text-sm text-center">
-                  No hay laboratorios asignados a este piso.
+                  No hay {tipoNombre}s asignados a este piso.
                 </p>
                 <button
-                  onClick={() => (window.location.href = "/admin/laboratorios")}
+                  onClick={() => (window.location.href = esLab ? "/admin/laboratorios" : "/admin/aulas")}
                   className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-sm rounded-lg shadow-sm transition"
                 >
-                  Asignar laboratorio
+                  Asignar {tipoNombre}
                 </button>
               </div>
             ) : (
               layout.map((fila, y) => (
                 <div key={y} className="flex justify-center gap-2 sm:gap-3">
                   {fila.map((c, x) => {
+                    const idAsig = assignedId(piso, c);
                     const estado: Estado =
                       (x + y) % 3 === 0 ? "ok" : (x + y) % 2 === 0 ? "warn" : "down";
 
-if (c.bloqueado) {
-  return (
-    <div
-      key={`${x}-${y}`}
-      className="w-[2.8rem] h-[2.8rem] sm:w-14 sm:h-14 md:w-[4.5rem] md:h-[4.5rem] lg:w-[5rem] lg:h-[5rem]
-      bg-gray-300 border border-gray-400 rounded-md flex items-center justify-center text-[0.55rem] sm:text-xs font-medium text-gray-700"
-    >
-      {c.label || "Bloqueado"}
-    </div>
-  );
-}
-
-
-
-
-
-                    if (!c.labId) {
+                    if (c.bloqueado) {
                       return (
                         <div
                           key={`${x}-${y}`}
-                          className="w-[2.8rem] h-[2.8rem] sm:w-14 sm:h-14 md:w-[4.5rem] md:h-[4.5rem] lg:w-[5rem] lg:h-[5rem]
-                          bg-gray-50 border border-gray-200 rounded-md shadow-inner opacity-70"
+className="w-[2.8rem] h-[2.8rem] sm:w-14 sm:h-14 md:w-[4.5rem] md:h-[4.5rem]
+                                   bg-gray-300 border border-gray-400 rounded-md grid place-items-center
+                                   text-[0.55rem] sm:text-xs font-medium text-gray-700 text-center px-1"
+                        >
+                          {c.label || "Bloqueado"}
+                        </div>
+                      );
+                    }
+
+                    // celda vacía
+                    if (!idAsig) {
+                      return (
+                        <div
+                          key={`${x}-${y}`}
+                          className="w-[2.8rem] h-[2.8rem] sm:w-14 sm:h-14 md:w-[4.5rem] md:h-[4.5rem]
+                                   bg-gray-50 border border-gray-200 rounded-md shadow-inner opacity-70"
                         />
                       );
                     }
 
-                    const lab = getLabById(piso, c.labId);
-                    const [n1, n2] = splitName(lab?.nombre);
+                    // nombre visible (layout -> colección -> label)
+                    const nombre = displayName(piso, c);
+                    const [n1, n2] = splitName(nombre);
+                    const isSelected = selected?.id === idAsig;
 
                     return (
                       <button
                         key={c.id || `${x}-${y}`}
                         onClick={() =>
                           setSelected({
-                            bloqueado: c.bloqueado,
-                            id: c.labId || 0,
-                            sala: lab?.nombre || c.label,
+                            id: idAsig!,
                             estado,
                             issues:
                               estado === "ok"
@@ -184,27 +221,24 @@ if (c.bloqueado) {
                                 : estado === "warn"
                                 ? ["Revisión pendiente"]
                                 : ["Error crítico detectado"],
+                            label: nombre,
+                            pisoId: piso.id, // Guardar el ID del piso
+                            tipoPiso: piso.tipo, // Guardar el tipo de piso
                           })
                         }
-                        className={`w-[2.8rem] h-[2.8rem] sm:w-14 sm:h-14 md:w-[4.5rem] md:h-[4.5rem] lg:w-[5rem] lg:h-[5rem]
-                          rounded-lg font-semibold border flex flex-col items-center justify-center
-                          text-[0.48rem] sm:text-[0.6rem] md:text-xs lg:text-sm leading-tight text-center
-                          ${
-                            estado === "ok"
-                              ? "bg-green-50 border-green-300 text-green-700"
-                              : estado === "warn"
-                              ? "bg-yellow-50 border-yellow-300 text-yellow-800"
-                              : "bg-red-50 border-red-300 text-red-800"
-                          }
-                          ${selected?.id === c.labId ? "ring-2 ring-red-600" : ""}
-                          hover:scale-[1.04] hover:z-10 relative transition-transform duration-150 ease-out
-                        `}
+                        className={`w-[2.8rem] h-[2.8rem] sm:w-14 sm:h-14 md:w-[4.5rem] md:h-[4.5rem]
+                                    rounded-lg font-semibold border flex flex-col items-center justify-center text-[0.48rem] sm:text-[0.6rem] md:text-xs leading-tight text-center ${
+ estado === "ok"
+ ? "bg-green-50 border-green-300 text-green-700"
+ : estado === "warn"
+ ? "bg-yellow-50 border-yellow-300 text-yellow-800"
+ : "bg-red-50 border-red-300 text-red-800"
+ } ${isSelected && selected.pisoId === piso.id && selected.tipoPiso === piso.tipo ? "ring-2 ring-red-600" : ""}
+                                    hover:scale-[1.04] hover:z-10 relative transition-transform duration-150 ease-out`}
                       >
-                        <div className="flex flex-col items-center justify-center leading-tight text-center">
+                        <div className="flex flex-col items-center justify-center">
                           <span className="font-medium">{n1}</span>
-                          <span className="text-[0.55rem] sm:text-[0.625rem] md:text-xs lg:text-sm">
-                            {n2}
-                          </span>
+                          <span className="text-[0.55rem] sm:text-[0.625rem] md:text-xs">{n2}</span>
                         </div>
                       </button>
                     );
@@ -219,11 +253,7 @@ if (c.bloqueado) {
   }
 
   if (loading) {
-    return (
-      <div className="flex items-center justify-center h-64 text-gray-500">
-        Cargando pisos...
-      </div>
-    );
+    return <div className="flex items-center justify-center h-64 text-gray-500">Cargando pisos...</div>;
   }
 
   if (pisos.length === 0) {
@@ -246,46 +276,56 @@ if (c.bloqueado) {
         <div key={piso.id}>{renderPlano(piso)}</div>
       ))}
 
-      {/* Modal detalle */}
-      {selected && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
-          <div className="bg-white p-6 rounded-lg shadow w-96 relative">
-            <button
+      {selected &&
+        createPortal(
+          <div className="fixed inset-0 z-[9999]">
+            {/* Backdrop para cerrar */}
+            <div
+              className="absolute inset-0 bg-black/60"
               onClick={() => setSelected(null)}
-              className="absolute top-2 right-2 text-gray-500 hover:text-black"
-            >
-              ✕
-            </button>
-            <h4 className="font-bold text-lg mb-2">
-              {selected.sala || "Laboratorio"} {selected.id ?? ""}
-            </h4>
-            <span
-              className={`inline-block px-2 py-1 text-xs rounded mb-4 
-                ${selected.estado === "ok" ? "bg-green-100 text-green-700" : ""}
-                ${selected.estado === "warn" ? "bg-yellow-100 text-yellow-800" : ""}
-                ${selected.estado === "down" ? "bg-red-100 text-red-800" : ""}`}
-            >
-              Estado:{" "}
-              {selected.estado === "ok"
-                ? "OK"
-                : selected.estado === "warn"
-                ? "Atención"
-                : selected.estado === "down"
-                ? "Crítico"
-                : "Sin estado"}
-            </span>
+              aria-hidden="true"
+            />
+            {/* Contenido centrado */}
+            <div className="relative z-[1] flex min-h-full items-center justify-center p-4">
+              <div
+                className="bg-white p-6 rounded-lg shadow-xl w-96 relative"
+                role="dialog"
+                aria-modal="true"
+              >
+                <button
+                  onClick={() => setSelected(null)}
+                  className="absolute top-2 right-2 text-gray-500 hover:text-black"
+                  aria-label="Cerrar"
+                >
+                  ✕
+                </button>
 
-            <p className="font-medium">Fallas reportadas:</p>
-            <ul className="list-disc list-inside text-sm text-gray-700 mb-4">
-              {selected.issues && selected.issues.length > 0 ? (
-                selected.issues.map((issue, i) => <li key={i}>{issue}</li>)
-              ) : (
-                <li className="text-gray-400">Sin fallas registradas.</li>
-              )}
-            </ul>
-          </div>
-        </div>
-      )}
+                <h4 className="font-bold text-lg mb-2">{selected.label}</h4>
+                <span
+                  className={`inline-block px-2 py-1 text-xs rounded mb-4 ${
+                    selected.estado === "ok"
+                      ? "bg-green-100 text-green-700"
+                      : selected.estado === "warn"
+                      ? "bg-yellow-100 text-yellow-800"
+                      : "bg-red-100 text-red-800"
+                  }`}
+                >
+                  Estado: {selected.estado === "ok" ? "OK" : selected.estado === "warn" ? "Atención" : "Crítico"}
+                </span>
+
+                <p className="font-medium">Fallas reportadas:</p>
+                <ul className="list-disc list-inside text-sm text-gray-700 mb-1">
+                  {selected.issues.length > 0 ? (
+                    selected.issues.map((issue, i) => <li key={i}>{issue}</li>)
+                  ) : (
+                    <li className="text-gray-400">Sin fallas registradas.</li>
+                  )}
+                </ul>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </>
   );
 }

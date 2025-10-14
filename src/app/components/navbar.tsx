@@ -162,6 +162,14 @@ export default function Navbar() {
                   Laboratorios
                 </a>
               </li>
+                            <li>
+                <a
+                  href="/admin/aulas"
+                  className="block py-2 px-3 text-white rounded md:p-0 hover:text-gray-200"
+                >
+                  Aulas
+                </a>
+              </li>
             </ul>
           </div>
         </div>
@@ -201,6 +209,11 @@ export default function Navbar() {
           <li>
             <a href="/admin/laboratorios" className="block py-2 hover:text-gray-200">
               Laboratorios
+            </a>
+          </li>
+          <li>
+            <a href="/admin/aulas" className="block py-2 hover:text-gray-200">
+              Aulas
             </a>
           </li>
         </ul>

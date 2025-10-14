@@ -142,7 +142,7 @@ useEffect(() => {
       fetch("/api/pisos", { cache: "no-store" }),
       fetch("/api/laboratorios", { cache: "no-store" }),
     ]);
-    const pisosData: Piso[] = await resPisos.json();
+    const pisosData: Piso[] = (await resPisos.json()).filter((p: { tipo: string; }) => p.tipo === "LABORATORIO");
     const labsData: Laboratorio[] = await resLabs.json();
 
     const initial: Record<number, number> = {};
@@ -164,7 +164,7 @@ useEffect(() => {
   if (typeof window !== "undefined") {
     bcRef.current = new BroadcastChannel("labs");
     bcRef.current.onmessage = (e) => {
-      if (e?.data?.type === "labs-updated") fetchData();
+      if (e?.data?.type === "rooms-updated") fetchData();
     };
   }
 
