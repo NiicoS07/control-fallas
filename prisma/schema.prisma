@@ -22,7 +22,6 @@ model Piso {
   numero        Int
   tipo          TipoPisoEnum
   nombre        String
-  descripcion   String?
   laboratorios  Laboratorio[]
   layoutJson    Json?
   createdAt     DateTime        @default(now())
@@ -36,21 +35,9 @@ model Laboratorio {
   numero        String?
   pisoId        Int?
   piso          Piso?            @relation(fields: [pisoId], references: [id])
-  casillas      Casilla[]
   layoutJson    Json?
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt
-}
-
-model Casilla {
-  id             Int             @id @default(autoincrement())
-  numero         Int?
-  fila           Int?
-  columna        Int?
-  estado         String?
-  laboratorioId  Int
-  laboratorio    Laboratorio     @relation(fields: [laboratorioId], references: [id])
-  equipo         Equipo?
 }
 
 model Equipo {
@@ -61,8 +48,6 @@ model Equipo {
   modelo         String?
   estado         String?
   descripcion    String?
-  casillaId      Int?            @unique
-  casilla        Casilla?        @relation(fields: [casillaId], references: [id])
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
 }

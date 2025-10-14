@@ -7,7 +7,6 @@ interface Piso {
   id: number;
   numero: number;
   nombre: string;
-  descripcion?: string | null;
   tipo: "LABORATORIO" | "AULA";
 }
 
@@ -18,7 +17,6 @@ export default function GestionPisosPage() {
   const [nuevoPiso, setNuevoPiso] = useState({
     numero: "",
     tipo: "",
-    descripcion: "",
   });
 
   const bcRef = useRef<BroadcastChannel | null>(null);
@@ -71,7 +69,6 @@ export default function GestionPisosPage() {
         nombre,
         numero,
         tipo: nuevoPiso.tipo,
-        descripcion: nuevoPiso.descripcion || null,
       }),
     });
 
@@ -83,7 +80,7 @@ export default function GestionPisosPage() {
 
     const data = await res.json();
     setPisos((prev) => [...prev, data]);
-    setNuevoPiso({ numero: "", tipo: "", descripcion: "" });
+    setNuevoPiso({ numero: "", tipo: ""});
     notify();
   }
 
@@ -147,15 +144,7 @@ export default function GestionPisosPage() {
               <option value="AULA">Aula</option>
             </select>
 
-            <input
-              type="text"
-              value={nuevoPiso.descripcion}
-              onChange={(e) =>
-                setNuevoPiso({ ...nuevoPiso, descripcion: e.target.value })
-              }
-              placeholder="Descripción (opcional)"
-              className="border border-gray-300 rounded-lg p-2 flex-1 min-w-[10rem]"
-            />
+            
 
             <button
               type="submit"
@@ -176,7 +165,7 @@ export default function GestionPisosPage() {
                   <th className="p-2">Número</th>
                   <th className="p-2">Tipo</th>
                   <th className="p-2">Nombre</th>
-                  <th className="p-2">Descripción</th>
+
                   <th className="p-2 text-center">Acciones</th>
                 </tr>
               </thead>
@@ -188,7 +177,7 @@ export default function GestionPisosPage() {
                       {piso.tipo === "LABORATORIO" ? "Laboratorio" : "Aula"}
                     </td>
                     <td className="p-2">{piso.nombre}</td>
-                    <td className="p-2">{piso.descripcion ?? "-"}</td>
+
                     <td className="p-2 flex gap-2 justify-center">
                       <Link
                         href={`/admin/pisos/${piso.id}/layout`}

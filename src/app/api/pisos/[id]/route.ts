@@ -56,7 +56,7 @@ export async function PUT(
     const data: any = {};
 
     if (body.nombre) data.nombre = body.nombre;
-    if (body.descripcion !== undefined) data.descripcion = body.descripcion;
+    
     if (body.numero !== undefined) data.numero = Number(body.numero);
     if (body.tipo !== undefined) {
       const tipoValido = ["LABORATORIO", "AULA"];

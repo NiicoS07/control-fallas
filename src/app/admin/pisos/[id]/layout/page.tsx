@@ -32,8 +32,9 @@ export default function PisoLayoutGeneratorPage() {
   const [cols, setCols] = useState(5);
   const [loading, setLoading] = useState(true);
   const [unsaved, setUnsaved] = useState(false);
-  const [paintMode, setPaintMode] = useState(false); // 🖌️ modo bloquear
+  const [paintMode, setPaintMode] = useState(false);
   const [isMouseDown, setIsMouseDown] = useState(false);
+  const [modalCelda, setModalCelda] = useState<{ x: number; y: number; label: string } | null>(null);
 
   const initialJson = useRef<string>("");
 
@@ -112,25 +113,66 @@ export default function PisoLayoutGeneratorPage() {
     setUnsaved(true);
   }
 
-async function handleSave() {
-  await fetch(`/api/pisos/${pisoId}`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ layoutJson: grid }),
-  });
+  async function handleSave() {
+    try {
+      const pisoRes = await fetch(`/api/pisos/${pisoId}`, { cache: "no-store" });
+      const pisoData = await pisoRes.json();
 
-  // Notificar cambios globales
-  if (typeof window !== "undefined") {
-    const bc = new BroadcastChannel("labs");
-    bc.postMessage({ type: "labs-updated" });
-    bc.close();
+      const labsEnLayout =
+        pisoData?.laboratorios?.flatMap((l: any) => ({
+          id: l.id,
+          nombre: l.nombre,
+          layoutJson: l.layoutJson,
+        })) ?? [];
+
+      const newGrid = grid.map((fila) =>
+        fila.map((celda) => {
+          if (celda.bloqueado) {
+            return { ...celda, labId: null, labNombre: null };
+          }
+          return celda;
+        })
+      );
+
+      for (const lab of labsEnLayout) {
+        if (!lab.layoutJson) continue;
+        const bloqueadas = lab.layoutJson.flat().filter((c: any) => c.bloqueado);
+        if (bloqueadas.length > 0) {
+          await fetch(`/api/laboratorios/${lab.id}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ pisoId: null }),
+          });
+        }
+      }
+
+      const res = await fetch(`/api/pisos/${pisoId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ layoutJson: newGrid }),
+      });
+
+      if (!res.ok) {
+        const errText = await res.text();
+        console.error("Error al guardar layout:", errText);
+        toast.error("❌ Error al guardar el layout");
+        return;
+      }
+
+      if (typeof window !== "undefined") {
+        const bc = new BroadcastChannel("labs");
+        bc.postMessage({ type: "labs-updated" });
+        bc.close();
+      }
+
+      initialJson.current = JSON.stringify(newGrid);
+      setUnsaved(false);
+      toast.success("✅ Layout guardado correctamente");
+    } catch (error) {
+      console.error("Error al guardar layout:", error);
+      toast.error("❌ No se pudo guardar el layout");
+    }
   }
-
-  initialJson.current = JSON.stringify(grid);
-  setUnsaved(false);
-  toast.success("✅ Layout guardado correctamente");
-}
-
 
   function navigateSafe(href: string) {
     if (unsaved && !confirm("Tienes cambios sin guardar. ¿Deseas salir igualmente?")) {
@@ -139,7 +181,6 @@ async function handleSave() {
     router.push(href);
   }
 
-  // ------------------- Eventos de pintura -------------------
   function handleMouseDown(x: number, y: number) {
     if (!paintMode) return;
     setIsMouseDown(true);
@@ -192,11 +233,21 @@ async function handleSave() {
               {fila.map((celda, x) => (
                 <div
                   key={celda.id}
-                  onMouseDown={() => handleMouseDown(x, y)}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    if (paintMode) {
+                      toggleBloqueado(x, y);
+                    }
+                  }}
                   onMouseEnter={() => handleMouseEnter(x, y)}
                   onContextMenu={(e) => {
                     e.preventDefault();
                     toggleBloqueado(x, y);
+                  }}
+                  onClick={() => {
+                    if (celda.bloqueado && !paintMode) {
+                      setModalCelda({ x, y, label: celda.label || "" });
+                    }
                   }}
                   className={`w-16 h-16 sm:w-20 sm:h-20 border rounded-xl flex items-center justify-center transition-all cursor-pointer select-none shadow-sm ${
                     celda.bloqueado
@@ -204,21 +255,15 @@ async function handleSave() {
                       : "bg-white hover:bg-sky-50 border-gray-300"
                   }`}
                 >
-                  {celda.bloqueado ? (
-                    <input
-                      type="text"
-                      placeholder="Nombre"
-                      value={celda.label}
-                      onChange={(e) =>
-                        handleLabelChange(x, y, e.target.value)
-                      }
-                      className="text-center text-xs w-16 bg-transparent outline-none font-medium text-gray-700"
-                    />
-                  ) : (
-                    <span className="text-xs text-gray-400">
-                      {celda.label || ""}
-                    </span>
-                  )}
+                  <span
+                    className={`text-xs ${
+                      celda.bloqueado
+                        ? "font-medium text-gray-700"
+                        : "text-gray-400"
+                    }`}
+                  >
+                    {celda.label || ""}
+                  </span>
                 </div>
               ))}
             </div>
@@ -233,6 +278,55 @@ async function handleSave() {
             💾 Guardar layout
           </button>
         </div>
+
+        {/* MODAL */}
+        {modalCelda && (
+          <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
+            <div className="bg-white rounded-xl shadow-lg p-6 w-80 relative">
+              <h3 className="text-lg font-semibold mb-2 text-gray-800">
+                Editar celda bloqueada
+              </h3>
+              <p className="text-sm text-gray-500 mb-4">
+                Asigna un nombre o descripción a esta zona especial.
+              </p>
+
+              <input
+                type="text"
+                value={modalCelda.label}
+                onChange={(e) =>
+                  setModalCelda((prev) => prev && { ...prev, label: e.target.value })
+                }
+                placeholder="Ej: Soporte Técnico"
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 mb-4 text-sm outline-none focus:ring-2 focus:ring-sky-400"
+              />
+
+              <div className="flex justify-end gap-2">
+                <button
+                  onClick={() => setModalCelda(null)}
+                  className="px-3 py-1 text-sm bg-gray-100 hover:bg-gray-200 rounded"
+                >
+                  Cancelar
+                </button>
+                <button
+                  onClick={() => {
+                    handleLabelChange(modalCelda.x, modalCelda.y, modalCelda.label);
+                    setModalCelda(null);
+                  }}
+                  className="px-3 py-1 text-sm bg-sky-600 hover:bg-sky-700 text-white rounded"
+                >
+                  Guardar
+                </button>
+              </div>
+
+              <button
+                onClick={() => setModalCelda(null)}
+                className="absolute top-2 right-3 text-gray-400 hover:text-gray-600 text-lg"
+              >
+                ×
+              </button>
+            </div>
+          </div>
+        )}
       </main>
 
       {/* PANEL */}
@@ -240,7 +334,6 @@ async function handleSave() {
         <h2 className="text-lg font-semibold mb-3">Herramientas</h2>
 
         <div className="space-y-3">
-          {/* Fila / Columna */}
           <div>
             <label className="block text-sm text-gray-600 mb-1">Filas:</label>
             <input
@@ -273,15 +366,9 @@ async function handleSave() {
 
           {/* Presets */}
           <div className="pt-3 border-t mt-3">
-            <p className="text-sm text-gray-700 mb-2 font-medium">
-              Presets rápidos
-            </p>
+            <p className="text-sm text-gray-700 mb-2 font-medium">Presets rápidos</p>
             <div className="flex gap-2">
-              {[
-                { label: "2x5", r: 2, c: 5 },
-                { label: "2x6", r: 2, c: 6 },
-                { label: "2x8", r: 2, c: 8 },
-              ].map((preset) => (
+              {[{ label: "2x5", r: 2, c: 5 }, { label: "2x6", r: 2, c: 6 }, { label: "2x8", r: 2, c: 8 }].map((preset) => (
                 <button
                   key={preset.label}
                   onClick={() => generarNuevoLayout(preset.r, preset.c)}
@@ -289,21 +376,13 @@ async function handleSave() {
                 >
                   {preset.label}
                 </button>
-
-
-
-
-
-
               ))}
             </div>
           </div>
 
           {/* Modo pintura */}
           <div className="pt-4 border-t mt-4 flex items-center justify-between">
-            <span className="text-sm font-medium text-gray-700">
-              🖌️ Modo Bloqueo
-            </span>
+            <span className="text-sm font-medium text-gray-700">🖌️ Modo Bloqueo</span>
             <label className="relative inline-flex items-center cursor-pointer">
               <input
                 type="checkbox"
@@ -316,37 +395,27 @@ async function handleSave() {
           </div>
 
           <p className="text-xs text-gray-500 mt-3">
-            💡 Clic derecho o activa “Modo Bloqueo” para pintar celdas no
-            ocupables. Puedes escribir un nombre dentro de las bloqueadas.
+            💡 Clic derecho o activa “Modo Bloqueo” para pintar celdas no ocupables. 
+            Puedes editar el nombre de cada zona haciendo click sobre una bloqueada.
           </p>
+
+          <button
+            onClick={() => {
+              if (!confirm("¿Deseas quitar todas las zonas bloqueadas?")) return;
+              setGrid((prev) =>
+                prev.map((fila) =>
+                  fila.map((c) =>
+                    c.bloqueado ? { ...c, bloqueado: false, label: "" } : c
+                  )
+                )
+              );
+              setUnsaved(true);
+            }}
+            className="w-full bg-red-50 hover:bg-red-100 text-red-700 py-2 rounded mt-3 text-sm font-medium"
+          >
+            🔁 Quitar bloqueos
+          </button>
         </div>
-
-
-
-<button
-  onClick={() => {
-    if (!confirm("¿Deseas quitar todas las zonas bloqueadas?")) return;
-    setGrid((prev) =>
-      prev.map((fila) =>
-        fila.map((c) =>
-          c.bloqueado ? { ...c, bloqueado: false, label: "" } : c
-        )
-      )
-    );
-    setUnsaved(true);
-  }}
-  className="w-full bg-red-50 hover:bg-red-100 text-red-700 py-2 rounded mt-3 text-sm font-medium"
->
-  🔁 Quitar bloqueos
-</button>
-
-
-
-
-
-
-
-
       </aside>
     </div>
   );

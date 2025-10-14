@@ -32,7 +32,7 @@ export async function GET() {
 // ✅ Crear nuevo piso
 export async function POST(req: Request) {
   try {
-    const { nombre, descripcion, tipo, numero } = await req.json();
+    const { nombre, tipo, numero } = await req.json();
 
     if (!nombre || !tipo || !numero) {
       return NextResponse.json(
@@ -53,7 +53,6 @@ export async function POST(req: Request) {
     const piso = await prisma.piso.create({
       data: {
         nombre,
-        descripcion: descripcion || null,
         numero: Number(numero),
         tipo, // 👈 enum directamente
       },
