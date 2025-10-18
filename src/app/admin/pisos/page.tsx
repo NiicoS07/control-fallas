@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { ArrowUpDown } from "lucide-react";
 
 interface Piso {
   id: number;
@@ -16,6 +17,7 @@ export default function GestionPisosPage() {
   const [pisos, setPisos] = useState<Piso[]>([]);
   const [loading, setLoading] = useState(true);
   const [nuevoPiso, setNuevoPiso] = useState({ numero: "", tipo: "" });
+  const [sortDesc, setSortDesc] = useState(false);
 
   // Estados de loading para acciones específicas
   const [creating, setCreating] = useState(false);
@@ -299,7 +301,16 @@ export default function GestionPisosPage() {
 
         {/* Tabla de pisos */}
         <section className="bg-white rounded-xl shadow p-4">
-          <h3 className="font-semibold mb-4 text-gray-700">Listado de pisos</h3>
+          <div className="flex justify-between items-center mb-4">
+            <h3 className="font-semibold text-gray-700">Listado de pisos</h3>
+            <button
+              onClick={() => setSortDesc(!sortDesc)}
+              className="w-8 h-8 flex items-center justify-center rounded-full bg-red-600 hover:bg-red-700 text-white transition shadow-md"
+              title={sortDesc ? "Ordenar ascendente" : "Ordenar descendente"}
+            >
+              <ArrowUpDown className="w-4 h-4" />
+            </button>
+          </div>
 
           {/* Vista móvil - Cards */}
           <div className="md:hidden space-y-3">
@@ -308,7 +319,7 @@ export default function GestionPisosPage() {
                 No hay pisos registrados.
               </div>
             ) : (
-              pisos.map((piso) => (
+              [...pisos].sort((a, b) => sortDesc ? b.numero - a.numero : a.numero - b.numero).map((piso) => (
                 <div key={piso.id} className="bg-gray-50 rounded-lg p-4 border border-gray-200">
                   <div className="space-y-3">
                     <div className="grid grid-cols-2 gap-3">
@@ -393,7 +404,7 @@ export default function GestionPisosPage() {
                       <col style={{ width: '35%' }} />
                     </colgroup>
                     <tbody>
-                      {pisos.map((piso, idx) => (
+                      {[...pisos].sort((a, b) => sortDesc ? b.numero - a.numero : a.numero - b.numero).map((piso, idx) => (
                         <tr
                           key={piso.id}
                           className={`border-b border-gray-200 hover:bg-gray-50 transition ${

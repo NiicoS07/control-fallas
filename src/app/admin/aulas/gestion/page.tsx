@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { ArrowUpDown } from "lucide-react";
 
 interface Aula {
   id: number;
@@ -14,6 +15,7 @@ export default function GestionAulasPage() {
   const [aulas, setAulas] = useState<Aula[]>([]);
   const [loading, setLoading] = useState(true);
   const [nuevaAula, setNuevaAula] = useState({ codigo: "" });
+  const [sortDesc, setSortDesc] = useState(false);
 
   // Estados de loading para acciones específicas
   const [creating, setCreating] = useState(false);
@@ -237,7 +239,16 @@ function notify() {
 
         {/* Tabla */}
         <section className="bg-white rounded-xl shadow p-4">
-          <h3 className="font-semibold mb-4 text-gray-700">Listado de aulas</h3>
+          <div className="flex justify-between items-center mb-4">
+            <h3 className="font-semibold text-gray-700">Listado de aulas</h3>
+            <button
+              onClick={() => setSortDesc(!sortDesc)}
+              className="w-8 h-8 flex items-center justify-center rounded-full bg-red-600 hover:bg-red-700 text-white transition shadow-md"
+              title={sortDesc ? "Ordenar ascendente" : "Ordenar descendente"}
+            >
+              <ArrowUpDown className="w-4 h-4" />
+            </button>
+          </div>
 
           {/* Vista móvil - Cards */}
           <div className="md:hidden space-y-3">
@@ -246,7 +257,11 @@ function notify() {
                 No hay aulas registradas.
               </div>
             ) : (
-              aulas.map((aula) => (
+              [...aulas].sort((a, b) => {
+                const numA = parseInt(a.numero || "0");
+                const numB = parseInt(b.numero || "0");
+                return sortDesc ? numB - numA : numA - numB;
+              }).map((aula) => (
                 <div key={aula.id} className="bg-gray-50 rounded-lg p-4 border border-gray-200">
                   <div className="space-y-3">
                     <div className="grid grid-cols-2 gap-3">
@@ -321,7 +336,11 @@ function notify() {
                       <col style={{ width: '40%' }} />
                     </colgroup>
                     <tbody>
-                      {aulas.map((aula, idx) => (
+                      {[...aulas].sort((a, b) => {
+                        const numA = parseInt(a.numero || "0");
+                        const numB = parseInt(b.numero || "0");
+                        return sortDesc ? numB - numA : numA - numB;
+                      }).map((aula, idx) => (
                         <tr
                           key={aula.id}
                           className={`border-b border-gray-200 hover:bg-gray-50 transition ${
