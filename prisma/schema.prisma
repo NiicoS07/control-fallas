@@ -140,6 +140,8 @@ model LoteRegistro {
 model Equipo {
   id             Int             @id @default(autoincrement())
   codigoQR       String?         @unique
+  qrImpreso      Boolean         @default(false)
+  qrImpresoFecha DateTime?
   tipoId         Int
   tipo           TipoEquipo      @relation(fields: [tipoId], references: [id])
   rol            RolEquipo?
@@ -167,6 +169,7 @@ model Equipo {
   @@index([modeloId])
   @@index([laboratorioId])
   @@index([aulaId])
+  @@index([qrImpreso])
 }
 
 /* ─────────── HISTORIAL Y TRAZABILIDAD ─────────── */

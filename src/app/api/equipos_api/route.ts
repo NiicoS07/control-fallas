@@ -24,6 +24,8 @@ export async function GET(req: Request) {
     select: {
       id: true,
       codigoQR: true,
+      qrImpreso: true,
+      qrImpresoFecha: true,
       estado: true,
       descripcion: true,
       rol: true,

@@ -123,7 +123,6 @@ export default function DadosDeBajaPage() {
 
   // Estados de loading para acciones específicas
   const [restoringId, setRestoringId] = useState<number | null>(null);
-  const [changingStateId, setChangingStateId] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
 
   // modal
@@ -218,28 +217,8 @@ export default function DadosDeBajaPage() {
     }
   }
 
-  async function cambiarEstado(id: number, nuevo: string) {
-    setChangingStateId(id);
-    try {
-      const res = await fetch(`/api/equipos_api/${id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ estado: nuevo }),
-      });
-      if (res.ok) {
-        openModal("Estado actualizado", `Estado cambiado a ${nuevo}.`, undefined, "success");
-        load();
-      } else {
-        const e = await res.json().catch(() => ({}));
-        openModal("Error al actualizar", e?.error || "Intenta nuevamente.", undefined, "danger");
-      }
-    } finally {
-      setChangingStateId(null);
-    }
-  }
-
   return (
-    <section className="w-full min-h-[65dvh] pb-6 px-4 sm:px-6 md:px-2 pt-4 md:pt-4">
+    <section className="w-full min-h-[65dvh] pb-6 px-4 sm:px-6 lg:px-8 pt-4 md:pt-4 max-w-[1600px] mx-auto">
 
       <Modal
         open={modal.open}
@@ -333,7 +312,7 @@ export default function DadosDeBajaPage() {
 
                   <div className="pt-3 border-t space-y-2">
                     <button
-                      className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-sm border rounded-lg hover:bg-gray-50 font-semibold text-gray-900 disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-sm bg-green-600 hover:bg-green-700 text-white rounded-lg font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
                       onClick={() => restaurarInactivo(e.id)}
                       disabled={restoringId === e.id}
                     >
@@ -341,28 +320,14 @@ export default function DadosDeBajaPage() {
                       {restoringId === e.id ? "Restaurando..." : "Restaurar a Inactivo"}
                     </button>
 
-                    <div className="flex gap-2">
-                      <select
-                        className="flex-1 border rounded-lg px-3 py-2 text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
-                        defaultValue="DADO_BAJA"
-                        onChange={(ev) => cambiarEstado(e.id, ev.target.value)}
-                        disabled={changingStateId === e.id}
-                      >
-                        {ESTADOS.map((s) => (
-                          <option key={s} value={s}>
-                            {s}
-                          </option>
-                        ))}
-                      </select>
-
-                      <button
-                        className="inline-flex items-center justify-center gap-2 px-3 py-2 text-sm border rounded-lg text-red-600 hover:bg-red-50 font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
-                        onClick={() => eliminarDef(e.id)}
-                        disabled={deletingId === e.id}
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
+                    <button
+                      className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-sm bg-red-600 hover:bg-red-700 text-white rounded-lg font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+                      onClick={() => eliminarDef(e.id)}
+                      disabled={deletingId === e.id}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      {deletingId === e.id ? "Eliminando..." : "Eliminar definitivamente"}
+                    </button>
                   </div>
                 </div>
               </div>
@@ -385,17 +350,25 @@ export default function DadosDeBajaPage() {
     <>
       {/* Encabezado rojo con bordes superiores redondeados */}
       <div className="overflow-x-auto x-scroll rounded-t-xl bg-red-600">
-        <table className="w-full text-sm text-gray-700">
+        <table className="w-full text-sm text-gray-700" style={{ tableLayout: 'fixed' }}>
+          <colgroup>
+            <col style={{ width: '18%' }} />
+            <col style={{ width: '15%' }} />
+            <col style={{ width: '15%' }} />
+            <col style={{ width: '15%' }} />
+            <col style={{ width: '12%' }} />
+            <col style={{ width: '12%' }} />
+            <col style={{ width: '13%' }} />
+          </colgroup>
           <thead className="text-white">
             <tr>
-              {["CÓDIGO QR", "TIPO", "MARCA", "MODELO", "ROL", "ESTADO", "ACCIONES"].map((head, i) => (
-                <th
-                  key={i}
-                  className="px-4 py-3 font-semibold text-left whitespace-nowrap"
-                >
-                  {head}
-                </th>
-              ))}
+              <th className="px-4 py-3 font-semibold text-left whitespace-nowrap">CÓDIGO QR</th>
+              <th className="px-4 py-3 font-semibold text-left whitespace-nowrap">TIPO</th>
+              <th className="px-4 py-3 font-semibold text-left whitespace-nowrap">MARCA</th>
+              <th className="px-4 py-3 font-semibold text-left whitespace-nowrap">MODELO</th>
+              <th className="px-4 py-3 font-semibold text-left whitespace-nowrap">ROL</th>
+              <th className="px-4 py-3 font-semibold text-left whitespace-nowrap">ESTADO</th>
+              <th className="px-4 py-3 font-semibold text-left whitespace-nowrap">ACCIONES</th>
             </tr>
           </thead>
         </table>
@@ -403,7 +376,16 @@ export default function DadosDeBajaPage() {
 
       {/* Cuerpo blanco con bordes inferiores redondeados */}
       <div className="overflow-x-auto x-scroll bg-white rounded-b-xl">
-        <table className="w-full text-sm text-gray-700">
+        <table className="w-full text-sm text-gray-700" style={{ tableLayout: 'fixed' }}>
+          <colgroup>
+            <col style={{ width: '18%' }} />
+            <col style={{ width: '15%' }} />
+            <col style={{ width: '15%' }} />
+            <col style={{ width: '15%' }} />
+            <col style={{ width: '12%' }} />
+            <col style={{ width: '12%' }} />
+            <col style={{ width: '13%' }} />
+          </colgroup>
           <tbody>
             {filtered.map((e, idx) => {
               const tipoTxt =
@@ -434,7 +416,7 @@ export default function DadosDeBajaPage() {
                   <td className="px-4 py-3">
                     <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:gap-2">
                       <button
-                        className="inline-flex items-center justify-center gap-1 px-2 py-1 text-xs lg:text-sm border rounded hover:bg-gray-50 font-semibold text-gray-900 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="inline-flex items-center justify-center gap-1 px-3 py-1.5 text-sm text-green-600 hover:text-green-800 font-semibold whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
                         onClick={() => restaurarInactivo(e.id)}
                         disabled={restoringId === e.id}
                       >
@@ -442,21 +424,8 @@ export default function DadosDeBajaPage() {
                         {restoringId === e.id ? "Restaurando..." : "Restaurar"}
                       </button>
 
-                      <select
-                        className="border rounded p-1 text-xs lg:text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
-                        defaultValue="DADO_BAJA"
-                        onChange={(ev) => cambiarEstado(e.id, ev.target.value)}
-                        disabled={changingStateId === e.id}
-                      >
-                        {ESTADOS.map((s) => (
-                          <option key={s} value={s}>
-                            {s}
-                          </option>
-                        ))}
-                      </select>
-
                       <button
-                        className="inline-flex items-center justify-center gap-1 px-2 py-1 text-xs lg:text-sm border rounded text-red-600 hover:bg-red-50 font-semibold whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="inline-flex items-center justify-center gap-1 px-3 py-1.5 text-sm text-red-600 hover:text-red-800 font-semibold whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
                         onClick={() => eliminarDef(e.id)}
                         disabled={deletingId === e.id}
                       >
