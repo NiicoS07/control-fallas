@@ -1,7 +1,21 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Edit, Trash2, Plus, Layers, Laptop, MonitorSpeaker } from "lucide-react";
+import { createPortal } from "react-dom";
+import {
+  Edit,
+  Trash2,
+  Plus,
+  Layers,
+  Laptop,
+  MonitorSpeaker,
+  Microscope,
+  School,
+  MapPin,
+  GraduationCap,
+  Info,
+  Circle,
+} from "lucide-react";
 
 /* ---------- Tipos ---------- */
 type Tipo = {
@@ -12,7 +26,7 @@ type Tipo = {
   allowSinUbicacion: boolean;
   allowRolDocente: boolean;
   maxPorLaboratorio?: number | null; // ✅
-  maxPorAula?: number | null;   
+  maxPorAula?: number | null;
 };
 type Marca = { id: number; nombre: string };
 type Modelo = { id: number; nombre: string };
@@ -37,11 +51,11 @@ const W_TIPO_MARCA = "w-full md:w-[380px]";
 const W_MODELO = "w-full md:w-[560px]";
 
 function clampName(s: string, limit: number) {
-  const t = s.trim();
-  return t.length > limit ? t.slice(0, limit) : t;
+  // No hacemos trim durante la edición para permitir espacios
+  return s.length > limit ? s.slice(0, limit) : s;
 }
 
-/* ---------- modal reutilizable ---------- */
+/* ---------- modal reutilizable (con portal) ---------- */
 function ModalEditor({
   title,
   maxLength,
@@ -58,45 +72,64 @@ function ModalEditor({
   onSave: (nombre: string) => void;
 }) {
   const [nombre, setNombre] = useState<string>(clampName(initialName ?? "", maxLength));
-  return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
-      <div className="bg-white rounded-xl shadow-lg p-6 w-96 relative">
-        <h3 className="text-lg font-semibold mb-3">{title}</h3>
 
-        <label className="block text-sm font-medium text-gray-600">
-          Nombre
-          <input
-            type="text"
-            value={nombre}
-            onChange={(e) => setNombre(clampName(e.target.value, maxLength))}
-            maxLength={maxLength}
-            className="border rounded-lg w-full px-3 py-2 mt-1"
-          />
-          <span className="text-xs text-gray-500">Máx. {maxLength} caracteres</span>
-        </label>
+  // Evita render en SSR
+  if (typeof document === "undefined") return null;
 
-        <div className="flex justify-end gap-2 mt-5">
-          <button onClick={onCancel} className="px-4 py-2 text-sm bg-gray-100 hover:bg-gray-200 rounded">
-            Cancelar
-          </button>
+  return createPortal(
+    <div className="fixed inset-0 z-[10000000]">
+      {/* Backdrop que sí cubre TODO, incluida la navbar */}
+      <div className="absolute inset-0 bg-black/60" onClick={onCancel} />
+
+      {/* Contenedor centrado */}
+      <div className="relative min-h-screen w-full flex items-center justify-center p-4">
+        {/* Modal content */}
+        <div
+          className="bg-white rounded-xl shadow-lg p-6 w-96 relative"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <h3 className="text-lg font-semibold mb-3">{title}</h3>
+
+          <label className="block text-sm font-medium text-gray-600">
+            Nombre
+            <input
+              type="text"
+              value={nombre}
+              onChange={(e) => setNombre(clampName(e.target.value, maxLength))}
+              maxLength={maxLength}
+              className="border rounded-lg w-full px-3 py-2 mt-1"
+            />
+            <span className="text-xs text-gray-500">Máx. {maxLength} caracteres</span>
+          </label>
+
+          <div className="flex justify-end gap-2 mt-5">
+            <button onClick={onCancel} className="px-4 py-2 text-sm bg-gray-100 hover:bg-gray-200 rounded">
+              Cancelar
+            </button>
+            <button
+              onClick={() => {
+                const n = nombre.trim();
+                if (!n) return alert("Ingresa un nombre válido.");
+                onSave(n);
+              }}
+              className={btnPrimary}
+              disabled={loading}
+            >
+              Guardar
+            </button>
+          </div>
+
           <button
-            onClick={() => {
-              const n = nombre.trim();
-              if (!n) return alert("Ingresa un nombre válido.");
-              onSave(n);
-            }}
-            className={btnPrimary}
-            disabled={loading}
+            onClick={onCancel}
+            className="absolute top-2 right-3 text-gray-400 hover:text-gray-600 text-lg"
+            aria-label="Cerrar"
           >
-            Guardar
+            ×
           </button>
         </div>
-
-        <button onClick={onCancel} className="absolute top-2 right-3 text-gray-400 hover:text-gray-600 text-lg">
-          ×
-        </button>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
@@ -132,6 +165,7 @@ export default function CatalogoPage() {
   }
   useEffect(() => {
     loadTipos();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -156,7 +190,7 @@ export default function CatalogoPage() {
 
   /* ---------------- CRUD ---------------- */
   async function toggleFlag(
-    fld: keyof Pick<Tipo, "allowLaboratorio" | "allowAula" | "allowSinUbicacion" | "allowRolDocente">,
+    fld: keyof Pick<Tipo, "allowLaboratorio" | "allowAula" | "allowRolDocente">,
     value: boolean
   ) {
     if (!tipoId) return;
@@ -174,38 +208,37 @@ export default function CatalogoPage() {
     }
   }
 
-async function setUnicoPorLaboratorio(checked: boolean) {
-  if (!tipoId) return;
-  const flagKey = `${tipoId}-maxPorLaboratorio`;
-  setLoadingFlags((prev) => ({ ...prev, [flagKey]: true }));
-  try {
-    await fetch(`/api/catalogo/tipos/${tipoId}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ maxPorLaboratorio: checked ? 1 : null }),
-    });
-    loadTipos();
-  } finally {
-    setLoadingFlags((prev) => ({ ...prev, [flagKey]: false }));
+  async function setUnicoPorLaboratorio(checked: boolean) {
+    if (!tipoId) return;
+    const flagKey = `${tipoId}-maxPorLaboratorio`;
+    setLoadingFlags((prev) => ({ ...prev, [flagKey]: true }));
+    try {
+      await fetch(`/api/catalogo/tipos/${tipoId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ maxPorLaboratorio: checked ? 1 : null }),
+      });
+      loadTipos();
+    } finally {
+      setLoadingFlags((prev) => ({ ...prev, [flagKey]: false }));
+    }
   }
-}
 
-async function setUnicoPorAula(checked: boolean) {
-  if (!tipoId) return;
-  const flagKey = `${tipoId}-maxPorAula`;
-  setLoadingFlags((prev) => ({ ...prev, [flagKey]: true }));
-  try {
-    await fetch(`/api/catalogo/tipos/${tipoId}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ maxPorAula: checked ? 1 : null }),
-    });
-    loadTipos();
-  } finally {
-    setLoadingFlags((prev) => ({ ...prev, [flagKey]: false }));
+  async function setUnicoPorAula(checked: boolean) {
+    if (!tipoId) return;
+    const flagKey = `${tipoId}-maxPorAula`;
+    setLoadingFlags((prev) => ({ ...prev, [flagKey]: true }));
+    try {
+      await fetch(`/api/catalogo/tipos/${tipoId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ maxPorAula: checked ? 1 : null }),
+      });
+      loadTipos();
+    } finally {
+      setLoadingFlags((prev) => ({ ...prev, [flagKey]: false }));
+    }
   }
-}
-
 
   async function handleSaveTipo(data: Partial<Tipo>) {
     setLoading(true);
@@ -213,7 +246,7 @@ async function setUnicoPorAula(checked: boolean) {
     const url = data.id ? `/api/catalogo/tipos/${data.id}` : `/api/catalogo/tipos`;
     const res = await fetch(url, {
       method,
-      headers: { "Content-Type": "application/json" },
+           headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...data, nombre: clampName(data.nombre ?? "", 20) }),
     });
     setLoading(false);
@@ -244,7 +277,7 @@ async function setUnicoPorAula(checked: boolean) {
     if (!tipoId) return alert("Selecciona un tipo primero.");
     setLoading(true);
     const method = data.id ? "PUT" : "POST";
-    const url = data.id ? `/api/catalogo/marcas/${data.id}` : `/api/catalogo/marcas`;
+       const url = data.id ? `/api/catalogo/marcas/${data.id}` : `/api/catalogo/marcas`;
     const res = await fetch(url, {
       method,
       headers: { "Content-Type": "application/json" },
@@ -336,7 +369,7 @@ async function setUnicoPorAula(checked: boolean) {
           <h2 className="flex items-center gap-2 font-medium text-gray-800">
             <MonitorSpeaker className="w-5 h-5 text-red-600" /> Tipos de equipo
           </h2>
-        <button onClick={() => setModal({ tipo: "tipo" })} className={btnPrimary}>
+          <button onClick={() => setModal({ tipo: "tipo" })} className={btnPrimary}>
             <Plus className="w-4 h-4" /> Nuevo tipo
           </button>
         </div>
@@ -373,101 +406,20 @@ async function setUnicoPorAula(checked: boolean) {
                   disabled={deletingTipo === t.id}
                   className="disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  <Trash2 className={`w-4 h-4 ${deletingTipo === t.id ? "text-red-300 animate-pulse" : "text-red-500 hover:text-red-700"}`} />
+                  <Trash2
+                    className={`w-4 h-4 ${
+                      deletingTipo === t.id ? "text-red-300 animate-pulse" : "text-red-500 hover:text-red-700"
+                    }`}
+                  />
                 </button>
               </div>
             </div>
           ))}
           {tipos.length === 0 && <p className="text-sm text-gray-500">No hay tipos registrados.</p>}
         </div>
-
-        {/* Ajustes del tipo seleccionado */}
-        {currentTipo && (
-  <div className="mt-4 rounded-lg border bg-gray-50 p-4">
-    <h4 className="text-sm font-medium mb-2">Ajustes del tipo</h4>
-    <div className="grid gap-2 sm:grid-cols-2">
-      {/* existentes */}
-      <label className="flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          checked={currentTipo.allowLaboratorio}
-          onChange={(e) => toggleFlag("allowLaboratorio", e.target.checked)}
-          disabled={loadingFlags[`${currentTipo.id}-allowLaboratorio`]}
-          className="disabled:opacity-50 disabled:cursor-not-allowed"
-        />
-        <span className={loadingFlags[`${currentTipo.id}-allowLaboratorio`] ? "opacity-50" : ""}>
-          {loadingFlags[`${currentTipo.id}-allowLaboratorio`] ? "Actualizando..." : "Permite laboratorio"}
-        </span>
-      </label>
-      <label className="flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          checked={currentTipo.allowAula}
-          onChange={(e) => toggleFlag("allowAula", e.target.checked)}
-          disabled={loadingFlags[`${currentTipo.id}-allowAula`]}
-          className="disabled:opacity-50 disabled:cursor-not-allowed"
-        />
-        <span className={loadingFlags[`${currentTipo.id}-allowAula`] ? "opacity-50" : ""}>
-          {loadingFlags[`${currentTipo.id}-allowAula`] ? "Actualizando..." : "Permite aula"}
-        </span>
-      </label>
-      <label className="flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          checked={currentTipo.allowSinUbicacion}
-          onChange={(e) => toggleFlag("allowSinUbicacion", e.target.checked)}
-          disabled={loadingFlags[`${currentTipo.id}-allowSinUbicacion`]}
-          className="disabled:opacity-50 disabled:cursor-not-allowed"
-        />
-        <span className={loadingFlags[`${currentTipo.id}-allowSinUbicacion`] ? "opacity-50" : ""}>
-          {loadingFlags[`${currentTipo.id}-allowSinUbicacion`] ? "Actualizando..." : "Permite sin ubicación"}
-        </span>
-      </label>
-      <label className="flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          checked={currentTipo.allowRolDocente}
-          onChange={(e) => toggleFlag("allowRolDocente", e.target.checked)}
-          disabled={loadingFlags[`${currentTipo.id}-allowRolDocente`]}
-          className="disabled:opacity-50 disabled:cursor-not-allowed"
-        />
-        <span className={loadingFlags[`${currentTipo.id}-allowRolDocente`] ? "opacity-50" : ""}>
-          {loadingFlags[`${currentTipo.id}-allowRolDocente`] ? "Actualizando..." : "Permite marcar DOCENTE/ESTUDIANTE"}
-        </span>
-      </label>
-
-      {/* 🔹 NUEVOS */}
-      <label className="flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          checked={(currentTipo.maxPorLaboratorio ?? null) === 1}
-          onChange={(e) => setUnicoPorLaboratorio(e.target.checked)}
-          disabled={loadingFlags[`${currentTipo.id}-maxPorLaboratorio`]}
-          className="disabled:opacity-50 disabled:cursor-not-allowed"
-        />
-        <span className={loadingFlags[`${currentTipo.id}-maxPorLaboratorio`] ? "opacity-50" : ""}>
-          {loadingFlags[`${currentTipo.id}-maxPorLaboratorio`] ? "Actualizando..." : "Único por laboratorio (máx. 1)"}
-        </span>
-      </label>
-      <label className="flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          checked={(currentTipo.maxPorAula ?? null) === 1}
-          onChange={(e) => setUnicoPorAula(e.target.checked)}
-          disabled={loadingFlags[`${currentTipo.id}-maxPorAula`]}
-          className="disabled:opacity-50 disabled:cursor-not-allowed"
-        />
-        <span className={loadingFlags[`${currentTipo.id}-maxPorAula`] ? "opacity-50" : ""}>
-          {loadingFlags[`${currentTipo.id}-maxPorAula`] ? "Actualizando..." : "Único por aula (máx. 1)"}
-        </span>
-      </label>
-    </div>
-  </div>
-)}
-
       </section>
 
-      {/* Marcas y Modelos */}
+      {/* Marcas y Modelos (ARRIBA) */}
       {tipoId && (
         <div className="grid md:grid-cols-2 gap-6">
           {/* Marcas */}
@@ -510,7 +462,11 @@ async function setUnicoPorAula(checked: boolean) {
                       disabled={deletingMarca === m.id}
                       className="disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                      <Trash2 className={`w-4 h-4 ${deletingMarca === m.id ? "text-red-300 animate-pulse" : "text-red-500 hover:text-red-700"}`} />
+                      <Trash2
+                        className={`w-4 h-4 ${
+                          deletingMarca === m.id ? "text-red-300 animate-pulse" : "text-red-500 hover:text-red-700"
+                        }`}
+                      />
                     </button>
                   </div>
                 </li>
@@ -568,7 +524,11 @@ async function setUnicoPorAula(checked: boolean) {
                         disabled={deletingModelo === m.id}
                         className="disabled:opacity-50 disabled:cursor-not-allowed"
                       >
-                        <Trash2 className={`w-4 h-4 ${deletingModelo === m.id ? "text-red-300 animate-pulse" : "text-red-500 hover:text-red-700"}`} />
+                        <Trash2
+                          className={`w-4 h-4 ${
+                            deletingModelo === m.id ? "text-red-300 animate-pulse" : "text-red-500 hover:text-red-700"
+                          }`}
+                        />
                       </button>
                     </div>
                   </li>
@@ -578,6 +538,146 @@ async function setUnicoPorAula(checked: boolean) {
             )}
           </section>
         </div>
+      )}
+
+      {/* Configuración (ABAJO en su propio contenedor) */}
+      {currentTipo && (
+        <section className="bg-white rounded-xl shadow p-5">
+          <h2 className="text-lg font-semibold mb-2 text-gray-800 flex items-center gap-2">
+            <MonitorSpeaker className="w-5 h-5 text-gray-600" />
+            Configuración de "{currentTipo.nombre}"
+          </h2>
+          <div className="mt-2 rounded-lg border bg-gradient-to-br from-gray-50 to-gray-100 p-5">
+            <div className="space-y-4">
+              {/* Sección: Ubicaciones permitidas */}
+              <div className="bg-white rounded-lg p-4 shadow-sm border border-gray-200">
+                <h5 className="text-sm font-semibold text-gray-700 mb-3 flex items-center gap-2">
+                  <Circle className="w-2 h-2 fill-blue-500 text-blue-500" />
+                  Ubicaciones permitidas
+                </h5>
+                <div className="mb-3 px-3 py-2 bg-blue-50 border border-blue-200 rounded-lg flex items-start gap-2">
+                  <Info className="w-4 h-4 text-blue-600 mt-0.5 flex-shrink-0" />
+                  <p className="text-xs text-blue-700">
+                    <strong>Nota:</strong> Todos los equipos pueden estar sin ubicación específica por defecto. Solo
+                    marca las ubicaciones donde <em>sí</em> quieres permitir este tipo.
+                  </p>
+                </div>
+                <div className="space-y-2.5 pl-4">
+                  <label className="flex items-center gap-3 text-sm cursor-pointer hover:bg-gray-50 p-2 rounded transition">
+                    <input
+                      type="checkbox"
+                      checked={currentTipo.allowLaboratorio}
+                      onChange={(e) => toggleFlag("allowLaboratorio", e.target.checked)}
+                      disabled={loadingFlags[`${currentTipo.id}-allowLaboratorio`]}
+                      className="w-4 h-4 text-blue-600 disabled:opacity-50 disabled:cursor-not-allowed"
+                    />
+                    <Microscope className="w-4 h-4 text-blue-600" />
+                    <span
+                      className={`flex-1 ${
+                        loadingFlags[`${currentTipo.id}-allowLaboratorio`] ? "opacity-50" : ""
+                      }`}
+                    >
+                      {loadingFlags[`${currentTipo.id}-allowLaboratorio`] ? "Actualizando..." : "Laboratorio"}
+                    </span>
+                  </label>
+
+                  {/* Subopciones de Laboratorio */}
+                  {currentTipo.allowLaboratorio && (
+                    <div className="ml-7 pl-3 border-l-2 border-blue-200 space-y-2">
+                      <label className="flex items-center gap-3 text-sm cursor-pointer hover:bg-blue-50 p-2 rounded transition">
+                        <input
+                          type="checkbox"
+                          checked={(currentTipo.maxPorLaboratorio ?? null) === 1}
+                          onChange={(e) => setUnicoPorLaboratorio(e.target.checked)}
+                          disabled={loadingFlags[`${currentTipo.id}-maxPorLaboratorio`]}
+                          className="w-4 h-4 text-blue-600 disabled:opacity-50 disabled:cursor-not-allowed"
+                        />
+                        <MapPin className="w-3.5 h-3.5 text-blue-600" />
+                        <span
+                          className={`flex-1 text-xs ${
+                            loadingFlags[`${currentTipo.id}-maxPorLaboratorio`] ? "opacity-50" : ""
+                          }`}
+                        >
+                          {loadingFlags[`${currentTipo.id}-maxPorLaboratorio`]
+                            ? "Actualizando..."
+                            : "Único por laboratorio (máx. 1)"}
+                        </span>
+                      </label>
+                    </div>
+                  )}
+
+                  <label className="flex items-center gap-3 text-sm cursor-pointer hover:bg-gray-50 p-2 rounded transition">
+                    <input
+                      type="checkbox"
+                      checked={currentTipo.allowAula}
+                      onChange={(e) => toggleFlag("allowAula", e.target.checked)}
+                      disabled={loadingFlags[`${currentTipo.id}-allowAula`]}
+                      className="w-4 h-4 text-green-600 disabled:opacity-50 disabled:cursor-not-allowed"
+                    />
+                    <School className="w-4 h-4 text-green-600" />
+                    <span className={`flex-1 ${loadingFlags[`${currentTipo.id}-allowAula`] ? "opacity-50" : ""}`}>
+                      {loadingFlags[`${currentTipo.id}-allowAula`] ? "Actualizando..." : "Aula"}
+                    </span>
+                  </label>
+
+                  {/* Subopciones de Aula */}
+                  {currentTipo.allowAula && (
+                    <div className="ml-7 pl-3 border-l-2 border-green-200 space-y-2">
+                      <label className="flex items-center gap-3 text-sm cursor-pointer hover:bg-green-50 p-2 rounded transition">
+                        <input
+                          type="checkbox"
+                          checked={(currentTipo.maxPorAula ?? null) === 1}
+                          onChange={(e) => setUnicoPorAula(e.target.checked)}
+                          disabled={loadingFlags[`${currentTipo.id}-maxPorAula`]}
+                          className="w-4 h-4 text-green-600 disabled:opacity-50 disabled:cursor-not-allowed"
+                        />
+                        <MapPin className="w-3.5 h-3.5 text-green-600" />
+                        <span
+                          className={`flex-1 text-xs ${
+                            loadingFlags[`${currentTipo.id}-maxPorAula`] ? "opacity-50" : ""
+                          }`}
+                        >
+                          {loadingFlags[`${currentTipo.id}-maxPorAula`]
+                            ? "Actualizando..."
+                            : "Único por aula (máx. 1)"}
+                        </span>
+                      </label>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Sección: Otras configuraciones */}
+              <div className="bg-white rounded-lg p-4 shadow-sm border border-gray-200">
+                <h5 className="text-sm font-semibold text-gray-700 mb-3 flex items-center gap-2">
+                  <Circle className="w-2 h-2 fill-orange-500 text-orange-500" />
+                  Otras configuraciones
+                </h5>
+                <div className="space-y-2.5 pl-4">
+                  <label className="flex items-center gap-3 text-sm cursor-pointer hover:bg-gray-50 p-2 rounded transition">
+                    <input
+                      type="checkbox"
+                      checked={currentTipo.allowRolDocente}
+                      onChange={(e) => toggleFlag("allowRolDocente", e.target.checked)}
+                      disabled={loadingFlags[`${currentTipo.id}-allowRolDocente`]}
+                      className="w-4 h-4 text-orange-600 disabled:opacity-50 disabled:cursor-not-allowed"
+                    />
+                    <GraduationCap className="w-4 h-4 text-orange-600" />
+                    <span
+                      className={`flex-1 ${
+                        loadingFlags[`${currentTipo.id}-allowRolDocente`] ? "opacity-50" : ""
+                      }`}
+                    >
+                      {loadingFlags[`${currentTipo.id}-allowRolDocente`]
+                        ? "Actualizando..."
+                        : "Permite marcar como DOCENTE/ESTUDIANTE"}
+                    </span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
       )}
 
       {/* MODAL */}

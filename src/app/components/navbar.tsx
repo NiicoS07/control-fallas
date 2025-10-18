@@ -224,6 +224,12 @@ export default function Navbar() {
               Aulas
             </a>
           </li>
+            <li>
+            <a href="/admin/equipos" className="block py-2 hover:text-gray-200">
+              Gestión de Equipos
+            </a>
+
+          </li>
         </ul>
       </div>
     </>
