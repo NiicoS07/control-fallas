@@ -80,6 +80,20 @@ export async function DELETE(_req: Request, { params }: { params: { id: string }
   try {
     const aulaId = Number(params.id);
 
+    // Primero verificar si tiene equipos asignados
+    const equiposAsignados = await prisma.equipo.count({
+      where: { aulaId: aulaId },
+    });
+
+    if (equiposAsignados > 0) {
+      return NextResponse.json(
+        {
+          error: `No se puede eliminar el aula porque tiene ${equiposAsignados} ${equiposAsignados === 1 ? 'equipo asignado' : 'equipos asignados'}. Por favor, reasigna o elimina los equipos primero.`
+        },
+        { status: 400 }
+      );
+    }
+
     // Primero obtenemos el aula para saber si está asignada a un piso
     const aula = await prisma.aula.findUnique({
       where: { id: aulaId },

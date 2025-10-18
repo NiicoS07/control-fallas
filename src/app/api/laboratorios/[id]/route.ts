@@ -3,33 +3,33 @@ import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
-// ✅ GET /api/pisos/[id]  → obtener un piso por id (SIN caché)
+// ✅ GET /api/laboratorios/[id]  → obtener un laboratorio por id (SIN caché)
 export async function GET(
   _req: Request,
   { params }: { params: { id: string } }
 ) {
   try {
-    const pisoId = Number(params.id);
-    const piso = await prisma.piso.findUnique({
-      where: { id: pisoId },
+    const labId = Number(params.id);
+    const laboratorio = await prisma.laboratorio.findUnique({
+      where: { id: labId },
       include: {
-        laboratorios: {
-          select: { id: true, nombre: true, numero: true, layoutJson: true },
+        piso: {
+          select: { id: true, nombre: true, numero: true },
         },
       },
     });
 
-    if (!piso) {
-      return NextResponse.json({ error: "Piso no encontrado" }, { status: 404 });
+    if (!laboratorio) {
+      return NextResponse.json({ error: "Laboratorio no encontrado" }, { status: 404 });
     }
 
     // 👇 Evitar caché
-    return NextResponse.json(piso, {
+    return NextResponse.json(laboratorio, {
       headers: { "Cache-Control": "no-store" },
     });
   } catch (error) {
-    console.error("Error al obtener piso:", error);
-    return NextResponse.json({ error: "Error al obtener piso" }, { status: 500 });
+    console.error("Error al obtener laboratorio:", error);
+    return NextResponse.json({ error: "Error al obtener laboratorio" }, { status: 500 });
   }
 }
 
@@ -87,6 +87,20 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
 export async function DELETE(_req: Request, { params }: { params: { id: string } }) {
   try {
     const labId = Number(params.id);
+
+    // Primero verificar si tiene equipos asignados
+    const equiposAsignados = await prisma.equipo.count({
+      where: { laboratorioId: labId },
+    });
+
+    if (equiposAsignados > 0) {
+      return NextResponse.json(
+        {
+          error: `No se puede eliminar el laboratorio porque tiene ${equiposAsignados} ${equiposAsignados === 1 ? 'equipo asignado' : 'equipos asignados'}. Por favor, reasigna o elimina los equipos primero.`
+        },
+        { status: 400 }
+      );
+    }
 
     // Primero obtenemos el laboratorio para saber si está asignado a un piso
     const lab = await prisma.laboratorio.findUnique({

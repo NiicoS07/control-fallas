@@ -291,10 +291,35 @@ export default function GestionEquiposPage() {
 
   /* --------- registrar lote --------- */
   const registrarLote = async () => {
+    // Validar tipo de equipo
     if (!tipoId) {
-      showAlert("Falta tipo", "Selecciona un tipo de equipo.");
+      showAlert("Falta tipo", "Selecciona un tipo de equipo.", "danger");
       return;
     }
+
+    // Validar marca
+    if (!marcaId) {
+      showAlert("Falta marca", "Selecciona una marca para el equipo.", "danger");
+      return;
+    }
+
+    // Validar modelo
+    if (!modeloId) {
+      showAlert("Falta modelo", "Selecciona un modelo para el equipo.", "danger");
+      return;
+    }
+
+    // Validar cantidad
+    if (cantidad < 1 || cantidad > 33) {
+      showAlert("Cantidad inválida", "La cantidad debe ser entre 1 y 33 equipos.", "danger");
+      return;
+    }
+
+    if (!Number.isInteger(cantidad)) {
+      showAlert("Cantidad inválida", "La cantidad debe ser un número entero.", "danger");
+      return;
+    }
+
     setLoadingLote(true);
 
     const omitirUbicacion = bloqueaUbicacionPorCantidad;
@@ -619,17 +644,30 @@ export default function GestionEquiposPage() {
             <div>
               <label className="flex items-center gap-2 text-sm font-medium mb-2 text-gray-700">
                 <Hash className="w-4 h-4 text-gray-500" />
-                Cantidad de equipos
+                Cantidad de equipos (máx. 33)
               </label>
               <input
                 type="number"
                 min={1}
+                max={33}
                 className="w-full border border-gray-300 p-2.5 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500"
                 value={cantidad}
-                onChange={(e) => setCantidad(Number(e.target.value || 1))}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  if (val >= 1 && val <= 33) {
+                    setCantidad(val);
+                  } else if (e.target.value === "") {
+                    setCantidad(1);
+                  }
+                }}
+                onBlur={(e) => {
+                  const val = Number(e.target.value);
+                  if (val < 1) setCantidad(1);
+                  if (val > 33) setCantidad(33);
+                }}
               />
               <div className="flex flex-wrap gap-2 mt-2">
-                {[1, 5, 10, 20, 32].map((n) => (
+                {[1, 5, 10, 20, 33].map((n) => (
                   <button
                     key={n}
                     className="px-3 py-1 text-xs border border-gray-300 rounded-lg hover:bg-gray-50 hover:border-red-500 transition"
