@@ -162,12 +162,20 @@ export default function Navbar() {
                   Laboratorios
                 </a>
               </li>
-                            <li>
+                <li>
                 <a
                   href="/admin/aulas"
                   className="block py-2 px-3 text-white rounded md:p-0 hover:text-gray-200"
                 >
                   Aulas
+                </a>
+              </li>
+                                          <li>
+                <a
+                  href="/admin/equipos"
+                  className="block py-2 px-3 text-white rounded md:p-0 hover:text-gray-200"
+                >
+                  Gestión de Equipos
                 </a>
               </li>
             </ul>

@@ -1,8 +1,34 @@
 import { NextResponse } from "next/server";
-import { PrismaClient } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
 
-const prisma = new PrismaClient();
 export const dynamic = "force-dynamic";
+
+// ✅ GET /api/aulas/[id] → obtener aula por ID
+export async function GET(_req: Request, { params }: { params: { id: string } }) {
+  try {
+    const aula = await prisma.aula.findUnique({
+      where: { id: Number(params.id) },
+      include: { piso: { select: { id: true, nombre: true } } },
+    });
+
+    if (!aula) {
+      return NextResponse.json(
+        { error: "Aula no encontrada" },
+        { status: 404 }
+      );
+    }
+
+    return NextResponse.json(aula, {
+      headers: { "Cache-Control": "no-store" },
+    });
+  } catch (error) {
+    console.error("Error al obtener aula:", error);
+    return NextResponse.json(
+      { error: "Error al obtener aula" },
+      { status: 500 }
+    );
+  }
+}
 
 // ✅ PUT /api/aulas/[id] → actualizar aula
 export async function PUT(req: Request, { params }: { params: { id: string } }) {
@@ -52,8 +78,52 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
 // ✅ DELETE /api/aulas/[id]
 export async function DELETE(_req: Request, { params }: { params: { id: string } }) {
   try {
+    const aulaId = Number(params.id);
+
+    // Primero obtenemos el aula para saber si está asignada a un piso
+    const aula = await prisma.aula.findUnique({
+      where: { id: aulaId },
+      select: { pisoId: true },
+    });
+
+    if (!aula) {
+      return NextResponse.json(
+        { error: "Aula no encontrada" },
+        { status: 404 }
+      );
+    }
+
+    // Si está asignada a un piso, limpiamos el layoutJson
+    if (aula.pisoId) {
+      const piso = await prisma.piso.findUnique({
+        where: { id: aula.pisoId },
+        select: { layoutJson: true },
+      });
+
+      if (piso && piso.layoutJson) {
+        const layout = piso.layoutJson as any[][];
+
+        // Limpiar todas las celdas que tengan esta aula
+        for (const fila of layout) {
+          for (const celda of fila) {
+            if (celda.salaId === aulaId) {
+              celda.salaId = null;
+              celda.salaNombre = null;
+            }
+          }
+        }
+
+        // Actualizar el piso con el layout limpio
+        await prisma.piso.update({
+          where: { id: aula.pisoId },
+          data: { layoutJson: layout },
+        });
+      }
+    }
+
+    // Ahora sí eliminamos el aula
     await prisma.aula.delete({
-      where: { id: Number(params.id) },
+      where: { id: aulaId },
     });
 
     return NextResponse.json({ message: "Aula eliminada" }, { status: 200 });

@@ -13,8 +13,10 @@ interface Laboratorio {
 export default function GestionLaboratoriosPage() {
   const [labs, setLabs] = useState<Laboratorio[]>([]);
   const [loading, setLoading] = useState(true);
-  const [nuevoLab, setNuevoLab] = useState({ nombre: "", numero: "" });
+  const [nuevoLab, setNuevoLab] = useState({ codigo: "" });
   const [editando, setEditando] = useState<Laboratorio | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<{ show: boolean; lab: Laboratorio | null }>({ show: false, lab: null });
+  const [mensaje, setMensaje] = useState<{ show: boolean; tipo: "error" | "success" | "warning"; titulo: string; texto: string }>({ show: false, tipo: "error", titulo: "", texto: "" });
 
   const bcRef = useRef<BroadcastChannel | null>(null);
   useEffect(() => {
@@ -47,50 +49,125 @@ export default function GestionLaboratoriosPage() {
   // Crear laboratorio
   async function handleCrear(e: React.FormEvent) {
     e.preventDefault();
-    if (!nuevoLab.nombre.trim()) return alert("Ingresa un nombre válido.");
 
+    const codigo = nuevoLab.codigo.trim();
+    if (!codigo) {
+      setMensaje({
+        show: true,
+        tipo: "error",
+        titulo: "Código requerido",
+        texto: "Debes ingresar un código para el laboratorio."
+      });
+      return;
+    }
+
+    // Validar duplicados por código
+    const existeDuplicado = labs.some((l) => l.numero === codigo);
+    if (existeDuplicado) {
+      setMensaje({
+        show: true,
+        tipo: "warning",
+        titulo: "Laboratorio duplicado",
+        texto: `Ya existe un laboratorio con el código "${codigo}". No se pueden duplicar códigos.`
+      });
+      return;
+    }
+
+    const nombre = `Laboratorio ${codigo}`;
     const res = await fetch("/api/laboratorios", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(nuevoLab),
+      body: JSON.stringify({ nombre, numero: codigo }),
     });
 
     if (!res.ok) {
-      alert("Error al crear laboratorio");
+      const err = await res.json().catch(() => ({}));
+      setMensaje({
+        show: true,
+        tipo: "error",
+        titulo: "Error al crear laboratorio",
+        texto: err?.error ?? res.statusText
+      });
       return;
     }
 
     const data = await res.json();
     setLabs((prev) => [...prev, data].sort((a, b) => a.id - b.id));
-    setNuevoLab({ nombre: "", numero: "" });
+    setNuevoLab({ codigo: "" });
     notify();
   }
 
   // Eliminar
-  async function handleEliminar(id: number) {
-    if (!confirm("¿Seguro que deseas eliminar este laboratorio?")) return;
+  function handleMostrarConfirmDelete(lab: Laboratorio) {
+    setConfirmDelete({ show: true, lab });
+  }
 
-    const res = await fetch(`/api/laboratorios/${id}`, { method: "DELETE" });
-    if (res.ok) {
-      setLabs((prev) => prev.filter((l) => l.id !== id));
-      notify();
+  async function handleConfirmarEliminar() {
+    if (!confirmDelete.lab) return;
+
+    const res = await fetch(`/api/laboratorios/${confirmDelete.lab.id}`, { method: "DELETE" });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      setConfirmDelete({ show: false, lab: null });
+      setMensaje({
+        show: true,
+        tipo: "error",
+        titulo: "Error al eliminar laboratorio",
+        texto: err?.error ?? res.statusText
+      });
+      return;
     }
+
+    setLabs((prev) => prev.filter((l) => l.id !== confirmDelete.lab!.id));
+    setConfirmDelete({ show: false, lab: null });
+    notify();
   }
 
   // Guardar cambios
   async function handleGuardarCambios() {
     if (!editando) return;
+
+    const codigo = editando.numero?.trim() || "";
+    if (!codigo) {
+      setMensaje({
+        show: true,
+        tipo: "error",
+        titulo: "Código requerido",
+        texto: "El código no puede estar vacío."
+      });
+      return;
+    }
+
+    // Validar duplicados (excluyendo el laboratorio actual)
+    const existeDuplicado = labs.some((l) => l.id !== editando.id && l.numero === codigo);
+    if (existeDuplicado) {
+      setMensaje({
+        show: true,
+        tipo: "warning",
+        titulo: "Laboratorio duplicado",
+        texto: `Ya existe un laboratorio con el código "${codigo}". No se pueden duplicar códigos.`
+      });
+      return;
+    }
+
+    const nombre = `Laboratorio ${codigo}`;
     const res = await fetch(`/api/laboratorios/${editando.id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        nombre: editando.nombre,
-        numero: editando.numero ?? null,
+        nombre,
+        numero: codigo,
       }),
     });
 
     if (!res.ok) {
-      alert("Error al actualizar laboratorio");
+      const err = await res.json().catch(() => ({}));
+      setMensaje({
+        show: true,
+        tipo: "error",
+        titulo: "Error al actualizar laboratorio",
+        texto: err?.error ?? res.statusText
+      });
       return;
     }
 
@@ -124,17 +201,10 @@ export default function GestionLaboratoriosPage() {
           <form onSubmit={handleCrear} className="flex flex-wrap gap-3 items-center">
             <input
               type="text"
-              value={nuevoLab.nombre}
-              onChange={(e) => setNuevoLab({ ...nuevoLab, nombre: e.target.value })}
-              placeholder="Nombre del laboratorio"
-              className="border border-gray-300 rounded-lg p-2 w-full sm:w-60"
-            />
-            <input
-              type="text"
-              value={nuevoLab.numero}
-              onChange={(e) => setNuevoLab({ ...nuevoLab, numero: e.target.value })}
-              placeholder="Número o código"
-              className="border border-gray-300 rounded-lg p-2 w-full sm:w-40"
+              value={nuevoLab.codigo}
+              onChange={(e) => setNuevoLab({ codigo: e.target.value })}
+              placeholder="Código"
+              className="border border-gray-300 rounded-lg p-2 w-28"
             />
             <button
               type="submit"
@@ -148,72 +218,165 @@ export default function GestionLaboratoriosPage() {
         {/* Tabla */}
         <section className="bg-white rounded-xl shadow p-4">
           <h3 className="font-semibold mb-4 text-gray-700">Listado de laboratorios</h3>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm text-left border-collapse">
-              <thead>
-                <tr className="bg-gray-100 text-gray-700">
-                  <th className="p-2">Nombre</th>
-                  <th className="p-2">Número</th>
-                  <th className="p-2 text-center">Acciones</th>
-                </tr>
-              </thead>
-              <tbody>
-                {labs.map((lab) => (
-                  <tr key={lab.id} className="border-t">
-                    <td className="p-2">{lab.nombre}</td>
-                    <td className="p-2">{lab.numero || "-"}</td>
-                    <td className="p-2 flex gap-2 justify-center">
+
+          {/* Vista móvil - Cards */}
+          <div className="md:hidden space-y-3">
+            {labs.length === 0 ? (
+              <div className="text-center py-8 text-gray-500 text-sm">
+                No hay laboratorios registrados.
+              </div>
+            ) : (
+              labs.map((lab) => (
+                <div key={lab.id} className="bg-gray-50 rounded-lg p-4 border border-gray-200">
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <p className="text-xs text-gray-500 font-medium">Nombre</p>
+                        <p className="text-sm font-semibold">{lab.nombre}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-gray-500 font-medium">Número</p>
+                        <p className="text-sm font-semibold">{lab.numero || "-"}</p>
+                      </div>
+                    </div>
+
+                    <div className="pt-3 border-t flex flex-col gap-2">
                       <button
                         onClick={() => setEditando(lab)}
-                        className="text-blue-600 hover:text-blue-800 text-sm font-medium"
+                        className="w-full px-3 py-2 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium"
                       >
                         Editar
                       </button>
+                      <Link
+                        href={`/admin/laboratorios/${lab.id}/layout`}
+                        className="w-full px-3 py-2 text-sm bg-green-600 hover:bg-green-700 text-white rounded-lg font-medium text-center"
+                      >
+                        Ver layout
+                      </Link>
                       <button
-                        onClick={() => handleEliminar(lab.id)}
-                        className="text-red-600 hover:text-red-800 text-sm font-medium"
+                        onClick={() => handleMostrarConfirmDelete(lab)}
+                        className="w-full px-3 py-2 text-sm bg-red-600 hover:bg-red-700 text-white rounded-lg font-medium"
                       >
                         Eliminar
                       </button>
-                    </td>
-                  </tr>
-                ))}
-                {labs.length === 0 && (
-                  <tr>
-                    <td colSpan={3} className="text-center py-4 text-gray-500">
-                      No hay laboratorios registrados.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+                    </div>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          {/* Vista desktop/tablet - Tabla */}
+          <div className="hidden md:block rounded-xl ring-1 ring-inset ring-gray-200 shadow-md overflow-hidden">
+            {labs.length === 0 ? (
+              <div className="p-8 bg-white text-center">
+                <p className="text-sm text-gray-600">No hay laboratorios registrados.</p>
+              </div>
+            ) : (
+              <>
+                {/* Encabezado con fondo rojo */}
+                <div className="overflow-x-auto x-scroll rounded-t-xl bg-red-600">
+                  <table className="w-full text-sm" style={{ tableLayout: 'fixed' }}>
+                    <colgroup>
+                      <col style={{ width: '40%' }} />
+                      <col style={{ width: '20%' }} />
+                      <col style={{ width: '40%' }} />
+                    </colgroup>
+                    <thead className="text-white">
+                      <tr>
+                        <th className="px-4 py-3 font-semibold text-left whitespace-nowrap">Nombre</th>
+                        <th className="px-4 py-3 font-semibold text-left whitespace-nowrap">Número</th>
+                        <th className="px-4 py-3 font-semibold text-center whitespace-nowrap">Acciones</th>
+                      </tr>
+                    </thead>
+                  </table>
+                </div>
+
+                {/* Cuerpo blanco */}
+                <div className="overflow-x-auto x-scroll bg-white rounded-b-xl">
+                  <table className="w-full text-sm" style={{ tableLayout: 'fixed' }}>
+                    <colgroup>
+                      <col style={{ width: '40%' }} />
+                      <col style={{ width: '20%' }} />
+                      <col style={{ width: '40%' }} />
+                    </colgroup>
+                    <tbody>
+                      {labs.map((lab, idx) => (
+                        <tr
+                          key={lab.id}
+                          className={`border-b border-gray-200 hover:bg-gray-50 transition ${
+                            idx % 2 === 0 ? "bg-white" : "bg-gray-50/50"
+                          }`}
+                        >
+                          <td className="px-4 py-3 font-medium">{lab.nombre}</td>
+                          <td className="px-4 py-3">{lab.numero || "-"}</td>
+                          <td className="px-4 py-3 text-center">
+                            <div className="flex gap-2 justify-center items-center flex-wrap">
+                              <button
+                                onClick={() => setEditando(lab)}
+                                className="text-blue-600 hover:text-blue-800 text-sm font-medium"
+                              >
+                                Editar
+                              </button>
+                              <Link
+                                href={`/admin/laboratorios/${lab.id}/layout`}
+                                className="text-green-600 hover:text-green-800 text-sm font-medium"
+                              >
+                                Ver layout
+                              </Link>
+                              <button
+                                onClick={() => handleMostrarConfirmDelete(lab)}
+                                className="text-red-600 hover:text-red-800 text-sm font-medium"
+                              >
+                                Eliminar
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
           </div>
         </section>
+
+        {/* Scrollbar styling */}
+        <style jsx>{`
+          .x-scroll {
+            -webkit-overflow-scrolling: touch;
+            overscroll-behavior-x: contain;
+            scrollbar-gutter: stable;
+          }
+          .x-scroll::-webkit-scrollbar {
+            height: 8px;
+          }
+          .x-scroll::-webkit-scrollbar-thumb {
+            background-color: #d1d5db;
+            border-radius: 9999px;
+          }
+          .x-scroll::-webkit-scrollbar-thumb:hover {
+            background-color: #9ca3af;
+          }
+        `}</style>
       </main>
 
       {/* Modal de edición */}
       {editando && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
           <div className="bg-white rounded-xl shadow-lg p-6 w-96 relative">
-            <h3 className="text-lg font-semibold mb-2 text-gray-800">
-              Editar laboratorio
-            </h3>
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-3 h-3 rounded-full bg-blue-500" />
+              <h3 className="text-lg font-semibold text-gray-800">Editar laboratorio</h3>
+            </div>
+            <p className="text-sm text-gray-500 mb-4">
+              Modifica el código del laboratorio.
+            </p>
 
             <div className="space-y-3">
               <div>
-                <label className="block text-sm text-gray-600 mb-1">Nombre</label>
-                <input
-                  type="text"
-                  value={editando.nombre}
-                  onChange={(e) =>
-                    setEditando({ ...editando, nombre: e.target.value })
-                  }
-                  className="border rounded-lg w-full px-3 py-2"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm text-gray-600 mb-1">Número</label>
+                <label className="block text-sm text-gray-600 mb-1">Código</label>
                 <input
                   type="text"
                   value={editando.numero || ""}
@@ -234,7 +397,7 @@ export default function GestionLaboratoriosPage() {
               </button>
               <button
                 onClick={handleGuardarCambios}
-                className="px-4 py-2 text-sm bg-sky-600 hover:bg-sky-700 text-white rounded"
+                className="px-4 py-2 text-sm bg-red-600 hover:bg-red-700 text-white rounded"
               >
                 Guardar cambios
               </button>
@@ -242,6 +405,89 @@ export default function GestionLaboratoriosPage() {
 
             <button
               onClick={() => setEditando(null)}
+              className="absolute top-2 right-3 text-gray-400 hover:text-gray-600 text-lg"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 🔹 Modal de confirmación de eliminación */}
+      {confirmDelete.show && confirmDelete.lab && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
+          <div className="bg-white rounded-xl shadow-lg p-6 w-96 relative">
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-3 h-3 rounded-full bg-red-500" />
+              <h3 className="text-lg font-semibold text-gray-800">Confirmar eliminación</h3>
+            </div>
+
+            <div className="space-y-4">
+              <p className="text-sm text-gray-600">
+                ¿Estás seguro de que deseas eliminar el laboratorio{" "}
+                <span className="font-semibold">{confirmDelete.lab.nombre}</span>?
+              </p>
+              <p className="text-xs text-gray-500">
+                Esta acción no se puede deshacer.
+              </p>
+              <div className="flex justify-end gap-2">
+                <button
+                  onClick={() => setConfirmDelete({ show: false, lab: null })}
+                  className="px-4 py-2 text-sm bg-gray-100 hover:bg-gray-200 rounded"
+                >
+                  Cancelar
+                </button>
+                <button
+                  onClick={handleConfirmarEliminar}
+                  className="px-4 py-2 text-sm bg-red-600 hover:bg-red-700 text-white rounded"
+                >
+                  Eliminar
+                </button>
+              </div>
+            </div>
+
+            <button
+              onClick={() => setConfirmDelete({ show: false, lab: null })}
+              className="absolute top-2 right-3 text-gray-400 hover:text-gray-600 text-lg"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 🔹 Modal de mensajes (error/warning/success) */}
+      {mensaje.show && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
+          <div className="bg-white rounded-xl shadow-lg p-6 w-96 relative">
+            <div className="flex items-center gap-3 mb-3">
+              <div className={`w-3 h-3 rounded-full ${
+                mensaje.tipo === "error"
+                  ? "bg-red-500"
+                  : mensaje.tipo === "warning"
+                  ? "bg-yellow-500"
+                  : "bg-green-500"
+              }`} />
+              <h3 className="text-lg font-semibold text-gray-800">
+                {mensaje.titulo}
+              </h3>
+            </div>
+
+            <p className="text-sm text-gray-600 mb-4">
+              {mensaje.texto}
+            </p>
+
+            <div className="flex justify-end">
+              <button
+                onClick={() => setMensaje({ show: false, tipo: "error", titulo: "", texto: "" })}
+                className="px-4 py-2 text-sm bg-gray-100 hover:bg-gray-200 rounded"
+              >
+                Cerrar
+              </button>
+            </div>
+
+            <button
+              onClick={() => setMensaje({ show: false, tipo: "error", titulo: "", texto: "" })}
               className="absolute top-2 right-3 text-gray-400 hover:text-gray-600 text-lg"
             >
               ×

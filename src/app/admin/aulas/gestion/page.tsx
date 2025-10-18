@@ -13,8 +13,10 @@ interface Aula {
 export default function GestionAulasPage() {
   const [aulas, setAulas] = useState<Aula[]>([]);
   const [loading, setLoading] = useState(true);
-  const [nuevaAula, setNuevaAula] = useState({ nombre: "", numero: "" });
+  const [nuevaAula, setNuevaAula] = useState({ codigo: "" });
   const [editando, setEditando] = useState<Aula | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<{ show: boolean; aula: Aula | null }>({ show: false, aula: null });
+  const [mensaje, setMensaje] = useState<{ show: boolean; tipo: "error" | "success" | "warning"; titulo: string; texto: string }>({ show: false, tipo: "error", titulo: "", texto: "" });
 
   const bcRef = useRef<BroadcastChannel | null>(null);
   useEffect(() => {
@@ -26,13 +28,7 @@ export default function GestionAulasPage() {
   }, []);
 
 function notify() {
-  const bcAulas = new BroadcastChannel("aulas");
-  const bcLabs = new BroadcastChannel("labs");
-
-  bcAulas.postMessage({ type: "rooms-updated" });
-  bcLabs.postMessage({ type: "rooms-updated" });
-  bcAulas.close();
-  bcLabs.close();
+  bcRef.current?.postMessage({ type: "aulas-updated" });
 }
 
 
@@ -53,47 +49,123 @@ function notify() {
 
   async function handleCrear(e: React.FormEvent) {
     e.preventDefault();
-    if (!nuevaAula.nombre.trim()) return alert("Ingresa un nombre válido.");
 
+    const codigo = nuevaAula.codigo.trim();
+    if (!codigo) {
+      setMensaje({
+        show: true,
+        tipo: "error",
+        titulo: "Código requerido",
+        texto: "Debes ingresar un código para el aula."
+      });
+      return;
+    }
+
+    // Validar duplicados por código
+    const existeDuplicado = aulas.some((a) => a.numero === codigo);
+    if (existeDuplicado) {
+      setMensaje({
+        show: true,
+        tipo: "warning",
+        titulo: "Aula duplicada",
+        texto: `Ya existe un aula con el código "${codigo}". No se pueden duplicar códigos.`
+      });
+      return;
+    }
+
+    const nombre = `Aula ${codigo}`;
     const res = await fetch("/api/aulas", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(nuevaAula),
+      body: JSON.stringify({ nombre, numero: codigo }),
     });
 
     if (!res.ok) {
-      alert("Error al crear aula");
+      const err = await res.json().catch(() => ({}));
+      setMensaje({
+        show: true,
+        tipo: "error",
+        titulo: "Error al crear aula",
+        texto: err?.error ?? res.statusText
+      });
       return;
     }
 
     const data = await res.json();
     setAulas((prev) => [...prev, data].sort((a, b) => a.id - b.id));
-    setNuevaAula({ nombre: "", numero: "" });
+    setNuevaAula({ codigo: "" });
     notify();
   }
 
-  async function handleEliminar(id: number) {
-    if (!confirm("¿Seguro que deseas eliminar esta aula?")) return;
-    const res = await fetch(`/api/aulas/${id}`, { method: "DELETE" });
-    if (res.ok) {
-      setAulas((prev) => prev.filter((a) => a.id !== id));
-      notify();
+  function handleMostrarConfirmDelete(aula: Aula) {
+    setConfirmDelete({ show: true, aula });
+  }
+
+  async function handleConfirmarEliminar() {
+    if (!confirmDelete.aula) return;
+
+    const res = await fetch(`/api/aulas/${confirmDelete.aula.id}`, { method: "DELETE" });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      setConfirmDelete({ show: false, aula: null });
+      setMensaje({
+        show: true,
+        tipo: "error",
+        titulo: "Error al eliminar aula",
+        texto: err?.error ?? res.statusText
+      });
+      return;
     }
+
+    setAulas((prev) => prev.filter((a) => a.id !== confirmDelete.aula!.id));
+    setConfirmDelete({ show: false, aula: null });
+    notify();
   }
 
   async function handleGuardarCambios() {
     if (!editando) return;
+
+    const codigo = editando.numero?.trim() || "";
+    if (!codigo) {
+      setMensaje({
+        show: true,
+        tipo: "error",
+        titulo: "Código requerido",
+        texto: "El código no puede estar vacío."
+      });
+      return;
+    }
+
+    // Validar duplicados (excluyendo el aula actual)
+    const existeDuplicado = aulas.some((a) => a.id !== editando.id && a.numero === codigo);
+    if (existeDuplicado) {
+      setMensaje({
+        show: true,
+        tipo: "warning",
+        titulo: "Aula duplicada",
+        texto: `Ya existe un aula con el código "${codigo}". No se pueden duplicar códigos.`
+      });
+      return;
+    }
+
+    const nombre = `Aula ${codigo}`;
     const res = await fetch(`/api/aulas/${editando.id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        nombre: editando.nombre,
-        numero: editando.numero ?? null,
+        nombre,
+        numero: codigo,
       }),
     });
 
     if (!res.ok) {
-      alert("Error al actualizar aula");
+      const err = await res.json().catch(() => ({}));
+      setMensaje({
+        show: true,
+        tipo: "error",
+        titulo: "Error al actualizar aula",
+        texto: err?.error ?? res.statusText
+      });
       return;
     }
 
@@ -127,21 +199,14 @@ function notify() {
           <form onSubmit={handleCrear} className="flex flex-wrap gap-3 items-center">
             <input
               type="text"
-              value={nuevaAula.nombre}
-              onChange={(e) => setNuevaAula({ ...nuevaAula, nombre: e.target.value })}
-              placeholder="Nombre del aula"
-              className="border border-gray-300 rounded-lg p-2 w-full sm:w-60"
-            />
-            <input
-              type="text"
-              value={nuevaAula.numero}
-              onChange={(e) => setNuevaAula({ ...nuevaAula, numero: e.target.value })}
-              placeholder="Número o código"
-              className="border border-gray-300 rounded-lg p-2 w-full sm:w-40"
+              value={nuevaAula.codigo}
+              onChange={(e) => setNuevaAula({ codigo: e.target.value })}
+              placeholder="Código"
+              className="border border-gray-300 rounded-lg p-2 w-28"
             />
             <button
               type="submit"
-              className="px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-lg shadow-sm"
+              className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg shadow-sm"
             >
               Crear
             </button>
@@ -151,70 +216,165 @@ function notify() {
         {/* Tabla */}
         <section className="bg-white rounded-xl shadow p-4">
           <h3 className="font-semibold mb-4 text-gray-700">Listado de aulas</h3>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm text-left border-collapse">
-              <thead>
-                <tr className="bg-gray-100 text-gray-700">
-                  <th className="p-2">Nombre</th>
-                  <th className="p-2">Número</th>
-                  <th className="p-2 text-center">Acciones</th>
-                </tr>
-              </thead>
-              <tbody>
-                {aulas.map((aula) => (
-                  <tr key={aula.id} className="border-t">
-                    <td className="p-2">{aula.nombre}</td>
-                    <td className="p-2">{aula.numero || "-"}</td>
-                    <td className="p-2 flex gap-2 justify-center">
+
+          {/* Vista móvil - Cards */}
+          <div className="md:hidden space-y-3">
+            {aulas.length === 0 ? (
+              <div className="text-center py-8 text-gray-500 text-sm">
+                No hay aulas registradas.
+              </div>
+            ) : (
+              aulas.map((aula) => (
+                <div key={aula.id} className="bg-gray-50 rounded-lg p-4 border border-gray-200">
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <p className="text-xs text-gray-500 font-medium">Nombre</p>
+                        <p className="text-sm font-semibold">{aula.nombre}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-gray-500 font-medium">Número</p>
+                        <p className="text-sm font-semibold">{aula.numero || "-"}</p>
+                      </div>
+                    </div>
+
+                    <div className="pt-3 border-t flex flex-col gap-2">
                       <button
                         onClick={() => setEditando(aula)}
-                        className="text-blue-600 hover:text-blue-800 text-sm font-medium"
+                        className="w-full px-3 py-2 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium"
                       >
                         Editar
                       </button>
+                      <Link
+                        href={`/admin/aulas/${aula.id}/layout`}
+                        className="w-full px-3 py-2 text-sm bg-green-600 hover:bg-green-700 text-white rounded-lg font-medium text-center"
+                      >
+                        Ver layout
+                      </Link>
                       <button
-                        onClick={() => handleEliminar(aula.id)}
-                        className="text-red-600 hover:text-red-800 text-sm font-medium"
+                        onClick={() => handleMostrarConfirmDelete(aula)}
+                        className="w-full px-3 py-2 text-sm bg-red-600 hover:bg-red-700 text-white rounded-lg font-medium"
                       >
                         Eliminar
                       </button>
-                    </td>
-                  </tr>
-                ))}
-                {aulas.length === 0 && (
-                  <tr>
-                    <td colSpan={3} className="text-center py-4 text-gray-500">
-                      No hay aulas registradas.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+                    </div>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          {/* Vista desktop/tablet - Tabla */}
+          <div className="hidden md:block rounded-xl ring-1 ring-inset ring-gray-200 shadow-md overflow-hidden">
+            {aulas.length === 0 ? (
+              <div className="p-8 bg-white text-center">
+                <p className="text-sm text-gray-600">No hay aulas registradas.</p>
+              </div>
+            ) : (
+              <>
+                {/* Encabezado con fondo rojo */}
+                <div className="overflow-x-auto x-scroll rounded-t-xl bg-red-600">
+                  <table className="w-full text-sm" style={{ tableLayout: 'fixed' }}>
+                    <colgroup>
+                      <col style={{ width: '40%' }} />
+                      <col style={{ width: '20%' }} />
+                      <col style={{ width: '40%' }} />
+                    </colgroup>
+                    <thead className="text-white">
+                      <tr>
+                        <th className="px-4 py-3 font-semibold text-left whitespace-nowrap">Nombre</th>
+                        <th className="px-4 py-3 font-semibold text-left whitespace-nowrap">Número</th>
+                        <th className="px-4 py-3 font-semibold text-center whitespace-nowrap">Acciones</th>
+                      </tr>
+                    </thead>
+                  </table>
+                </div>
+
+                {/* Cuerpo blanco */}
+                <div className="overflow-x-auto x-scroll bg-white rounded-b-xl">
+                  <table className="w-full text-sm" style={{ tableLayout: 'fixed' }}>
+                    <colgroup>
+                      <col style={{ width: '40%' }} />
+                      <col style={{ width: '20%' }} />
+                      <col style={{ width: '40%' }} />
+                    </colgroup>
+                    <tbody>
+                      {aulas.map((aula, idx) => (
+                        <tr
+                          key={aula.id}
+                          className={`border-b border-gray-200 hover:bg-gray-50 transition ${
+                            idx % 2 === 0 ? "bg-white" : "bg-gray-50/50"
+                          }`}
+                        >
+                          <td className="px-4 py-3 font-medium">{aula.nombre}</td>
+                          <td className="px-4 py-3">{aula.numero || "-"}</td>
+                          <td className="px-4 py-3 text-center">
+                            <div className="flex gap-2 justify-center items-center flex-wrap">
+                              <button
+                                onClick={() => setEditando(aula)}
+                                className="text-blue-600 hover:text-blue-800 text-sm font-medium"
+                              >
+                                Editar
+                              </button>
+                              <Link
+                                href={`/admin/aulas/${aula.id}/layout`}
+                                className="text-green-600 hover:text-green-800 text-sm font-medium"
+                              >
+                                Ver layout
+                              </Link>
+                              <button
+                                onClick={() => handleMostrarConfirmDelete(aula)}
+                                className="text-red-600 hover:text-red-800 text-sm font-medium"
+                              >
+                                Eliminar
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
           </div>
         </section>
+
+        {/* Scrollbar styling */}
+        <style jsx>{`
+          .x-scroll {
+            -webkit-overflow-scrolling: touch;
+            overscroll-behavior-x: contain;
+            scrollbar-gutter: stable;
+          }
+          .x-scroll::-webkit-scrollbar {
+            height: 8px;
+          }
+          .x-scroll::-webkit-scrollbar-thumb {
+            background-color: #d1d5db;
+            border-radius: 9999px;
+          }
+          .x-scroll::-webkit-scrollbar-thumb:hover {
+            background-color: #9ca3af;
+          }
+        `}</style>
       </main>
 
       {/* Modal de edición */}
       {editando && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
           <div className="bg-white rounded-xl shadow-lg p-6 w-96 relative">
-            <h3 className="text-lg font-semibold mb-2 text-gray-800">Editar aula</h3>
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-3 h-3 rounded-full bg-blue-500" />
+              <h3 className="text-lg font-semibold text-gray-800">Editar aula</h3>
+            </div>
+            <p className="text-sm text-gray-500 mb-4">
+              Modifica el código del aula.
+            </p>
 
             <div className="space-y-3">
               <div>
-                <label className="block text-sm text-gray-600 mb-1">Nombre</label>
-                <input
-                  type="text"
-                  value={editando.nombre}
-                  onChange={(e) =>
-                    setEditando({ ...editando, nombre: e.target.value })
-                  }
-                  className="border rounded-lg w-full px-3 py-2"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm text-gray-600 mb-1">Número</label>
+                <label className="block text-sm text-gray-600 mb-1">Código</label>
                 <input
                   type="text"
                   value={editando.numero || ""}
@@ -235,7 +395,7 @@ function notify() {
               </button>
               <button
                 onClick={handleGuardarCambios}
-                className="px-4 py-2 text-sm bg-sky-600 hover:bg-sky-700 text-white rounded"
+                className="px-4 py-2 text-sm bg-red-600 hover:bg-red-700 text-white rounded"
               >
                 Guardar cambios
               </button>
@@ -243,6 +403,89 @@ function notify() {
 
             <button
               onClick={() => setEditando(null)}
+              className="absolute top-2 right-3 text-gray-400 hover:text-gray-600 text-lg"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 🔹 Modal de confirmación de eliminación */}
+      {confirmDelete.show && confirmDelete.aula && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
+          <div className="bg-white rounded-xl shadow-lg p-6 w-96 relative">
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-3 h-3 rounded-full bg-red-500" />
+              <h3 className="text-lg font-semibold text-gray-800">Confirmar eliminación</h3>
+            </div>
+
+            <div className="space-y-4">
+              <p className="text-sm text-gray-600">
+                ¿Estás seguro de que deseas eliminar el aula{" "}
+                <span className="font-semibold">{confirmDelete.aula.nombre}</span>?
+              </p>
+              <p className="text-xs text-gray-500">
+                Esta acción no se puede deshacer.
+              </p>
+              <div className="flex justify-end gap-2">
+                <button
+                  onClick={() => setConfirmDelete({ show: false, aula: null })}
+                  className="px-4 py-2 text-sm bg-gray-100 hover:bg-gray-200 rounded"
+                >
+                  Cancelar
+                </button>
+                <button
+                  onClick={handleConfirmarEliminar}
+                  className="px-4 py-2 text-sm bg-red-600 hover:bg-red-700 text-white rounded"
+                >
+                  Eliminar
+                </button>
+              </div>
+            </div>
+
+            <button
+              onClick={() => setConfirmDelete({ show: false, aula: null })}
+              className="absolute top-2 right-3 text-gray-400 hover:text-gray-600 text-lg"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 🔹 Modal de mensajes (error/warning/success) */}
+      {mensaje.show && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
+          <div className="bg-white rounded-xl shadow-lg p-6 w-96 relative">
+            <div className="flex items-center gap-3 mb-3">
+              <div className={`w-3 h-3 rounded-full ${
+                mensaje.tipo === "error"
+                  ? "bg-red-500"
+                  : mensaje.tipo === "warning"
+                  ? "bg-yellow-500"
+                  : "bg-green-500"
+              }`} />
+              <h3 className="text-lg font-semibold text-gray-800">
+                {mensaje.titulo}
+              </h3>
+            </div>
+
+            <p className="text-sm text-gray-600 mb-4">
+              {mensaje.texto}
+            </p>
+
+            <div className="flex justify-end">
+              <button
+                onClick={() => setMensaje({ show: false, tipo: "error", titulo: "", texto: "" })}
+                className="px-4 py-2 text-sm bg-gray-100 hover:bg-gray-200 rounded"
+              >
+                Cerrar
+              </button>
+            </div>
+
+            <button
+              onClick={() => setMensaje({ show: false, tipo: "error", titulo: "", texto: "" })}
               className="absolute top-2 right-3 text-gray-400 hover:text-gray-600 text-lg"
             >
               ×

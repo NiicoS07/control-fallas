@@ -1,7 +1,5 @@
 import { NextResponse } from "next/server";
-import { PrismaClient, Prisma } from "@prisma/client";
-
-const prisma = new PrismaClient();
+import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
@@ -80,6 +78,67 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
     console.error("Error al actualizar laboratorio:", error);
     return NextResponse.json(
       { error: "Error al actualizar laboratorio" },
+      { status: 500 }
+    );
+  }
+}
+
+// ✅ DELETE /api/laboratorios/[id]
+export async function DELETE(_req: Request, { params }: { params: { id: string } }) {
+  try {
+    const labId = Number(params.id);
+
+    // Primero obtenemos el laboratorio para saber si está asignado a un piso
+    const lab = await prisma.laboratorio.findUnique({
+      where: { id: labId },
+      select: { pisoId: true },
+    });
+
+    if (!lab) {
+      return NextResponse.json(
+        { error: "Laboratorio no encontrado" },
+        { status: 404 }
+      );
+    }
+
+    // Si está asignado a un piso, limpiamos el layoutJson
+    if (lab.pisoId) {
+      const piso = await prisma.piso.findUnique({
+        where: { id: lab.pisoId },
+        select: { layoutJson: true },
+      });
+
+      if (piso && piso.layoutJson) {
+        const layout = piso.layoutJson as any[][];
+
+        // Limpiar todas las celdas que tengan este laboratorio
+        for (const fila of layout) {
+          for (const celda of fila) {
+            if (celda.labId === labId) {
+              celda.labId = null;
+              celda.labNombre = null;
+            }
+          }
+        }
+
+        // Actualizar el piso con el layout limpio
+        await prisma.piso.update({
+          where: { id: lab.pisoId },
+          data: { layoutJson: layout },
+        });
+      }
+    }
+
+    // Ahora sí eliminamos el laboratorio
+    await prisma.laboratorio.delete({
+      where: { id: labId },
+    });
+
+    return NextResponse.json({ message: "Laboratorio eliminado" }, { status: 200 });
+  } catch (error) {
+    console.error("Error al eliminar laboratorio:", error);
+    return NextResponse.json(
+      { error: "Error al eliminar laboratorio" },
       { status: 500 }
     );
   }

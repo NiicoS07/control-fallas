@@ -52,10 +52,15 @@ export default function MapaPisos() {
   };
 
   const displayName = (piso: Piso, c: Casilla): string | undefined => {
-    // Preferimos el nombre guardado en layout (salaNombre para aulas)
-    if (piso.tipo === "AULA" && c.salaNombre) return c.salaNombre;
-    const n = getSalaById(piso, assignedId(piso, c))?.nombre ?? c.label;
-    return n || undefined;
+    // Primero intentamos obtener el nombre actualizado desde la colección (piso.aulas o piso.laboratorios)
+    const idAsignado = assignedId(piso, c);
+    const nombreActualizado = getSalaById(piso, idAsignado)?.nombre;
+
+    // Si existe en la colección, usamos ese nombre (siempre actualizado)
+    if (nombreActualizado) return nombreActualizado;
+
+    // Fallback: nombre estático del layout o label genérico
+    return (piso.tipo === "AULA" ? c.salaNombre : c.label) ?? c.label ?? undefined;
   };
 
   const splitName = (n?: string) => {
@@ -140,26 +145,41 @@ export default function MapaPisos() {
 
   function renderPlano(piso: Piso) {
     const layout = piso.layoutJson;
-    if (!layout || layout.length === 0) {
-      return <p className="text-gray-500 text-sm">Este piso no tiene layout definido.</p>;
-    }
-
-    const countSalas = layout.flat().filter((c) => assignedId(piso, c)).length;
     const esLab = piso.tipo === "LABORATORIO";
     const tipoNombre = esLab ? "laboratorio" : "aula";
+
+    // Calcular contador solo si hay layout
+    const countSalas = layout ? layout.flat().filter((c) => assignedId(piso, c)).length : 0;
+
+    // Pluralización condicional
+    const labelContador = esLab
+      ? countSalas === 1 ? "laboratorio" : "laboratorios"
+      : countSalas === 1 ? "aula" : "aulas";
 
     return (
       <section key={piso.id} className="bg-white rounded-xl shadow p-4 flex flex-col gap-3">
         <div className="flex items-center justify-between mb-2">
           <h3 className="font-semibold">{piso.nombre}</h3>
           <span className="text-sm bg-gray-100 px-2 py-1 rounded">
-            {countSalas} {esLab ? "laboratorios" : "aulas"}
+            {countSalas} {labelContador}
           </span>
         </div>
 
         <div className="w-full relative overflow-x-auto overflow-y-hidden">
           <div className="flex flex-col gap-2 min-w-max px-1 pt-2 pb-2">
-            {countSalas === 0 ? (
+            {!layout || layout.length === 0 ? (
+              <div className="flex flex-col items-center justify-center h-48">
+                <p className="text-gray-500 mb-3 text-sm text-center">
+                  Este piso no tiene un layout definido.
+                </p>
+                <button
+                  onClick={() => (window.location.href = `/admin/pisos/${piso.id}/layout`)}
+                  className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-sm rounded-lg shadow-sm transition"
+                >
+                  Definir layout del piso
+                </button>
+              </div>
+            ) : countSalas === 0 ? (
               <div className="flex flex-col items-center justify-center h-48">
                 <p className="text-gray-500 mb-3 text-sm text-center">
                   No hay {tipoNombre}s asignados a este piso.

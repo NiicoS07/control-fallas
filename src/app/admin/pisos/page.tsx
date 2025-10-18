@@ -8,6 +8,8 @@ interface Piso {
   numero: number;
   nombre: string;
   tipo: "LABORATORIO" | "AULA";
+  laboratorios?: any[];
+  aulas?: any[];
 }
 
 export default function GestionPisosPage() {
@@ -16,6 +18,8 @@ export default function GestionPisosPage() {
   const [nuevoPiso, setNuevoPiso] = useState({ numero: "", tipo: "" });
 
   const [editando, setEditando] = useState<Piso | null>(null); // 🔹 Modal de edición
+  const [confirmDelete, setConfirmDelete] = useState<{ show: boolean; piso: Piso | null; error?: string }>({ show: false, piso: null }); // 🔹 Modal de confirmación
+  const [mensaje, setMensaje] = useState<{ show: boolean; tipo: "error" | "success" | "warning"; titulo: string; texto: string }>({ show: false, tipo: "error", titulo: "", texto: "" }); // 🔹 Modal de mensajes
 
   const bcRef = useRef<BroadcastChannel | null>(null);
   useEffect(() => {
@@ -50,9 +54,40 @@ export default function GestionPisosPage() {
   async function handleCrear(e: React.FormEvent) {
     e.preventDefault();
     const numero = Number(nuevoPiso.numero);
-    if (isNaN(numero) || numero < 1)
-      return alert("El número de piso debe ser un entero mayor o igual a 1.");
-    if (!nuevoPiso.tipo) return alert("Debes seleccionar un tipo de piso.");
+    if (isNaN(numero) || numero < 1) {
+      setMensaje({
+        show: true,
+        tipo: "error",
+        titulo: "Número inválido",
+        texto: "El número de piso debe ser un entero mayor o igual a 1."
+      });
+      return;
+    }
+
+    if (!nuevoPiso.tipo) {
+      setMensaje({
+        show: true,
+        tipo: "error",
+        titulo: "Tipo requerido",
+        texto: "Debes seleccionar un tipo de piso."
+      });
+      return;
+    }
+
+    // Validar duplicados: mismo número Y mismo tipo
+    const existeDuplicado = pisos.some(
+      (p) => p.numero === numero && p.tipo === nuevoPiso.tipo
+    );
+    if (existeDuplicado) {
+      const tipoNombre = nuevoPiso.tipo === "LABORATORIO" ? "Laboratorio" : "Aula";
+      setMensaje({
+        show: true,
+        tipo: "warning",
+        titulo: "Piso duplicado",
+        texto: `Ya existe un Piso ${numero} - ${tipoNombre}. No se pueden duplicar pisos con el mismo número y tipo.`
+      });
+      return;
+    }
 
     const nombre = `Piso ${numero} - ${
       nuevoPiso.tipo === "LABORATORIO" ? "Laboratorio" : "Aula"
@@ -66,29 +101,64 @@ export default function GestionPisosPage() {
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      alert(`Error al crear piso: ${err?.error ?? res.statusText}`);
+      setMensaje({
+        show: true,
+        tipo: "error",
+        titulo: "Error al crear piso",
+        texto: err?.error ?? res.statusText
+      });
       return;
     }
 
-const data = await res.json();
-setPisos((prev) =>
-  [...prev, data].sort((a, b) => a.numero - b.numero)
-);
+    const data = await res.json();
+    setPisos((prev) =>
+      [...prev, data].sort((a, b) => a.numero - b.numero)
+    );
 
     setNuevoPiso({ numero: "", tipo: "" });
     notify();
   }
 
-  // 🔹 Eliminar piso
-  async function handleEliminar(id: number) {
-    if (!confirm("¿Seguro que quieres eliminar este piso?")) return;
-    const res = await fetch(`/api/pisos/${id}`, { method: "DELETE" });
+  // 🔹 Mostrar modal de confirmación para eliminar
+  function handleMostrarConfirmDelete(piso: Piso) {
+    // Verificar si tiene laboratorios o aulas asignadas
+    const tieneLabsOAulas = (piso.laboratorios && piso.laboratorios.length > 0) ||
+                            (piso.aulas && piso.aulas.length > 0);
+
+    if (tieneLabsOAulas) {
+      const tipoAsignado = piso.tipo === "LABORATORIO" ? "laboratorios" : "aulas";
+      const count = piso.tipo === "LABORATORIO"
+        ? piso.laboratorios?.length || 0
+        : piso.aulas?.length || 0;
+
+      setConfirmDelete({
+        show: true,
+        piso,
+        error: `Este piso tiene ${tipoAsignado} asignados. Debes eliminar o reasignar ${count > 1 ? 'los' : 'el'} ${tipoAsignado} antes de eliminar el piso.`
+      });
+    } else {
+      setConfirmDelete({ show: true, piso, error: undefined });
+    }
+  }
+
+  // 🔹 Confirmar eliminación
+  async function handleConfirmarEliminar() {
+    if (!confirmDelete.piso) return;
+
+    const res = await fetch(`/api/pisos/${confirmDelete.piso.id}`, { method: "DELETE" });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      alert(`Error al eliminar piso: ${err?.error ?? res.statusText}`);
+      setConfirmDelete({ show: false, piso: null });
+      setMensaje({
+        show: true,
+        tipo: "error",
+        titulo: "Error al eliminar piso",
+        texto: err?.error ?? res.statusText
+      });
       return;
     }
-    setPisos((prev) => prev.filter((p) => p.id !== id));
+    setPisos((prev) => prev.filter((p) => p.id !== confirmDelete.piso!.id));
+    setConfirmDelete({ show: false, piso: null });
     notify();
   }
 
@@ -97,8 +167,30 @@ setPisos((prev) =>
     if (!editando) return;
 
     const numero = Number(editando.numero);
-    if (isNaN(numero) || numero < 1)
-      return alert("El número de piso debe ser un entero mayor o igual a 1.");
+    if (isNaN(numero) || numero < 1) {
+      setMensaje({
+        show: true,
+        tipo: "error",
+        titulo: "Número inválido",
+        texto: "El número de piso debe ser un entero mayor o igual a 1."
+      });
+      return;
+    }
+
+    // Validar duplicados: mismo número Y mismo tipo (excluyendo el piso actual)
+    const existeDuplicado = pisos.some(
+      (p) => p.id !== editando.id && p.numero === numero && p.tipo === editando.tipo
+    );
+    if (existeDuplicado) {
+      const tipoNombre = editando.tipo === "LABORATORIO" ? "Laboratorio" : "Aula";
+      setMensaje({
+        show: true,
+        tipo: "warning",
+        titulo: "Piso duplicado",
+        texto: `Ya existe un Piso ${numero} - ${tipoNombre}. No se pueden duplicar pisos con el mismo número y tipo.`
+      });
+      return;
+    }
 
     const nombre = `Piso ${numero} - ${
       editando.tipo === "LABORATORIO" ? "Laboratorio" : "Aula"
@@ -112,16 +204,21 @@ setPisos((prev) =>
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      alert(`Error al actualizar piso: ${err?.error ?? res.statusText}`);
+      setMensaje({
+        show: true,
+        tipo: "error",
+        titulo: "Error al actualizar piso",
+        texto: err?.error ?? res.statusText
+      });
       return;
     }
 
-const data = await res.json();
-setPisos((prev) =>
-  prev
-    .map((p) => (p.id === data.id ? data : p))
-    .sort((a, b) => a.numero - b.numero)
-);
+    const data = await res.json();
+    setPisos((prev) =>
+      prev
+        .map((p) => (p.id === data.id ? data : p))
+        .sort((a, b) => a.numero - b.numero)
+    );
 
     setEditando(null);
     notify();
@@ -182,57 +279,161 @@ setPisos((prev) =>
         {/* Tabla de pisos */}
         <section className="bg-white rounded-xl shadow p-4">
           <h3 className="font-semibold mb-4 text-gray-700">Listado de pisos</h3>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm text-left border-collapse">
-              <thead>
-                <tr className="bg-gray-100 text-gray-700">
-                  <th className="p-2">Número</th>
-                  <th className="p-2">Tipo</th>
-                  <th className="p-2">Nombre</th>
-                  <th className="p-2 text-center">Acciones</th>
-                </tr>
-              </thead>
-              <tbody>
-                {pisos.map((piso) => (
-                  <tr key={piso.id} className="border-t">
-                    <td className="p-2">{piso.numero}</td>
-                    <td className="p-2">
-                      {piso.tipo === "LABORATORIO" ? "Laboratorio" : "Aula"}
-                    </td>
-                    <td className="p-2">{piso.nombre}</td>
-                    <td className="p-2 flex gap-2 justify-center">
+
+          {/* Vista móvil - Cards */}
+          <div className="md:hidden space-y-3">
+            {pisos.length === 0 ? (
+              <div className="text-center py-8 text-gray-500 text-sm">
+                No hay pisos registrados.
+              </div>
+            ) : (
+              pisos.map((piso) => (
+                <div key={piso.id} className="bg-gray-50 rounded-lg p-4 border border-gray-200">
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <p className="text-xs text-gray-500 font-medium">Número</p>
+                        <p className="text-sm font-semibold">{piso.numero}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-gray-500 font-medium">Tipo</p>
+                        <p className="text-sm font-semibold">
+                          {piso.tipo === "LABORATORIO" ? "Laboratorio" : "Aula"}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div>
+                      <p className="text-xs text-gray-500 font-medium">Nombre</p>
+                      <p className="text-sm font-semibold">{piso.nombre}</p>
+                    </div>
+
+                    <div className="pt-3 border-t flex flex-col gap-2">
                       <button
                         onClick={() => setEditando(piso)}
-                        className="text-blue-600 hover:text-blue-800 text-sm font-medium"
+                        className="w-full px-3 py-2 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium"
                       >
                         Editar
                       </button>
                       <Link
                         href={`/admin/pisos/${piso.id}/layout`}
-                        className="text-green-600 hover:text-green-800 text-sm font-medium"
+                        className="w-full px-3 py-2 text-sm bg-green-600 hover:bg-green-700 text-white rounded-lg font-medium text-center"
                       >
                         Ver layout
                       </Link>
                       <button
-                        onClick={() => handleEliminar(piso.id)}
-                        className="text-red-600 hover:text-red-800 text-sm font-medium"
+                        onClick={() => handleMostrarConfirmDelete(piso)}
+                        className="w-full px-3 py-2 text-sm bg-red-600 hover:bg-red-700 text-white rounded-lg font-medium"
                       >
                         Eliminar
                       </button>
-                    </td>
-                  </tr>
-                ))}
-                {pisos.length === 0 && (
-                  <tr>
-                    <td colSpan={4} className="text-center py-4 text-gray-500">
-                      No hay pisos registrados.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+                    </div>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          {/* Vista desktop/tablet - Tabla */}
+          <div className="hidden md:block rounded-xl ring-1 ring-inset ring-gray-200 shadow-md overflow-hidden">
+            {pisos.length === 0 ? (
+              <div className="p-8 bg-white text-center">
+                <p className="text-sm text-gray-600">No hay pisos registrados.</p>
+              </div>
+            ) : (
+              <>
+                {/* Encabezado con fondo rojo */}
+                <div className="overflow-x-auto x-scroll rounded-t-xl bg-red-600">
+                  <table className="w-full text-sm" style={{ tableLayout: 'fixed' }}>
+                    <colgroup>
+                      <col style={{ width: '15%' }} />
+                      <col style={{ width: '20%' }} />
+                      <col style={{ width: '30%' }} />
+                      <col style={{ width: '35%' }} />
+                    </colgroup>
+                    <thead className="text-white">
+                      <tr>
+                        <th className="px-4 py-3 font-semibold text-left whitespace-nowrap">Número</th>
+                        <th className="px-4 py-3 font-semibold text-left whitespace-nowrap">Tipo</th>
+                        <th className="px-4 py-3 font-semibold text-left whitespace-nowrap">Nombre</th>
+                        <th className="px-4 py-3 font-semibold text-center whitespace-nowrap">Acciones</th>
+                      </tr>
+                    </thead>
+                  </table>
+                </div>
+
+                {/* Cuerpo blanco */}
+                <div className="overflow-x-auto x-scroll bg-white rounded-b-xl">
+                  <table className="w-full text-sm" style={{ tableLayout: 'fixed' }}>
+                    <colgroup>
+                      <col style={{ width: '15%' }} />
+                      <col style={{ width: '20%' }} />
+                      <col style={{ width: '30%' }} />
+                      <col style={{ width: '35%' }} />
+                    </colgroup>
+                    <tbody>
+                      {pisos.map((piso, idx) => (
+                        <tr
+                          key={piso.id}
+                          className={`border-b border-gray-200 hover:bg-gray-50 transition ${
+                            idx % 2 === 0 ? "bg-white" : "bg-gray-50/50"
+                          }`}
+                        >
+                          <td className="px-4 py-3 font-medium">{piso.numero}</td>
+                          <td className="px-4 py-3">
+                            {piso.tipo === "LABORATORIO" ? "Laboratorio" : "Aula"}
+                          </td>
+                          <td className="px-4 py-3">{piso.nombre}</td>
+                          <td className="px-4 py-3 text-center">
+                            <div className="flex gap-2 justify-center items-center flex-wrap">
+                              <button
+                                onClick={() => setEditando(piso)}
+                                className="text-blue-600 hover:text-blue-800 text-sm font-medium"
+                              >
+                                Editar
+                              </button>
+                              <Link
+                                href={`/admin/pisos/${piso.id}/layout`}
+                                className="text-green-600 hover:text-green-800 text-sm font-medium"
+                              >
+                                Ver layout
+                              </Link>
+                              <button
+                                onClick={() => handleMostrarConfirmDelete(piso)}
+                                className="text-red-600 hover:text-red-800 text-sm font-medium"
+                              >
+                                Eliminar
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
           </div>
         </section>
+
+        {/* Scrollbar styling */}
+        <style jsx>{`
+          .x-scroll {
+            -webkit-overflow-scrolling: touch;
+            overscroll-behavior-x: contain;
+            scrollbar-gutter: stable;
+          }
+          .x-scroll::-webkit-scrollbar {
+            height: 8px;
+          }
+          .x-scroll::-webkit-scrollbar-thumb {
+            background-color: #d1d5db;
+            border-radius: 9999px;
+          }
+          .x-scroll::-webkit-scrollbar-thumb:hover {
+            background-color: #9ca3af;
+          }
+        `}</style>
       </main>
 
       {/* 🔹 Modal de edición */}
@@ -287,7 +488,7 @@ setPisos((prev) =>
               </button>
               <button
                 onClick={handleGuardarCambios}
-                className="px-4 py-2 text-sm bg-sky-600 hover:bg-sky-700 text-white rounded"
+                className="px-4 py-2 text-sm bg-red-600 hover:bg-red-700 text-white rounded"
               >
                 Guardar cambios
               </button>
@@ -295,6 +496,107 @@ setPisos((prev) =>
 
             <button
               onClick={() => setEditando(null)}
+              className="absolute top-2 right-3 text-gray-400 hover:text-gray-600 text-lg"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 🔹 Modal de confirmación de eliminación */}
+      {confirmDelete.show && confirmDelete.piso && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
+          <div className="bg-white rounded-xl shadow-lg p-6 w-96 relative">
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-3 h-3 rounded-full bg-red-500" />
+              <h3 className="text-lg font-semibold text-gray-800">
+                {confirmDelete.error ? "No se puede eliminar" : "Confirmar eliminación"}
+              </h3>
+            </div>
+
+            {confirmDelete.error ? (
+              <div className="space-y-4">
+                <p className="text-sm text-gray-600">
+                  {confirmDelete.error}
+                </p>
+                <div className="flex justify-end">
+                  <button
+                    onClick={() => setConfirmDelete({ show: false, piso: null })}
+                    className="px-4 py-2 text-sm bg-gray-100 hover:bg-gray-200 rounded"
+                  >
+                    Cerrar
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <p className="text-sm text-gray-600">
+                  ¿Estás seguro de que deseas eliminar el piso{" "}
+                  <span className="font-semibold">{confirmDelete.piso.nombre}</span>?
+                </p>
+                <p className="text-xs text-gray-500">
+                  Esta acción no se puede deshacer.
+                </p>
+                <div className="flex justify-end gap-2">
+                  <button
+                    onClick={() => setConfirmDelete({ show: false, piso: null })}
+                    className="px-4 py-2 text-sm bg-gray-100 hover:bg-gray-200 rounded"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    onClick={handleConfirmarEliminar}
+                    className="px-4 py-2 text-sm bg-red-600 hover:bg-red-700 text-white rounded"
+                  >
+                    Eliminar
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <button
+              onClick={() => setConfirmDelete({ show: false, piso: null })}
+              className="absolute top-2 right-3 text-gray-400 hover:text-gray-600 text-lg"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 🔹 Modal de mensajes (error/warning/success) */}
+      {mensaje.show && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
+          <div className="bg-white rounded-xl shadow-lg p-6 w-96 relative">
+            <div className="flex items-center gap-3 mb-3">
+              <div className={`w-3 h-3 rounded-full ${
+                mensaje.tipo === "error"
+                  ? "bg-red-500"
+                  : mensaje.tipo === "warning"
+                  ? "bg-yellow-500"
+                  : "bg-green-500"
+              }`} />
+              <h3 className="text-lg font-semibold text-gray-800">
+                {mensaje.titulo}
+              </h3>
+            </div>
+
+            <p className="text-sm text-gray-600 mb-4">
+              {mensaje.texto}
+            </p>
+
+            <div className="flex justify-end">
+              <button
+                onClick={() => setMensaje({ show: false, tipo: "error", titulo: "", texto: "" })}
+                className="px-4 py-2 text-sm bg-gray-100 hover:bg-gray-200 rounded"
+              >
+                Cerrar
+              </button>
+            </div>
+
+            <button
+              onClick={() => setMensaje({ show: false, tipo: "error", titulo: "", texto: "" })}
               className="absolute top-2 right-3 text-gray-400 hover:text-gray-600 text-lg"
             >
               ×

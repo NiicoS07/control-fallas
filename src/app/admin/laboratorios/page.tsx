@@ -52,7 +52,7 @@ const snapToGrid = createSnapModifier(gridSize);
 
 // Paginación responsiva
 const EDGE_THRESHOLD_PX = 30;
-const PAGE_SWITCH_COOLDOWN_MS = 250;
+const PAGE_SWITCH_COOLDOWN_MS = 500; // ✅ Aumentado a 500ms para mejor control
 
 // Tamaños fijos
 const CELL_PX = 64; // 16 * 4
@@ -95,10 +95,12 @@ export default function GestorLaboratoriosPage() {
   useEffect(() => {
     const computeCols = () => {
       const w = window.innerWidth;
-      if (w < 380) setColsPerPage(4);
-      else if (w < 480) setColsPerPage(5);
-      else if (w < 640) setColsPerPage(6);
-      else setColsPerPage(8);
+      // Ajustamos para que quepa bien en móvil considerando padding del card
+      if (w < 400) setColsPerPage(3);        // móviles pequeños: 3 slots
+      else if (w < 500) setColsPerPage(4);   // móviles medianos: 4 slots
+      else if (w < 640) setColsPerPage(5);   // móviles grandes: 5 slots
+      else if (w < 768) setColsPerPage(6);   // tablets pequeñas: 6 slots
+      else setColsPerPage(8);                // desktop: 8 slots
     };
     computeCols();
     window.addEventListener("resize", computeCols);
@@ -142,7 +144,10 @@ useEffect(() => {
       fetch("/api/pisos", { cache: "no-store" }),
       fetch("/api/laboratorios", { cache: "no-store" }),
     ]);
-    const pisosData: Piso[] = (await resPisos.json()).filter((p: { tipo: string; }) => p.tipo === "LABORATORIO");
+    const allPisos = await resPisos.json();
+    const pisosData: Piso[] = Array.isArray(allPisos)
+      ? allPisos.filter((p: { tipo: string; }) => p.tipo === "LABORATORIO")
+      : [];
     const labsData: Laboratorio[] = await resLabs.json();
 
     const initial: Record<number, number> = {};
@@ -164,7 +169,7 @@ useEffect(() => {
   if (typeof window !== "undefined") {
     bcRef.current = new BroadcastChannel("labs");
     bcRef.current.onmessage = (e) => {
-      if (e?.data?.type === "rooms-updated") fetchData();
+      if (e?.data?.type === "labs-updated") fetchData();
     };
   }
 
@@ -199,13 +204,18 @@ useEffect(() => {
     return rows * CELL_PX + (rows - 1) * GAP_PX;
   }
 
-  // Cambia página y guarda dirección (para animación)
+  // Cambia página y guarda dirección (para animación) con cooldown global
   function setPageAnimated(pisoId: number, newIdx: number) {
+    const now = Date.now();
+    if (now - lastFlipRef.current < PAGE_SWITCH_COOLDOWN_MS) return;
+
     setPageByPiso((prev) => {
       const curr = prev[pisoId] ?? 0;
       dirByPisoRef.current[pisoId] = newIdx > curr ? "right" : "left";
       return { ...prev, [pisoId]: newIdx };
     });
+
+    lastFlipRef.current = now;
   }
 
   /* ----------------- Persistencia ----------------- */
@@ -230,35 +240,39 @@ useEffect(() => {
   }
 
   function handleDragMove(event: any) {
-    const { over, draggingRect } = event;
-    if (!over || !draggingRect) return;
+    const { draggingRect } = event;
+    if (!draggingRect) return;
 
-    // id de celda: x-y-pisoId
-    const parts = String(over.id).split("-");
-    const pisoId = Number(parts[2]);
-    if (!pisoId) return;
+    // 🔍 Buscar el piso sobre el que está el elemento arrastrado
+    // Revisamos TODOS los pisos para ver en cuál está el lab
+    for (const piso of pisos) {
+      const cont = containerRefs.current[piso.id];
+      if (!cont) continue;
 
-    const cont = containerRefs.current[pisoId];
-    if (!cont) return;
+      const rect = cont.getBoundingClientRect();
 
-    const now = Date.now();
-    if (now - lastFlipRef.current < PAGE_SWITCH_COOLDOWN_MS) return;
+      // Verificar si el lab está sobre este piso (con un poco de margen)
+      const isOverPiso =
+        draggingRect.top < rect.bottom &&
+        draggingRect.bottom > rect.top &&
+        draggingRect.left < rect.right + EDGE_THRESHOLD_PX &&
+        draggingRect.right > rect.left - EDGE_THRESHOLD_PX;
 
-    const rect = cont.getBoundingClientRect();
-    const curr = pageByPiso[pisoId] ?? 0;
-    const total = totalPagesFor(pisos.find((p) => p.id === pisoId)!);
+      if (!isOverPiso) continue;
 
-    // borde derecho → siguiente página
-    if (draggingRect.right > rect.right - EDGE_THRESHOLD_PX && curr < total - 1) {
-      setPageAnimated(pisoId, curr + 1);
-      lastFlipRef.current = now;
-      return;
-    }
-    // borde izquierdo → página anterior
-    if (draggingRect.left < rect.left + EDGE_THRESHOLD_PX && curr > 0) {
-      setPageAnimated(pisoId, curr - 1);
-      lastFlipRef.current = now;
-      return;
+      const curr = pageByPiso[piso.id] ?? 0;
+      const total = totalPagesFor(piso);
+
+      // borde derecho → siguiente página
+      if (draggingRect.right > rect.right - EDGE_THRESHOLD_PX && curr < total - 1) {
+        setPageAnimated(piso.id, curr + 1);
+        return;
+      }
+      // borde izquierdo → página anterior
+      if (draggingRect.left < rect.left + EDGE_THRESHOLD_PX && curr > 0) {
+        setPageAnimated(piso.id, curr - 1);
+        return;
+      }
     }
   }
 
@@ -267,7 +281,7 @@ useEffect(() => {
     if (!over) return;
     const id = String(over.id);
 
-    // Puntos del pager
+    // ✅ Puntos del pager: permitir cambio de página al arrastrar
     if (id.startsWith("pager-")) {
       const [, pisoStr, idxStr] = id.split("-");
       const pisoId = Number(pisoStr);
@@ -282,19 +296,15 @@ useEffect(() => {
     if (id.startsWith("arrow-")) {
       const [, side, pisoStr] = id.split("-");
       const pisoId = Number(pisoStr);
-      const now = Date.now();
-      if (now - lastFlipRef.current < PAGE_SWITCH_COOLDOWN_MS) return;
 
       const curr = pageByPiso[pisoId] ?? 0;
       const total = totalPagesFor(pisos.find((p) => p.id === pisoId)!);
 
       if (side === "right" && curr < total - 1) {
         setPageAnimated(pisoId, curr + 1);
-        lastFlipRef.current = now;
       }
       if (side === "left" && curr > 0) {
         setPageAnimated(pisoId, curr - 1);
-        lastFlipRef.current = now;
       }
     }
   }
@@ -471,22 +481,49 @@ if (!destinoCelda || destinoCelda.bloqueado) {
 
           {/* Pisos con paginación */}
           <div className="flex flex-col gap-6">
-            {pisos.map((p) => {
-              const totalPages = totalPagesFor(p);
-              const currentPage = clamp(pageByPiso[p.id] ?? 0, 0, totalPages - 1);
-              const rows = sliceRowsForPage(p, currentPage);
-              const gHeight = gridHeightFor(p);
-              const dir = dirByPisoRef.current[p.id] ?? "right";
+            {pisos.length === 0 ? (
+              <section className="bg-white rounded-xl shadow-sm border border-gray-100 p-4">
+                <h2 className="font-semibold text-lg mb-3">Pisos de laboratorios</h2>
+                <div className="flex flex-col items-center justify-center py-12">
+                  <p className="text-gray-500 mb-4 text-sm text-center">
+                    No existen pisos de tipo Laboratorio registrados.
+                  </p>
+                  <button
+                    onClick={() => (window.location.href = "/admin/pisos")}
+                    className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-sm rounded-lg shadow-sm transition"
+                  >
+                    Crear piso de laboratorios
+                  </button>
+                </div>
+              </section>
+            ) : (
+              pisos.map((p) => {
+                const totalPages = totalPagesFor(p);
+                const currentPage = clamp(pageByPiso[p.id] ?? 0, 0, totalPages - 1);
+                const rows = sliceRowsForPage(p, currentPage);
+                const gHeight = gridHeightFor(p);
+                const dir = dirByPisoRef.current[p.id] ?? "right";
 
-              return (
-                <section
-                  key={p.id}
-                  className="bg-white rounded-xl shadow-sm border border-gray-100 p-4 flex flex-col gap-3"
-                >
+                // Contador y pluralización
+                const countLabs = p.layoutJson?.flat().filter((c) => c.labId).length || 0;
+                const labelLabs = countLabs === 1 ? "laboratorio" : "laboratorios";
+
+                // Calcular ancho real de la página actual
+                const totalCols = p.layoutJson?.[0]?.length ?? 0;
+                const start = currentPage * colsPerPage;
+                const end = Math.min(start + colsPerPage, totalCols);
+                const actualCols = end - start;
+                const actualPageWidth = actualCols * CELL_PX + (actualCols - 1) * GAP_PX;
+
+                return (
+                  <section
+                    key={p.id}
+                    className="bg-white rounded-xl shadow-sm border border-gray-100 p-4 flex flex-col gap-3"
+                  >
                   <div className="flex items-center justify-between">
                     <h2 className="font-semibold text-lg">{p.nombre}</h2>
                     <span className="text-sm bg-gray-100 px-2 py-1 rounded">
-                      {p.layoutJson?.flat().filter((c) => c.labId).length || 0} laboratorios
+                      {countLabs} {labelLabs}
                     </span>
                   </div>
 
@@ -499,26 +536,38 @@ if (!destinoCelda || destinoCelda.bloqueado) {
                         }}
                         className="relative mx-auto"
                         style={{
-                          width: pageWidth,      // ancho ideal según columnas actuales
-                          maxWidth: "100vw",     // nunca más ancho que la pantalla
+                          width: actualPageWidth,
                           minHeight: gHeight,
                         }}
                       >
-                        {/* Flecha izquierda (dinámica según outsideMobile) */}
+                        {/* Flechas laterales solo en desktop */}
                         {totalPages > 1 && (
-                          <ArrowPager
-                            id={`arrow-left-${p.id}`}
-                            side="left"
-                            disabled={currentPage === 0}
-                            top={(gHeight - ARROW_W) / 2}
-                            onClick={() =>
-                              setPageAnimated(
-                                p.id,
-                                clamp((pageByPiso[p.id] ?? 0) - 1, 0, totalPages - 1)
-                              )
-                            }
-                            outsideMobile={outsideMobile}
-                          />
+                          <>
+                            <ArrowPager
+                              id={`arrow-left-${p.id}`}
+                              side="left"
+                              disabled={currentPage === 0}
+                              top={(gHeight - ARROW_W) / 2}
+                              onClick={() =>
+                                setPageAnimated(
+                                  p.id,
+                                  clamp((pageByPiso[p.id] ?? 0) - 1, 0, totalPages - 1)
+                                )
+                              }
+                            />
+                            <ArrowPager
+                              id={`arrow-right-${p.id}`}
+                              side="right"
+                              disabled={currentPage === totalPages - 1}
+                              top={(gHeight - ARROW_W) / 2}
+                              onClick={() =>
+                                setPageAnimated(
+                                  p.id,
+                                  clamp((pageByPiso[p.id] ?? 0) + 1, 0, totalPages - 1)
+                                )
+                              }
+                            />
+                          </>
                         )}
 
                         {/* Grilla (animación dependiente de dirección) */}
@@ -556,41 +605,57 @@ if (!destinoCelda || destinoCelda.bloqueado) {
                             </div>
                           ))}
                         </div>
+                      </div>
 
-                        {/* Flecha derecha */}
-                        {totalPages > 1 && (
-                          <ArrowPager
-                            id={`arrow-right-${p.id}`}
-                            side="right"
-                            disabled={currentPage === totalPages - 1}
-                            top={(gHeight - ARROW_W) / 2}
-                            onClick={() =>
+                      {/* Controles de paginación */}
+                      {totalPages > 1 && (
+                        <div className="flex items-center justify-center gap-3 mt-3">
+                          {/* Flecha izquierda móvil */}
+                          <button
+                            onClick={() => {
+                              setPageAnimated(
+                                p.id,
+                                clamp((pageByPiso[p.id] ?? 0) - 1, 0, totalPages - 1)
+                              );
+                            }}
+                            disabled={currentPage === 0}
+                            className="md:hidden w-8 h-8 rounded-full flex items-center justify-center bg-white border-2 border-gray-300 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed active:scale-95 transition"
+                          >
+                            <span className="text-lg font-bold">‹</span>
+                          </button>
+
+                          {/* Indicador con puntos */}
+                          <DotPagerDroppable
+                            pisoId={p.id}
+                            total={totalPages}
+                            current={currentPage}
+                            onChange={(idx) =>
+                              setPageAnimated(p.id, clamp(idx, 0, totalPages - 1))
+                            }
+                          />
+
+                          {/* Flecha derecha móvil */}
+                          <button
+                            onClick={() => {
                               setPageAnimated(
                                 p.id,
                                 clamp((pageByPiso[p.id] ?? 0) + 1, 0, totalPages - 1)
-                              )
-                            }
-                            outsideMobile={outsideMobile}
-                          />
-                        )}
-
-                        {/* Indicador con puntos droppables */}
-                        <DotPagerDroppable
-                          pisoId={p.id}
-                          total={totalPages}
-                          current={currentPage}
-                          onChange={(idx) =>
-                            setPageAnimated(p.id, clamp(idx, 0, totalPages - 1))
-                          }
-                        />
-                      </div>
+                              );
+                            }}
+                            disabled={currentPage === totalPages - 1}
+                            className="md:hidden w-8 h-8 rounded-full flex items-center justify-center bg-white border-2 border-gray-300 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed active:scale-95 transition"
+                          >
+                            <span className="text-lg font-bold">›</span>
+                          </button>
+                        </div>
+                      )}
                     </>
                   ) : (
                     <p className="text-gray-500 text-sm">Este piso no tiene layout generado.</p>
                   )}
                 </section>
               );
-            })}
+            })) }
           </div>
 
           {/* Overlay del elemento arrastrado (única copia visible) */}
@@ -733,7 +798,7 @@ function DotPagerDroppable({
   }, [pisoId, onChange]);
 
   return (
-    <div className="mt-3 flex justify-center select-none">
+    <div className="flex justify-center select-none">
       <div className="relative" style={{ width: trackWidth, height: DOT }}>
         {/* Puntos grises droppables */}
         {Array.from({ length: total }).map((_, i) => (
@@ -756,12 +821,14 @@ function DotPagerDroppable({
 }
 
 function DotDrop({ pisoId, idx, left }: { pisoId: number; idx: number; left: number }) {
+  // ✅ Droppable y clickeable (con cooldown global en setPageAnimated)
   const { setNodeRef, isOver } = useDroppable({ id: `pager-${pisoId}-${idx}` });
+
   return (
     <span
       ref={setNodeRef}
-      className={`absolute top-1/2 -translate-y-1/2 rounded-full transition-colors ${
-        isOver ? "bg-gray-400" : "bg-gray-300"
+      className={`absolute top-1/2 -translate-y-1/2 rounded-full transition-colors cursor-pointer ${
+        isOver ? "bg-gray-400" : "bg-gray-300 hover:bg-gray-400"
       }`}
       style={{ left, width: 6, height: 6 }}
       onClick={(e) => {
@@ -781,37 +848,30 @@ function ArrowPager({
   disabled,
   top,
   onClick,
-  outsideMobile = false, // 👈 nueva prop para decidir si van afuera en móvil
 }: {
   id: string;
   side: "left" | "right";
   disabled: boolean;
   top: number;
   onClick: () => void;
-  outsideMobile?: boolean;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id });
 
   const common =
-    "absolute z-10 rounded-full flex items-center justify-center transition select-none backdrop-blur";
+    "hidden md:flex absolute z-10 rounded-full items-center justify-center transition select-none";
   const enabledBase =
-    "bg-green-50 text-green-600 border border-green-200 shadow-sm hover:bg-green-100 hover:shadow-md active:scale-95";
-  const disabledBase = "bg-gray-200/90 text-gray-400 border border-gray-200";
-  const glow = isOver && !disabled ? "ring-2 ring-red-500 shadow-lg" : "ring-1 ring-black/5";
+    "bg-white text-gray-700 border-2 border-gray-300 shadow-md hover:bg-gray-50 hover:border-gray-400 active:scale-95";
+  const disabledBase = "bg-gray-100 text-gray-400 border-2 border-gray-200 opacity-50";
+  const glow = isOver && !disabled ? "ring-2 ring-blue-400 shadow-lg" : "";
 
-  // 44 = ARROW_W (34) + ARROW_OFFSET (10)
-  // 👉 si outsideMobile, saco afuera incluso en móvil
-  const sideClasses =
-    side === "left"
-      ? (outsideMobile ? "-left-[44px]" : "left-2 md:-left-[44px]")
-      : (outsideMobile ? "-right-[44px]" : "right-2 md:-right-[44px]");
+  // Flechas siempre afuera en desktop
+  const sideClasses = side === "left" ? "-left-[44px]" : "-right-[44px]";
 
   const style: React.CSSProperties = {
     width: ARROW_W,
     height: ARROW_W,
     top,
     cursor: disabled ? "not-allowed" : "pointer",
-    opacity: disabled ? 0.75 : 1,
   };
 
   return (
@@ -825,7 +885,7 @@ function ArrowPager({
       aria-label={side === "left" ? "Página anterior" : "Página siguiente"}
       title={side === "left" ? "Página anterior" : "Página siguiente"}
     >
-      <span className="text-[18px] leading-none">{side === "left" ? "‹" : "›"}</span>
+      <span className="text-lg font-bold leading-none">{side === "left" ? "‹" : "›"}</span>
     </button>
   );
 }

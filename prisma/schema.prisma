@@ -1,20 +1,33 @@
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
-  directUrl = env("DIRECT_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  
 }
 
 generator client {
   provider = "prisma-client-js"
 }
 
-
+/* ─────────── ENUMS ─────────── */
 enum TipoPisoEnum {
   LABORATORIO
   AULA
 }
 
+enum EstadoEquipo {
+  ACTIVO
+  INACTIVO
+  FALLA_REPORTADA
+  EN_REPARACION
+  DADO_BAJA
+}
 
+enum RolEquipo {
+  ESTUDIANTE
+  DOCENTE
+}
+
+/* ─────────── MODELOS BASE ─────────── */
 model Piso {
   id            Int             @id @default(autoincrement())
   numero        Int
@@ -27,13 +40,13 @@ model Piso {
   updatedAt     DateTime        @updatedAt
 }
 
-
 model Laboratorio {
   id            Int             @id @default(autoincrement())
   nombre        String
   numero        String?
   pisoId        Int?
-  piso          Piso?            @relation(fields: [pisoId], references: [id])
+  piso          Piso?           @relation(fields: [pisoId], references: [id])
+  equipos       Equipo[]
   layoutJson    Json?
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt
@@ -45,27 +58,132 @@ model Aula {
   numero        String?
   pisoId        Int?
   piso          Piso?           @relation(fields: [pisoId], references: [id])
+  equipos       Equipo[]
   layoutJson    Json?
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt
 }
 
+/* ─────────── CATÁLOGOS NORMALIZADOS ─────────── */
+/** Catálogo maestro de tipos de equipo (reemplaza el enum que tenías) */
+model TipoEquipo {
+  id                Int          @id @default(autoincrement())
+  nombre            String       @unique        // "PC", "LAPTOP", "ALL_IN_ONE", "MAC", "TABLET", "PROYECTOR", etc.
+  slug              String?      @unique        // opcional para URLs/identificadores
+  allowLaboratorio  Boolean      @default(true)
+  allowAula         Boolean      @default(false)
+  allowSinUbicacion Boolean      @default(true)
+  allowRolDocente   Boolean      @default(false)
 
+  // 🔹 NUEVO: cupos por ubicación (null = sin límite; 1 = único)
+  maxPorLaboratorio Int?
+  maxPorAula        Int?
+
+
+  // Relaciones
+  modelos           Modelo[]
+  equipos           Equipo[]
+  marcaTipos        MarcaTipo[]
+
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+}
+
+model Marca {
+  id          Int           @id @default(autoincrement())
+  nombre      String        @unique
+  modelos     Modelo[]
+  equipos     Equipo[]
+  tipos       MarcaTipo[]   // relación Marca <-> TipoEquipo
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+}
+
+/** M:N entre Marca y TipoEquipo, permite autorizar marcas por tipo aunque aún no existan modelos */
+model MarcaTipo {
+  id        Int         @id @default(autoincrement())
+  marcaId   Int
+  tipoId    Int
+  marca     Marca       @relation(fields: [marcaId], references: [id])
+  tipo      TipoEquipo  @relation(fields: [tipoId], references: [id])
+
+  @@unique([marcaId, tipoId])
+
+  createdAt DateTime    @default(now())
+}
+
+/** Modelos ligados a una marca y a un tipo concreto */
+model Modelo {
+  id        Int         @id @default(autoincrement())
+  nombre    String
+  marcaId   Int
+  tipoId    Int
+  marca     Marca       @relation(fields: [marcaId], references: [id])
+  tipo      TipoEquipo  @relation(fields: [tipoId], references: [id])
+  equipos   Equipo[]
+
+  @@unique([nombre, marcaId, tipoId])
+
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+}
+
+/** Agrupador de altas masivas */
+model LoteRegistro {
+  id        Int      @id @default(autoincrement())
+  etiqueta  String   @unique
+  equipos   Equipo[]
+  createdAt DateTime @default(now())
+}
+
+/* ─────────── EQUIPOS ─────────── */
 model Equipo {
   id             Int             @id @default(autoincrement())
   codigoQR       String?         @unique
-  tipo           String
-  marca          String?
-  modelo         String?
-  estado         String?
+  tipoId         Int
+  tipo           TipoEquipo      @relation(fields: [tipoId], references: [id])
+  rol            RolEquipo?
+  marcaId        Int?
+  marca          Marca?          @relation(fields: [marcaId], references: [id])
+  modeloId       Int?
+  modelo         Modelo?         @relation(fields: [modeloId], references: [id])
+  estado         EstadoEquipo    @default(ACTIVO)
   descripcion    String?
+
+  laboratorioId  Int?
+  laboratorio    Laboratorio?    @relation(fields: [laboratorioId], references: [id])
+  aulaId         Int?
+  aula           Aula?           @relation(fields: [aulaId], references: [id])
+
+  historial      HistorialEquipo[]
+  loteId         Int?
+  lote           LoteRegistro?   @relation(fields: [loteId], references: [id])
+
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
+
+  @@index([tipoId])
+  @@index([marcaId])
+  @@index([modeloId])
+  @@index([laboratorioId])
+  @@index([aulaId])
 }
 
+/* ─────────── HISTORIAL Y TRAZABILIDAD ─────────── */
+model HistorialEquipo {
+  id           Int        @id @default(autoincrement())
+  equipoId     Int
+  equipo       Equipo     @relation(fields: [equipoId], references: [id])
+  fecha        DateTime   @default(now())
+  accion       String
+  detalle      String?
+  responsable  String?
+}
+
+/* ─────────── PLANTILLAS (Presets) ─────────── */
 model TipoPreset {
-  id          Int       @id @default(autoincrement())
-  nombre      String    @unique
+  id          Int          @id @default(autoincrement())
+  nombre      String       @unique
   descripcion String?
   presets     Preset[]
 }

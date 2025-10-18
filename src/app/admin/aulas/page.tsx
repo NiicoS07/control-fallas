@@ -47,8 +47,18 @@ interface Casilla {
 const DROP_ID_SIN_ASIGNAR = "sin-asignar";
 const gridSize = 80;
 const snapToGrid = createSnapModifier(gridSize);
+
+// Paginación responsiva
+const EDGE_THRESHOLD_PX = 30;
+const PAGE_SWITCH_COOLDOWN_MS = 500; // ✅ Cooldown para control de paginación
+
+// Tamaños fijos
 const CELL_PX = 64;
 const GAP_PX = 8;
+
+// Flechas
+const ARROW_W = 34;
+const ARROW_OFFSET = 10;
 
 const RUTA_GESTION_AULAS = "/admin/aulas/gestion";
 
@@ -56,11 +66,22 @@ export default function GestorAulasPage() {
   const [pisos, setPisos] = useState<Piso[]>([]);
   const [aulas, setAulas] = useState<Aula[]>([]);
   const [loading, setLoading] = useState(true);
+
+  // Página actual por piso
   const [pageByPiso, setPageByPiso] = useState<Record<number, number>>({});
+
+  // Dirección del último cambio por piso
   const dirByPisoRef = useRef<Record<number, "left" | "right">>({});
+
+  // DragOverlay (única copia visible)
   const [activeAula, setActiveAula] = useState<Aula | null>(null);
+
+  // refs y throttling
+  const containerRefs = useRef<Record<number, HTMLDivElement | null>>({});
+  const lastFlipRef = useRef<number>(0);
+
+  // Cols por página RESPONSIVO
   const [colsPerPage, setColsPerPage] = useState(8);
-  const [outsideMobile, setOutsideMobile] = useState(false);
 
   const mouseSensor = useSensor(MouseSensor, { activationConstraint: { distance: 5 } });
   const touchSensor = useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 5 } });
@@ -69,16 +90,7 @@ export default function GestorAulasPage() {
   const bcRef = useRef<BroadcastChannel | null>(null);
 
   function notify() {
-    try {
-      const bcAulas = new BroadcastChannel("aulas");
-      const bcLabs = new BroadcastChannel("labs");
-      bcAulas.postMessage({ type: "rooms-updated" });
-      bcLabs.postMessage({ type: "rooms-updated" });
-      bcAulas.close();
-      bcLabs.close();
-    } catch (e) {
-      console.error("Error enviando broadcast:", e);
-    }
+    bcRef.current?.postMessage({ type: "aulas-updated" });
   }
 
   /* ----------------- Init ----------------- */
@@ -96,14 +108,16 @@ export default function GestorAulasPage() {
         fetch("/api/pisos", { cache: "no-store" }),
         fetch("/api/aulas", { cache: "no-store" }),
       ]);
-      const pisosData: Piso[] = await resPisos.json();
+      const allPisos = await resPisos.json();
+      const pisosData: Piso[] = Array.isArray(allPisos)
+        ? allPisos.filter((p: { tipo: string; }) => p.tipo === "AULA")
+        : [];
       const aulasData: Aula[] = await resAulas.json();
 
-      const pisosFiltrados = pisosData.filter((p) => p.tipo === "AULA");
       const initialPages: Record<number, number> = {};
-      pisosFiltrados.forEach((p) => (initialPages[p.id] = 0));
+      pisosData.forEach((p) => (initialPages[p.id] = 0));
 
-      setPisos(pisosFiltrados);
+      setPisos(pisosData);
       setAulas(aulasData);
       setPageByPiso(initialPages);
       setLoading(false);
@@ -114,7 +128,7 @@ export default function GestorAulasPage() {
     if (typeof window !== "undefined") {
       bcRef.current = new BroadcastChannel("aulas");
       bcRef.current.onmessage = (e) => {
-        if (e?.data?.type === "rooms-updated") fetchData();
+        if (e?.data?.type === "aulas-updated") fetchData();
       };
     }
 
@@ -125,10 +139,12 @@ export default function GestorAulasPage() {
   useEffect(() => {
     const computeCols = () => {
       const w = window.innerWidth;
-      if (w < 380) setColsPerPage(4);
-      else if (w < 480) setColsPerPage(5);
-      else if (w < 640) setColsPerPage(6);
-      else setColsPerPage(8);
+      // Ajustamos para que quepa bien en móvil considerando padding del card
+      if (w < 400) setColsPerPage(3);        // móviles pequeños: 3 slots
+      else if (w < 500) setColsPerPage(4);   // móviles medianos: 4 slots
+      else if (w < 640) setColsPerPage(5);   // móviles grandes: 5 slots
+      else if (w < 768) setColsPerPage(6);   // tablets pequeñas: 6 slots
+      else setColsPerPage(8);                // desktop: 8 slots
     };
     computeCols();
     window.addEventListener("resize", computeCols);
@@ -139,16 +155,6 @@ export default function GestorAulasPage() {
     () => colsPerPage * CELL_PX + (colsPerPage - 1) * GAP_PX,
     [colsPerPage]
   );
-
-  useEffect(() => {
-    const compute = () => {
-      const vw = Math.min(window.innerWidth, document.documentElement.clientWidth || window.innerWidth);
-      setOutsideMobile(pageWidth >= vw - 16);
-    };
-    compute();
-    window.addEventListener("resize", compute);
-    return () => window.removeEventListener("resize", compute);
-  }, [pageWidth]);
 
   /* ----------------- Helpers ----------------- */
   function totalPagesFor(p: Piso) {
@@ -317,7 +323,7 @@ export default function GestorAulasPage() {
         <div className="mt-5">
           <Link
             href={RUTA_GESTION_AULAS}
-            className="inline-flex items-center justify-center px-1 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-sm font-medium shadow"
+            className="inline-flex items-center justify-center px-1 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-medium shadow"
           >
             Gestionar aulas
           </Link>
@@ -353,45 +359,73 @@ export default function GestorAulasPage() {
           </section>
 
           {/* PISOS */}
-          {pisos.map((p) => (
-            <section
-              key={p.id}
-              className="bg-white rounded-xl shadow-sm border border-gray-100 p-4 mb-4"
-            >
-              <h2 className="font-semibold text-lg mb-2">{p.nombre}</h2>
-
-              {p.layoutJson ? (
-                <div className="flex flex-col gap-2 items-center">
-                  {p.layoutJson.map((fila, y) => (
-                    <div key={y} className="flex justify-center gap-2">
-                      {fila.map((celda) => (
-                        <DroppableCell key={celda.id} celda={celda} pisoId={p.id}>
-                          {celda.bloqueado ? (
-                            <div className="w-16 h-16 bg-gray-300 border border-gray-400 rounded-xl flex items-center justify-center text-xs text-gray-700 font-medium">
-                              {celda.label || "Bloq."}
-                            </div>
-                          ) : celda.salaId ? (
-                            <DraggableAula
-                              aula={{
-                                id: celda.salaId,
-                                nombre: getAulaName(celda.salaId),
-                                pisoId: p.id,
-                              }}
-                              asignado
-                            />
-                          ) : (
-                            <div className="w-16 h-16 bg-white border border-gray-300 rounded-xl flex items-center justify-center text-xs text-gray-400" />
-                          )}
-                        </DroppableCell>
-                      ))}
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-gray-500 text-sm">Este piso no tiene layout definido.</p>
-              )}
+          {pisos.length === 0 ? (
+            <section className="bg-white rounded-xl shadow-sm border border-gray-100 p-4">
+              <h2 className="font-semibold text-lg mb-3">Pisos de aulas</h2>
+              <div className="flex flex-col items-center justify-center py-12">
+                <p className="text-gray-500 mb-4 text-sm text-center">
+                  No existen pisos de tipo Aula registrados.
+                </p>
+                <button
+                  onClick={() => (window.location.href = "/admin/pisos")}
+                  className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-sm rounded-lg shadow-sm transition"
+                >
+                  Crear piso de aulas
+                </button>
+              </div>
             </section>
-          ))}
+          ) : (
+            pisos.map((p) => {
+              // Contador y pluralización
+              const countAulas = p.layoutJson?.flat().filter((c) => c.salaId).length || 0;
+              const labelAulas = countAulas === 1 ? "aula" : "aulas";
+
+              return (
+                <section
+                  key={p.id}
+                  className="bg-white rounded-xl shadow-sm border border-gray-100 p-4 mb-4"
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <h2 className="font-semibold text-lg">{p.nombre}</h2>
+                    <span className="text-sm bg-gray-100 px-2 py-1 rounded">
+                      {countAulas} {labelAulas}
+                    </span>
+                  </div>
+
+                {p.layoutJson ? (
+                  <div className="flex flex-col gap-2 items-center">
+                    {p.layoutJson.map((fila, y) => (
+                      <div key={y} className="flex justify-center gap-2">
+                        {fila.map((celda) => (
+                          <DroppableCell key={celda.id} celda={celda} pisoId={p.id}>
+                            {celda.bloqueado ? (
+                              <div className="w-16 h-16 bg-gray-300 border border-gray-400 rounded-xl flex items-center justify-center text-xs text-gray-700 font-medium">
+                                {celda.label || "Bloq."}
+                              </div>
+                            ) : celda.salaId ? (
+                              <DraggableAula
+                                aula={{
+                                  id: celda.salaId,
+                                  nombre: getAulaName(celda.salaId),
+                                  pisoId: p.id,
+                                }}
+                                asignado
+                              />
+                            ) : (
+                              <div className="w-16 h-16 bg-white border border-gray-300 rounded-xl flex items-center justify-center text-xs text-gray-400" />
+                            )}
+                          </DroppableCell>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-gray-500 text-sm">Este piso no tiene layout definido.</p>
+                )}
+              </section>
+              );
+            })
+          )}
 
           <DragOverlay dropAnimation={null}>
             {activeAula ? (
