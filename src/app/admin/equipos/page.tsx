@@ -104,6 +104,9 @@ export default function GestionEquiposPage() {
   const [equipos, setEquipos] = useState<EquipoListado[]>([]);
   const [loadingList, setLoadingList] = useState(true);
 
+  // Estado de loading para dar de baja
+  const [givingDownId, setGivingDownId] = useState<number | null>(null);
+
   /* --------- catálogo --------- */
   const [tipos, setTipos] = useState<Tipo[]>([]);
   const [tipoId, setTipoId] = useState<number | null>(null);
@@ -358,17 +361,22 @@ export default function GestionEquiposPage() {
       </p>,
       async () => {
         setConfirmOpen(false);
-        const res = await fetch(`/api/equipos_api/${id}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ estado: "DADO_BAJA" }),
-        });
-        if (res.ok) {
-          showAlert("Equipo dado de baja", "Se actualizó el estado a dado de baja.", "success");
-          cargarEquipos();
-        } else {
-          const e = await res.json().catch(() => ({}));
-          showAlert("Error al dar de baja", e?.error || "Intenta nuevamente.", "danger");
+        setGivingDownId(id);
+        try {
+          const res = await fetch(`/api/equipos_api/${id}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ estado: "DADO_BAJA" }),
+          });
+          if (res.ok) {
+            showAlert("Equipo dado de baja", "Se actualizó el estado a dado de baja.", "success");
+            cargarEquipos();
+          } else {
+            const e = await res.json().catch(() => ({}));
+            showAlert("Error al dar de baja", e?.error || "Intenta nuevamente.", "danger");
+          }
+        } finally {
+          setGivingDownId(null);
         }
       },
       "danger"
@@ -644,7 +652,7 @@ export default function GestionEquiposPage() {
           </div>
 
           <div className="flex justify-end mt-5">
-            <button disabled={loadingLote} onClick={registrarLote} className={btnPrimary}>
+            <button disabled={loadingLote} onClick={registrarLote} className={`${btnPrimary} disabled:opacity-50 disabled:cursor-not-allowed`}>
               {loadingLote ? "Registrando..." : "Registrar lote"}
             </button>
           </div>
@@ -664,9 +672,9 @@ export default function GestionEquiposPage() {
 </Link>
 
 
-  <button onClick={cargarEquipos} className={btnGhost}>
-    <RefreshCcw className="w-4 h-4" />
-    
+  <button onClick={cargarEquipos} className={`${btnGhost} disabled:opacity-50 disabled:cursor-not-allowed`} disabled={loadingList}>
+    <RefreshCcw className={`w-4 h-4 ${loadingList ? "animate-spin" : ""}`} />
+    <span className="hidden sm:inline">{loadingList ? "Actualizando..." : "Actualizar"}</span>
   </button>
 </div>
 
@@ -765,10 +773,11 @@ export default function GestionEquiposPage() {
                             Editar
                           </button>
                           <button
-                            className="px-2 py-1 text-sm border rounded text-red-600 hover:bg-red-50"
+                            className="px-2 py-1 text-sm border rounded text-red-600 hover:bg-red-50 disabled:opacity-50 disabled:cursor-not-allowed"
                             onClick={() => darDeBaja(e.id)}
+                            disabled={givingDownId === e.id}
                           >
-                            Dar de baja
+                            {givingDownId === e.id ? "Dando de baja..." : "Dar de baja"}
                           </button>
                         </td>
                       </tr>

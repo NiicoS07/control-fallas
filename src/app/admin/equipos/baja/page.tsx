@@ -121,6 +121,11 @@ export default function DadosDeBajaPage() {
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState("");
 
+  // Estados de loading para acciones específicas
+  const [restoringId, setRestoringId] = useState<number | null>(null);
+  const [changingStateId, setChangingStateId] = useState<number | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+
   // modal
   const [modal, setModal] = useState<{
     open: boolean;
@@ -175,13 +180,18 @@ export default function DadosDeBajaPage() {
       </p>,
       async () => {
         setModal((m) => ({ ...m, open: false }));
-        const res = await fetch(`/api/equipos_api/${id}`, { method: "DELETE" });
-        if (res.ok) {
-          openModal("Eliminado", "El equipo fue eliminado.", undefined, "success");
-          load();
-        } else {
-          const e = await res.json().catch(() => ({}));
-          openModal("No se pudo eliminar", e?.error || "Intenta nuevamente.", undefined, "danger");
+        setDeletingId(id);
+        try {
+          const res = await fetch(`/api/equipos_api/${id}`, { method: "DELETE" });
+          if (res.ok) {
+            openModal("Eliminado", "El equipo fue eliminado.", undefined, "success");
+            load();
+          } else {
+            const e = await res.json().catch(() => ({}));
+            openModal("No se pudo eliminar", e?.error || "Intenta nuevamente.", undefined, "danger");
+          }
+        } finally {
+          setDeletingId(null);
         }
       },
       "danger"
@@ -189,32 +199,42 @@ export default function DadosDeBajaPage() {
   }
 
   async function restaurarInactivo(id: number) {
-    const res = await fetch(`/api/equipos_api/${id}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ estado: "INACTIVO" }),
-    });
-    if (res.ok) {
-      openModal("Restaurado", "El equipo fue restaurado a INACTIVO.", undefined, "success");
-      load();
-    } else {
-      const e = await res.json().catch(() => ({}));
-      openModal("Error al restaurar", e?.error || "Intenta nuevamente.", undefined, "danger");
+    setRestoringId(id);
+    try {
+      const res = await fetch(`/api/equipos_api/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ estado: "INACTIVO" }),
+      });
+      if (res.ok) {
+        openModal("Restaurado", "El equipo fue restaurado a INACTIVO.", undefined, "success");
+        load();
+      } else {
+        const e = await res.json().catch(() => ({}));
+        openModal("Error al restaurar", e?.error || "Intenta nuevamente.", undefined, "danger");
+      }
+    } finally {
+      setRestoringId(null);
     }
   }
 
   async function cambiarEstado(id: number, nuevo: string) {
-    const res = await fetch(`/api/equipos_api/${id}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ estado: nuevo }),
-    });
-    if (res.ok) {
-      openModal("Estado actualizado", `Estado cambiado a ${nuevo}.`, undefined, "success");
-      load();
-    } else {
-      const e = await res.json().catch(() => ({}));
-      openModal("Error al actualizar", e?.error || "Intenta nuevamente.", undefined, "danger");
+    setChangingStateId(id);
+    try {
+      const res = await fetch(`/api/equipos_api/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ estado: nuevo }),
+      });
+      if (res.ok) {
+        openModal("Estado actualizado", `Estado cambiado a ${nuevo}.`, undefined, "success");
+        load();
+      } else {
+        const e = await res.json().catch(() => ({}));
+        openModal("Error al actualizar", e?.error || "Intenta nuevamente.", undefined, "danger");
+      }
+    } finally {
+      setChangingStateId(null);
     }
   }
 
@@ -236,9 +256,9 @@ export default function DadosDeBajaPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4">
         <h1 className="text-xl sm:text-2xl font-semibold">Equipos dados de baja</h1>
         <div className="flex items-center gap-2">
-          <button onClick={load} className={btnGhost} aria-label="Actualizar lista">
-            <RefreshCcw className="w-4 h-4" />
-            <span className="hidden sm:inline">Actualizar</span>
+          <button onClick={load} className={`${btnGhost} disabled:opacity-50 disabled:cursor-not-allowed`} aria-label="Actualizar lista" disabled={loading}>
+            <RefreshCcw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+            <span className="hidden sm:inline">{loading ? "Actualizando..." : "Actualizar"}</span>
           </button>
           <Link href="/admin/equipos" className={btnGhost}>
             <ArrowLeft className="w-4 h-4" />
@@ -313,18 +333,20 @@ export default function DadosDeBajaPage() {
 
                   <div className="pt-3 border-t space-y-2">
                     <button
-                      className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-sm border rounded-lg hover:bg-gray-50 font-semibold text-gray-900"
+                      className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-sm border rounded-lg hover:bg-gray-50 font-semibold text-gray-900 disabled:opacity-50 disabled:cursor-not-allowed"
                       onClick={() => restaurarInactivo(e.id)}
+                      disabled={restoringId === e.id}
                     >
                       <Undo2 className="w-4 h-4" />
-                      Restaurar a Inactivo
+                      {restoringId === e.id ? "Restaurando..." : "Restaurar a Inactivo"}
                     </button>
 
                     <div className="flex gap-2">
                       <select
-                        className="flex-1 border rounded-lg px-3 py-2 text-sm font-semibold"
+                        className="flex-1 border rounded-lg px-3 py-2 text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
                         defaultValue="DADO_BAJA"
                         onChange={(ev) => cambiarEstado(e.id, ev.target.value)}
+                        disabled={changingStateId === e.id}
                       >
                         {ESTADOS.map((s) => (
                           <option key={s} value={s}>
@@ -334,8 +356,9 @@ export default function DadosDeBajaPage() {
                       </select>
 
                       <button
-                        className="inline-flex items-center justify-center gap-2 px-3 py-2 text-sm border rounded-lg text-red-600 hover:bg-red-50 font-semibold"
+                        className="inline-flex items-center justify-center gap-2 px-3 py-2 text-sm border rounded-lg text-red-600 hover:bg-red-50 font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
                         onClick={() => eliminarDef(e.id)}
+                        disabled={deletingId === e.id}
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -411,17 +434,19 @@ export default function DadosDeBajaPage() {
                   <td className="px-4 py-3">
                     <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:gap-2">
                       <button
-                        className="inline-flex items-center justify-center gap-1 px-2 py-1 text-xs lg:text-sm border rounded hover:bg-gray-50 font-semibold text-gray-900 whitespace-nowrap"
+                        className="inline-flex items-center justify-center gap-1 px-2 py-1 text-xs lg:text-sm border rounded hover:bg-gray-50 font-semibold text-gray-900 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
                         onClick={() => restaurarInactivo(e.id)}
+                        disabled={restoringId === e.id}
                       >
                         <Undo2 className="w-4 h-4" />
-                        Restaurar
+                        {restoringId === e.id ? "Restaurando..." : "Restaurar"}
                       </button>
 
                       <select
-                        className="border rounded p-1 text-xs lg:text-sm font-semibold"
+                        className="border rounded p-1 text-xs lg:text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
                         defaultValue="DADO_BAJA"
                         onChange={(ev) => cambiarEstado(e.id, ev.target.value)}
+                        disabled={changingStateId === e.id}
                       >
                         {ESTADOS.map((s) => (
                           <option key={s} value={s}>
@@ -431,11 +456,12 @@ export default function DadosDeBajaPage() {
                       </select>
 
                       <button
-                        className="inline-flex items-center justify-center gap-1 px-2 py-1 text-xs lg:text-sm border rounded text-red-600 hover:bg-red-50 font-semibold whitespace-nowrap"
+                        className="inline-flex items-center justify-center gap-1 px-2 py-1 text-xs lg:text-sm border rounded text-red-600 hover:bg-red-50 font-semibold whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
                         onClick={() => eliminarDef(e.id)}
+                        disabled={deletingId === e.id}
                       >
                         <Trash2 className="w-4 h-4" />
-                        Eliminar
+                        {deletingId === e.id ? "Eliminando..." : "Eliminar"}
                       </button>
                     </div>
                   </td>

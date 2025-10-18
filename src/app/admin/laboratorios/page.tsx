@@ -73,6 +73,9 @@ export default function GestorLaboratoriosPage() {
   const [labs, setLabs] = useState<Laboratorio[]>([]);
   const [loading, setLoading] = useState(true);
 
+  // Estado de loading para guardar layout
+  const [savingLayout, setSavingLayout] = useState(false);
+
   // Página actual por piso
   const [pageByPiso, setPageByPiso] = useState<Record<number, number>>({});
 
@@ -220,11 +223,16 @@ useEffect(() => {
 
   /* ----------------- Persistencia ----------------- */
   async function handleSaveLayout(pisoId: number, newGrid: Casilla[][]) {
-    await fetch(`/api/pisos/${pisoId}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ layoutJson: newGrid }),
-    });
+    setSavingLayout(true);
+    try {
+      await fetch(`/api/pisos/${pisoId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ layoutJson: newGrid }),
+      });
+    } finally {
+      setSavingLayout(false);
+    }
   }
 
   /* ----------------- Drag helpers ----------------- */
@@ -438,6 +446,11 @@ if (!destinoCelda || destinoCelda.bloqueado) {
           <p className="text-gray-600">
             Arrastra los laboratorios sobre los pisos para asignarlos o desasignarlos.
           </p>
+          {savingLayout && (
+            <p className="text-sm text-blue-600 mt-1">
+              Guardando cambios...
+            </p>
+          )}
         </div>
         <div className="mt-5">
           <Link

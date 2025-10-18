@@ -35,6 +35,8 @@ export default function PisoLayoutGeneratorPage() {
   const [paintMode, setPaintMode] = useState(false);
   const [isMouseDown, setIsMouseDown] = useState(false);
   const [modalCelda, setModalCelda] = useState<{ x: number; y: number; label: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [generating, setGenerating] = useState(false);
 
   const initialJson = useRef<string>("");
 
@@ -114,6 +116,7 @@ export default function PisoLayoutGeneratorPage() {
   }
 
   async function handleSave() {
+    setSaving(true);
     try {
       const pisoRes = await fetch(`/api/pisos/${pisoId}`, { cache: "no-store" });
       const pisoData = await pisoRes.json();
@@ -171,6 +174,8 @@ export default function PisoLayoutGeneratorPage() {
     } catch (error) {
       console.error("Error al guardar layout:", error);
       toast.error("❌ No se pudo guardar el layout");
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -273,9 +278,10 @@ export default function PisoLayoutGeneratorPage() {
         <div className="pt-6 text-center">
           <button
             onClick={handleSave}
-            className="bg-red-600 hover:bg-red-700 text-white px-5 py-2 rounded-lg shadow"
+            disabled={saving}
+            className="bg-red-600 hover:bg-red-700 text-white px-5 py-2 rounded-lg shadow disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            💾 Guardar layout
+            {saving ? "💾 Guardando..." : "💾 Guardar layout"}
           </button>
         </div>
 
@@ -358,10 +364,17 @@ export default function PisoLayoutGeneratorPage() {
           </div>
 
           <button
-            onClick={() => generarNuevoLayout(rows, cols)}
-            className="w-full bg-gray-100 hover:bg-gray-200 py-2 rounded mt-2"
+            onClick={() => {
+              setGenerating(true);
+              setTimeout(() => {
+                generarNuevoLayout(rows, cols);
+                setGenerating(false);
+              }, 100);
+            }}
+            disabled={generating}
+            className="w-full bg-gray-100 hover:bg-gray-200 py-2 rounded mt-2 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            🔄 Generar Layout
+            {generating ? "🔄 Generando..." : "🔄 Generar Layout"}
           </button>
 
           {/* Presets */}
@@ -371,8 +384,15 @@ export default function PisoLayoutGeneratorPage() {
               {[{ label: "2x5", r: 2, c: 5 }, { label: "2x6", r: 2, c: 6 }, { label: "2x8", r: 2, c: 8 }].map((preset) => (
                 <button
                   key={preset.label}
-                  onClick={() => generarNuevoLayout(preset.r, preset.c)}
-                  className="flex-1 py-1 rounded bg-gray-100 hover:bg-sky-100 text-sm font-medium"
+                  onClick={() => {
+                    setGenerating(true);
+                    setTimeout(() => {
+                      generarNuevoLayout(preset.r, preset.c);
+                      setGenerating(false);
+                    }, 100);
+                  }}
+                  disabled={generating}
+                  className="flex-1 py-1 rounded bg-gray-100 hover:bg-sky-100 text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {preset.label}
                 </button>

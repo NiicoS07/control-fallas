@@ -113,6 +113,12 @@ export default function CatalogoPage() {
   const [loading, setLoading] = useState(false);
   const [modal, setModal] = useState<ModalData>(null);
 
+  // Estados de loading para acciones específicas
+  const [loadingFlags, setLoadingFlags] = useState<Record<string, boolean>>({});
+  const [deletingTipo, setDeletingTipo] = useState<number | null>(null);
+  const [deletingMarca, setDeletingMarca] = useState<number | null>(null);
+  const [deletingModelo, setDeletingModelo] = useState<number | null>(null);
+
   /* ---------------- CARGAS ---------------- */
   async function loadTipos() {
     try {
@@ -154,32 +160,50 @@ export default function CatalogoPage() {
     value: boolean
   ) {
     if (!tipoId) return;
-    await fetch(`/api/catalogo/tipos/${tipoId}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ [fld]: value }),
-    });
-    loadTipos();
+    const flagKey = `${tipoId}-${fld}`;
+    setLoadingFlags((prev) => ({ ...prev, [flagKey]: true }));
+    try {
+      await fetch(`/api/catalogo/tipos/${tipoId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ [fld]: value }),
+      });
+      loadTipos();
+    } finally {
+      setLoadingFlags((prev) => ({ ...prev, [flagKey]: false }));
+    }
   }
 
 async function setUnicoPorLaboratorio(checked: boolean) {
   if (!tipoId) return;
-  await fetch(`/api/catalogo/tipos/${tipoId}`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ maxPorLaboratorio: checked ? 1 : null }),
-  });
-  loadTipos();
+  const flagKey = `${tipoId}-maxPorLaboratorio`;
+  setLoadingFlags((prev) => ({ ...prev, [flagKey]: true }));
+  try {
+    await fetch(`/api/catalogo/tipos/${tipoId}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ maxPorLaboratorio: checked ? 1 : null }),
+    });
+    loadTipos();
+  } finally {
+    setLoadingFlags((prev) => ({ ...prev, [flagKey]: false }));
+  }
 }
 
 async function setUnicoPorAula(checked: boolean) {
   if (!tipoId) return;
-  await fetch(`/api/catalogo/tipos/${tipoId}`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ maxPorAula: checked ? 1 : null }),
-  });
-  loadTipos();
+  const flagKey = `${tipoId}-maxPorAula`;
+  setLoadingFlags((prev) => ({ ...prev, [flagKey]: true }));
+  try {
+    await fetch(`/api/catalogo/tipos/${tipoId}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ maxPorAula: checked ? 1 : null }),
+    });
+    loadTipos();
+  } finally {
+    setLoadingFlags((prev) => ({ ...prev, [flagKey]: false }));
+  }
 }
 
 
@@ -204,11 +228,16 @@ async function setUnicoPorAula(checked: boolean) {
 
   async function handleDeleteTipo(id: number) {
     if (!confirm("¿Seguro que deseas eliminar este tipo?")) return;
-    const res = await fetch(`/api/catalogo/tipos/${id}`, { method: "DELETE" });
-    const out = await res.json().catch(() => ({}));
-    if (!res.ok) return alert(out.error || "No se pudo eliminar el tipo.");
-    if (tipoId === id) setTipoId(null);
-    loadTipos();
+    setDeletingTipo(id);
+    try {
+      const res = await fetch(`/api/catalogo/tipos/${id}`, { method: "DELETE" });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) return alert(out.error || "No se pudo eliminar el tipo.");
+      if (tipoId === id) setTipoId(null);
+      loadTipos();
+    } finally {
+      setDeletingTipo(null);
+    }
   }
 
   async function handleSaveMarca(data: Partial<Marca>) {
@@ -234,13 +263,18 @@ async function setUnicoPorAula(checked: boolean) {
 
   async function handleDeleteMarca(id: number) {
     if (!confirm("¿Seguro que deseas eliminar esta marca?")) return;
-    const res = await fetch(`/api/catalogo/marcas/${id}`, { method: "DELETE" });
-    const out = await res.json().catch(() => ({}));
-    if (!res.ok) return alert(out.error || "No se pudo eliminar la marca.");
-    if (marcaId === id) setMarcaId(null);
-    if (tipoId) {
-      const arr = await fetch(`/api/catalogo/marcas?tipoId=${tipoId}`).then((r) => r.json());
-      setMarcas(arr);
+    setDeletingMarca(id);
+    try {
+      const res = await fetch(`/api/catalogo/marcas/${id}`, { method: "DELETE" });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) return alert(out.error || "No se pudo eliminar la marca.");
+      if (marcaId === id) setMarcaId(null);
+      if (tipoId) {
+        const arr = await fetch(`/api/catalogo/marcas?tipoId=${tipoId}`).then((r) => r.json());
+        setMarcas(arr);
+      }
+    } finally {
+      setDeletingMarca(null);
     }
   }
 
@@ -274,14 +308,19 @@ async function setUnicoPorAula(checked: boolean) {
 
   async function handleDeleteModelo(id: number) {
     if (!confirm("¿Seguro que deseas eliminar este modelo?")) return;
-    const res = await fetch(`/api/catalogo/modelos/${id}`, { method: "DELETE" });
-    const out = await res.json().catch(() => ({}));
-    if (!res.ok) return alert(out.error || "No se pudo eliminar el modelo.");
-    if (tipoId && marcaId) {
-      const arr = await fetch(`/api/catalogo/modelos?marcaId=${marcaId}&tipoId=${tipoId}`).then((r) =>
-        r.json()
-      );
-      setModelos(arr);
+    setDeletingModelo(id);
+    try {
+      const res = await fetch(`/api/catalogo/modelos/${id}`, { method: "DELETE" });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) return alert(out.error || "No se pudo eliminar el modelo.");
+      if (tipoId && marcaId) {
+        const arr = await fetch(`/api/catalogo/modelos?marcaId=${marcaId}&tipoId=${tipoId}`).then((r) =>
+          r.json()
+        );
+        setModelos(arr);
+      }
+    } finally {
+      setDeletingModelo(null);
     }
   }
 
@@ -320,6 +359,8 @@ async function setUnicoPorAula(checked: boolean) {
                     setModal({ tipo: "tipo", data: t });
                   }}
                   title="Editar"
+                  disabled={deletingTipo === t.id}
+                  className="disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Edit className="w-4 h-4 text-gray-500 hover:text-blue-600" />
                 </button>
@@ -329,8 +370,10 @@ async function setUnicoPorAula(checked: boolean) {
                     handleDeleteTipo(t.id);
                   }}
                   title="Eliminar"
+                  disabled={deletingTipo === t.id}
+                  className="disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  <Trash2 className="w-4 h-4 text-red-500 hover:text-red-700" />
+                  <Trash2 className={`w-4 h-4 ${deletingTipo === t.id ? "text-red-300 animate-pulse" : "text-red-500 hover:text-red-700"}`} />
                 </button>
               </div>
             </div>
@@ -349,32 +392,48 @@ async function setUnicoPorAula(checked: boolean) {
           type="checkbox"
           checked={currentTipo.allowLaboratorio}
           onChange={(e) => toggleFlag("allowLaboratorio", e.target.checked)}
+          disabled={loadingFlags[`${currentTipo.id}-allowLaboratorio`]}
+          className="disabled:opacity-50 disabled:cursor-not-allowed"
         />
-        Permite laboratorio
+        <span className={loadingFlags[`${currentTipo.id}-allowLaboratorio`] ? "opacity-50" : ""}>
+          {loadingFlags[`${currentTipo.id}-allowLaboratorio`] ? "Actualizando..." : "Permite laboratorio"}
+        </span>
       </label>
       <label className="flex items-center gap-2 text-sm">
         <input
           type="checkbox"
           checked={currentTipo.allowAula}
           onChange={(e) => toggleFlag("allowAula", e.target.checked)}
+          disabled={loadingFlags[`${currentTipo.id}-allowAula`]}
+          className="disabled:opacity-50 disabled:cursor-not-allowed"
         />
-        Permite aula
+        <span className={loadingFlags[`${currentTipo.id}-allowAula`] ? "opacity-50" : ""}>
+          {loadingFlags[`${currentTipo.id}-allowAula`] ? "Actualizando..." : "Permite aula"}
+        </span>
       </label>
       <label className="flex items-center gap-2 text-sm">
         <input
           type="checkbox"
           checked={currentTipo.allowSinUbicacion}
           onChange={(e) => toggleFlag("allowSinUbicacion", e.target.checked)}
+          disabled={loadingFlags[`${currentTipo.id}-allowSinUbicacion`]}
+          className="disabled:opacity-50 disabled:cursor-not-allowed"
         />
-        Permite sin ubicación
+        <span className={loadingFlags[`${currentTipo.id}-allowSinUbicacion`] ? "opacity-50" : ""}>
+          {loadingFlags[`${currentTipo.id}-allowSinUbicacion`] ? "Actualizando..." : "Permite sin ubicación"}
+        </span>
       </label>
       <label className="flex items-center gap-2 text-sm">
         <input
           type="checkbox"
           checked={currentTipo.allowRolDocente}
-          onChange={(e) => toggleFlag("allowRolDocente", e.target.checked)} // ✅ ahora sí persiste
+          onChange={(e) => toggleFlag("allowRolDocente", e.target.checked)}
+          disabled={loadingFlags[`${currentTipo.id}-allowRolDocente`]}
+          className="disabled:opacity-50 disabled:cursor-not-allowed"
         />
-        Permite marcar DOCENTE/ESTUDIANTE
+        <span className={loadingFlags[`${currentTipo.id}-allowRolDocente`] ? "opacity-50" : ""}>
+          {loadingFlags[`${currentTipo.id}-allowRolDocente`] ? "Actualizando..." : "Permite marcar DOCENTE/ESTUDIANTE"}
+        </span>
       </label>
 
       {/* 🔹 NUEVOS */}
@@ -383,16 +442,24 @@ async function setUnicoPorAula(checked: boolean) {
           type="checkbox"
           checked={(currentTipo.maxPorLaboratorio ?? null) === 1}
           onChange={(e) => setUnicoPorLaboratorio(e.target.checked)}
+          disabled={loadingFlags[`${currentTipo.id}-maxPorLaboratorio`]}
+          className="disabled:opacity-50 disabled:cursor-not-allowed"
         />
-        Único por laboratorio (máx. 1)
+        <span className={loadingFlags[`${currentTipo.id}-maxPorLaboratorio`] ? "opacity-50" : ""}>
+          {loadingFlags[`${currentTipo.id}-maxPorLaboratorio`] ? "Actualizando..." : "Único por laboratorio (máx. 1)"}
+        </span>
       </label>
       <label className="flex items-center gap-2 text-sm">
         <input
           type="checkbox"
           checked={(currentTipo.maxPorAula ?? null) === 1}
           onChange={(e) => setUnicoPorAula(e.target.checked)}
+          disabled={loadingFlags[`${currentTipo.id}-maxPorAula`]}
+          className="disabled:opacity-50 disabled:cursor-not-allowed"
         />
-        Único por aula (máx. 1)
+        <span className={loadingFlags[`${currentTipo.id}-maxPorAula`] ? "opacity-50" : ""}>
+          {loadingFlags[`${currentTipo.id}-maxPorAula`] ? "Actualizando..." : "Único por aula (máx. 1)"}
+        </span>
       </label>
     </div>
   </div>
@@ -430,6 +497,8 @@ async function setUnicoPorAula(checked: boolean) {
                         e.stopPropagation();
                         setModal({ tipo: "marca", data: m });
                       }}
+                      disabled={deletingMarca === m.id}
+                      className="disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <Edit className="w-4 h-4 text-gray-500 hover:text-blue-600" />
                     </button>
@@ -438,8 +507,10 @@ async function setUnicoPorAula(checked: boolean) {
                         e.stopPropagation();
                         handleDeleteMarca(m.id);
                       }}
+                      disabled={deletingMarca === m.id}
+                      className="disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                      <Trash2 className="w-4 h-4 text-red-500 hover:text-red-700" />
+                      <Trash2 className={`w-4 h-4 ${deletingMarca === m.id ? "text-red-300 animate-pulse" : "text-red-500 hover:text-red-700"}`} />
                     </button>
                   </div>
                 </li>
@@ -484,6 +555,8 @@ async function setUnicoPorAula(checked: boolean) {
                           e.stopPropagation();
                           setModal({ tipo: "modelo", data: m });
                         }}
+                        disabled={deletingModelo === m.id}
+                        className="disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <Edit className="w-4 h-4 text-gray-500 hover:text-blue-600" />
                       </button>
@@ -492,8 +565,10 @@ async function setUnicoPorAula(checked: boolean) {
                           e.stopPropagation();
                           handleDeleteModelo(m.id);
                         }}
+                        disabled={deletingModelo === m.id}
+                        className="disabled:opacity-50 disabled:cursor-not-allowed"
                       >
-                        <Trash2 className="w-4 h-4 text-red-500 hover:text-red-700" />
+                        <Trash2 className={`w-4 h-4 ${deletingModelo === m.id ? "text-red-300 animate-pulse" : "text-red-500 hover:text-red-700"}`} />
                       </button>
                     </div>
                   </li>

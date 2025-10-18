@@ -67,6 +67,9 @@ export default function GestorAulasPage() {
   const [aulas, setAulas] = useState<Aula[]>([]);
   const [loading, setLoading] = useState(true);
 
+  // Estado de loading para guardar layout
+  const [savingLayout, setSavingLayout] = useState(false);
+
   // Página actual por piso
   const [pageByPiso, setPageByPiso] = useState<Record<number, number>>({});
 
@@ -178,21 +181,32 @@ export default function GestorAulasPage() {
     return rows > 0 ? rows * CELL_PX + (rows - 1) * GAP_PX : CELL_PX;
   }
 
+  // Cambia página y guarda dirección (para animación) con cooldown global
   function setPageAnimated(pisoId: number, newIdx: number) {
+    const now = Date.now();
+    if (now - lastFlipRef.current < PAGE_SWITCH_COOLDOWN_MS) return;
+
     setPageByPiso((prev) => {
       const curr = prev[pisoId] ?? 0;
       dirByPisoRef.current[pisoId] = newIdx > curr ? "right" : "left";
       return { ...prev, [pisoId]: newIdx };
     });
+
+    lastFlipRef.current = now;
   }
 
   /* ----------------- Persistencia ----------------- */
   async function handleSaveLayout(pisoId: number, newGrid: Casilla[][]) {
-    await fetch(`/api/pisos/${pisoId}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ layoutJson: newGrid }),
-    });
+    setSavingLayout(true);
+    try {
+      await fetch(`/api/pisos/${pisoId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ layoutJson: newGrid }),
+      });
+    } finally {
+      setSavingLayout(false);
+    }
   }
 
   /* ----------------- Drag & Drop ----------------- */
@@ -207,6 +221,76 @@ export default function GestorAulasPage() {
     if (aula) setActiveAula(aula);
   }
 
+  function handleDragMove(event: any) {
+    const { draggingRect } = event;
+    if (!draggingRect) return;
+
+    // 🔍 Buscar el piso sobre el que está el elemento arrastrado
+    // Revisamos TODOS los pisos para ver en cuál está el aula
+    for (const piso of pisos) {
+      const cont = containerRefs.current[piso.id];
+      if (!cont) continue;
+
+      const rect = cont.getBoundingClientRect();
+
+      // Verificar si el aula está sobre este piso (con un poco de margen)
+      const isOverPiso =
+        draggingRect.top < rect.bottom &&
+        draggingRect.bottom > rect.top &&
+        draggingRect.left < rect.right + EDGE_THRESHOLD_PX &&
+        draggingRect.right > rect.left - EDGE_THRESHOLD_PX;
+
+      if (!isOverPiso) continue;
+
+      const curr = pageByPiso[piso.id] ?? 0;
+      const total = totalPagesFor(piso);
+
+      // borde derecho → siguiente página
+      if (draggingRect.right > rect.right - EDGE_THRESHOLD_PX && curr < total - 1) {
+        setPageAnimated(piso.id, curr + 1);
+        return;
+      }
+      // borde izquierdo → página anterior
+      if (draggingRect.left < rect.left + EDGE_THRESHOLD_PX && curr > 0) {
+        setPageAnimated(piso.id, curr - 1);
+        return;
+      }
+    }
+  }
+
+  function handleDragOver(event: any) {
+    const { over } = event;
+    if (!over) return;
+    const id = String(over.id);
+
+    // ✅ Puntos del pager: permitir cambio de página al arrastrar
+    if (id.startsWith("pager-")) {
+      const [, pisoStr, idxStr] = id.split("-");
+      const pisoId = Number(pisoStr);
+      const idx = Number(idxStr);
+      const total = totalPagesFor(pisos.find((p) => p.id === pisoId)!);
+      const clamped = clamp(idx, 0, total - 1);
+      setPageAnimated(pisoId, clamped);
+      return;
+    }
+
+    // Flechas laterales
+    if (id.startsWith("arrow-")) {
+      const [, side, pisoStr] = id.split("-");
+      const pisoId = Number(pisoStr);
+
+      const curr = pageByPiso[pisoId] ?? 0;
+      const total = totalPagesFor(pisos.find((p) => p.id === pisoId)!);
+
+      if (side === "right" && curr < total - 1) {
+        setPageAnimated(pisoId, curr + 1);
+      }
+      if (side === "left" && curr > 0) {
+        setPageAnimated(pisoId, curr - 1);
+      }
+    }
+  }
+
   async function handleDragEnd(event: any) {
     setActiveAula(null);
     const { active, over } = event;
@@ -214,7 +298,83 @@ export default function GestorAulasPage() {
 
     const aulaId = Number(active.id);
 
-    // Soltar en "sin asignar"
+    // Drop sobre celda del piso
+    if (
+      over.id !== DROP_ID_SIN_ASIGNAR &&
+      !String(over.id).startsWith("pager-") &&
+      !String(over.id).startsWith("arrow-")
+    ) {
+      const [targetX, targetY, targetPisoId] = String(over.id).split("-").map(Number);
+
+      setPisos((prev) => {
+        const updatedPisos = prev.map((p) => ({
+          ...p,
+          layoutJson: p.layoutJson
+            ? p.layoutJson.map((fila) => fila.map((celda) => ({ ...celda })))
+            : undefined,
+        }));
+
+        const pisoOrigen = updatedPisos.find((p) =>
+          p.layoutJson?.some((fila) => fila.some((c) => c.salaId === aulaId))
+        );
+        const pisoDestino = updatedPisos.find((p) => p.id === targetPisoId);
+
+        if (!pisoDestino || !pisoDestino.layoutJson) return updatedPisos;
+
+        // celda destino por coordenadas absolutas
+        const destinoCelda = pisoDestino.layoutJson
+          .flat()
+          .find((c) => c.x === targetX && c.y === targetY);
+
+        // 🔒 Si la celda está bloqueada, no permitimos drop
+        if (!destinoCelda || destinoCelda.bloqueado) {
+          toast.error("❌ No se puede colocar un aula en una zona bloqueada.");
+          return updatedPisos;
+        }
+
+        const origenCelda = pisoOrigen
+          ? pisoOrigen.layoutJson?.flat().find((c) => c.salaId === aulaId)
+          : null;
+
+        const aulaDestinoId = destinoCelda.salaId;
+        const aulaDestinoNombre = destinoCelda.salaNombre;
+
+        if (aulaDestinoId) {
+          // swap
+          destinoCelda.salaId = aulaId;
+          destinoCelda.salaNombre = getAulaName(aulaId);
+          if (origenCelda) {
+            origenCelda.salaId = aulaDestinoId;
+            origenCelda.salaNombre = aulaDestinoNombre;
+          }
+        } else {
+          // mover
+          destinoCelda.salaId = aulaId;
+          destinoCelda.salaNombre = getAulaName(aulaId);
+          if (origenCelda) {
+            origenCelda.salaId = null;
+            origenCelda.salaNombre = null;
+          }
+        }
+
+        // Guardar ambos pisos modificados
+        handleSaveLayout(pisoDestino.id, pisoDestino.layoutJson!);
+        if (pisoOrigen && pisoOrigen.id !== pisoDestino.id && pisoOrigen.layoutJson)
+          handleSaveLayout(pisoOrigen.id, pisoOrigen.layoutJson);
+
+        return updatedPisos;
+      });
+
+      await fetch(`/api/aulas/${aulaId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pisoId: Number(targetPisoId) }),
+      });
+      notify();
+      return;
+    }
+
+    // Drop sobre "sin asignar"
     if (over.id === DROP_ID_SIN_ASIGNAR) {
       setPisos((prev) =>
         prev.map((p) => {
@@ -236,68 +396,6 @@ export default function GestorAulasPage() {
       notify();
       return;
     }
-
-    // Soltar en una celda
-    const [targetX, targetY, targetPisoId] = String(over.id).split("-").map(Number);
-
-    setPisos((prev) => {
-      const updated = prev.map((p) => ({
-        ...p,
-        layoutJson: p.layoutJson
-          ? p.layoutJson.map((fila) => fila.map((celda) => ({ ...celda })))
-          : undefined,
-      }));
-
-      const pisoDestino = updated.find((p) => p.id === targetPisoId);
-      if (!pisoDestino || !pisoDestino.layoutJson) return updated;
-
-      const destino = pisoDestino.layoutJson.flat().find((c) => c.x === targetX && c.y === targetY);
-      if (!destino || destino.bloqueado) {
-        toast.error("❌ Zona bloqueada, no puedes colocar un aula aquí.");
-        return updated;
-      }
-
-      // localizar origen (si ya estaba en otra celda)
-      const pisoOrigen = updated.find((p) =>
-        p.layoutJson?.some((fila) => fila.some((c) => c.salaId === aulaId))
-      );
-      const origenCelda = pisoOrigen?.layoutJson?.flat().find((c) => c.salaId === aulaId) ?? null;
-
-      // si hay otra aula en destino -> swap
-      const aulaDestinoId = destino.salaId;
-      const aulaDestinoNombre = destino.salaNombre;
-
-      if (aulaDestinoId && aulaDestinoId !== aulaId) {
-        destino.salaId = aulaId;
-        destino.salaNombre = getAulaName(aulaId);
-        if (origenCelda) {
-          origenCelda.salaId = aulaDestinoId;
-          origenCelda.salaNombre = aulaDestinoNombre ?? getAulaName(aulaDestinoId);
-        }
-      } else {
-        // mover normal
-        destino.salaId = aulaId;
-        destino.salaNombre = getAulaName(aulaId);
-        if (origenCelda) {
-          origenCelda.salaId = null;
-          origenCelda.salaNombre = null;
-        }
-      }
-
-      // guardar layouts tocados
-      handleSaveLayout(pisoDestino.id, pisoDestino.layoutJson!);
-      if (pisoOrigen && pisoOrigen.id !== pisoDestino.id && pisoOrigen.layoutJson)
-        handleSaveLayout(pisoOrigen.id, pisoOrigen.layoutJson);
-
-      return updated;
-    });
-
-    await fetch(`/api/aulas/${aulaId}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pisoId: Number(targetPisoId) }),
-    });
-    notify();
   }
 
   /* ----------------- Render ----------------- */
@@ -319,6 +417,11 @@ export default function GestorAulasPage() {
           <p className="text-gray-600">
             Arrastra las aulas sobre los pisos para asignarlas o desasignarlas.
           </p>
+          {savingLayout && (
+            <p className="text-sm text-blue-600 mt-1">
+              Guardando cambios...
+            </p>
+          )}
         </div>
         <div className="mt-5">
           <Link
@@ -336,6 +439,8 @@ export default function GestorAulasPage() {
           collisionDetection={rectIntersection}
           modifiers={[restrictToWindowEdges, snapCenterToCursor]}
           onDragStart={handleDragStart}
+          onDragMove={handleDragMove}
+          onDragOver={handleDragOver}
           onDragEnd={handleDragEnd}
         >
           {/* SIN ASIGNAR */}
@@ -358,74 +463,184 @@ export default function GestorAulasPage() {
             </DroppableSinAsignar>
           </section>
 
-          {/* PISOS */}
-          {pisos.length === 0 ? (
-            <section className="bg-white rounded-xl shadow-sm border border-gray-100 p-4">
-              <h2 className="font-semibold text-lg mb-3">Pisos de aulas</h2>
-              <div className="flex flex-col items-center justify-center py-12">
-                <p className="text-gray-500 mb-4 text-sm text-center">
-                  No existen pisos de tipo Aula registrados.
-                </p>
-                <button
-                  onClick={() => (window.location.href = "/admin/pisos")}
-                  className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-sm rounded-lg shadow-sm transition"
-                >
-                  Crear piso de aulas
-                </button>
-              </div>
-            </section>
-          ) : (
-            pisos.map((p) => {
-              // Contador y pluralización
-              const countAulas = p.layoutJson?.flat().filter((c) => c.salaId).length || 0;
-              const labelAulas = countAulas === 1 ? "aula" : "aulas";
-
-              return (
-                <section
-                  key={p.id}
-                  className="bg-white rounded-xl shadow-sm border border-gray-100 p-4 mb-4"
-                >
-                  <div className="flex items-center justify-between mb-2">
-                    <h2 className="font-semibold text-lg">{p.nombre}</h2>
-                    <span className="text-sm bg-gray-100 px-2 py-1 rounded">
-                      {countAulas} {labelAulas}
-                    </span>
-                  </div>
-
-                {p.layoutJson ? (
-                  <div className="flex flex-col gap-2 items-center">
-                    {p.layoutJson.map((fila, y) => (
-                      <div key={y} className="flex justify-center gap-2">
-                        {fila.map((celda) => (
-                          <DroppableCell key={celda.id} celda={celda} pisoId={p.id}>
-                            {celda.bloqueado ? (
-                              <div className="w-16 h-16 bg-gray-300 border border-gray-400 rounded-xl flex items-center justify-center text-xs text-gray-700 font-medium">
-                                {celda.label || "Bloq."}
-                              </div>
-                            ) : celda.salaId ? (
-                              <DraggableAula
-                                aula={{
-                                  id: celda.salaId,
-                                  nombre: getAulaName(celda.salaId),
-                                  pisoId: p.id,
-                                }}
-                                asignado
-                              />
-                            ) : (
-                              <div className="w-16 h-16 bg-white border border-gray-300 rounded-xl flex items-center justify-center text-xs text-gray-400" />
-                            )}
-                          </DroppableCell>
-                        ))}
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-gray-500 text-sm">Este piso no tiene layout definido.</p>
-                )}
+          {/* PISOS con paginación */}
+          <div className="flex flex-col gap-6">
+            {pisos.length === 0 ? (
+              <section className="bg-white rounded-xl shadow-sm border border-gray-100 p-4">
+                <h2 className="font-semibold text-lg mb-3">Pisos de aulas</h2>
+                <div className="flex flex-col items-center justify-center py-12">
+                  <p className="text-gray-500 mb-4 text-sm text-center">
+                    No existen pisos de tipo Aula registrados.
+                  </p>
+                  <button
+                    onClick={() => (window.location.href = "/admin/pisos")}
+                    className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-sm rounded-lg shadow-sm transition"
+                  >
+                    Crear piso de aulas
+                  </button>
+                </div>
               </section>
-              );
-            })
-          )}
+            ) : (
+              pisos.map((p) => {
+                const totalPages = totalPagesFor(p);
+                const currentPage = clamp(pageByPiso[p.id] ?? 0, 0, totalPages - 1);
+                const rows = sliceRowsForPage(p, currentPage);
+                const gHeight = gridHeightFor(p);
+                const dir = dirByPisoRef.current[p.id] ?? "right";
+
+                // Contador y pluralización
+                const countAulas = p.layoutJson?.flat().filter((c) => c.salaId).length || 0;
+                const labelAulas = countAulas === 1 ? "aula" : "aulas";
+
+                // Calcular ancho real de la página actual
+                const totalCols = p.layoutJson?.[0]?.length ?? 0;
+                const start = currentPage * colsPerPage;
+                const end = Math.min(start + colsPerPage, totalCols);
+                const actualCols = end - start;
+                const actualPageWidth = actualCols * CELL_PX + (actualCols - 1) * GAP_PX;
+
+                return (
+                  <section
+                    key={p.id}
+                    className="bg-white rounded-xl shadow-sm border border-gray-100 p-4 flex flex-col gap-3"
+                  >
+                    <div className="flex items-center justify-between">
+                      <h2 className="font-semibold text-lg">{p.nombre}</h2>
+                      <span className="text-sm bg-gray-100 px-2 py-1 rounded">
+                        {countAulas} {labelAulas}
+                      </span>
+                    </div>
+
+                    {p.layoutJson ? (
+                      <>
+                        {/* Contenedor visible de una sola página */}
+                        <div
+                          ref={(el) => {
+                            containerRefs.current[p.id] = el;
+                          }}
+                          className="relative mx-auto"
+                          style={{
+                            width: actualPageWidth,
+                            minHeight: gHeight,
+                          }}
+                        >
+                          {/* Flechas laterales solo en desktop */}
+                          {totalPages > 1 && (
+                            <>
+                              <ArrowPager
+                                id={`arrow-left-${p.id}`}
+                                side="left"
+                                disabled={currentPage === 0}
+                                top={(gHeight - ARROW_W) / 2}
+                                onClick={() =>
+                                  setPageAnimated(
+                                    p.id,
+                                    clamp((pageByPiso[p.id] ?? 0) - 1, 0, totalPages - 1)
+                                  )
+                                }
+                              />
+                              <ArrowPager
+                                id={`arrow-right-${p.id}`}
+                                side="right"
+                                disabled={currentPage === totalPages - 1}
+                                top={(gHeight - ARROW_W) / 2}
+                                onClick={() =>
+                                  setPageAnimated(
+                                    p.id,
+                                    clamp((pageByPiso[p.id] ?? 0) + 1, 0, totalPages - 1)
+                                  )
+                                }
+                              />
+                            </>
+                          )}
+
+                          {/* Grilla (animación dependiente de dirección) */}
+                          <div
+                            key={`${p.id}-${currentPage}-${dir}`}
+                            className={`flex flex-col gap-2 items-center will-change-transform ${
+                              dir === "right" ? "page-in-right" : "page-in-left"
+                            }`}
+                          >
+                            {rows.map((fila, y) => (
+                              <div key={y} className="flex justify-center gap-2">
+                                {fila.map((celda) => (
+                                  <DroppableCell key={celda.id} celda={celda} pisoId={p.id}>
+                                    {celda.bloqueado ? (
+                                      <div className="w-16 h-16 bg-gray-300 border border-gray-400 rounded-xl flex items-center justify-center text-xs text-gray-700 font-medium">
+                                        {celda.label || "Bloqueado"}
+                                      </div>
+                                    ) : celda.salaId ? (
+                                      <DraggableAula
+                                        aula={{
+                                          id: celda.salaId,
+                                          nombre: getAulaName(celda.salaId),
+                                          pisoId: p.id,
+                                        }}
+                                        asignado
+                                      />
+                                    ) : (
+                                      <div className="w-16 h-16 bg-white border border-gray-300 rounded-xl shadow-sm flex items-center justify-center text-xs text-gray-400">
+                                        {celda.label || ""}
+                                      </div>
+                                    )}
+                                  </DroppableCell>
+                                ))}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Controles de paginación */}
+                        {totalPages > 1 && (
+                          <div className="flex items-center justify-center gap-3 mt-3">
+                            {/* Flecha izquierda móvil */}
+                            <button
+                              onClick={() => {
+                                setPageAnimated(
+                                  p.id,
+                                  clamp((pageByPiso[p.id] ?? 0) - 1, 0, totalPages - 1)
+                                );
+                              }}
+                              disabled={currentPage === 0}
+                              className="md:hidden w-8 h-8 rounded-full flex items-center justify-center bg-white border-2 border-gray-300 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed active:scale-95 transition"
+                            >
+                              <span className="text-lg font-bold">‹</span>
+                            </button>
+
+                            {/* Indicador con puntos */}
+                            <DotPagerDroppable
+                              pisoId={p.id}
+                              total={totalPages}
+                              current={currentPage}
+                              onChange={(idx) =>
+                                setPageAnimated(p.id, clamp(idx, 0, totalPages - 1))
+                              }
+                            />
+
+                            {/* Flecha derecha móvil */}
+                            <button
+                              onClick={() => {
+                                setPageAnimated(
+                                  p.id,
+                                  clamp((pageByPiso[p.id] ?? 0) + 1, 0, totalPages - 1)
+                                );
+                              }}
+                              disabled={currentPage === totalPages - 1}
+                              className="md:hidden w-8 h-8 rounded-full flex items-center justify-center bg-white border-2 border-gray-300 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed active:scale-95 transition"
+                            >
+                              <span className="text-lg font-bold">›</span>
+                            </button>
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <p className="text-gray-500 text-sm">Este piso no tiene layout generado.</p>
+                    )}
+                  </section>
+                );
+              })
+            )}
+          </div>
 
           <DragOverlay dropAnimation={null}>
             {activeAula ? (
@@ -439,6 +654,20 @@ export default function GestorAulasPage() {
           </DragOverlay>
         </DndContext>
       </main>
+
+      {/* Animaciones globales */}
+      <style jsx global>{`
+        @keyframes pageSlideInRight {
+          from { opacity: 0; transform: translateX(14px); }
+          to   { opacity: 1; transform: translateX(0); }
+        }
+        @keyframes pageSlideInLeft {
+          from { opacity: 0; transform: translateX(-14px); }
+          to   { opacity: 1; transform: translateX(0); }
+        }
+        .page-in-right { animation: pageSlideInRight 220ms cubic-bezier(.2,.8,.2,1); }
+        .page-in-left  { animation: pageSlideInLeft  220ms cubic-bezier(.2,.8,.2,1); }
+      `}</style>
     </div>
   );
 }
@@ -503,5 +732,125 @@ function DraggableAula({ aula, asignado = false }: { aula: Aula; asignado?: bool
       <p className="text-[0.7rem] font-semibold break-words max-w-full">{aula.nombre}</p>
       {aula.numero && <p className="text-[0.65rem] text-sky-700 font-medium">N° {aula.numero}</p>}
     </div>
+  );
+}
+
+/* ---------- Indicador de páginas (puntos droppables) ---------- */
+
+function DotPagerDroppable({
+  pisoId,
+  total,
+  current,
+  onChange,
+}: {
+  pisoId: number;
+  total: number;
+  current: number;
+  onChange: (idx: number) => void;
+}) {
+  if (total <= 1) return null;
+
+  const DOT = 10;
+  const GAP = 12;
+  const trackWidth = DOT + (total - 1) * GAP;
+
+  useEffect(() => {
+    const handler = (e: any) => {
+      if (e?.detail?.pisoId === pisoId) onChange(e.detail.idx);
+    };
+    window.addEventListener("pager-click", handler);
+    return () => window.removeEventListener("pager-click", handler);
+  }, [pisoId, onChange]);
+
+  return (
+    <div className="flex justify-center select-none">
+      <div className="relative" style={{ width: trackWidth, height: DOT }}>
+        {/* Puntos grises droppables */}
+        {Array.from({ length: total }).map((_, i) => (
+          <DotDrop key={i} pisoId={pisoId} idx={i} left={i * GAP} />
+        ))}
+
+        {/* Punto rojo que viaja */}
+        <span
+          className="absolute top-1/2 -translate-y-1/2 rounded-full bg-red-500 shadow-sm pointer-events-none will-change-transform"
+          style={{
+            width: DOT,
+            height: DOT,
+            transform: `translate3d(${current * GAP}px, -50%, 0)`,
+            transition: "transform 220ms cubic-bezier(.2,.8,.2,1)",
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
+function DotDrop({ pisoId, idx, left }: { pisoId: number; idx: number; left: number }) {
+  // ✅ Droppable y clickeable (con cooldown global en setPageAnimated)
+  const { setNodeRef, isOver } = useDroppable({ id: `pager-${pisoId}-${idx}` });
+
+  return (
+    <span
+      ref={setNodeRef}
+      className={`absolute top-1/2 -translate-y-1/2 rounded-full transition-colors cursor-pointer ${
+        isOver ? "bg-gray-400" : "bg-gray-300 hover:bg-gray-400"
+      }`}
+      style={{ left, width: 6, height: 6 }}
+      onClick={(e) => {
+        e.stopPropagation();
+        const ev = new CustomEvent("pager-click", { detail: { pisoId, idx } });
+        window.dispatchEvent(ev);
+      }}
+    />
+  );
+}
+
+/* ---------- Flechas laterales (droppables + click) ---------- */
+
+function ArrowPager({
+  id,
+  side,
+  disabled,
+  top,
+  onClick,
+}: {
+  id: string;
+  side: "left" | "right";
+  disabled: boolean;
+  top: number;
+  onClick: () => void;
+}) {
+  const { setNodeRef, isOver } = useDroppable({ id });
+
+  const common =
+    "hidden md:flex absolute z-10 rounded-full items-center justify-center transition select-none";
+  const enabledBase =
+    "bg-white text-gray-700 border-2 border-gray-300 shadow-md hover:bg-gray-50 hover:border-gray-400 active:scale-95";
+  const disabledBase = "bg-gray-100 text-gray-400 border-2 border-gray-200 opacity-50";
+  const glow = isOver && !disabled ? "ring-2 ring-sky-400 shadow-lg" : "";
+
+  // Flechas siempre afuera en desktop
+  const sideClasses = side === "left" ? "-left-[44px]" : "-right-[44px]";
+
+  const style: React.CSSProperties = {
+    width: ARROW_W,
+    height: ARROW_W,
+    top,
+    cursor: disabled ? "not-allowed" : "pointer",
+  };
+
+  return (
+    <button
+      id={id}
+      ref={setNodeRef}
+      type="button"
+      className={`${common} ${sideClasses} ${disabled ? disabledBase : enabledBase} ${glow}`}
+      style={style}
+      onClick={() => !disabled && onClick()}
+      aria-label={side === "left" ? "Página anterior" : "Página siguiente"}
+      title={side === "left" ? "Página anterior" : "Página siguiente"}
+    >
+      <span className="text-lg font-bold leading-none">{side === "left" ? "‹" : "›"}</span>
+    </button>
   );
 }

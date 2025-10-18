@@ -14,6 +14,12 @@ export default function GestionLaboratoriosPage() {
   const [labs, setLabs] = useState<Laboratorio[]>([]);
   const [loading, setLoading] = useState(true);
   const [nuevoLab, setNuevoLab] = useState({ codigo: "" });
+
+  // Estados de loading para acciones específicas
+  const [creating, setCreating] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [editing, setEditing] = useState(false);
+
   const [editando, setEditando] = useState<Laboratorio | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<{ show: boolean; lab: Laboratorio | null }>({ show: false, lab: null });
   const [mensaje, setMensaje] = useState<{ show: boolean; tipo: "error" | "success" | "warning"; titulo: string; texto: string }>({ show: false, tipo: "error", titulo: "", texto: "" });
@@ -74,27 +80,32 @@ export default function GestionLaboratoriosPage() {
     }
 
     const nombre = `Laboratorio ${codigo}`;
-    const res = await fetch("/api/laboratorios", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ nombre, numero: codigo }),
-    });
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      setMensaje({
-        show: true,
-        tipo: "error",
-        titulo: "Error al crear laboratorio",
-        texto: err?.error ?? res.statusText
+    setCreating(true);
+    try {
+      const res = await fetch("/api/laboratorios", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nombre, numero: codigo }),
       });
-      return;
-    }
 
-    const data = await res.json();
-    setLabs((prev) => [...prev, data].sort((a, b) => a.id - b.id));
-    setNuevoLab({ codigo: "" });
-    notify();
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setMensaje({
+          show: true,
+          tipo: "error",
+          titulo: "Error al crear laboratorio",
+          texto: err?.error ?? res.statusText
+        });
+        return;
+      }
+
+      const data = await res.json();
+      setLabs((prev) => [...prev, data].sort((a, b) => a.id - b.id));
+      setNuevoLab({ codigo: "" });
+      notify();
+    } finally {
+      setCreating(false);
+    }
   }
 
   // Eliminar
@@ -105,22 +116,27 @@ export default function GestionLaboratoriosPage() {
   async function handleConfirmarEliminar() {
     if (!confirmDelete.lab) return;
 
-    const res = await fetch(`/api/laboratorios/${confirmDelete.lab.id}`, { method: "DELETE" });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      setConfirmDelete({ show: false, lab: null });
-      setMensaje({
-        show: true,
-        tipo: "error",
-        titulo: "Error al eliminar laboratorio",
-        texto: err?.error ?? res.statusText
-      });
-      return;
-    }
+    setDeleting(true);
+    try {
+      const res = await fetch(`/api/laboratorios/${confirmDelete.lab.id}`, { method: "DELETE" });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setConfirmDelete({ show: false, lab: null });
+        setMensaje({
+          show: true,
+          tipo: "error",
+          titulo: "Error al eliminar laboratorio",
+          texto: err?.error ?? res.statusText
+        });
+        return;
+      }
 
-    setLabs((prev) => prev.filter((l) => l.id !== confirmDelete.lab!.id));
-    setConfirmDelete({ show: false, lab: null });
-    notify();
+      setLabs((prev) => prev.filter((l) => l.id !== confirmDelete.lab!.id));
+      setConfirmDelete({ show: false, lab: null });
+      notify();
+    } finally {
+      setDeleting(false);
+    }
   }
 
   // Guardar cambios
@@ -151,32 +167,37 @@ export default function GestionLaboratoriosPage() {
     }
 
     const nombre = `Laboratorio ${codigo}`;
-    const res = await fetch(`/api/laboratorios/${editando.id}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        nombre,
-        numero: codigo,
-      }),
-    });
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      setMensaje({
-        show: true,
-        tipo: "error",
-        titulo: "Error al actualizar laboratorio",
-        texto: err?.error ?? res.statusText
+    setEditing(true);
+    try {
+      const res = await fetch(`/api/laboratorios/${editando.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          nombre,
+          numero: codigo,
+        }),
       });
-      return;
-    }
 
-    const data = await res.json();
-    setLabs((prev) =>
-      prev.map((l) => (l.id === data.id ? data : l)).sort((a, b) => a.id - b.id)
-    );
-    setEditando(null);
-    notify();
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setMensaje({
+          show: true,
+          tipo: "error",
+          titulo: "Error al actualizar laboratorio",
+          texto: err?.error ?? res.statusText
+        });
+        return;
+      }
+
+      const data = await res.json();
+      setLabs((prev) =>
+        prev.map((l) => (l.id === data.id ? data : l)).sort((a, b) => a.id - b.id)
+      );
+      setEditando(null);
+      notify();
+    } finally {
+      setEditing(false);
+    }
   }
 
   if (loading)
@@ -208,9 +229,10 @@ export default function GestionLaboratoriosPage() {
             />
             <button
               type="submit"
-              className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg shadow-sm"
+              className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+              disabled={creating}
             >
-              Crear
+              {creating ? "Creando..." : "Crear"}
             </button>
           </form>
         </section>
@@ -397,9 +419,10 @@ export default function GestionLaboratoriosPage() {
               </button>
               <button
                 onClick={handleGuardarCambios}
-                className="px-4 py-2 text-sm bg-red-600 hover:bg-red-700 text-white rounded"
+                className="px-4 py-2 text-sm bg-red-600 hover:bg-red-700 text-white rounded disabled:opacity-50 disabled:cursor-not-allowed"
+                disabled={editing}
               >
-                Guardar cambios
+                {editing ? "Guardando..." : "Guardar cambios"}
               </button>
             </div>
 
@@ -439,9 +462,10 @@ export default function GestionLaboratoriosPage() {
                 </button>
                 <button
                   onClick={handleConfirmarEliminar}
-                  className="px-4 py-2 text-sm bg-red-600 hover:bg-red-700 text-white rounded"
+                  className="px-4 py-2 text-sm bg-red-600 hover:bg-red-700 text-white rounded disabled:opacity-50 disabled:cursor-not-allowed"
+                  disabled={deleting}
                 >
-                  Eliminar
+                  {deleting ? "Eliminando..." : "Eliminar"}
                 </button>
               </div>
             </div>

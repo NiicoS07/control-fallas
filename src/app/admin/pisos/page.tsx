@@ -17,6 +17,11 @@ export default function GestionPisosPage() {
   const [loading, setLoading] = useState(true);
   const [nuevoPiso, setNuevoPiso] = useState({ numero: "", tipo: "" });
 
+  // Estados de loading para acciones específicas
+  const [creating, setCreating] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [editing, setEditing] = useState(false);
+
   const [editando, setEditando] = useState<Piso | null>(null); // 🔹 Modal de edición
   const [confirmDelete, setConfirmDelete] = useState<{ show: boolean; piso: Piso | null; error?: string }>({ show: false, piso: null }); // 🔹 Modal de confirmación
   const [mensaje, setMensaje] = useState<{ show: boolean; tipo: "error" | "success" | "warning"; titulo: string; texto: string }>({ show: false, tipo: "error", titulo: "", texto: "" }); // 🔹 Modal de mensajes
@@ -93,30 +98,35 @@ export default function GestionPisosPage() {
       nuevoPiso.tipo === "LABORATORIO" ? "Laboratorio" : "Aula"
     }`;
 
-    const res = await fetch("/api/pisos", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ nombre, numero, tipo: nuevoPiso.tipo }),
-    });
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      setMensaje({
-        show: true,
-        tipo: "error",
-        titulo: "Error al crear piso",
-        texto: err?.error ?? res.statusText
+    setCreating(true);
+    try {
+      const res = await fetch("/api/pisos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nombre, numero, tipo: nuevoPiso.tipo }),
       });
-      return;
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setMensaje({
+          show: true,
+          tipo: "error",
+          titulo: "Error al crear piso",
+          texto: err?.error ?? res.statusText
+        });
+        return;
+      }
+
+      const data = await res.json();
+      setPisos((prev) =>
+        [...prev, data].sort((a, b) => a.numero - b.numero)
+      );
+
+      setNuevoPiso({ numero: "", tipo: "" });
+      notify();
+    } finally {
+      setCreating(false);
     }
-
-    const data = await res.json();
-    setPisos((prev) =>
-      [...prev, data].sort((a, b) => a.numero - b.numero)
-    );
-
-    setNuevoPiso({ numero: "", tipo: "" });
-    notify();
   }
 
   // 🔹 Mostrar modal de confirmación para eliminar
@@ -145,21 +155,26 @@ export default function GestionPisosPage() {
   async function handleConfirmarEliminar() {
     if (!confirmDelete.piso) return;
 
-    const res = await fetch(`/api/pisos/${confirmDelete.piso.id}`, { method: "DELETE" });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
+    setDeleting(true);
+    try {
+      const res = await fetch(`/api/pisos/${confirmDelete.piso.id}`, { method: "DELETE" });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setConfirmDelete({ show: false, piso: null });
+        setMensaje({
+          show: true,
+          tipo: "error",
+          titulo: "Error al eliminar piso",
+          texto: err?.error ?? res.statusText
+        });
+        return;
+      }
+      setPisos((prev) => prev.filter((p) => p.id !== confirmDelete.piso!.id));
       setConfirmDelete({ show: false, piso: null });
-      setMensaje({
-        show: true,
-        tipo: "error",
-        titulo: "Error al eliminar piso",
-        texto: err?.error ?? res.statusText
-      });
-      return;
+      notify();
+    } finally {
+      setDeleting(false);
     }
-    setPisos((prev) => prev.filter((p) => p.id !== confirmDelete.piso!.id));
-    setConfirmDelete({ show: false, piso: null });
-    notify();
   }
 
   // 🔹 Guardar cambios del modal
@@ -196,32 +211,37 @@ export default function GestionPisosPage() {
       editando.tipo === "LABORATORIO" ? "Laboratorio" : "Aula"
     }`;
 
-    const res = await fetch(`/api/pisos/${editando.id}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ numero, tipo: editando.tipo, nombre }),
-    });
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      setMensaje({
-        show: true,
-        tipo: "error",
-        titulo: "Error al actualizar piso",
-        texto: err?.error ?? res.statusText
+    setEditing(true);
+    try {
+      const res = await fetch(`/api/pisos/${editando.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ numero, tipo: editando.tipo, nombre }),
       });
-      return;
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setMensaje({
+          show: true,
+          tipo: "error",
+          titulo: "Error al actualizar piso",
+          texto: err?.error ?? res.statusText
+        });
+        return;
+      }
+
+      const data = await res.json();
+      setPisos((prev) =>
+        prev
+          .map((p) => (p.id === data.id ? data : p))
+          .sort((a, b) => a.numero - b.numero)
+      );
+
+      setEditando(null);
+      notify();
+    } finally {
+      setEditing(false);
     }
-
-    const data = await res.json();
-    setPisos((prev) =>
-      prev
-        .map((p) => (p.id === data.id ? data : p))
-        .sort((a, b) => a.numero - b.numero)
-    );
-
-    setEditando(null);
-    notify();
   }
 
   if (loading)
@@ -269,9 +289,10 @@ export default function GestionPisosPage() {
 
             <button
               type="submit"
-              className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg shadow-sm"
+              className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+              disabled={creating}
             >
-              Crear
+              {creating ? "Creando..." : "Crear"}
             </button>
           </form>
         </section>
@@ -488,9 +509,10 @@ export default function GestionPisosPage() {
               </button>
               <button
                 onClick={handleGuardarCambios}
-                className="px-4 py-2 text-sm bg-red-600 hover:bg-red-700 text-white rounded"
+                className="px-4 py-2 text-sm bg-red-600 hover:bg-red-700 text-white rounded disabled:opacity-50 disabled:cursor-not-allowed"
+                disabled={editing}
               >
-                Guardar cambios
+                {editing ? "Guardando..." : "Guardar cambios"}
               </button>
             </div>
 
@@ -547,9 +569,10 @@ export default function GestionPisosPage() {
                   </button>
                   <button
                     onClick={handleConfirmarEliminar}
-                    className="px-4 py-2 text-sm bg-red-600 hover:bg-red-700 text-white rounded"
+                    className="px-4 py-2 text-sm bg-red-600 hover:bg-red-700 text-white rounded disabled:opacity-50 disabled:cursor-not-allowed"
+                    disabled={deleting}
                   >
-                    Eliminar
+                    {deleting ? "Eliminando..." : "Eliminar"}
                   </button>
                 </div>
               </div>
