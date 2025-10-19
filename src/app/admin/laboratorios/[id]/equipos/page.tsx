@@ -382,8 +382,11 @@ export default function AsignarEquiposPage() {
         : `Equipo asignado (mantiene estado: ${nuevoEstadoDragged})`;
       toast.success(mensajeAsignacion);
 
-      // Refrescar todos los datos desde el servidor
-      await fetchData();
+      // Actualizar el estado local inmediatamente sin refrescar
+      setGrid(updatedGrid);
+
+      // Actualizar la lista de equipos disponibles
+      await fetchEquiposDisponibles(updatedGrid);
     } catch (error) {
       console.error("Error al asignar equipo:", error);
       toast.error("No se pudo asignar el equipo");
@@ -435,8 +438,11 @@ export default function AsignarEquiposPage() {
         : `Equipo removido del laboratorio (mantiene estado: ${nuevoEstado})`;
       toast.success(mensaje);
 
-      // Refrescar todos los datos desde el servidor
-      await fetchData();
+      // Actualizar el estado local inmediatamente sin refrescar
+      setGrid(updatedGrid);
+
+      // Actualizar la lista de equipos disponibles
+      await fetchEquiposDisponibles(updatedGrid);
     } catch (error) {
       console.error("Error al quitar equipo:", error);
       toast.error("No se pudo quitar el equipo");
