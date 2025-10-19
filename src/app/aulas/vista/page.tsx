@@ -11,6 +11,7 @@ import {
   Settings,
 } from "lucide-react";
 import LoadingSpinner from "@/app/components/LoadingSpinner";
+import { getRealtimeClient } from "@/lib/realtime";
 
 type SlotType = "PROYECTOR" | "VACIO";
 type EstadoEquipo = "ACTIVO" | "INACTIVO" | "FALLA_REPORTADA" | "EN_REPARACION" | "DADO_BAJA";
@@ -93,44 +94,30 @@ export default function VistaAulasPage() {
 
     fetchData();
 
-    // Escuchar actualizaciones en tiempo real via BroadcastChannel
-    let bcEquipos: BroadcastChannel | null = null;
-    let bcAulas: BroadcastChannel | null = null;
+    // Obtener cliente de tiempo real (Firebase o BroadcastChannel según config)
+    const client = getRealtimeClient();
+    console.log("📡 Listeners activos en /aulas/vista");
 
-    try {
-      bcEquipos = new BroadcastChannel("equipos-updated");
-      bcAulas = new BroadcastChannel("aulas");
+    // Escuchar cambios en equipos
+    const unsubEquipos = client.subscribe("equipos-updated", () => {
+      console.log("🔔 Evento recibido: equipos-updated");
+      if (isMounted) {
+        fetchData();
+      }
+    });
 
-      const handleEquipoUpdate = () => {
-        console.log("🔔 Evento recibido: equipos-updated");
-        if (isMounted) {
-          fetchData();
-        }
-      };
-
-      const handleAulaUpdate = (e: MessageEvent) => {
-        console.log("🔔 Evento recibido: aulas", e.data);
-        if (isMounted && e?.data?.type === "aulas-updated") {
-          fetchData();
-        }
-      };
-
-      bcEquipos.onmessage = handleEquipoUpdate;
-      bcAulas.onmessage = handleAulaUpdate;
-
-      console.log("📡 Listeners activos en /aulas/vista");
-    } catch (e) {
-      console.warn("BroadcastChannel no disponible:", e);
-    }
+    // Escuchar cambios en aulas
+    const unsubAulas = client.subscribe("aulas", (data: any) => {
+      console.log("🔔 Evento recibido: aulas", data);
+      if (isMounted && data?.type === "aulas-updated") {
+        fetchData();
+      }
+    });
 
     return () => {
       isMounted = false;
-      if (bcEquipos) {
-        bcEquipos.close();
-      }
-      if (bcAulas) {
-        bcAulas.close();
-      }
+      unsubEquipos();
+      unsubAulas();
       console.log("📡 Listeners cerrados en /aulas/vista");
     };
   }, []);

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import LoadingSpinner from "@/app/components/LoadingSpinner";
+import { getRealtimeClient } from "@/lib/realtime";
 
 type Estado = "ACTIVO" | "INACTIVO" | "FALLA_REPORTADA" | "EN_REPARACION" | "DADO_BAJA";
 type EstadoEquipo = "ACTIVO" | "INACTIVO" | "FALLA_REPORTADA" | "EN_REPARACION" | "DADO_BAJA";
@@ -144,52 +145,46 @@ export default function MapaPisos() {
     };
     document.addEventListener("visibilitychange", onVis);
 
-    // BroadcastChannel (labs + aulas + equipos)
-    let bcLabs: BroadcastChannel | null = null;
-    let bcAulas: BroadcastChannel | null = null;
-    let bcEquipos: BroadcastChannel | null = null;
+    // Obtener cliente de tiempo real (Firebase o BroadcastChannel según config)
+    const client = getRealtimeClient();
+    console.log("📡 Listeners activos en MapaPisos");
 
-    if (typeof window !== "undefined") {
-      try {
-        bcLabs = new BroadcastChannel("labs");
-        bcAulas = new BroadcastChannel("aulas");
-        bcEquipos = new BroadcastChannel("equipos-updated");
-
-        const handler = (e: MessageEvent) => {
-          if (
-            e?.data?.type === "rooms-updated" ||
-            e?.data?.type === "labs-updated" ||
-            e?.data?.type === "aulas-updated"
-          ) {
-            console.log("🔔 Evento recibido en MapaPisos:", e.data);
-            fetchPisos();
-          }
-        };
-
-        const handlerEquipos = () => {
-          console.log("🔔 Evento equipos-updated recibido en MapaPisos");
-          fetchPisos();
-        };
-
-        bcLabs.onmessage = handler;
-        bcAulas.onmessage = handler;
-        bcEquipos.onmessage = handlerEquipos;
-
-        console.log("📡 Listeners activos en MapaPisos (labs, aulas, equipos)");
-
-        // guardamos uno para limpiar seguro
-        bcRef.current = bcLabs;
-      } catch (e) {
-        console.warn("BroadcastChannel no disponible en MapaPisos:", e);
+    // Escuchar cambios en labs
+    const unsubLabs = client.subscribe("labs", (data: any) => {
+      if (
+        data?.type === "rooms-updated" ||
+        data?.type === "labs-updated" ||
+        data?.type === "aulas-updated"
+      ) {
+        console.log("🔔 Evento recibido en MapaPisos:", data);
+        fetchPisos();
       }
-    }
+    });
+
+    // Escuchar cambios en aulas
+    const unsubAulas = client.subscribe("aulas", (data: any) => {
+      if (
+        data?.type === "rooms-updated" ||
+        data?.type === "labs-updated" ||
+        data?.type === "aulas-updated"
+      ) {
+        console.log("🔔 Evento recibido en MapaPisos:", data);
+        fetchPisos();
+      }
+    });
+
+    // Escuchar cambios en equipos
+    const unsubEquipos = client.subscribe("equipos-updated", () => {
+      console.log("🔔 Evento equipos-updated recibido en MapaPisos");
+      fetchPisos();
+    });
 
     return () => {
       mounted = false;
       document.removeEventListener("visibilitychange", onVis);
-      if (bcLabs) bcLabs.close();
-      if (bcAulas) bcAulas.close();
-      if (bcEquipos) bcEquipos.close();
+      unsubLabs();
+      unsubAulas();
+      unsubEquipos();
       bcRef.current = null;
       console.log("📡 Listeners cerrados en MapaPisos");
     };

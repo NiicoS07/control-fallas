@@ -14,6 +14,7 @@ import {
   Clock,
 } from "lucide-react";
 import LoadingSpinner from "@/app/components/LoadingSpinner";
+import { getRealtimeClient } from "@/lib/realtime";
 
 type SlotType = "ESTUDIANTE" | "DOCENTE" | "PROYECTOR" | "PASILLO" | "BLOQUEADO" | "VACIO";
 type EstadoEquipo = "ACTIVO" | "INACTIVO" | "FALLA_REPORTADA" | "EN_REPARACION" | "DADO_BAJA";
@@ -83,37 +84,24 @@ export default function LaboratorioViewPage() {
 
     fetchData();
 
-    // Escuchar actualizaciones en tiempo real via BroadcastChannel
-    let bcEquipos: BroadcastChannel | null = null;
-    let bcLabs: BroadcastChannel | null = null;
+    // Obtener cliente de tiempo real (Firebase o BroadcastChannel según config)
+    const client = getRealtimeClient();
+    console.log(`📡 Listeners activos en /laboratorios/${labId}`);
 
-    try {
-      bcEquipos = new BroadcastChannel("equipos-updated");
-      bcLabs = new BroadcastChannel("labs");
+    const handleUpdate = () => {
+      console.log(`🔔 Evento recibido en /laboratorios/${labId}`);
+      if (isMounted) {
+        fetchData();
+      }
+    };
 
-      const handleUpdate = () => {
-        console.log(`🔔 Evento recibido en /laboratorios/${labId}`);
-        if (isMounted) {
-          fetchData();
-        }
-      };
-
-      bcEquipos.onmessage = handleUpdate;
-      bcLabs.onmessage = handleUpdate;
-
-      console.log(`📡 Listeners activos en /laboratorios/${labId}`);
-    } catch (e) {
-      console.warn("BroadcastChannel no disponible:", e);
-    }
+    const unsubEquipos = client.subscribe("equipos-updated", handleUpdate);
+    const unsubLabs = client.subscribe("labs", handleUpdate);
 
     return () => {
       isMounted = false;
-      if (bcEquipos) {
-        bcEquipos.close();
-      }
-      if (bcLabs) {
-        bcLabs.close();
-      }
+      unsubEquipos();
+      unsubLabs();
       console.log(`📡 Listeners cerrados en /laboratorios/${labId}`);
     };
   }, [labId]);

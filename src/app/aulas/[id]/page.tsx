@@ -13,6 +13,7 @@ import {
   Clock,
 } from "lucide-react";
 import LoadingSpinner from "@/app/components/LoadingSpinner";
+import { getRealtimeClient } from "@/lib/realtime";
 
 type SlotType = "PROYECTOR" | "VACIO";
 type EstadoEquipo = "ACTIVO" | "INACTIVO" | "FALLA_REPORTADA" | "EN_REPARACION" | "DADO_BAJA";
@@ -81,37 +82,24 @@ export default function AulaViewPage() {
 
     fetchData();
 
-    // Escuchar actualizaciones en tiempo real via BroadcastChannel
-    let bcEquipos: BroadcastChannel | null = null;
-    let bcAulas: BroadcastChannel | null = null;
+    // Obtener cliente de tiempo real (Firebase o BroadcastChannel según config)
+    const client = getRealtimeClient();
+    console.log(`📡 Listeners activos en /aulas/${aulaId}`);
 
-    try {
-      bcEquipos = new BroadcastChannel("equipos-updated");
-      bcAulas = new BroadcastChannel("aulas");
+    const handleUpdate = () => {
+      console.log(`🔔 Evento recibido en /aulas/${aulaId}`);
+      if (isMounted) {
+        fetchData();
+      }
+    };
 
-      const handleUpdate = () => {
-        console.log(`🔔 Evento recibido en /aulas/${aulaId}`);
-        if (isMounted) {
-          fetchData();
-        }
-      };
-
-      bcEquipos.onmessage = handleUpdate;
-      bcAulas.onmessage = handleUpdate;
-
-      console.log(`📡 Listeners activos en /aulas/${aulaId}`);
-    } catch (e) {
-      console.warn("BroadcastChannel no disponible:", e);
-    }
+    const unsubEquipos = client.subscribe("equipos-updated", handleUpdate);
+    const unsubAulas = client.subscribe("aulas", handleUpdate);
 
     return () => {
       isMounted = false;
-      if (bcEquipos) {
-        bcEquipos.close();
-      }
-      if (bcAulas) {
-        bcAulas.close();
-      }
+      unsubEquipos();
+      unsubAulas();
       console.log(`📡 Listeners cerrados en /aulas/${aulaId}`);
     };
   }, [aulaId]);
