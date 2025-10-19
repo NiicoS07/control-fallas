@@ -392,7 +392,7 @@ export default function AsignarEquiposPage() {
       }
       // Si había un equipo previo y no venía de otro slot, agregarlo a disponibles
       if (prevEquipo && !draggedFromSlot) {
-        const equipoActualizado = { ...prevEquipo, estado: prevEquipo.estado === "ACTIVO" ? "INACTIVO" as EstadoEquipo : prevEquipo.estado, laboratorioId: null };
+        const equipoActualizado = { ...prevEquipo, estado: prevEquipo.estado === "ACTIVO" ? "INACTIVO" as EstadoEquipo : prevEquipo.estado, laboratorioId: undefined };
         setEquiposDisponibles([...equiposDisponibles, equipoActualizado]);
       }
     } catch (error) {
@@ -450,7 +450,7 @@ export default function AsignarEquiposPage() {
       setGrid(updatedGrid);
 
       // Actualizar la lista de equipos disponibles localmente
-      const equipoActualizado = { ...slot.equipo, estado: nuevoEstado, laboratorioId: null };
+      const equipoActualizado = { ...slot.equipo, estado: nuevoEstado, laboratorioId: undefined };
       setEquiposDisponibles([...equiposDisponibles, equipoActualizado]);
     } catch (error) {
       console.error("Error al quitar equipo:", error);
