@@ -43,10 +43,14 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
 
         // Agregar equipos completos al layoutJson
         const layoutWithEquipos = (aula.layoutJson as any[][]).map((row) =>
-          row.map((slot) => ({
-            ...slot,
-            equipo: slot.equipoId ? equiposMap.get(slot.equipoId) : undefined,
-          }))
+          row.map((slot) => {
+            if (!slot.equipoId) return slot;
+            const equipo = equiposMap.get(slot.equipoId);
+            return {
+              ...slot,
+              equipo: equipo || null,
+            };
+          })
         );
 
         return NextResponse.json(

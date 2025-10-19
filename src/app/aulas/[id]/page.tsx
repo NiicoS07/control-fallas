@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import {
   Projector,
+  User,
   AlertTriangle,
   Settings,
   ArrowLeft,
@@ -60,35 +61,58 @@ export default function AulaViewPage() {
   } | null>(null);
 
   useEffect(() => {
+    let isMounted = true;
+
     async function fetchData() {
       try {
         const res = await fetch(`/api/aulas/${aulaId}`, { cache: "no-store" });
         const data = await res.json();
-        setAula(data);
+        if (isMounted) {
+          setAula(data);
+        }
       } catch (e) {
         console.error("Error al obtener aula:", e);
       } finally {
-        setLoading(false);
+        if (isMounted) {
+          setLoading(false);
+        }
       }
     }
 
     fetchData();
 
     // Escuchar actualizaciones en tiempo real via BroadcastChannel
-    const bcEquipos = new BroadcastChannel("equipos-updated");
-    const bcAulas = new BroadcastChannel("aulas");
+    let bcEquipos: BroadcastChannel | null = null;
+    let bcAulas: BroadcastChannel | null = null;
 
-    const handleUpdate = () => {
-      // Refetch cuando cambian equipos o el aula
-      fetchData();
-    };
+    try {
+      bcEquipos = new BroadcastChannel("equipos-updated");
+      bcAulas = new BroadcastChannel("aulas");
 
-    bcEquipos.onmessage = handleUpdate;
-    bcAulas.onmessage = handleUpdate;
+      const handleUpdate = () => {
+        console.log(`🔔 Evento recibido en /aulas/${aulaId}`);
+        if (isMounted) {
+          fetchData();
+        }
+      };
+
+      bcEquipos.onmessage = handleUpdate;
+      bcAulas.onmessage = handleUpdate;
+
+      console.log(`📡 Listeners activos en /aulas/${aulaId}`);
+    } catch (e) {
+      console.warn("BroadcastChannel no disponible:", e);
+    }
 
     return () => {
-      bcEquipos.close();
-      bcAulas.close();
+      isMounted = false;
+      if (bcEquipos) {
+        bcEquipos.close();
+      }
+      if (bcAulas) {
+        bcAulas.close();
+      }
+      console.log(`📡 Listeners cerrados en /aulas/${aulaId}`);
     };
   }, [aulaId]);
 
@@ -182,9 +206,10 @@ export default function AulaViewPage() {
         borderColor = "border-red-300";
         textColor = "text-red-800";
       } else if (equipo.estado === "EN_REPARACION") {
-        bgColor = "bg-yellow-50";
-        borderColor = "border-yellow-300";
-        textColor = "text-yellow-800";
+        // Amarillo para equipos en reparación
+        bgColor = "bg-amber-50";
+        borderColor = "border-amber-400";
+        textColor = "text-amber-800";
       } else if (equipo.estado === "INACTIVO") {
         bgColor = "bg-blue-50";
         borderColor = "border-blue-300";

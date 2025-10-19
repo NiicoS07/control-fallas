@@ -440,7 +440,9 @@ export default function GestionEquiposPage() {
         try {
           const bc = new BroadcastChannel("equipos-updated");
           bc.postMessage({ type: "equipo-updated", equipoId: editando.id });
-          bc.close();
+          console.log("📢 Evento publicado: equipo-updated", editando.id);
+          // Pequeño delay para asegurar que el mensaje se propague
+          setTimeout(() => bc.close(), 100);
         } catch (e) {
           // BroadcastChannel no disponible o falló
           console.warn("No se pudo publicar evento de actualización:", e);
@@ -486,7 +488,9 @@ export default function GestionEquiposPage() {
             try {
               const bc = new BroadcastChannel("equipos-updated");
               bc.postMessage({ type: "equipo-updated", equipoId: id });
-              bc.close();
+              console.log("📢 Evento publicado: equipo-updated (dar de baja)", id);
+              // Pequeño delay para asegurar que el mensaje se propague
+              setTimeout(() => bc.close(), 100);
             } catch (e) {
               console.warn("No se pudo publicar evento de actualización:", e);
             }

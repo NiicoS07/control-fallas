@@ -65,6 +65,8 @@ export default function VistaLaboratoriosPage() {
   } | null>(null);
 
   useEffect(() => {
+    let isMounted = true;
+
     async function fetchData() {
       try {
         const [resLabs, resPisos] = await Promise.all([
@@ -77,38 +79,60 @@ export default function VistaLaboratoriosPage() {
           ? allPisos.filter((p: Piso) => p.tipo === "LABORATORIO")
           : [];
 
-        setLaboratorios(labsData);
-        setPisos(pisosData);
+        if (isMounted) {
+          setLaboratorios(labsData);
+          setPisos(pisosData);
+        }
       } catch (e) {
         console.error("Error al obtener laboratorios:", e);
       } finally {
-        setLoading(false);
+        if (isMounted) {
+          setLoading(false);
+        }
       }
     }
 
     fetchData();
 
     // Escuchar actualizaciones en tiempo real via BroadcastChannel
-    const bcEquipos = new BroadcastChannel("equipos-updated");
-    const bcLabs = new BroadcastChannel("labs");
+    let bcEquipos: BroadcastChannel | null = null;
+    let bcLabs: BroadcastChannel | null = null;
 
-    const handleEquipoUpdate = () => {
-      // Refetch cuando cambian equipos
-      fetchData();
-    };
+    try {
+      bcEquipos = new BroadcastChannel("equipos-updated");
+      bcLabs = new BroadcastChannel("labs");
 
-    const handleLabUpdate = (e: MessageEvent) => {
-      if (e?.data?.type === "labs-updated") {
-        fetchData();
-      }
-    };
+      const handleEquipoUpdate = () => {
+        console.log("🔔 Evento recibido: equipos-updated");
+        if (isMounted) {
+          fetchData();
+        }
+      };
 
-    bcEquipos.onmessage = handleEquipoUpdate;
-    bcLabs.onmessage = handleLabUpdate;
+      const handleLabUpdate = (e: MessageEvent) => {
+        console.log("🔔 Evento recibido: labs", e.data);
+        if (isMounted && e?.data?.type === "labs-updated") {
+          fetchData();
+        }
+      };
+
+      bcEquipos.onmessage = handleEquipoUpdate;
+      bcLabs.onmessage = handleLabUpdate;
+
+      console.log("📡 Listeners activos en /laboratorios/vista");
+    } catch (e) {
+      console.warn("BroadcastChannel no disponible:", e);
+    }
 
     return () => {
-      bcEquipos.close();
-      bcLabs.close();
+      isMounted = false;
+      if (bcEquipos) {
+        bcEquipos.close();
+      }
+      if (bcLabs) {
+        bcLabs.close();
+      }
+      console.log("📡 Listeners cerrados en /laboratorios/vista");
     };
   }, []);
 
@@ -188,12 +212,52 @@ export default function VistaLaboratoriosPage() {
       );
     }
 
-    // Proyector
-    if (slot.type === "PROYECTOR") {
+    // Proyector sin equipo
+    if (slot.type === "PROYECTOR" && !slot.equipo) {
       return (
         <div className={`${baseClasses} bg-purple-50 border-2 border-purple-300`}>
           <Projector className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6 text-purple-600" />
         </div>
+      );
+    }
+
+    // Proyector con equipo
+    if (slot.type === "PROYECTOR" && slot.equipo) {
+      const equipo = slot.equipo;
+
+      // Colores según el estado
+      let bgColor = "bg-green-50";
+      let borderColor = "border-green-300";
+      let textColor = "text-green-700";
+
+      if (equipo.estado === "FALLA_REPORTADA") {
+        bgColor = "bg-red-50";
+        borderColor = "border-red-300";
+        textColor = "text-red-800";
+      } else if (equipo.estado === "EN_REPARACION") {
+        bgColor = "bg-amber-50";
+        borderColor = "border-amber-400";
+        textColor = "text-amber-800";
+      } else if (equipo.estado === "INACTIVO") {
+        bgColor = "bg-blue-50";
+        borderColor = "border-blue-300";
+        textColor = "text-blue-700";
+      } else if (equipo.estado === "DADO_BAJA") {
+        bgColor = "bg-gray-600";
+        borderColor = "border-gray-700";
+        textColor = "text-white";
+      }
+
+      return (
+        <button
+          onClick={() => setSelectedEquipo({ equipo, slot, labNombre: lab.nombre })}
+          className={`${baseClasses} ${bgColor} ${borderColor} ${textColor} border rounded-xl font-semibold hover:scale-[1.04] hover:z-10 relative transition-transform duration-150 ease-out cursor-pointer`}
+        >
+          <Projector className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6" />
+          {equipo.estado !== "ACTIVO" && (
+            <AlertTriangle className="absolute -top-1 -right-1 w-3 h-3 sm:w-4 sm:h-4 text-red-600 bg-white rounded-full p-0.5" />
+          )}
+        </button>
       );
     }
 
@@ -218,20 +282,23 @@ export default function VistaLaboratoriosPage() {
     // Slot con equipo
     const equipo = slot.equipo;
 
-    // Colores según el nuevo esquema
+    // Colores según el estado (aplica tanto a estudiantes como docentes)
     let bgColor = "bg-green-50";
     let borderColor = "border-green-300";
     let textColor = "text-green-700";
 
     if (equipo.estado === "FALLA_REPORTADA") {
+      // Rojo para fallas reportadas
       bgColor = "bg-red-50";
       borderColor = "border-red-300";
       textColor = "text-red-800";
     } else if (equipo.estado === "EN_REPARACION") {
-      bgColor = "bg-yellow-50";
-      borderColor = "border-yellow-300";
-      textColor = "text-yellow-800";
+      // Amarillo para equipos en reparación
+      bgColor = "bg-amber-50";
+      borderColor = "border-amber-400";
+      textColor = "text-amber-800";
     } else if (equipo.estado === "INACTIVO") {
+      // Azul para inactivos
       bgColor = "bg-blue-50";
       borderColor = "border-blue-300";
       textColor = "text-blue-700";
@@ -239,14 +306,22 @@ export default function VistaLaboratoriosPage() {
       bgColor = "bg-gray-600";
       borderColor = "border-gray-700";
       textColor = "text-white";
+    } else if (equipo.estado === "ACTIVO" && equipo.rol === "DOCENTE") {
+      // Azul solo para PC docente cuando está ACTIVO
+      bgColor = "bg-blue-50";
+      borderColor = "border-blue-300";
+      textColor = "text-blue-700";
     }
+
+    // Ícono diferente para PC del docente
+    const Icon = equipo.rol === "DOCENTE" ? User : Monitor;
 
     return (
       <button
         onClick={() => setSelectedEquipo({ equipo, slot, labNombre: lab.nombre })}
         className={`${baseClasses} ${bgColor} ${borderColor} ${textColor} border rounded-xl font-semibold hover:scale-[1.04] hover:z-10 relative transition-transform duration-150 ease-out cursor-pointer`}
       >
-        <Monitor className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6" />
+        <Icon className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6" />
         {equipo.estado !== "ACTIVO" && (
           <AlertTriangle className="absolute -top-1 -right-1 w-3 h-3 sm:w-4 sm:h-4 text-red-600 bg-white rounded-full p-0.5" />
         )}

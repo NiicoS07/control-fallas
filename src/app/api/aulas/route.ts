@@ -10,7 +10,57 @@ export async function GET() {
       include: { piso: { select: { id: true, nombre: true } } },
       orderBy: { id: "asc" },
     });
-    return NextResponse.json(aulas, {
+
+    // Hidratar layoutJson con información de equipos actualizados
+    const aulasHidratadas = await Promise.all(
+      aulas.map(async (aula) => {
+        if (!aula.layoutJson || !Array.isArray(aula.layoutJson)) {
+          return aula;
+        }
+
+        // Obtener todos los equipoIds del layout
+        const equipoIds = (aula.layoutJson as any[][])
+          .flat()
+          .filter((slot) => slot.equipoId)
+          .map((slot) => slot.equipoId);
+
+        if (equipoIds.length === 0) {
+          return aula;
+        }
+
+        // Consultar todos los equipos de esta aula
+        const equipos = await prisma.equipo.findMany({
+          where: { id: { in: equipoIds } },
+          include: {
+            tipo: { select: { nombre: true } },
+            marca: { select: { nombre: true } },
+            modelo: { select: { nombre: true } },
+          },
+        });
+
+        // Crear un mapa para acceso rápido
+        const equiposMap = new Map(equipos.map((e) => [e.id, e]));
+
+        // Hidratar el layoutJson
+        const layoutHidratado = (aula.layoutJson as any[][]).map((row) =>
+          row.map((slot) => {
+            if (!slot.equipoId) return slot;
+            const equipo = equiposMap.get(slot.equipoId);
+            return {
+              ...slot,
+              equipo: equipo || null,
+            };
+          })
+        );
+
+        return {
+          ...aula,
+          layoutJson: layoutHidratado,
+        };
+      })
+    );
+
+    return NextResponse.json(aulasHidratadas, {
       headers: { "Cache-Control": "no-store" },
     });
   } catch (error) {

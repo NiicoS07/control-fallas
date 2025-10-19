@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import {
   Monitor,
+  User,
   Projector,
   AlertTriangle,
   Settings,
@@ -63,6 +64,8 @@ export default function VistaAulasPage() {
   } | null>(null);
 
   useEffect(() => {
+    let isMounted = true;
+
     async function fetchData() {
       try {
         const [resAulas, resPisos] = await Promise.all([
@@ -75,38 +78,60 @@ export default function VistaAulasPage() {
           ? allPisos.filter((p: Piso) => p.tipo === "AULA")
           : [];
 
-        setAulas(aulasData);
-        setPisos(pisosData);
+        if (isMounted) {
+          setAulas(aulasData);
+          setPisos(pisosData);
+        }
       } catch (e) {
         console.error("Error al obtener aulas:", e);
       } finally {
-        setLoading(false);
+        if (isMounted) {
+          setLoading(false);
+        }
       }
     }
 
     fetchData();
 
     // Escuchar actualizaciones en tiempo real via BroadcastChannel
-    const bcEquipos = new BroadcastChannel("equipos-updated");
-    const bcAulas = new BroadcastChannel("aulas");
+    let bcEquipos: BroadcastChannel | null = null;
+    let bcAulas: BroadcastChannel | null = null;
 
-    const handleEquipoUpdate = () => {
-      // Refetch cuando cambian equipos
-      fetchData();
-    };
+    try {
+      bcEquipos = new BroadcastChannel("equipos-updated");
+      bcAulas = new BroadcastChannel("aulas");
 
-    const handleAulaUpdate = (e: MessageEvent) => {
-      if (e?.data?.type === "aulas-updated") {
-        fetchData();
-      }
-    };
+      const handleEquipoUpdate = () => {
+        console.log("🔔 Evento recibido: equipos-updated");
+        if (isMounted) {
+          fetchData();
+        }
+      };
 
-    bcEquipos.onmessage = handleEquipoUpdate;
-    bcAulas.onmessage = handleAulaUpdate;
+      const handleAulaUpdate = (e: MessageEvent) => {
+        console.log("🔔 Evento recibido: aulas", e.data);
+        if (isMounted && e?.data?.type === "aulas-updated") {
+          fetchData();
+        }
+      };
+
+      bcEquipos.onmessage = handleEquipoUpdate;
+      bcAulas.onmessage = handleAulaUpdate;
+
+      console.log("📡 Listeners activos en /aulas/vista");
+    } catch (e) {
+      console.warn("BroadcastChannel no disponible:", e);
+    }
 
     return () => {
-      bcEquipos.close();
-      bcAulas.close();
+      isMounted = false;
+      if (bcEquipos) {
+        bcEquipos.close();
+      }
+      if (bcAulas) {
+        bcAulas.close();
+      }
+      console.log("📡 Listeners cerrados en /aulas/vista");
     };
   }, []);
 
@@ -182,7 +207,7 @@ export default function VistaAulasPage() {
     if (slot.type === "PROYECTOR" && slot.equipo) {
       const equipo = slot.equipo;
 
-      // Colores según el nuevo esquema
+      // Colores según el estado
       let bgColor = "bg-green-50";
       let borderColor = "border-green-300";
       let textColor = "text-green-700";
@@ -192,9 +217,10 @@ export default function VistaAulasPage() {
         borderColor = "border-red-300";
         textColor = "text-red-800";
       } else if (equipo.estado === "EN_REPARACION") {
-        bgColor = "bg-yellow-50";
-        borderColor = "border-yellow-300";
-        textColor = "text-yellow-800";
+        // Amarillo para equipos en reparación
+        bgColor = "bg-amber-50";
+        borderColor = "border-amber-400";
+        textColor = "text-amber-800";
       } else if (equipo.estado === "INACTIVO") {
         bgColor = "bg-blue-50";
         borderColor = "border-blue-300";

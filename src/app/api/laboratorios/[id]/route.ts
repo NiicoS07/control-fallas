@@ -23,7 +23,44 @@ export async function GET(
       return NextResponse.json({ error: "Laboratorio no encontrado" }, { status: 404 });
     }
 
-    // 👇 Evitar caché
+    // Hidratar layoutJson con información de equipos actualizados
+    if (laboratorio.layoutJson && Array.isArray(laboratorio.layoutJson)) {
+      // Obtener todos los equipoIds del layout
+      const equipoIds = (laboratorio.layoutJson as any[][])
+        .flat()
+        .filter((slot) => slot.equipoId)
+        .map((slot) => slot.equipoId);
+
+      if (equipoIds.length > 0) {
+        // Consultar todos los equipos
+        const equipos = await prisma.equipo.findMany({
+          where: { id: { in: equipoIds } },
+          include: {
+            tipo: { select: { nombre: true } },
+            marca: { select: { nombre: true } },
+            modelo: { select: { nombre: true } },
+          },
+        });
+
+        // Crear un mapa para acceso rápido
+        const equiposMap = new Map(equipos.map((e) => [e.id, e]));
+
+        // Hidratar el layoutJson
+        const layoutHidratado = (laboratorio.layoutJson as any[][]).map((row) =>
+          row.map((slot) => {
+            if (!slot.equipoId) return slot;
+            const equipo = equiposMap.get(slot.equipoId);
+            return {
+              ...slot,
+              equipo: equipo || null,
+            };
+          })
+        );
+
+        laboratorio.layoutJson = layoutHidratado as any;
+      }
+    }
+
     return NextResponse.json(laboratorio, {
       headers: { "Cache-Control": "no-store" },
     });

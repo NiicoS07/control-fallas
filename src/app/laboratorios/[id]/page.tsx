@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import {
   Monitor,
+  User,
   Projector,
   AlertTriangle,
   Settings,
@@ -62,35 +63,58 @@ export default function LaboratorioViewPage() {
   } | null>(null);
 
   useEffect(() => {
+    let isMounted = true;
+
     async function fetchData() {
       try {
         const res = await fetch(`/api/laboratorios/${labId}`, { cache: "no-store" });
         const data = await res.json();
-        setLaboratorio(data);
+        if (isMounted) {
+          setLaboratorio(data);
+        }
       } catch (e) {
         console.error("Error al obtener laboratorio:", e);
       } finally {
-        setLoading(false);
+        if (isMounted) {
+          setLoading(false);
+        }
       }
     }
 
     fetchData();
 
     // Escuchar actualizaciones en tiempo real via BroadcastChannel
-    const bcEquipos = new BroadcastChannel("equipos-updated");
-    const bcLabs = new BroadcastChannel("labs");
+    let bcEquipos: BroadcastChannel | null = null;
+    let bcLabs: BroadcastChannel | null = null;
 
-    const handleUpdate = () => {
-      // Refetch cuando cambian equipos o el laboratorio
-      fetchData();
-    };
+    try {
+      bcEquipos = new BroadcastChannel("equipos-updated");
+      bcLabs = new BroadcastChannel("labs");
 
-    bcEquipos.onmessage = handleUpdate;
-    bcLabs.onmessage = handleUpdate;
+      const handleUpdate = () => {
+        console.log(`🔔 Evento recibido en /laboratorios/${labId}`);
+        if (isMounted) {
+          fetchData();
+        }
+      };
+
+      bcEquipos.onmessage = handleUpdate;
+      bcLabs.onmessage = handleUpdate;
+
+      console.log(`📡 Listeners activos en /laboratorios/${labId}`);
+    } catch (e) {
+      console.warn("BroadcastChannel no disponible:", e);
+    }
 
     return () => {
-      bcEquipos.close();
-      bcLabs.close();
+      isMounted = false;
+      if (bcEquipos) {
+        bcEquipos.close();
+      }
+      if (bcLabs) {
+        bcLabs.close();
+      }
+      console.log(`📡 Listeners cerrados en /laboratorios/${labId}`);
     };
   }, [labId]);
 
@@ -178,12 +202,52 @@ export default function LaboratorioViewPage() {
       );
     }
 
-    // Proyector
-    if (slot.type === "PROYECTOR") {
+    // Proyector sin equipo
+    if (slot.type === "PROYECTOR" && !slot.equipo) {
       return (
         <div className={`${baseClasses} bg-purple-50 border-2 border-purple-300`}>
           <Projector className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6 text-purple-600" />
         </div>
+      );
+    }
+
+    // Proyector con equipo
+    if (slot.type === "PROYECTOR" && slot.equipo) {
+      const equipo = slot.equipo;
+
+      // Colores según el estado
+      let bgColor = "bg-green-50";
+      let borderColor = "border-green-300";
+      let textColor = "text-green-700";
+
+      if (equipo.estado === "FALLA_REPORTADA") {
+        bgColor = "bg-red-50";
+        borderColor = "border-red-300";
+        textColor = "text-red-800";
+      } else if (equipo.estado === "EN_REPARACION") {
+        bgColor = "bg-amber-50";
+        borderColor = "border-amber-400";
+        textColor = "text-amber-800";
+      } else if (equipo.estado === "INACTIVO") {
+        bgColor = "bg-blue-50";
+        borderColor = "border-blue-300";
+        textColor = "text-blue-700";
+      } else if (equipo.estado === "DADO_BAJA") {
+        bgColor = "bg-gray-600";
+        borderColor = "border-gray-700";
+        textColor = "text-white";
+      }
+
+      return (
+        <button
+          onClick={() => setSelectedEquipo({ equipo, slot })}
+          className={`${baseClasses} ${bgColor} ${borderColor} ${textColor} border rounded-xl font-semibold hover:scale-[1.04] hover:z-10 relative transition-transform duration-150 ease-out cursor-pointer`}
+        >
+          <Projector className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6" />
+          {equipo.estado !== "ACTIVO" && (
+            <AlertTriangle className="absolute -top-1 -right-1 w-3 h-3 sm:w-4 sm:h-4 text-red-600 bg-white rounded-full p-0.5" />
+          )}
+        </button>
       );
     }
 
@@ -208,20 +272,23 @@ export default function LaboratorioViewPage() {
     // Slot con equipo
     const equipo = slot.equipo;
 
-    // Colores según el nuevo esquema
+    // Colores según el estado (aplica tanto a estudiantes como docentes)
     let bgColor = "bg-green-50";
     let borderColor = "border-green-300";
     let textColor = "text-green-700";
 
     if (equipo.estado === "FALLA_REPORTADA") {
+      // Rojo para fallas reportadas
       bgColor = "bg-red-50";
       borderColor = "border-red-300";
       textColor = "text-red-800";
     } else if (equipo.estado === "EN_REPARACION") {
-      bgColor = "bg-yellow-50";
-      borderColor = "border-yellow-300";
-      textColor = "text-yellow-800";
+      // Amarillo para equipos en reparación
+      bgColor = "bg-amber-50";
+      borderColor = "border-amber-400";
+      textColor = "text-amber-800";
     } else if (equipo.estado === "INACTIVO") {
+      // Azul para inactivos
       bgColor = "bg-blue-50";
       borderColor = "border-blue-300";
       textColor = "text-blue-700";
@@ -229,14 +296,22 @@ export default function LaboratorioViewPage() {
       bgColor = "bg-gray-600";
       borderColor = "border-gray-700";
       textColor = "text-white";
+    } else if (equipo.estado === "ACTIVO" && equipo.rol === "DOCENTE") {
+      // Azul solo para PC docente cuando está ACTIVO
+      bgColor = "bg-blue-50";
+      borderColor = "border-blue-300";
+      textColor = "text-blue-700";
     }
+
+    // Ícono diferente para PC del docente
+    const Icon = equipo.rol === "DOCENTE" ? User : Monitor;
 
     return (
       <button
         onClick={() => setSelectedEquipo({ equipo, slot })}
         className={`${baseClasses} ${bgColor} ${borderColor} ${textColor} border rounded-xl font-semibold hover:scale-[1.04] hover:z-10 relative transition-transform duration-150 ease-out cursor-pointer`}
       >
-        <Monitor className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6" />
+        <Icon className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6" />
         {equipo.estado !== "ACTIVO" && (
           <AlertTriangle className="absolute -top-1 -right-1 w-3 h-3 sm:w-4 sm:h-4 text-red-600 bg-white rounded-full p-0.5" />
         )}

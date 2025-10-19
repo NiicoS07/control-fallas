@@ -144,34 +144,54 @@ export default function MapaPisos() {
     };
     document.addEventListener("visibilitychange", onVis);
 
-    // BroadcastChannel (labs + aulas)
+    // BroadcastChannel (labs + aulas + equipos)
+    let bcLabs: BroadcastChannel | null = null;
+    let bcAulas: BroadcastChannel | null = null;
+    let bcEquipos: BroadcastChannel | null = null;
+
     if (typeof window !== "undefined") {
-      const bcLabs = new BroadcastChannel("labs");
-      const bcAulas = new BroadcastChannel("aulas");
+      try {
+        bcLabs = new BroadcastChannel("labs");
+        bcAulas = new BroadcastChannel("aulas");
+        bcEquipos = new BroadcastChannel("equipos-updated");
 
-      const handler = (e: MessageEvent) => {
-        if (
-          e?.data?.type === "rooms-updated" ||
-          e?.data?.type === "labs-updated" ||
-          e?.data?.type === "aulas-updated"
-        ) {
+        const handler = (e: MessageEvent) => {
+          if (
+            e?.data?.type === "rooms-updated" ||
+            e?.data?.type === "labs-updated" ||
+            e?.data?.type === "aulas-updated"
+          ) {
+            console.log("🔔 Evento recibido en MapaPisos:", e.data);
+            fetchPisos();
+          }
+        };
+
+        const handlerEquipos = () => {
+          console.log("🔔 Evento equipos-updated recibido en MapaPisos");
           fetchPisos();
-        }
-      };
+        };
 
-      bcLabs.onmessage = handler;
-      bcAulas.onmessage = handler;
+        bcLabs.onmessage = handler;
+        bcAulas.onmessage = handler;
+        bcEquipos.onmessage = handlerEquipos;
 
-      // guardamos uno para limpiar seguro
-      bcRef.current = bcLabs;
+        console.log("📡 Listeners activos en MapaPisos (labs, aulas, equipos)");
+
+        // guardamos uno para limpiar seguro
+        bcRef.current = bcLabs;
+      } catch (e) {
+        console.warn("BroadcastChannel no disponible en MapaPisos:", e);
+      }
     }
 
     return () => {
       mounted = false;
       document.removeEventListener("visibilitychange", onVis);
-      bcRef.current?.close();
+      if (bcLabs) bcLabs.close();
+      if (bcAulas) bcAulas.close();
+      if (bcEquipos) bcEquipos.close();
       bcRef.current = null;
-      try { new BroadcastChannel("aulas").close(); } catch {}
+      console.log("📡 Listeners cerrados en MapaPisos");
     };
   }, []);
 

@@ -9,8 +9,57 @@ export async function GET() {
       include: { piso: { select: { id: true, nombre: true } } },
       orderBy: { id: "asc" },
     });
-    // 👇 no-store
-    return NextResponse.json(labs, {
+
+    // Hidratar layoutJson con información de equipos actualizados
+    const labsHidratados = await Promise.all(
+      labs.map(async (lab) => {
+        if (!lab.layoutJson || !Array.isArray(lab.layoutJson)) {
+          return lab;
+        }
+
+        // Obtener todos los equipoIds del layout
+        const equipoIds = (lab.layoutJson as any[][])
+          .flat()
+          .filter((slot) => slot.equipoId)
+          .map((slot) => slot.equipoId);
+
+        if (equipoIds.length === 0) {
+          return lab;
+        }
+
+        // Consultar todos los equipos de este laboratorio
+        const equipos = await prisma.equipo.findMany({
+          where: { id: { in: equipoIds } },
+          include: {
+            tipo: { select: { nombre: true } },
+            marca: { select: { nombre: true } },
+            modelo: { select: { nombre: true } },
+          },
+        });
+
+        // Crear un mapa para acceso rápido
+        const equiposMap = new Map(equipos.map((e) => [e.id, e]));
+
+        // Hidratar el layoutJson
+        const layoutHidratado = (lab.layoutJson as any[][]).map((row) =>
+          row.map((slot) => {
+            if (!slot.equipoId) return slot;
+            const equipo = equiposMap.get(slot.equipoId);
+            return {
+              ...slot,
+              equipo: equipo || null,
+            };
+          })
+        );
+
+        return {
+          ...lab,
+          layoutJson: layoutHidratado,
+        };
+      })
+    );
+
+    return NextResponse.json(labsHidratados, {
       headers: {
         "Cache-Control": "no-store",
       },
