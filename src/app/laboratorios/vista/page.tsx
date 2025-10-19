@@ -12,6 +12,7 @@ import {
   Settings,
 } from "lucide-react";
 import LoadingSpinner from "@/app/components/LoadingSpinner";
+import { getRealtimeClient, isFirebaseProvider } from "@/lib/realtime";
 
 type SlotType = "ESTUDIANTE" | "DOCENTE" | "PROYECTOR" | "PASILLO" | "BLOQUEADO" | "VACIO";
 type EstadoEquipo = "ACTIVO" | "INACTIVO" | "FALLA_REPORTADA" | "EN_REPARACION" | "DADO_BAJA";
@@ -94,44 +95,30 @@ export default function VistaLaboratoriosPage() {
 
     fetchData();
 
-    // Escuchar actualizaciones en tiempo real via BroadcastChannel
-    let bcEquipos: BroadcastChannel | null = null;
-    let bcLabs: BroadcastChannel | null = null;
+    // Obtener cliente de tiempo real (Firebase o BroadcastChannel según config)
+    const client = getRealtimeClient();
+    console.log("📡 Listeners activos en /laboratorios/vista");
 
-    try {
-      bcEquipos = new BroadcastChannel("equipos-updated");
-      bcLabs = new BroadcastChannel("labs");
+    // Escuchar cambios en equipos para refrescar la vista
+    const unsubEquipos = client.subscribe("equipos-updated", () => {
+      console.log("🔔 Evento recibido: equipos-updated");
+      if (isMounted) {
+        fetchData();
+      }
+    });
 
-      const handleEquipoUpdate = () => {
-        console.log("🔔 Evento recibido: equipos-updated");
-        if (isMounted) {
-          fetchData();
-        }
-      };
-
-      const handleLabUpdate = (e: MessageEvent) => {
-        console.log("🔔 Evento recibido: labs", e.data);
-        if (isMounted && e?.data?.type === "labs-updated") {
-          fetchData();
-        }
-      };
-
-      bcEquipos.onmessage = handleEquipoUpdate;
-      bcLabs.onmessage = handleLabUpdate;
-
-      console.log("📡 Listeners activos en /laboratorios/vista");
-    } catch (e) {
-      console.warn("BroadcastChannel no disponible:", e);
-    }
+    // Escuchar cambios en labs
+    const unsubLabs = client.subscribe("labs", (data: any) => {
+      console.log("🔔 Evento recibido: labs", data);
+      if (isMounted && data?.type === "labs-updated") {
+        fetchData();
+      }
+    });
 
     return () => {
       isMounted = false;
-      if (bcEquipos) {
-        bcEquipos.close();
-      }
-      if (bcLabs) {
-        bcLabs.close();
-      }
+      unsubEquipos();
+      unsubLabs();
       console.log("📡 Listeners cerrados en /laboratorios/vista");
     };
   }, []);

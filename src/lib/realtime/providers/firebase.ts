@@ -85,6 +85,33 @@ export function createFirebaseProvider(): FirebaseProvider {
   return {
     // Métodos genéricos de RealtimeClient (para compatibilidad con eventos)
     subscribe(channelName: string, callback: (data: any) => void): () => void {
+      // Si es el canal de equipos-updated, escuchar TODA la colección de Firestore
+      if (channelName === "equipos-updated") {
+        const listenerId = `all-equipos-${Date.now()}`;
+
+        const q = collection(db, "equipos");
+
+        const unsubscribe = onSnapshot(
+          q,
+          (snapshot) => {
+            console.log("🔥 Cambio detectado en Firestore (equipos):", snapshot.size, "documentos");
+            // Llamar al callback para que se refresque la vista
+            callback({ type: "equipo-updated", timestamp: Date.now() });
+          },
+          (error) => {
+            console.error("Error al escuchar equipos en Firestore:", error);
+          }
+        );
+
+        activeListeners.set(listenerId, unsubscribe);
+
+        return () => {
+          unsubscribe();
+          activeListeners.delete(listenerId);
+        };
+      }
+
+      // Para otros canales, usar BroadcastChannel normal
       const bc = getOrCreateChannel(channelName);
       const handler = (event: MessageEvent) => callback(event.data);
       bc.addEventListener("message", handler);
