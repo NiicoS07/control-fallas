@@ -147,12 +147,12 @@ export default function AsignarEquiposPage() {
     }
   }
 
-  // Refetch equipos cuando cambian los filtros
+  // Refetch equipos cuando cambian los filtros (NO cuando cambia grid)
   useEffect(() => {
     if (!loading) {
-      fetchEquiposDisponibles();
+      fetchEquiposDisponibles(grid);
     }
-  }, [estadoFiltro, grid]);
+  }, [estadoFiltro]);
 
 
   // ------------------- Drag and Drop -------------------
