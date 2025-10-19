@@ -43,6 +43,8 @@ export async function GET(req: Request) {
       estado: true,
       descripcion: true,
       rol: true,
+      laboratorioId: true,
+      aulaId: true,
       tipo: { select: { nombre: true } },
       marca: { select: { nombre: true } },
       modelo: { select: { nombre: true } },

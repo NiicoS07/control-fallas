@@ -13,6 +13,20 @@ type Equipo = {
   marca?: { nombre: string } | null;
   modelo?: { nombre: string } | null;
   estado: string;
+  laboratorioId?: number | null;
+  aulaId?: number | null;
+};
+
+type Laboratorio = {
+  id: number;
+  nombre: string;
+  numero?: string;
+};
+
+type Aula = {
+  id: number;
+  nombre: string;
+  numero?: string;
 };
 
 /* ---------- Modal genérico ---------- */
@@ -73,6 +87,13 @@ export default function QREquiposPage() {
   const [generatingPDF, setGeneratingPDF] = useState(false);
   const [filtro, setFiltro] = useState<"todos" | "pendientes" | "impresos">("todos");
 
+  // Filtros de ubicación
+  const [laboratorios, setLaboratorios] = useState<Laboratorio[]>([]);
+  const [aulas, setAulas] = useState<Aula[]>([]);
+  const [tipoUbicacion, setTipoUbicacion] = useState<"" | "laboratorio" | "aula">("");
+  const [laboratorioSeleccionado, setLaboratorioSeleccionado] = useState<number | null>(null);
+  const [aulaSeleccionada, setAulaSeleccionada] = useState<number | null>(null);
+
   // Estados para modales
   const [modalOpen, setModalOpen] = useState(false);
   const [modalConfig, setModalConfig] = useState<{
@@ -83,7 +104,33 @@ export default function QREquiposPage() {
 
   useEffect(() => {
     cargarEquipos();
+    cargarLaboratorios();
+    cargarAulas();
   }, []);
+
+  const cargarLaboratorios = async () => {
+    try {
+      const res = await fetch("/api/laboratorios", { cache: "no-store" });
+      if (!res.ok) throw new Error(String(res.status));
+      const data = await res.json();
+      setLaboratorios(data);
+    } catch (e) {
+      console.error("Error al cargar laboratorios:", e);
+      setLaboratorios([]);
+    }
+  };
+
+  const cargarAulas = async () => {
+    try {
+      const res = await fetch("/api/aulas", { cache: "no-store" });
+      if (!res.ok) throw new Error(String(res.status));
+      const data = await res.json();
+      setAulas(data);
+    } catch (e) {
+      console.error("Error al cargar aulas:", e);
+      setAulas([]);
+    }
+  };
 
   const cargarEquipos = async () => {
     setLoading(true);
@@ -125,11 +172,23 @@ export default function QREquiposPage() {
     }
   };
 
-  // Filtrar equipos según el estado de impresión
+  // Filtrar equipos según el estado de impresión y ubicación
   const equiposFiltrados = equipos.filter((e) => {
-    if (filtro === "pendientes") return !e.qrImpreso;
-    if (filtro === "impresos") return e.qrImpreso;
-    return true; // todos
+    // Filtro de estado de impresión
+    if (filtro === "pendientes" && e.qrImpreso) return false;
+    if (filtro === "impresos" && !e.qrImpreso) return false;
+
+    // Filtro de laboratorio
+    if (laboratorioSeleccionado !== null) {
+      if (e.laboratorioId !== laboratorioSeleccionado) return false;
+    }
+
+    // Filtro de aula
+    if (aulaSeleccionada !== null) {
+      if (e.aulaId !== aulaSeleccionada) return false;
+    }
+
+    return true;
   });
 
   const equiposPendientes = equipos.filter((e) => !e.qrImpreso).length;
@@ -248,8 +307,8 @@ export default function QREquiposPage() {
       </div>
 
       <div className="bg-white border rounded-xl p-5 shadow-sm">
-        {/* Filtros */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-5 pb-4 border-b">
+        {/* Filtros de estado de impresión */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-4 pb-4 border-b">
           <div className="flex flex-wrap gap-2">
             <button
               onClick={() => setFiltro("todos")}
@@ -294,6 +353,105 @@ export default function QREquiposPage() {
           </button>
         </div>
 
+        {/* Filtros de ubicación */}
+        <div className="flex flex-col gap-4 mb-5 pb-4 border-b">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">
+              Tipo de ubicación
+            </label>
+            <div className="flex gap-2">
+              <button
+                onClick={() => {
+                  setTipoUbicacion("");
+                  setLaboratorioSeleccionado(null);
+                  setAulaSeleccionada(null);
+                }}
+                className={`px-4 py-2 rounded-lg text-sm font-medium transition ${
+                  tipoUbicacion === ""
+                    ? "bg-gray-600 text-white"
+                    : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                }`}
+              >
+                Todas las ubicaciones
+              </button>
+              <button
+                onClick={() => {
+                  setTipoUbicacion("laboratorio");
+                  setAulaSeleccionada(null);
+                  setLaboratorioSeleccionado(null);
+                }}
+                className={`px-4 py-2 rounded-lg text-sm font-medium transition ${
+                  tipoUbicacion === "laboratorio"
+                    ? "bg-blue-600 text-white"
+                    : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                }`}
+              >
+                Laboratorios
+              </button>
+              <button
+                onClick={() => {
+                  setTipoUbicacion("aula");
+                  setLaboratorioSeleccionado(null);
+                  setAulaSeleccionada(null);
+                }}
+                className={`px-4 py-2 rounded-lg text-sm font-medium transition ${
+                  tipoUbicacion === "aula"
+                    ? "bg-purple-600 text-white"
+                    : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                }`}
+              >
+                Aulas
+              </button>
+            </div>
+          </div>
+
+          {tipoUbicacion === "laboratorio" && (
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Selecciona un laboratorio
+              </label>
+              <select
+                value={laboratorioSeleccionado ?? ""}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  setLaboratorioSeleccionado(value ? Number(value) : null);
+                }}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              >
+                <option value="">Todos los laboratorios</option>
+                {laboratorios.map((lab) => (
+                  <option key={lab.id} value={lab.id}>
+                    {lab.nombre} {lab.numero ? `- ${lab.numero}` : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {tipoUbicacion === "aula" && (
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Selecciona un aula
+              </label>
+              <select
+                value={aulaSeleccionada ?? ""}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  setAulaSeleccionada(value ? Number(value) : null);
+                }}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+              >
+                <option value="">Todas las aulas</option>
+                {aulas.map((aula) => (
+                  <option key={aula.id} value={aula.id}>
+                    {aula.nombre} {aula.numero ? `- ${aula.numero}` : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+        </div>
+
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-medium">
             Equipos disponibles ({equiposFiltrados.length})
@@ -318,6 +476,14 @@ export default function QREquiposPage() {
                   ? equipo.tipo
                   : equipo.tipo?.nombre ?? "—";
               const isSelected = selectedIds.has(equipo.id);
+
+              // Obtener información de ubicación
+              const laboratorioInfo = equipo.laboratorioId
+                ? laboratorios.find((l) => l.id === equipo.laboratorioId)
+                : null;
+              const aulaInfo = equipo.aulaId
+                ? aulas.find((a) => a.id === equipo.aulaId)
+                : null;
 
               return (
                 <label
@@ -344,7 +510,7 @@ export default function QREquiposPage() {
                     onChange={() => toggleEquipo(equipo.id)}
                     className="w-5 h-5 text-red-600 rounded focus:ring-red-500"
                   />
-                  <div className="flex-1 grid grid-cols-1 sm:grid-cols-4 gap-2">
+                  <div className="flex-1 grid grid-cols-1 sm:grid-cols-5 gap-2">
                     <div>
                       <p className="text-xs text-gray-500 font-medium">
                         Código QR
@@ -372,6 +538,24 @@ export default function QREquiposPage() {
                             year: "numeric",
                           })}
                         </p>
+                      )}
+                    </div>
+                    <div>
+                      <p className="text-xs text-gray-500 font-medium">
+                        Ubicación
+                      </p>
+                      {laboratorioInfo ? (
+                        <p className="text-sm text-blue-700 font-medium">
+                          {laboratorioInfo.nombre}
+                          {laboratorioInfo.numero ? ` ${laboratorioInfo.numero}` : ""}
+                        </p>
+                      ) : aulaInfo ? (
+                        <p className="text-sm text-purple-700 font-medium">
+                          {aulaInfo.nombre}
+                          {aulaInfo.numero ? ` ${aulaInfo.numero}` : ""}
+                        </p>
+                      ) : (
+                        <p className="text-sm text-gray-400">Sin asignar</p>
                       )}
                     </div>
                   </div>

@@ -57,6 +57,7 @@ export default function AsignarEquiposPage() {
   const [grid, setGrid] = useState<Slot[][]>([]);
   const [equiposDisponibles, setEquiposDisponibles] = useState<Equipo[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingEquipos, setLoadingEquipos] = useState(false);
 
   // Drag and drop
   const [draggedEquipo, setDraggedEquipo] = useState<Equipo | null>(null);
@@ -140,6 +141,7 @@ export default function AsignarEquiposPage() {
   }
 
   async function fetchEquiposDisponibles(currentGrid?: Slot[][]) {
+    setLoadingEquipos(true);
     try {
       // Si no hay filtros, buscar todos los estados disponibles
       const estados = estadoFiltro.length > 0
@@ -165,6 +167,8 @@ export default function AsignarEquiposPage() {
       setTiposDisponibles(tipos);
     } catch (error) {
       console.error("Error al cargar equipos:", error);
+    } finally {
+      setLoadingEquipos(false);
     }
   }
 
@@ -1012,7 +1016,8 @@ export default function AsignarEquiposPage() {
                           setEstadoFiltro([...estadoFiltro, estado]);
                         }
                       }}
-                      className={`px-3 py-1.5 text-xs rounded-lg transition-all duration-200 font-medium ${
+                      disabled={loadingEquipos}
+                      className={`px-3 py-1.5 text-xs rounded-lg transition-all duration-200 font-medium disabled:opacity-50 disabled:cursor-not-allowed ${
                         estadoFiltro.includes(estado)
                           ? "bg-indigo-500 text-white shadow-sm hover:bg-indigo-600"
                           : "bg-white text-gray-600 border border-gray-200 hover:border-indigo-300 hover:bg-indigo-50"
@@ -1024,7 +1029,19 @@ export default function AsignarEquiposPage() {
                 </div>
               </div>
 
-              {tiposDisponibles.length > 0 && (
+              {loadingEquipos ? (
+                <div className="p-3 bg-blue-50/40 rounded-lg border border-blue-100">
+                  <p className="text-xs font-medium text-gray-700 mb-2 flex items-center gap-2">
+                    <LayoutGrid className="w-3 h-3" />
+                    Tipos de equipo:
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {[1, 2, 3].map((i) => (
+                      <div key={i} className="h-8 w-24 bg-gray-200 rounded-lg animate-pulse" />
+                    ))}
+                  </div>
+                </div>
+              ) : tiposDisponibles.length > 0 ? (
                 <div className="p-3 bg-blue-50/40 rounded-lg border border-blue-100">
                   <p className="text-xs font-medium text-gray-700 mb-2 flex items-center gap-2">
                     <LayoutGrid className="w-3 h-3" />
@@ -1052,12 +1069,28 @@ export default function AsignarEquiposPage() {
                     ))}
                   </div>
                 </div>
-              )}
+              ) : null}
             </div>
 
             {/* Lista de equipos */}
             <div className="grid grid-cols-2 gap-3 flex-1 overflow-y-auto p-1 mb-4">
-              {equiposFiltrados.length === 0 ? (
+              {loadingEquipos ? (
+                <>
+                  {[1, 2, 3, 4, 5, 6].map((i) => (
+                    <div key={i} className="aspect-square p-3 bg-gray-100 border border-gray-200 rounded-xl animate-pulse">
+                      <div className="flex flex-col gap-2 h-full">
+                        <div className="flex items-center justify-between">
+                          <div className="w-7 h-7 bg-gray-300 rounded-lg" />
+                          <div className="h-4 w-16 bg-gray-300 rounded-full" />
+                        </div>
+                        <div className="h-4 w-20 bg-gray-300 rounded" />
+                        <div className="h-3 w-full bg-gray-300 rounded" />
+                        <div className="mt-auto h-5 w-full bg-gray-300 rounded-full" />
+                      </div>
+                    </div>
+                  ))}
+                </>
+              ) : equiposFiltrados.length === 0 ? (
                 <p className="text-sm text-gray-500 text-center py-8 col-span-2">
                   No hay equipos disponibles con los filtros seleccionados
                 </p>
