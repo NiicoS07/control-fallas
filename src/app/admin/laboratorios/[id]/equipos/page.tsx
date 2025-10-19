@@ -79,11 +79,29 @@ export default function AsignarEquiposPage() {
   // Modal de información
   const [equipoSeleccionado, setEquipoSeleccionado] = useState<Equipo | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
+  const [loadingModal, setLoadingModal] = useState(false);
 
   // ------------------- Fetch data -------------------
   useEffect(() => {
     fetchData();
   }, [labId]);
+
+  async function abrirModalEquipo(equipo: Equipo) {
+    setEquipoSeleccionado(equipo);
+    setModalOpen(true);
+    setLoadingModal(true);
+
+    // Fetch datos actualizados del equipo
+    try {
+      const res = await fetch(`/api/equipos_api/${equipo.id}`, { cache: "no-store" });
+      const equipoActualizado = await res.json();
+      setEquipoSeleccionado(equipoActualizado);
+    } catch (error) {
+      console.error("Error al cargar equipo:", error);
+    } finally {
+      setLoadingModal(false);
+    }
+  }
 
   async function fetchData() {
     setLoading(true);
@@ -123,7 +141,10 @@ export default function AsignarEquiposPage() {
 
   async function fetchEquiposDisponibles(currentGrid?: Slot[][]) {
     try {
-      const estados = estadoFiltro.join(",");
+      // Si no hay filtros, buscar todos los estados disponibles
+      const estados = estadoFiltro.length > 0
+        ? estadoFiltro.join(",")
+        : "INACTIVO,FALLA_REPORTADA,EN_REPARACION,ACTIVO,DADO_BAJA";
       const res = await fetch(`/api/equipos_api?estados=${estados}`, { cache: "no-store" });
       const data = await res.json();
 
@@ -751,10 +772,7 @@ export default function AsignarEquiposPage() {
                                     }}
                                     onTouchStart={(e) => handleTouchStartFromSlot(e, slot.equipo!, x, y)}
                                     onTouchMove={handleTouchMove}
-                                    onClick={() => {
-                                      setEquipoSeleccionado(slot.equipo!);
-                                      setModalOpen(true);
-                                    }}
+                                    onClick={() => abrirModalEquipo(slot.equipo!)}
                                     className="w-full h-full flex flex-col items-center justify-center cursor-move group touch-none transition-opacity duration-150"
                                   >
                                     <Projector className="w-5 h-5 text-purple-700" />
@@ -876,10 +894,7 @@ export default function AsignarEquiposPage() {
                               }}
                               onTouchStart={(e) => handleTouchStartFromSlot(e, slot.equipo!, x, y)}
                               onTouchMove={handleTouchMove}
-                              onClick={() => {
-                                setEquipoSeleccionado(slot.equipo!);
-                                setModalOpen(true);
-                              }}
+                              onClick={() => abrirModalEquipo(slot.equipo!)}
                               className="w-full h-full flex flex-col items-center justify-center p-1 cursor-move group touch-none transition-opacity duration-150"
                             >
                               <Monitor className="w-6 h-6 text-gray-700" />
@@ -1088,7 +1103,11 @@ export default function AsignarEquiposPage() {
                         <div className="w-7 h-7 bg-gradient-to-br from-indigo-50 to-indigo-100 rounded-lg flex items-center justify-center flex-shrink-0">
                           <Monitor className="w-3.5 h-3.5 text-indigo-600" />
                         </div>
-                        {equipo.rol && (
+                        {equipo.tipo.nombre.toLowerCase().includes("proyector") ? (
+                          <span className="text-[9px] px-1.5 py-0.5 rounded-full font-medium bg-purple-100 text-purple-700">
+                            PROYECTOR
+                          </span>
+                        ) : equipo.rol && (
                           <span
                             className={`text-[9px] px-1.5 py-0.5 rounded-full font-medium ${
                               equipo.rol === "DOCENTE"
@@ -1188,17 +1207,24 @@ export default function AsignarEquiposPage() {
             </div>
 
             <div className="p-6 space-y-4">
-              <div className="flex items-center gap-3 pb-4 border-b">
-                <div className="w-12 h-12 bg-gray-100 rounded-lg flex items-center justify-center">
-                  <Monitor className="w-6 h-6 text-gray-600" />
+              {loadingModal ? (
+                <div className="flex flex-col items-center justify-center py-12">
+                  <RefreshCw className="w-8 h-8 animate-spin text-red-600 mb-3" />
+                  <p className="text-sm text-gray-500">Cargando información actualizada...</p>
                 </div>
-                <div>
-                  <p className="text-sm text-gray-500">Código QR</p>
-                  <p className="text-lg font-semibold">
-                    {equipoSeleccionado.codigoQR || `#${equipoSeleccionado.id}`}
-                  </p>
-                </div>
-              </div>
+              ) : (
+                <>
+                  <div className="flex items-center gap-3 pb-4 border-b">
+                    <div className="w-12 h-12 bg-gray-100 rounded-lg flex items-center justify-center">
+                      <Monitor className="w-6 h-6 text-gray-600" />
+                    </div>
+                    <div>
+                      <p className="text-sm text-gray-500">Código QR</p>
+                      <p className="text-lg font-semibold">
+                        {equipoSeleccionado.codigoQR || `#${equipoSeleccionado.id}`}
+                      </p>
+                    </div>
+                  </div>
 
               <div className="space-y-3">
                 <div>
@@ -1278,9 +1304,18 @@ export default function AsignarEquiposPage() {
                   )}
                 </div>
               </div>
+                </>
+              )}
             </div>
 
-            <div className="bg-gray-50 px-6 py-4 flex justify-end">
+            <div className="bg-gray-50 px-6 py-4 flex justify-between gap-3">
+              <button
+                onClick={() => router.push("/admin/equipos/qr")}
+                className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition font-medium"
+                disabled={loadingModal}
+              >
+                Ver Códigos QR
+              </button>
               <button
                 onClick={() => setModalOpen(false)}
                 className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition font-medium"

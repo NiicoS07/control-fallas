@@ -8,6 +8,42 @@ function toNum(v: any) {
   return Number.isFinite(n) ? n : null;
 }
 
+// GET /api/equipos_api/:id
+export async function GET(_: Request, { params }: { params: Promise<{ id: string }> | { id: string } }) {
+  const resolvedParams = params instanceof Promise ? await params : params;
+  const id = toNum(resolvedParams.id);
+  if (!id) return NextResponse.json({ error: "id inválido" }, { status: 400 });
+
+  try {
+    const equipo = await prisma.equipo.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        codigoQR: true,
+        qrImpreso: true,
+        qrImpresoFecha: true,
+        estado: true,
+        descripcion: true,
+        rol: true,
+        laboratorioId: true,
+        aulaId: true,
+        tipo: { select: { nombre: true } },
+        marca: { select: { nombre: true } },
+        modelo: { select: { nombre: true } },
+      },
+    });
+
+    if (!equipo) {
+      return NextResponse.json({ error: "no encontrado" }, { status: 404 });
+    }
+
+    return NextResponse.json(equipo);
+  } catch (error) {
+    console.error("Error en GET /api/equipos_api/[id]:", error);
+    return NextResponse.json({ error: "error al obtener equipo" }, { status: 500 });
+  }
+}
+
 // PUT /api/equipos_api/:id
 // Body acepta: { descripcion?, estado?, rol?(null o enum), tipoId?, marcaId?, modeloId?, laboratorioId?, aulaId? }
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> | { id: string } }) {
