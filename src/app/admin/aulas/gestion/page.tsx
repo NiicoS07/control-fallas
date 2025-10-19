@@ -14,7 +14,7 @@ interface Aula {
 export default function GestionAulasPage() {
   const [aulas, setAulas] = useState<Aula[]>([]);
   const [loading, setLoading] = useState(true);
-  const [nuevaAula, setNuevaAula] = useState({ codigo: "" });
+  const [nuevaAula, setNuevaAula] = useState({ codigo: "", nombre: "Aula" });
   const [sortDesc, setSortDesc] = useState(false);
 
   // Estados de loading para acciones específicas
@@ -59,12 +59,24 @@ function notify() {
     e.preventDefault();
 
     const codigo = nuevaAula.codigo.trim();
+    const nombreBase = nuevaAula.nombre.trim();
+
     if (!codigo) {
       setMensaje({
         show: true,
         tipo: "error",
         titulo: "Código requerido",
         texto: "Debes ingresar un código para el aula."
+      });
+      return;
+    }
+
+    if (!nombreBase) {
+      setMensaje({
+        show: true,
+        tipo: "error",
+        titulo: "Nombre requerido",
+        texto: "Debes ingresar un nombre para el aula."
       });
       return;
     }
@@ -81,13 +93,15 @@ function notify() {
       return;
     }
 
-    const nombre = `Aula ${codigo}`;
+    // Concatenar nombre base + código
+    const nombreCompleto = `${nombreBase} ${codigo}`;
+
     setCreating(true);
     try {
       const res = await fetch("/api/aulas", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ nombre, numero: codigo }),
+        body: JSON.stringify({ nombre: nombreCompleto, numero: codigo }),
       });
 
       if (!res.ok) {
@@ -103,7 +117,7 @@ function notify() {
 
       const data = await res.json();
       setAulas((prev) => [...prev, data].sort((a, b) => a.id - b.id));
-      setNuevaAula({ codigo: "" });
+      setNuevaAula({ codigo: "", nombre: "Aula" });
       notify();
     } finally {
       setCreating(false);
@@ -220,16 +234,29 @@ function notify() {
         <section className="bg-white rounded-xl shadow p-4">
           <h3 className="font-semibold mb-3 text-gray-700">Agregar aula</h3>
           <form onSubmit={handleCrear} className="flex flex-wrap gap-3 items-center">
-            <input
-              type="text"
-              value={nuevaAula.codigo}
-              onChange={(e) => setNuevaAula({ codigo: e.target.value })}
-              placeholder="Código"
-              className="border border-gray-300 rounded-lg p-2 w-28"
-            />
+            <div>
+              <label className="block text-xs text-gray-600 mb-1">Código</label>
+              <input
+                type="text"
+                value={nuevaAula.codigo}
+                onChange={(e) => setNuevaAula({ ...nuevaAula, codigo: e.target.value })}
+                placeholder="Código"
+                className="border border-gray-300 rounded-lg p-2 w-28"
+              />
+            </div>
+            <div className="flex-1 min-w-[200px]">
+              <label className="block text-xs text-gray-600 mb-1">Nombre</label>
+              <input
+                type="text"
+                value={nuevaAula.nombre}
+                onChange={(e) => setNuevaAula({ ...nuevaAula, nombre: e.target.value })}
+                placeholder="Nombre del aula"
+                className="border border-gray-300 rounded-lg p-2 w-full"
+              />
+            </div>
             <button
               type="submit"
-              className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+              className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg shadow-sm disabled:opacity-50 disabled:cursor-not-allowed self-end"
               disabled={creating}
             >
               {creating ? "Creando..." : "Crear"}
@@ -284,9 +311,9 @@ function notify() {
                       </button>
                       <Link
                         href={`/admin/aulas/${aula.id}/layout`}
-                        className="w-full px-3 py-2 text-sm bg-green-600 hover:bg-green-700 text-white rounded-lg font-medium text-center"
+                        className="w-full px-3 py-2 text-sm bg-purple-600 hover:bg-purple-700 text-white rounded-lg font-medium text-center"
                       >
-                        Ver layout
+                        Configurar Layout
                       </Link>
                       <button
                         onClick={() => handleMostrarConfirmDelete(aula)}
@@ -359,9 +386,9 @@ function notify() {
                               </button>
                               <Link
                                 href={`/admin/aulas/${aula.id}/layout`}
-                                className="text-green-600 hover:text-green-800 text-sm font-medium"
+                                className="text-purple-600 hover:text-purple-800 text-sm font-medium"
                               >
-                                Ver layout
+                                Layout
                               </Link>
                               <button
                                 onClick={() => handleMostrarConfirmDelete(aula)}

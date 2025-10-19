@@ -14,7 +14,7 @@ interface Laboratorio {
 export default function GestionLaboratoriosPage() {
   const [labs, setLabs] = useState<Laboratorio[]>([]);
   const [loading, setLoading] = useState(true);
-  const [nuevoLab, setNuevoLab] = useState({ codigo: "" });
+  const [nuevoLab, setNuevoLab] = useState({ codigo: "", nombre: "Laboratorio" });
   const [sortDesc, setSortDesc] = useState(false);
 
   // Estados de loading para acciones específicas
@@ -59,12 +59,24 @@ export default function GestionLaboratoriosPage() {
     e.preventDefault();
 
     const codigo = nuevoLab.codigo.trim();
+    const nombreBase = nuevoLab.nombre.trim();
+
     if (!codigo) {
       setMensaje({
         show: true,
         tipo: "error",
         titulo: "Código requerido",
         texto: "Debes ingresar un código para el laboratorio."
+      });
+      return;
+    }
+
+    if (!nombreBase) {
+      setMensaje({
+        show: true,
+        tipo: "error",
+        titulo: "Nombre requerido",
+        texto: "Debes ingresar un nombre para el laboratorio."
       });
       return;
     }
@@ -81,13 +93,15 @@ export default function GestionLaboratoriosPage() {
       return;
     }
 
-    const nombre = `Laboratorio ${codigo}`;
+    // Concatenar nombre base + código
+    const nombreCompleto = `${nombreBase} ${codigo}`;
+
     setCreating(true);
     try {
       const res = await fetch("/api/laboratorios", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ nombre, numero: codigo }),
+        body: JSON.stringify({ nombre: nombreCompleto, numero: codigo }),
       });
 
       if (!res.ok) {
@@ -103,7 +117,7 @@ export default function GestionLaboratoriosPage() {
 
       const data = await res.json();
       setLabs((prev) => [...prev, data].sort((a, b) => a.id - b.id));
-      setNuevoLab({ codigo: "" });
+      setNuevoLab({ codigo: "", nombre: "Laboratorio" });
       notify();
     } finally {
       setCreating(false);
@@ -222,16 +236,29 @@ export default function GestionLaboratoriosPage() {
         <section className="bg-white rounded-xl shadow p-4">
           <h3 className="font-semibold mb-3 text-gray-700">Agregar laboratorio</h3>
           <form onSubmit={handleCrear} className="flex flex-wrap gap-3 items-center">
-            <input
-              type="text"
-              value={nuevoLab.codigo}
-              onChange={(e) => setNuevoLab({ codigo: e.target.value })}
-              placeholder="Código"
-              className="border border-gray-300 rounded-lg p-2 w-28"
-            />
+            <div>
+              <label className="block text-xs text-gray-600 mb-1">Código</label>
+              <input
+                type="text"
+                value={nuevoLab.codigo}
+                onChange={(e) => setNuevoLab({ ...nuevoLab, codigo: e.target.value })}
+                placeholder="Código"
+                className="border border-gray-300 rounded-lg p-2 w-28"
+              />
+            </div>
+            <div className="flex-1 min-w-[200px]">
+              <label className="block text-xs text-gray-600 mb-1">Nombre</label>
+              <input
+                type="text"
+                value={nuevoLab.nombre}
+                onChange={(e) => setNuevoLab({ ...nuevoLab, nombre: e.target.value })}
+                placeholder="Nombre del laboratorio"
+                className="border border-gray-300 rounded-lg p-2 w-full"
+              />
+            </div>
             <button
               type="submit"
-              className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+              className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg shadow-sm disabled:opacity-50 disabled:cursor-not-allowed self-end"
               disabled={creating}
             >
               {creating ? "Creando..." : "Crear"}
@@ -286,9 +313,15 @@ export default function GestionLaboratoriosPage() {
                       </button>
                       <Link
                         href={`/admin/laboratorios/${lab.id}/layout`}
+                        className="w-full px-3 py-2 text-sm bg-purple-600 hover:bg-purple-700 text-white rounded-lg font-medium text-center"
+                      >
+                        Configurar Layout
+                      </Link>
+                      <Link
+                        href={`/admin/laboratorios/${lab.id}/equipos`}
                         className="w-full px-3 py-2 text-sm bg-green-600 hover:bg-green-700 text-white rounded-lg font-medium text-center"
                       >
-                        Ver layout
+                        Asignar Equipos
                       </Link>
                       <button
                         onClick={() => handleMostrarConfirmDelete(lab)}
@@ -361,9 +394,15 @@ export default function GestionLaboratoriosPage() {
                               </button>
                               <Link
                                 href={`/admin/laboratorios/${lab.id}/layout`}
+                                className="text-purple-600 hover:text-purple-800 text-sm font-medium"
+                              >
+                                Layout
+                              </Link>
+                              <Link
+                                href={`/admin/laboratorios/${lab.id}/equipos`}
                                 className="text-green-600 hover:text-green-800 text-sm font-medium"
                               >
-                                Ver layout
+                                Equipos
                               </Link>
                               <button
                                 onClick={() => handleMostrarConfirmDelete(lab)}

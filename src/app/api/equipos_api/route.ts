@@ -9,14 +9,28 @@ export const runtime = "nodejs";
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const estadoParam = searchParams.get("estado") as EstadoEquipo | null;
+  const estadosParam = searchParams.get("estados"); // Múltiples estados separados por coma
   const incluirBaja = searchParams.get("incluirBaja") === "1";
+  const laboratorioIdParam = searchParams.get("laboratorioId");
 
   const where: any = {};
-  if (estadoParam) {
+
+  // Filtro por múltiples estados
+  if (estadosParam) {
+    const estados = estadosParam.split(",").filter(e => Object.values(EstadoEquipo).includes(e as EstadoEquipo));
+    if (estados.length > 0) {
+      where.estado = { in: estados };
+    }
+  } else if (estadoParam) {
     where.estado = estadoParam;
   } else if (!incluirBaja) {
     // por defecto: excluir DADO_BAJA
     where.NOT = { estado: EstadoEquipo.DADO_BAJA };
+  }
+
+  // Filtro por laboratorioId
+  if (laboratorioIdParam) {
+    where.laboratorioId = Number(laboratorioIdParam);
   }
 
   const equipos = await prisma.equipo.findMany({

@@ -322,27 +322,6 @@ export default function GestionEquiposPage() {
 
     setLoadingLote(true);
 
-    const omitirUbicacion = bloqueaUbicacionPorCantidad;
-
-    // Validaciones de ubicación (solo si no está bloqueada por cantidad)
-    if (!omitirUbicacion && showUbicacion) {
-      if (allowLab && allowAula && destino === null) {
-        setLoadingLote(false);
-        showAlert("Falta destino", "Elige si asignarás a Laboratorio o Aula.");
-        return;
-      }
-      if (destino === "LAB" && laboratorioId === "") {
-        setLoadingLote(false);
-        showAlert("Falta laboratorio", "Selecciona un laboratorio.");
-        return;
-      }
-      if (destino === "AULA" && aulaId === "") {
-        setLoadingLote(false);
-        showAlert("Falta aula", "Selecciona un aula.");
-        return;
-      }
-    }
-
     const tipoSel = tipos.find((t) => t.id === tipoId);
     const marcaSel = marcas.find((m) => m.id === marcaId);
     const modeloSel = modelos.find((m) => m.id === modeloId);
@@ -355,17 +334,14 @@ export default function GestionEquiposPage() {
       marca: marcaSel?.nombre,
       modelo: modeloSel?.nombre,
       cantidad,
-      estado,
+      estado: "INACTIVO", // Siempre INACTIVO al registrar
       generarQR: true,
-      ubicacion: {},
+      ubicacion: {}, // Sin ubicación al registrar
     };
 
     if (allowDocente && rolDocente) body.rolDocente = true;
 
-    if (!omitirUbicacion && showUbicacion) {
-      if (destino === "LAB" && laboratorioId !== "") body.ubicacion.laboratorioId = Number(laboratorioId);
-      else if (destino === "AULA" && aulaId !== "") body.ubicacion.aulaId = Number(aulaId);
-    }
+    // No asignar ubicación al registrar - se asignará mediante drag & drop en la página de equipos del laboratorio
 
     const res = await fetch("/api/equipos_api/lote", {
       method: "POST",
@@ -475,6 +451,8 @@ export default function GestionEquiposPage() {
       <p className="text-sm">
         El equipo pasará al estado <b>dado de baja</b> y desaparecerá de este listado.
         <br />
+        Si estaba asignado a un laboratorio o aula, será removido automáticamente.
+        <br />
         Podrás gestionar los dados de baja desde la vista dedicada.
       </p>,
       async () => {
@@ -484,10 +462,14 @@ export default function GestionEquiposPage() {
           const res = await fetch(`/api/equipos_api/${id}`, {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ estado: "DADO_BAJA" }),
+            body: JSON.stringify({
+              estado: "DADO_BAJA",
+              laboratorioId: null,
+              aulaId: null,
+            }),
           });
           if (res.ok) {
-            showAlert("Equipo dado de baja", "Se actualizó el estado a dado de baja.", "success");
+            showAlert("Equipo dado de baja", "Se actualizó el estado a dado de baja y fue removido de su asignación.", "success");
             cargarEquipos();
           } else {
             const e = await res.json().catch(() => ({}));
@@ -679,22 +661,15 @@ export default function GestionEquiposPage() {
               </div>
             </div>
 
-            {/* Estado inicial + Rol (si aplica) */}
+            {/* Rol DOCENTE (si aplica) */}
             <div>
               <label className="flex items-center gap-2 text-sm font-medium mb-2 text-gray-700">
-                <Activity className="w-4 h-4 text-gray-500" />
-                Estado inicial
+                <GraduationCap className="w-4 h-4 text-gray-500" />
+                Rol del equipo
               </label>
-              <select className="w-full border border-gray-300 p-2.5 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500" value={estado} onChange={(e) => setEstado(e.target.value)}>
-                {ESTADOS.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
 
               {allowDocente ? (
-                <label className="flex items-center gap-2 mt-3 text-sm cursor-pointer">
+                <label className="flex items-center gap-2 p-3 border border-gray-300 rounded-lg cursor-pointer hover:bg-gray-50 transition">
                   <input
                     type="checkbox"
                     checked={rolDocente}
@@ -702,130 +677,20 @@ export default function GestionEquiposPage() {
                     disabled={cantidad < 1}
                     className="w-4 h-4 text-red-600 rounded focus:ring-red-500"
                   />
-                  <GraduationCap className="w-4 h-4 text-gray-500" />
-                  <span className="text-gray-700">{docenteLabel}</span>
+                  <span className="text-sm text-gray-700">{docenteLabel}</span>
                 </label>
               ) : (
-                <div className="flex items-center gap-2 mt-3 text-xs text-gray-500">
+                <div className="flex items-center gap-2 p-3 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-500">
                   <GraduationCap className="w-4 h-4" />
                   <span>Este tipo no admite rol DOCENTE</span>
                 </div>
               )}
+
+              <p className="text-xs text-gray-500 mt-2">
+                Los equipos se registran como <strong>INACTIVOS</strong> sin ubicación. Usa el sistema de asignación de laboratorios para activarlos.
+              </p>
             </div>
 
-            {/* Ubicación (solo si ACTIVO) */}
-            <div className="border-t pt-4">
-              <label className="flex items-center gap-2 text-sm font-medium mb-2 text-gray-700">
-                <MapPin className="w-4 h-4 text-gray-500" />
-                Ubicación
-              </label>
-
-              {!showUbicacion ? (
-                <p className="text-xs text-gray-500">
-                  {estado !== "ACTIVO"
-                    ? "Solo se asigna ubicación cuando el estado inicial es ACTIVO."
-                    : "Este tipo se registra sin ubicación."}
-                </p>
-              ) : (
-                <>
-                  {bloqueaUbicacionPorCantidad && (
-                    <p className="text-xs text-amber-600 mb-2">
-                      Este tipo permite máximo 1 por{" "}
-                      {unicoPorLab && unicoPorAula ? "laboratorio o aula" : unicoPorLab ? "laboratorio" : "aula"}.
-                      Como estás registrando <b>más de 1</b>, no puedes pre-asignar ubicación en el lote. Registra de a{" "}
-                      <b>1</b> para asignar sala/lab.
-                    </p>
-                  )}
-
-                  {allowLab && allowAula ? (
-                    <div className="flex items-center gap-4 mb-3 text-sm">
-                      <label className="inline-flex items-center gap-2 cursor-pointer">
-                        <input
-                          type="radio"
-                          name="destino"
-                          checked={destino === "LAB"}
-                          onChange={() => {
-                            setDestino("LAB");
-                            setAulaId("");
-                          }}
-                          disabled={bloqueaUbicacionPorCantidad}
-                          className="w-4 h-4 text-red-600 focus:ring-red-500"
-                        />
-                        <School className="w-4 h-4 text-gray-500" />
-                        Laboratorio
-                      </label>
-                      <label className="inline-flex items-center gap-2 cursor-pointer">
-                        <input
-                          type="radio"
-                          name="destino"
-                          checked={destino === "AULA"}
-                          onChange={() => {
-                            setDestino("AULA");
-                            setLaboratorioId("");
-                          }}
-                          disabled={bloqueaUbicacionPorCantidad}
-                          className="w-4 h-4 text-red-600 focus:ring-red-500"
-                        />
-                        <GraduationCap className="w-4 h-4 text-gray-500" />
-                        Aula
-                      </label>
-                    </div>
-                  ) : null}
-
-                  {((allowLab && !allowAula) || destino === "LAB") && (
-                    <div className="relative">
-                      <School className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
-                      <select
-                        className="w-full border border-gray-300 p-2.5 pl-10 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500 disabled:bg-gray-100 disabled:cursor-not-allowed"
-                        value={laboratorioId}
-                        onChange={(e) => {
-                          const val = e.target.value ? Number(e.target.value) : "";
-                          setLaboratorioId(val);
-                          setAulaId("");
-                          if (destino !== "LAB") setDestino("LAB");
-                        }}
-                        disabled={cargandoLabs || laboratorios.length === 0 || bloqueaUbicacionPorCantidad}
-                      >
-                        <option value="">{cargandoLabs ? "Cargando laboratorios..." : "(elige laboratorio)"}</option>
-                        {laboratorios.map((l) => (
-                          <option key={l.id} value={l.id}>
-                            {l.numero ? `Lab ${l.numero} — ${l.nombre}` : l.nombre}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-
-                  {((allowAula && !allowLab) || destino === "AULA") && (
-                    <div className="relative mt-2">
-                      <GraduationCap className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
-                      <select
-                        className="w-full border border-gray-300 p-2.5 pl-10 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500 disabled:bg-gray-100 disabled:cursor-not-allowed"
-                        value={aulaId}
-                        onChange={(e) => {
-                          const val = e.target.value ? Number(e.target.value) : "";
-                          setAulaId(val);
-                          setLaboratorioId("");
-                          if (destino !== "AULA") setDestino("AULA");
-                        }}
-                        disabled={cargandoAulas || aulas.length === 0 || bloqueaUbicacionPorCantidad}
-                      >
-                        <option value="">{cargandoAulas ? "Cargando aulas..." : "(elige aula)"}</option>
-                        {aulas.map((a) => (
-                          <option key={a.id} value={a.id}>
-                            {a.numero ? `Aula ${a.numero} — ${a.nombre}` : a.nombre}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-
-                  {allowLab && allowAula && !bloqueaUbicacionPorCantidad && (
-                    <p className="text-xs text-gray-500 mt-1">Elige uno. No se permite ambos a la vez.</p>
-                  )}
-                </>
-              )}
-            </div>
           </div>
 
           <div className="flex justify-end mt-6 pt-4 border-t">

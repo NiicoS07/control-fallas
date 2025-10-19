@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { toast, Toaster } from "sonner";
+import { ArrowLeft, Save, RefreshCw, Grid3x3, Lock, Unlock, Trash2, Paintbrush, AlertTriangle, Lightbulb, Maximize2 } from "lucide-react";
 
 interface Piso {
   id: number;
@@ -158,7 +159,7 @@ export default function PisoLayoutGeneratorPage() {
       if (!res.ok) {
         const errText = await res.text();
         console.error("Error al guardar layout:", errText);
-        toast.error("❌ Error al guardar el layout");
+        toast.error("Error al guardar el layout");
         return;
       }
 
@@ -170,10 +171,10 @@ export default function PisoLayoutGeneratorPage() {
 
       initialJson.current = JSON.stringify(newGrid);
       setUnsaved(false);
-      toast.success("✅ Layout guardado correctamente");
+      toast.success("Layout guardado correctamente");
     } catch (error) {
       console.error("Error al guardar layout:", error);
-      toast.error("❌ No se pudo guardar el layout");
+      toast.error("No se pudo guardar el layout");
     } finally {
       setSaving(false);
     }
@@ -201,99 +202,149 @@ export default function PisoLayoutGeneratorPage() {
   }
 
   if (loading)
-    return <div className="p-10 text-center text-gray-500">Cargando...</div>;
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <div className="flex flex-col items-center gap-3">
+          <RefreshCw className="w-8 h-8 animate-spin text-red-600" />
+          <p className="text-gray-600">Cargando layout...</p>
+        </div>
+      </div>
+    );
 
   return (
     <div
-      className="flex flex-col lg:flex-row min-h-screen"
+      className="flex flex-col lg:flex-row min-h-screen bg-gray-50"
       onMouseUp={handleMouseUp}
       onMouseLeave={handleMouseUp}
     >
       <Toaster position="top-center" richColors />
 
       {/* MAIN */}
-      <main className="flex-1 p-4 sm:p-6 bg-slate-50 relative">
-        <div className="flex justify-between items-center mb-4">
-          <h1 className="text-2xl font-semibold">
-            Layout del piso: {piso?.nombre}
-          </h1>
+      <main className="flex-1 p-4 sm:p-6 relative order-2 lg:order-1">
+        {/* Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
+          <div>
+            <h1 className="text-2xl font-semibold text-gray-800">
+              Layout: {piso?.nombre}
+            </h1>
+            <p className="text-sm text-gray-500 mt-1">
+              Diseña la distribución del piso
+            </p>
+          </div>
           <button
             onClick={() => navigateSafe("/admin/pisos")}
-            className="text-sm text-blue-600 hover:underline"
+            className="inline-flex items-center gap-2 text-sm px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition"
           >
-            ← Volver
+            <ArrowLeft className="w-4 h-4" />
+            Volver
           </button>
         </div>
 
+        {/* Alerta de cambios sin guardar */}
         {unsaved && (
-          <div className="mb-4 bg-yellow-100 border border-yellow-400 text-yellow-800 px-3 py-2 rounded-lg text-sm font-medium shadow-sm">
-            ⚠️ Hay cambios sin guardar
+          <div className="mb-6 bg-amber-50 border-l-4 border-amber-500 p-4 rounded-lg shadow-sm">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
+              <div>
+                <p className="text-sm font-medium text-amber-800">Cambios sin guardar</p>
+                <p className="text-xs text-amber-700 mt-1">Recuerda guardar antes de salir</p>
+              </div>
+            </div>
           </div>
         )}
 
         {/* Cuadrícula */}
-        <div className="flex flex-col gap-2 items-center">
-          {grid.map((fila, y) => (
-            <div key={y} className="flex gap-2 justify-center flex-wrap">
-              {fila.map((celda, x) => (
-                <div
-                  key={celda.id}
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    if (paintMode) {
+        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-4 sm:p-6 mb-6 overflow-x-auto scroll-smooth">
+          <style jsx>{`
+            .scroll-smooth::-webkit-scrollbar {
+              height: 8px;
+            }
+            .scroll-smooth::-webkit-scrollbar-track {
+              background: #f1f5f9;
+              border-radius: 10px;
+            }
+            .scroll-smooth::-webkit-scrollbar-thumb {
+              background: #cbd5e1;
+              border-radius: 10px;
+            }
+            .scroll-smooth::-webkit-scrollbar-thumb:hover {
+              background: #94a3b8;
+            }
+          `}</style>
+          <div className="flex flex-col gap-3 items-center min-w-max mx-auto">
+            {grid.map((fila, y) => (
+              <div key={y} className="flex gap-2 sm:gap-3">
+                {fila.map((celda, x) => (
+                  <div
+                    key={celda.id}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      if (paintMode) {
+                        toggleBloqueado(x, y);
+                      }
+                    }}
+                    onMouseEnter={() => handleMouseEnter(x, y)}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
                       toggleBloqueado(x, y);
-                    }
-                  }}
-                  onMouseEnter={() => handleMouseEnter(x, y)}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    toggleBloqueado(x, y);
-                  }}
-                  onClick={() => {
-                    if (celda.bloqueado && !paintMode) {
-                      setModalCelda({ x, y, label: celda.label || "" });
-                    }
-                  }}
-                  className={`w-16 h-16 sm:w-20 sm:h-20 border rounded-xl flex items-center justify-center transition-all cursor-pointer select-none shadow-sm ${
-                    celda.bloqueado
-                      ? "bg-gray-300 text-gray-700 border-gray-400"
-                      : "bg-white hover:bg-sky-50 border-gray-300"
-                  }`}
-                >
-                  <span
-                    className={`text-xs ${
-                      celda.bloqueado
-                        ? "font-medium text-gray-700"
-                        : "text-gray-400"
-                    }`}
+                    }}
+                    onClick={() => {
+                      if (celda.bloqueado && !paintMode) {
+                        setModalCelda({ x, y, label: celda.label || "" });
+                      }
+                    }}
+                    className={`
+                      w-14 h-14 sm:w-20 sm:h-20
+                      border-2 rounded-xl
+                      flex flex-col items-center justify-center
+                      transition-all cursor-pointer select-none
+                      ${
+                        celda.bloqueado
+                          ? "bg-gray-800 text-white border-gray-900 hover:bg-gray-700"
+                          : "bg-white hover:bg-red-50 border-gray-300 hover:border-red-300"
+                      }
+                    `}
                   >
-                    {celda.label || ""}
-                  </span>
-                </div>
-              ))}
-            </div>
-          ))}
+                    {celda.bloqueado ? (
+                      <>
+                        <Lock className="w-4 h-4 sm:w-5 sm:h-5 mb-1" />
+                        {celda.label && (
+                          <span className="text-[10px] sm:text-xs font-medium text-center px-1 leading-tight">
+                            {celda.label}
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      <Unlock className="w-4 h-4 sm:w-5 sm:h-5 text-gray-300" />
+                    )}
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
         </div>
 
-        <div className="pt-6 text-center">
+        {/* Botón Guardar */}
+        <div className="flex justify-center">
           <button
             onClick={handleSave}
-            disabled={saving}
-            className="bg-red-600 hover:bg-red-700 text-white px-5 py-2 rounded-lg shadow disabled:opacity-50 disabled:cursor-not-allowed"
+            disabled={saving || !unsaved}
+            className="inline-flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white px-6 py-3 rounded-lg shadow-md disabled:opacity-50 disabled:cursor-not-allowed transition font-medium"
           >
-            {saving ? "💾 Guardando..." : "💾 Guardar layout"}
+            <Save className={`w-5 h-5 ${saving ? 'animate-pulse' : ''}`} />
+            {saving ? "Guardando..." : "Guardar layout"}
           </button>
         </div>
 
         {/* MODAL */}
         {modalCelda && (
-          <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
-            <div className="bg-white rounded-xl shadow-lg p-6 w-80 relative">
+          <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
+            <div className="bg-white rounded-xl shadow-xl p-6 w-full max-w-md relative">
               <h3 className="text-lg font-semibold mb-2 text-gray-800">
-                Editar celda bloqueada
+                Editar zona bloqueada
               </h3>
-              <p className="text-sm text-gray-500 mb-4">
-                Asigna un nombre o descripción a esta zona especial.
+              <p className="text-sm text-gray-600 mb-4">
+                Asigna un nombre a esta zona especial (máx. 12 caracteres)
               </p>
 
               <input
@@ -302,14 +353,15 @@ export default function PisoLayoutGeneratorPage() {
                 onChange={(e) =>
                   setModalCelda((prev) => prev && { ...prev, label: e.target.value })
                 }
-                placeholder="Ej: Soporte Técnico"
-                className="w-full border border-gray-300 rounded-lg px-3 py-2 mb-4 text-sm outline-none focus:ring-2 focus:ring-sky-400"
+                placeholder="Ej: Soporte"
+                maxLength={12}
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 mb-4 text-sm outline-none focus:ring-2 focus:ring-red-500 focus:border-red-500"
               />
 
               <div className="flex justify-end gap-2">
                 <button
                   onClick={() => setModalCelda(null)}
-                  className="px-3 py-1 text-sm bg-gray-100 hover:bg-gray-200 rounded"
+                  className="px-4 py-2 text-sm border border-gray-300 hover:bg-gray-50 rounded-lg transition"
                 >
                   Cancelar
                 </button>
@@ -318,70 +370,83 @@ export default function PisoLayoutGeneratorPage() {
                     handleLabelChange(modalCelda.x, modalCelda.y, modalCelda.label);
                     setModalCelda(null);
                   }}
-                  className="px-3 py-1 text-sm bg-sky-600 hover:bg-sky-700 text-white rounded"
+                  className="px-4 py-2 text-sm bg-red-600 hover:bg-red-700 text-white rounded-lg transition"
                 >
                   Guardar
                 </button>
               </div>
-
-              <button
-                onClick={() => setModalCelda(null)}
-                className="absolute top-2 right-3 text-gray-400 hover:text-gray-600 text-lg"
-              >
-                ×
-              </button>
             </div>
           </div>
         )}
       </main>
 
-      {/* PANEL */}
-      <aside className="w-full lg:w-72 bg-white border-t lg:border-t-0 lg:border-l border-gray-200 p-4 shadow-sm">
-        <h2 className="text-lg font-semibold mb-3">Herramientas</h2>
+      {/* PANEL LATERAL */}
+      <aside className="w-full lg:w-80 bg-white border-b lg:border-b-0 lg:border-l border-gray-200 p-4 sm:p-6 shadow-sm order-1 lg:order-2">
+        <div className="flex items-center gap-2 mb-6">
+          <Grid3x3 className="w-5 h-5 text-red-600" />
+          <h2 className="text-lg font-semibold text-gray-800">Herramientas</h2>
+        </div>
 
-        <div className="space-y-3">
-          <div>
-            <label className="block text-sm text-gray-600 mb-1">Filas:</label>
-            <input
-              type="number"
-              min={1}
-              max={MAX_FILAS}
-              value={rows}
-              onChange={(e) => setRows(Number(e.target.value))}
-              className="border rounded w-full px-2 py-1"
-            />
-          </div>
-          <div>
-            <label className="block text-sm text-gray-600 mb-1">Columnas:</label>
-            <input
-              type="number"
-              min={1}
-              max={MAX_COLUMNAS}
-              value={cols}
-              onChange={(e) => setCols(Number(e.target.value))}
-              className="border rounded w-full px-2 py-1"
-            />
-          </div>
+        <div className="space-y-5">
+          {/* Dimensiones */}
+          <div className="space-y-3">
+            <div>
+              <label className="flex items-center gap-2 text-sm font-medium text-gray-700 mb-2">
+                <Maximize2 className="w-4 h-4" />
+                Filas (máx. {MAX_FILAS})
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={MAX_FILAS}
+                value={rows}
+                onChange={(e) => setRows(Number(e.target.value))}
+                className="border border-gray-300 rounded-lg w-full px-3 py-2 focus:ring-2 focus:ring-red-500 focus:border-red-500"
+              />
+            </div>
+            <div>
+              <label className="flex items-center gap-2 text-sm font-medium text-gray-700 mb-2">
+                <Maximize2 className="w-4 h-4" />
+                Columnas (máx. {MAX_COLUMNAS})
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={MAX_COLUMNAS}
+                value={cols}
+                onChange={(e) => setCols(Number(e.target.value))}
+                className="border border-gray-300 rounded-lg w-full px-3 py-2 focus:ring-2 focus:ring-red-500 focus:border-red-500"
+              />
+            </div>
 
-          <button
-            onClick={() => {
-              setGenerating(true);
-              setTimeout(() => {
-                generarNuevoLayout(rows, cols);
-                setGenerating(false);
-              }, 100);
-            }}
-            disabled={generating}
-            className="w-full bg-gray-100 hover:bg-gray-200 py-2 rounded mt-2 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {generating ? "🔄 Generando..." : "🔄 Generar Layout"}
-          </button>
+            <button
+              onClick={() => {
+                setGenerating(true);
+                setTimeout(() => {
+                  generarNuevoLayout(rows, cols);
+                  setGenerating(false);
+                }, 100);
+              }}
+              disabled={generating}
+              className="w-full inline-flex items-center justify-center gap-2 bg-gray-100 hover:bg-gray-200 py-2.5 rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed font-medium text-gray-700"
+            >
+              <RefreshCw className={`w-4 h-4 ${generating ? 'animate-spin' : ''}`} />
+              {generating ? "Generando..." : "Generar Layout"}
+            </button>
+          </div>
 
           {/* Presets */}
-          <div className="pt-3 border-t mt-3">
-            <p className="text-sm text-gray-700 mb-2 font-medium">Presets rápidos</p>
-            <div className="flex gap-2">
-              {[{ label: "2x5", r: 2, c: 5 }, { label: "2x6", r: 2, c: 6 }, { label: "2x8", r: 2, c: 8 }].map((preset) => (
+          <div className="pt-4 border-t">
+            <p className="text-sm text-gray-700 mb-3 font-medium">Presets rápidos</p>
+            <div className="grid grid-cols-3 gap-2">
+              {[
+                { label: "2x5", r: 2, c: 5 },
+                { label: "2x6", r: 2, c: 6 },
+                { label: "2x8", r: 2, c: 8 },
+                { label: "3x6", r: 3, c: 6 },
+                { label: "3x8", r: 3, c: 8 },
+                { label: "4x8", r: 4, c: 8 }
+              ].map((preset) => (
                 <button
                   key={preset.label}
                   onClick={() => {
@@ -392,7 +457,7 @@ export default function PisoLayoutGeneratorPage() {
                     }, 100);
                   }}
                   disabled={generating}
-                  className="flex-1 py-1 rounded bg-gray-100 hover:bg-sky-100 text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="py-2 rounded-lg bg-gray-100 hover:bg-red-50 hover:text-red-700 text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed transition border border-transparent hover:border-red-200"
                 >
                   {preset.label}
                 </button>
@@ -401,24 +466,34 @@ export default function PisoLayoutGeneratorPage() {
           </div>
 
           {/* Modo pintura */}
-          <div className="pt-4 border-t mt-4 flex items-center justify-between">
-            <span className="text-sm font-medium text-gray-700">🖌️ Modo Bloqueo</span>
-            <label className="relative inline-flex items-center cursor-pointer">
-              <input
-                type="checkbox"
-                checked={paintMode}
-                onChange={() => setPaintMode(!paintMode)}
-                className="sr-only peer"
-              />
-              <div className="w-11 h-6 bg-gray-200 rounded-full peer peer-checked:bg-sky-500 after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
-            </label>
+          <div className="pt-4 border-t">
+            <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+              <div className="flex items-center gap-2">
+                <Paintbrush className="w-4 h-4 text-gray-700" />
+                <span className="text-sm font-medium text-gray-700">Modo Bloqueo</span>
+              </div>
+              <label className="relative inline-flex items-center cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={paintMode}
+                  onChange={() => setPaintMode(!paintMode)}
+                  className="sr-only peer"
+                />
+                <div className="w-11 h-6 bg-gray-300 rounded-full peer peer-checked:bg-red-600 after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full shadow-inner"></div>
+              </label>
+            </div>
+
+            <div className="mt-3 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+              <div className="flex items-start gap-2">
+                <Lightbulb className="w-4 h-4 text-blue-600 flex-shrink-0 mt-0.5" />
+                <p className="text-xs text-blue-700 leading-relaxed">
+                  Activa el modo bloqueo para pintar zonas no ocupables. Haz clic derecho o usa el modo para bloquear/desbloquear celdas.
+                </p>
+              </div>
+            </div>
           </div>
 
-          <p className="text-xs text-gray-500 mt-3">
-            💡 Clic derecho o activa “Modo Bloqueo” para pintar celdas no ocupables. 
-            Puedes editar el nombre de cada zona haciendo click sobre una bloqueada.
-          </p>
-
+          {/* Quitar bloqueos */}
           <button
             onClick={() => {
               if (!confirm("¿Deseas quitar todas las zonas bloqueadas?")) return;
@@ -431,9 +506,10 @@ export default function PisoLayoutGeneratorPage() {
               );
               setUnsaved(true);
             }}
-            className="w-full bg-red-50 hover:bg-red-100 text-red-700 py-2 rounded mt-3 text-sm font-medium"
+            className="w-full inline-flex items-center justify-center gap-2 bg-red-50 hover:bg-red-100 text-red-700 py-2.5 rounded-lg transition font-medium border border-red-200"
           >
-            🔁 Quitar bloqueos
+            <Trash2 className="w-4 h-4" />
+            Quitar todos los bloqueos
           </button>
         </div>
       </aside>

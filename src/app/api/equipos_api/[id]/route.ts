@@ -3,14 +3,16 @@ import { prisma } from "@/lib/prisma";
 import { EstadoEquipo, RolEquipo } from "@prisma/client";
 
 function toNum(v: any) {
+  if (v === null || v === undefined) return null;
   const n = Number(v);
   return Number.isFinite(n) ? n : null;
 }
 
 // PUT /api/equipos_api/:id
 // Body acepta: { descripcion?, estado?, rol?(null o enum), tipoId?, marcaId?, modeloId?, laboratorioId?, aulaId? }
-export async function PUT(req: Request, { params }: { params: { id: string } }) {
-  const id = toNum(params.id);
+export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> | { id: string } }) {
+  const resolvedParams = params instanceof Promise ? await params : params;
+  const id = toNum(resolvedParams.id);
   if (!id) return NextResponse.json({ error: "id inválido" }, { status: 400 });
 
   const b = await req.json().catch(() => ({}));
@@ -36,6 +38,7 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
   if ("laboratorioId" in b || "aulaId" in b) {
     const lab = "laboratorioId" in b ? toNum(b.laboratorioId) : undefined;
     const aula = "aulaId" in b ? toNum(b.aulaId) : undefined;
+
     if (lab && aula) {
       return NextResponse.json(
         { error: "laboratorioId y aulaId no pueden estar presentes a la vez" },
@@ -47,16 +50,127 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
   }
 
   try {
+    // Primero obtener el equipo actual para saber si está asignado a un laboratorio/aula
+    const equipoActual = await prisma.equipo.findUnique({
+      where: { id },
+      select: { laboratorioId: true, aulaId: true },
+    });
+
+    if (!equipoActual) {
+      return NextResponse.json({ error: "no encontrado" }, { status: 404 });
+    }
+
+    // Si se está dando de baja o se está quitando de un laboratorio/aula, limpiar el layout
+    const seDaBaja = data.estado === EstadoEquipo.DADO_BAJA;
+    const seQuitaLab = "laboratorioId" in b && b.laboratorioId === null && equipoActual.laboratorioId;
+    const seQuitaAula = "aulaId" in b && b.aulaId === null && equipoActual.aulaId;
+
+    if (seDaBaja || seQuitaLab || seQuitaAula) {
+      const labId = equipoActual.laboratorioId;
+      const aulaId = equipoActual.aulaId;
+
+      // Limpiar del laboratorio si corresponde
+      if (labId) {
+        try {
+          const lab = await prisma.laboratorio.findUnique({
+            where: { id: labId },
+            select: { layoutJson: true },
+          });
+
+          if (lab && lab.layoutJson && Array.isArray(lab.layoutJson)) {
+            const layout = lab.layoutJson as any[][];
+            let cambios = false;
+
+            for (const fila of layout) {
+              if (Array.isArray(fila)) {
+                for (const celda of fila) {
+                  if (celda && celda.equipoId === id) {
+                    celda.equipoId = undefined;
+                    celda.equipo = undefined;
+                    cambios = true;
+                  }
+                }
+              }
+            }
+
+            if (cambios) {
+              await prisma.laboratorio.update({
+                where: { id: labId },
+                data: { layoutJson: layout },
+              });
+            }
+          }
+        } catch (layoutError) {
+          console.error(`Error al limpiar layout del laboratorio ${labId}:`, layoutError);
+          // Continuar con la actualización del equipo aunque falle la limpieza del layout
+        }
+
+        // Si se da de baja, asegurarse de quitar la asignación
+        if (seDaBaja) {
+          data.laboratorioId = null;
+        }
+      }
+
+      // Limpiar del aula si corresponde
+      if (aulaId) {
+        try {
+          const aula = await prisma.aula.findUnique({
+            where: { id: aulaId },
+            select: { layoutJson: true },
+          });
+
+          if (aula && aula.layoutJson && Array.isArray(aula.layoutJson)) {
+            const layout = aula.layoutJson as any[][];
+            let cambios = false;
+
+            for (const fila of layout) {
+              if (Array.isArray(fila)) {
+                for (const celda of fila) {
+                  if (celda && celda.equipoId === id) {
+                    celda.equipoId = undefined;
+                    celda.equipo = undefined;
+                    cambios = true;
+                  }
+                }
+              }
+            }
+
+            if (cambios) {
+              await prisma.aula.update({
+                where: { id: aulaId },
+                data: { layoutJson: layout },
+              });
+            }
+          }
+        } catch (layoutError) {
+          console.error(`Error al limpiar layout del aula ${aulaId}:`, layoutError);
+          // Continuar con la actualización del equipo aunque falle la limpieza del layout
+        }
+
+        // Si se da de baja, asegurarse de quitar la asignación
+        if (seDaBaja) {
+          data.aulaId = null;
+        }
+      }
+    }
+
     const out = await prisma.equipo.update({ where: { id }, data });
     return NextResponse.json(out);
-  } catch {
-    return NextResponse.json({ error: "no encontrado" }, { status: 404 });
+  } catch (e) {
+    console.error("Error en PUT /api/equipos_api/[id]:", e);
+    console.error("Data que se intentó actualizar:", data);
+    console.error("Body recibido:", b);
+    return NextResponse.json({
+      error: "error al actualizar",
+      details: e instanceof Error ? e.message : String(e)
+    }, { status: 500 });
   }
 }
 
 // DELETE /api/equipos_api/:id
-export async function DELETE(_: Request, { params }: { params: { id: string } }) {
-  const id = toNum(params.id);
+export async function DELETE(_: Request, { params }: { params: Promise<{ id: string }> | { id: string } }) {
+  const resolvedParams = params instanceof Promise ? await params : params;
+  const id = toNum(resolvedParams.id);
   if (!id) return NextResponse.json({ error: "id inválido" }, { status: 400 });
 
   try {

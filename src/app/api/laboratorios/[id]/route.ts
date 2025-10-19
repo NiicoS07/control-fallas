@@ -38,15 +38,17 @@ export async function GET(
 export async function PUT(req: Request, { params }: { params: { id: string } }) {
   try {
     const body = await req.json();
-    const { nombre, numero, pisoId } = body as {
+    const { nombre, numero, pisoId, layoutJson } = body as {
       nombre?: string;
       numero?: string | null;
       pisoId?: number | null; // puede venir null, number o undefined
+      layoutJson?: any; // JSON del layout
     };
 
     const data: any = {};
     if (nombre !== undefined) data.nombre = nombre;
     if (numero !== undefined) data.numero = numero;
+    if (layoutJson !== undefined) data.layoutJson = layoutJson;
 
     if (pisoId === null) {
       // desasignar piso
