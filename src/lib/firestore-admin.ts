@@ -50,6 +50,8 @@ function getFirestoreAdmin(): Firestore | null {
             credential: cert(serviceAccount),
           });
           console.log("✅ Firebase Admin SDK inicializado con Service Account");
+          console.log("📧 Service Account Email:", serviceAccount.client_email);
+          console.log("🆔 Project ID:", serviceAccount.project_id);
         } catch (parseError) {
           console.error("❌ Error al parsear FIREBASE_SERVICE_ACCOUNT_KEY:", parseError);
           return null;
