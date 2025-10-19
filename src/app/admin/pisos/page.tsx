@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowUpDown } from "lucide-react";
+import LoadingSpinner from "@/app/components/LoadingSpinner";
 
 interface Piso {
   id: number;
@@ -246,12 +247,7 @@ export default function GestionPisosPage() {
     }
   }
 
-  if (loading)
-    return (
-      <div className="flex items-center justify-center h-64 text-gray-500">
-        Cargando...
-      </div>
-    );
+  if (loading) return <LoadingSpinner message="Cargando pisos..." />;
 
   return (
     <div className="min-h-screen bg-slate-100">

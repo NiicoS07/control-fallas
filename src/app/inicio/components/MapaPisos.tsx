@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import LoadingSpinner from "@/app/components/LoadingSpinner";
 
 type Estado = "ok" | "warn" | "down";
 
@@ -273,7 +274,7 @@ className="w-[2.8rem] h-[2.8rem] sm:w-14 sm:h-14 md:w-[4.5rem] md:h-[4.5rem]
   }
 
   if (loading) {
-    return <div className="flex items-center justify-center h-64 text-gray-500">Cargando pisos...</div>;
+    return <LoadingSpinner message="Cargando pisos..." fullScreen={false} />;
   }
 
   if (pisos.length === 0) {

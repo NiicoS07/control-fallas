@@ -154,23 +154,101 @@ export default function Navbar() {
                   Pisos
                 </a>
               </li>
-              <li>
-                <a
-                  href="/admin/laboratorios"
-                  className="block py-2 px-3 text-white rounded md:p-0 hover:text-gray-200"
+              <li className="relative">
+                <button
+                  id="dropdownLaboratorios"
+                  data-dropdown-toggle="dropdownMenuLaboratorios"
+                  className="flex items-center justify-between w-full py-2 px-3 text-white rounded md:p-0 hover:text-gray-200"
                 >
                   Laboratorios
-                </a>
+                  <svg
+                    className="w-4 h-4 ml-1"
+                    aria-hidden="true"
+                    xmlns="http://www.w3.org/2000/svg"
+                    fill="none"
+                    viewBox="0 0 10 6"
+                  >
+                    <path
+                      stroke="currentColor"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth="2"
+                      d="m1 1 4 4 4-4"
+                    />
+                  </svg>
+                </button>
+                <div
+                  id="dropdownMenuLaboratorios"
+                  className="z-50 hidden bg-white divide-y divide-gray-100 rounded-lg shadow w-44"
+                >
+                  <ul className="py-2 text-sm text-gray-700">
+                    <li>
+                      <a
+                        href="/admin/laboratorios"
+                        className="block px-4 py-2 hover:bg-gray-100"
+                      >
+                        Gestionar
+                      </a>
+                    </li>
+                    <li>
+                      <a
+                        href="/laboratorios/vista"
+                        className="block px-4 py-2 hover:bg-gray-100"
+                      >
+                        Ver Layouts
+                      </a>
+                    </li>
+                  </ul>
+                </div>
               </li>
-                <li>
-                <a
-                  href="/admin/aulas"
-                  className="block py-2 px-3 text-white rounded md:p-0 hover:text-gray-200"
+              <li className="relative">
+                <button
+                  id="dropdownAulas"
+                  data-dropdown-toggle="dropdownMenuAulas"
+                  className="flex items-center justify-between w-full py-2 px-3 text-white rounded md:p-0 hover:text-gray-200"
                 >
                   Aulas
-                </a>
+                  <svg
+                    className="w-4 h-4 ml-1"
+                    aria-hidden="true"
+                    xmlns="http://www.w3.org/2000/svg"
+                    fill="none"
+                    viewBox="0 0 10 6"
+                  >
+                    <path
+                      stroke="currentColor"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth="2"
+                      d="m1 1 4 4 4-4"
+                    />
+                  </svg>
+                </button>
+                <div
+                  id="dropdownMenuAulas"
+                  className="z-50 hidden bg-white divide-y divide-gray-100 rounded-lg shadow w-44"
+                >
+                  <ul className="py-2 text-sm text-gray-700">
+                    <li>
+                      <a
+                        href="/admin/aulas"
+                        className="block px-4 py-2 hover:bg-gray-100"
+                      >
+                        Gestionar
+                      </a>
+                    </li>
+                    <li>
+                      <a
+                        href="/aulas/vista"
+                        className="block px-4 py-2 hover:bg-gray-100"
+                      >
+                        Ver Layouts
+                      </a>
+                    </li>
+                  </ul>
+                </div>
               </li>
-                                          <li>
+              <li>
                 <a
                   href="/admin/equipos"
                   className="block py-2 px-3 text-white rounded md:p-0 hover:text-gray-200"
@@ -215,20 +293,103 @@ export default function Navbar() {
             </a>
           </li>
           <li>
-            <a href="/admin/laboratorios" className="block py-2 hover:text-gray-200">
+            <button
+              id="dropdownLaboratoriosMobile"
+              data-dropdown-toggle="dropdownMenuLaboratoriosMobile"
+              className="flex items-center justify-between w-full py-2 hover:text-gray-200"
+            >
               Laboratorios
-            </a>
+              <svg
+                className="w-4 h-4 ml-1"
+                aria-hidden="true"
+                xmlns="http://www.w3.org/2000/svg"
+                fill="none"
+                viewBox="0 0 10 6"
+              >
+                <path
+                  stroke="currentColor"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth="2"
+                  d="m1 1 4 4 4-4"
+                />
+              </svg>
+            </button>
+            <div
+              id="dropdownMenuLaboratoriosMobile"
+              className="hidden bg-red-800 mt-1 rounded-lg"
+            >
+              <ul className="py-2 text-sm text-white">
+                <li>
+                  <a
+                    href="/admin/laboratorios"
+                    className="block px-4 py-2 hover:bg-red-900"
+                  >
+                    Gestionar
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="/laboratorios/vista"
+                    className="block px-4 py-2 hover:bg-red-900"
+                  >
+                    Ver Layouts
+                  </a>
+                </li>
+              </ul>
+            </div>
           </li>
           <li>
-            <a href="/admin/aulas" className="block py-2 hover:text-gray-200">
+            <button
+              id="dropdownAulasMobile"
+              data-dropdown-toggle="dropdownMenuAulasMobile"
+              className="flex items-center justify-between w-full py-2 hover:text-gray-200"
+            >
               Aulas
-            </a>
+              <svg
+                className="w-4 h-4 ml-1"
+                aria-hidden="true"
+                xmlns="http://www.w3.org/2000/svg"
+                fill="none"
+                viewBox="0 0 10 6"
+              >
+                <path
+                  stroke="currentColor"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth="2"
+                  d="m1 1 4 4 4-4"
+                />
+              </svg>
+            </button>
+            <div
+              id="dropdownMenuAulasMobile"
+              className="hidden bg-red-800 mt-1 rounded-lg"
+            >
+              <ul className="py-2 text-sm text-white">
+                <li>
+                  <a
+                    href="/admin/aulas"
+                    className="block px-4 py-2 hover:bg-red-900"
+                  >
+                    Gestionar
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="/aulas/vista"
+                    className="block px-4 py-2 hover:bg-red-900"
+                  >
+                    Ver Layouts
+                  </a>
+                </li>
+              </ul>
+            </div>
           </li>
-            <li>
+          <li>
             <a href="/admin/equipos" className="block py-2 hover:text-gray-200">
               Gestión de Equipos
             </a>
-
           </li>
         </ul>
       </div>
