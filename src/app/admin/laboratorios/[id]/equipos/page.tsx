@@ -14,6 +14,7 @@ import {
   Filter,
   X,
   LayoutGrid,
+  AlertTriangle,
 } from "lucide-react";
 
 type SlotType = "ESTUDIANTE" | "DOCENTE" | "PROYECTOR" | "PASILLO" | "BLOQUEADO";
