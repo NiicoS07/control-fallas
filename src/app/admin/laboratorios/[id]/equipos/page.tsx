@@ -144,7 +144,7 @@ export default function AsignarEquiposPage() {
       setEquiposDisponibles(equiposLibres);
 
       // Extraer tipos únicos para el filtro
-      const tipos = Array.from(new Set(equiposLibres.map((eq) => eq.tipo.nombre))).sort();
+      const tipos = Array.from(new Set(equiposLibres.map((eq: Equipo) => eq.tipo.nombre))).sort();
       setTiposDisponibles(tipos);
     } catch (error) {
       console.error("Error al cargar equipos:", error);
