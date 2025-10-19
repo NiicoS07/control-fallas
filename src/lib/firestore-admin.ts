@@ -39,6 +39,13 @@ function getFirestoreAdmin(): Firestore | null {
       if (serviceAccountKey) {
         try {
           const serviceAccount = JSON.parse(serviceAccountKey);
+
+          // Vercel puede eliminar los saltos de línea (\n) de la private_key
+          // Necesitamos restaurarlos para que funcione correctamente
+          if (serviceAccount.private_key) {
+            serviceAccount.private_key = serviceAccount.private_key.replace(/\\n/g, '\n');
+          }
+
           adminApp = initializeApp({
             credential: cert(serviceAccount),
           });
