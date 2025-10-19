@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { EstadoEquipo, RolEquipo } from "@prisma/client";
+import { syncEquipoToFirestore } from "@/lib/firestore-sync";
 
 function toNum(v: any) {
   if (v === null || v === undefined) return null;
@@ -191,6 +192,19 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     }
 
     const out = await prisma.equipo.update({ where: { id }, data });
+
+    // Sincronizar a Firestore (solo si está habilitado)
+    try {
+      await syncEquipoToFirestore({
+        id: out.id,
+        estado: out.estado,
+        laboratorioId: out.laboratorioId,
+        aulaId: out.aulaId,
+      });
+    } catch (firestoreError) {
+      console.error("Error al sincronizar a Firestore:", firestoreError);
+      // No fallar la operación si Firestore falla
+    }
 
     // Registrar en historial los cambios importantes
     try {
