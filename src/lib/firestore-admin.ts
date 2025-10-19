@@ -12,7 +12,7 @@ let firestoreAdmin: Firestore | null = null;
 
 /**
  * Inicializa Firebase Admin SDK
- * Usa las mismas credenciales del cliente pero con permisos de admin
+ * Requiere FIREBASE_SERVICE_ACCOUNT_KEY en Vercel
  */
 function getFirestoreAdmin(): Firestore | null {
   // Solo sincronizar si el provider es firebase
@@ -25,8 +25,9 @@ function getFirestoreAdmin(): Firestore | null {
   }
 
   try {
-    // Verificar que tenemos las credenciales mínimas
     const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
+    const serviceAccountKey = process.env.FIREBASE_SERVICE_ACCOUNT_KEY;
+
     if (!projectId) {
       console.error("❌ NEXT_PUBLIC_FIREBASE_PROJECT_ID no configurado");
       return null;
@@ -34,15 +35,30 @@ function getFirestoreAdmin(): Firestore | null {
 
     // Inicializar admin app si no existe
     if (getApps().length === 0) {
-      adminApp = initializeApp({
-        projectId,
-      });
+      // Si tenemos service account key, usarla
+      if (serviceAccountKey) {
+        try {
+          const serviceAccount = JSON.parse(serviceAccountKey);
+          adminApp = initializeApp({
+            credential: cert(serviceAccount),
+          });
+          console.log("✅ Firebase Admin SDK inicializado con Service Account");
+        } catch (parseError) {
+          console.error("❌ Error al parsear FIREBASE_SERVICE_ACCOUNT_KEY:", parseError);
+          return null;
+        }
+      } else {
+        // Sin service account, intentar con solo projectId (solo funciona en local con gcloud)
+        adminApp = initializeApp({
+          projectId,
+        });
+        console.log("✅ Firebase Admin SDK inicializado sin credenciales (solo local)");
+      }
     } else {
       adminApp = getApps()[0];
     }
 
     firestoreAdmin = getFirestore(adminApp);
-    console.log("✅ Firebase Admin SDK inicializado");
     return firestoreAdmin;
   } catch (error) {
     console.error("❌ Error al inicializar Firebase Admin:", error);
