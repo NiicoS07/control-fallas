@@ -18,6 +18,44 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
       );
     }
 
+    // Si tiene layoutJson, cargar los equipos asociados
+    if (aula.layoutJson && Array.isArray(aula.layoutJson)) {
+      const equipoIds = (aula.layoutJson as any[][])
+        .flat()
+        .filter((slot) => slot.equipoId)
+        .map((slot) => slot.equipoId);
+
+      if (equipoIds.length > 0) {
+        const equipos = await prisma.equipo.findMany({
+          where: { id: { in: equipoIds } },
+          select: {
+            id: true,
+            codigoQR: true,
+            estado: true,
+            rol: true,
+            tipo: { select: { nombre: true } },
+            marca: { select: { nombre: true } },
+            modelo: { select: { nombre: true } },
+          },
+        });
+
+        const equiposMap = new Map(equipos.map((e) => [e.id, e]));
+
+        // Agregar equipos completos al layoutJson
+        const layoutWithEquipos = (aula.layoutJson as any[][]).map((row) =>
+          row.map((slot) => ({
+            ...slot,
+            equipo: slot.equipoId ? equiposMap.get(slot.equipoId) : undefined,
+          }))
+        );
+
+        return NextResponse.json(
+          { ...aula, layoutJson: layoutWithEquipos },
+          { headers: { "Cache-Control": "no-store" } }
+        );
+      }
+    }
+
     return NextResponse.json(aula, {
       headers: { "Cache-Control": "no-store" },
     });
@@ -34,15 +72,17 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
 export async function PUT(req: Request, { params }: { params: { id: string } }) {
   try {
     const body = await req.json();
-    const { nombre, numero, pisoId } = body as {
+    const { nombre, numero, pisoId, layoutJson } = body as {
       nombre?: string;
       numero?: string | null;
       pisoId?: number | null;
+      layoutJson?: any;
     };
 
     const data: any = {};
     if (nombre !== undefined) data.nombre = nombre;
     if (numero !== undefined) data.numero = numero;
+    if (layoutJson !== undefined) data.layoutJson = layoutJson;
 
     if (pisoId === null) {
       data.pisoId = null;

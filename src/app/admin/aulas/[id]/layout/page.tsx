@@ -249,6 +249,21 @@ export default function LayoutAulaPage() {
           </div>
           <div className="flex gap-2">
             <button
+              onClick={() => {
+                if (unsaved) {
+                  if (confirm("Tienes cambios sin guardar. ¿Deseas continuar sin guardar?")) {
+                    router.push(`/admin/aulas/${aulaId}/equipos`);
+                  }
+                } else {
+                  router.push(`/admin/aulas/${aulaId}/equipos`);
+                }
+              }}
+              className="inline-flex items-center gap-2 text-sm px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition font-medium"
+            >
+              <Monitor className="w-4 h-4" />
+              Asignar Equipos
+            </button>
+            <button
               onClick={() => router.push(`/admin/aulas`)}
               className="inline-flex items-center gap-2 text-sm px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition"
             >
@@ -276,12 +291,12 @@ export default function LayoutAulaPage() {
           {/* Grid Layout - CENTRO */}
           <div className="lg:col-span-2 bg-white rounded-xl shadow-sm border border-gray-200 p-4 sm:p-6">
             <h2 className="text-lg font-semibold text-gray-800 mb-4">Vista del Aula</h2>
-            
-            <div 
-              className="relative w-full max-w-md mx-auto aspect-[4/3] bg-no-repeat bg-center bg-contain rounded-lg overflow-hidden"
+
+            <div
+              className="relative w-full max-w-2xl mx-auto aspect-[4/3] bg-no-repeat bg-center bg-cover rounded-lg overflow-hidden border-2 border-gray-200"
               style={{ backgroundImage: `url(/imagenes/aulas_plano.png)` }}
             >
-              <div className="absolute inset-0 backdrop-blur-sm flex justify-center items-center">
+              <div className="absolute inset-0 flex justify-center items-center">
                 {grid.map((row, y) => (
                   <div key={y} className="flex">
                     {row.map((slot, x) => (
@@ -289,16 +304,17 @@ export default function LayoutAulaPage() {
                         key={slot.id}
                         onClick={() => handleCellClick(x, y)}
                         className={`
-                          relative w-24 h-24 sm:w-28 sm:h-28
-                          rounded-lg flex flex-col items-center justify-center transition-all
+                          relative w-16 h-16 sm:w-20 sm:h-20
+                          rounded-lg flex flex-col items-center justify-center transition-all shadow-lg
                           ${getSlotColor(slot.type)}
                           border-2
-                          ${currentTool ? "cursor-pointer" : "cursor-default"}
-                          hover:shadow-md hover:scale-105
+                          ${currentTool ? "cursor-pointer hover:shadow-xl hover:scale-110" : "cursor-default"}
                         `}
                       >
                         {getSlotIcon(slot.type)}
-                        <span className="text-xs mt-1 text-gray-600">{slot.label}</span>
+                        {slot.label && (
+                          <span className="text-[10px] mt-1 text-gray-700 font-medium">{slot.label}</span>
+                        )}
                       </div>
                     ))}
                   </div>
