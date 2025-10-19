@@ -97,19 +97,14 @@ export default function AsignarEquiposPage() {
         return;
       }
 
-      // Fetch equipos asignados al laboratorio
-      const equiposAsignadosRes = await fetch(`/api/equipos_api?laboratorioId=${labId}`, { cache: "no-store" });
-      const equiposAsignados = await equiposAsignadosRes.json();
-
-      // Cargar equipos en el grid
+      // Los equipos ya vienen completos en el layoutJson
+      // Solo necesitamos cargarlos desde allí
       const gridWithEquipos = labData.layoutJson.map((row: Slot[]) =>
-        row.map((slot: Slot) => {
-          const equipo = equiposAsignados.find((eq: Equipo) => eq.id === slot.equipoId);
-          return {
-            ...slot,
-            equipo: equipo || undefined,
-          };
-        })
+        row.map((slot: Slot) => ({
+          ...slot,
+          // El equipo ya viene en el slot.equipo del layoutJson
+          equipo: slot.equipo || undefined,
+        }))
       );
 
       setGrid(gridWithEquipos);
@@ -240,7 +235,7 @@ export default function AsignarEquiposPage() {
   }
 
   // Manejar drop en zona de equipos disponibles (para desasignar)
-  async function handleDropToAvailableZone(e: React.DragEvent) {
+  function handleDropToAvailableZone(e: React.DragEvent) {
     e.preventDefault();
     setIsOverDropZone(false);
 
@@ -251,8 +246,57 @@ export default function AsignarEquiposPage() {
       return;
     }
 
-    // Desasignar el equipo
-    await quitarEquipo(draggedFromSlot.x, draggedFromSlot.y);
+    // Determinar nuevo estado al quitar
+    const nuevoEstado = draggedEquipo.estado === "ACTIVO" ? "INACTIVO" : draggedEquipo.estado;
+
+    // Preparar el grid actualizado quitando el equipo del slot
+    const updatedGrid = grid.map((row) => row.map((s) => {
+      if (s.y === draggedFromSlot.y && s.x === draggedFromSlot.x) {
+        return { ...s, equipoId: undefined, equipo: undefined };
+      }
+      return s;
+    }));
+
+    // ✅ ACTUALIZACIÓN OPTIMISTA: Actualizar UI PRIMERO (instantáneo)
+    setGrid(updatedGrid);
+
+    // Agregar el equipo a la lista de disponibles
+    const equipoActualizado = { ...draggedEquipo, estado: nuevoEstado, laboratorioId: undefined };
+    setEquiposDisponibles(prev => {
+      // Verificar que no esté ya en la lista (prevenir duplicados)
+      if (prev.find(eq => eq.id === draggedEquipo.id)) {
+        return prev;
+      }
+      return [...prev, equipoActualizado];
+    });
+
+    const mensaje = nuevoEstado === "INACTIVO"
+      ? "Equipo removido y cambiado a INACTIVO"
+      : `Equipo removido del laboratorio (mantiene estado: ${nuevoEstado})`;
+    toast.success(mensaje);
+
+    // ✅ GUARDAR EN BACKGROUND (no bloqueante)
+    const updatePromises = [
+      fetch(`/api/laboratorios/${labId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ layoutJson: updatedGrid }),
+      }),
+      fetch(`/api/equipos_api/${draggedEquipo.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          estado: nuevoEstado,
+          laboratorioId: null,
+        }),
+      })
+    ];
+
+    Promise.all(updatePromises).catch(err => {
+      console.error("Error guardando cambios:", err);
+      toast.error("Error al guardar, por favor recarga la página");
+    });
+
     setDraggedEquipo(null);
     setDraggedFromSlot(null);
   }
@@ -306,98 +350,106 @@ export default function AsignarEquiposPage() {
     // Si ya hay equipo en el slot, intercambiar
     const prevEquipo = slot.equipo;
 
-    try {
-      // Determinar nuevo estado del equipo que se está colocando
-      // Solo cambiar a ACTIVO si está INACTIVO, mantener otros estados (FALLA_REPORTADA, EN_REPARACION)
-      const nuevoEstadoDragged = draggedEquipo.estado === "INACTIVO" ? "ACTIVO" : draggedEquipo.estado;
+    // Determinar nuevo estado del equipo que se está colocando
+    // Solo cambiar a ACTIVO si está INACTIVO, mantener otros estados (FALLA_REPORTADA, EN_REPARACION)
+    const nuevoEstadoDragged = draggedEquipo.estado === "INACTIVO" ? "ACTIVO" : draggedEquipo.estado;
+    const nuevoEstadoPrev = prevEquipo && prevEquipo.estado === "ACTIVO" ? "INACTIVO" : prevEquipo?.estado;
 
-      // 1. Actualizar el equipo que se está colocando
-      await fetch(`/api/equipos_api/${draggedEquipo.id}`, {
+    // Preparar el grid actualizado con los equipos completos
+    const updatedGrid = grid.map((row) => row.map((s) => {
+      // Quitar del slot anterior si viene de otro slot
+      if (draggedFromSlot && s.y === draggedFromSlot.y && s.x === draggedFromSlot.x) {
+        if (prevEquipo) {
+          // Si había equipo previo, intercambiar (mantiene su estado)
+          return { ...s, equipoId: prevEquipo.id, equipo: prevEquipo };
+        }
+        // Si no había equipo previo, limpiar el slot
+        return { ...s, equipoId: undefined, equipo: undefined };
+      }
+
+      // Colocar en nuevo slot con el equipo completo actualizado
+      if (s.y === y && s.x === x) {
+        const equipoActualizado = { ...draggedEquipo, estado: nuevoEstadoDragged, laboratorioId: labId };
+        return { ...s, equipoId: draggedEquipo.id, equipo: equipoActualizado };
+      }
+
+      return s;
+    }));
+
+    // ✅ ACTUALIZACIÓN OPTIMISTA: Actualizar UI PRIMERO (instantáneo)
+    setGrid(updatedGrid);
+
+    // Actualizar la lista de equipos disponibles localmente
+    if (!draggedFromSlot) {
+      setEquiposDisponibles(prev => prev.filter(eq => eq.id !== draggedEquipo.id));
+    }
+    if (prevEquipo && !draggedFromSlot) {
+      const equipoParaLista = { ...prevEquipo, estado: nuevoEstadoPrev as EstadoEquipo, laboratorioId: undefined };
+      setEquiposDisponibles(prev => [...prev, equipoParaLista]);
+    }
+
+    const mensajeAsignacion = nuevoEstadoDragged === "ACTIVO"
+      ? "Equipo asignado y activado correctamente"
+      : `Equipo asignado (mantiene estado: ${nuevoEstadoDragged})`;
+    toast.success(mensajeAsignacion);
+
+    // ✅ GUARDAR EN BACKGROUND (no bloqueante)
+    try {
+      // 1. Guardar layout
+      const layoutPromise = fetch(`/api/laboratorios/${labId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          estado: nuevoEstadoDragged,
-          laboratorioId: labId,
-        }),
+        body: JSON.stringify({ layoutJson: updatedGrid }),
       });
 
-      // 2. Si había un equipo previo en el slot, moverlo al slot anterior o quitarlo
-      if (prevEquipo && draggedFromSlot) {
-        // Intercambiar: el equipo previo mantiene su estado actual
-        await fetch(`/api/equipos_api/${prevEquipo.id}`, {
+      // 2. Actualizar estados de equipos
+      const updatePromises = [layoutPromise];
+
+      updatePromises.push(
+        fetch(`/api/equipos_api/${draggedEquipo.id}`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            estado: prevEquipo.estado, // Mantener estado actual
+            estado: nuevoEstadoDragged,
             laboratorioId: labId,
           }),
-        });
-      } else if (prevEquipo) {
-        // Si no venía de otro slot, el equipo previo:
-        // - ACTIVO → INACTIVO
-        // - Otros estados (FALLA_REPORTADA, EN_REPARACION) → mantener
-        const nuevoEstadoPrev = prevEquipo.estado === "ACTIVO" ? "INACTIVO" : prevEquipo.estado;
+        })
+      );
 
-        await fetch(`/api/equipos_api/${prevEquipo.id}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            estado: nuevoEstadoPrev,
-            laboratorioId: null,
-          }),
-        });
+      if (prevEquipo) {
+        if (draggedFromSlot) {
+          updatePromises.push(
+            fetch(`/api/equipos_api/${prevEquipo.id}`, {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                estado: prevEquipo.estado,
+                laboratorioId: labId,
+              }),
+            })
+          );
+        } else {
+          updatePromises.push(
+            fetch(`/api/equipos_api/${prevEquipo.id}`, {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                estado: nuevoEstadoPrev,
+                laboratorioId: null,
+              }),
+            })
+          );
+        }
       }
 
-      // 3. Preparar el grid actualizado para enviarlo al servidor
-      const updatedGrid = grid.map((row) => row.map((s) => {
-        // Quitar del slot anterior si viene de otro slot
-        if (draggedFromSlot && s.y === draggedFromSlot.y && s.x === draggedFromSlot.x) {
-          if (prevEquipo) {
-            // Si había equipo previo, intercambiar
-            return { ...s, equipoId: prevEquipo.id, equipo: prevEquipo };
-          }
-          // Si no había equipo previo, limpiar el slot
-          return { ...s, equipoId: undefined, equipo: undefined };
-        }
-
-        // Colocar en nuevo slot
-        if (s.y === y && s.x === x) {
-          return { ...s, equipoId: draggedEquipo.id, equipo: { ...draggedEquipo, estado: nuevoEstadoDragged, laboratorioId: labId } };
-        }
-
-        return s;
-      }));
-
-      // 4. Guardar el layout actualizado
-      await fetch(`/api/laboratorios/${labId}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          layoutJson: updatedGrid
-        }),
+      // Ejecutar todo en background sin await
+      Promise.all(updatePromises).catch(err => {
+        console.error("Error guardando cambios:", err);
+        toast.error("Error al guardar, por favor recarga la página");
       });
-
-      const mensajeAsignacion = nuevoEstadoDragged === "ACTIVO"
-        ? "Equipo asignado y activado correctamente"
-        : `Equipo asignado (mantiene estado: ${nuevoEstadoDragged})`;
-      toast.success(mensajeAsignacion);
-
-      // Actualizar el estado local inmediatamente sin refrescar
-      setGrid(updatedGrid);
-
-      // Actualizar la lista de equipos disponibles localmente
-      // Si el equipo venía de la lista (no de otro slot), quitarlo de disponibles
-      if (!draggedFromSlot) {
-        setEquiposDisponibles(equiposDisponibles.filter(eq => eq.id !== draggedEquipo.id));
-      }
-      // Si había un equipo previo y no venía de otro slot, agregarlo a disponibles
-      if (prevEquipo && !draggedFromSlot) {
-        const equipoActualizado = { ...prevEquipo, estado: prevEquipo.estado === "ACTIVO" ? "INACTIVO" as EstadoEquipo : prevEquipo.estado, laboratorioId: undefined };
-        setEquiposDisponibles([...equiposDisponibles, equipoActualizado]);
-      }
     } catch (error) {
       console.error("Error al asignar equipo:", error);
-      toast.error("No se pudo asignar el equipo");
+      toast.error("Error al asignar el equipo");
     }
 
     setDraggedEquipo(null);
@@ -408,53 +460,56 @@ export default function AsignarEquiposPage() {
     const slot = grid[y][x];
     if (!slot.equipo || !slot.equipoId) return;
 
+    // Determinar nuevo estado al quitar:
+    // - ACTIVO → INACTIVO
+    // - Otros estados (FALLA_REPORTADA, EN_REPARACION) → mantener
+    const nuevoEstado = slot.equipo.estado === "ACTIVO" ? "INACTIVO" : slot.equipo.estado;
+
+    // Preparar el grid actualizado
+    const updatedGrid = grid.map((row) => row.map((s) => {
+      if (s.y === y && s.x === x) {
+        return { ...s, equipoId: undefined, equipo: undefined };
+      }
+      return s;
+    }));
+
+    // ✅ ACTUALIZACIÓN OPTIMISTA: Actualizar UI PRIMERO (instantáneo)
+    setGrid(updatedGrid);
+
+    // Actualizar la lista de equipos disponibles localmente
+    const equipoActualizado = { ...slot.equipo, estado: nuevoEstado, laboratorioId: undefined };
+    setEquiposDisponibles(prev => [...prev, equipoActualizado]);
+
+    const mensaje = nuevoEstado === "INACTIVO"
+      ? "Equipo removido y cambiado a INACTIVO"
+      : `Equipo removido del laboratorio (mantiene estado: ${nuevoEstado})`;
+    toast.success(mensaje);
+
+    // ✅ GUARDAR EN BACKGROUND (no bloqueante)
     try {
-      // Determinar nuevo estado al quitar:
-      // - ACTIVO → INACTIVO
-      // - Otros estados (FALLA_REPORTADA, EN_REPARACION) → mantener
-      const nuevoEstado = slot.equipo.estado === "ACTIVO" ? "INACTIVO" : slot.equipo.estado;
-
-      // 1. Actualizar el equipo y sin laboratorio
-      await fetch(`/api/equipos_api/${slot.equipoId}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          estado: nuevoEstado,
-          laboratorioId: null,
+      const updatePromises = [
+        fetch(`/api/laboratorios/${labId}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ layoutJson: updatedGrid }),
         }),
+        fetch(`/api/equipos_api/${slot.equipoId}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            estado: nuevoEstado,
+            laboratorioId: null,
+          }),
+        })
+      ];
+
+      Promise.all(updatePromises).catch(err => {
+        console.error("Error guardando cambios:", err);
+        toast.error("Error al guardar, por favor recarga la página");
       });
-
-      // 2. Preparar el grid actualizado para enviarlo al servidor
-      const updatedGrid = grid.map((row) => row.map((s) => {
-        if (s.y === y && s.x === x) {
-          return { ...s, equipoId: undefined, equipo: undefined };
-        }
-        return s;
-      }));
-
-      // 3. Guardar el layout actualizado
-      await fetch(`/api/laboratorios/${labId}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          layoutJson: updatedGrid
-        }),
-      });
-
-      const mensaje = nuevoEstado === "INACTIVO"
-        ? "Equipo removido y cambiado a INACTIVO"
-        : `Equipo removido del laboratorio (mantiene estado: ${nuevoEstado})`;
-      toast.success(mensaje);
-
-      // Actualizar el estado local inmediatamente sin refrescar
-      setGrid(updatedGrid);
-
-      // Actualizar la lista de equipos disponibles localmente
-      const equipoActualizado = { ...slot.equipo, estado: nuevoEstado, laboratorioId: undefined };
-      setEquiposDisponibles([...equiposDisponibles, equipoActualizado]);
     } catch (error) {
       console.error("Error al quitar equipo:", error);
-      toast.error("No se pudo quitar el equipo");
+      toast.error("Error al quitar el equipo");
     }
   }
 
@@ -662,7 +717,7 @@ export default function AsignarEquiposPage() {
                           if (!hasRightPasillo) pasilloFondoBorders.push("border-r-2 border-r-gray-300");
 
                           return (
-                            <div key={slot.id} className="relative w-16 h-16 sm:w-20 sm:h-20 flex items-start justify-center">
+                            <div key={`${slot.id}-${slot.equipoId || 'empty'}`} className="relative w-16 h-16 sm:w-20 sm:h-20 flex items-start justify-center">
                               {/* Pasillo de fondo */}
                               <div className={`absolute inset-0 bg-gray-100 ${pasilloFondoBorders.join(" ")}`} />
 
@@ -732,7 +787,7 @@ export default function AsignarEquiposPage() {
 
                           return (
                             <div
-                              key={slot.id}
+                              key={`${slot.id}-${slot.equipoId || 'empty'}`}
                               className={`
                                 relative w-16 h-16 sm:w-20 sm:h-20
                                 flex flex-col items-center justify-center transition-all
@@ -787,7 +842,7 @@ export default function AsignarEquiposPage() {
 
                         return (
                         <div
-                          key={slot.id}
+                          key={`${slot.id}-${slot.equipoId || 'empty'}`}
                           onDragOver={handleDragOver}
                           onDrop={() => handleDrop(x, y)}
                           onTouchEnd={(e) => handleTouchEndOnSlot(e, x, y)}
