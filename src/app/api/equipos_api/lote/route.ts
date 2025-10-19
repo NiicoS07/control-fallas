@@ -72,12 +72,14 @@ export async function POST(req: Request) {
           ? (rolDocente && i === 0 ? RolEquipo.DOCENTE : RolEquipo.ESTUDIANTE) // si el tipo lo permite
           : null; // si no, no marcamos rol
 
+        const estadoFinal = estado ?? EstadoEquipo.INACTIVO;
+
         const equipo = await tx.equipo.create({
           data: {
             tipoId: tipo.id,
             marcaId: marcaId ?? null,
             modeloId: modeloId ?? null,
-            estado: estado ?? EstadoEquipo.INACTIVO,
+            estado: estadoFinal,
             rol,
             laboratorioId: lab ?? null,
             aulaId: aula ?? null,
@@ -86,6 +88,23 @@ export async function POST(req: Request) {
           },
         });
         creados.push(equipo);
+
+        // Registrar en historial la creación del equipo
+        try {
+          await tx.historialEquipo.create({
+            data: {
+              equipoId: equipo.id,
+              accion: "CREADO",
+              detalle: `Equipo creado en lote ${lote.etiqueta} con estado ${estadoFinal}`,
+              estadoNuevo: estadoFinal,
+              laboratorioNuevoId: lab,
+              aulaNuevoId: aula,
+            },
+          });
+        } catch (historialError) {
+          console.error("Error al registrar creación en historial:", historialError);
+          // No fallar la operación si falla el historial
+        }
       }
 
       return { lote, creados };

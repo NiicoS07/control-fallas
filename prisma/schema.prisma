@@ -174,13 +174,28 @@ model Equipo {
 
 /* ─────────── HISTORIAL Y TRAZABILIDAD ─────────── */
 model HistorialEquipo {
-  id           Int        @id @default(autoincrement())
-  equipoId     Int
-  equipo       Equipo     @relation(fields: [equipoId], references: [id])
-  fecha        DateTime   @default(now())
-  accion       String
-  detalle      String?
-  responsable  String?
+  id              Int           @id @default(autoincrement())
+  equipoId        Int
+  equipo          Equipo        @relation(fields: [equipoId], references: [id])
+  fecha           DateTime      @default(now())
+  accion          String        // "ASIGNADO", "DESASIGNADO", "CAMBIO_ESTADO", "CREADO", "DADO_BAJA"
+  detalle         String?
+  responsable     String?
+
+  // Ubicación anterior
+  laboratorioAnteriorId  Int?
+  aulaAnteriorId         Int?
+
+  // Ubicación nueva
+  laboratorioNuevoId     Int?
+  aulaNuevoId            Int?
+
+  // Estado anterior y nuevo (para cambios de estado)
+  estadoAnterior  EstadoEquipo?
+  estadoNuevo     EstadoEquipo?
+
+  @@index([equipoId])
+  @@index([fecha])
 }
 
 /* ─────────── PLANTILLAS (Presets) ─────────── */

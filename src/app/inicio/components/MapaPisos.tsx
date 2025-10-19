@@ -4,10 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import LoadingSpinner from "@/app/components/LoadingSpinner";
 
-type Estado = "ok" | "warn" | "down";
+type Estado = "ACTIVO" | "INACTIVO" | "FALLA_REPORTADA" | "EN_REPARACION" | "DADO_BAJA";
+type EstadoEquipo = "ACTIVO" | "INACTIVO" | "FALLA_REPORTADA" | "EN_REPARACION" | "DADO_BAJA";
 
-interface Laboratorio { id: number; nombre: string; numero?: string; }
-interface Aula { id: number; nombre: string; numero?: string; }
+interface Equipo { id: number; estado: EstadoEquipo; }
+interface Laboratorio { id: number; nombre: string; numero?: string; equipos?: Equipo[]; }
+interface Aula { id: number; nombre: string; numero?: string; equipos?: Equipo[]; }
 
 interface Piso {
   id: number;
@@ -38,6 +40,8 @@ export default function MapaPisos() {
   const [pisos, setPisos] = useState<Piso[]>([]);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<{ id: number; label?: string; estado: Estado; issues: string[]; pisoId: number; tipoPiso: "LABORATORIO" | "AULA" } | null>(null);
+  const [selectedInfo, setSelectedInfo] = useState<any>(null);
+  const [loadingInfo, setLoadingInfo] = useState(false);
 
   const bcRef = useRef<BroadcastChannel | null>(null);
 
@@ -68,6 +72,41 @@ export default function MapaPisos() {
     if (!n) return ["", ""];
     const parts = n.trim().split(/\s+/);
     return [parts[0] ?? "", parts[1] ?? ""];
+  };
+
+  // Calcular estado basado en equipos asignados
+  const calcularEstado = (piso: Piso, idSala: number): Estado => {
+    const sala = getSalaById(piso, idSala);
+    if (!sala || !sala.equipos || sala.equipos.length === 0) {
+      return "ACTIVO"; // Sin equipos = estado OK por defecto
+    }
+
+    // Prioridad: FALLA_REPORTADA > EN_REPARACION > DADO_BAJA > INACTIVO > ACTIVO
+    const estados = sala.equipos.map(e => e.estado);
+
+    if (estados.includes("FALLA_REPORTADA")) return "FALLA_REPORTADA";
+    if (estados.includes("EN_REPARACION")) return "EN_REPARACION";
+    if (estados.includes("DADO_BAJA")) return "DADO_BAJA";
+    if (estados.includes("INACTIVO")) return "INACTIVO";
+
+    return "ACTIVO";
+  };
+
+  // Generar issues basados en el estado
+  const generarIssues = (estado: Estado): string[] => {
+    switch (estado) {
+      case "FALLA_REPORTADA":
+        return ["Equipos con fallas reportadas"];
+      case "EN_REPARACION":
+        return ["Equipos en reparación"];
+      case "DADO_BAJA":
+        return ["Equipos dados de baja"];
+      case "INACTIVO":
+        return ["Equipos inactivos"];
+      case "ACTIVO":
+      default:
+        return [];
+    }
   };
 
   useEffect(() => {
@@ -136,6 +175,34 @@ export default function MapaPisos() {
     };
   }, []);
 
+  // Cargar información detallada cuando se selecciona un laboratorio/aula
+  useEffect(() => {
+    if (!selected) {
+      setSelectedInfo(null);
+      return;
+    }
+
+    async function fetchSelectedInfo() {
+      if (!selected) return;
+
+      setLoadingInfo(true);
+      try {
+        const endpoint = selected.tipoPiso === "LABORATORIO"
+          ? `/api/laboratorios/${selected.id}`
+          : `/api/aulas/${selected.id}`;
+        const res = await fetch(endpoint, { cache: "no-store" });
+        const data = await res.json();
+        setSelectedInfo(data);
+      } catch (e) {
+        console.error("Error al cargar información:", e);
+      } finally {
+        setLoadingInfo(false);
+      }
+    }
+
+    fetchSelectedInfo();
+  }, [selected]);
+
   // Bloquear scroll cuando el modal está abierto
   useEffect(() => {
     if (!selected) return;
@@ -197,8 +264,7 @@ export default function MapaPisos() {
                 <div key={y} className="flex justify-center gap-2 sm:gap-3">
                   {fila.map((c, x) => {
                     const idAsig = assignedId(piso, c);
-                    const estado: Estado =
-                      (x + y) % 3 === 0 ? "ok" : (x + y) % 2 === 0 ? "warn" : "down";
+                    const estado: Estado = idAsig ? calcularEstado(piso, idAsig) : "ACTIVO";
 
                     if (c.bloqueado) {
                       return (
@@ -236,24 +302,23 @@ className="w-[2.8rem] h-[2.8rem] sm:w-14 sm:h-14 md:w-[4.5rem] md:h-[4.5rem]
                           setSelected({
                             id: idAsig!,
                             estado,
-                            issues:
-                              estado === "ok"
-                                ? []
-                                : estado === "warn"
-                                ? ["Revisión pendiente"]
-                                : ["Error crítico detectado"],
+                            issues: generarIssues(estado),
                             label: nombre,
-                            pisoId: piso.id, // Guardar el ID del piso
-                            tipoPiso: piso.tipo, // Guardar el tipo de piso
+                            pisoId: piso.id,
+                            tipoPiso: piso.tipo,
                           })
                         }
                         className={`w-[2.8rem] h-[2.8rem] sm:w-14 sm:h-14 md:w-[4.5rem] md:h-[4.5rem]
                                     rounded-lg font-semibold border flex flex-col items-center justify-center text-[0.48rem] sm:text-[0.6rem] md:text-xs leading-tight text-center ${
- estado === "ok"
+ estado === "ACTIVO"
  ? "bg-green-50 border-green-300 text-green-700"
- : estado === "warn"
+ : estado === "INACTIVO"
+ ? "bg-blue-50 border-blue-300 text-blue-700"
+ : estado === "FALLA_REPORTADA"
+ ? "bg-red-50 border-red-300 text-red-800"
+ : estado === "EN_REPARACION"
  ? "bg-yellow-50 border-yellow-300 text-yellow-800"
- : "bg-red-50 border-red-300 text-red-800"
+ : "bg-gray-600 border-gray-700 text-white"
  } ${isSelected && selected.pisoId === piso.id && selected.tipoPiso === piso.tipo ? "ring-2 ring-red-600" : ""}
                                     hover:scale-[1.04] hover:z-10 relative transition-transform duration-150 ease-out`}
                       >
@@ -324,24 +389,75 @@ className="w-[2.8rem] h-[2.8rem] sm:w-14 sm:h-14 md:w-[4.5rem] md:h-[4.5rem]
                 <h4 className="font-bold text-lg mb-2">{selected.label}</h4>
                 <span
                   className={`inline-block px-2 py-1 text-xs rounded mb-4 ${
-                    selected.estado === "ok"
+                    selected.estado === "ACTIVO"
                       ? "bg-green-100 text-green-700"
-                      : selected.estado === "warn"
+                      : selected.estado === "INACTIVO"
+                      ? "bg-blue-100 text-blue-700"
+                      : selected.estado === "FALLA_REPORTADA"
+                      ? "bg-red-100 text-red-800"
+                      : selected.estado === "EN_REPARACION"
                       ? "bg-yellow-100 text-yellow-800"
-                      : "bg-red-100 text-red-800"
+                      : "bg-gray-600 text-white"
                   }`}
                 >
-                  Estado: {selected.estado === "ok" ? "OK" : selected.estado === "warn" ? "Atención" : "Crítico"}
+                  Estado: {
+                    selected.estado === "ACTIVO" ? "Activo" :
+                    selected.estado === "INACTIVO" ? "Inactivo" :
+                    selected.estado === "FALLA_REPORTADA" ? "Falla Reportada" :
+                    selected.estado === "EN_REPARACION" ? "En Reparación" :
+                    "Dado de Baja"
+                  }
                 </span>
 
-                <p className="font-medium">Fallas reportadas:</p>
-                <ul className="list-disc list-inside text-sm text-gray-700 mb-1">
+                {loadingInfo ? (
+                  <div className="flex items-center justify-center py-4">
+                    <div className="text-gray-500 text-sm">Cargando información...</div>
+                  </div>
+                ) : selectedInfo ? (
+                  <div className="space-y-3 mb-4">
+                    {selectedInfo.numero && (
+                      <div>
+                        <span className="text-sm text-gray-600">Número:</span>
+                        <p className="font-semibold">{selectedInfo.numero}</p>
+                      </div>
+                    )}
+                    {selectedInfo.piso && (
+                      <div>
+                        <span className="text-sm text-gray-600">Piso:</span>
+                        <p className="font-semibold">{selectedInfo.piso.nombre}</p>
+                      </div>
+                    )}
+                    {selectedInfo.layoutJson && (
+                      <div>
+                        <span className="text-sm text-gray-600">Equipos asignados:</span>
+                        <p className="font-semibold">
+                          {selectedInfo.layoutJson.flat().filter((s: any) => s.equipo).length} equipos
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                ) : null}
+
+                <p className="font-medium mb-2">Fallas reportadas:</p>
+                <ul className="list-disc list-inside text-sm text-gray-700 mb-4">
                   {selected.issues.length > 0 ? (
                     selected.issues.map((issue, i) => <li key={i}>{issue}</li>)
                   ) : (
                     <li className="text-gray-400">Sin fallas registradas.</li>
                   )}
                 </ul>
+
+                <button
+                  onClick={() => {
+                    const path = selected.tipoPiso === "LABORATORIO"
+                      ? `/laboratorios/${selected.id}`
+                      : `/aulas/${selected.id}`;
+                    window.location.href = path;
+                  }}
+                  className="w-full px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition font-medium"
+                >
+                  Ver detalles completos
+                </button>
               </div>
             </div>
           </div>,

@@ -97,6 +97,23 @@ export async function POST(req: Request) {
       },
     });
 
+    // Registrar en historial la creación del equipo
+    try {
+      await prisma.historialEquipo.create({
+        data: {
+          equipoId: nuevo.id,
+          accion: "CREADO",
+          detalle: `Equipo creado con estado ${nuevo.estado}`,
+          estadoNuevo: nuevo.estado,
+          laboratorioNuevoId: nuevo.laboratorioId,
+          aulaNuevoId: nuevo.aulaId,
+        },
+      });
+    } catch (historialError) {
+      console.error("Error al registrar creación en historial:", historialError);
+      // No fallar la operación si falla el historial
+    }
+
     return NextResponse.json(nuevo);
   } catch (e) {
     console.error("POST /api/equipos_api", e);

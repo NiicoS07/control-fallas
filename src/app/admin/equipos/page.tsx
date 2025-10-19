@@ -435,6 +435,16 @@ export default function GestionEquiposPage() {
         showAlert("Equipo actualizado", "Los cambios se guardaron correctamente.", "success");
         setEditando(null);
         cargarEquipos();
+
+        // Publicar evento de actualización para sincronización en tiempo real
+        try {
+          const bc = new BroadcastChannel("equipos-updated");
+          bc.postMessage({ type: "equipo-updated", equipoId: editando.id });
+          bc.close();
+        } catch (e) {
+          // BroadcastChannel no disponible o falló
+          console.warn("No se pudo publicar evento de actualización:", e);
+        }
       } else {
         const e = await res.json().catch(() => ({}));
         showAlert("Error al actualizar", e?.error || "Intenta nuevamente.", "danger");
@@ -471,6 +481,15 @@ export default function GestionEquiposPage() {
           if (res.ok) {
             showAlert("Equipo dado de baja", "Se actualizó el estado a dado de baja y fue removido de su asignación.", "success");
             cargarEquipos();
+
+            // Publicar evento de actualización para sincronización en tiempo real
+            try {
+              const bc = new BroadcastChannel("equipos-updated");
+              bc.postMessage({ type: "equipo-updated", equipoId: id });
+              bc.close();
+            } catch (e) {
+              console.warn("No se pudo publicar evento de actualización:", e);
+            }
           } else {
             const e = await res.json().catch(() => ({}));
             showAlert("Error al dar de baja", e?.error || "Intenta nuevamente.", "danger");

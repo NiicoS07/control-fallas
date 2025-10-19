@@ -85,6 +85,29 @@ export default function VistaAulasPage() {
     }
 
     fetchData();
+
+    // Escuchar actualizaciones en tiempo real via BroadcastChannel
+    const bcEquipos = new BroadcastChannel("equipos-updated");
+    const bcAulas = new BroadcastChannel("aulas");
+
+    const handleEquipoUpdate = () => {
+      // Refetch cuando cambian equipos
+      fetchData();
+    };
+
+    const handleAulaUpdate = (e: MessageEvent) => {
+      if (e?.data?.type === "aulas-updated") {
+        fetchData();
+      }
+    };
+
+    bcEquipos.onmessage = handleEquipoUpdate;
+    bcAulas.onmessage = handleAulaUpdate;
+
+    return () => {
+      bcEquipos.close();
+      bcAulas.close();
+    };
   }, []);
 
   // Bloquear scroll cuando el modal está abierto
@@ -114,13 +137,13 @@ export default function VistaAulasPage() {
       case "ACTIVO":
         return "bg-green-500";
       case "INACTIVO":
-        return "bg-gray-400";
+        return "bg-blue-500";
       case "FALLA_REPORTADA":
-        return "bg-yellow-500";
+        return "bg-red-500";
       case "EN_REPARACION":
-        return "bg-orange-500";
+        return "bg-yellow-500";
       case "DADO_BAJA":
-        return "bg-red-600";
+        return "bg-gray-600";
       default:
         return "bg-gray-300";
     }
@@ -159,23 +182,27 @@ export default function VistaAulasPage() {
     if (slot.type === "PROYECTOR" && slot.equipo) {
       const equipo = slot.equipo;
 
-      // Colores similares a MapaPisos
+      // Colores según el nuevo esquema
       let bgColor = "bg-green-50";
       let borderColor = "border-green-300";
       let textColor = "text-green-700";
 
       if (equipo.estado === "FALLA_REPORTADA") {
-        bgColor = "bg-yellow-50";
-        borderColor = "border-yellow-300";
-        textColor = "text-yellow-800";
-      } else if (equipo.estado === "EN_REPARACION") {
         bgColor = "bg-red-50";
         borderColor = "border-red-300";
         textColor = "text-red-800";
-      } else if (equipo.estado === "INACTIVO" || equipo.estado === "DADO_BAJA") {
-        bgColor = "bg-gray-50";
-        borderColor = "border-gray-300";
-        textColor = "text-gray-700";
+      } else if (equipo.estado === "EN_REPARACION") {
+        bgColor = "bg-yellow-50";
+        borderColor = "border-yellow-300";
+        textColor = "text-yellow-800";
+      } else if (equipo.estado === "INACTIVO") {
+        bgColor = "bg-blue-50";
+        borderColor = "border-blue-300";
+        textColor = "text-blue-700";
+      } else if (equipo.estado === "DADO_BAJA") {
+        bgColor = "bg-gray-600";
+        borderColor = "border-gray-700";
+        textColor = "text-white";
       }
 
       return (

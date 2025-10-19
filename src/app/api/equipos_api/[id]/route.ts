@@ -89,7 +89,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     // Primero obtener el equipo actual para saber si está asignado a un laboratorio/aula
     const equipoActual = await prisma.equipo.findUnique({
       where: { id },
-      select: { laboratorioId: true, aulaId: true },
+      select: { laboratorioId: true, aulaId: true, estado: true },
     });
 
     if (!equipoActual) {
@@ -191,6 +191,56 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     }
 
     const out = await prisma.equipo.update({ where: { id }, data });
+
+    // Registrar en historial los cambios importantes
+    try {
+      // Cambio de estado
+      if (data.estado && data.estado !== equipoActual.estado) {
+        await prisma.historialEquipo.create({
+          data: {
+            equipoId: id,
+            accion: data.estado === EstadoEquipo.DADO_BAJA ? "DADO_BAJA" : "CAMBIO_ESTADO",
+            detalle: `Estado cambiado de ${equipoActual.estado} a ${data.estado}`,
+            estadoAnterior: equipoActual.estado,
+            estadoNuevo: data.estado,
+          },
+        });
+      }
+
+      // Cambio de ubicación (laboratorio)
+      if ("laboratorioId" in data && data.laboratorioId !== equipoActual.laboratorioId) {
+        await prisma.historialEquipo.create({
+          data: {
+            equipoId: id,
+            accion: data.laboratorioId === null ? "DESASIGNADO" : "ASIGNADO",
+            detalle: data.laboratorioId === null
+              ? "Equipo removido del laboratorio"
+              : `Equipo asignado a laboratorio ID ${data.laboratorioId}`,
+            laboratorioAnteriorId: equipoActual.laboratorioId,
+            laboratorioNuevoId: data.laboratorioId,
+          },
+        });
+      }
+
+      // Cambio de ubicación (aula)
+      if ("aulaId" in data && data.aulaId !== equipoActual.aulaId) {
+        await prisma.historialEquipo.create({
+          data: {
+            equipoId: id,
+            accion: data.aulaId === null ? "DESASIGNADO" : "ASIGNADO",
+            detalle: data.aulaId === null
+              ? "Equipo removido del aula"
+              : `Equipo asignado a aula ID ${data.aulaId}`,
+            aulaAnteriorId: equipoActual.aulaId,
+            aulaNuevoId: data.aulaId,
+          },
+        });
+      }
+    } catch (historialError) {
+      console.error("Error al registrar en historial:", historialError);
+      // No fallar la operación si falla el historial
+    }
+
     return NextResponse.json(out);
   } catch (e) {
     console.error("Error en PUT /api/equipos_api/[id]:", e);

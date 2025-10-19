@@ -9,10 +9,32 @@ export async function GET() {
     const pisos = await prisma.piso.findMany({
       include: {
         laboratorios: {
-          select: { id: true, nombre: true, numero: true, layoutJson: true },
+          select: {
+            id: true,
+            nombre: true,
+            numero: true,
+            layoutJson: true,
+            equipos: {
+              select: {
+                id: true,
+                estado: true,
+              },
+            },
+          },
         },
         aulas: {
-          select: { id: true, nombre: true, numero: true, layoutJson: true },
+          select: {
+            id: true,
+            nombre: true,
+            numero: true,
+            layoutJson: true,
+            equipos: {
+              select: {
+                id: true,
+                estado: true,
+              },
+            },
+          },
         },
       },
       orderBy: { numero: "asc" },
