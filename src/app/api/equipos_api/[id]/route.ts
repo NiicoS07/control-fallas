@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { EstadoEquipo, RolEquipo } from "@prisma/client";
-import { syncEquipoToFirestore } from "@/lib/firestore-sync";
+import { syncEquipoToFirestore } from "@/lib/firestore-admin";
 
 function toNum(v: any) {
   if (v === null || v === undefined) return null;
