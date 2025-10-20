@@ -382,30 +382,11 @@ export default function GestionEquiposPage() {
     });
 
     const allowDocente = !!tipoEquipo?.allowRolDocente;
-    const allowLab = !!tipoEquipo?.allowLaboratorio;
-    const allowAula = !!tipoEquipo?.allowAula;
-    const showUbicacionEdit = editEstado === "ACTIVO" && (allowLab || allowAula);
 
     // Validar rol
     if (editRol && !allowDocente) {
       showAlert("Rol no permitido", "Este tipo de equipo no admite rol DOCENTE.", "danger");
       return;
-    }
-
-    // Validar ubicación si es ACTIVO
-    if (showUbicacionEdit) {
-      if (allowLab && allowAula && editDestino === null) {
-        showAlert("Falta destino", "Elige si asignarás a Laboratorio o Aula.", "danger");
-        return;
-      }
-      if (editDestino === "LAB" && editLaboratorioId === "") {
-        showAlert("Falta laboratorio", "Selecciona un laboratorio.", "danger");
-        return;
-      }
-      if (editDestino === "AULA" && editAulaId === "") {
-        showAlert("Falta aula", "Selecciona un aula.", "danger");
-        return;
-      }
     }
 
     setSaving(true);
@@ -415,15 +396,7 @@ export default function GestionEquiposPage() {
         rol: editRol || null,
       };
 
-      // Solo agregar ubicación si el estado es ACTIVO
-      if (showUbicacionEdit && editDestino) {
-        body.ubicacion = {};
-        if (editDestino === "LAB" && editLaboratorioId !== "") {
-          body.ubicacion.laboratorioId = Number(editLaboratorioId);
-        } else if (editDestino === "AULA" && editAulaId !== "") {
-          body.ubicacion.aulaId = Number(editAulaId);
-        }
-      }
+      // Ya NO manejamos ubicación aquí - solo se asigna desde el layout
 
       const res = await fetch(`/api/equipos_api/${editando.id}`, {
         method: "PUT",
@@ -1019,12 +992,15 @@ export default function GestionEquiposPage() {
                     value={editEstado}
                     onChange={(e) => setEditEstado(e.target.value)}
                   >
-                    {ESTADOS.filter(s => s !== "DADO_BAJA").map((s) => (
+                    {ESTADOS.filter(s => s !== "DADO_BAJA" && s !== "ACTIVO").map((s) => (
                       <option key={s} value={s}>
                         {s}
                       </option>
                     ))}
                   </select>
+                  <p className="text-xs text-gray-500 mt-1.5">
+                    ℹ️ El estado ACTIVO solo se asigna al colocar el equipo en el layout del laboratorio/aula
+                  </p>
                 </div>
 
                 {/* Rol (si el tipo lo permite) */}
@@ -1046,8 +1022,8 @@ export default function GestionEquiposPage() {
                   </div>
                 )}
 
-                {/* Ubicación (solo si estado es ACTIVO) */}
-                {showUbicacionEdit && (
+                {/* INFO: Ubicación ya no se maneja aquí */}
+                {false && showUbicacionEdit && (
                   <div className="border-t pt-4">
                     <label className="flex items-center gap-2 text-sm font-medium mb-2 text-gray-700">
                       <MapPin className="w-4 h-4 text-gray-500" />

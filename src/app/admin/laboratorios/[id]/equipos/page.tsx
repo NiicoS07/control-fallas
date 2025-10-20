@@ -437,6 +437,7 @@ export default function AsignarEquiposPage() {
           body: JSON.stringify({
             estado: nuevoEstadoDragged,
             laboratorioId: labId,
+            _allowSetActive: true, // Permitir cambiar a ACTIVO desde el layout
           }),
         })
       );

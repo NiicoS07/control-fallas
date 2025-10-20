@@ -58,6 +58,14 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   if ("descripcion" in b) data.descripcion = b.descripcion ?? null;
 
   if (b?.estado && Object.values(EstadoEquipo).includes(b.estado as EstadoEquipo)) {
+    // RESTRICCIÓN: No permitir cambiar a ACTIVO directamente desde API
+    // El estado ACTIVO solo se asigna desde el layout (drag & drop)
+    if (b.estado === "ACTIVO" && !b._allowSetActive) {
+      return NextResponse.json(
+        { error: "No se puede cambiar a ACTIVO desde aquí. Asigna el equipo en el layout del laboratorio/aula." },
+        { status: 400 }
+      );
+    }
     data.estado = b.estado as EstadoEquipo;
   }
 

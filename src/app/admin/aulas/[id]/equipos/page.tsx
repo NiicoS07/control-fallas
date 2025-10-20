@@ -321,6 +321,7 @@ export default function AsignarEquiposAulaPage() {
           body: JSON.stringify({
             estado: nuevoEstadoDragged,
             aulaId: aulaId,
+            _allowSetActive: true, // Permitir cambiar a ACTIVO desde el layout
           }),
         })
       );
