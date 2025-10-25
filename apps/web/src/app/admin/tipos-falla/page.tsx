@@ -323,11 +323,13 @@ export default function TiposFallaPage() {
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-1">
                       <h3 className="text-base font-semibold text-gray-900">{tipo.nombre}</h3>
-                      {tipo.activo ? (
-                        <CheckCircle className="w-4 h-4 text-green-600" title="Activo" />
-                      ) : (
-                        <XCircle className="w-4 h-4 text-gray-400" title="Inactivo" />
-                      )}
+                      <span title={tipo.activo ? "Activo" : "Inactivo"}>
+                        {tipo.activo ? (
+                          <CheckCircle className="w-4 h-4 text-green-600" />
+                        ) : (
+                          <XCircle className="w-4 h-4 text-gray-400" />
+                        )}
+                      </span>
                     </div>
                     {tipo.descripcion && (
                       <p className="text-sm text-gray-600">{tipo.descripcion}</p>
