@@ -96,7 +96,7 @@ export function RutInput({
       />
       {isValid === false && displayValue.length > 0 && (
         <p className="mt-1 text-sm text-red-600 dark:text-red-400">
-          RUT inválido (debe ser mayor a 1.000.000)
+          RUT inválido
         </p>
       )}
       {isValid === true && (
