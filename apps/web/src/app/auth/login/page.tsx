@@ -40,7 +40,7 @@ function LoginForm() {
       return;
     }
 
-    // Obtener valores directamente del formulario para evitar problemas con autocomplete
+    // Obtener valores directamente del formulario
     const form = e.currentTarget;
     const emailInput = form.elements.namedItem('email') as HTMLInputElement;
     const passwordInput = form.elements.namedItem('password') as HTMLInputElement;
@@ -48,58 +48,73 @@ function LoginForm() {
     const email = emailInput?.value || formData.email;
     const password = passwordInput?.value || formData.password;
 
-    console.log('📧 Email:', email);
-    console.log('🔑 Password length:', password?.length || 0);
-
     if (!email || !password) {
       toast.error('Por favor completa todos los campos');
       return;
     }
 
+    // Guardar o eliminar email según "Recordarme"
+    if (rememberMe) {
+      localStorage.setItem('rememberedEmail', email);
+    } else {
+      localStorage.removeItem('rememberedEmail');
+    }
+
     setIsLoading(true);
 
     try {
-      // Guardar o eliminar email según "Recordarme" ANTES del signIn
-      if (rememberMe) {
-        localStorage.setItem('rememberedEmail', email);
-      } else {
-        localStorage.removeItem('rememberedEmail');
-      }
+      console.log('🔐 Iniciando sesión con NextAuth...');
 
-      console.log('🚀 Iniciando signIn...');
-
-      // Usar signIn con redirect false para control manual
+      // Usar signIn de NextAuth directamente
       const result = await signIn('credentials', {
-        email: email,
-        password: password,
+        email,
+        password,
         redirect: false,
+        callbackUrl: callbackUrl === '/' ? '/inicio' : callbackUrl,
       });
 
-      console.log('✅ Resultado completo de signIn:', JSON.stringify(result, null, 2));
+      console.log('📊 Resultado de signIn:', result);
 
       if (result?.error) {
-        // Error en autenticación
-        console.error('❌ Error en login:', result.error);
-        toast.error(result.error);
+        console.error('❌ Error en signIn:', result.error);
+
+        // Parsear el mensaje de error
+        let errorMessage = 'Error al iniciar sesión';
+        if (result.error.includes('desactivada')) {
+          errorMessage = 'Esta cuenta ha sido desactivada';
+        } else if (result.error.includes('activar tu cuenta')) {
+          errorMessage = 'Debes activar tu cuenta antes de iniciar sesión. Revisa tu email.';
+        } else if (result.error.includes('incorrecta') || result.error.includes('no encontrado')) {
+          errorMessage = 'Credenciales incorrectas';
+        }
+
+        toast.error(errorMessage);
         setIsLoading(false);
-      } else if (result?.ok) {
-        // Éxito
-        console.log('✅ Login exitoso, redirigiendo a:', callbackUrl);
+        return;
+      }
+
+      if (result?.ok) {
+        console.log('✅ SignIn exitoso');
         toast.success('¡Bienvenido!');
 
-        // Esperar un momento para que las cookies se establezcan
-        await new Promise(resolve => setTimeout(resolve, 200));
+        // Pequeño delay para el toast
+        await new Promise(resolve => setTimeout(resolve, 300));
 
-        // Redirigir
-        window.location.href = callbackUrl;
-      } else {
-        console.error('⚠️ Respuesta inesperada:', result);
-        toast.error('Error desconocido al iniciar sesión');
-        setIsLoading(false);
+        // Forzar recarga completa para que el middleware detecte la sesión
+        const finalUrl = result.url || callbackUrl;
+        console.log('🔄 Redirigiendo a:', finalUrl);
+
+        window.location.href = finalUrl;
+        return;
       }
+
+      // Si llegamos aquí, algo salió mal
+      console.error('⚠️ Resultado inesperado:', result);
+      toast.error('Error inesperado al iniciar sesión');
+      setIsLoading(false);
     } catch (error) {
-      console.error('💥 Error durante el login:', error);
-      toast.error('Error al iniciar sesión. Por favor intenta de nuevo.');
+      console.error('💥 Error en login:', error);
+      toast.error('Error al conectar con el servidor');
       setIsLoading(false);
     }
   };

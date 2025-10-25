@@ -12,6 +12,10 @@ import {
   Settings,
   ArrowLeft,
   Clock,
+  FileText,
+  CheckCircle,
+  XCircle,
+  AlertCircle,
 } from "lucide-react";
 import LoadingSpinner from "@/app/components/LoadingSpinner";
 import { getRealtimeClient } from "@/lib/realtime";
@@ -62,6 +66,9 @@ export default function LaboratorioViewPage() {
     equipo: Equipo;
     slot: Slot;
   } | null>(null);
+  const [tickets, setTickets] = useState<any[]>([]);
+  const [loadingTickets, setLoadingTickets] = useState(true);
+  const [selectedTicket, setSelectedTicket] = useState<any | null>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -84,6 +91,27 @@ export default function LaboratorioViewPage() {
 
     fetchData();
 
+    // Cargar tickets del laboratorio
+    async function fetchTickets() {
+      try {
+        const res = await fetch(`/api/tickets?laboratorioId=${labId}`, { cache: "no-store" });
+        if (res.ok) {
+          const data = await res.json();
+          if (isMounted) {
+            setTickets(data);
+          }
+        }
+      } catch (e) {
+        console.error("Error al obtener tickets:", e);
+      } finally {
+        if (isMounted) {
+          setLoadingTickets(false);
+        }
+      }
+    }
+
+    fetchTickets();
+
     // Obtener cliente de tiempo real (Firebase o BroadcastChannel según config)
     const client = getRealtimeClient();
     console.log(`📡 Listeners activos en /laboratorios/${labId}`);
@@ -92,6 +120,7 @@ export default function LaboratorioViewPage() {
       console.log(`🔔 Evento recibido en /laboratorios/${labId}`);
       if (isMounted) {
         fetchData();
+        fetchTickets(); // También recargar tickets
       }
     };
 
@@ -108,13 +137,13 @@ export default function LaboratorioViewPage() {
 
   // Bloquear scroll cuando el modal está abierto
   useEffect(() => {
-    if (!selectedEquipo) return;
+    if (!selectedEquipo && !selectedTicket) return;
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
       document.body.style.overflow = prev;
     };
-  }, [selectedEquipo]);
+  }, [selectedEquipo, selectedTicket]);
 
   if (loading) {
     return <LoadingSpinner message="Cargando laboratorio..." />;
@@ -413,23 +442,99 @@ export default function LaboratorioViewPage() {
           {/* Historial de fallas (100% en móvil/tablet, 1/3 en desktop) */}
           <div className="lg:col-span-1">
             <div className="bg-white rounded-xl shadow p-4 md:p-6">
-              <div className="flex items-center gap-2 mb-4">
-                <Clock className="w-5 h-5 text-gray-600" />
-                <h2 className="text-lg font-semibold">Historial de Fallas</h2>
+              <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center gap-2">
+                  <FileText className="w-5 h-5 text-gray-600" />
+                  <h2 className="text-lg font-semibold">Tickets Reportados</h2>
+                </div>
+                {tickets.length > 0 && (
+                  <span className="text-xs bg-red-100 text-red-700 px-2 py-1 rounded-full font-semibold">
+                    {tickets.length}
+                  </span>
+                )}
               </div>
 
-              {/* Placeholder para implementación futura */}
-              <div className="text-center py-8">
-                <div className="mb-3">
-                  <Clock className="w-12 h-12 mx-auto text-gray-300" />
+              {loadingTickets ? (
+                <div className="flex items-center justify-center py-8">
+                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-red-600"></div>
                 </div>
-                <p className="text-gray-500 text-sm mb-2">
-                  El historial de fallas será implementado próximamente
-                </p>
-                <p className="text-gray-400 text-xs">
-                  Aquí podrás ver un registro de todas las fallas reportadas en este laboratorio
-                </p>
-              </div>
+              ) : tickets.length === 0 ? (
+                <div className="text-center py-8">
+                  <div className="mb-3">
+                    <CheckCircle className="w-12 h-12 mx-auto text-green-300" />
+                  </div>
+                  <p className="text-gray-500 text-sm mb-1">
+                    Sin fallas reportadas
+                  </p>
+                  <p className="text-gray-400 text-xs">
+                    Este laboratorio no tiene tickets activos
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3 max-h-[600px] overflow-y-auto pr-2 custom-scrollbar">
+                  {tickets.map((ticket) => {
+                    const estadoConfig = {
+                      PENDIENTE: { bg: "bg-yellow-50", border: "border-yellow-200", text: "text-yellow-700", icon: AlertCircle },
+                      EN_REVISION: { bg: "bg-blue-50", border: "border-blue-200", text: "text-blue-700", icon: Clock },
+                      REPARADO: { bg: "bg-green-50", border: "border-green-200", text: "text-green-700", icon: CheckCircle },
+                      CERRADO: { bg: "bg-gray-50", border: "border-gray-200", text: "text-gray-700", icon: CheckCircle },
+                      CANCELADO: { bg: "bg-red-50", border: "border-red-200", text: "text-red-700", icon: XCircle },
+                    };
+                    const config = estadoConfig[ticket.estado as keyof typeof estadoConfig] || estadoConfig.PENDIENTE;
+                    const IconEstado = config.icon;
+
+                    return (
+                      <button
+                        key={ticket.id}
+                        onClick={() => setSelectedTicket(ticket)}
+                        className={`w-full text-left p-3 rounded-lg border ${config.border} ${config.bg} transition-all hover:shadow-md cursor-pointer`}
+                      >
+                        <div className="flex items-start justify-between gap-2 mb-2">
+                          <h3 className="font-semibold text-sm text-gray-900 line-clamp-1">
+                            {ticket.titulo}
+                          </h3>
+                          <IconEstado className={`w-4 h-4 flex-shrink-0 ${config.text}`} />
+                        </div>
+
+                        {ticket.descripcion && (
+                          <p className="text-xs text-gray-600 mb-2 line-clamp-2">
+                            {ticket.descripcion}
+                          </p>
+                        )}
+
+                        <div className="flex items-center justify-between text-xs">
+                          <span className={`font-medium ${config.text}`}>
+                            {ticket.estado.replace(/_/g, " ")}
+                          </span>
+                          <span className="text-gray-500">
+                            {ticket.itemsEquipo?.length || 0} equipo{ticket.itemsEquipo?.length !== 1 ? "s" : ""}
+                          </span>
+                        </div>
+
+                        {ticket.reportadoPorNombre && (
+                          <div className="mt-2 pt-2 border-t border-gray-200/50">
+                            <span className="text-xs text-gray-500">
+                              Reportado por: <span className="font-medium text-gray-700">{ticket.reportadoPorNombre}</span>
+                            </span>
+                          </div>
+                        )}
+
+                        <div className="mt-2 pt-2 border-t border-gray-200/50">
+                          <span className="text-xs text-gray-400">
+                            {new Date(ticket.fechaReporte).toLocaleString("es-ES", {
+                              day: "2-digit",
+                              month: "short",
+                              year: "numeric",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -522,6 +627,279 @@ export default function LaboratorioViewPage() {
           </div>,
           document.body
         )}
+
+      {/* Modal de detalles del ticket */}
+      {selectedTicket &&
+        createPortal(
+          <div className="fixed inset-0 z-[9999]">
+            <div
+              className="absolute inset-0 bg-black/60"
+              onClick={() => setSelectedTicket(null)}
+              aria-hidden="true"
+            />
+            <div className="relative z-[1] flex min-h-full items-center justify-center p-4">
+              <div
+                className="bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto relative"
+                role="dialog"
+                aria-modal="true"
+              >
+                {/* Header */}
+                <div className="sticky top-0 bg-white border-b px-6 py-4 rounded-t-xl z-10">
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="flex-1">
+                      <div className="flex items-center gap-3 mb-2">
+                        <FileText className="w-6 h-6 text-red-600" />
+                        <h2 className="text-xl font-bold text-gray-900">
+                          {selectedTicket.titulo}
+                        </h2>
+                      </div>
+                      {selectedTicket.descripcion && (
+                        <p className="text-sm text-gray-600">
+                          {selectedTicket.descripcion}
+                        </p>
+                      )}
+                    </div>
+                    <button
+                      onClick={() => setSelectedTicket(null)}
+                      className="text-gray-400 hover:text-gray-600 transition p-2 hover:bg-gray-100 rounded-lg"
+                      aria-label="Cerrar"
+                    >
+                      <span className="text-2xl leading-none">×</span>
+                    </button>
+                  </div>
+
+                  {/* Estado y metadata */}
+                  <div className="flex flex-wrap items-center gap-3 mt-4">
+                    {(() => {
+                      const estadoConfig = {
+                        PENDIENTE: { bg: "bg-yellow-100", text: "text-yellow-800", label: "Pendiente" },
+                        EN_REVISION: { bg: "bg-blue-100", text: "text-blue-800", label: "En Revisión" },
+                        REPARADO: { bg: "bg-green-100", text: "text-green-800", label: "Reparado" },
+                        CERRADO: { bg: "bg-gray-100", text: "text-gray-800", label: "Cerrado" },
+                        CANCELADO: { bg: "bg-red-100", text: "text-red-800", label: "Cancelado" },
+                      };
+                      const config = estadoConfig[selectedTicket.estado as keyof typeof estadoConfig] || estadoConfig.PENDIENTE;
+                      return (
+                        <span className={`px-3 py-1 rounded-full text-sm font-semibold ${config.bg} ${config.text}`}>
+                          {config.label}
+                        </span>
+                      );
+                    })()}
+                    <span className="text-sm text-gray-500">
+                      #{selectedTicket.id}
+                    </span>
+                    <span className="text-sm text-gray-500">
+                      {new Date(selectedTicket.fechaReporte).toLocaleString("es-ES", {
+                        day: "2-digit",
+                        month: "long",
+                        year: "numeric",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Contenido */}
+                <div className="p-6 space-y-6">
+                  {/* Información del reporte */}
+                  <div className="bg-gray-50 rounded-lg p-4">
+                    <h3 className="text-sm font-semibold text-gray-700 mb-3">
+                      Información del Reporte
+                    </h3>
+                    <div className="grid grid-cols-2 gap-4 text-sm">
+                      <div>
+                        <span className="text-gray-600">Reportado por:</span>
+                        <p className="font-medium text-gray-900">
+                          {selectedTicket.reportadoPorNombre || "Sistema"}
+                        </p>
+                      </div>
+                      {selectedTicket.asignadoANombre && (
+                        <div>
+                          <span className="text-gray-600">Asignado a:</span>
+                          <p className="font-medium text-gray-900">
+                            {selectedTicket.asignadoANombre}
+                          </p>
+                        </div>
+                      )}
+                      {selectedTicket.fechaCierre && (
+                        <div>
+                          <span className="text-gray-600">Fecha de cierre:</span>
+                          <p className="font-medium text-gray-900">
+                            {new Date(selectedTicket.fechaCierre).toLocaleString("es-ES", {
+                              day: "2-digit",
+                              month: "short",
+                              year: "numeric",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Equipos afectados */}
+                  <div>
+                    <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center gap-2">
+                      <Monitor className="w-4 h-4" />
+                      Equipos Afectados ({selectedTicket.itemsEquipo?.length || 0})
+                    </h3>
+                    <div className="space-y-3">
+                      {selectedTicket.itemsEquipo?.map((item: any, index: number) => {
+                        const itemEstadoConfig = {
+                          PENDIENTE: { bg: "bg-yellow-50", border: "border-yellow-200", text: "text-yellow-700" },
+                          EN_REVISION: { bg: "bg-blue-50", border: "border-blue-200", text: "text-blue-700" },
+                          REPARADO: { bg: "bg-green-50", border: "border-green-200", text: "text-green-700" },
+                          CERRADO: { bg: "bg-gray-50", border: "border-gray-200", text: "text-gray-700" },
+                          CANCELADO: { bg: "bg-red-50", border: "border-red-200", text: "text-red-700" },
+                        };
+                        const itemConfig = itemEstadoConfig[item.estado as keyof typeof itemEstadoConfig] || itemEstadoConfig.PENDIENTE;
+
+                        return (
+                          <div
+                            key={item.id}
+                            className={`border rounded-lg p-4 ${itemConfig.border} ${itemConfig.bg}`}
+                          >
+                            <div className="flex items-start justify-between mb-3">
+                              <div className="flex items-center gap-3">
+                                <Monitor className="w-5 h-5 text-gray-600" />
+                                <div>
+                                  <p className="font-semibold text-gray-900">
+                                    {item.equipo?.tipo?.nombre || "Equipo"}
+                                    {item.equipo?.codigoQR && (
+                                      <span className="ml-2 text-xs font-mono text-gray-500">
+                                        {item.equipo.codigoQR}
+                                      </span>
+                                    )}
+                                  </p>
+                                  {(item.equipo?.marca || item.equipo?.modelo) && (
+                                    <p className="text-xs text-gray-600">
+                                      {item.equipo?.marca?.nombre} {item.equipo?.modelo?.nombre}
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+                              <span className={`px-2 py-1 rounded text-xs font-medium ${itemConfig.text} bg-white/50`}>
+                                {item.estado.replace(/_/g, " ")}
+                              </span>
+                            </div>
+
+                            {item.tipoFalla && (
+                              <div className="mb-2">
+                                <span className="inline-flex items-center gap-1 px-2 py-1 bg-white/70 rounded text-xs font-medium text-gray-700">
+                                  <AlertTriangle className="w-3 h-3" />
+                                  {item.tipoFalla.nombre}
+                                </span>
+                              </div>
+                            )}
+
+                            <div className="bg-white/70 rounded p-3 text-sm">
+                              <p className="text-gray-700">
+                                {item.descripcionFalla}
+                              </p>
+                            </div>
+
+                            {item.notasTecnico && (
+                              <div className="mt-3 bg-blue-50/70 border-l-2 border-blue-400 pl-3 py-2">
+                                <p className="text-xs font-semibold text-blue-900 mb-1">
+                                  Notas del Técnico:
+                                </p>
+                                <p className="text-sm text-blue-800">
+                                  {item.notasTecnico}
+                                </p>
+                              </div>
+                            )}
+
+                            {item.fechaResolucion && (
+                              <div className="mt-2 text-xs text-gray-500">
+                                Resuelto el {new Date(item.fechaResolucion).toLocaleString("es-ES", {
+                                  day: "2-digit",
+                                  month: "short",
+                                  year: "numeric",
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Comentarios */}
+                  {selectedTicket.comentarios && selectedTicket.comentarios.length > 0 && (
+                    <div>
+                      <h3 className="text-sm font-semibold text-gray-700 mb-3">
+                        Comentarios ({selectedTicket.comentarios.length})
+                      </h3>
+                      <div className="space-y-3">
+                        {selectedTicket.comentarios.map((comentario: any) => (
+                          <div
+                            key={comentario.id}
+                            className="bg-gray-50 rounded-lg p-3 border border-gray-200"
+                          >
+                            <div className="flex items-start justify-between mb-2">
+                              <div>
+                                <p className="font-semibold text-sm text-gray-900">
+                                  {comentario.autorNombre}
+                                </p>
+                                <p className="text-xs text-gray-500">
+                                  {comentario.autorTipo === "DOCENTE" ? "Docente" : "Soporte Técnico"}
+                                </p>
+                              </div>
+                              <span className="text-xs text-gray-400">
+                                {new Date(comentario.createdAt).toLocaleString("es-ES", {
+                                  day: "2-digit",
+                                  month: "short",
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                })}
+                              </span>
+                            </div>
+                            <p className="text-sm text-gray-700">
+                              {comentario.mensaje}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Footer */}
+                <div className="sticky bottom-0 bg-gray-50 border-t px-6 py-4 rounded-b-xl">
+                  <button
+                    onClick={() => setSelectedTicket(null)}
+                    className="w-full px-4 py-2 bg-gray-200 hover:bg-gray-300 text-gray-800 rounded-lg font-medium transition"
+                  >
+                    Cerrar
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* Estilos personalizados para scrollbar */}
+      <style jsx>{`
+        .custom-scrollbar::-webkit-scrollbar {
+          width: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+          background: #f1f5f9;
+          border-radius: 10px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+          background: #cbd5e1;
+          border-radius: 10px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+          background: #94a3b8;
+        }
+      `}</style>
     </div>
   );
 }

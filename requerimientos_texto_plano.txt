@@ -1,0 +1,300 @@
+DOCUMENTO DE ESPECIFICACIÓN DE REQUERIMIENTOS
+
+INTRODUCCIÓN
+Este documento especifica los requerimientos funcionales y los no funcionales para el sistema de control de fallas de laboratorio para Inacap. El objetivo de este sistema es mantener control de las fallas y mantener un historial de los reportes.
+
+GLOSARIO
+•	Administrador: El encargado de todo lo relacionado a gestionar el sistema.
+•	Profesor: Un tipo de usuario que generará los reportes en los equipos de los laboratorios.
+•	Soporte técnico: Persona que se encargará de resolver los reportes generados y cerrar los tickets.
+•	Sistema general: Página web, aplicación móvil, aplicación de escritorio en conjunto.
+
+MODELO DEL SISTEMA
+Sistema de control de fallas de INACAP.
+•	Página web.
+•	Aplicación móvil.
+•	Aplicación de escritorio.
+•	Base de datos.
+•	Sistema de QR.
+•	Notificaciones en tiempo real.
+
+DEFINICIÓN DE REQUERIMIENTOS FUNCIONALES
+Administrador
+RF001	El sistema debe permitir al administrador crear, modificar y eliminar laboratorios.
+RF002	El sistema debe permitir al administrador agregar, modificar y eliminar equipos dentro de un laboratorio.
+RF003	El sistema debe permitir al administrador registrar, editar, desactivar y eliminar equipos.
+RF004	El sistema debe permitir al administrador generar y asignar un código QR único a cada equipo registrado.
+RF005	El sistema debe permitir al administrador visualizar un mapa interactivo por piso, visualizando cada laboratorio que existe en ese piso.
+RF006	El sistema debe permitir al administrador visualizar los tickets activos y los resueltos como un historial.
+RF007	El sistema debe permitir al administrador generar un usuario y contraseña para cada computador que tendrá la aplicación de escritorio para reportes.
+RF008	El sistema debe permitir al administrador poder registrar a otro usuario con rol administrador.
+RF009	El sistema debe permitir al administrador registrar, editar y eliminar personal con rol de soporte técnico.
+RF010	El sistema debe permitir al administrador contar con una ventana de reportes mensuales y estadísticas.
+Profesor
+RF011	El profesor debe poder registrar una falla técnica desde la aplicación de escritorio mediante una interfaz, permitiendo seleccionar en que equipo esta dicha falla.
+RF012	El profesor debe tener una comunicación bidireccional con el encargado de soporte.
+RF013	El profesor debe visualizar el estado actual de su ticket.
+RF014	El sistema debe permitir notificar al profesor mediante una alerta visual que su ticket recibió una actualización.
+RF015	El sistema debe permitir al profesor visualizar el mapa interactivo limitado al laboratorio asignado.
+RF016	El sistema debe permitir al profesor cancelar un ticket si la falla se resuelve por sí sola.
+RF017	El sistema debe permitir al profesor modificar su ticket (mientras aún no se ha cerrado), si surge otro imprevisto.
+RF018	El sistema debe permitir al profesor seleccionar el tipo de falla desde una lista predefinida (ej. Hardware, software, red.)
+RF019	El sistema debe permitir al profesor escribir su propia falla en caso de ser algo más específico.
+Soporte Técnico
+RF020	El sistema debe notificar en tiempo real al soporte técnico cada vez que un profesor registre una falla.
+RF021	El sistema debe permitir al soporte técnico visualizar todos los tickets de falla asignados o pendientes.
+RF022	El sistema debe permitir al soporte técnico actualizar el estado de un ticket (ej. “En revisión”, “Reparado”).
+RF023	El sistema debe permitir escanear un código QR para acceder a la información de dicho equipo.
+RF024	El sistema debe permitir al soporte técnico agregar comentarios a un ticket de falla.
+RF025	El sistema debe permitir al soporte técnico visualizar el mapa interactivo con el estado actual de los equipos en la aplicación móvil y en la página web.
+RF026	El sistema debe permitir al soporte técnico filtrar tickets por estado, sala, fecha o tipo de falla.
+RF027	El sistema debe permitir al soporte técnico marcar un equipo como “Reparado” y cerrar el ticket asociado.
+RF028	El sistema debe permitir al soporte técnico acceder al historial completo de un equipo desde su ticket.
+RF029	El sistema debe permitir al soporte técnico reabrir un ticket si la falla persiste tras la reparación.
+Sistema General
+RF030	El sistema debe mostrar en el mapa general el estado de cada laboratorio (Verde si no hay problemas, Rojo si se reportó una falla).
+RF031	El sistema debe mostrar en el mapa del laboratorio el estado de los equipos de ese laboratorio (Verde si no hay problemas, Rojo si se reportó una falla).
+RF032	El sistema debe registrar automáticamente la fecha, hora, piso, laboratorio y equipo(s) al crear un ticket de falla.
+RF033	El sistema debe mantener un historial completo de fallas y reparaciones por equipo, incluyendo fechas y causas.
+RF034	El sistema debe mantener un control de notificaciones en tiempo real para los reportes y la comunicación bidireccional entre los profesores y el soporte técnico.
+RF035	El sistema debe permitir la autenticación diferenciada por rol (Administrador, Equipos de profesores y soporte técnico)
+RF036	El sistema debe permitir al usuario recuperar su contraseña mediante correo electrónico institucional.
+RF037	El sistema debe registrar un historial de auditoría que indique qué usuario realizó cada acción (crear, modificar, cerrar reportes).
+RF038	El sistema debe permitir exportar los reportes en formato Excel o similar.
+
+DEFINICIÓN DE REQUERIMIENTOS NO FUNCIONALES
+Seguridad
+RNF01	El sistema debe garantizar la autenticación segura de los administradores mediante las credenciales establecidas.
+RNF02	El sistema debe garantizar la autenticación segura para el personal de soporte técnico mediante las credenciales establecidas.
+RNF03	El sistema debe garantizar la autenticación segura para los equipos de los profesores mediante las credenciales generadas por el administrador.
+RNF04	Todos los datos sensibles (como historial de fallas y usuarios) deben almacenarse cifrados en tránsito y en reposo.
+RNF05	El sistema debe registrar un log de auditoría de todas las acciones críticas realizadas por usuarios con rol de administrador.
+Disponibilidad
+RNF06	El sistema debe estar disponible al menos el 99.5% del tiempo durante el horario académico (lunes a sábado, 7:00 a 22:00) en todas sus plataformas (página web, aplicación de escritorio y aplicación móvil.
+Portabilidad
+RNF07	La aplicación móvil debe ser compatible con Android 10+ y IOS14+.
+RNF08	La aplicación de escritorio debe estar disponible para sistemas operativos Windows 10 y Windows 11.
+Rendimiento
+RNF09	El tiempo de respuesta para cargar el mapa interactivo no debe exceder los 3 segundos en condiciones normales de red.
+RNF10	El sistema debe soportar hasta 50 usuarios concurrentes sin degradación significativa del rendimiento.
+
+Usabilidad
+RNF11	La interfaz de usuario debe cumplir con principios de usabilidad básica: consistencia, feedback inmediato y navegación intuitiva.
+Sistema General
+RNF12	El sistema debe ser compatible con los navegadores más utilizados.
+RNF13	El sistema debe ser responsivo y accesible desde dispositivos móviles y tablets.
+RNF14	Las operaciones frecuentes (crear reportes, ver historial, asignar equipo, etc.) deben ejecutarse en menos de 3 segundos.
+RNF15	El sistema debe permitir actualizaciones sin interrumpir el servicio a los usuarios.
+RNF16	El sistema debe contar con un registro de errores centralizado para facilitar el mantenimiento.
+
+ESPECIFICACIÓN DE REQUERIMIENTOS FUNCIONALES
+Administrador
+RF001	El sistema debe permitir al administrador crear, modificar y eliminar laboratorios.
+Reglas:
+•	Registrar nombre (número del laboratorio) y piso al que pertenece.
+•	Al momento de crear los laboratorios definir que equipos estarán asignados.
+•	No eliminar laboratorios con equipos asignados.
+RF002	El sistema debe permitir al administrador agregar, modificar y eliminar equipos dentro de un laboratorio.
+Reglas:
+•	Para agregar los equipos el sistema debe ser estilo drag and drop.
+•	CRUD completo de equipos vinculados a un laboratorio.
+•	El sistema puede eliminar los equipos del laboratorio, pero eliminar el registro del equipo en si (borra la ubicación).
+
+RF003	El sistema debe permitir al administrador registrar, editar, desactivar y eliminar equipos.
+Reglas:
+•	Para registrar el equipo, validación de datos obligatorios (tipo, marca, modelo, etc.)
+•	Modificación restringida a usuarios autorizados (administradores).
+•	Se puede cambiar el estado de un equipo de “Activo” a “Inactivo”.
+•	Se puede también eliminar el equipo solo para usuarios autorizados (administradores).
+RF004	El sistema debe permitir al administrador generar y asignar un código QR único a cada equipo registrado.
+Reglas:
+•	Generar QR al registrar un nuevo equipo.
+•	Asociar QR con datos únicos del equipo.
+RF005	El sistema debe permitir al administrador visualizar un mapa interactivo por piso, visualizando cada 
+laboratorio que existe en ese piso.
+Reglas:
+•	Mostrar laboratorios activos en el piso.
+•	Diferenciar por color su estado (Sin falla / Con una falla).
+•	Al seleccionar un laboratorio, redirigir a página de ese laboratorio para visualizar ese mapa.
+RF006	El sistema debe permitir al administrador visualizar los tickets activos y los resueltos como un historial.
+Reglas:
+•	Filtros por fecha, laboratorio y estado.
+•	Interfaz en formato de lista o similar.
+RF007	El sistema debe permitir al administrador generar un usuario y contraseña para cada computador que tendrá la aplicación de escritorio para reportes.
+Reglas:
+•	Cada equipo de profesor tiene credenciales únicas.
+•	Control de acceso por aplicación.
+RF008	El sistema debe permitir al administrador poder registrar a otro usuario con rol administrador.
+Reglas:
+•	Validar duplicados de correo.
+•	Registrar datos personales mínimos.
+RF009	El sistema debe permitir al administrador registrar, editar y eliminar personal con rol de soporte técnico.
+Reglas:
+•	Validar duplicados de correo.
+•	Registrar datos personales mínimos.
+RF010	El sistema debe permitir al administrador contar con una ventana de reportes mensuales y estadísticas.
+Reglas:
+•	Resumen de fallas y reparaciones.
+•	Gráficas por piso, sala y tipo de falla.
+Profesor
+RF011	El profesor debe poder registrar una falla técnica desde la aplicación de escritorio mediante una interfaz, permitiendo seleccionar en que equipo esta dicha falla.
+Reglas:
+•	Seleccionar equipo desde interfaz con el mapa de ese laboratorio.
+•	Registrar tipo de falla y descripción.
+RF012	El profesor debe tener una comunicación bidireccional con el encargado de soporte.
+Reglas:
+•	Chat integrado al ticket.
+•	Historial visible en ambos roles.
+RF013	El profesor debe visualizar el estado actual de su ticket.
+Reglas:
+•	Estados: pendiente, en revisión, reparado.
+•	Actualización automática en pantalla.
+RF014	El sistema debe permitir notificar al profesor mediante una alerta visual que su ticket recibió una actualización.
+Reglas:
+•	Notificación en tiempo real.
+•	Indicar tipo de actualización (comentario, cambio de estado).
+RF015	El sistema debe permitir al profesor visualizar el mapa interactivo limitado al laboratorio asignado.
+Reglas:
+•	Solo acceso a equipos de su sala.
+•	Colores indican estado de cada equipo.
+RF016	El sistema debe permitir al profesor cancelar un ticket si la falla se resuelve por sí sola.
+Reglas:
+•	Solo si el ticket sigue en estado pendiente.
+RF017	El sistema debe permitir al profesor modificar su ticket (mientras aún no se ha cerrado), si surge otro imprevisto.
+Reglas:
+•	Editar tipo de falla o descripción.
+•	Solo si el ticket sigue abierto.
+RF018	El sistema debe permitir al profesor seleccionar el tipo de falla desde una lista predefinida (ej. Hardware, software, red.)
+Reglas:
+•	Ejemplo: hardware, software, red.
+•	Mouse, Teclado
+RF019	El sistema debe permitir al profesor escribir su propia falla en caso de ser algo más específico.
+Reglas:
+•	Campo de texto libre adicional.
+Soporte Técnico
+RF020	El sistema debe notificar en tiempo real al soporte técnico cada vez que un profesor registre una falla.
+Reglas:
+•	Notificación inmediata en web y app móvil.
+RF021	El sistema debe permitir al soporte técnico visualizar todos los tickets de falla asignados o pendientes.
+Reglas:
+•	Filtros por fecha, sala, piso y estado.
+RF022	El sistema debe permitir al soporte técnico actualizar el estado de un ticket (ej. “En revisión”, “Reparado”).
+Reglas:
+•	Estados: en revisión, reparado, cerrado.
+RF023	El sistema debe permitir escanear un código QR para acceder a la información de dicho equipo.
+Reglas:
+•	Mostrar historial, estado y datos técnicos.
+RF024	El sistema debe permitir al soporte técnico agregar comentarios a un ticket de falla.
+Reglas:
+•	Comunicaciones quedan en el historial del ticket.
+RF025	El sistema debe permitir al soporte técnico visualizar el mapa interactivo con el estado actual de los equipos en la aplicación móvil y en la página web.
+Reglas:
+•	Estado en tiempo real de cada equipo.
+RF026	El sistema debe permitir al soporte técnico filtrar tickets por estado, sala, fecha o tipo de falla.
+Reglas:
+•	Combinación de múltiples filtros.
+RF027	El sistema debe permitir al soporte técnico marcar un equipo como “Reparado” y cerrar el ticket asociado.
+Reglas:
+•	Estado cambia automáticamente a “resuelto” o similar.
+RF028	El sistema debe permitir al soporte técnico acceder al historial completo de un equipo desde su ticket.
+Reglas:
+•	Mostrar todas las fallas pasadas de ese equipo.
+
+RF029	El sistema debe permitir al soporte técnico reabrir un ticket si la falla persiste tras la reparación.
+Reglas:
+•	Ticket vuelve a estado “en revisión”.
+Sistema General
+RF030	El sistema debe mostrar en el mapa general el estado de cada laboratorio (Verde si no hay problemas, Rojo si se reportó una falla).
+Reglas:
+•	Verde: sin fallas.
+•	Rojo: laboratorio con fallas.
+RF031	El sistema debe mostrar en el mapa del laboratorio el estado de los equipos de ese laboratorio (Verde si no hay problemas, Rojo si se reportó una falla).
+Reglas:
+•	Verde: operativo.
+•	Rojo: equipo con falla reportada.
+RF032	El sistema debe registrar automáticamente la fecha, hora, piso, laboratorio y equipo(s) al crear un ticket de falla.
+Reglas:
+•	Campos generados automáticamente.
+RF033	El sistema debe mantener un historial completo de fallas y reparaciones por equipo, incluyendo fechas y causas.
+Reglas:
+•	Incluir fecha, descripción y causa.
+RF034	El sistema debe mantener un control de notificaciones en tiempo real para los reportes y la comunicación bidireccional entre los profesores y el soporte técnico.
+Reglas:
+•	Sincronización entre profesor y soporte.
+RF035	El sistema debe permitir la autenticación diferenciada por rol (Administrador, Equipos de profesores y soporte técnico)
+Reglas:
+•	Cada rol con permisos y vistas distintas.
+RF036	El sistema debe permitir al usuario recuperar su contraseña mediante correo electrónico institucional.
+Reglas:
+•	Enlace temporal válido por tiempo limitado.
+RF037	El sistema debe registrar un historial de auditoría que indique qué usuario realizó cada acción (crear, modificar, cerrar reportes).
+Reglas:
+•	Acción, usuario, fecha y recurso afectado.
+RF038	El sistema debe permitir exportar los reportes en formato Excel o similar.
+Reglas:
+•	Descargar datos filtrados.
+
+ESPECIFICACIÓN DE REQUERIMIENTOS NO FUNCIONALES
+Seguridad
+RNF01	El sistema debe garantizar la autenticación segura de los administradores mediante las credenciales establecidas.
+Reglas:
+•	Uso de contraseñas cifradas (hash).
+•	Sesión expira tras inactividad.
+RNF02	El sistema debe garantizar la autenticación segura para el personal de soporte técnico mediante las credenciales establecidas.
+Reglas:
+•	Validación de usuario y contraseña única.
+•	 Bloqueo tras muchos intentos fallidos.
+RNF03	El sistema debe garantizar la autenticación segura para los equipos de los profesores mediante las credenciales generadas por el administrador.
+Reglas:
+•	Claves únicas por equipo.
+•	Revocación en caso de baja o cambio de equipo.
+RNF04	Todos los datos sensibles (como historial de fallas y usuarios) deben almacenarse cifrados en tránsito y en reposo.
+Reglas:
+•	HTTPS/TLS en comunicaciones.
+•	Cifrado AES/256 en base de datos.
+RNF05	El sistema debe registrar un log de auditoría de todas las acciones críticas realizadas por usuarios con rol de administrador.
+Reglas:
+•	Incluir fecha, usuario y acción.
+•	Log inmutable y consultable.
+Disponibilidad
+RNF06	El sistema debe estar disponible al menos el 99.5% del tiempo durante el horario académico (lunes a sábado, 7:00 a 22:00) en todas sus plataformas (página web, aplicación de escritorio y aplicación móvil.
+Reglas:
+•	Incluye web, app móvil y escritorio.
+•	Monitoreo continuo de disponibilidad
+Portabilidad
+RNF07	La aplicación móvil debe ser compatible con Android 10+ y IOS14+.
+Reglas:
+•	Ajuste responsivo y nativo.
+RNF08	La aplicación de escritorio debe estar disponible para sistemas operativos Windows 10 y Windows 11.
+Reglas:
+•	Deben poder ejecutarse sin errores.
+Rendimiento
+RNF09	El tiempo de respuesta para cargar el mapa interactivo no debe exceder los 3 segundos en condiciones normales de red.
+Reglas:
+•	Bajo condiciones normales de red.
+RNF10	El sistema debe soportar hasta 50 usuarios concurrentes sin degradación significativa del rendimiento.
+Reglas:
+•	Pruebas de carga y de estrés periódicos.
+Usabilidad
+RNF11	La interfaz de usuario debe cumplir con principios de usabilidad básica: consistencia, feedback inmediato y navegación intuitiva.
+Reglas:
+•	Consistencia en menús y botones.
+•	Feedback inmediato en acciones.
+Sistema General
+RNF12	El sistema debe ser compatible con los navegadores más utilizados.
+Reglas:
+•	Chrome, Edge y Firefox (últimas versiones).
+•	Otros navegadores también.
+
+RNF13	El sistema debe ser responsivo y accesible desde dispositivos móviles y tablets.
+Reglas:
+•	Diseño adaptativo con React.
+RNF14	Las operaciones frecuentes (crear reportes, ver historial, asignar equipo, etc.) deben ejecutarse en menos de 3 segundos.
+Reglas:
+•	Crear reporte, ver historial, asignar equipo sin retraso.
+RNF15	El sistema debe permitir actualizaciones sin interrumpir el servicio a los usuarios.
+Reglas:
+•	Uso de despliegues escalonados.
+RNF16	El sistema debe contar con un registro de errores centralizado para facilitar el mantenimiento.
+Reglas:
+•	Acceso para administradores y soporte.

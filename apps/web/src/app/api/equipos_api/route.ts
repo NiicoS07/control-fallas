@@ -12,6 +12,7 @@ export async function GET(req: Request) {
   const estadosParam = searchParams.get("estados"); // Múltiples estados separados por coma
   const incluirBaja = searchParams.get("incluirBaja") === "1";
   const laboratorioIdParam = searchParams.get("laboratorioId");
+  const tipoParam = searchParams.get("tipo"); // Filtro por tipo (rol)
 
   const where: any = {};
 
@@ -33,6 +34,11 @@ export async function GET(req: Request) {
     where.laboratorioId = Number(laboratorioIdParam);
   }
 
+  // Filtro por tipo (rol)
+  if (tipoParam && Object.values(RolEquipo).includes(tipoParam as RolEquipo)) {
+    where.rol = tipoParam as RolEquipo;
+  }
+
   const equipos = await prisma.equipo.findMany({
     where,
     select: {
@@ -45,14 +51,57 @@ export async function GET(req: Request) {
       rol: true,
       laboratorioId: true,
       aulaId: true,
+      credencialDocenteId: true,
       tipo: { select: { nombre: true } },
       marca: { select: { nombre: true } },
       modelo: { select: { nombre: true } },
+      laboratorio: {
+        select: {
+          id: true,
+          nombre: true
+        }
+      },
+      aula: {
+        select: {
+          id: true,
+          nombre: true
+        }
+      },
+      credencialDocente: {
+        select: {
+          id: true,
+          username: true,
+        },
+      },
     },
     orderBy: { id: "desc" },
     take: 500,
   });
-  return NextResponse.json(equipos);
+
+  // Mapear los datos para que coincidan con el tipo esperado por el frontend
+  const equiposMapeados = equipos.map(equipo => ({
+    id: equipo.id,
+    nombre: equipo.tipo?.nombre || 'Equipo',
+    tipoEquipo: equipo.tipo?.nombre || '',
+    laboratorioNombre: equipo.laboratorio?.nombre || '',
+    laboratorioId: equipo.laboratorioId?.toString() || '',
+    credencialDocenteId: equipo.credencialDocenteId,
+    credencialDocente: equipo.credencialDocente,
+    codigoQR: equipo.codigoQR,
+    qrImpreso: equipo.qrImpreso,
+    qrImpresoFecha: equipo.qrImpresoFecha,
+    estado: equipo.estado,
+    descripcion: equipo.descripcion,
+    rol: equipo.rol,
+    aulaId: equipo.aulaId,
+    tipo: equipo.tipo,
+    marca: equipo.marca,
+    modelo: equipo.modelo,
+    laboratorio: equipo.laboratorio,
+    aula: equipo.aula,
+  }));
+
+  return NextResponse.json(equiposMapeados);
 }
 
 
@@ -112,6 +161,21 @@ export async function POST(req: Request) {
     } catch (historialError) {
       console.error("Error al registrar creación en historial:", historialError);
       // No fallar la operación si falla el historial
+    }
+
+    // Emitir evento de actualización para sincronización en tiempo real
+    try {
+      const { publishEvent } = await import('@/lib/realtime/publisher');
+      await publishEvent('equipos-updated', {
+        type: 'equipo-created',
+        equipoId: nuevo.id,
+        laboratorioId: nuevo.laboratorioId,
+        aulaId: nuevo.aulaId,
+        estado: nuevo.estado,
+      });
+      console.log('📢 Evento publicado: equipo-created', nuevo.id);
+    } catch (e) {
+      console.warn('No se pudo publicar evento de actualización:', e);
     }
 
     return NextResponse.json(nuevo);

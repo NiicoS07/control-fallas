@@ -254,6 +254,7 @@ model Equipo {
   credencialDocente    CredencialDocente?  @relation("CredencialEquipo", fields: [credencialDocenteId], references: [id])
 
   historial      HistorialEquipo[]
+  ticketItems    TicketEquipoItem[] // Items de tickets donde aparece este equipo
   loteId         Int?
   lote           LoteRegistro?   @relation(fields: [loteId], references: [id])
 
@@ -293,4 +294,134 @@ model HistorialEquipo {
 
   @@index([equipoId])
   @@index([fecha])
+}
+
+/* ─────────── SISTEMA DE TICKETS/REPORTES ─────────── */
+enum EstadoTicket {
+  PENDIENTE
+  EN_REVISION
+  REPARADO
+  CERRADO
+  CANCELADO
+}
+
+// Catálogo de tipos de falla predefinidos
+model TipoFalla {
+  id          Int                @id @default(autoincrement())
+  nombre      String             @unique  // "Hardware", "Software", "Red", "Mouse", "Teclado", etc.
+  descripcion String?
+  activo      Boolean            @default(true)
+  items       TicketEquipoItem[] // Items que usan este tipo de falla
+
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  @@index([activo])
+}
+
+// Ticket/Reporte de falla (Ticket principal por laboratorio/aula)
+model Ticket {
+  id                    Int                @id @default(autoincrement())
+
+  // Título del ticket (ej: "Fallas en Laboratorio 503")
+  titulo                String
+
+  // Descripción general del ticket
+  descripcion           String?            @db.Text
+
+  // Estado del ticket general
+  estado                EstadoTicket       @default(PENDIENTE)
+
+  // Información de quién reportó (credencial docente)
+  reportadoPor          String?            // ID de CredencialDocente
+  reportadoPorNombre    String?            // Nombre del docente/laboratorio
+
+  // Información de ubicación (se registra automáticamente)
+  laboratorioId         Int?
+  aulaId                Int?
+
+  // Asignación de soporte técnico
+  asignadoA             String?            // ID de Usuario (soporte técnico)
+  asignadoANombre       String?
+
+  // Fechas importantes
+  fechaReporte          DateTime           @default(now())
+  fechaActualizacion    DateTime           @updatedAt
+  fechaCierre           DateTime?
+
+  // Relaciones
+  itemsEquipo           TicketEquipoItem[] // Equipos con sus fallas específicas
+  comentarios           ComentarioTicket[]
+
+  // Auditoría
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+
+  @@index([estado])
+  @@index([reportadoPor])
+  @@index([asignadoA])
+  @@index([fechaReporte])
+  @@index([laboratorioId])
+  @@index([aulaId])
+}
+
+// Item de equipo dentro de un ticket (como una tarjeta de Trello)
+model TicketEquipoItem {
+  id                Int           @id @default(autoincrement())
+
+  // Relación con el ticket principal
+  ticketId          Int
+  ticket            Ticket        @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  // Relación con el equipo
+  equipoId          Int
+  equipo            Equipo        @relation(fields: [equipoId], references: [id])
+
+  // Tipo de falla específica para este equipo
+  tipoFallaId       Int?
+  tipoFalla         TipoFalla?    @relation(fields: [tipoFallaId], references: [id])
+
+  // Descripción específica de la falla de este equipo
+  descripcionFalla  String        @db.Text
+
+  // Estado individual del item (independiente del ticket principal)
+  estado            EstadoTicket  @default(PENDIENTE)
+
+  // Notas del técnico para este item
+  notasTecnico      String?       @db.Text
+
+  // Fechas
+  fechaResolucion   DateTime?
+
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  @@index([ticketId])
+  @@index([equipoId])
+  @@index([estado])
+}
+
+// Comentarios del ticket (comunicación bidireccional)
+model ComentarioTicket {
+  id              Int       @id @default(autoincrement())
+  ticketId        Int
+  ticket          Ticket    @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  // Autor del comentario
+  autorId         String    // ID del usuario (CredencialDocente o Usuario)
+  autorNombre     String    // Nombre para mostrar
+  autorTipo       String    // "DOCENTE" o "SOPORTE_TECNICO"
+
+  // Contenido
+  mensaje         String    @db.Text
+
+  // Metadatos
+  leido           Boolean   @default(false)
+
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([ticketId])
+  @@index([autorId])
+  @@index([createdAt])
 }

@@ -21,6 +21,11 @@ export async function GET(request: NextRequest) {
         descripcion: true,
         createdAt: true,
         updatedAt: true,
+        _count: {
+          select: {
+            equiposAsignados: true,
+          },
+        },
       },
       orderBy: {
         createdAt: 'desc',

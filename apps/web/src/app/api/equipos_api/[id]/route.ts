@@ -28,9 +28,16 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
         rol: true,
         laboratorioId: true,
         aulaId: true,
+        credencialDocenteId: true,
         tipo: { select: { nombre: true } },
         marca: { select: { nombre: true } },
         modelo: { select: { nombre: true } },
+        credencialDocente: {
+          select: {
+            id: true,
+            username: true,
+          },
+        },
       },
     });
 
@@ -92,6 +99,11 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     }
     if ("laboratorioId" in b) data.laboratorioId = lab ?? null;
     if ("aulaId" in b) data.aulaId = aula ?? null;
+  }
+
+  // Manejo de credencialDocenteId
+  if ("credencialDocenteId" in b) {
+    data.credencialDocenteId = b.credencialDocenteId ?? null;
   }
 
   try {
@@ -263,6 +275,21 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       // No fallar la operación si falla el historial
     }
 
+    // Emitir evento de actualización para sincronización en tiempo real
+    try {
+      const { publishEvent } = await import('@/lib/realtime/publisher');
+      await publishEvent('equipos-updated', {
+        type: 'equipo-updated',
+        equipoId: id,
+        laboratorioId: out.laboratorioId,
+        aulaId: out.aulaId,
+        estado: out.estado
+      });
+      console.log('📢 Evento publicado: equipo-updated', id);
+    } catch (e) {
+      console.warn('No se pudo publicar evento de actualización:', e);
+    }
+
     return NextResponse.json(out);
   } catch (e) {
     console.error("Error en PUT /api/equipos_api/[id]:", e);
@@ -282,7 +309,28 @@ export async function DELETE(_: Request, { params }: { params: Promise<{ id: str
   if (!id) return NextResponse.json({ error: "id inválido" }, { status: 400 });
 
   try {
+    // Obtener info del equipo antes de eliminarlo para el evento
+    const equipo = await prisma.equipo.findUnique({
+      where: { id },
+      select: { laboratorioId: true, aulaId: true },
+    });
+
     await prisma.equipo.delete({ where: { id } });
+
+    // Emitir evento de actualización
+    try {
+      const { publishEvent } = await import('@/lib/realtime/publisher');
+      await publishEvent('equipos-updated', {
+        type: 'equipo-deleted',
+        equipoId: id,
+        laboratorioId: equipo?.laboratorioId,
+        aulaId: equipo?.aulaId,
+      });
+      console.log('📢 Evento publicado: equipo-deleted', id);
+    } catch (e) {
+      console.warn('No se pudo publicar evento de actualización:', e);
+    }
+
     return NextResponse.json({ ok: true });
   } catch {
     return NextResponse.json({ error: "no encontrado" }, { status: 404 });

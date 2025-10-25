@@ -14,8 +14,7 @@ export const authOptions: NextAuthOptions = {
     signIn: '/auth/login',
     error: '/auth/error',
   },
-  // Usar configuración de cookies por defecto de NextAuth
-  useSecureCookies: process.env.NODE_ENV === 'production',
+  // Eliminar configuración personalizada de cookies para usar los defaults de NextAuth
   providers: [
     CredentialsProvider({
       name: 'Credentials',
@@ -24,9 +23,14 @@ export const authOptions: NextAuthOptions = {
         password: { label: 'Password', type: 'password' },
       },
       async authorize(credentials) {
+        console.log('🔐 Authorize - inicio');
+
         if (!credentials?.email || !credentials?.password) {
+          console.error('❌ Credenciales faltantes');
           throw new Error('Credenciales inválidas');
         }
+
+        console.log('📧 Email recibido:', credentials.email);
 
         // Buscar usuario
         const usuario = await prisma.usuario.findUnique({
@@ -34,18 +38,21 @@ export const authOptions: NextAuthOptions = {
         });
 
         if (!usuario) {
+          console.error('❌ Usuario no encontrado:', credentials.email);
           throw new Error('Usuario no encontrado');
         }
 
-        // Solo ADMIN y SOPORTE_TECNICO pueden iniciar sesión en web
+        console.log('✅ Usuario encontrado:', usuario.email);
 
         // Verificar que la cuenta esté activa
         if (!usuario.activo) {
+          console.error('❌ Cuenta desactivada');
           throw new Error('Esta cuenta ha sido desactivada');
         }
 
         // Verificar que el email esté verificado
         if (!usuario.emailVerificado) {
+          console.error('❌ Email no verificado');
           throw new Error('Debes activar tu cuenta antes de iniciar sesión. Revisa tu email.');
         }
 
@@ -53,8 +60,11 @@ export const authOptions: NextAuthOptions = {
         const isValid = await verifyPassword(credentials.password, usuario.passwordHash);
 
         if (!isValid) {
+          console.error('❌ Contraseña incorrecta');
           throw new Error('Contraseña incorrecta');
         }
+
+        console.log('✅ Contraseña válida, autorizando...');
 
         // Actualizar último acceso
         await prisma.usuario.update({
@@ -62,57 +72,77 @@ export const authOptions: NextAuthOptions = {
           data: { ultimoAcceso: new Date() },
         });
 
-        return {
+        const userReturn = {
           id: usuario.id,
           email: usuario.email,
           name: `${usuario.nombre} ${usuario.apellido || ''}`.trim(),
           rol: usuario.rol,
         };
+
+        console.log('✅ Authorize exitoso, retornando usuario');
+        return userReturn;
       },
     }),
   ],
   callbacks: {
-    async jwt({ token, user }) {
+    async jwt({ token, user, trigger }) {
+      console.log('🎫 JWT Callback - trigger:', trigger, 'user:', !!user, 'token.sub:', token.sub);
+
       if (user) {
-        console.log('🔐 JWT callback - user found:', user.email);
+        console.log('👤 Agregando datos de usuario al token:', user.id, user.email);
         token.id = user.id;
         token.rol = (user as any).rol;
+        token.email = user.email;
+        token.name = user.name;
       }
-      console.log('🔐 JWT token:', { id: token.id, rol: token.rol, email: token.email });
+
+      console.log('🎫 Token final:', { id: token.id, email: token.email, rol: token.rol, sub: token.sub });
       return token;
     },
     async session({ session, token }) {
-      console.log('📝 Session callback - token:', { id: token.id, rol: token.rol });
+      console.log('📦 Session Callback - token:', { id: token.id, email: token.email });
+
       if (session.user) {
         (session.user as any).id = token.id;
         (session.user as any).rol = token.rol;
       }
-      console.log('📝 Session final:', session);
+
+      console.log('📦 Session final:', session.user);
       return session;
     },
     async redirect({ url, baseUrl }) {
       console.log('🔄 Redirect callback:', { url, baseUrl });
 
-      // Si la URL es relativa, retornarla directamente
-      if (url.startsWith('/')) {
-        console.log('✅ Redirigiendo a ruta relativa:', url);
-        return url;
-      }
-
-      // Si la URL ya contiene el baseUrl, retornarla
+      // Si la URL ya es del mismo dominio, usarla
       if (url.startsWith(baseUrl)) {
-        console.log('✅ Redirigiendo a URL completa:', url);
+        console.log('✅ Retornando URL completa:', url);
         return url;
       }
-
-      // Por defecto, redirigir a /inicio
-      console.log('✅ Redirigiendo a /inicio por defecto');
-      return '/inicio';
+      // Si es una ruta relativa, agregarle la base
+      if (url.startsWith('/')) {
+        const fullUrl = `${baseUrl}${url}`;
+        console.log('✅ Retornando URL construida:', fullUrl);
+        return fullUrl;
+      }
+      // Por defecto, ir a inicio
+      const defaultUrl = `${baseUrl}/inicio`;
+      console.log('✅ Retornando URL por defecto:', defaultUrl);
+      return defaultUrl;
     },
   },
   events: {
     async signIn({ user }) {
       console.log(`Usuario ${user.email} inició sesión`);
+
+      // Actualizar último acceso
+      try {
+        await prisma.usuario.update({
+          where: { id: user.id },
+          data: { ultimoAcceso: new Date() },
+        });
+      } catch (error) {
+        console.error('Error actualizando último acceso:', error);
+      }
     },
     async signOut({ token }) {
       console.log(`Usuario ${token.email} cerró sesión`);

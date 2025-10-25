@@ -1,0 +1,208 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { prisma } from '@/lib/prisma';
+import { verify } from 'jsonwebtoken';
+
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+};
+
+// OPTIONS handler for CORS preflight
+export async function OPTIONS() {
+  return NextResponse.json({}, { headers: corsHeaders });
+}
+
+// POST /api/tickets - Crear un nuevo ticket de falla
+export async function POST(req: NextRequest) {
+  try {
+    // Verificar token JWT de Desktop
+    const authHeader = req.headers.get('authorization');
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return NextResponse.json(
+        { error: 'Token de autenticación requerido' },
+        { status: 401, headers: corsHeaders }
+      );
+    }
+
+    const token = authHeader.substring(7);
+    let decoded: any;
+
+    try {
+      decoded = verify(token, process.env.NEXTAUTH_SECRET!);
+    } catch (error) {
+      return NextResponse.json(
+        { error: 'Token inválido o expirado' },
+        { status: 401, headers: corsHeaders }
+      );
+    }
+
+    // Obtener datos del cuerpo de la petición
+    const body = await req.json();
+    const { equipos, titulo, descripcionGeneral } = body;
+
+    // Validaciones
+    if (!equipos || !Array.isArray(equipos) || equipos.length === 0) {
+      return NextResponse.json(
+        { error: 'Debes seleccionar al menos un equipo' },
+        { status: 400, headers: corsHeaders }
+      );
+    }
+
+    // Obtener información del primer equipo para obtener laboratorio/aula
+    const primerEquipo = await prisma.equipo.findUnique({
+      where: { id: equipos[0].equipoId },
+      include: {
+        laboratorio: true,
+        aula: true,
+        credencialDocente: true,
+      },
+    });
+
+    if (!primerEquipo) {
+      return NextResponse.json(
+        { error: 'Equipo no encontrado' },
+        { status: 404, headers: corsHeaders }
+      );
+    }
+
+    const ubicacionNombre = primerEquipo.laboratorio?.nombre || primerEquipo.aula?.nombre || 'Sin ubicación';
+    const tituloTicket = titulo || `Fallas en ${ubicacionNombre}`;
+
+    // Crear el ticket principal
+    const ticket = await prisma.ticket.create({
+      data: {
+        titulo: tituloTicket,
+        descripcion: descripcionGeneral || null,
+        reportadoPor: decoded.credencialDocenteId || null,
+        reportadoPorNombre: primerEquipo.credencialDocente?.descripcion || decoded.username || 'Sistema',
+        laboratorioId: primerEquipo.laboratorioId,
+        aulaId: primerEquipo.aulaId,
+        // Crear items de equipos
+        itemsEquipo: {
+          create: equipos.map((item: any) => ({
+            equipoId: item.equipoId,
+            tipoFallaId: item.tipoFallaId || null,
+            descripcionFalla: item.descripcion || 'Sin descripción',
+          })),
+        },
+      },
+      include: {
+        itemsEquipo: {
+          include: {
+            equipo: {
+              include: {
+                tipo: true,
+                marca: true,
+                modelo: true,
+              },
+            },
+            tipoFalla: true,
+          },
+        },
+      },
+    });
+
+    // Actualizar el estado de todos los equipos a FALLA_REPORTADA
+    for (const item of equipos) {
+      const equipoActual = await prisma.equipo.findUnique({
+        where: { id: item.equipoId },
+      });
+
+      await prisma.equipo.update({
+        where: { id: item.equipoId },
+        data: { estado: 'FALLA_REPORTADA' },
+      });
+
+      // Crear entrada en el historial
+      await prisma.historialEquipo.create({
+        data: {
+          equipoId: item.equipoId,
+          accion: 'CAMBIO_ESTADO',
+          detalle: `Falla reportada: ${item.descripcion?.substring(0, 100) || 'Sin descripción'}`,
+          responsable: primerEquipo.credencialDocente?.username || 'Sistema',
+          estadoAnterior: equipoActual?.estado || 'ACTIVO',
+          estadoNuevo: 'FALLA_REPORTADA',
+        },
+      });
+    }
+
+    // Emitir evento de actualización para sincronización en tiempo real
+    try {
+      const { publishEvent } = await import('@/lib/realtime/publisher');
+      await publishEvent('equipos-updated', {
+        type: 'ticket-created',
+        ticketId: ticket.id,
+        laboratorioId: primerEquipo.laboratorioId,
+        aulaId: primerEquipo.aulaId,
+        equipoIds: equipos.map((e: any) => e.equipoId)
+      });
+      console.log('📢 Evento publicado: ticket-created', ticket.id);
+    } catch (e) {
+      console.warn('No se pudo publicar evento de actualización:', e);
+    }
+
+    return NextResponse.json(ticket, { status: 201, headers: corsHeaders });
+  } catch (error) {
+    console.error('Error al crear ticket:', error);
+    return NextResponse.json(
+      { error: 'Error al crear el ticket' },
+      { status: 500, headers: corsHeaders }
+    );
+  }
+}
+
+// GET /api/tickets - Obtener tickets (con filtros opcionales)
+export async function GET(req: NextRequest) {
+  try {
+    const { searchParams } = new URL(req.url);
+    const estado = searchParams.get('estado');
+    const equipoId = searchParams.get('equipoId');
+    const laboratorioId = searchParams.get('laboratorioId');
+
+    const where: any = {};
+
+    if (estado) {
+      where.estado = estado;
+    }
+
+    if (equipoId) {
+      where.equipoId = parseInt(equipoId);
+    }
+
+    if (laboratorioId) {
+      where.laboratorioId = parseInt(laboratorioId);
+    }
+
+    const tickets = await prisma.ticket.findMany({
+      where,
+      include: {
+        itemsEquipo: {
+          include: {
+            equipo: {
+              include: {
+                tipo: true,
+                marca: true,
+                modelo: true,
+              },
+            },
+            tipoFalla: true,
+          },
+        },
+        comentarios: {
+          orderBy: { createdAt: 'desc' },
+          take: 5,
+        },
+      },
+      orderBy: { fechaReporte: 'desc' },
+    });
+
+    return NextResponse.json(tickets, { headers: corsHeaders });
+  } catch (error) {
+    console.error('Error al obtener tickets:', error);
+    return NextResponse.json(
+      { error: 'Error al obtener tickets' },
+      { status: 500, headers: corsHeaders }
+    );
+  }
+}

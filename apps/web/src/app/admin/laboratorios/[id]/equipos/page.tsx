@@ -29,6 +29,11 @@ interface Equipo {
   rol?: "ESTUDIANTE" | "DOCENTE";
   estado: EstadoEquipo;
   laboratorioId?: number;
+  credencialDocenteId?: string;
+  credencialDocente?: {
+    id: string;
+    username: string;
+  };
 }
 
 interface Slot {
@@ -82,6 +87,10 @@ export default function AsignarEquiposPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [loadingModal, setLoadingModal] = useState(false);
 
+  // Credenciales docente
+  const [credenciales, setCredenciales] = useState<Array<{ id: string; username: string; activo: boolean }>>([]);
+  const [asignandoCredencial, setAsignandoCredencial] = useState(false);
+
   // ------------------- Fetch data -------------------
   useEffect(() => {
     fetchData();
@@ -92,15 +101,55 @@ export default function AsignarEquiposPage() {
     setModalOpen(true);
     setLoadingModal(true);
 
-    // Fetch datos actualizados del equipo
+    // Fetch datos actualizados del equipo y credenciales (si es DOCENTE)
     try {
       const res = await fetch(`/api/equipos_api/${equipo.id}`, { cache: "no-store" });
       const equipoActualizado = await res.json();
       setEquipoSeleccionado(equipoActualizado);
+
+      // Si es equipo DOCENTE, cargar credenciales disponibles
+      if (equipoActualizado.rol === "DOCENTE") {
+        const credsRes = await fetch('/api/credenciales-docente', { cache: 'no-store' });
+        if (credsRes.ok) {
+          const credsData = await credsRes.json();
+          setCredenciales(credsData);
+        }
+      }
     } catch (error) {
       console.error("Error al cargar equipo:", error);
     } finally {
       setLoadingModal(false);
+    }
+  }
+
+  async function asignarCredencial(equipoId: number, credencialId: string | null) {
+    if (!equipoSeleccionado) return;
+
+    setAsignandoCredencial(true);
+    try {
+      const res = await fetch(`/api/equipos_api/${equipoId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ credencialDocenteId: credencialId }),
+      });
+
+      if (res.ok) {
+        const equipoActualizado = await res.json();
+        setEquipoSeleccionado(equipoActualizado);
+        toast.success(credencialId ? 'Credencial asignada' : 'Credencial removida');
+
+        // Recargar el equipo para obtener la credencial actualizada
+        const resActualizado = await fetch(`/api/equipos_api/${equipoId}`, { cache: "no-store" });
+        const equipoConCredencial = await resActualizado.json();
+        setEquipoSeleccionado(equipoConCredencial);
+      } else {
+        toast.error('Error al asignar credencial');
+      }
+    } catch (error) {
+      console.error('Error al asignar credencial:', error);
+      toast.error('Error al asignar credencial');
+    } finally {
+      setAsignandoCredencial(false);
     }
   }
 
@@ -317,10 +366,26 @@ export default function AsignarEquiposPage() {
       })
     ];
 
-    Promise.all(updatePromises).catch(err => {
-      console.error("Error guardando cambios:", err);
-      toast.error("Error al guardar, por favor recarga la página");
-    });
+    Promise.all(updatePromises)
+      .then(() => {
+        // Publicar evento de sincronización en tiempo real
+        try {
+          const bc = new BroadcastChannel('equipos-updated');
+          bc.postMessage({
+            type: 'laboratorio-updated',
+            laboratorioId: labId,
+            timestamp: Date.now()
+          });
+          console.log('📢 Web: Evento publicado - equipo removido del laboratorio');
+          setTimeout(() => bc.close(), 100);
+        } catch (e) {
+          console.warn('No se pudo publicar evento:', e);
+        }
+      })
+      .catch(err => {
+        console.error("Error guardando cambios:", err);
+        toast.error("Error al guardar, por favor recarga la página");
+      });
 
     setDraggedEquipo(null);
     setDraggedFromSlot(null);
@@ -469,10 +534,26 @@ export default function AsignarEquiposPage() {
       }
 
       // Ejecutar todo en background sin await
-      Promise.all(updatePromises).catch(err => {
-        console.error("Error guardando cambios:", err);
-        toast.error("Error al guardar, por favor recarga la página");
-      });
+      Promise.all(updatePromises)
+        .then(() => {
+          // Publicar evento de sincronización en tiempo real
+          try {
+            const bc = new BroadcastChannel('equipos-updated');
+            bc.postMessage({
+              type: 'laboratorio-updated',
+              laboratorioId: labId,
+              timestamp: Date.now()
+            });
+            console.log('📢 Web: Evento publicado - equipo asignado al laboratorio');
+            setTimeout(() => bc.close(), 100);
+          } catch (e) {
+            console.warn('No se pudo publicar evento:', e);
+          }
+        })
+        .catch(err => {
+          console.error("Error guardando cambios:", err);
+          toast.error("Error al guardar, por favor recarga la página");
+        });
     } catch (error) {
       console.error("Error al asignar equipo:", error);
       toast.error("Error al asignar el equipo");
@@ -529,10 +610,26 @@ export default function AsignarEquiposPage() {
         })
       ];
 
-      Promise.all(updatePromises).catch(err => {
-        console.error("Error guardando cambios:", err);
-        toast.error("Error al guardar, por favor recarga la página");
-      });
+      Promise.all(updatePromises)
+        .then(() => {
+          // Publicar evento de sincronización en tiempo real
+          try {
+            const bc = new BroadcastChannel('equipos-updated');
+            bc.postMessage({
+              type: 'laboratorio-updated',
+              laboratorioId: labId,
+              timestamp: Date.now()
+            });
+            console.log('📢 Web: Evento publicado - equipo removido manualmente');
+            setTimeout(() => bc.close(), 100);
+          } catch (e) {
+            console.warn('No se pudo publicar evento:', e);
+          }
+        })
+        .catch(err => {
+          console.error("Error guardando cambios:", err);
+          toast.error("Error al guardar, por favor recarga la página");
+        });
     } catch (error) {
       console.error("Error al quitar equipo:", error);
       toast.error("Error al quitar el equipo");
@@ -1259,10 +1356,12 @@ export default function AsignarEquiposPage() {
                   </div>
 
               <div className="space-y-3">
-                <div>
-                  <p className="text-xs text-gray-500 mb-1">Tipo</p>
-                  <p className="font-medium">{equipoSeleccionado.tipo.nombre}</p>
-                </div>
+                {equipoSeleccionado.tipo && (
+                  <div>
+                    <p className="text-xs text-gray-500 mb-1">Tipo</p>
+                    <p className="font-medium">{equipoSeleccionado.tipo.nombre}</p>
+                  </div>
+                )}
 
                 {equipoSeleccionado.marca && (
                   <div>
@@ -1307,6 +1406,56 @@ export default function AsignarEquiposPage() {
                     >
                       {equipoSeleccionado.rol}
                     </span>
+                  </div>
+                )}
+
+                {/* Sección de Credenciales (solo para DOCENTE) */}
+                {equipoSeleccionado.rol === "DOCENTE" && (
+                  <div className="pt-3 border-t">
+                    <p className="text-xs text-gray-500 mb-2">Credencial Asignada</p>
+                    {equipoSeleccionado.credencialDocente ? (
+                      <div className="bg-green-50 border border-green-200 rounded-lg p-3 mb-3">
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <div className="w-8 h-8 bg-green-100 rounded flex items-center justify-center">
+                              <span className="text-green-600 font-bold text-lg">✓</span>
+                            </div>
+                            <div>
+                              <p className="text-sm font-medium text-green-800">Credencial Activa</p>
+                              <p className="text-xs text-green-600 font-mono">
+                                {equipoSeleccionado.credencialDocente.username}
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 mb-3">
+                        <div className="flex items-center gap-2">
+                          <AlertTriangle className="w-5 h-5 text-amber-600" />
+                          <p className="text-sm text-amber-800">Sin credencial asignada</p>
+                        </div>
+                      </div>
+                    )}
+
+                    <select
+                      value={equipoSeleccionado.credencialDocenteId || ''}
+                      onChange={(e) => asignarCredencial(equipoSeleccionado.id, e.target.value || null)}
+                      disabled={asignandoCredencial}
+                      className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      <option value="">Sin asignar</option>
+                      {credenciales
+                        .filter((c) => c.activo)
+                        .map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.username}
+                          </option>
+                        ))}
+                    </select>
+                    {asignandoCredencial && (
+                      <p className="text-xs text-gray-500 mt-1">Asignando...</p>
+                    )}
                   </div>
                 )}
 

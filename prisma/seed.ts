@@ -55,6 +55,33 @@ async function main() {
   console.log('═══════════════════════════════════════════');
   console.log('⚠️  IMPORTANTE: Cambia esta contraseña inmediatamente después del primer login');
   console.log('');
+
+  // Seed de tipos de falla
+  console.log('🌱 Creando tipos de falla predefinidos...');
+
+  const tiposFalla = [
+    { nombre: 'Hardware', descripcion: 'Problemas físicos del equipo' },
+    { nombre: 'Software', descripcion: 'Problemas con programas o sistema operativo' },
+    { nombre: 'Red', descripcion: 'Problemas de conectividad o internet' },
+    { nombre: 'Mouse', descripcion: 'Problemas con el mouse' },
+    { nombre: 'Teclado', descripcion: 'Problemas con el teclado' },
+    { nombre: 'Monitor', descripcion: 'Problemas con la pantalla o monitor' },
+    { nombre: 'Audio', descripcion: 'Problemas con sonido o parlantes' },
+    { nombre: 'Impresora', descripcion: 'Problemas con impresora' },
+    { nombre: 'Proyector', descripcion: 'Problemas con proyector' },
+    { nombre: 'Otro', descripcion: 'Otro tipo de falla' },
+  ];
+
+  for (const tipo of tiposFalla) {
+    await prisma.tipoFalla.upsert({
+      where: { nombre: tipo.nombre },
+      update: {},
+      create: tipo,
+    });
+  }
+
+  console.log('✅ Tipos de falla creados exitosamente');
+  console.log('');
 }
 
 main()

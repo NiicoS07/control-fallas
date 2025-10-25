@@ -268,13 +268,52 @@ export default function Navbar() {
                 </a>
               </li>
               {session?.user && (session.user as any).rol === "ADMIN" && (
-                <li>
-                  <a
-                    href="/admin/usuarios"
-                    className="block py-2 px-3 text-white rounded md:p-0 hover:text-gray-200"
+                <li className="relative">
+                  <button
+                    id="dropdownGestion"
+                    data-dropdown-toggle="dropdownMenuGestion"
+                    className="flex items-center justify-between w-full py-2 px-3 text-white rounded md:p-0 hover:text-gray-200"
                   >
-                    Gestión de Usuarios
-                  </a>
+                    Gestión
+                    <svg
+                      className="w-4 h-4 ml-1"
+                      aria-hidden="true"
+                      xmlns="http://www.w3.org/2000/svg"
+                      fill="none"
+                      viewBox="0 0 10 6"
+                    >
+                      <path
+                        stroke="currentColor"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth="2"
+                        d="m1 1 4 4 4-4"
+                      />
+                    </svg>
+                  </button>
+                  <div
+                    id="dropdownMenuGestion"
+                    className="z-50 hidden bg-white divide-y divide-gray-100 rounded-lg shadow w-56"
+                  >
+                    <ul className="py-2 text-sm text-gray-700">
+                      <li>
+                        <a
+                          href="/admin/usuarios"
+                          className="block px-4 py-2 hover:bg-gray-100"
+                        >
+                          Usuarios (Admin/Soporte)
+                        </a>
+                      </li>
+                      <li>
+                        <a
+                          href="/admin/credenciales"
+                          className="block px-4 py-2 hover:bg-gray-100"
+                        >
+                          Credenciales Docente
+                        </a>
+                      </li>
+                    </ul>
+                  </div>
                 </li>
               )}
             </ul>
@@ -455,12 +494,50 @@ export default function Navbar() {
 
             {session?.user && (session.user as any).rol === "ADMIN" && (
               <li>
-                <a
-                  href="/admin/usuarios"
-                  className="flex items-center py-2.5 px-3 rounded-lg hover:bg-red-800 transition-colors"
+                <button
+                  id="dropdownGestionMobile"
+                  data-dropdown-toggle="dropdownMenuGestionMobile"
+                  className="flex items-center justify-between w-full py-2.5 px-3 rounded-lg hover:bg-red-800 transition-colors"
                 >
-                  Gestión de Usuarios
-                </a>
+                  Gestión
+                  <svg
+                    className="w-4 h-4 ml-1"
+                    xmlns="http://www.w3.org/2000/svg"
+                    fill="none"
+                    viewBox="0 0 10 6"
+                  >
+                    <path
+                      stroke="currentColor"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth="2"
+                      d="m1 1 4 4 4-4"
+                    />
+                  </svg>
+                </button>
+                <div
+                  id="dropdownMenuGestionMobile"
+                  className="hidden mt-1"
+                >
+                  <ul className="pl-4 space-y-1">
+                    <li>
+                      <a
+                        href="/admin/usuarios"
+                        className="flex items-center py-2 px-3 rounded-lg hover:bg-red-800 transition-colors text-sm"
+                      >
+                        Usuarios (Admin/Soporte)
+                      </a>
+                    </li>
+                    <li>
+                      <a
+                        href="/admin/credenciales"
+                        className="flex items-center py-2 px-3 rounded-lg hover:bg-red-800 transition-colors text-sm"
+                      >
+                        Credenciales Docente
+                      </a>
+                    </li>
+                  </ul>
+                </div>
               </li>
             )}
           </ul>
