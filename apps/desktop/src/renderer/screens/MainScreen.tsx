@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import LabMapView from '../components/LabMapView';
 import ReporteFallaModal from '../components/ReporteFallaModal';
 import { MapPin, AlertCircle, CheckSquare, Square, FileText, X } from 'lucide-react';
@@ -32,6 +32,8 @@ interface Laboratorio {
 }
 
 function MainScreen({ user, onLogout }: MainScreenProps) {
+  console.log('🏠 MainScreen render - user:', user?.id);
+
   const API_URL = getApiUrl();
   const [laboratorio, setLaboratorio] = useState<Laboratorio | null>(null);
   const [loadingLab, setLoadingLab] = useState(true);
@@ -44,17 +46,29 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedEquipos, setSelectedEquipos] = useState<number[]>([]);
 
+  // Crear refs para user y API_URL para evitar recrear fetchLaboratorio
+  const userRef = useRef(user);
+  const apiUrlRef = useRef(API_URL);
+
+  useEffect(() => {
+    userRef.current = user;
+    apiUrlRef.current = API_URL;
+  }, [user, API_URL]);
+
   const fetchLaboratorio = useCallback(async () => {
     try {
+      const currentUser = userRef.current;
+      const currentApiUrl = apiUrlRef.current;
+
       // Verificar si el usuario tiene equipos asignados
-      if (!user.equiposAsignados || user.equiposAsignados.length === 0) {
+      if (!currentUser.equiposAsignados || currentUser.equiposAsignados.length === 0) {
         setErrorLab('No tienes equipos asignados. Contacta al administrador.');
         setLoadingLab(false);
         return;
       }
 
       // Obtener el primer equipo asignado
-      const primerEquipo = user.equiposAsignados[0];
+      const primerEquipo = currentUser.equiposAsignados[0];
       setCurrentEquipoId(primerEquipo.id);
 
       // Verificar que tenga laboratorio asignado
@@ -72,11 +86,11 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
       };
 
       // Agregar token si está disponible
-      if (user.token) {
-        headers['Authorization'] = `Bearer ${user.token}`;
+      if (currentUser.token) {
+        headers['Authorization'] = `Bearer ${currentUser.token}`;
       }
 
-      const response = await fetch(`${API_URL}/api/laboratorios/desktop/${labId}`, {
+      const response = await fetch(`${currentApiUrl}/api/laboratorios/desktop/${labId}`, {
         cache: 'no-store',
         headers,
       });
@@ -93,15 +107,16 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
     } finally {
       setLoadingLab(false);
     }
-  }, [user, API_URL]);
+  }, []); // Sin dependencias - usa refs en su lugar
 
-  // Cargar laboratorio inicialmente
+  // Cargar laboratorio inicialmente - SOLO UNA VEZ
   useEffect(() => {
     fetchLaboratorio();
-  }, [fetchLaboratorio]);
+  }, []); // Solo al montar
 
-  // Configurar cliente de tiempo real (Firebase o BroadcastChannel)
+  // Configurar cliente de tiempo real (Firebase o BroadcastChannel) - SOLO UNA VEZ
   useEffect(() => {
+    console.log('🔥 useEffect de Firebase ejecutándose...');
     const realtimeClient = getRealtimeClient();
     console.log('📡 Desktop: Configurando listeners de tiempo real...');
 
@@ -114,10 +129,10 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
 
     // Limpieza al desmontar el componente
     return () => {
-      console.log('📡 Desktop: Limpiando listeners...');
+      console.log('📡 Desktop: Limpiando listeners... (componente desmontándose)');
       unsubscribe();
     };
-  }, [fetchLaboratorio]);
+  }, [fetchLaboratorio]); // fetchLaboratorio nunca cambia porque no tiene dependencias
 
   function handleSlotClick(slot: any) {
     if (slot.equipo) {

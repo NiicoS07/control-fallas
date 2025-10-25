@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import LoginScreen from './screens/LoginScreen';
 import MainScreen from './screens/MainScreen';
 
@@ -13,6 +13,8 @@ interface User {
 function App() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+
+  console.log('🔄 App render - user:', user?.id, 'loading:', loading);
 
   // Verificar sesión guardada al iniciar
   useEffect(() => {
@@ -45,6 +47,9 @@ function App() {
     setUser(null);
   };
 
+  // Memorizar handleLogout para evitar recreaciones
+  const memoizedHandleLogout = useMemo(() => handleLogout, []);
+
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-screen bg-gray-50">
@@ -76,7 +81,7 @@ function App() {
   return (
     <div className="w-full h-full">
       {user ? (
-        <MainScreen user={user} onLogout={handleLogout} />
+        <MainScreen key={user.id} user={user} onLogout={memoizedHandleLogout} />
       ) : (
         <LoginScreen onLogin={handleLogin} />
       )}
