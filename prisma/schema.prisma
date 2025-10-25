@@ -27,7 +27,99 @@ enum RolEquipo {
   DOCENTE
 }
 
+enum RolUsuario {
+  ADMIN
+  SOPORTE_TECNICO
+}
+
 /* ─────────── MODELOS BASE ─────────── */
+/* ─────────── USUARIOS Y AUTENTICACIÓN ─────────── */
+model Usuario {
+  id                String          @id @default(cuid())
+  email             String          @unique
+  passwordHash      String
+  rol               RolUsuario
+  nombre            String
+  apellido          String?
+  rut               String          @unique
+  telefono          String
+
+  // Control de activación de cuenta
+  emailVerificado   Boolean         @default(false)
+  tokenVerificacion String?         @unique
+  tokenExpiracion   DateTime?
+
+  // Control de acceso
+  activo            Boolean         @default(true)
+  ultimoAcceso      DateTime?
+
+  // Auditoría
+  creadoPor         String?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  // Tokens de reseteo de contraseña
+  tokenResetPass    String?         @unique
+  tokenResetExpira  DateTime?
+
+  // NextAuth
+  accounts          Account[]
+  sessions          Session[]
+
+  @@index([email])
+  @@index([rol])
+  @@index([rut])
+}
+
+// Modelos de NextAuth
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user Usuario @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         Usuario  @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// Credenciales para docentes (login en app escritorio)
+model CredencialDocente {
+  id                String    @id @default(cuid())
+  username          String    @unique
+  passwordHash      String
+  activo            Boolean   @default(true)
+  descripcion       String?   // Ej: "Laboratorio 401", "Sala de profesores"
+
+  // Relación con equipos asignados
+  equiposAsignados  Equipo[]  @relation("CredencialEquipo")
+
+  // Auditoría
+  creadoPor         String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([username])
+  @@index([activo])
+}
+
+// Infraestructura
 model Piso {
   id            Int             @id @default(autoincrement())
   numero        Int
@@ -157,6 +249,10 @@ model Equipo {
   aulaId         Int?
   aula           Aula?           @relation(fields: [aulaId], references: [id])
 
+  // Relación con credencial docente (para equipos de docentes)
+  credencialDocenteId  String?
+  credencialDocente    CredencialDocente?  @relation("CredencialEquipo", fields: [credencialDocenteId], references: [id])
+
   historial      HistorialEquipo[]
   loteId         Int?
   lote           LoteRegistro?   @relation(fields: [loteId], references: [id])
@@ -170,6 +266,7 @@ model Equipo {
   @@index([laboratorioId])
   @@index([aulaId])
   @@index([qrImpreso])
+  @@index([credencialDocenteId])
 }
 
 /* ─────────── HISTORIAL Y TRAZABILIDAD ─────────── */
@@ -196,21 +293,4 @@ model HistorialEquipo {
 
   @@index([equipoId])
   @@index([fecha])
-}
-
-/* ─────────── PLANTILLAS (Presets) ─────────── */
-model TipoPreset {
-  id          Int          @id @default(autoincrement())
-  nombre      String       @unique
-  descripcion String?
-  presets     Preset[]
-}
-
-model Preset {
-  id          Int          @id @default(autoincrement())
-  nombre      String
-  tipoId      Int
-  tipo        TipoPreset   @relation(fields: [tipoId], references: [id])
-  estructura  Json
-  createdAt   DateTime     @default(now())
 }

@@ -204,3 +204,7 @@ _git_comandos.txt
 aulas-pagination-components.txt
 
 .claude
+
+# Archivos de documentación temporales
+*.md
+!README.md

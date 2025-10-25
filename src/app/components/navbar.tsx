@@ -1,13 +1,20 @@
 "use client";
 
 import { useEffect } from "react";
+import { useSession, signOut } from "next-auth/react";
 import "flowbite";
 import Image from "next/image";
 
 export default function Navbar() {
+  const { data: session, status } = useSession();
+
   useEffect(() => {
     // Flowbite inicializa dropdowns, sidebar, etc.
   }, []);
+
+  const handleSignOut = async () => {
+    await signOut({ callbackUrl: "/auth/login" });
+  };
 
   return (
     <>
@@ -61,7 +68,7 @@ export default function Navbar() {
               className="flex items-center text-sm bg-white text-red-700 font-semibold rounded-lg px-4 py-2 hover:bg-gray-100 focus:ring-4 focus:ring-gray-300"
               type="button"
             >
-              Perfil
+              {status === "loading" ? "..." : session?.user?.name || "Perfil"}
               <svg
                 className="w-4 h-4 ml-2"
                 aria-hidden="true"
@@ -85,17 +92,17 @@ export default function Navbar() {
               className="z-50 hidden my-4 text-base list-none bg-white divide-y divide-gray-100 rounded-lg shadow w-44"
             >
               <div className="px-4 py-3">
-                <span className="block text-sm text-gray-900">
-                  Usuario Demo
+                <span className="block text-sm text-gray-900 font-medium">
+                  {session?.user?.name || "Usuario"}
                 </span>
                 <span className="block text-sm text-gray-500 truncate">
-                  usuario@inacap.cl
+                  {session?.user?.email || "Sin email"}
                 </span>
               </div>
               <ul className="py-2" aria-labelledby="dropdownUserButton">
                 <li>
                   <a
-                    href="#"
+                    href="/perfil/cambiar-contrasena"
                     className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
                   >
                     Cambiar contraseña
@@ -105,12 +112,12 @@ export default function Navbar() {
                   <hr className="border-gray-200 my-1" />
                 </li>
                 <li>
-                  <a
-                    href="#"
-                    className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                  <button
+                    onClick={handleSignOut}
+                    className="block w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-gray-100 font-medium"
                   >
                     Cerrar sesión
-                  </a>
+                  </button>
                 </li>
               </ul>
             </div>
@@ -256,6 +263,16 @@ export default function Navbar() {
                   Gestión de Equipos
                 </a>
               </li>
+              {session?.user && (session.user as any).rol === "ADMIN" && (
+                <li>
+                  <a
+                    href="/admin/usuarios"
+                    className="block py-2 px-3 text-white rounded md:p-0 hover:text-gray-200"
+                  >
+                    Gestión de Usuarios
+                  </a>
+                </li>
+              )}
             </ul>
           </div>
         </div>
@@ -264,134 +281,186 @@ export default function Navbar() {
       {/* SIDEBAR (solo móvil) */}
       <div
         id="mobile-menu"
-        className="fixed top-0 left-0 z-40 w-64 h-screen transition-transform -translate-x-full bg-red-700"
+        className="fixed top-0 left-0 z-40 w-72 h-screen transition-transform -translate-x-full bg-red-700 shadow-xl overflow-y-auto"
         tabIndex={-1}
         aria-labelledby="drawer-label"
       >
-        <div className="p-4 text-white font-semibold text-lg border-b border-red-800">
-          Menú
+        <div className="flex items-center justify-between p-4 border-b border-red-800">
+          <div className="text-white font-semibold text-lg">
+            Menú
+          </div>
+          <button
+            data-drawer-hide="mobile-menu"
+            aria-controls="mobile-menu"
+            className="text-white hover:bg-red-800 rounded-lg p-2 transition-colors"
+          >
+            <svg
+              className="w-5 h-5"
+              xmlns="http://www.w3.org/2000/svg"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M6 18L18 6M6 6l12 12"
+              />
+            </svg>
+          </button>
         </div>
-        <ul className="p-4 space-y-2 text-white">
-          <li>
-            <a href="/inicio" className="block py-2 hover:text-gray-200">
-              Inicio
-            </a>
-          </li>
-          <li>
-            <a href="/historial" className="block py-2 hover:text-gray-200">
-              Historial
-            </a>
-          </li>
-          <li>
-            <a href="/alertas" className="block py-2 hover:text-gray-200">
-              Alertas
-            </a>
-          </li>
-          <li>
-            <a href="/admin/pisos" className="block py-2 hover:text-gray-200">
-              Pisos
-            </a>
-          </li>
-          <li>
-            <button
-              id="dropdownLaboratoriosMobile"
-              data-dropdown-toggle="dropdownMenuLaboratoriosMobile"
-              className="flex items-center justify-between w-full py-2 hover:text-gray-200"
-            >
-              Laboratorios
-              <svg
-                className="w-4 h-4 ml-1"
-                aria-hidden="true"
-                xmlns="http://www.w3.org/2000/svg"
-                fill="none"
-                viewBox="0 0 10 6"
+
+        <nav className="p-4">
+          <ul className="space-y-1 text-white font-medium">
+            <li>
+              <a
+                href="/inicio"
+                className="flex items-center py-2.5 px-3 rounded-lg hover:bg-red-800 transition-colors"
               >
-                <path
-                  stroke="currentColor"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="2"
-                  d="m1 1 4 4 4-4"
-                />
-              </svg>
-            </button>
-            <div
-              id="dropdownMenuLaboratoriosMobile"
-              className="hidden bg-red-800 mt-1 rounded-lg"
-            >
-              <ul className="py-2 text-sm text-white">
-                <li>
-                  <a
-                    href="/admin/laboratorios"
-                    className="block px-4 py-2 hover:bg-red-900"
-                  >
-                    Gestionar
-                  </a>
-                </li>
-                <li>
-                  <a
-                    href="/laboratorios/vista"
-                    className="block px-4 py-2 hover:bg-red-900"
-                  >
-                    Ver Layouts
-                  </a>
-                </li>
-              </ul>
-            </div>
-          </li>
-          <li>
-            <button
-              id="dropdownAulasMobile"
-              data-dropdown-toggle="dropdownMenuAulasMobile"
-              className="flex items-center justify-between w-full py-2 hover:text-gray-200"
-            >
-              Aulas
-              <svg
-                className="w-4 h-4 ml-1"
-                aria-hidden="true"
-                xmlns="http://www.w3.org/2000/svg"
-                fill="none"
-                viewBox="0 0 10 6"
+                Inicio
+              </a>
+            </li>
+            <li>
+              <a
+                href="/historial"
+                className="flex items-center py-2.5 px-3 rounded-lg hover:bg-red-800 transition-colors"
               >
-                <path
-                  stroke="currentColor"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="2"
-                  d="m1 1 4 4 4-4"
-                />
-              </svg>
-            </button>
-            <div
-              id="dropdownMenuAulasMobile"
-              className="hidden bg-red-800 mt-1 rounded-lg"
-            >
-              <ul className="py-2 text-sm text-white">
-                <li>
-                  <a
-                    href="/admin/aulas"
-                    className="block px-4 py-2 hover:bg-red-900"
-                  >
-                    Gestionar
-                  </a>
-                </li>
-                <li>
-                  <a
-                    href="/aulas/vista"
-                    className="block px-4 py-2 hover:bg-red-900"
-                  >
-                    Ver Layouts
-                  </a>
-                </li>
-              </ul>
-            </div>
-          </li>
-          <li>
-            <a href="/admin/equipos" className="block py-2 hover:text-gray-200">
-              Gestión de Equipos
-            </a>
-          </li>
-        </ul>
+                Historial
+              </a>
+            </li>
+            <li>
+              <a
+                href="/alertas"
+                className="flex items-center py-2.5 px-3 rounded-lg hover:bg-red-800 transition-colors"
+              >
+                Alertas
+              </a>
+            </li>
+            <li>
+              <a
+                href="/admin/pisos"
+                className="flex items-center py-2.5 px-3 rounded-lg hover:bg-red-800 transition-colors"
+              >
+                Pisos
+              </a>
+            </li>
+
+            <li className="pt-2">
+              <button
+                id="dropdownLaboratoriosMobile"
+                data-dropdown-toggle="dropdownMenuLaboratoriosMobile"
+                className="flex items-center justify-between w-full py-2.5 px-3 rounded-lg hover:bg-red-800 transition-colors"
+              >
+                <span>Laboratorios</span>
+                <svg
+                  className="w-4 h-4"
+                  xmlns="http://www.w3.org/2000/svg"
+                  fill="none"
+                  viewBox="0 0 10 6"
+                >
+                  <path
+                    stroke="currentColor"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="2"
+                    d="m1 1 4 4 4-4"
+                  />
+                </svg>
+              </button>
+              <div
+                id="dropdownMenuLaboratoriosMobile"
+                className="hidden mt-1"
+              >
+                <ul className="pl-4 space-y-1">
+                  <li>
+                    <a
+                      href="/admin/laboratorios"
+                      className="flex items-center py-2 px-3 rounded-lg hover:bg-red-800 transition-colors text-sm"
+                    >
+                      Gestionar
+                    </a>
+                  </li>
+                  <li>
+                    <a
+                      href="/laboratorios/vista"
+                      className="flex items-center py-2 px-3 rounded-lg hover:bg-red-800 transition-colors text-sm"
+                    >
+                      Ver Layouts
+                    </a>
+                  </li>
+                </ul>
+              </div>
+            </li>
+
+            <li>
+              <button
+                id="dropdownAulasMobile"
+                data-dropdown-toggle="dropdownMenuAulasMobile"
+                className="flex items-center justify-between w-full py-2.5 px-3 rounded-lg hover:bg-red-800 transition-colors"
+              >
+                <span>Aulas</span>
+                <svg
+                  className="w-4 h-4"
+                  xmlns="http://www.w3.org/2000/svg"
+                  fill="none"
+                  viewBox="0 0 10 6"
+                >
+                  <path
+                    stroke="currentColor"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="2"
+                    d="m1 1 4 4 4-4"
+                  />
+                </svg>
+              </button>
+              <div
+                id="dropdownMenuAulasMobile"
+                className="hidden mt-1"
+              >
+                <ul className="pl-4 space-y-1">
+                  <li>
+                    <a
+                      href="/admin/aulas"
+                      className="flex items-center py-2 px-3 rounded-lg hover:bg-red-800 transition-colors text-sm"
+                    >
+                      Gestionar
+                    </a>
+                  </li>
+                  <li>
+                    <a
+                      href="/aulas/vista"
+                      className="flex items-center py-2 px-3 rounded-lg hover:bg-red-800 transition-colors text-sm"
+                    >
+                      Ver Layouts
+                    </a>
+                  </li>
+                </ul>
+              </div>
+            </li>
+
+            <li className="pt-2">
+              <a
+                href="/admin/equipos"
+                className="flex items-center py-2.5 px-3 rounded-lg hover:bg-red-800 transition-colors"
+              >
+                Gestión de Equipos
+              </a>
+            </li>
+
+            {session?.user && (session.user as any).rol === "ADMIN" && (
+              <li>
+                <a
+                  href="/admin/usuarios"
+                  className="flex items-center py-2.5 px-3 rounded-lg hover:bg-red-800 transition-colors"
+                >
+                  Gestión de Usuarios
+                </a>
+              </li>
+            )}
+          </ul>
+        </nav>
       </div>
     </>
   );
