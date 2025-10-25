@@ -208,3 +208,4 @@ aulas-pagination-components.txt
 # Archivos de documentación temporales
 *.md
 !README.md
+!MONOREPO.md
