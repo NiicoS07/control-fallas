@@ -31,26 +31,6 @@ function LoginForm() {
     }
   }, []);
 
-  // Redirigir si ya tiene sesión activa (solo al montar el componente)
-  useEffect(() => {
-    const checkSession = async () => {
-      try {
-        const response = await fetch('/api/auth/session');
-        const session = await response.json();
-
-        if (session && session.user) {
-          console.log('✅ Sesión activa detectada, redirigiendo a:', callbackUrl);
-          window.location.href = callbackUrl;
-        }
-      } catch (error) {
-        console.error('Error verificando sesión:', error);
-      }
-    };
-
-    checkSession();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []); // Solo ejecutar al montar, no cuando cambie callbackUrl
-
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
@@ -107,24 +87,11 @@ function LoginForm() {
         console.log('✅ Login exitoso, redirigiendo a:', callbackUrl);
         toast.success('¡Bienvenido!');
 
-        // Esperar a que las cookies se establezcan
-        await new Promise(resolve => setTimeout(resolve, 500));
+        // Esperar un momento para que las cookies se establezcan
+        await new Promise(resolve => setTimeout(resolve, 200));
 
-        // Verificar que la sesión existe antes de redirigir
-        const sessionCheck = await fetch('/api/auth/session');
-        const session = await sessionCheck.json();
-
-        console.log('🔍 Verificando sesión antes de redirigir:', session);
-
-        if (session && session.user) {
-          // Sesión confirmada, redirigir
-          console.log('✅ Sesión confirmada, redirigiendo a:', callbackUrl);
-          window.location.href = callbackUrl;
-        } else {
-          // Sesión no encontrada, recargar la página
-          console.log('⚠️ Sesión no encontrada, recargando página...');
-          window.location.reload();
-        }
+        // Redirigir
+        window.location.href = callbackUrl;
       } else {
         console.error('⚠️ Respuesta inesperada:', result);
         toast.error('Error desconocido al iniciar sesión');

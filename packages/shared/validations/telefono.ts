@@ -55,17 +55,11 @@ export function formatPhoneInput(value: string): string {
   // Limpiar todo excepto números
   const cleaned = cleanPhone(value);
 
-  // Si está vacío, retornar el prefijo
+  // Si está vacío, retornar vacío
   if (cleaned.length === 0) return '';
 
-  // Si es solo un 9, retornar vacío (el placeholder ya muestra +56 9)
-  if (cleaned === '9') return '';
-
-  // Si empieza con 9, usar desde el siguiente dígito
-  let number = cleaned.startsWith('9') ? cleaned.slice(1) : cleaned;
-
-  // Limitar a 8 dígitos
-  number = number.slice(0, 8);
+  // Limitar a 8 dígitos (los que van después del +56 9)
+  const number = cleaned.slice(0, 8);
 
   // Formatear: XXXX XXXX
   if (number.length <= 4) {
@@ -80,16 +74,16 @@ export function formatPhoneInput(value: string): string {
 
 /**
  * Parsea un teléfono formateado a formato de BD (912345678)
+ * El usuario escribe los 8 dígitos después del +56 9
+ * Retorna con el 9 al inicio para guardar en BD
  */
 export function parsePhone(phone: string): string {
   const cleaned = cleanPhone(phone);
 
-  // Si ya empieza con 9, retornarlo
-  if (cleaned.startsWith('9')) {
-    return cleaned;
-  }
+  // Si está vacío, retornar vacío
+  if (cleaned.length === 0) return '';
 
-  // Si no, agregar el 9 al inicio
+  // Agregar el 9 al inicio (el usuario solo escribe los 8 dígitos)
   return '9' + cleaned;
 }
 

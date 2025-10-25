@@ -26,13 +26,14 @@ export function PhoneInput({
   // Inicializar display value
   useEffect(() => {
     if (value) {
-      // Si el valor viene con 9, quitar el 9 para el display
+      // El valor en BD viene como 9XXXXXXXX
+      // Quitar el primer 9 para mostrar solo los 8 dígitos
       const withoutNine = value.startsWith('9') ? value.slice(1) : value;
       setDisplayValue(formatPhoneInput(withoutNine));
     } else {
       setDisplayValue('');
     }
-  }, []);
+  }, [value]); // Reaccionar cuando cambie el valor externo
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const input = e.target.value;
