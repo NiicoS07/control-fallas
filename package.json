@@ -1,20 +1,37 @@
 {
-  "name": "control-fallas",
-  "version": "0.1.0",
+  "name": "control-fallas-monorepo",
+  "version": "1.0.0",
   "private": true,
+  "description": "Sistema de Control de Fallas - Monorepo (Web, Desktop, Mobile)",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "scripts": {
     "postinstall": "prisma generate",
-    "dev": "next dev",
-    "build": "next build",
+    "dev:web": "npm run dev --workspace=apps/web",
+    "build:web": "npm run build --workspace=apps/web",
+    "start:web": "npm run start --workspace=apps/web",
+    "dev:desktop": "npm run dev --workspace=apps/desktop",
+    "build:desktop": "npm run build --workspace=apps/desktop",
     "migrate:local": "prisma migrate dev --name init --schema=prisma/schema.prisma",
     "migrate:prod": "dotenv -e .env.supabase -- npx prisma migrate deploy",
     "seed": "tsx prisma/seed.ts",
-    "start": "next start",
-    "lint": "next lint"
+    "install:all": "npm install",
+    "clean": "rm -rf node_modules apps/*/node_modules packages/*/node_modules"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
   },
+  "keywords": [
+    "control-fallas",
+    "monorepo",
+    "electron",
+    "nextjs",
+    "flutter"
+  ],
+  "author": "",
+  "license": "ISC",
   "dependencies": {
     "@auth/prisma-adapter": "^2.11.0",
     "@dnd-kit/core": "^6.3.1",

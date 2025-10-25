@@ -1,0 +1,14 @@
+{
+  "name": "@control-fallas/shared",
+  "version": "1.0.0",
+  "description": "Código compartido entre web y desktop",
+  "main": "index.ts",
+  "types": "index.ts",
+  "scripts": {
+    "test": "echo \"No tests yet\""
+  },
+  "keywords": ["validations", "shared", "utilities"],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {}
+}

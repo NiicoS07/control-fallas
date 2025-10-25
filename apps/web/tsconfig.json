@@ -19,7 +19,8 @@
       }
     ],
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@control-fallas/shared": ["../../packages/shared"]
     }
   },
   "include": [

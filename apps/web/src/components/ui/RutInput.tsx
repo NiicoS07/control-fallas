@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { formatRutInput, validateRut, parseRut } from '@/lib/validations/rut';
+import { formatRutInput, validateRut, parseRut } from '@control-fallas/shared';
 
 interface RutInputProps {
   value: string;

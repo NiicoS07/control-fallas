@@ -20,8 +20,7 @@ import {
 import { toast } from 'sonner';
 import { RutInput } from '@/components/ui/RutInput';
 import { PhoneInput } from '@/components/ui/PhoneInput';
-import { validateRut } from '@/lib/validations/rut';
-import { validatePhone } from '@/lib/validations/telefono';
+import { validateRut, validatePhone } from '@control-fallas/shared';
 
 /* ---------- TIPOS ---------- */
 interface Usuario {

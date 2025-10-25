@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { formatPhoneInput, validatePhone, parsePhone, getPhonePlaceholder } from '@/lib/validations/telefono';
+import { formatPhoneInput, validatePhone, parsePhone, getPhonePlaceholder } from '@control-fallas/shared';
 
 interface PhoneInputProps {
   value: string;
