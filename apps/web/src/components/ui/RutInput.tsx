@@ -91,12 +91,12 @@ export function RutInput({
         disabled={disabled}
         required={required}
         placeholder={placeholder}
-        className={`block w-full p-2.5 border ${getBorderColor()} rounded-lg ${getRingColor()} bg-gray-50 text-gray-900 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white transition-colors ${className}`}
+        className={`block w-full p-2.5 border ${getBorderColor()} rounded-lg ${getRingColor()} bg-gray-50 text-gray-900 dark:bg-gray-700 dark:border-gray-600 placeholder-gray-400 dark:placeholder-gray-400 dark:text-white transition-colors ${className}`}
         maxLength={12} // 12.345.678-9 = 12 caracteres
       />
       {isValid === false && displayValue.length > 0 && (
         <p className="mt-1 text-sm text-red-600 dark:text-red-400">
-          RUT inválido
+          RUT inválido (debe ser mayor a 1.000.000)
         </p>
       )}
       {isValid === true && (

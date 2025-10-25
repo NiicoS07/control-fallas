@@ -2,15 +2,19 @@
 
 import { useEffect } from "react";
 import { useSession, signOut } from "next-auth/react";
-import "flowbite";
 import Image from "next/image";
 
 export default function Navbar() {
   const { data: session, status } = useSession();
 
   useEffect(() => {
-    // Flowbite inicializa dropdowns, sidebar, etc.
-  }, []);
+    // Inicializar Flowbite dinámicamente
+    if (typeof window !== 'undefined') {
+      import('flowbite').then((flowbite) => {
+        flowbite.initFlowbite();
+      });
+    }
+  }, [session]); // Reinicializar cuando cambia la sesión
 
   const handleSignOut = async () => {
     await signOut({ callbackUrl: "/auth/login" });

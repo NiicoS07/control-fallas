@@ -49,6 +49,10 @@ export function validateRut(rut: string): boolean {
   // Validar que el número sea válido
   if (!/^\d+$/.test(rutNumber)) return false;
 
+  // Validar que el RUT sea mayor o igual a 1.000.000 para evitar coincidencias con módulo 11
+  const rutNumeric = parseInt(rutNumber, 10);
+  if (rutNumeric < 1000000) return false;
+
   // Calcular DV esperado
   const expectedDV = calculateDV(rutNumber);
 

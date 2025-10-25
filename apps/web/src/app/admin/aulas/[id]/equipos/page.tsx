@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { toast, Toaster } from "sonner";
+import { toast } from "sonner";
 import {
   ArrowLeft,
   RefreshCw,
@@ -437,8 +437,6 @@ export default function AsignarEquiposAulaPage() {
 
   return (
     <div className="flex flex-col min-h-screen bg-gray-50">
-      <Toaster position="top-center" richColors />
-
       <main className="flex-1 p-4 sm:p-6">
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">

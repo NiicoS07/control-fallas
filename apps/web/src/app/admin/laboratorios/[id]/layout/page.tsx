@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { toast, Toaster } from "sonner";
+import { toast } from "sonner";
 import {
   ArrowLeft,
   Save,
@@ -490,7 +490,6 @@ export default function LayoutLaboratorioPage() {
 
   return (
     <div className="flex flex-col min-h-screen bg-gray-50">
-      <Toaster position="top-center" richColors />
 
       <main className="flex-1 p-4 sm:p-6">
         {/* Header */}

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { toast, Toaster } from "sonner";
+import { toast } from "sonner";
 import { ArrowLeft, Save, RefreshCw, Grid3x3, Lock, Unlock, Trash2, Paintbrush, AlertTriangle, Lightbulb, Maximize2 } from "lucide-react";
 
 interface Piso {
@@ -217,7 +217,6 @@ export default function PisoLayoutGeneratorPage() {
       onMouseUp={handleMouseUp}
       onMouseLeave={handleMouseUp}
     >
-      <Toaster position="top-center" richColors />
 
       {/* MAIN */}
       <main className="flex-1 p-4 sm:p-6 relative order-2 lg:order-1">

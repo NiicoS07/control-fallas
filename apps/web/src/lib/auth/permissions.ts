@@ -46,26 +46,14 @@ export const PERMISSIONS = {
     // Acceso limitado
     accesoCompleto: false,
   },
-  [RolUsuario.DOCENTE_CREDENTIAL]: {
-    // Sin acceso a la aplicación web
-    crearUsuarios: false,
-    editarUsuarios: false,
-    eliminarUsuarios: false,
-    verUsuarios: false,
-    crearEquipos: false,
-    editarEquipos: false,
-    eliminarEquipos: false,
-    verEquipos: false,
-    gestionarEspacios: false,
-    configuracionGlobal: false,
-    accesoCompleto: false,
-  },
 };
 
 /**
  * Verifica si un rol tiene un permiso específico
  */
-export function hasPermission(rol: RolUsuario, permiso: keyof typeof PERMISSIONS[RolUsuario.ADMIN]): boolean {
+type PermissionKey = keyof (typeof PERMISSIONS)['ADMIN'];
+
+export function hasPermission(rol: RolUsuario, permiso: PermissionKey): boolean {
   return PERMISSIONS[rol]?.[permiso] ?? false;
 }
 
@@ -73,11 +61,6 @@ export function hasPermission(rol: RolUsuario, permiso: keyof typeof PERMISSIONS
  * Verifica si un rol puede acceder a una ruta
  */
 export function canAccessRoute(rol: RolUsuario, route: string): boolean {
-  // DOCENTE_CREDENTIAL no puede acceder a ninguna ruta web
-  if (rol === RolUsuario.DOCENTE_CREDENTIAL) {
-    return false;
-  }
-
   // Rutas de admin
   if (route.startsWith('/admin')) {
     return rol === RolUsuario.ADMIN;

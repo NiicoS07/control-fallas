@@ -42,7 +42,6 @@ export async function sendActivationEmail(
   const rolNames: Record<string, string> = {
     ADMIN: 'Administrador',
     SOPORTE_TECNICO: 'Soporte Técnico',
-    DOCENTE_CREDENTIAL: 'Docente',
   };
 
   return sendEmail({
@@ -52,7 +51,7 @@ export async function sendActivationEmail(
       nombre,
       activationUrl,
       rol: rolNames[rol] || rol,
-    }),
+    }) as ReactElement,
   });
 }
 
@@ -70,6 +69,6 @@ export async function sendPasswordResetEmail(
     react: ResetPasswordEmail({
       nombre,
       resetUrl,
-    }),
+    }) as ReactElement,
   });
 }

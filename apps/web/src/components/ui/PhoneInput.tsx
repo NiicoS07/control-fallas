@@ -84,7 +84,7 @@ export function PhoneInput({
   return (
     <div className="relative">
       <div className="flex">
-        <span className="inline-flex items-center px-3 text-sm text-gray-900 bg-gray-200 border border-r-0 border-gray-300 rounded-l-lg dark:bg-gray-600 dark:text-gray-400 dark:border-gray-600">
+        <span className="inline-flex items-center px-3 text-sm text-gray-900 bg-gray-200 border border-r-0 border-gray-300 rounded-l-lg dark:bg-gray-600 dark:text-gray-400 dark:border-gray-600 whitespace-nowrap">
           +56 9
         </span>
         <input
@@ -95,7 +95,7 @@ export function PhoneInput({
           disabled={disabled}
           required={required}
           placeholder={getPhonePlaceholder()}
-          className={`rounded-none rounded-r-lg block w-full p-2.5 border ${getBorderColor()} ${getRingColor()} bg-gray-50 text-gray-900 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white transition-colors ${className}`}
+          className={`rounded-none rounded-r-lg block w-full p-2.5 border ${getBorderColor()} ${getRingColor()} bg-gray-50 text-gray-900 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white placeholder-gray-400 transition-colors ${className}`}
           maxLength={9} // XXXX XXXX = 9 caracteres con espacio
         />
       </div>

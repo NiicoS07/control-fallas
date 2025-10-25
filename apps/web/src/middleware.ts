@@ -15,27 +15,30 @@ const protectedRoutes = ['/inicio', '/laboratorios', '/aulas', '/equipos'];
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
-  // Permitir acceso a rutas públicas
-  if (publicRoutes.some((route) => pathname.startsWith(route))) {
-    return NextResponse.next();
-  }
-
   // Permitir acceso a archivos estáticos y API de auth
   if (
     pathname.startsWith('/_next') ||
     pathname.startsWith('/api/auth') ||
-    pathname.startsWith('/favicon.ico')
+    pathname.startsWith('/favicon.ico') ||
+    pathname.startsWith('/logos') ||
+    pathname.startsWith('/imagenes') ||
+    pathname.match(/\.(png|jpg|jpeg|gif|svg|webp|ico)$/)
   ) {
     return NextResponse.next();
   }
 
-  // Obtener el token de sesión
+  // Permitir acceso a rutas públicas sin verificar token
+  if (publicRoutes.some((route) => pathname.startsWith(route))) {
+    return NextResponse.next();
+  }
+
+  // Obtener el token de sesión para rutas protegidas
   const token = await getToken({
     req,
     secret: process.env.NEXTAUTH_SECRET,
   });
 
-  // Si no hay token, redirigir al login
+  // Si no hay token en rutas protegidas, redirigir al login
   if (!token) {
     const url = new URL('/auth/login', req.url);
     url.searchParams.set('callbackUrl', pathname);
@@ -43,14 +46,6 @@ export async function middleware(req: NextRequest) {
   }
 
   const userRole = token.rol as RolUsuario;
-
-  // Verificar que no sea DOCENTE_CREDENTIAL (no pueden acceder a la web)
-  if (userRole === RolUsuario.DOCENTE_CREDENTIAL) {
-    return NextResponse.json(
-      { error: 'Acceso denegado. Las credenciales de docente no pueden acceder a la aplicación web.' },
-      { status: 403 }
-    );
-  }
 
   // Verificar acceso a rutas de admin
   if (adminOnlyRoutes.some((route) => pathname.startsWith(route))) {

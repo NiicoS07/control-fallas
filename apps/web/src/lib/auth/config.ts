@@ -1,12 +1,11 @@
 import { NextAuthOptions } from 'next-auth';
 import CredentialsProvider from 'next-auth/providers/credentials';
-import { PrismaAdapter } from '@auth/prisma-adapter';
 import { prisma } from '@/lib/prisma';
 import { verifyPassword } from './password';
 import { RolUsuario } from '@prisma/client';
 
 export const authOptions: NextAuthOptions = {
-  adapter: PrismaAdapter(prisma) as any,
+  secret: process.env.NEXTAUTH_SECRET,
   session: {
     strategy: 'jwt',
     maxAge: 30 * 24 * 60 * 60, // 30 días
@@ -73,17 +72,40 @@ export const authOptions: NextAuthOptions = {
   callbacks: {
     async jwt({ token, user }) {
       if (user) {
+        console.log('🔐 JWT callback - user found:', user.email);
         token.id = user.id;
         token.rol = (user as any).rol;
       }
+      console.log('🔐 JWT token:', { id: token.id, rol: token.rol, email: token.email });
       return token;
     },
     async session({ session, token }) {
+      console.log('📝 Session callback - token:', { id: token.id, rol: token.rol });
       if (session.user) {
         (session.user as any).id = token.id;
         (session.user as any).rol = token.rol;
       }
+      console.log('📝 Session final:', session);
       return session;
+    },
+    async redirect({ url, baseUrl }) {
+      console.log('🔄 Redirect callback:', { url, baseUrl });
+
+      // Si la URL es relativa, retornarla directamente
+      if (url.startsWith('/')) {
+        console.log('✅ Redirigiendo a ruta relativa:', url);
+        return url;
+      }
+
+      // Si la URL ya contiene el baseUrl, retornarla
+      if (url.startsWith(baseUrl)) {
+        console.log('✅ Redirigiendo a URL completa:', url);
+        return url;
+      }
+
+      // Por defecto, redirigir a /inicio
+      console.log('✅ Redirigiendo a /inicio por defecto');
+      return '/inicio';
     },
   },
   events: {

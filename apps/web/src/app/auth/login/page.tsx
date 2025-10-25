@@ -1,16 +1,18 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, Suspense } from 'react';
 import { signIn } from 'next-auth/react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Eye, EyeOff, Lock, Mail, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import Image from 'next/image';
 
-export default function LoginPage() {
+function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const callbackUrl = searchParams.get('callbackUrl') || '/inicio';
+  const rawCallbackUrl = searchParams.get('callbackUrl') || '/inicio';
+  // Si el callbackUrl es '/', redirigir a '/inicio' directamente
+  const callbackUrl = rawCallbackUrl === '/' ? '/inicio' : rawCallbackUrl;
 
   const [formData, setFormData] = useState({
     email: '',
@@ -29,10 +31,46 @@ export default function LoginPage() {
     }
   }, []);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  // Redirigir si ya tiene sesión activa
+  useEffect(() => {
+    const checkSession = async () => {
+      try {
+        const response = await fetch('/api/auth/session');
+        const session = await response.json();
+
+        if (session && session.user) {
+          console.log('✅ Sesión activa detectada, redirigiendo a:', callbackUrl);
+          router.replace(callbackUrl);
+        }
+      } catch (error) {
+        console.error('Error verificando sesión:', error);
+      }
+    };
+
+    checkSession();
+  }, [router, callbackUrl]);
+
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
-    if (!formData.email || !formData.password) {
+    // Prevenir múltiples envíos
+    if (isLoading) {
+      console.log('Ya se está procesando un login, ignorando...');
+      return;
+    }
+
+    // Obtener valores directamente del formulario para evitar problemas con autocomplete
+    const form = e.currentTarget;
+    const emailInput = form.elements.namedItem('email') as HTMLInputElement;
+    const passwordInput = form.elements.namedItem('password') as HTMLInputElement;
+
+    const email = emailInput?.value || formData.email;
+    const password = passwordInput?.value || formData.password;
+
+    console.log('📧 Email:', email);
+    console.log('🔑 Password length:', password?.length || 0);
+
+    if (!email || !password) {
       toast.error('Por favor completa todos los campos');
       return;
     }
@@ -40,33 +78,47 @@ export default function LoginPage() {
     setIsLoading(true);
 
     try {
+      // Guardar o eliminar email según "Recordarme" ANTES del signIn
+      if (rememberMe) {
+        localStorage.setItem('rememberedEmail', email);
+      } else {
+        localStorage.removeItem('rememberedEmail');
+      }
+
+      console.log('🚀 Iniciando signIn...');
+
+      // Usar signIn con redirect false para control manual
       const result = await signIn('credentials', {
-        email: formData.email,
-        password: formData.password,
+        email: email,
+        password: password,
         redirect: false,
       });
 
-      if (result?.error) {
-        toast.error('Error al iniciar sesión', {
-          description: result.error,
-        });
-      } else if (result?.ok) {
-        // Guardar o eliminar email según "Recordarme"
-        if (rememberMe) {
-          localStorage.setItem('rememberedEmail', formData.email);
-        } else {
-          localStorage.removeItem('rememberedEmail');
-        }
+      console.log('✅ Resultado completo de signIn:', JSON.stringify(result, null, 2));
 
+      if (result?.error) {
+        // Error en autenticación
+        console.error('❌ Error en login:', result.error);
+        toast.error(result.error);
+        setIsLoading(false);
+      } else if (result?.ok) {
+        // Éxito
+        console.log('✅ Login exitoso, redirigiendo a:', callbackUrl);
         toast.success('¡Bienvenido!');
-        router.push(callbackUrl);
-        router.refresh();
+
+        // Esperar un poco para que la sesión se establezca completamente
+        await new Promise(resolve => setTimeout(resolve, 300));
+
+        // Usar window.location.href para forzar una recarga completa
+        window.location.href = callbackUrl;
+      } else {
+        console.error('⚠️ Respuesta inesperada:', result);
+        toast.error('Error desconocido al iniciar sesión');
+        setIsLoading(false);
       }
     } catch (error) {
-      toast.error('Error inesperado', {
-        description: 'Por favor, intenta de nuevo',
-      });
-    } finally {
+      console.error('💥 Error durante el login:', error);
+      toast.error('Error al iniciar sesión. Por favor intenta de nuevo.');
       setIsLoading(false);
     }
   };
@@ -104,9 +156,10 @@ export default function LoginPage() {
                   type="email"
                   name="email"
                   id="email"
+                  autoComplete="email"
                   value={formData.email}
                   onChange={(e) => setFormData((prev) => ({ ...prev, email: e.target.value }))}
-                  className="bg-gray-50 border border-gray-300 text-gray-900 rounded-lg focus:ring-red-600 focus:border-red-600 block w-full p-2.5 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white dark:focus:ring-red-500 dark:focus:border-red-500"
+                  className="bg-gray-50 border border-gray-300 text-gray-900 rounded-lg focus:ring-red-600 focus:border-red-600 block w-full p-2.5 dark:bg-gray-700 dark:border-gray-600 placeholder-gray-400 dark:placeholder-gray-400 dark:text-white dark:focus:ring-red-500 dark:focus:border-red-500"
                   placeholder="correo@inacap.cl"
                   required
                   disabled={isLoading}
@@ -126,16 +179,20 @@ export default function LoginPage() {
                     type={showPassword ? 'text' : 'password'}
                     name="password"
                     id="password"
+                    autoComplete="current-password"
                     value={formData.password}
                     onChange={(e) => setFormData((prev) => ({ ...prev, password: e.target.value }))}
-                    placeholder="••••••••"
-                    className="bg-gray-50 border border-gray-300 text-gray-900 rounded-lg focus:ring-red-600 focus:border-red-600 block w-full p-2.5 pr-10 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white dark:focus:ring-red-500 dark:focus:border-red-500"
+                    className="bg-gray-50 border border-gray-300 text-gray-900 rounded-lg focus:ring-red-600 focus:border-red-600 block w-full p-2.5 pr-10 dark:bg-gray-700 dark:border-gray-600 dark:text-white dark:focus:ring-red-500 dark:focus:border-red-500"
                     required
                     disabled={isLoading}
                   />
                   <button
                     type="button"
-                    onClick={() => setShowPassword(!showPassword)}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setShowPassword(!showPassword);
+                    }}
                     className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
                     disabled={isLoading}
                     tabIndex={-1}
@@ -198,5 +255,17 @@ export default function LoginPage() {
         </p>
       </div>
     </section>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={
+      <div className="flex items-center justify-center min-h-screen">
+        <Loader2 className="w-8 h-8 animate-spin text-red-600" />
+      </div>
+    }>
+      <LoginForm />
+    </Suspense>
   );
 }
