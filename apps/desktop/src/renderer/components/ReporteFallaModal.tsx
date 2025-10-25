@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, AlertCircle, Send } from 'lucide-react';
 import { getApiUrl } from '../config/api';
+import { getRealtimeClient } from '../lib/realtime';
 
 interface TipoFalla {
   id: number;
@@ -136,10 +137,12 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, userToken }: Repor
 
         // Éxito! Emitir evento de actualización
         try {
-          const bc = new BroadcastChannel('equipos-updated');
-          bc.postMessage({ type: 'ticket-created', timestamp: Date.now() });
+          const realtimeClient = getRealtimeClient();
+          realtimeClient.publish('equipos-updated', {
+            type: 'ticket-created',
+            timestamp: Date.now()
+          });
           console.log('📢 Desktop: Evento publicado - ticket creado');
-          setTimeout(() => bc.close(), 100);
         } catch (e) {
           console.warn('No se pudo publicar evento:', e);
         }
@@ -189,10 +192,12 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, userToken }: Repor
 
         // Éxito! Emitir evento de actualización
         try {
-          const bc = new BroadcastChannel('equipos-updated');
-          bc.postMessage({ type: 'ticket-created', timestamp: Date.now() });
+          const realtimeClient = getRealtimeClient();
+          realtimeClient.publish('equipos-updated', {
+            type: 'ticket-created',
+            timestamp: Date.now()
+          });
           console.log('📢 Desktop: Evento publicado - ticket creado (individual)');
-          setTimeout(() => bc.close(), 100);
         } catch (e) {
           console.warn('No se pudo publicar evento:', e);
         }

@@ -3,6 +3,7 @@ import LabMapView from '../components/LabMapView';
 import ReporteFallaModal from '../components/ReporteFallaModal';
 import { MapPin, AlertCircle, CheckSquare, Square, FileText, X } from 'lucide-react';
 import { getApiUrl } from '../config/api';
+import { getRealtimeClient } from '../lib/realtime';
 
 interface MainScreenProps {
   user: {
@@ -99,31 +100,24 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
     fetchLaboratorio();
   }, [fetchLaboratorio]);
 
-  // Configurar BroadcastChannel para escuchar eventos
+  // Configurar cliente de tiempo real (Firebase o BroadcastChannel)
   useEffect(() => {
-    let bc: BroadcastChannel | null = null;
+    const realtimeClient = getRealtimeClient();
+    console.log('📡 Desktop: Configurando listeners de tiempo real...');
 
-    try {
-      bc = new BroadcastChannel('equipos-updated');
-      console.log('📡 Desktop: Listening for equipment updates...');
-
-      bc.onmessage = (event) => {
-        console.log('🔔 Desktop: Received update event:', event.data);
-        // Recargar el laboratorio cuando hay cambios
-        fetchLaboratorio();
-      };
-    } catch (e) {
-      console.warn('BroadcastChannel no disponible en este entorno:', e);
-    }
+    // Suscribirse a eventos de actualización
+    const unsubscribe = realtimeClient.subscribe('equipos-updated', (data) => {
+      console.log('🔔 Desktop: Evento recibido:', data);
+      // Recargar el laboratorio cuando hay cambios
+      fetchLaboratorio();
+    });
 
     // Limpieza al desmontar el componente
     return () => {
-      if (bc) {
-        bc.close();
-        console.log('📡 Desktop: BroadcastChannel closed');
-      }
+      console.log('📡 Desktop: Limpiando listeners...');
+      unsubscribe();
     };
-  }, [fetchLaboratorio]); // Actualizar cuando fetchLaboratorio cambie
+  }, [fetchLaboratorio]);
 
   function handleSlotClick(slot: any) {
     if (slot.equipo) {

@@ -8,7 +8,7 @@ export async function GET(req: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
 
-    if (!session?.user || session.user.rol !== 'ADMIN') {
+    if (!session?.user || (session.user as any).rol !== 'ADMIN') {
       return NextResponse.json(
         { error: 'No autorizado' },
         { status: 403 }
@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
 
-    if (!session?.user || session.user.rol !== 'ADMIN') {
+    if (!session?.user || (session.user as any).rol !== 'ADMIN') {
       return NextResponse.json(
         { error: 'No autorizado' },
         { status: 403 }
