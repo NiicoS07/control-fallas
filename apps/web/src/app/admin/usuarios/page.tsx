@@ -433,9 +433,6 @@ export default function UsuariosPage() {
 
   // Filtrar datos
   const filteredUsuarios = usuarios.filter((u) => {
-    // Si el filtro es CREDENCIAL, no mostrar usuarios
-    if (filterRole === 'CREDENCIAL') return false;
-
     const matchesRole = filterRole === 'ALL' || filterRole === u.rol;
     const matchesSearch =
       searchTerm === '' ||
@@ -445,22 +442,7 @@ export default function UsuariosPage() {
     return matchesRole && matchesSearch;
   });
 
-  const filteredCredenciales = credenciales.filter((c) => {
-    if (filterRole !== 'ALL' && filterRole !== 'CREDENCIAL') return false;
-    const matchesSearch =
-      searchTerm === '' ||
-      c.username.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (c.descripcion && c.descripcion.toLowerCase().includes(searchTerm.toLowerCase()));
-    return matchesSearch;
-  });
-
   const sortedUsuarios = [...filteredUsuarios].sort((a, b) =>
-    sortDesc
-      ? new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-      : new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
-  );
-
-  const sortedCredenciales = [...filteredCredenciales].sort((a, b) =>
     sortDesc
       ? new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
       : new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
@@ -622,45 +604,6 @@ export default function UsuariosPage() {
               </div>
             );
           })}
-
-        {(filterRole === 'ALL' || filterRole === 'CREDENCIAL') &&
-          sortedCredenciales.map((credencial) => (
-            <div key={credencial.id} className="bg-white rounded-lg shadow p-4 border border-gray-200">
-              <div className="space-y-3">
-                <div className="flex items-start justify-between">
-                  <div className="flex-1">
-                    <p className="font-semibold text-gray-900">{credencial.username}</p>
-                    <p className="text-sm text-gray-600">{credencial.descripcion || 'Sin descripción'}</p>
-                  </div>
-                  <Key className="w-5 h-5 text-green-600" />
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <span
-                    className={`px-2 py-1 rounded-full text-xs font-medium ${
-                      credencial.activo ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-700'
-                    }`}
-                  >
-                    {credencial.activo ? 'Activo' : 'Inactivo'}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2 pt-2 border-t">
-                  <button
-                    onClick={() => handleToggleActive(credencial.id, credencial.activo, true)}
-                    className={`flex items-center gap-1 text-sm ${
-                      credencial.activo
-                        ? 'text-orange-600 hover:text-orange-700'
-                        : 'text-green-600 hover:text-green-700'
-                    }`}
-                    title={credencial.activo ? 'Desactivar' : 'Activar'}
-                  >
-                    {credencial.activo ? <PowerOff className="w-4 h-4" /> : <Power className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
-            </div>
-          ))}
       </div>
 
       {/* Vista desktop - Tabla */}
