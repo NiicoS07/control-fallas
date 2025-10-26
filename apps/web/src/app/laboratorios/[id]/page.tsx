@@ -70,51 +70,37 @@ export default function LaboratorioViewPage() {
   const [loadingTickets, setLoadingTickets] = useState(true);
   const [selectedTicket, setSelectedTicket] = useState<any | null>(null);
 
-  useEffect(() => {
-    let isMounted = true;
+  // Funciones de carga de datos
+  async function fetchData() {
+    try {
+      const res = await fetch(`/api/laboratorios/${labId}`, { cache: "no-store" });
+      const data = await res.json();
+      setLaboratorio(data);
+    } catch (e) {
+      console.error("Error al obtener laboratorio:", e);
+    } finally {
+      setLoading(false);
+    }
+  }
 
-    async function fetchData() {
-      try {
-        const res = await fetch(`/api/laboratorios/${labId}`, { cache: "no-store" });
+  async function fetchTickets() {
+    try {
+      const res = await fetch(`/api/tickets?laboratorioId=${labId}`, { cache: "no-store" });
+      if (res.ok) {
         const data = await res.json();
-        if (isMounted) {
-          setLaboratorio(data);
-        }
-      } catch (e) {
-        console.error("Error al obtener laboratorio:", e);
-      } finally {
-        if (isMounted) {
-          setLoading(false);
-        }
+        setTickets(data);
       }
+    } catch (e) {
+      console.error("Error al obtener tickets:", e);
+    } finally {
+      setLoadingTickets(false);
     }
+  }
 
+  // Cargar datos inicialmente
+  useEffect(() => {
     fetchData();
-
-    // Cargar tickets del laboratorio
-    async function fetchTickets() {
-      try {
-        const res = await fetch(`/api/tickets?laboratorioId=${labId}`, { cache: "no-store" });
-        if (res.ok) {
-          const data = await res.json();
-          if (isMounted) {
-            setTickets(data);
-          }
-        }
-      } catch (e) {
-        console.error("Error al obtener tickets:", e);
-      } finally {
-        if (isMounted) {
-          setLoadingTickets(false);
-        }
-      }
-    }
-
     fetchTickets();
-
-    return () => {
-      isMounted = false;
-    };
   }, [labId]);
 
   // Tiempo real sync

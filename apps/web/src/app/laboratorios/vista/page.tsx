@@ -65,39 +65,31 @@ export default function VistaLaboratoriosPage() {
     labNombre: string;
   } | null>(null);
 
-  useEffect(() => {
-    let isMounted = true;
+  // Función de carga de datos
+  async function fetchData() {
+    try {
+      const [resLabs, resPisos] = await Promise.all([
+        fetch("/api/laboratorios", { cache: "no-store" }),
+        fetch("/api/pisos", { cache: "no-store" }),
+      ]);
+      const labsData = await resLabs.json();
+      const allPisos = await resPisos.json();
+      const pisosData: Piso[] = Array.isArray(allPisos)
+        ? allPisos.filter((p: Piso) => p.tipo === "LABORATORIO")
+        : [];
 
-    async function fetchData() {
-      try {
-        const [resLabs, resPisos] = await Promise.all([
-          fetch("/api/laboratorios", { cache: "no-store" }),
-          fetch("/api/pisos", { cache: "no-store" }),
-        ]);
-        const labsData = await resLabs.json();
-        const allPisos = await resPisos.json();
-        const pisosData: Piso[] = Array.isArray(allPisos)
-          ? allPisos.filter((p: Piso) => p.tipo === "LABORATORIO")
-          : [];
-
-        if (isMounted) {
-          setLaboratorios(labsData);
-          setPisos(pisosData);
-        }
-      } catch (e) {
-        console.error("Error al obtener laboratorios:", e);
-      } finally {
-        if (isMounted) {
-          setLoading(false);
-        }
-      }
+      setLaboratorios(labsData);
+      setPisos(pisosData);
+    } catch (e) {
+      console.error("Error al obtener laboratorios:", e);
+    } finally {
+      setLoading(false);
     }
+  }
 
+  // Cargar datos inicialmente
+  useEffect(() => {
     fetchData();
-
-    return () => {
-      isMounted = false;
-    };
   }, []);
 
   // Tiempo real sync
