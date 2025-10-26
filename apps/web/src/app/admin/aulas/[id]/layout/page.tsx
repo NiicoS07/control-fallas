@@ -3,6 +3,7 @@
 import { useEffect, useState, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { getRealtimeClient } from "@/lib/realtime";
 import {
   ArrowLeft,
   Save,
@@ -58,7 +59,6 @@ export default function LayoutAulaPage() {
   const [currentTool, setCurrentTool] = useState<SlotType | null>(null);
 
   const initialJson = useRef<string>("");
-  const bcRef = useRef<BroadcastChannel | null>(null);
 
   useEffect(() => {
     async function fetchData() {
@@ -94,19 +94,19 @@ export default function LayoutAulaPage() {
     }
     fetchData();
 
-    // Sincronización en tiempo real
-    bcRef.current = new BroadcastChannel("equipos-updated");
-    bcRef.current.onmessage = (e) => {
-      console.log('🔔 Evento equipos-updated recibido en editor de layout aula:', e?.data);
-      if (e?.data?.type === "aula-updated" && e?.data?.aulaId === aulaId) {
+    // Sincronización en tiempo real con Firebase o BroadcastChannel
+    const client = getRealtimeClient();
+
+    const unsub = client.subscribe("equipos-updated", (data) => {
+      console.log('🔔 Evento equipos-updated recibido en editor de layout aula:', data);
+      if (data?.type === "aula-updated" && data?.aulaId === aulaId) {
         console.log('♻️ Recargando layout del aula...');
         fetchData();
       }
-    };
+    });
 
     return () => {
-      bcRef.current?.close();
-      bcRef.current = null;
+      unsub();
     };
   }, [aulaId]);
 

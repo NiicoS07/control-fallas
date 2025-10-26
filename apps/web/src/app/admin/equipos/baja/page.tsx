@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Trash2, Undo2, Search, RefreshCcw } from "lucide-react";
+import { getRealtimeClient } from "@/lib/realtime";
 
 /* ========== Tipos ========== */
 type Equipo = {
@@ -159,16 +160,17 @@ export default function DadosDeBajaPage() {
   useEffect(() => {
     load();
 
-    // Sincronización en tiempo real
-    const bc = new BroadcastChannel("equipos-updated");
-    bc.onmessage = (e) => {
-      console.log('🔔 Evento equipos-updated recibido en /admin/equipos/baja:', e?.data);
+    // Sincronización en tiempo real con Firebase o BroadcastChannel
+    const client = getRealtimeClient();
+
+    const unsub = client.subscribe("equipos-updated", (data) => {
+      console.log('🔔 Evento equipos-updated recibido en /admin/equipos/baja:', data);
       console.log('♻️ Recargando equipos dados de baja...');
       load();
-    };
+    });
 
     return () => {
-      bc.close();
+      unsub();
     };
   }, []);
 

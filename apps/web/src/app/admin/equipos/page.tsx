@@ -409,17 +409,7 @@ export default function GestionEquiposPage() {
         setEditando(null);
         cargarEquipos();
 
-        // Publicar evento de actualización para sincronización en tiempo real
-        try {
-          const bc = new BroadcastChannel("equipos-updated");
-          bc.postMessage({ type: "equipo-updated", equipoId: editando.id });
-          console.log("📢 Evento publicado: equipo-updated", editando.id);
-          // Pequeño delay para asegurar que el mensaje se propague
-          setTimeout(() => bc.close(), 100);
-        } catch (e) {
-          // BroadcastChannel no disponible o falló
-          console.warn("No se pudo publicar evento de actualización:", e);
-        }
+        // El servidor publica el evento automáticamente
       } else {
         const e = await res.json().catch(() => ({}));
         showAlert("Error al actualizar", e?.error || "Intenta nuevamente.", "danger");
@@ -457,16 +447,7 @@ export default function GestionEquiposPage() {
             showAlert("Equipo dado de baja", "Se actualizó el estado a dado de baja y fue removido de su asignación.", "success");
             cargarEquipos();
 
-            // Publicar evento de actualización para sincronización en tiempo real
-            try {
-              const bc = new BroadcastChannel("equipos-updated");
-              bc.postMessage({ type: "equipo-updated", equipoId: id });
-              console.log("📢 Evento publicado: equipo-updated (dar de baja)", id);
-              // Pequeño delay para asegurar que el mensaje se propague
-              setTimeout(() => bc.close(), 100);
-            } catch (e) {
-              console.warn("No se pudo publicar evento de actualización:", e);
-            }
+            // El servidor publica el evento automáticamente
           } else {
             const e = await res.json().catch(() => ({}));
             showAlert("Error al dar de baja", e?.error || "Intenta nuevamente.", "danger");

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowLeft, Save, RefreshCw, Grid3x3, Lock, Unlock, Trash2, Paintbrush, AlertTriangle, Lightbulb, Maximize2 } from "lucide-react";
+import { getRealtimeClient } from "@/lib/realtime";
 
 interface Piso {
   id: number;
@@ -40,7 +41,6 @@ export default function PisoLayoutGeneratorPage() {
   const [generating, setGenerating] = useState(false);
 
   const initialJson = useRef<string>("");
-  const bcRef = useRef<BroadcastChannel | null>(null);
 
   // ------------------- Fetch piso -------------------
   useEffect(() => {
@@ -61,30 +61,29 @@ export default function PisoLayoutGeneratorPage() {
     }
     fetchPiso();
 
-    // Sincronización en tiempo real
-    bcRef.current = new BroadcastChannel("pisos-updated");
-    bcRef.current.onmessage = (e) => {
-      console.log('🔔 Evento pisos-updated recibido en editor de layout:', e?.data);
-      if (e?.data?.type === "piso-updated" && e?.data?.pisoId === pisoId) {
+    // Sincronización en tiempo real con Firebase o BroadcastChannel
+    const client = getRealtimeClient();
+
+    const unsubPisos = client.subscribe("pisos-updated", (data) => {
+      console.log('🔔 Evento pisos-updated recibido en editor de layout:', data);
+      if (data?.type === "piso-updated" && data?.pisoId === pisoId) {
         console.log('♻️ Recargando layout del piso...');
         fetchPiso();
       }
-    };
+    });
 
     // También escuchar cambios en labs (pueden afectar las asignaciones)
-    const bcLabs = new BroadcastChannel("labs");
-    bcLabs.onmessage = (e) => {
-      console.log('🔔 Evento labs recibido en editor de layout:', e?.data);
-      if (e?.data?.type === "labs-updated" || e?.data?.type === "lab-created" || e?.data?.type === "lab-deleted") {
+    const unsubLabs = client.subscribe("labs", (data) => {
+      console.log('🔔 Evento labs recibido en editor de layout:', data);
+      if (data?.type === "labs-updated" || data?.type === "lab-created" || data?.type === "lab-deleted") {
         console.log('♻️ Recargando por cambio en laboratorios...');
         fetchPiso();
       }
-    };
+    });
 
     return () => {
-      bcRef.current?.close();
-      bcRef.current = null;
-      bcLabs.close();
+      unsubPisos();
+      unsubLabs();
     };
   }, [pisoId]);
 

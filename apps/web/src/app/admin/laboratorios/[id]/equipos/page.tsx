@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { getRealtimeClient } from "@/lib/realtime";
 import {
   ArrowLeft,
   RefreshCw,
@@ -453,8 +454,9 @@ export default function AsignarEquiposPage() {
 
     Promise.all(updatePromises)
       .then(() => {
-        // Publicar evento de sincronización en tiempo real
-        try {
+        // El servidor publica el evento automáticamente
+        // Comentado para evitar duplicados:
+        /*
           const bc = new BroadcastChannel('equipos-updated');
           bc.postMessage({
             type: 'laboratorio-updated',
