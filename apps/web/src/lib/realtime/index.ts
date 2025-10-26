@@ -20,19 +20,31 @@ export function getRealtimeClient(): RealtimeClient | FirebaseProvider {
 
   const provider = process.env.NEXT_PUBLIC_REALTIME_PROVIDER || "broadcast";
 
+  console.log("═══════════════════════════════════════════════════════════");
+  console.log("🔧 CONFIGURACIÓN DE TIEMPO REAL");
+  console.log("═══════════════════════════════════════════════════════════");
+  console.log(`📋 Variable NEXT_PUBLIC_REALTIME_PROVIDER: "${provider}"`);
+  console.log(`🌍 Todas las variables NEXT_PUBLIC:`, Object.keys(process.env).filter(k => k.startsWith('NEXT_PUBLIC')));
+
   try {
     if (provider === "firebase") {
-      console.log("🔥 Inicializando Firebase para tiempo real");
+      console.log("✅ Modo seleccionado: FIREBASE (sincronización multi-dispositivo)");
+      console.log("🔥 Inicializando cliente Firebase...");
       clientInstance = createFirebaseProvider();
+      console.log("✅ Cliente Firebase inicializado correctamente");
     } else {
-      console.log("📡 Usando BroadcastChannel para sincronización entre pestañas");
+      console.log("✅ Modo seleccionado: BROADCAST (sincronización local entre tabs)");
+      console.log("📡 Inicializando cliente BroadcastChannel...");
       clientInstance = createBroadcastClient();
+      console.log("✅ Cliente BroadcastChannel inicializado correctamente");
     }
   } catch (error) {
-    console.error("Error al inicializar proveedor de tiempo real:", error);
+    console.error("❌ Error al inicializar proveedor de tiempo real:", error);
     console.log("↩️  Fallback a BroadcastChannel");
     clientInstance = createBroadcastClient();
   }
+
+  console.log("═══════════════════════════════════════════════════════════");
 
   return clientInstance;
 }
