@@ -117,15 +117,16 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       return NextResponse.json({ error: "no encontrado" }, { status: 404 });
     }
 
-    // Si se está dando de baja o se está quitando de un laboratorio/aula, limpiar el layout
+    // Si se está dando de baja, desactivando, o se está quitando de un laboratorio/aula, limpiar el layout
     const seDaBaja = data.estado === EstadoEquipo.DADO_BAJA;
+    const seDesactiva = data.estado === EstadoEquipo.INACTIVO;
     const seQuitaLab = "laboratorioId" in b && b.laboratorioId === null && equipoActual.laboratorioId;
     const seQuitaAula = "aulaId" in b && b.aulaId === null && equipoActual.aulaId;
 
-    console.log(`🔍 Equipo ${id}: seDaBaja=${seDaBaja}, seQuitaLab=${seQuitaLab}, seQuitaAula=${seQuitaAula}`);
+    console.log(`🔍 Equipo ${id}: seDaBaja=${seDaBaja}, seDesactiva=${seDesactiva}, seQuitaLab=${seQuitaLab}, seQuitaAula=${seQuitaAula}`);
     console.log(`🔍 Equipo ${id}: equipoActual.laboratorioId=${equipoActual.laboratorioId}, equipoActual.aulaId=${equipoActual.aulaId}`);
 
-    if (seDaBaja || seQuitaLab || seQuitaAula) {
+    if (seDaBaja || seDesactiva || seQuitaLab || seQuitaAula) {
       const labId = equipoActual.laboratorioId;
       const aulaId = equipoActual.aulaId;
       console.log(`🧹 Limpiando layout: labId=${labId}, aulaId=${aulaId}`);
@@ -169,8 +170,8 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
           // Continuar con la actualización del equipo aunque falle la limpieza del layout
         }
 
-        // Si se da de baja, asegurarse de quitar la asignación
-        if (seDaBaja) {
+        // Si se da de baja o se desactiva, asegurarse de quitar la asignación
+        if (seDaBaja || seDesactiva) {
           data.laboratorioId = null;
         }
       }
@@ -211,8 +212,8 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
           // Continuar con la actualización del equipo aunque falle la limpieza del layout
         }
 
-        // Si se da de baja, asegurarse de quitar la asignación
-        if (seDaBaja) {
+        // Si se da de baja o se desactiva, asegurarse de quitar la asignación
+        if (seDaBaja || seDesactiva) {
           data.aulaId = null;
         }
       }
