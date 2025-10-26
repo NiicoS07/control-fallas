@@ -104,9 +104,10 @@ class RealtimeWebClient {
     try {
       const eventsRef = collection(firestore, 'events');
       // Ordenar por timestamp y limitar para evitar procesar eventos antiguos
-      const q = query(eventsRef, orderBy('timestamp', 'desc'), limit(50));
+      const q = query(eventsRef, orderBy('timestamp', 'desc'), limit(20));
 
       let isFirstSnapshot = true;
+      const subscriptionTime = Date.now();
 
       const unsubscribe = onSnapshot(q, (snapshot) => {
         snapshot.docChanges().forEach((change) => {
@@ -121,22 +122,20 @@ class RealtimeWebClient {
                 return;
               }
 
-              // En el primer snapshot, solo procesar eventos muy recientes (últimos 5 segundos)
-              // Esto evita ejecutar callbacks para eventos antiguos al inicializar
+              // CRÍTICO: En el primer snapshot, IGNORAR TODOS los eventos anteriores a la suscripción
+              // Solo procesar eventos que ocurran DESPUÉS de suscribirse
               if (isFirstSnapshot) {
-                const eventTime = new Date(eventData.timestamp).getTime();
-                const now = Date.now();
-                const fiveSecondsAgo = now - 5000;
+                const eventTime = eventData.timestampMs || new Date(eventData.timestamp).getTime();
 
-                if (eventTime < fiveSecondsAgo) {
-                  // Marcar como procesado pero no ejecutar callback
+                // Si el evento es anterior a la suscripción, solo marcarlo como procesado
+                if (eventTime < subscriptionTime) {
                   this.processedEventIds.add(eventId);
                   return;
                 }
               }
 
               this.processedEventIds.add(eventId);
-              console.log(`🔔 Web (Firebase): Evento recibido en ${channel}`, eventData.data);
+              console.log(`🔥 [Firebase] Evento recibido en canal ${channel}:`, eventData.data);
               callback(eventData.data);
             }
           }
@@ -144,10 +143,11 @@ class RealtimeWebClient {
 
         // Después del primer snapshot, procesar todos los eventos nuevos
         if (isFirstSnapshot) {
+          console.log(`✅ [Firebase] Suscrito al canal ${channel} (ignorando eventos anteriores)`);
           isFirstSnapshot = false;
         }
       }, (error) => {
-        console.error('Error en suscripción Firestore (Web):', error);
+        console.error('❌ Error en suscripción Firestore (Web):', error);
       });
 
       this.firestoreUnsubscribers.set(channel, unsubscribe);
