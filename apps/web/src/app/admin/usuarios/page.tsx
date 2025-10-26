@@ -508,9 +508,8 @@ export default function UsuariosPage() {
 
       {/* Vista móvil - Cards */}
       <div className="block md:hidden space-y-4">
-        {filterRole !== 'CREDENCIAL' &&
-          sortedUsuarios.map((usuario) => {
-            const isCurrentUser = session?.user && (session.user as any).id === usuario.id;
+        {sortedUsuarios.map((usuario) => {
+          const isCurrentUser = session?.user && (session.user as any).id === usuario.id;
             return (
               <div key={usuario.id} className="bg-white rounded-lg shadow p-4 border border-gray-200">
                 <div className="space-y-3">
