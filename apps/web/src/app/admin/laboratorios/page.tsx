@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState, useMemo } from "react";
 import Link from "next/link";
+import { getRealtimeClient } from "@/lib/realtime";
 
 import {
   DndContext,
@@ -138,9 +139,6 @@ export default function GestorLaboratoriosPage() {
 
   /* ----------------- Data ----------------- */
 
-const bcRef = useRef<BroadcastChannel | null>(null);
-
-
 useEffect(() => {
   async function fetchData() {
     const [resPisos, resLabs] = await Promise.all([
@@ -169,29 +167,27 @@ useEffect(() => {
   };
   document.addEventListener("visibilitychange", onVis);
 
-  // Sincronización en tiempo real
-  bcRef.current = new BroadcastChannel("labs");
-  bcRef.current.onmessage = (e) => {
-    console.log('🔔 Evento recibido en /admin/laboratorios:', e?.data);
-    if (e?.data?.type === "labs-updated" || e?.data?.type === "lab-created" || e?.data?.type === "lab-deleted") {
+  // Sincronización en tiempo real con Firebase o BroadcastChannel
+  const client = getRealtimeClient();
+
+  const unsubLabs = client.subscribe("labs", (data) => {
+    console.log('🔔 Evento recibido en /admin/laboratorios (canal labs):', data);
+    if (data?.type === "labs-updated" || data?.type === "lab-created" || data?.type === "lab-deleted") {
       console.log('♻️ Recargando laboratorios...');
       fetchData();
     }
-  };
+  });
 
-  // También escuchar cambios en pisos (afecta las relaciones)
-  const bcPisos = new BroadcastChannel("pisos-updated");
-  bcPisos.onmessage = (e) => {
-    console.log('🔔 Evento pisos-updated recibido en /admin/laboratorios:', e?.data);
+  const unsubPisos = client.subscribe("pisos-updated", (data) => {
+    console.log('🔔 Evento pisos-updated recibido en /admin/laboratorios:', data);
     console.log('♻️ Recargando datos por cambio en pisos...');
     fetchData();
-  };
+  });
 
   return () => {
     document.removeEventListener("visibilitychange", onVis);
-    bcRef.current?.close();
-    bcRef.current = null;
-    bcPisos.close();
+    unsubLabs();
+    unsubPisos();
   };
 }, []);
 
@@ -243,9 +239,8 @@ useEffect(() => {
         body: JSON.stringify({ layoutJson: newGrid }),
       });
 
-      // Notificar a otros clientes sobre el cambio en el layout
-      bcRef.current?.postMessage({ type: 'labs-updated' });
-      console.log('📢 Layout actualizado, evento publicado');
+      // La sincronización ya se maneja desde el servidor con Firebase
+      console.log('✅ Layout guardado, el servidor publicará el evento');
     } finally {
       setSavingLayout(false);
     }

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState, useMemo } from "react";
 import Link from "next/link";
+import { getRealtimeClient } from "@/lib/realtime";
 import {
   DndContext,
   rectIntersection,
@@ -90,20 +91,7 @@ export default function GestorAulasPage() {
   const touchSensor = useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 5 } });
   const sensors = useSensors(mouseSensor, touchSensor);
 
-  const bcRef = useRef<BroadcastChannel | null>(null);
-
-  function notify() {
-    bcRef.current?.postMessage({ type: "aulas-updated" });
-  }
-
   /* ----------------- Init ----------------- */
-  useEffect(() => {
-    if (typeof window !== "undefined") bcRef.current = new BroadcastChannel("aulas");
-    return () => {
-      bcRef.current?.close();
-      bcRef.current = null;
-    };
-  }, []);
 
   useEffect(() => {
     async function fetchData() {
@@ -128,27 +116,26 @@ export default function GestorAulasPage() {
 
     fetchData();
 
-    // Sincronización en tiempo real
-    bcRef.current = new BroadcastChannel("aulas");
-    bcRef.current.onmessage = (e) => {
-      console.log('🔔 Evento recibido en /admin/aulas:', e?.data);
-      if (e?.data?.type === "aulas-updated" || e?.data?.type === "aula-created" || e?.data?.type === "aula-deleted") {
+    // Sincronización en tiempo real con Firebase o BroadcastChannel
+    const client = getRealtimeClient();
+
+    const unsubAulas = client.subscribe("aulas", (data) => {
+      console.log('🔔 Evento recibido en /admin/aulas (canal aulas):', data);
+      if (data?.type === "aulas-updated" || data?.type === "aula-created" || data?.type === "aula-deleted") {
         console.log('♻️ Recargando aulas...');
         fetchData();
       }
-    };
+    });
 
-    // También escuchar cambios en pisos (afecta las relaciones)
-    const bcPisos = new BroadcastChannel("pisos-updated");
-    bcPisos.onmessage = (e) => {
-      console.log('🔔 Evento pisos-updated recibido en /admin/aulas:', e?.data);
+    const unsubPisos = client.subscribe("pisos-updated", (data) => {
+      console.log('🔔 Evento pisos-updated recibido en /admin/aulas:', data);
       console.log('♻️ Recargando datos por cambio en pisos...');
       fetchData();
-    };
+    });
 
     return () => {
-      bcRef.current?.close();
-      bcPisos.close();
+      unsubAulas();
+      unsubPisos();
     };
   }, []);
 
@@ -219,9 +206,8 @@ export default function GestorAulasPage() {
         body: JSON.stringify({ layoutJson: newGrid }),
       });
 
-      // Notificar a otros clientes sobre el cambio en el layout
-      notify();
-      console.log('📢 Layout de aula actualizado, evento publicado');
+      // La sincronización ya se maneja desde el servidor con Firebase
+      console.log('✅ Layout guardado, el servidor publicará el evento');
     } finally {
       setSavingLayout(false);
     }
@@ -388,7 +374,7 @@ export default function GestorAulasPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ pisoId: Number(targetPisoId) }),
       });
-      notify();
+      // Sincronización manejada por el servidor
       return;
     }
 
@@ -411,7 +397,7 @@ export default function GestorAulasPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ pisoId: null }),
       });
-      notify();
+      // Sincronización manejada por el servidor
       return;
     }
   }
