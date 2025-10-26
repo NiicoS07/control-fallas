@@ -35,8 +35,8 @@ export async function publishEvent(channel: string, data: any): Promise<void> {
       // Importación dinámica para evitar errores en desarrollo
       let db = null;
       try {
-        const adminModule = await import('@/lib/firebase/admin');
-        db = adminModule.db;
+        const { getDB } = await import('@/lib/firebase/admin');
+        db = getDB();
       } catch (importError) {
         console.error('❌ Error al importar Firebase Admin:', importError);
         console.warn('⚠️ Continuando sin sincronización en tiempo real');

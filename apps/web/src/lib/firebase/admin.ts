@@ -11,11 +11,27 @@ import { getFirestore, Firestore } from 'firebase-admin/firestore';
 
 let app: App | null = null;
 let db: Firestore | null = null;
+let initializationAttempted = false;
+let initializationFailed = false;
 
 /**
  * Inicializa Firebase Admin solo si las credenciales están configuradas
+ * Se ejecuta solo una vez (lazy initialization)
  */
-function initializeFirebaseAdmin(): void {
+function initializeFirebaseAdmin(): Firestore | null {
+  // Si ya se intentó inicializar y falló, no volver a intentar
+  if (initializationFailed) {
+    return null;
+  }
+
+  // Si ya está inicializado, retornar db existente
+  if (initializationAttempted && db) {
+    return db;
+  }
+
+  // Marcar que ya se intentó inicializar (aunque falle)
+  initializationAttempted = true;
+
   try {
     // Verificar si ya está inicializado
     const existingApps = getApps();
@@ -23,7 +39,7 @@ function initializeFirebaseAdmin(): void {
       app = existingApps[0];
       db = getFirestore(app);
       console.log('✅ Firebase Admin: Ya inicializado');
-      return;
+      return db;
     }
 
     // Opción 1: Usar el JSON completo del service account (preferido para Vercel)
@@ -41,7 +57,7 @@ function initializeFirebaseAdmin(): void {
         console.log('✅ Firebase Admin SDK inicializado con Service Account');
         console.log('📧 Service Account Email:', serviceAccount.client_email);
         console.log('🆔 Project ID:', serviceAccount.project_id);
-        return;
+        return db;
       } catch (parseError) {
         console.error('❌ Error al parsear FIREBASE_SERVICE_ACCOUNT_KEY:', parseError);
         console.warn('⚠️ Continuando sin Firebase Admin...');
@@ -56,7 +72,8 @@ function initializeFirebaseAdmin(): void {
     // Si no hay credenciales, no inicializar (desarrollo local)
     if (!projectId || !clientEmail || !privateKey) {
       console.log('📢 Firebase Admin: Credenciales no configuradas, modo BroadcastChannel activo');
-      return;
+      initializationFailed = true;
+      return null;
     }
 
     // Inicializar Firebase Admin con credenciales individuales
@@ -70,18 +87,29 @@ function initializeFirebaseAdmin(): void {
 
     db = getFirestore(app);
     console.log('✅ Firebase Admin: Inicializado correctamente con credenciales individuales');
+    return db;
   } catch (error) {
     console.error('❌ Error al inicializar Firebase Admin:', error);
     console.error('Stack completo:', (error as Error).stack);
     console.warn('⚠️ La aplicación continuará funcionando sin sincronización en tiempo real');
+    initializationFailed = true;
     app = null;
     db = null;
+    return null;
   }
 }
 
-// Intentar inicializar (no fallará si no hay credenciales)
-initializeFirebaseAdmin();
+/**
+ * Obtiene la instancia de Firestore (inicializa lazy si es necesario)
+ */
+export function getDB(): Firestore | null {
+  if (!initializationAttempted) {
+    return initializeFirebaseAdmin();
+  }
+  return db;
+}
 
-// Exportar db (puede ser null en desarrollo)
-export { db };
-export default db;
+// ⚠️ NO INICIALIZAR AUTOMÁTICAMENTE al importar el módulo
+// Solo exportar la función getter
+export { getDB as db };
+export default getDB;
