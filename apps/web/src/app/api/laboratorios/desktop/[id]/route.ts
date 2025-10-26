@@ -85,12 +85,12 @@ export async function GET(
       }, { headers: corsHeaders });
     }
 
-    // Obtener todos los equipos del laboratorio (solo ACTIVOS y EN_REPARACION)
+    // Obtener todos los equipos del laboratorio (excluir DADO_BAJA)
     const equipos = await prisma.equipo.findMany({
       where: {
         laboratorioId: labId,
         estado: {
-          in: ['ACTIVO', 'EN_REPARACION', 'CON_FALLA']
+          not: 'DADO_BAJA'
         }
       },
       select: {
