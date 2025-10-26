@@ -53,7 +53,6 @@ export async function GET() {
         titulo: ticket.titulo,
         descripcion: ticket.descripcion,
         estado: ticket.estado,
-        prioridad: primerItem?.prioridad || 'BAJA', // La prioridad está en cada item
         laboratorio: equipoData?.laboratorio
           ? `${equipoData.laboratorio.nombre}${equipoData.laboratorio.numero ? ` ${equipoData.laboratorio.numero}` : ''}`
           : 'Sin asignar',

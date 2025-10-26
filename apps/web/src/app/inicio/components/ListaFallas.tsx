@@ -9,7 +9,6 @@ interface Ticket {
   titulo: string | null;
   descripcion: string | null;
   estado: string;
-  prioridad: string;
   laboratorio: string;
   laboratorioId: number | null;
   tipoEquipo: string;
@@ -99,16 +98,16 @@ export default function ListaFallas() {
             </div>
             <span
               className={`text-xs px-2 py-0.5 rounded-full whitespace-nowrap ${
-                f.prioridad === 'CRITICA'
+                f.estado === 'CRITICO'
                   ? 'bg-red-100 text-red-800'
-                  : f.prioridad === 'ALTA'
-                  ? 'bg-orange-100 text-orange-800'
-                  : f.prioridad === 'MEDIA'
+                  : f.estado === 'EN_PROCESO'
                   ? 'bg-yellow-100 text-yellow-800'
+                  : f.estado === 'RESUELTO'
+                  ? 'bg-green-100 text-green-800'
                   : 'bg-gray-100 text-gray-800'
               }`}
             >
-              {f.prioridad}
+              {f.estado}
             </span>
           </div>
         </li>
