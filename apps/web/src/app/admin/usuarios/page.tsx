@@ -482,20 +482,8 @@ export default function UsuariosPage() {
         <p className="text-gray-600 mt-1">Administra usuarios y credenciales del sistema</p>
       </div>
 
-      {/* Botones de acción */}
-      <div className="flex flex-col sm:flex-row gap-3 mb-6">
-        <button
-          onClick={() => {
-            const pwd = generatePassword();
-            setGeneratedPassword(pwd);
-            setNewCredentialData({ ...newCredentialData, password: pwd });
-            setShowNewCredentialModal(true);
-          }}
-          className="flex items-center justify-center gap-2 bg-green-600 hover:bg-green-700 text-white px-4 py-2.5 rounded-lg font-medium transition-colors"
-        >
-          <Key className="w-5 h-5" />
-          Nueva Credencial Docente
-        </button>
+      {/* Botón de acción */}
+      <div className="mb-6">
         <button
           onClick={() => setShowNewUserModal(true)}
           className="flex items-center justify-center gap-2 bg-red-600 hover:bg-red-700 text-white px-4 py-2.5 rounded-lg font-medium transition-colors"
@@ -707,8 +695,7 @@ export default function UsuariosPage() {
         <div className="overflow-x-auto bg-white rounded-b-xl shadow">
           <table className="w-full text-sm">
             <tbody className="divide-y divide-gray-200">
-              {filterRole !== 'CREDENCIAL' &&
-                sortedUsuarios.map((usuario) => {
+              {sortedUsuarios.map((usuario) => {
                   const isCurrentUser = session?.user && (session.user as any).id === usuario.id;
                   return (
                     <tr key={usuario.id} className="hover:bg-gray-50">
@@ -803,56 +790,6 @@ export default function UsuariosPage() {
                     </tr>
                   );
                 })}
-
-              {(filterRole === 'ALL' || filterRole === 'CREDENCIAL') &&
-                sortedCredenciales.map((credencial) => (
-                  <tr key={credencial.id} className="hover:bg-gray-50">
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-2">
-                        <Key className="w-5 h-5 text-green-600 flex-shrink-0" />
-                        <p className="font-medium text-gray-900">{credencial.username}</p>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-gray-600">-</td>
-                    <td className="px-4 py-3 text-gray-600">{credencial.descripcion || 'Sin descripción'}</td>
-                    <td className="px-4 py-3">
-                      <span className="px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-700">
-                        Credencial Docente
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`px-2 py-1 rounded-full text-xs font-medium ${
-                          credencial.activo ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-700'
-                        }`}
-                      >
-                        {credencial.activo ? 'Activo' : 'Inactivo'}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-center text-gray-600">
-                      {new Date(credencial.createdAt).toLocaleDateString()}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center justify-center gap-2">
-                        <button
-                          onClick={() => handleToggleActive(credencial.id, credencial.activo, true)}
-                          className={`p-1.5 rounded transition-colors ${
-                            credencial.activo
-                              ? 'text-orange-600 hover:bg-orange-50'
-                              : 'text-green-600 hover:bg-green-50'
-                          }`}
-                          title={credencial.activo ? 'Desactivar' : 'Activar'}
-                        >
-                          {credencial.activo ? (
-                            <PowerOff className="w-4 h-4" />
-                          ) : (
-                            <Power className="w-4 h-4" />
-                          )}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
             </tbody>
           </table>
         </div>
@@ -860,10 +797,7 @@ export default function UsuariosPage() {
 
       {/* Modal: Nuevo Usuario */}
       {showNewUserModal && (
-        <div
-          className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
-          onClick={() => setShowNewUserModal(false)}
-        >
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
           <div
             className="bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
