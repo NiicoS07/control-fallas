@@ -115,7 +115,6 @@ export default function AsignarEquiposPage() {
   const [equiposDisponibles, setEquiposDisponibles] = useState<Equipo[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingEquipos, setLoadingEquipos] = useState(false);
-  const [isSaving, setIsSaving] = useState(false); // Prevent rapid successive saves
 
   // Drag and drop
   const [draggedEquipo, setDraggedEquipo] = useState<Equipo | null>(null);
@@ -143,6 +142,10 @@ export default function AsignarEquiposPage() {
   // Credenciales docente
   const [credenciales, setCredenciales] = useState<Array<{ id: string; username: string; activo: boolean }>>([]);
   const [asignandoCredencial, setAsignandoCredencial] = useState(false);
+
+  // Paginación
+  const [currentPage, setCurrentPage] = useState(0);
+  const ITEMS_PER_PAGE = 10; // 2 columnas x 5 filas
 
   // ------------------- Fetch data -------------------
   useEffect(() => {
@@ -396,13 +399,11 @@ export default function AsignarEquiposPage() {
     setIsOverDropZone(false);
 
     // Solo permitir si el equipo viene de un slot (tiene draggedFromSlot)
-    if (!draggedEquipo || !draggedFromSlot || isSaving) {
+    if (!draggedEquipo || !draggedFromSlot) {
       setDraggedEquipo(null);
       setDraggedFromSlot(null);
       return;
     }
-
-    setIsSaving(true);
 
     // Determinar nuevo estado al quitar
     const nuevoEstado = draggedEquipo.estado === "ACTIVO" ? "INACTIVO" : draggedEquipo.estado;
@@ -469,9 +470,6 @@ export default function AsignarEquiposPage() {
       .catch(err => {
         console.error("Error guardando cambios:", err);
         toast.error("Error al guardar, por favor recarga la página");
-      })
-      .finally(() => {
-        setIsSaving(false);
       });
 
     setDraggedEquipo(null);
@@ -491,9 +489,7 @@ export default function AsignarEquiposPage() {
   }
 
   async function handleDrop(x: number, y: number) {
-    if (!draggedEquipo || isSaving) return;
-
-    setIsSaving(true);
+    if (!draggedEquipo) return;
 
     const slot = grid[y][x];
 
@@ -502,7 +498,6 @@ export default function AsignarEquiposPage() {
       toast.error("No puedes colocar equipos en este slot");
       setDraggedEquipo(null);
       setDraggedFromSlot(null);
-      setIsSaving(false);
       return;
     }
 
@@ -510,7 +505,6 @@ export default function AsignarEquiposPage() {
       toast.error("Solo proyectores pueden ir en este slot");
       setDraggedEquipo(null);
       setDraggedFromSlot(null);
-      setIsSaving(false);
       return;
     }
 
@@ -518,7 +512,6 @@ export default function AsignarEquiposPage() {
       toast.error("Solo equipos con rol DOCENTE pueden ir aquí");
       setDraggedEquipo(null);
       setDraggedFromSlot(null);
-      setIsSaving(false);
       return;
     }
 
@@ -526,7 +519,6 @@ export default function AsignarEquiposPage() {
       toast.error("Equipos DOCENTE deben ir en slots de docente");
       setDraggedEquipo(null);
       setDraggedFromSlot(null);
-      setIsSaving(false);
       return;
     }
 
@@ -646,14 +638,10 @@ export default function AsignarEquiposPage() {
         .catch(err => {
           console.error("Error guardando cambios:", err);
           toast.error("Error al guardar, por favor recarga la página");
-        })
-        .finally(() => {
-          setIsSaving(false);
         });
     } catch (error) {
       console.error("Error al asignar equipo:", error);
       toast.error("Error al asignar el equipo");
-      setIsSaving(false);
     }
 
     setDraggedEquipo(null);
@@ -662,9 +650,7 @@ export default function AsignarEquiposPage() {
 
   async function quitarEquipo(x: number, y: number) {
     const slot = grid[y][x];
-    if (!slot.equipo || !slot.equipoId || isSaving) return;
-
-    setIsSaving(true);
+    if (!slot.equipo || !slot.equipoId) return;
 
     // Determinar nuevo estado al quitar:
     // - ACTIVO → INACTIVO
@@ -728,14 +714,10 @@ export default function AsignarEquiposPage() {
         .catch(err => {
           console.error("Error guardando cambios:", err);
           toast.error("Error al guardar, por favor recarga la página");
-        })
-        .finally(() => {
-          setIsSaving(false);
         });
     } catch (error) {
       console.error("Error al quitar equipo:", error);
       toast.error("Error al quitar el equipo");
-      setIsSaving(false);
     }
   }
 
@@ -827,6 +809,18 @@ export default function AsignarEquiposPage() {
 
     return matchesSearch && matchesTipo;
   });
+
+  // Paginación
+  const totalPages = Math.ceil(equiposFiltrados.length / ITEMS_PER_PAGE);
+  const paginatedEquipos = equiposFiltrados.slice(
+    currentPage * ITEMS_PER_PAGE,
+    (currentPage + 1) * ITEMS_PER_PAGE
+  );
+
+  // Resetear a página 0 cuando cambien los filtros
+  useEffect(() => {
+    setCurrentPage(0);
+  }, [searchTerm, tiposFiltro, estadoFiltro]);
 
   if (loading) {
     return (
@@ -976,9 +970,20 @@ export default function AsignarEquiposPage() {
                                     onTouchStart={(e) => handleTouchStartFromSlot(e, slot.equipo!, x, y)}
                                     onTouchMove={handleTouchMove}
                                     onClick={() => abrirModalEquipo(slot.equipo!)}
-                                    className="w-full h-full flex flex-col items-center justify-center cursor-move group touch-none transition-opacity duration-150"
+                                    className="w-full h-full flex flex-col items-center justify-center cursor-move group touch-none transition-opacity duration-150 relative"
                                   >
-                                    <Projector className="w-5 h-5 text-purple-700" />
+                                    <Projector className={`w-5 h-5 ${getEstadoColors(slot.equipo.estado).text.replace('text-', 'text-purple-')}`} />
+                                    {slot.equipo.estado !== "ACTIVO" && (
+                                      <div className={`absolute bottom-0 left-0 w-1.5 h-1.5 rounded-full ${
+                                        slot.equipo.estado === "FALLA_REPORTADA"
+                                          ? "bg-red-500"
+                                          : slot.equipo.estado === "EN_REPARACION"
+                                          ? "bg-amber-500"
+                                          : slot.equipo.estado === "INACTIVO"
+                                          ? "bg-blue-500"
+                                          : "bg-gray-500"
+                                      }`} />
+                                    )}
                                     <button
                                       onClick={(e) => {
                                         e.stopPropagation();
@@ -1100,7 +1105,18 @@ export default function AsignarEquiposPage() {
                               onClick={() => abrirModalEquipo(slot.equipo!)}
                               className="w-full h-full flex flex-col items-center justify-center p-1 cursor-move group touch-none transition-opacity duration-150"
                             >
-                              <Monitor className="w-6 h-6 text-gray-700" />
+                              <Monitor className={`w-6 h-6 ${getEstadoColors(slot.equipo.estado).text}`} />
+                              {slot.equipo.estado !== "ACTIVO" && (
+                                <div className={`absolute bottom-0.5 left-0.5 w-2 h-2 rounded-full ${
+                                  slot.equipo.estado === "FALLA_REPORTADA"
+                                    ? "bg-red-500"
+                                    : slot.equipo.estado === "EN_REPARACION"
+                                    ? "bg-amber-500"
+                                    : slot.equipo.estado === "INACTIVO"
+                                    ? "bg-blue-500"
+                                    : "bg-gray-500"
+                                }`} />
+                              )}
                               <button
                                 onClick={(e) => {
                                   e.stopPropagation();
@@ -1294,15 +1310,11 @@ export default function AsignarEquiposPage() {
                   No hay equipos disponibles con los filtros seleccionados
                 </p>
               ) : (
-                equiposFiltrados.map((equipo) => (
+                paginatedEquipos.map((equipo) => (
                   <div
                     key={equipo.id}
-                    draggable={!isSaving}
+                    draggable
                     onDragStart={(e) => {
-                      if (isSaving) {
-                        e.preventDefault();
-                        return;
-                      }
                       handleDragStartEquipo(equipo);
                       if (e.dataTransfer) {
                         e.dataTransfer.effectAllowed = "move";
@@ -1329,10 +1341,10 @@ export default function AsignarEquiposPage() {
                       setDraggedEquipo(null);
                       setDraggedFromSlot(null);
                     }}
-                    onTouchStart={(e) => !isSaving && handleTouchStartEquipo(e, equipo)}
+                    onTouchStart={(e) => handleTouchStartEquipo(e, equipo)}
                     onTouchMove={handleTouchMove}
                     onTouchEnd={resetDragState}
-                    className={`aspect-square p-3 bg-gradient-to-br ${getEstadoColors(equipo.estado).bg} border-2 ${getEstadoColors(equipo.estado).border} rounded-xl hover:shadow-md transition-all duration-200 ${isSaving ? 'cursor-not-allowed opacity-60' : 'cursor-move hover:border-indigo-300'} group active:scale-[0.97] touch-none flex flex-col justify-between`}
+                    className={`aspect-square p-3 bg-gradient-to-br ${getEstadoColors(equipo.estado).bg} border-2 ${getEstadoColors(equipo.estado).border} rounded-xl hover:shadow-md transition-all duration-200 cursor-move hover:border-indigo-300 group active:scale-[0.97] touch-none flex flex-col justify-between`}
                   >
                     <div className="flex flex-col gap-2">
                       <div className="flex items-center justify-between">
@@ -1385,6 +1397,29 @@ export default function AsignarEquiposPage() {
                 ))
               )}
             </div>
+
+            {/* Paginación */}
+            {totalPages > 1 && (
+              <div className="flex items-center justify-center gap-2 py-3">
+                <button
+                  onClick={() => setCurrentPage(Math.max(0, currentPage - 1))}
+                  disabled={currentPage === 0}
+                  className="px-3 py-1.5 text-sm rounded-lg border transition disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50"
+                >
+                  ←
+                </button>
+                <span className="text-sm text-gray-600 px-2">
+                  {currentPage + 1} / {totalPages}
+                </span>
+                <button
+                  onClick={() => setCurrentPage(Math.min(totalPages - 1, currentPage + 1))}
+                  disabled={currentPage === totalPages - 1}
+                  className="px-3 py-1.5 text-sm rounded-lg border transition disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50"
+                >
+                  →
+                </button>
+              </div>
+            )}
 
             {/* Instrucciones - al final */}
             <div className="p-3 bg-indigo-50/50 border border-indigo-100 rounded-lg space-y-2 mt-auto">
