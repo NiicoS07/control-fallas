@@ -85,9 +85,14 @@ export async function GET(
       }, { headers: corsHeaders });
     }
 
-    // Obtener todos los equipos del laboratorio
+    // Obtener todos los equipos del laboratorio (solo ACTIVOS y EN_REPARACION)
     const equipos = await prisma.equipo.findMany({
-      where: { laboratorioId: labId },
+      where: {
+        laboratorioId: labId,
+        estado: {
+          in: ['ACTIVO', 'EN_REPARACION', 'CON_FALLA']
+        }
+      },
       select: {
         id: true,
         codigoQR: true,
@@ -109,12 +114,22 @@ export async function GET(
     const equiposMap = new Map(equipos.map((e) => [e.id, e]));
 
     // Enriquecer el layout con los datos completos de los equipos
+    // Solo incluir equipos que existan en el mapa (es decir, que estén activos)
     const layoutEnriquecido = (laboratorio.layoutJson as any[][]).map((fila) =>
       fila.map((celda) => {
-        if (celda && celda.equipoId && equiposMap.has(celda.equipoId)) {
+        if (celda && celda.equipoId) {
+          // Si el equipo está en el mapa, incluirlo
+          if (equiposMap.has(celda.equipoId)) {
+            return {
+              ...celda,
+              equipo: equiposMap.get(celda.equipoId),
+            };
+          }
+          // Si el equipo NO está en el mapa (fue dado de baja), limpiar la celda
           return {
             ...celda,
-            equipo: equiposMap.get(celda.equipoId),
+            equipoId: undefined,
+            equipo: undefined,
           };
         }
         return celda;
