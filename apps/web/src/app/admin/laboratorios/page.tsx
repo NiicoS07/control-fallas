@@ -141,23 +141,54 @@ export default function GestorLaboratoriosPage() {
 
 useEffect(() => {
   async function fetchData() {
-    const [resPisos, resLabs] = await Promise.all([
-      fetch("/api/pisos", { cache: "no-store" }),
-      fetch("/api/laboratorios", { cache: "no-store" }),
-    ]);
-    const allPisos = await resPisos.json();
-    const pisosData: Piso[] = Array.isArray(allPisos)
-      ? allPisos.filter((p: { tipo: string; }) => p.tipo === "LABORATORIO")
-      : [];
-    const labsData: Laboratorio[] = await resLabs.json();
+    try {
+      const [resPisos, resLabs] = await Promise.all([
+        fetch("/api/pisos", { cache: "no-store" }),
+        fetch("/api/laboratorios", { cache: "no-store" }),
+      ]);
 
-    const initial: Record<number, number> = {};
-    pisosData.forEach((p) => (initial[p.id] = 0));
+      // Manejar errores de API
+      if (!resPisos.ok) {
+        console.error('❌ Error al cargar pisos:', resPisos.status, resPisos.statusText);
+        toast.error('Error al cargar pisos. Por favor recarga la página.');
+        setPisos([]);
+        setLabs([]);
+        setLoading(false);
+        return;
+      }
 
-    setPisos(pisosData);
-    setLabs(labsData);
-    setPageByPiso(initial);
-    setLoading(false);
+      if (!resLabs.ok) {
+        console.error('❌ Error al cargar laboratorios:', resLabs.status, resLabs.statusText);
+        toast.error('Error al cargar laboratorios. Por favor recarga la página.');
+        setPisos([]);
+        setLabs([]);
+        setLoading(false);
+        return;
+      }
+
+      const allPisos = await resPisos.json();
+      const allLabs = await resLabs.json();
+
+      // Validar que sean arrays antes de usar filter
+      const pisosData: Piso[] = Array.isArray(allPisos)
+        ? allPisos.filter((p: { tipo: string; }) => p.tipo === "LABORATORIO")
+        : [];
+      const labsData: Laboratorio[] = Array.isArray(allLabs) ? allLabs : [];
+
+      const initial: Record<number, number> = {};
+      pisosData.forEach((p) => (initial[p.id] = 0));
+
+      setPisos(pisosData);
+      setLabs(labsData);
+      setPageByPiso(initial);
+      setLoading(false);
+    } catch (error) {
+      console.error('❌ Error crítico al cargar datos:', error);
+      toast.error('Error crítico al cargar la aplicación. Por favor recarga la página.');
+      setPisos([]);
+      setLabs([]);
+      setLoading(false);
+    }
   }
 
   fetchData();

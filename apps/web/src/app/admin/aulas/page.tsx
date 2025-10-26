@@ -95,23 +95,54 @@ export default function GestorAulasPage() {
 
   useEffect(() => {
     async function fetchData() {
-      const [resPisos, resAulas] = await Promise.all([
-        fetch("/api/pisos", { cache: "no-store" }),
-        fetch("/api/aulas", { cache: "no-store" }),
-      ]);
-      const allPisos = await resPisos.json();
-      const pisosData: Piso[] = Array.isArray(allPisos)
-        ? allPisos.filter((p: { tipo: string; }) => p.tipo === "AULA")
-        : [];
-      const aulasData: Aula[] = await resAulas.json();
+      try {
+        const [resPisos, resAulas] = await Promise.all([
+          fetch("/api/pisos", { cache: "no-store" }),
+          fetch("/api/aulas", { cache: "no-store" }),
+        ]);
 
-      const initialPages: Record<number, number> = {};
-      pisosData.forEach((p) => (initialPages[p.id] = 0));
+        // Manejar errores de API
+        if (!resPisos.ok) {
+          console.error('❌ Error al cargar pisos:', resPisos.status, resPisos.statusText);
+          toast.error('Error al cargar pisos. Por favor recarga la página.');
+          setPisos([]);
+          setAulas([]);
+          setLoading(false);
+          return;
+        }
 
-      setPisos(pisosData);
-      setAulas(aulasData);
-      setPageByPiso(initialPages);
-      setLoading(false);
+        if (!resAulas.ok) {
+          console.error('❌ Error al cargar aulas:', resAulas.status, resAulas.statusText);
+          toast.error('Error al cargar aulas. Por favor recarga la página.');
+          setPisos([]);
+          setAulas([]);
+          setLoading(false);
+          return;
+        }
+
+        const allPisos = await resPisos.json();
+        const allAulas = await resAulas.json();
+
+        // Validar que sean arrays antes de usar filter
+        const pisosData: Piso[] = Array.isArray(allPisos)
+          ? allPisos.filter((p: { tipo: string; }) => p.tipo === "AULA")
+          : [];
+        const aulasData: Aula[] = Array.isArray(allAulas) ? allAulas : [];
+
+        const initialPages: Record<number, number> = {};
+        pisosData.forEach((p) => (initialPages[p.id] = 0));
+
+        setPisos(pisosData);
+        setAulas(aulasData);
+        setPageByPiso(initialPages);
+        setLoading(false);
+      } catch (error) {
+        console.error('❌ Error crítico al cargar datos:', error);
+        toast.error('Error crítico al cargar la aplicación. Por favor recarga la página.');
+        setPisos([]);
+        setAulas([]);
+        setLoading(false);
+      }
     }
 
     fetchData();

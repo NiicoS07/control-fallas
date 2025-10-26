@@ -44,6 +44,7 @@ function initializeFirebaseAdmin(): void {
         return;
       } catch (parseError) {
         console.error('❌ Error al parsear FIREBASE_SERVICE_ACCOUNT_KEY:', parseError);
+        console.warn('⚠️ Continuando sin Firebase Admin...');
       }
     }
 
@@ -71,6 +72,8 @@ function initializeFirebaseAdmin(): void {
     console.log('✅ Firebase Admin: Inicializado correctamente con credenciales individuales');
   } catch (error) {
     console.error('❌ Error al inicializar Firebase Admin:', error);
+    console.error('Stack completo:', (error as Error).stack);
+    console.warn('⚠️ La aplicación continuará funcionando sin sincronización en tiempo real');
     app = null;
     db = null;
   }
