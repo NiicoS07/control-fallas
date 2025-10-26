@@ -54,6 +54,57 @@ interface Laboratorio {
   layoutJson?: Slot[][];
 }
 
+// Función para obtener colores según estado
+function getEstadoColors(estado: EstadoEquipo) {
+  switch (estado) {
+    case "ACTIVO":
+      return {
+        bg: "from-green-50 to-green-100",
+        border: "border-green-300",
+        text: "text-green-700",
+        badgeBg: "bg-green-100",
+        badgeText: "text-green-700",
+        iconBg: "from-green-100 to-green-200"
+      };
+    case "FALLA_REPORTADA":
+      return {
+        bg: "from-red-50 to-red-100",
+        border: "border-red-300",
+        text: "text-red-700",
+        badgeBg: "bg-red-100",
+        badgeText: "text-red-700",
+        iconBg: "from-red-100 to-red-200"
+      };
+    case "EN_REPARACION":
+      return {
+        bg: "from-amber-50 to-amber-100",
+        border: "border-amber-300",
+        text: "text-amber-700",
+        badgeBg: "bg-amber-100",
+        badgeText: "text-amber-700",
+        iconBg: "from-amber-100 to-amber-200"
+      };
+    case "INACTIVO":
+      return {
+        bg: "from-blue-50 to-blue-100",
+        border: "border-blue-300",
+        text: "text-blue-700",
+        badgeBg: "bg-blue-100",
+        badgeText: "text-blue-700",
+        iconBg: "from-blue-100 to-blue-200"
+      };
+    default:
+      return {
+        bg: "from-gray-50 to-gray-100",
+        border: "border-gray-300",
+        text: "text-gray-700",
+        badgeBg: "bg-gray-100",
+        badgeText: "text-gray-700",
+        iconBg: "from-gray-100 to-gray-200"
+      };
+  }
+}
+
 export default function AsignarEquiposPage() {
   const params = useParams();
   const router = useRouter();
@@ -64,6 +115,7 @@ export default function AsignarEquiposPage() {
   const [equiposDisponibles, setEquiposDisponibles] = useState<Equipo[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingEquipos, setLoadingEquipos] = useState(false);
+  const [isSaving, setIsSaving] = useState(false); // Prevent rapid successive saves
 
   // Drag and drop
   const [draggedEquipo, setDraggedEquipo] = useState<Equipo | null>(null);
@@ -344,11 +396,13 @@ export default function AsignarEquiposPage() {
     setIsOverDropZone(false);
 
     // Solo permitir si el equipo viene de un slot (tiene draggedFromSlot)
-    if (!draggedEquipo || !draggedFromSlot) {
+    if (!draggedEquipo || !draggedFromSlot || isSaving) {
       setDraggedEquipo(null);
       setDraggedFromSlot(null);
       return;
     }
+
+    setIsSaving(true);
 
     // Determinar nuevo estado al quitar
     const nuevoEstado = draggedEquipo.estado === "ACTIVO" ? "INACTIVO" : draggedEquipo.estado;
@@ -415,6 +469,9 @@ export default function AsignarEquiposPage() {
       .catch(err => {
         console.error("Error guardando cambios:", err);
         toast.error("Error al guardar, por favor recarga la página");
+      })
+      .finally(() => {
+        setIsSaving(false);
       });
 
     setDraggedEquipo(null);
@@ -434,7 +491,9 @@ export default function AsignarEquiposPage() {
   }
 
   async function handleDrop(x: number, y: number) {
-    if (!draggedEquipo) return;
+    if (!draggedEquipo || isSaving) return;
+
+    setIsSaving(true);
 
     const slot = grid[y][x];
 
@@ -443,6 +502,7 @@ export default function AsignarEquiposPage() {
       toast.error("No puedes colocar equipos en este slot");
       setDraggedEquipo(null);
       setDraggedFromSlot(null);
+      setIsSaving(false);
       return;
     }
 
@@ -450,6 +510,7 @@ export default function AsignarEquiposPage() {
       toast.error("Solo proyectores pueden ir en este slot");
       setDraggedEquipo(null);
       setDraggedFromSlot(null);
+      setIsSaving(false);
       return;
     }
 
@@ -457,6 +518,7 @@ export default function AsignarEquiposPage() {
       toast.error("Solo equipos con rol DOCENTE pueden ir aquí");
       setDraggedEquipo(null);
       setDraggedFromSlot(null);
+      setIsSaving(false);
       return;
     }
 
@@ -464,6 +526,7 @@ export default function AsignarEquiposPage() {
       toast.error("Equipos DOCENTE deben ir en slots de docente");
       setDraggedEquipo(null);
       setDraggedFromSlot(null);
+      setIsSaving(false);
       return;
     }
 
@@ -583,10 +646,14 @@ export default function AsignarEquiposPage() {
         .catch(err => {
           console.error("Error guardando cambios:", err);
           toast.error("Error al guardar, por favor recarga la página");
+        })
+        .finally(() => {
+          setIsSaving(false);
         });
     } catch (error) {
       console.error("Error al asignar equipo:", error);
       toast.error("Error al asignar el equipo");
+      setIsSaving(false);
     }
 
     setDraggedEquipo(null);
@@ -595,7 +662,9 @@ export default function AsignarEquiposPage() {
 
   async function quitarEquipo(x: number, y: number) {
     const slot = grid[y][x];
-    if (!slot.equipo || !slot.equipoId) return;
+    if (!slot.equipo || !slot.equipoId || isSaving) return;
+
+    setIsSaving(true);
 
     // Determinar nuevo estado al quitar:
     // - ACTIVO → INACTIVO
@@ -659,10 +728,14 @@ export default function AsignarEquiposPage() {
         .catch(err => {
           console.error("Error guardando cambios:", err);
           toast.error("Error al guardar, por favor recarga la página");
+        })
+        .finally(() => {
+          setIsSaving(false);
         });
     } catch (error) {
       console.error("Error al quitar equipo:", error);
       toast.error("Error al quitar el equipo");
+      setIsSaving(false);
     }
   }
 
@@ -1224,8 +1297,12 @@ export default function AsignarEquiposPage() {
                 equiposFiltrados.map((equipo) => (
                   <div
                     key={equipo.id}
-                    draggable
+                    draggable={!isSaving}
                     onDragStart={(e) => {
+                      if (isSaving) {
+                        e.preventDefault();
+                        return;
+                      }
                       handleDragStartEquipo(equipo);
                       if (e.dataTransfer) {
                         e.dataTransfer.effectAllowed = "move";
@@ -1252,15 +1329,15 @@ export default function AsignarEquiposPage() {
                       setDraggedEquipo(null);
                       setDraggedFromSlot(null);
                     }}
-                    onTouchStart={(e) => handleTouchStartEquipo(e, equipo)}
+                    onTouchStart={(e) => !isSaving && handleTouchStartEquipo(e, equipo)}
                     onTouchMove={handleTouchMove}
                     onTouchEnd={resetDragState}
-                    className="aspect-square p-3 bg-white border border-gray-200 rounded-xl hover:border-indigo-300 hover:shadow-md transition-all duration-200 cursor-move group active:scale-[0.97] touch-none flex flex-col justify-between"
+                    className={`aspect-square p-3 bg-gradient-to-br ${getEstadoColors(equipo.estado).bg} border-2 ${getEstadoColors(equipo.estado).border} rounded-xl hover:shadow-md transition-all duration-200 ${isSaving ? 'cursor-not-allowed opacity-60' : 'cursor-move hover:border-indigo-300'} group active:scale-[0.97] touch-none flex flex-col justify-between`}
                   >
                     <div className="flex flex-col gap-2">
                       <div className="flex items-center justify-between">
-                        <div className="w-7 h-7 bg-gradient-to-br from-indigo-50 to-indigo-100 rounded-lg flex items-center justify-center flex-shrink-0">
-                          <Monitor className="w-3.5 h-3.5 text-indigo-600" />
+                        <div className={`w-7 h-7 bg-gradient-to-br ${getEstadoColors(equipo.estado).iconBg} rounded-lg flex items-center justify-center flex-shrink-0`}>
+                          <Monitor className={`w-3.5 h-3.5 ${getEstadoColors(equipo.estado).text}`} />
                         </div>
                         {equipo.tipo.nombre.toLowerCase().includes("proyector") ? (
                           <span className="text-[9px] px-1.5 py-0.5 rounded-full font-medium bg-purple-100 text-purple-700">
@@ -1278,32 +1355,30 @@ export default function AsignarEquiposPage() {
                           </span>
                         )}
                       </div>
-                      <span className="text-xs font-semibold text-gray-800 line-clamp-1">
+                      <span className={`text-xs font-semibold ${getEstadoColors(equipo.estado).text} line-clamp-1`}>
                         {equipo.codigoQR || `#${equipo.id}`}
                       </span>
-                      <p className="text-[10px] text-gray-600 line-clamp-2 leading-tight">
+                      <p className={`text-[10px] ${getEstadoColors(equipo.estado).text} opacity-90 line-clamp-2 leading-tight`}>
                         {equipo.tipo.nombre}
                         {equipo.marca && ` • ${equipo.marca.nombre}`}
                       </p>
                     </div>
                     <div className="mt-auto">
                       <span
-                        className={`inline-flex items-center text-[9px] px-2 py-1 rounded-full font-medium w-full justify-center ${
-                          equipo.estado === "FALLA_REPORTADA"
-                            ? "bg-red-100 text-red-700"
-                            : equipo.estado === "EN_REPARACION"
-                            ? "bg-amber-100 text-amber-700"
-                            : "bg-slate-100 text-slate-700"
-                        }`}
+                        className={`inline-flex items-center text-[9px] px-2 py-1 rounded-full font-medium w-full justify-center ${getEstadoColors(equipo.estado).badgeBg} ${getEstadoColors(equipo.estado).badgeText}`}
                       >
                         <span className={`w-1 h-1 rounded-full mr-1 ${
                           equipo.estado === "FALLA_REPORTADA"
                             ? "bg-red-500"
                             : equipo.estado === "EN_REPARACION"
                             ? "bg-amber-500"
-                            : "bg-slate-500"
+                            : equipo.estado === "ACTIVO"
+                            ? "bg-green-500"
+                            : equipo.estado === "INACTIVO"
+                            ? "bg-blue-500"
+                            : "bg-gray-500"
                         }`}></span>
-                        {equipo.estado === "FALLA_REPORTADA" ? "FALLA" : equipo.estado === "EN_REPARACION" ? "REPARACIÓN" : equipo.estado}
+                        {equipo.estado === "FALLA_REPORTADA" ? "FALLA" : equipo.estado === "EN_REPARACION" ? "REPARACIÓN" : equipo.estado === "ACTIVO" ? "ACTIVO" : equipo.estado === "INACTIVO" ? "INACTIVO" : equipo.estado}
                       </span>
                     </div>
                   </div>
