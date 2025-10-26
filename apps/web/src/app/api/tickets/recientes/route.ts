@@ -13,7 +13,7 @@ export async function GET() {
         createdAt: 'desc',
       },
       include: {
-        equipos: {
+        itemsEquipo: {
           include: {
             equipo: {
               include: {
@@ -39,22 +39,14 @@ export async function GET() {
             },
           },
         },
-        reportadoPor: {
-          select: {
-            id: true,
-            nombre: true,
-            apellido: true,
-            email: true,
-          },
-        },
       },
     });
 
     // Formatear los datos para el frontend
     const ticketsFormateados = tickets.map((ticket) => {
-      const primerEquipo = ticket.equipos[0];
-      const equipoData = primerEquipo?.equipo;
-      const cantidadEquipos = ticket.equipos.length;
+      const primerItem = ticket.itemsEquipo[0];
+      const equipoData = primerItem?.equipo;
+      const cantidadEquipos = ticket.itemsEquipo.length;
 
       return {
         id: ticket.id,
@@ -67,12 +59,10 @@ export async function GET() {
           : 'Sin asignar',
         laboratorioId: equipoData?.laboratorio?.id,
         tipoEquipo: equipoData?.tipo?.nombre || 'Desconocido',
-        tipoFalla: primerEquipo?.tipoFalla?.nombre || 'No especificado',
+        tipoFalla: primerItem?.tipoFalla?.nombre || 'No especificado',
         cantidadEquipos,
         createdAt: ticket.createdAt,
-        reportadoPor: ticket.reportadoPor
-          ? `${ticket.reportadoPor.nombre} ${ticket.reportadoPor.apellido}`
-          : 'Desconocido',
+        reportadoPor: ticket.reportadoPorNombre || 'Desconocido',
       };
     });
 
