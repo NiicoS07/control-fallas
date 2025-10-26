@@ -99,9 +99,9 @@ export default function AsignarEquiposPage() {
 
   // ------------------- Realtime sync -------------------
   useRealtimeSync('equipos-updated', (data) => {
-    console.log('🔔 Web: Evento recibido, recargando laboratorio...', data);
-    // Recargar el laboratorio cuando hay cambios
-    fetchData();
+    console.log('🔔 Web: Evento recibido, actualizando laboratorio...', data);
+    // Recargar el laboratorio cuando hay cambios (sin mostrar loading)
+    fetchData(false);
   });
 
   async function abrirModalEquipo(equipo: Equipo) {
@@ -161,8 +161,8 @@ export default function AsignarEquiposPage() {
     }
   }
 
-  async function fetchData() {
-    setLoading(true);
+  async function fetchData(showLoading = true) {
+    if (showLoading) setLoading(true);
     try {
       const labRes = await fetch(`/api/laboratorios/${labId}`, { cache: "no-store" });
       const labData = await labRes.json();

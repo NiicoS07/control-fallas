@@ -73,7 +73,7 @@ function initializeFirebase(): boolean {
 class RealtimeWebClient {
   private useFirebase: boolean;
   private firestoreUnsubscribers: Map<string, Unsubscribe>;
-  private lastEventTimestamp: number = Date.now();
+  private processedEventIds: Set<string> = new Set();
 
   constructor() {
     this.useFirebase = initializeFirebase();
@@ -106,22 +106,46 @@ class RealtimeWebClient {
       // Ordenar por timestamp y limitar para evitar procesar eventos antiguos
       const q = query(eventsRef, orderBy('timestamp', 'desc'), limit(50));
 
+      let isFirstSnapshot = true;
+
       const unsubscribe = onSnapshot(q, (snapshot) => {
         snapshot.docChanges().forEach((change) => {
           if (change.type === 'added') {
             const eventData = change.doc.data();
+            const eventId = change.doc.id;
 
             // Verificar que sea del canal correcto
             if (eventData.channel === channel) {
-              // Evitar procesar eventos antiguos al inicializar
-              const eventTime = new Date(eventData.timestamp).getTime();
-              if (eventTime > this.lastEventTimestamp) {
-                console.log(`🔔 Web (Firebase): Evento recibido en ${channel}`, eventData.data);
-                callback(eventData.data);
+              // Evitar procesar el mismo evento dos veces
+              if (this.processedEventIds.has(eventId)) {
+                return;
               }
+
+              // En el primer snapshot, solo procesar eventos muy recientes (últimos 5 segundos)
+              // Esto evita ejecutar callbacks para eventos antiguos al inicializar
+              if (isFirstSnapshot) {
+                const eventTime = new Date(eventData.timestamp).getTime();
+                const now = Date.now();
+                const fiveSecondsAgo = now - 5000;
+
+                if (eventTime < fiveSecondsAgo) {
+                  // Marcar como procesado pero no ejecutar callback
+                  this.processedEventIds.add(eventId);
+                  return;
+                }
+              }
+
+              this.processedEventIds.add(eventId);
+              console.log(`🔔 Web (Firebase): Evento recibido en ${channel}`, eventData.data);
+              callback(eventData.data);
             }
           }
         });
+
+        // Después del primer snapshot, procesar todos los eventos nuevos
+        if (isFirstSnapshot) {
+          isFirstSnapshot = false;
+        }
       }, (error) => {
         console.error('Error en suscripción Firestore (Web):', error);
       });
