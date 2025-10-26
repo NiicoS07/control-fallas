@@ -184,7 +184,7 @@ export default function VistaAulasPage() {
     // Proyector sin equipo
     if (slot.type === "PROYECTOR" && !slot.equipo) {
       return (
-        <div className={`${baseClasses} bg-purple-50 border-2 border-purple-300`}>
+        <div className={`${baseClasses} bg-purple-50 border-2 border-dashed border-purple-300`}>
           <Projector className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6 text-purple-600" />
         </div>
       );
