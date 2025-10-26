@@ -49,7 +49,7 @@ interface CredencialDocente {
   createdAt: string;
 }
 
-type FilterRole = 'ALL' | 'ADMIN' | 'SOPORTE_TECNICO' | 'CREDENCIAL';
+type FilterRole = 'ALL' | 'ADMIN' | 'SOPORTE_TECNICO';
 
 /* ---------- COMPONENTE PRINCIPAL ---------- */
 export default function UsuariosPage() {
@@ -519,7 +519,6 @@ export default function UsuariosPage() {
               <option value="ALL">Todos</option>
               <option value="ADMIN">Administradores</option>
               <option value="SOPORTE_TECNICO">Soporte Técnico</option>
-              <option value="CREDENCIAL">Credenciales Docente</option>
             </select>
           </div>
         </div>

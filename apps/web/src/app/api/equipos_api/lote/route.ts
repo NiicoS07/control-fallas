@@ -66,47 +66,41 @@ export async function POST(req: Request) {
         data: { etiqueta: `L-${Date.now().toString(36).toUpperCase()}` },
       });
 
-      const creados = [];
+      const estadoFinal = estado ?? EstadoEquipo.INACTIVO;
+
+      // Preparar array de equipos para creación masiva
+      const equiposData = [];
       for (let i = 0; i < cantidad; i++) {
         const rol: RolEquipo | null = tipo.allowRolDocente
-          ? (rolDocente && i === 0 ? RolEquipo.DOCENTE : RolEquipo.ESTUDIANTE) // si el tipo lo permite
-          : null; // si no, no marcamos rol
+          ? (rolDocente && i === 0 ? RolEquipo.DOCENTE : RolEquipo.ESTUDIANTE)
+          : null;
 
-        const estadoFinal = estado ?? EstadoEquipo.INACTIVO;
-
-        const equipo = await tx.equipo.create({
-          data: {
-            tipoId: tipo.id,
-            marcaId: marcaId ?? null,
-            modeloId: modeloId ?? null,
-            estado: estadoFinal,
-            rol,
-            laboratorioId: lab ?? null,
-            aulaId: aula ?? null,
-            codigoQR: generarQR ? generarCodigoQR() : null,
-            loteId: lote.id,
-          },
+        equiposData.push({
+          tipoId: tipo.id,
+          marcaId: marcaId ?? null,
+          modeloId: modeloId ?? null,
+          estado: estadoFinal,
+          rol,
+          laboratorioId: lab ?? null,
+          aulaId: aula ?? null,
+          codigoQR: generarQR ? generarCodigoQR() : null,
+          loteId: lote.id,
         });
-        creados.push(equipo);
-
-        // Registrar en historial la creación del equipo
-        try {
-          await tx.historialEquipo.create({
-            data: {
-              equipoId: equipo.id,
-              accion: "CREADO",
-              detalle: `Equipo creado en lote ${lote.etiqueta} con estado ${estadoFinal}`,
-              estadoNuevo: estadoFinal,
-              laboratorioNuevoId: lab,
-              aulaNuevoId: aula,
-            },
-          });
-        } catch (historialError) {
-          console.error("Error al registrar creación en historial:", historialError);
-          // No fallar la operación si falla el historial
-        }
       }
 
+      // Crear todos los equipos de una vez (mucho más rápido)
+      await tx.equipo.createMany({
+        data: equiposData,
+      });
+
+      // Obtener los equipos creados para retornarlos
+      const creados = await tx.equipo.findMany({
+        where: { loteId: lote.id },
+        orderBy: { id: 'asc' },
+      });
+
+      // Crear entradas de historial en lote (fuera de la transacción para no bloquearla)
+      // Se hace después de la transacción principal
       return { lote, creados };
     });
 

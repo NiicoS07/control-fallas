@@ -74,6 +74,8 @@ export default function CredencialesDocentePage() {
   });
   const [showPassword, setShowPassword] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [assigningId, setAssigningId] = useState<string | null>(null);
 
   // Obtener laboratorios únicos
   const laboratorios = Array.from(new Set(equipos.map((e) => e.laboratorioId))).map((labId) => {
@@ -191,6 +193,7 @@ export default function CredencialesDocentePage() {
 
   // Toggle activo
   async function handleToggleActive(id: string, currentActive: boolean) {
+    setTogglingId(id);
     try {
       const res = await fetch(`/api/credenciales-docente/${id}`, {
         method: 'PATCH',
@@ -222,11 +225,14 @@ export default function CredencialesDocentePage() {
         titulo: 'Error inesperado',
         texto: 'Por favor, intenta de nuevo',
       });
+    } finally {
+      setTogglingId(null);
     }
   }
 
   // Asignar credencial a equipo
   async function handleAssignCredential(equipoId: string, credencialId: string | null) {
+    setAssigningId(equipoId);
     try {
       const res = await fetch(`/api/equipos/${equipoId}`, {
         method: 'PATCH',
@@ -258,6 +264,8 @@ export default function CredencialesDocentePage() {
         titulo: 'Error inesperado',
         texto: 'Por favor, intenta de nuevo',
       });
+    } finally {
+      setAssigningId(null);
     }
   }
 
@@ -400,14 +408,19 @@ export default function CredencialesDocentePage() {
                 <div className="flex items-center gap-2 pt-2 border-t">
                   <button
                     onClick={() => handleToggleActive(credencial.id, credencial.activo)}
+                    disabled={togglingId === credencial.id}
                     className={`flex items-center gap-1 text-sm ${
-                      credencial.activo
+                      togglingId === credencial.id
+                        ? 'text-gray-400 cursor-not-allowed'
+                        : credencial.activo
                         ? 'text-orange-600 hover:text-orange-700'
                         : 'text-green-600 hover:text-green-700'
                     }`}
                     title={credencial.activo ? 'Desactivar' : 'Activar'}
                   >
-                    {credencial.activo ? (
+                    {togglingId === credencial.id ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : credencial.activo ? (
                       <PowerOff className="w-4 h-4" />
                     ) : (
                       <Power className="w-4 h-4" />
@@ -545,7 +558,10 @@ export default function CredencialesDocentePage() {
                     onChange={(e) =>
                       handleAssignCredential(equipo.id, e.target.value || null)
                     }
-                    className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                    disabled={assigningId === equipo.id}
+                    className={`w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 ${
+                      assigningId === equipo.id ? 'opacity-50 cursor-not-allowed' : ''
+                    }`}
                   >
                     <option value="">Sin asignar</option>
                     {credenciales
