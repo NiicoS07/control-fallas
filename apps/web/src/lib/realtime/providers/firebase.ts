@@ -85,39 +85,47 @@ export function createFirebaseProvider(): FirebaseProvider {
   return {
     // Métodos genéricos de RealtimeClient (para compatibilidad con eventos)
     subscribe(channelName: string, callback: (data: any) => void): () => void {
-      // Si es el canal de equipos-updated, escuchar TODA la colección de Firestore
-      if (channelName === "equipos-updated") {
-        const listenerId = `all-equipos-${Date.now()}`;
+      const listenerId = `${channelName}-${Date.now()}`;
 
-        const q = collection(db, "equipos");
+      console.log(`🔥 [Firebase] Suscribiéndose al canal: ${channelName}`);
 
-        const unsubscribe = onSnapshot(
-          q,
-          (snapshot) => {
-            console.log("🔥 Cambio detectado en Firestore (equipos):", snapshot.size, "documentos");
-            // Llamar al callback para que se refresque la vista
-            callback({ type: "equipo-updated", timestamp: Date.now() });
-          },
-          (error) => {
-            console.error("Error al escuchar equipos en Firestore:", error);
-          }
-        );
+      // Escuchar la colección 'events' en Firestore filtrada por canal
+      const q = query(
+        collection(db, "events"),
+        where("channel", "==", channelName)
+      );
 
-        activeListeners.set(listenerId, unsubscribe);
+      const unsubscribe = onSnapshot(
+        q,
+        (snapshot) => {
+          // Solo procesar cambios nuevos (no la carga inicial)
+          snapshot.docChanges().forEach((change) => {
+            if (change.type === "added") {
+              const eventData = change.doc.data();
+              console.log(`🔥 [Firebase] Evento recibido en canal ${channelName}:`, eventData.data);
 
-        return () => {
-          unsubscribe();
-          activeListeners.delete(listenerId);
-        };
-      }
+              // Llamar al callback con los datos del evento
+              callback(eventData.data);
+            }
+          });
+        },
+        (error) => {
+          console.error(`❌ Error al escuchar canal ${channelName} en Firestore:`, error);
 
-      // Para otros canales, usar BroadcastChannel normal
-      const bc = getOrCreateChannel(channelName);
-      const handler = (event: MessageEvent) => callback(event.data);
-      bc.addEventListener("message", handler);
+          // Fallback a BroadcastChannel si Firebase falla
+          console.warn(`⚠️ Fallback a BroadcastChannel para ${channelName}`);
+          const bc = getOrCreateChannel(channelName);
+          const handler = (event: MessageEvent) => callback(event.data);
+          bc.addEventListener("message", handler);
+        }
+      );
+
+      activeListeners.set(listenerId, unsubscribe);
 
       return () => {
-        bc.removeEventListener("message", handler);
+        unsubscribe();
+        activeListeners.delete(listenerId);
+        console.log(`🔥 [Firebase] Desuscrito del canal: ${channelName}`);
       };
     },
 

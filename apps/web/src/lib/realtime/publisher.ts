@@ -1,17 +1,19 @@
 /**
  * Publisher para eventos de tiempo real (servidor)
  * En desarrollo: solo loguea (BroadcastChannel se maneja en cliente)
- * En producción: publica a Firebase
+ * En producción: publica a Firebase Firestore
  */
 
 /**
  * Publica un evento de actualización
- * IMPORTANTE: En modo desarrollo/local, BroadcastChannel se maneja desde el CLIENTE
- * porque el servidor no tiene acceso al DOM/navegador.
  *
- * La publicación real ocurre en:
- * - Cliente web: Después de hacer PUT/POST, publica manualmente el evento
- * - Cliente desktop: Ya está implementado en ReporteFallaModal.tsx
+ * En desarrollo (broadcast):
+ *   - El servidor solo loguea el evento
+ *   - El cliente publica el evento via BroadcastChannel después de la operación
+ *
+ * En producción (firebase):
+ *   - El servidor escribe el evento en Firestore
+ *   - Todos los clientes conectados reciben el evento en tiempo real via onSnapshot
  */
 export async function publishEvent(channel: string, data: any): Promise<void> {
   const provider = process.env.NEXT_PUBLIC_REALTIME_PROVIDER || 'broadcast';
@@ -36,7 +38,7 @@ export async function publishEvent(channel: string, data: any): Promise<void> {
       console.log(`🔥 Firebase Admin DB:`, db ? 'Inicializado' : 'NULL');
 
       if (!db) {
-        console.warn('⚠️ Firebase admin DB no está inicializado');
+        console.warn('⚠️ Firebase admin DB no está inicializado, saltando publicación');
         return;
       }
 
@@ -44,14 +46,35 @@ export async function publishEvent(channel: string, data: any): Promise<void> {
         channel,
         data,
         timestamp: new Date().toISOString(),
+        timestampMs: Date.now(),
       };
 
-      console.log(`🔥 Escribiendo en Firestore:`, eventDoc);
+      console.log(`🔥 Escribiendo en Firestore (colección 'events'):`, eventDoc);
 
+      // Escribir en la colección 'events' de Firestore
       const docRef = await db.collection('events').add(eventDoc);
-      console.log(`✅ Firebase: Evento publicado en ${channel} con ID ${docRef.id}`, data);
+      console.log(`✅ Firebase: Evento publicado con ID ${docRef.id}`);
+      console.log(`   Canal: ${channel}`);
+      console.log(`   Data:`, JSON.stringify(data, null, 2));
+
+      // Auto-limpiar eventos antiguos (opcional, para no llenar la DB)
+      // Eliminar eventos de más de 1 hora
+      const oneHourAgo = Date.now() - (60 * 60 * 1000);
+      const oldEvents = await db.collection('events')
+        .where('timestampMs', '<', oneHourAgo)
+        .limit(100)
+        .get();
+
+      if (!oldEvents.empty) {
+        console.log(`🧹 Limpiando ${oldEvents.size} eventos antiguos...`);
+        const batch = db.batch();
+        oldEvents.docs.forEach((doc) => batch.delete(doc.ref));
+        await batch.commit();
+      }
+
     } catch (error) {
       console.error('❌ Error al publicar evento a Firebase:', error);
+      console.error('   Stack:', (error as Error).stack);
       // No fallar la operación principal si Firebase falla
     }
   }
