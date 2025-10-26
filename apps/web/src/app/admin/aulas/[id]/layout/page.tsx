@@ -58,6 +58,7 @@ export default function LayoutAulaPage() {
   const [currentTool, setCurrentTool] = useState<SlotType | null>(null);
 
   const initialJson = useRef<string>("");
+  const bcRef = useRef<BroadcastChannel | null>(null);
 
   useEffect(() => {
     async function fetchData() {
@@ -92,6 +93,21 @@ export default function LayoutAulaPage() {
       }
     }
     fetchData();
+
+    // Sincronización en tiempo real
+    bcRef.current = new BroadcastChannel("equipos-updated");
+    bcRef.current.onmessage = (e) => {
+      console.log('🔔 Evento equipos-updated recibido en editor de layout aula:', e?.data);
+      if (e?.data?.type === "aula-updated" && e?.data?.aulaId === aulaId) {
+        console.log('♻️ Recargando layout del aula...');
+        fetchData();
+      }
+    };
+
+    return () => {
+      bcRef.current?.close();
+      bcRef.current = null;
+    };
   }, [aulaId]);
 
   useEffect(() => {

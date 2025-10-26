@@ -158,6 +158,18 @@ export default function DadosDeBajaPage() {
 
   useEffect(() => {
     load();
+
+    // Sincronización en tiempo real
+    const bc = new BroadcastChannel("equipos-updated");
+    bc.onmessage = (e) => {
+      console.log('🔔 Evento equipos-updated recibido en /admin/equipos/baja:', e?.data);
+      console.log('♻️ Recargando equipos dados de baja...');
+      load();
+    };
+
+    return () => {
+      bc.close();
+    };
   }, []);
 
   const filtered = useMemo(() => {

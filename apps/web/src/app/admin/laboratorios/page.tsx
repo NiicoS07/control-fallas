@@ -170,34 +170,28 @@ useEffect(() => {
   document.addEventListener("visibilitychange", onVis);
 
   // Sincronización en tiempo real
-  if (typeof window !== "undefined") {
-    bcRef.current = new BroadcastChannel("labs");
-    bcRef.current.onmessage = (e) => {
-      console.log('🔔 Evento recibido en /admin/laboratorios:', e?.data);
-      if (e?.data?.type === "labs-updated" || e?.data?.type === "lab-created" || e?.data?.type === "lab-deleted") {
-        console.log('♻️ Recargando laboratorios...');
-        fetchData();
-      }
-    };
-
-    // También escuchar cambios en pisos (afecta las relaciones)
-    const bcPisos = new BroadcastChannel("pisos-updated");
-    bcPisos.onmessage = (e) => {
-      console.log('🔔 Evento pisos-updated recibido en /admin/laboratorios:', e?.data);
-      console.log('♻️ Recargando datos por cambio en pisos...');
+  bcRef.current = new BroadcastChannel("labs");
+  bcRef.current.onmessage = (e) => {
+    console.log('🔔 Evento recibido en /admin/laboratorios:', e?.data);
+    if (e?.data?.type === "labs-updated" || e?.data?.type === "lab-created" || e?.data?.type === "lab-deleted") {
+      console.log('♻️ Recargando laboratorios...');
       fetchData();
-    };
+    }
+  };
 
-    return () => {
-      document.removeEventListener("visibilitychange", onVis);
-      bcRef.current?.close();
-      bcRef.current = null;
-      bcPisos.close();
-    };
-  }
+  // También escuchar cambios en pisos (afecta las relaciones)
+  const bcPisos = new BroadcastChannel("pisos-updated");
+  bcPisos.onmessage = (e) => {
+    console.log('🔔 Evento pisos-updated recibido en /admin/laboratorios:', e?.data);
+    console.log('♻️ Recargando datos por cambio en pisos...');
+    fetchData();
+  };
 
   return () => {
     document.removeEventListener("visibilitychange", onVis);
+    bcRef.current?.close();
+    bcRef.current = null;
+    bcPisos.close();
   };
 }, []);
 
@@ -248,6 +242,10 @@ useEffect(() => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ layoutJson: newGrid }),
       });
+
+      // Notificar a otros clientes sobre el cambio en el layout
+      bcRef.current?.postMessage({ type: 'labs-updated' });
+      console.log('📢 Layout actualizado, evento publicado');
     } finally {
       setSavingLayout(false);
     }

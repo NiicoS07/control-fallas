@@ -40,6 +40,7 @@ export default function PisoLayoutGeneratorPage() {
   const [generating, setGenerating] = useState(false);
 
   const initialJson = useRef<string>("");
+  const bcRef = useRef<BroadcastChannel | null>(null);
 
   // ------------------- Fetch piso -------------------
   useEffect(() => {
@@ -59,6 +60,32 @@ export default function PisoLayoutGeneratorPage() {
       setLoading(false);
     }
     fetchPiso();
+
+    // Sincronización en tiempo real
+    bcRef.current = new BroadcastChannel("pisos-updated");
+    bcRef.current.onmessage = (e) => {
+      console.log('🔔 Evento pisos-updated recibido en editor de layout:', e?.data);
+      if (e?.data?.type === "piso-updated" && e?.data?.pisoId === pisoId) {
+        console.log('♻️ Recargando layout del piso...');
+        fetchPiso();
+      }
+    };
+
+    // También escuchar cambios en labs (pueden afectar las asignaciones)
+    const bcLabs = new BroadcastChannel("labs");
+    bcLabs.onmessage = (e) => {
+      console.log('🔔 Evento labs recibido en editor de layout:', e?.data);
+      if (e?.data?.type === "labs-updated" || e?.data?.type === "lab-created" || e?.data?.type === "lab-deleted") {
+        console.log('♻️ Recargando por cambio en laboratorios...');
+        fetchPiso();
+      }
+    };
+
+    return () => {
+      bcRef.current?.close();
+      bcRef.current = null;
+      bcLabs.close();
+    };
   }, [pisoId]);
 
   // ------------------- Confirmación al salir -------------------

@@ -129,31 +129,27 @@ export default function GestorAulasPage() {
     fetchData();
 
     // Sincronización en tiempo real
-    if (typeof window !== "undefined") {
-      bcRef.current = new BroadcastChannel("aulas");
-      bcRef.current.onmessage = (e) => {
-        console.log('🔔 Evento recibido en /admin/aulas:', e?.data);
-        if (e?.data?.type === "aulas-updated" || e?.data?.type === "aula-created" || e?.data?.type === "aula-deleted") {
-          console.log('♻️ Recargando aulas...');
-          fetchData();
-        }
-      };
-
-      // También escuchar cambios en pisos (afecta las relaciones)
-      const bcPisos = new BroadcastChannel("pisos-updated");
-      bcPisos.onmessage = (e) => {
-        console.log('🔔 Evento pisos-updated recibido en /admin/aulas:', e?.data);
-        console.log('♻️ Recargando datos por cambio en pisos...');
+    bcRef.current = new BroadcastChannel("aulas");
+    bcRef.current.onmessage = (e) => {
+      console.log('🔔 Evento recibido en /admin/aulas:', e?.data);
+      if (e?.data?.type === "aulas-updated" || e?.data?.type === "aula-created" || e?.data?.type === "aula-deleted") {
+        console.log('♻️ Recargando aulas...');
         fetchData();
-      };
+      }
+    };
 
-      return () => {
-        bcRef.current?.close();
-        bcPisos.close();
-      };
-    }
+    // También escuchar cambios en pisos (afecta las relaciones)
+    const bcPisos = new BroadcastChannel("pisos-updated");
+    bcPisos.onmessage = (e) => {
+      console.log('🔔 Evento pisos-updated recibido en /admin/aulas:', e?.data);
+      console.log('♻️ Recargando datos por cambio en pisos...');
+      fetchData();
+    };
 
-    return () => {};
+    return () => {
+      bcRef.current?.close();
+      bcPisos.close();
+    };
   }, []);
 
   /* ----------------- Responsividad ----------------- */
@@ -222,6 +218,10 @@ export default function GestorAulasPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ layoutJson: newGrid }),
       });
+
+      // Notificar a otros clientes sobre el cambio en el layout
+      notify();
+      console.log('📢 Layout de aula actualizado, evento publicado');
     } finally {
       setSavingLayout(false);
     }

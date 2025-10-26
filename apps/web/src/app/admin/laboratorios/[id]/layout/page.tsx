@@ -139,6 +139,7 @@ export default function LayoutLaboratorioPage() {
   const [isDrawing, setIsDrawing] = useState(false);
 
   const initialJson = useRef<string>("");
+  const bcRef = useRef<BroadcastChannel | null>(null);
 
   useEffect(() => {
     async function fetchData() {
@@ -177,6 +178,21 @@ export default function LayoutLaboratorioPage() {
       }
     }
     fetchData();
+
+    // Sincronización en tiempo real
+    bcRef.current = new BroadcastChannel("equipos-updated");
+    bcRef.current.onmessage = (e) => {
+      console.log('🔔 Evento equipos-updated recibido en editor de layout lab:', e?.data);
+      if (e?.data?.type === "laboratorio-updated" && e?.data?.laboratorioId === labId) {
+        console.log('♻️ Recargando layout del laboratorio...');
+        fetchData();
+      }
+    };
+
+    return () => {
+      bcRef.current?.close();
+      bcRef.current = null;
+    };
   }, [labId]);
 
   useEffect(() => {
