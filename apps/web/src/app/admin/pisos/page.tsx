@@ -30,13 +30,9 @@ export default function GestionPisosPage() {
   const [mensaje, setMensaje] = useState<{ show: boolean; tipo: "error" | "success" | "warning"; titulo: string; texto: string }>({ show: false, tipo: "error", titulo: "", texto: "" }); // 🔹 Modal de mensajes
 
   const bcRef = useRef<BroadcastChannel | null>(null);
-  useEffect(() => {
-    if (typeof window !== "undefined") bcRef.current = new BroadcastChannel("labs");
-    return () => {
-      bcRef.current?.close();
-      bcRef.current = null;
-    };
-  }, []);
+  const bcPisosRef = useRef<BroadcastChannel | null>(null);
+  const bcLabsRef = useRef<BroadcastChannel | null>(null);
+  const bcAulasRef = useRef<BroadcastChannel | null>(null);
 
   function notify() {
     bcRef.current?.postMessage({ type: "labs-updated" });
@@ -56,6 +52,55 @@ export default function GestionPisosPage() {
       }
     }
     fetchData();
+
+    // Sincronización en tiempo real - escuchar múltiples canales
+    if (typeof window !== "undefined") {
+      // Canal legacy para compatibilidad
+      bcRef.current = new BroadcastChannel("labs");
+
+      // Canal específico de pisos
+      bcPisosRef.current = new BroadcastChannel("pisos-updated");
+      bcPisosRef.current.onmessage = (e) => {
+        console.log('🔔 Evento pisos-updated recibido en /admin/pisos:', e?.data);
+        if (e?.data?.type === "piso-created" || e?.data?.type === "piso-updated" || e?.data?.type === "piso-deleted") {
+          console.log('♻️ Recargando pisos...');
+          fetchData();
+        }
+      };
+
+      // Escuchar cambios en labs (afectan contadores)
+      bcLabsRef.current = new BroadcastChannel("labs");
+      bcLabsRef.current.onmessage = (e) => {
+        console.log('🔔 Evento labs recibido en /admin/pisos:', e?.data);
+        if (e?.data?.type === "labs-updated" || e?.data?.type === "lab-created" || e?.data?.type === "lab-deleted") {
+          console.log('♻️ Recargando pisos por cambio en labs...');
+          fetchData();
+        }
+      };
+
+      // Escuchar cambios en aulas (afectan contadores)
+      bcAulasRef.current = new BroadcastChannel("aulas");
+      bcAulasRef.current.onmessage = (e) => {
+        console.log('🔔 Evento aulas recibido en /admin/pisos:', e?.data);
+        if (e?.data?.type === "aulas-updated" || e?.data?.type === "aula-created" || e?.data?.type === "aula-deleted") {
+          console.log('♻️ Recargando pisos por cambio en aulas...');
+          fetchData();
+        }
+      };
+
+      return () => {
+        bcRef.current?.close();
+        bcRef.current = null;
+        bcPisosRef.current?.close();
+        bcPisosRef.current = null;
+        bcLabsRef.current?.close();
+        bcLabsRef.current = null;
+        bcAulasRef.current?.close();
+        bcAulasRef.current = null;
+      };
+    }
+
+    return () => {};
   }, []);
 
   // 🔹 Crear nuevo piso

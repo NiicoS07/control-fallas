@@ -83,6 +83,19 @@ export async function PUT(
       data,
     });
 
+    // Publicar evento de actualización
+    try {
+      const { publishEvent } = await import('@/lib/realtime/publisher');
+      await publishEvent('pisos-updated', {
+        type: 'piso-updated',
+        pisoId: id,
+        hasLayoutChange: body.layoutJson !== undefined,
+      });
+      console.log('📢 Evento publicado: piso-updated', id);
+    } catch (e) {
+      console.warn('No se pudo publicar evento de actualización:', e);
+    }
+
     return NextResponse.json(piso);
   } catch (error) {
     console.error("Error al actualizar piso:", error);
@@ -104,6 +117,19 @@ export async function DELETE(
 
   try {
     await prisma.piso.delete({ where: { id } });
+
+    // Publicar evento de eliminación
+    try {
+      const { publishEvent } = await import('@/lib/realtime/publisher');
+      await publishEvent('pisos-updated', {
+        type: 'piso-deleted',
+        pisoId: id,
+      });
+      console.log('📢 Evento publicado: piso-deleted', id);
+    } catch (e) {
+      console.warn('No se pudo publicar evento de eliminación:', e);
+    }
+
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error("Error al eliminar piso:", error);

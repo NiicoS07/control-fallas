@@ -200,6 +200,18 @@ export async function DELETE(_req: Request, { params }: { params: { id: string }
       where: { id: labId },
     });
 
+    // Publicar evento de eliminación
+    try {
+      const { publishEvent } = await import('@/lib/realtime/publisher');
+      await publishEvent('labs', {
+        type: 'lab-deleted',
+        laboratorioId: labId,
+      });
+      console.log('📢 Evento publicado: lab-deleted', labId);
+    } catch (e) {
+      console.warn('No se pudo publicar evento de eliminación:', e);
+    }
+
     return NextResponse.json({ message: "Laboratorio eliminado" }, { status: 200 });
   } catch (error) {
     console.error("Error al eliminar laboratorio:", error);

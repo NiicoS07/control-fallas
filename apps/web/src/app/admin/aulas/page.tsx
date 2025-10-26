@@ -128,14 +128,32 @@ export default function GestorAulasPage() {
 
     fetchData();
 
+    // Sincronización en tiempo real
     if (typeof window !== "undefined") {
       bcRef.current = new BroadcastChannel("aulas");
       bcRef.current.onmessage = (e) => {
-        if (e?.data?.type === "aulas-updated") fetchData();
+        console.log('🔔 Evento recibido en /admin/aulas:', e?.data);
+        if (e?.data?.type === "aulas-updated" || e?.data?.type === "aula-created" || e?.data?.type === "aula-deleted") {
+          console.log('♻️ Recargando aulas...');
+          fetchData();
+        }
+      };
+
+      // También escuchar cambios en pisos (afecta las relaciones)
+      const bcPisos = new BroadcastChannel("pisos-updated");
+      bcPisos.onmessage = (e) => {
+        console.log('🔔 Evento pisos-updated recibido en /admin/aulas:', e?.data);
+        console.log('♻️ Recargando datos por cambio en pisos...');
+        fetchData();
+      };
+
+      return () => {
+        bcRef.current?.close();
+        bcPisos.close();
       };
     }
 
-    return () => bcRef.current?.close();
+    return () => {};
   }, []);
 
   /* ----------------- Responsividad ----------------- */

@@ -81,6 +81,19 @@ export async function POST(req: Request) {
       },
     });
 
+    // Publicar evento de creación
+    try {
+      const { publishEvent } = await import('@/lib/realtime/publisher');
+      await publishEvent('pisos-updated', {
+        type: 'piso-created',
+        pisoId: piso.id,
+        tipo: piso.tipo,
+      });
+      console.log('📢 Evento publicado: piso-created', piso.id);
+    } catch (e) {
+      console.warn('No se pudo publicar evento de creación:', e);
+    }
+
     return NextResponse.json(piso, { status: 201 });
   } catch (error) {
     console.error("Error al crear piso:", error);

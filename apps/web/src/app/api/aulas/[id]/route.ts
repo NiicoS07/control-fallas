@@ -107,6 +107,19 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
       include: { piso: { select: { id: true, nombre: true } } },
     });
 
+    // Publicar evento de actualización
+    try {
+      const { publishEvent } = await import('@/lib/realtime/publisher');
+      await publishEvent('aulas', {
+        type: 'aula-updated',
+        aulaId: Number(params.id),
+        hasLayoutChange: layoutJson !== undefined,
+      });
+      console.log('📢 Evento publicado: aula-updated', params.id);
+    } catch (e) {
+      console.warn('No se pudo publicar evento de actualización:', e);
+    }
+
     return NextResponse.json(aulaActualizada, {
       headers: { "Cache-Control": "no-store" },
     });
@@ -183,6 +196,18 @@ export async function DELETE(_req: Request, { params }: { params: { id: string }
     await prisma.aula.delete({
       where: { id: aulaId },
     });
+
+    // Publicar evento de eliminación
+    try {
+      const { publishEvent } = await import('@/lib/realtime/publisher');
+      await publishEvent('aulas', {
+        type: 'aula-deleted',
+        aulaId: aulaId,
+      });
+      console.log('📢 Evento publicado: aula-deleted', aulaId);
+    } catch (e) {
+      console.warn('No se pudo publicar evento de eliminación:', e);
+    }
 
     return NextResponse.json({ message: "Aula eliminada" }, { status: 200 });
   } catch (error) {

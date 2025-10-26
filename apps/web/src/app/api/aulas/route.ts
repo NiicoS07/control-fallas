@@ -92,6 +92,18 @@ export async function POST(req: Request) {
       },
     });
 
+    // Publicar evento de creación
+    try {
+      const { publishEvent } = await import('@/lib/realtime/publisher');
+      await publishEvent('aulas', {
+        type: 'aula-created',
+        aulaId: nuevaAula.id,
+      });
+      console.log('📢 Evento publicado: aula-created', nuevaAula.id);
+    } catch (e) {
+      console.warn('No se pudo publicar evento de creación:', e);
+    }
+
     return NextResponse.json(nuevaAula, { status: 201 });
   } catch (error: any) {
     console.error("Error al crear aula:", error);
