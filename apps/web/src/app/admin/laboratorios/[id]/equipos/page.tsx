@@ -455,19 +455,6 @@ export default function AsignarEquiposPage() {
     Promise.all(updatePromises)
       .then(() => {
         // El servidor publica el evento automáticamente
-        // Comentado para evitar duplicados:
-        /*
-          const bc = new BroadcastChannel('equipos-updated');
-          bc.postMessage({
-            type: 'laboratorio-updated',
-            laboratorioId: labId,
-            timestamp: Date.now()
-          });
-          console.log('📢 Web: Evento publicado - equipo removido del laboratorio');
-          setTimeout(() => bc.close(), 100);
-        } catch (e) {
-          console.warn('No se pudo publicar evento:', e);
-        }
       })
       .catch(err => {
         console.error("Error guardando cambios:", err);
