@@ -2,11 +2,18 @@
  * Script para limpiar eventos antiguos de Firebase Firestore
  *
  * Uso:
- * npx tsx apps/web/scripts/cleanup-firebase-events.ts
+ * 1. Asegúrate de tener FIREBASE_SERVICE_ACCOUNT_KEY en .env o .env.local
+ * 2. Ejecuta: npx tsx apps/web/scripts/cleanup-firebase-events.ts
  */
 
+import { config } from 'dotenv';
+import { resolve } from 'path';
 import { initializeApp, cert, getApps } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
+
+// Cargar variables de entorno desde .env.local o .env
+config({ path: resolve(process.cwd(), 'apps/web/.env.local') });
+config({ path: resolve(process.cwd(), 'apps/web/.env') });
 
 async function cleanupOldEvents() {
   try {
