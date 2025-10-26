@@ -99,9 +99,9 @@ export default function AsignarEquiposPage() {
 
   // ------------------- Realtime sync -------------------
   useRealtimeSync('equipos-updated', (data) => {
-    console.log('🔔 Web: Evento recibido, actualizando laboratorio...', data);
-    // Recargar el laboratorio cuando hay cambios (sin mostrar loading)
-    fetchData(false);
+    console.log('🔔 Web: Evento recibido, actualizando grid...', data);
+    // Solo actualizar el grid sin recargar equipos disponibles
+    refreshGrid();
   });
 
   async function abrirModalEquipo(equipo: Equipo) {
@@ -194,6 +194,28 @@ export default function AsignarEquiposPage() {
       toast.error("Error al cargar el laboratorio");
     } finally {
       setLoading(false);
+    }
+  }
+
+  // Actualizar solo el grid (para eventos en tiempo real)
+  async function refreshGrid() {
+    try {
+      const labRes = await fetch(`/api/laboratorios/${labId}`, { cache: "no-store" });
+      const labData = await labRes.json();
+
+      if (labData.layoutJson && labData.layoutJson.length > 0) {
+        const gridWithEquipos = labData.layoutJson.map((row: Slot[]) =>
+          row.map((slot: Slot) => ({
+            ...slot,
+            equipo: slot.equipo || undefined,
+          }))
+        );
+
+        setGrid(gridWithEquipos);
+        setLaboratorio({ ...labData, layoutJson: gridWithEquipos });
+      }
+    } catch (error) {
+      console.error("Error al actualizar grid:", error);
     }
   }
 
