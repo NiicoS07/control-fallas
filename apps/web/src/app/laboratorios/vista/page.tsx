@@ -12,7 +12,7 @@ import {
   Settings,
 } from "lucide-react";
 import LoadingSpinner from "@/app/components/LoadingSpinner";
-import { getRealtimeClient, isFirebaseProvider } from "@/lib/realtime";
+import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 
 type SlotType = "ESTUDIANTE" | "DOCENTE" | "PROYECTOR" | "PASILLO" | "BLOQUEADO" | "VACIO";
 type EstadoEquipo = "ACTIVO" | "INACTIVO" | "FALLA_REPORTADA" | "EN_REPARACION" | "DADO_BAJA";
@@ -95,33 +95,16 @@ export default function VistaLaboratoriosPage() {
 
     fetchData();
 
-    // Obtener cliente de tiempo real (Firebase o BroadcastChannel según config)
-    const client = getRealtimeClient();
-    console.log("📡 Listeners activos en /laboratorios/vista");
-
-    // Escuchar cambios en equipos para refrescar la vista
-    const unsubEquipos = client.subscribe("equipos-updated", () => {
-      console.log("🔔 Evento recibido: equipos-updated");
-      if (isMounted) {
-        fetchData();
-      }
-    });
-
-    // Escuchar cambios en labs
-    const unsubLabs = client.subscribe("labs", (data: any) => {
-      console.log("🔔 Evento recibido: labs", data);
-      if (isMounted && data?.type === "labs-updated") {
-        fetchData();
-      }
-    });
-
     return () => {
       isMounted = false;
-      unsubEquipos();
-      unsubLabs();
-      console.log("📡 Listeners cerrados en /laboratorios/vista");
     };
   }, []);
+
+  // Tiempo real sync
+  useRealtimeSync('equipos-updated', () => {
+    console.log('🔔 Evento recibido en /laboratorios/vista, recargando...');
+    fetchData();
+  });
 
   // Bloquear scroll cuando el modal está abierto
   useEffect(() => {

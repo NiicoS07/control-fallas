@@ -18,7 +18,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import LoadingSpinner from "@/app/components/LoadingSpinner";
-import { getRealtimeClient } from "@/lib/realtime";
+import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 
 type SlotType = "ESTUDIANTE" | "DOCENTE" | "PROYECTOR" | "PASILLO" | "BLOQUEADO" | "VACIO";
 type EstadoEquipo = "ACTIVO" | "INACTIVO" | "FALLA_REPORTADA" | "EN_REPARACION" | "DADO_BAJA";
@@ -112,28 +112,17 @@ export default function LaboratorioViewPage() {
 
     fetchTickets();
 
-    // Obtener cliente de tiempo real (Firebase o BroadcastChannel según config)
-    const client = getRealtimeClient();
-    console.log(`📡 Listeners activos en /laboratorios/${labId}`);
-
-    const handleUpdate = () => {
-      console.log(`🔔 Evento recibido en /laboratorios/${labId}`);
-      if (isMounted) {
-        fetchData();
-        fetchTickets(); // También recargar tickets
-      }
-    };
-
-    const unsubEquipos = client.subscribe("equipos-updated", handleUpdate);
-    const unsubLabs = client.subscribe("labs", handleUpdate);
-
     return () => {
       isMounted = false;
-      unsubEquipos();
-      unsubLabs();
-      console.log(`📡 Listeners cerrados en /laboratorios/${labId}`);
     };
   }, [labId]);
+
+  // Tiempo real sync
+  useRealtimeSync('equipos-updated', () => {
+    console.log(`🔔 Evento recibido en /laboratorios/${labId}, recargando...`);
+    fetchData();
+    fetchTickets();
+  });
 
   // Bloquear scroll cuando el modal está abierto
   useEffect(() => {
