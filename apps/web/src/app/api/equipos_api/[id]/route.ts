@@ -122,9 +122,13 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     const seQuitaLab = "laboratorioId" in b && b.laboratorioId === null && equipoActual.laboratorioId;
     const seQuitaAula = "aulaId" in b && b.aulaId === null && equipoActual.aulaId;
 
+    console.log(`🔍 Equipo ${id}: seDaBaja=${seDaBaja}, seQuitaLab=${seQuitaLab}, seQuitaAula=${seQuitaAula}`);
+    console.log(`🔍 Equipo ${id}: equipoActual.laboratorioId=${equipoActual.laboratorioId}, equipoActual.aulaId=${equipoActual.aulaId}`);
+
     if (seDaBaja || seQuitaLab || seQuitaAula) {
       const labId = equipoActual.laboratorioId;
       const aulaId = equipoActual.aulaId;
+      console.log(`🧹 Limpiando layout: labId=${labId}, aulaId=${aulaId}`);
 
       // Limpiar del laboratorio si corresponde
       if (labId) {
@@ -155,6 +159,9 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
                 where: { id: labId },
                 data: { layoutJson: layout },
               });
+              console.log(`✅ Layout del laboratorio ${labId} limpiado (equipo ${id} removido)`);
+            } else {
+              console.log(`⚠️ No se encontró el equipo ${id} en el layout del laboratorio ${labId}`);
             }
           }
         } catch (layoutError) {
