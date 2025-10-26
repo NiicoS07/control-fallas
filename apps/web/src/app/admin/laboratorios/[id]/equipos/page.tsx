@@ -16,6 +16,7 @@ import {
   LayoutGrid,
   AlertTriangle,
 } from "lucide-react";
+import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 
 type SlotType = "ESTUDIANTE" | "DOCENTE" | "PROYECTOR" | "PASILLO" | "BLOQUEADO";
 type EstadoEquipo = "ACTIVO" | "INACTIVO" | "FALLA_REPORTADA" | "EN_REPARACION" | "DADO_BAJA";
@@ -95,6 +96,13 @@ export default function AsignarEquiposPage() {
   useEffect(() => {
     fetchData();
   }, [labId]);
+
+  // ------------------- Realtime sync -------------------
+  useRealtimeSync('equipos-updated', (data) => {
+    console.log('🔔 Web: Evento recibido, recargando laboratorio...', data);
+    // Recargar el laboratorio cuando hay cambios
+    fetchData();
+  });
 
   async function abrirModalEquipo(equipo: Equipo) {
     setEquipoSeleccionado(equipo);
