@@ -112,7 +112,7 @@ function LabMapView({ layout, onSlotClick, currentEquipoId, selectedEquipos = []
       return (
         <div
           key={slot.id}
-          className={`${baseClasses} bg-purple-50 border-2 border-purple-300`}
+          className={`${baseClasses} bg-purple-50 border-2 border-dashed border-purple-300`}
         >
           <Projector className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6 lg:w-7 lg:h-7 text-purple-600" />
         </div>
@@ -206,22 +206,14 @@ function LabMapView({ layout, onSlotClick, currentEquipoId, selectedEquipos = []
       bgColor = 'bg-gray-600';
       borderColor = 'border-gray-700';
       textColor = 'text-white';
-    } else if (equipo.estado === 'ACTIVO' && equipo.rol === 'DOCENTE') {
-      // Azul solo para PC docente cuando está ACTIVO
-      bgColor = 'bg-blue-50';
-      borderColor = 'border-blue-300';
-      textColor = 'text-blue-700';
     }
+    // PC docente ahora usa los mismos colores según estado que los demás
 
     // Ícono diferente para PC del docente
     const Icon = equipo.rol === 'DOCENTE' ? User : Monitor;
 
-    // Marcar el equipo actual con un borde especial
-    if (isCurrentEquipo) {
-      bgColor = 'bg-gradient-to-br from-blue-500 to-blue-600';
-      borderColor = 'border-blue-400';
-      textColor = 'text-white';
-    }
+    // El equipo actual NO sobrescribe colores, solo agrega borde especial
+    // (se maneja con ring-4 en el className más abajo)
 
     // Si está en modo selección y está seleccionado, resaltar con amarillo/naranja
     if (selectionMode && isSelected) {
@@ -234,8 +226,8 @@ function LabMapView({ layout, onSlotClick, currentEquipoId, selectedEquipos = []
       <button
         key={slot.id}
         onClick={() => onSlotClick && onSlotClick(slot)}
-        className={`${baseClasses} ${bgColor} ${borderColor} ${textColor} border rounded-xl font-semibold hover:scale-[1.04] hover:z-10 relative transition-transform duration-150 ease-out cursor-pointer ${
-          isCurrentEquipo ? 'ring-2 sm:ring-4 ring-blue-300 shadow-lg' : ''
+        className={`${baseClasses} ${bgColor} ${borderColor} ${textColor} border-2 rounded-xl font-semibold hover:scale-[1.04] hover:z-10 relative transition-transform duration-150 ease-out cursor-pointer ${
+          isCurrentEquipo ? 'ring-2 sm:ring-3 ring-blue-400 ring-offset-1 shadow-lg' : ''
         } ${isSelected && selectionMode ? 'ring-2 sm:ring-4 ring-orange-300 shadow-lg' : ''}`}
       >
         <Icon className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6 lg:w-7 lg:h-7" />
@@ -243,7 +235,7 @@ function LabMapView({ layout, onSlotClick, currentEquipoId, selectedEquipos = []
           <AlertTriangle className="absolute -top-1 -right-1 w-3 h-3 sm:w-4 sm:h-4 text-red-600 bg-white rounded-full p-0.5" />
         )}
         {isCurrentEquipo && !selectionMode && (
-          <div className="absolute -bottom-5 sm:-bottom-6 left-1/2 -translate-x-1/2 bg-blue-600 text-white text-[0.55rem] sm:text-[0.65rem] px-1.5 sm:px-2 py-0.5 rounded whitespace-nowrap font-semibold shadow">
+          <div className="absolute -top-5 sm:-top-6 left-1/2 -translate-x-1/2 bg-blue-600 text-white text-[0.55rem] sm:text-[0.65rem] px-1.5 sm:px-2 py-0.5 rounded whitespace-nowrap font-semibold shadow">
             Este PC
           </div>
         )}
