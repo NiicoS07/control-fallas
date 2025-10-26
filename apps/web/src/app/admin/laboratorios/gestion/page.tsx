@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowUpDown } from "lucide-react";
+import { getRealtimeClient } from "@/lib/realtime";
 
 interface Laboratorio {
   id: number;
@@ -26,19 +27,6 @@ export default function GestionLaboratoriosPage() {
   const [confirmDelete, setConfirmDelete] = useState<{ show: boolean; lab: Laboratorio | null }>({ show: false, lab: null });
   const [mensaje, setMensaje] = useState<{ show: boolean; tipo: "error" | "success" | "warning"; titulo: string; texto: string }>({ show: false, tipo: "error", titulo: "", texto: "" });
 
-  const bcRef = useRef<BroadcastChannel | null>(null);
-  useEffect(() => {
-    if (typeof window !== "undefined") bcRef.current = new BroadcastChannel("labs");
-    return () => {
-      bcRef.current?.close();
-      bcRef.current = null;
-    };
-  }, []);
-
-  function notify() {
-    bcRef.current?.postMessage({ type: "labs-updated" });
-  }
-
   useEffect(() => {
     async function fetchLabs() {
       try {
@@ -52,6 +40,20 @@ export default function GestionLaboratoriosPage() {
       }
     }
     fetchLabs();
+
+    // Sincronización en tiempo real con Firebase o BroadcastChannel
+    const client = getRealtimeClient();
+    const unsub = client.subscribe("labs", (data) => {
+      console.log('🔔 Evento recibido en /admin/laboratorios/gestion:', data);
+      if (data?.type === "labs-updated" || data?.type === "lab-created" || data?.type === "lab-deleted" || data?.type === "lab-updated") {
+        console.log('♻️ Recargando laboratorios en gestión...');
+        fetchLabs();
+      }
+    });
+
+    return () => {
+      unsub();
+    };
   }, []);
 
   // Crear laboratorio
@@ -118,7 +120,7 @@ export default function GestionLaboratoriosPage() {
       const data = await res.json();
       setLabs((prev) => [...prev, data].sort((a, b) => a.id - b.id));
       setNuevoLab({ codigo: "", nombre: "Laboratorio" });
-      notify();
+      // El servidor publica el evento automáticamente
     } finally {
       setCreating(false);
     }
@@ -149,7 +151,7 @@ export default function GestionLaboratoriosPage() {
 
       setLabs((prev) => prev.filter((l) => l.id !== confirmDelete.lab!.id));
       setConfirmDelete({ show: false, lab: null });
-      notify();
+      // El servidor publica el evento automáticamente
     } finally {
       setDeleting(false);
     }
@@ -210,7 +212,7 @@ export default function GestionLaboratoriosPage() {
         prev.map((l) => (l.id === data.id ? data : l)).sort((a, b) => a.id - b.id)
       );
       setEditando(null);
-      notify();
+      // El servidor publica el evento automáticamente
     } finally {
       setEditing(false);
     }

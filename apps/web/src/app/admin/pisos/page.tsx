@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowUpDown } from "lucide-react";
 import LoadingSpinner from "@/app/components/LoadingSpinner";
+import { getRealtimeClient } from "@/lib/realtime";
 
 interface Piso {
   id: number;
@@ -29,15 +30,6 @@ export default function GestionPisosPage() {
   const [confirmDelete, setConfirmDelete] = useState<{ show: boolean; piso: Piso | null; error?: string }>({ show: false, piso: null }); // 🔹 Modal de confirmación
   const [mensaje, setMensaje] = useState<{ show: boolean; tipo: "error" | "success" | "warning"; titulo: string; texto: string }>({ show: false, tipo: "error", titulo: "", texto: "" }); // 🔹 Modal de mensajes
 
-  const bcRef = useRef<BroadcastChannel | null>(null);
-  const bcPisosRef = useRef<BroadcastChannel | null>(null);
-  const bcLabsRef = useRef<BroadcastChannel | null>(null);
-  const bcAulasRef = useRef<BroadcastChannel | null>(null);
-
-  function notify() {
-    bcRef.current?.postMessage({ type: "labs-updated" });
-  }
-
   // 🔹 Cargar pisos
   useEffect(() => {
     async function fetchData() {
@@ -53,54 +45,41 @@ export default function GestionPisosPage() {
     }
     fetchData();
 
-    // Sincronización en tiempo real - escuchar múltiples canales
-    if (typeof window !== "undefined") {
-      // Canal legacy para compatibilidad
-      bcRef.current = new BroadcastChannel("labs");
+    // Sincronización en tiempo real con Firebase o BroadcastChannel
+    const client = getRealtimeClient();
 
-      // Canal específico de pisos
-      bcPisosRef.current = new BroadcastChannel("pisos-updated");
-      bcPisosRef.current.onmessage = (e) => {
-        console.log('🔔 Evento pisos-updated recibido en /admin/pisos:', e?.data);
-        if (e?.data?.type === "piso-created" || e?.data?.type === "piso-updated" || e?.data?.type === "piso-deleted") {
-          console.log('♻️ Recargando pisos...');
-          fetchData();
-        }
-      };
+    // Suscribirse a eventos de pisos
+    const unsubPisos = client.subscribe("pisos-updated", (data) => {
+      console.log('🔔 Evento pisos-updated recibido en /admin/pisos:', data);
+      if (data?.type === "piso-created" || data?.type === "piso-updated" || data?.type === "piso-deleted") {
+        console.log('♻️ Recargando pisos...');
+        fetchData();
+      }
+    });
 
-      // Escuchar cambios en labs (afectan contadores)
-      bcLabsRef.current = new BroadcastChannel("labs");
-      bcLabsRef.current.onmessage = (e) => {
-        console.log('🔔 Evento labs recibido en /admin/pisos:', e?.data);
-        if (e?.data?.type === "labs-updated" || e?.data?.type === "lab-created" || e?.data?.type === "lab-deleted") {
-          console.log('♻️ Recargando pisos por cambio en labs...');
-          fetchData();
-        }
-      };
+    // Suscribirse a eventos de labs (afectan contadores)
+    const unsubLabs = client.subscribe("labs", (data) => {
+      console.log('🔔 Evento labs recibido en /admin/pisos:', data);
+      if (data?.type === "labs-updated" || data?.type === "lab-created" || data?.type === "lab-deleted") {
+        console.log('♻️ Recargando pisos por cambio en labs...');
+        fetchData();
+      }
+    });
 
-      // Escuchar cambios en aulas (afectan contadores)
-      bcAulasRef.current = new BroadcastChannel("aulas");
-      bcAulasRef.current.onmessage = (e) => {
-        console.log('🔔 Evento aulas recibido en /admin/pisos:', e?.data);
-        if (e?.data?.type === "aulas-updated" || e?.data?.type === "aula-created" || e?.data?.type === "aula-deleted") {
-          console.log('♻️ Recargando pisos por cambio en aulas...');
-          fetchData();
-        }
-      };
+    // Suscribirse a eventos de aulas (afectan contadores)
+    const unsubAulas = client.subscribe("aulas", (data) => {
+      console.log('🔔 Evento aulas recibido en /admin/pisos:', data);
+      if (data?.type === "aulas-updated" || data?.type === "aula-created" || data?.type === "aula-deleted") {
+        console.log('♻️ Recargando pisos por cambio en aulas...');
+        fetchData();
+      }
+    });
 
-      return () => {
-        bcRef.current?.close();
-        bcRef.current = null;
-        bcPisosRef.current?.close();
-        bcPisosRef.current = null;
-        bcLabsRef.current?.close();
-        bcLabsRef.current = null;
-        bcAulasRef.current?.close();
-        bcAulasRef.current = null;
-      };
-    }
-
-    return () => {};
+    return () => {
+      unsubPisos();
+      unsubLabs();
+      unsubAulas();
+    };
   }, []);
 
   // 🔹 Crear nuevo piso
@@ -171,7 +150,7 @@ export default function GestionPisosPage() {
       );
 
       setNuevoPiso({ numero: "", tipo: "" });
-      notify();
+      // El servidor publica el evento automáticamente
     } finally {
       setCreating(false);
     }
@@ -219,7 +198,7 @@ export default function GestionPisosPage() {
       }
       setPisos((prev) => prev.filter((p) => p.id !== confirmDelete.piso!.id));
       setConfirmDelete({ show: false, piso: null });
-      notify();
+      // El servidor publica el evento automáticamente
     } finally {
       setDeleting(false);
     }
@@ -286,7 +265,7 @@ export default function GestionPisosPage() {
       );
 
       setEditando(null);
-      notify();
+      // El servidor publica el evento automáticamente
     } finally {
       setEditing(false);
     }

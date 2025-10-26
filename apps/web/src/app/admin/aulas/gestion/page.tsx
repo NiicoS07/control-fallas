@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowUpDown } from "lucide-react";
+import { getRealtimeClient } from "@/lib/realtime";
 
 interface Aula {
   id: number;
@@ -26,20 +27,6 @@ export default function GestionAulasPage() {
   const [confirmDelete, setConfirmDelete] = useState<{ show: boolean; aula: Aula | null }>({ show: false, aula: null });
   const [mensaje, setMensaje] = useState<{ show: boolean; tipo: "error" | "success" | "warning"; titulo: string; texto: string }>({ show: false, tipo: "error", titulo: "", texto: "" });
 
-  const bcRef = useRef<BroadcastChannel | null>(null);
-  useEffect(() => {
-    if (typeof window !== "undefined") bcRef.current = new BroadcastChannel("aulas");
-    return () => {
-      bcRef.current?.close();
-      bcRef.current = null;
-    };
-  }, []);
-
-function notify() {
-  bcRef.current?.postMessage({ type: "aulas-updated" });
-}
-
-
   useEffect(() => {
     async function fetchAulas() {
       try {
@@ -53,6 +40,20 @@ function notify() {
       }
     }
     fetchAulas();
+
+    // Sincronización en tiempo real con Firebase o BroadcastChannel
+    const client = getRealtimeClient();
+    const unsub = client.subscribe("aulas", (data) => {
+      console.log('🔔 Evento recibido en /admin/aulas/gestion:', data);
+      if (data?.type === "aulas-updated" || data?.type === "aula-created" || data?.type === "aula-deleted" || data?.type === "aula-updated") {
+        console.log('♻️ Recargando aulas en gestión...');
+        fetchAulas();
+      }
+    });
+
+    return () => {
+      unsub();
+    };
   }, []);
 
   async function handleCrear(e: React.FormEvent) {
@@ -118,7 +119,7 @@ function notify() {
       const data = await res.json();
       setAulas((prev) => [...prev, data].sort((a, b) => a.id - b.id));
       setNuevaAula({ codigo: "", nombre: "Aula" });
-      notify();
+      // El servidor publica el evento automáticamente
     } finally {
       setCreating(false);
     }
@@ -148,7 +149,7 @@ function notify() {
 
       setAulas((prev) => prev.filter((a) => a.id !== confirmDelete.aula!.id));
       setConfirmDelete({ show: false, aula: null });
-      notify();
+      // El servidor publica el evento automáticamente
     } finally {
       setDeleting(false);
     }
@@ -208,7 +209,7 @@ function notify() {
         prev.map((a) => (a.id === data.id ? data : a)).sort((a, b) => a.id - b.id)
       );
       setEditando(null);
-      notify();
+      // El servidor publica el evento automáticamente
     } finally {
       setEditing(false);
     }
