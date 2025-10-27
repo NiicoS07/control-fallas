@@ -402,9 +402,15 @@ async function handleDragEnd(event: any) {
     ) {
       const [targetX, targetY, targetPisoId] = String(over.id).split("-").map(Number);
 
-      // Bloquear refetch INMEDIATAMENTE antes de cualquier operación
-      lastSaveTimestamp.current = Date.now();
-      console.log('🔒 Bloqueando refetch. Timestamp:', lastSaveTimestamp.current);
+      // Solo actualizar timestamp si no hay uno reciente (< 1 segundo)
+      const now = Date.now();
+      const timeSinceLastSave = now - lastSaveTimestamp.current;
+      if (timeSinceLastSave > 1000 || lastSaveTimestamp.current === 0) {
+        lastSaveTimestamp.current = now;
+        console.log('🔒 Iniciando nuevo bloqueo. Timestamp:', lastSaveTimestamp.current);
+      } else {
+        console.log('⏩ Operación en curso, manteniendo bloqueo existente. TimeSince:', timeSinceLastSave, 'ms');
+      }
 
       setPisos((prev) => {
         const updatedPisos = prev.map((p) => ({
@@ -473,17 +479,23 @@ if (!destinoCelda || destinoCelda.bloqueado) {
         body: JSON.stringify({ pisoId: Number(targetPisoId) }),
       });
 
-      // Extender bloqueo DESPUÉS de que todo terminó
+      // SIEMPRE extender bloqueo después de completar, sin importar si había uno anterior
       lastSaveTimestamp.current = Date.now();
-      console.log('✅ Operaciones completadas. Extendiendo bloqueo. Nuevo timestamp:', lastSaveTimestamp.current);
+      console.log('✅ Operación completada. Extendiendo bloqueo a:', lastSaveTimestamp.current);
       return;
     }
 
     // Drop sobre "sin asignar"
     if (over.id === DROP_ID_SIN_ASIGNAR) {
-      // Bloquear refetch INMEDIATAMENTE
-      lastSaveTimestamp.current = Date.now();
-      console.log('🔒 Bloqueando refetch (desasignar). Timestamp:', lastSaveTimestamp.current);
+      // Solo actualizar timestamp si no hay uno reciente
+      const now = Date.now();
+      const timeSinceLastSave = now - lastSaveTimestamp.current;
+      if (timeSinceLastSave > 1000 || lastSaveTimestamp.current === 0) {
+        lastSaveTimestamp.current = now;
+        console.log('🔒 Iniciando nuevo bloqueo (desasignar). Timestamp:', lastSaveTimestamp.current);
+      } else {
+        console.log('⏩ Operación en curso, manteniendo bloqueo existente (desasignar). TimeSince:', timeSinceLastSave, 'ms');
+      }
 
       setPisos((prev) =>
         prev.map((p) => {
@@ -503,9 +515,9 @@ if (!destinoCelda || destinoCelda.bloqueado) {
         body: JSON.stringify({ pisoId: null }),
       });
 
-      // Extender bloqueo DESPUÉS de que todo terminó
+      // SIEMPRE extender bloqueo después de completar
       lastSaveTimestamp.current = Date.now();
-      console.log('✅ Desasignación completada. Extendiendo bloqueo. Nuevo timestamp:', lastSaveTimestamp.current);
+      console.log('✅ Desasignación completada. Extendiendo bloqueo a:', lastSaveTimestamp.current);
     }
   }
 
