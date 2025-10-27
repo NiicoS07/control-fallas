@@ -90,6 +90,7 @@ export default function GestorLaboratoriosPage() {
   const containerRefs = useRef<Record<number, HTMLDivElement | null>>({});
   const lastFlipRef = useRef<number>(0);
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const lastSaveTimestamp = useRef<number>(0); // Timestamp del último save
 
 
 
@@ -216,18 +217,26 @@ useEffect(() => {
   const unsubLabs = client.subscribe("labs", (data) => {
     console.log('🔔 Evento recibido en /admin/laboratorios (canal labs):', data);
     if (data?.type === "labs-updated" || data?.type === "lab-created" || data?.type === "lab-deleted" || data?.type === "lab-updated") {
-      // Solo refetch si no estamos actualmente guardando (optimistic update)
-      if (!savingLayout) {
+      // Ignorar eventos durante 2 segundos después de un save para evitar flickering
+      const timeSinceLastSave = Date.now() - lastSaveTimestamp.current;
+      if (timeSinceLastSave > 2000 && !savingLayout) {
+        console.log('✅ Recargando por evento labs (pasaron', timeSinceLastSave, 'ms desde último save)');
         debouncedFetchData();
+      } else {
+        console.log('⏸️ Ignorando evento labs (muy reciente al save:', timeSinceLastSave, 'ms)');
       }
     }
   });
 
   const unsubPisos = client.subscribe("pisos-updated", (data) => {
     console.log('🔔 Evento pisos-updated recibido en /admin/laboratorios:', data);
-    // Solo refetch si no estamos actualmente guardando
-    if (!savingLayout) {
+    // Ignorar eventos durante 2 segundos después de un save
+    const timeSinceLastSave = Date.now() - lastSaveTimestamp.current;
+    if (timeSinceLastSave > 2000 && !savingLayout) {
+      console.log('✅ Recargando por evento pisos (pasaron', timeSinceLastSave, 'ms desde último save)');
       debouncedFetchData();
+    } else {
+      console.log('⏸️ Ignorando evento pisos (muy reciente al save:', timeSinceLastSave, 'ms)');
     }
   });
 
@@ -384,6 +393,9 @@ async function handleDragEnd(event: any) {
     if (!over) return;
 
     const labIdOrigen = Number(active.id);
+
+    // Marcar timestamp del save para ignorar eventos subsecuentes
+    lastSaveTimestamp.current = Date.now();
 
     // Drop sobre celda del piso
     if (

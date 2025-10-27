@@ -84,6 +84,7 @@ export default function GestorAulasPage() {
   const containerRefs = useRef<Record<number, HTMLDivElement | null>>({});
   const lastFlipRef = useRef<number>(0);
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const lastSaveTimestamp = useRef<number>(0); // Timestamp del último save
 
   // Cols por página RESPONSIVO
   const [colsPerPage, setColsPerPage] = useState(8);
@@ -165,18 +166,26 @@ export default function GestorAulasPage() {
     const unsubAulas = client.subscribe("aulas", (data) => {
       console.log('🔔 Evento recibido en /admin/aulas (canal aulas):', data);
       if (data?.type === "aulas-updated" || data?.type === "aula-created" || data?.type === "aula-deleted" || data?.type === "aula-updated") {
-        // Solo refetch si no estamos actualmente guardando (optimistic update)
-        if (!savingLayout) {
+        // Ignorar eventos durante 2 segundos después de un save para evitar flickering
+        const timeSinceLastSave = Date.now() - lastSaveTimestamp.current;
+        if (timeSinceLastSave > 2000 && !savingLayout) {
+          console.log('✅ Recargando por evento aulas (pasaron', timeSinceLastSave, 'ms desde último save)');
           debouncedFetchData();
+        } else {
+          console.log('⏸️ Ignorando evento aulas (muy reciente al save:', timeSinceLastSave, 'ms)');
         }
       }
     });
 
     const unsubPisos = client.subscribe("pisos-updated", (data) => {
       console.log('🔔 Evento pisos-updated recibido en /admin/aulas:', data);
-      // Solo refetch si no estamos actualmente guardando
-      if (!savingLayout) {
+      // Ignorar eventos durante 2 segundos después de un save
+      const timeSinceLastSave = Date.now() - lastSaveTimestamp.current;
+      if (timeSinceLastSave > 2000 && !savingLayout) {
+        console.log('✅ Recargando por evento pisos (pasaron', timeSinceLastSave, 'ms desde último save)');
         debouncedFetchData();
+      } else {
+        console.log('⏸️ Ignorando evento pisos (muy reciente al save:', timeSinceLastSave, 'ms)');
       }
     });
 
@@ -351,6 +360,9 @@ export default function GestorAulasPage() {
     if (!over) return;
 
     const aulaId = Number(active.id);
+
+    // Marcar timestamp del save para ignorar eventos subsecuentes
+    lastSaveTimestamp.current = Date.now();
 
     // Drop sobre celda del piso
     if (
