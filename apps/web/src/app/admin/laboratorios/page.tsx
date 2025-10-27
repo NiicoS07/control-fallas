@@ -89,6 +89,7 @@ export default function GestorLaboratoriosPage() {
   // refs y throttling
   const containerRefs = useRef<Record<number, HTMLDivElement | null>>({});
   const lastFlipRef = useRef<number>(0);
+  const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
 
 
 
@@ -202,7 +203,6 @@ useEffect(() => {
   const client = getRealtimeClient();
 
   // Debounce para evitar múltiples recargas inmediatas
-  const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
   const debouncedFetchData = () => {
     if (debounceTimerRef.current) {
       clearTimeout(debounceTimerRef.current);

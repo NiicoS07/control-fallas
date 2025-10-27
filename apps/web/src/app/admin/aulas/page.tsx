@@ -83,6 +83,7 @@ export default function GestorAulasPage() {
   // refs y throttling
   const containerRefs = useRef<Record<number, HTMLDivElement | null>>({});
   const lastFlipRef = useRef<number>(0);
+  const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   // Cols por página RESPONSIVO
   const [colsPerPage, setColsPerPage] = useState(8);
@@ -151,7 +152,6 @@ export default function GestorAulasPage() {
     const client = getRealtimeClient();
 
     // Debounce para evitar múltiples recargas inmediatas
-    const debounceTimerRef = { current: null as NodeJS.Timeout | null };
     const debouncedFetchData = () => {
       if (debounceTimerRef.current) {
         clearTimeout(debounceTimerRef.current);
