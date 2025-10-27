@@ -379,9 +379,8 @@ export default function GestorAulasPage() {
         console.log('⏩ Operación en curso, manteniendo bloqueo existente. TimeSince:', timeSinceLastSave, 'ms');
       }
 
-      // 1. Preparar los datos actualizados
-      let pisoOrigenData: { id: number; layoutJson: Casilla[][] } | null = null;
-      let pisoDestinoData: { id: number; layoutJson: Casilla[][] } | null = null;
+      // 1. Actualizar estado optimista y obtener datos para guardar
+      const pisosToSave: { pisoId: number; layoutJson: any[][] }[] = [];
 
       setPisos((prev) => {
         const updatedPisos = prev.map((p) => ({
@@ -434,10 +433,10 @@ export default function GestorAulasPage() {
           }
         }
 
-        // Guardar referencias para hacer las operaciones después
-        pisoDestinoData = { id: pisoDestino.id, layoutJson: pisoDestino.layoutJson };
+        // Guardar datos para las operaciones del servidor
+        pisosToSave.push({ pisoId: pisoDestino.id, layoutJson: pisoDestino.layoutJson as any[][] });
         if (pisoOrigen && pisoOrigen.id !== pisoDestino.id && pisoOrigen.layoutJson) {
-          pisoOrigenData = { id: pisoOrigen.id, layoutJson: pisoOrigen.layoutJson };
+          pisosToSave.push({ pisoId: pisoOrigen.id, layoutJson: pisoOrigen.layoutJson as any[][] });
         }
 
         return updatedPisos;
@@ -447,21 +446,12 @@ export default function GestorAulasPage() {
       const savePromises: Promise<any>[] = [];
 
       // Guardar layouts de pisos
-      if (pisoDestinoData) {
+      for (const pisoData of pisosToSave) {
         savePromises.push(
-          fetch(`/api/pisos/${pisoDestinoData.id}`, {
+          fetch(`/api/pisos/${pisoData.pisoId}`, {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ layoutJson: pisoDestinoData.layoutJson }),
-          })
-        );
-      }
-      if (pisoOrigenData) {
-        savePromises.push(
-          fetch(`/api/pisos/${pisoOrigenData.id}`, {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ layoutJson: pisoOrigenData.layoutJson }),
+            body: JSON.stringify({ layoutJson: pisoData.layoutJson }),
           })
         );
       }
@@ -500,7 +490,7 @@ export default function GestorAulasPage() {
 
       // 1. Preparar las operaciones a realizar
       const savePromises: Promise<any>[] = [];
-      const pisosToUpdate: { id: number; layoutJson: Casilla[][] }[] = [];
+      const pisosToUpdate: { id: number; layoutJson: any[][] }[] = [];
 
       setPisos((prev) =>
         prev.map((p) => {
