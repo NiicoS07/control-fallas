@@ -394,9 +394,6 @@ async function handleDragEnd(event: any) {
 
     const labIdOrigen = Number(active.id);
 
-    // Bloquear refetch durante 5 segundos
-    lastSaveTimestamp.current = Date.now();
-
     // Drop sobre celda del piso
     if (
       over.id !== DROP_ID_SIN_ASIGNAR &&
@@ -404,6 +401,10 @@ async function handleDragEnd(event: any) {
       !String(over.id).startsWith("arrow-")
     ) {
       const [targetX, targetY, targetPisoId] = String(over.id).split("-").map(Number);
+
+      // Bloquear refetch INMEDIATAMENTE antes de cualquier operación
+      lastSaveTimestamp.current = Date.now();
+      console.log('🔒 Bloqueando refetch. Timestamp:', lastSaveTimestamp.current);
 
       setPisos((prev) => {
         const updatedPisos = prev.map((p) => ({
@@ -465,18 +466,25 @@ if (!destinoCelda || destinoCelda.bloqueado) {
         return updatedPisos;
       });
 
+      // Esperar a que el servidor termine
       await fetch(`/api/laboratorios/${labIdOrigen}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ pisoId: Number(targetPisoId) }),
       });
 
-      console.log('✅ Operaciones completadas. Timestamp:', lastSaveTimestamp.current);
+      // Extender bloqueo DESPUÉS de que todo terminó
+      lastSaveTimestamp.current = Date.now();
+      console.log('✅ Operaciones completadas. Extendiendo bloqueo. Nuevo timestamp:', lastSaveTimestamp.current);
       return;
     }
 
     // Drop sobre "sin asignar"
     if (over.id === DROP_ID_SIN_ASIGNAR) {
+      // Bloquear refetch INMEDIATAMENTE
+      lastSaveTimestamp.current = Date.now();
+      console.log('🔒 Bloqueando refetch (desasignar). Timestamp:', lastSaveTimestamp.current);
+
       setPisos((prev) =>
         prev.map((p) => {
           const newLayout = p.layoutJson?.map((fila) =>
@@ -495,7 +503,9 @@ if (!destinoCelda || destinoCelda.bloqueado) {
         body: JSON.stringify({ pisoId: null }),
       });
 
-      console.log('✅ Desasignación completada. Timestamp:', lastSaveTimestamp.current);
+      // Extender bloqueo DESPUÉS de que todo terminó
+      lastSaveTimestamp.current = Date.now();
+      console.log('✅ Desasignación completada. Extendiendo bloqueo. Nuevo timestamp:', lastSaveTimestamp.current);
     }
   }
 
