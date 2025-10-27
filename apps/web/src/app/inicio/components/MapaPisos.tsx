@@ -154,9 +154,11 @@ export default function MapaPisos() {
       if (
         data?.type === "rooms-updated" ||
         data?.type === "labs-updated" ||
-        data?.type === "aulas-updated"
+        data?.type === "lab-created" ||
+        data?.type === "lab-updated" ||
+        data?.type === "lab-deleted"
       ) {
-        console.log("🔔 Evento recibido en MapaPisos:", data);
+        console.log("🔔 Evento labs recibido en MapaPisos:", data);
         fetchPisos();
       }
     });
@@ -165,12 +167,20 @@ export default function MapaPisos() {
     const unsubAulas = client.subscribe("aulas", (data: any) => {
       if (
         data?.type === "rooms-updated" ||
-        data?.type === "labs-updated" ||
-        data?.type === "aulas-updated"
+        data?.type === "aulas-updated" ||
+        data?.type === "aula-created" ||
+        data?.type === "aula-updated" ||
+        data?.type === "aula-deleted"
       ) {
-        console.log("🔔 Evento recibido en MapaPisos:", data);
+        console.log("🔔 Evento aulas recibido en MapaPisos:", data);
         fetchPisos();
       }
+    });
+
+    // Escuchar cambios en pisos
+    const unsubPisos = client.subscribe("pisos-updated", (data: any) => {
+      console.log("🔔 Evento pisos-updated recibido en MapaPisos:", data);
+      fetchPisos();
     });
 
     // Escuchar cambios en equipos
@@ -184,6 +194,7 @@ export default function MapaPisos() {
       document.removeEventListener("visibilitychange", onVis);
       unsubLabs();
       unsubAulas();
+      unsubPisos();
       unsubEquipos();
       bcRef.current = null;
       console.log("📡 Listeners cerrados en MapaPisos");

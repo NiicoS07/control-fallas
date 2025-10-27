@@ -201,26 +201,45 @@ useEffect(() => {
   // Sincronización en tiempo real con Firebase o BroadcastChannel
   const client = getRealtimeClient();
 
+  // Debounce para evitar múltiples recargas inmediatas
+  const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const debouncedFetchData = () => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+    }
+    debounceTimerRef.current = setTimeout(() => {
+      console.log('♻️ Recargando datos (debounced)...');
+      fetchData();
+    }, 300); // Esperar 300ms antes de recargar
+  };
+
   const unsubLabs = client.subscribe("labs", (data) => {
     console.log('🔔 Evento recibido en /admin/laboratorios (canal labs):', data);
-    if (data?.type === "labs-updated" || data?.type === "lab-created" || data?.type === "lab-deleted") {
-      console.log('♻️ Recargando laboratorios...');
-      fetchData();
+    if (data?.type === "labs-updated" || data?.type === "lab-created" || data?.type === "lab-deleted" || data?.type === "lab-updated") {
+      // Solo refetch si no estamos actualmente guardando (optimistic update)
+      if (!savingLayout) {
+        debouncedFetchData();
+      }
     }
   });
 
   const unsubPisos = client.subscribe("pisos-updated", (data) => {
     console.log('🔔 Evento pisos-updated recibido en /admin/laboratorios:', data);
-    console.log('♻️ Recargando datos por cambio en pisos...');
-    fetchData();
+    // Solo refetch si no estamos actualmente guardando
+    if (!savingLayout) {
+      debouncedFetchData();
+    }
   });
 
   return () => {
     document.removeEventListener("visibilitychange", onVis);
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+    }
     unsubLabs();
     unsubPisos();
   };
-}, []);
+}, [savingLayout]);
 
 
   /* ----------------- Helpers de paginación ----------------- */

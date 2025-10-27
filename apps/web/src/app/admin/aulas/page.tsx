@@ -150,25 +150,44 @@ export default function GestorAulasPage() {
     // Sincronización en tiempo real con Firebase o BroadcastChannel
     const client = getRealtimeClient();
 
+    // Debounce para evitar múltiples recargas inmediatas
+    const debounceTimerRef = { current: null as NodeJS.Timeout | null };
+    const debouncedFetchData = () => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+      debounceTimerRef.current = setTimeout(() => {
+        console.log('♻️ Recargando datos (debounced)...');
+        fetchData();
+      }, 300); // Esperar 300ms antes de recargar
+    };
+
     const unsubAulas = client.subscribe("aulas", (data) => {
       console.log('🔔 Evento recibido en /admin/aulas (canal aulas):', data);
-      if (data?.type === "aulas-updated" || data?.type === "aula-created" || data?.type === "aula-deleted") {
-        console.log('♻️ Recargando aulas...');
-        fetchData();
+      if (data?.type === "aulas-updated" || data?.type === "aula-created" || data?.type === "aula-deleted" || data?.type === "aula-updated") {
+        // Solo refetch si no estamos actualmente guardando (optimistic update)
+        if (!savingLayout) {
+          debouncedFetchData();
+        }
       }
     });
 
     const unsubPisos = client.subscribe("pisos-updated", (data) => {
       console.log('🔔 Evento pisos-updated recibido en /admin/aulas:', data);
-      console.log('♻️ Recargando datos por cambio en pisos...');
-      fetchData();
+      // Solo refetch si no estamos actualmente guardando
+      if (!savingLayout) {
+        debouncedFetchData();
+      }
     });
 
     return () => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
       unsubAulas();
       unsubPisos();
     };
-  }, []);
+  }, [savingLayout]);
 
   /* ----------------- Responsividad ----------------- */
   useEffect(() => {

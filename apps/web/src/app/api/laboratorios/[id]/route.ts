@@ -110,15 +110,26 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
       include: { piso: { select: { id: true, nombre: true } } },
     });
 
-    // Emitir evento de actualización para sincronización en tiempo real
+    // Emitir eventos de actualización para sincronización en tiempo real
     try {
       const { publishEvent } = await import('@/lib/realtime/publisher');
-      await publishEvent('equipos-updated', {
-        type: 'laboratorio-updated',
+
+      // Evento para las listas de gestión
+      await publishEvent('labs', {
+        type: 'lab-updated',
         laboratorioId: Number(params.id),
-        hasLayoutChange: layoutJson !== undefined,
       });
-      console.log('📢 Evento publicado: laboratorio-updated', params.id);
+      console.log('📢 Evento publicado: lab-updated', params.id);
+
+      // Evento para el editor de equipos si hubo cambio de layout
+      if (layoutJson !== undefined) {
+        await publishEvent('equipos-updated', {
+          type: 'laboratorio-updated',
+          laboratorioId: Number(params.id),
+          hasLayoutChange: true,
+        });
+        console.log('📢 Evento publicado: laboratorio-updated (layout)', params.id);
+      }
     } catch (e) {
       console.warn('No se pudo publicar evento de actualización:', e);
     }

@@ -107,15 +107,26 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
       include: { piso: { select: { id: true, nombre: true } } },
     });
 
-    // Publicar evento de actualización
+    // Publicar eventos de actualización para sincronización en tiempo real
     try {
       const { publishEvent } = await import('@/lib/realtime/publisher');
+
+      // Evento para las listas de gestión
       await publishEvent('aulas', {
         type: 'aula-updated',
         aulaId: Number(params.id),
-        hasLayoutChange: layoutJson !== undefined,
       });
       console.log('📢 Evento publicado: aula-updated', params.id);
+
+      // Evento para el editor de equipos si hubo cambio de layout
+      if (layoutJson !== undefined) {
+        await publishEvent('equipos-updated', {
+          type: 'aula-updated',
+          aulaId: Number(params.id),
+          hasLayoutChange: true,
+        });
+        console.log('📢 Evento publicado: aula-updated (layout)', params.id);
+      }
     } catch (e) {
       console.warn('No se pudo publicar evento de actualización:', e);
     }
