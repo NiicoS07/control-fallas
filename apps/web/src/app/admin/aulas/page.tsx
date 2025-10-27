@@ -361,6 +361,9 @@ export default function GestorAulasPage() {
 
     const aulaId = Number(active.id);
 
+    // Bloquear refetch durante 5 segundos
+    lastSaveTimestamp.current = Date.now();
+
     // Drop sobre celda del piso
     if (
       over.id !== DROP_ID_SIN_ASIGNAR &&
@@ -369,140 +372,98 @@ export default function GestorAulasPage() {
     ) {
       const [targetX, targetY, targetPisoId] = String(over.id).split("-").map(Number);
 
-      // Bloquear refetch ANTES de empezar
-      lastSaveTimestamp.current = Date.now();
+      setPisos((prev) => {
+        const updatedPisos = prev.map((p) => ({
+          ...p,
+          layoutJson: p.layoutJson
+            ? p.layoutJson.map((fila) => fila.map((celda) => ({ ...celda })))
+            : undefined,
+        }));
 
-      // Buscar piso origen y destino ANTES de actualizar estado
-      const pisoOrigen = pisos.find((p) =>
-        p.layoutJson?.some((fila) => fila.some((c) => c.salaId === aulaId))
-      );
-      const pisoDestino = pisos.find((p) => p.id === targetPisoId);
-
-      if (!pisoDestino?.layoutJson) return;
-
-      const destinoCelda = pisoDestino.layoutJson.flat().find((c) => c.x === targetX && c.y === targetY);
-
-      // 🔒 Si la celda está bloqueada, no permitimos drop
-      if (!destinoCelda || destinoCelda.bloqueado) {
-        toast.error("❌ No se puede colocar un aula en una zona bloqueada.");
-        return;
-      }
-
-      // Construir layouts actualizados
-      const updatedPisoDestino = pisoDestino.layoutJson.map(row =>
-        row.map(cell => {
-          if (cell.x === targetX && cell.y === targetY) {
-            return { ...cell, salaId: aulaId, salaNombre: getAulaName(aulaId) };
-          }
-          return { ...cell };
-        })
-      );
-
-      let updatedPisoOrigen = null;
-      if (pisoOrigen && pisoOrigen.layoutJson) {
-        updatedPisoOrigen = pisoOrigen.layoutJson.map(row =>
-          row.map(cell => {
-            if (cell.salaId === aulaId) {
-              return { ...cell, salaId: null, salaNombre: null };
-            }
-            return { ...cell };
-          })
+        const pisoOrigen = updatedPisos.find((p) =>
+          p.layoutJson?.some((fila) => fila.some((c) => c.salaId === aulaId))
         );
-      }
+        const pisoDestino = updatedPisos.find((p) => p.id === targetPisoId);
 
-      // Actualizar estado local INMEDIATAMENTE (optimistic update)
-      setPisos((prev) =>
-        prev.map((p) => {
-          if (p.id === targetPisoId) {
-            return { ...p, layoutJson: updatedPisoDestino };
-          }
-          if (pisoOrigen && p.id === pisoOrigen.id && updatedPisoOrigen) {
-            return { ...p, layoutJson: updatedPisoOrigen };
-          }
-          return p;
-        })
-      );
+        if (!pisoDestino || !pisoDestino.layoutJson) return updatedPisos;
 
-      // Guardar en servidor en background
-      try {
-        const promises = [];
+        // celda destino por coordenadas absolutas
+        const destinoCelda = pisoDestino.layoutJson
+          .flat()
+          .find((c) => c.x === targetX && c.y === targetY);
 
-        promises.push(handleSaveLayout(targetPisoId, updatedPisoDestino));
-
-        if (pisoOrigen && pisoOrigen.id !== targetPisoId && updatedPisoOrigen) {
-          promises.push(handleSaveLayout(pisoOrigen.id, updatedPisoOrigen));
+        // 🔒 Si la celda está bloqueada, no permitimos drop
+        if (!destinoCelda || destinoCelda.bloqueado) {
+          toast.error("❌ No se puede colocar un aula en una zona bloqueada.");
+          return updatedPisos;
         }
 
-        promises.push(
-          fetch(`/api/aulas/${aulaId}`, {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ pisoId: Number(targetPisoId) }),
-          })
-        );
+        const origenCelda = pisoOrigen
+          ? pisoOrigen.layoutJson?.flat().find((c) => c.salaId === aulaId)
+          : null;
 
-        await Promise.all(promises);
+        const aulaDestinoId = destinoCelda.salaId;
+        const aulaDestinoNombre = destinoCelda.salaNombre;
 
-        console.log('✅ Operaciones completadas. Timestamp actual:', lastSaveTimestamp.current);
-      } catch (error) {
-        console.error('Error en handleDragEnd:', error);
-        toast.error('Error al guardar los cambios');
-        // En caso de error, permitir refetch inmediato
-        lastSaveTimestamp.current = 0;
-      }
+        if (aulaDestinoId) {
+          // swap
+          destinoCelda.salaId = aulaId;
+          destinoCelda.salaNombre = getAulaName(aulaId);
+          if (origenCelda) {
+            origenCelda.salaId = aulaDestinoId;
+            origenCelda.salaNombre = aulaDestinoNombre;
+          }
+        } else {
+          // mover
+          destinoCelda.salaId = aulaId;
+          destinoCelda.salaNombre = getAulaName(aulaId);
+          if (origenCelda) {
+            origenCelda.salaId = null;
+            origenCelda.salaNombre = null;
+          }
+        }
 
+        // Guardar ambos pisos modificados
+        handleSaveLayout(pisoDestino.id, pisoDestino.layoutJson!);
+        if (pisoOrigen && pisoOrigen.id !== pisoDestino.id && pisoOrigen.layoutJson)
+          handleSaveLayout(pisoOrigen.id, pisoOrigen.layoutJson);
+
+        return updatedPisos;
+      });
+
+      await fetch(`/api/aulas/${aulaId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pisoId: Number(targetPisoId) }),
+      });
+
+      console.log('✅ Operaciones completadas. Timestamp:', lastSaveTimestamp.current);
+      // Sincronización manejada por el servidor
       return;
     }
 
     // Drop sobre "sin asignar"
     if (over.id === DROP_ID_SIN_ASIGNAR) {
-      // Bloquear refetch ANTES de empezar
-      lastSaveTimestamp.current = Date.now();
-
-      // Actualizar estado local INMEDIATAMENTE
       setPisos((prev) =>
         prev.map((p) => {
           const newLayout = p.layoutJson?.map((fila) =>
             fila.map((c) => (c.salaId === aulaId ? { ...c, salaId: null, salaNombre: null } : c))
           );
+          if (newLayout && JSON.stringify(newLayout) !== JSON.stringify(p.layoutJson)) {
+            handleSaveLayout(p.id, newLayout);
+          }
           return { ...p, layoutJson: newLayout };
         })
       );
 
-      // Guardar en servidor en background
-      try {
-        const promises = [];
+      await fetch(`/api/aulas/${aulaId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pisoId: null }),
+      });
 
-        // Guardar layouts de pisos que cambiaron
-        for (const piso of pisos) {
-          const hasAula = piso.layoutJson?.some(fila =>
-            fila.some(c => c.salaId === aulaId)
-          );
-          if (hasAula && piso.layoutJson) {
-            const newLayout = piso.layoutJson.map(fila =>
-              fila.map(c => (c.salaId === aulaId ? { ...c, salaId: null, salaNombre: null } : c))
-            );
-            promises.push(handleSaveLayout(piso.id, newLayout));
-          }
-        }
-
-        promises.push(
-          fetch(`/api/aulas/${aulaId}`, {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ pisoId: null }),
-          })
-        );
-
-        await Promise.all(promises);
-
-        console.log('✅ Desasignación completada. Timestamp actual:', lastSaveTimestamp.current);
-      } catch (error) {
-        console.error('Error al desasignar aula:', error);
-        toast.error('Error al desasignar el aula');
-        lastSaveTimestamp.current = 0;
-      }
-
+      console.log('✅ Desasignación completada. Timestamp:', lastSaveTimestamp.current);
+      // Sincronización manejada por el servidor
       return;
     }
   }
