@@ -217,26 +217,26 @@ useEffect(() => {
   const unsubLabs = client.subscribe("labs", (data) => {
     console.log('🔔 Evento recibido en /admin/laboratorios (canal labs):', data);
     if (data?.type === "labs-updated" || data?.type === "lab-created" || data?.type === "lab-deleted" || data?.type === "lab-updated") {
-      // Ignorar eventos durante 2 segundos después de un save para evitar flickering
+      // Ignorar eventos durante 5 segundos después de un save para evitar flickering
       const timeSinceLastSave = Date.now() - lastSaveTimestamp.current;
-      if (timeSinceLastSave > 2000 && !savingLayout) {
+      if (timeSinceLastSave > 5000 && !savingLayout) {
         console.log('✅ Recargando por evento labs (pasaron', timeSinceLastSave, 'ms desde último save)');
         debouncedFetchData();
       } else {
-        console.log('⏸️ Ignorando evento labs (muy reciente al save:', timeSinceLastSave, 'ms)');
+        console.log('⏸️ Ignorando evento labs (muy reciente al save:', timeSinceLastSave, 'ms, savingLayout:', savingLayout, ')');
       }
     }
   });
 
   const unsubPisos = client.subscribe("pisos-updated", (data) => {
     console.log('🔔 Evento pisos-updated recibido en /admin/laboratorios:', data);
-    // Ignorar eventos durante 2 segundos después de un save
+    // Ignorar eventos durante 5 segundos después de un save
     const timeSinceLastSave = Date.now() - lastSaveTimestamp.current;
-    if (timeSinceLastSave > 2000 && !savingLayout) {
+    if (timeSinceLastSave > 5000 && !savingLayout) {
       console.log('✅ Recargando por evento pisos (pasaron', timeSinceLastSave, 'ms desde último save)');
       debouncedFetchData();
     } else {
-      console.log('⏸️ Ignorando evento pisos (muy reciente al save:', timeSinceLastSave, 'ms)');
+      console.log('⏸️ Ignorando evento pisos (muy reciente al save:', timeSinceLastSave, 'ms, savingLayout:', savingLayout, ')');
     }
   });
 
@@ -476,13 +476,11 @@ async function handleDragEnd(event: any) {
 
         await Promise.all(promises);
 
-        console.log('✅ Operaciones completadas, extendiendo bloqueo de refetch');
-        // Extender bloqueo por 2 segundos más después de completar
-        lastSaveTimestamp.current = Date.now();
+        console.log('✅ Operaciones completadas. Timestamp actual:', lastSaveTimestamp.current);
       } catch (error) {
         console.error('Error en handleDragEnd:', error);
         toast.error('Error al guardar los cambios');
-        // Resetear timestamp para permitir refetch en caso de error
+        // En caso de error, permitir refetch inmediato
         lastSaveTimestamp.current = 0;
       }
 
@@ -531,9 +529,7 @@ async function handleDragEnd(event: any) {
 
         await Promise.all(promises);
 
-        console.log('✅ Desasignación completada, extendiendo bloqueo');
-        // Extender bloqueo por 2 segundos más
-        lastSaveTimestamp.current = Date.now();
+        console.log('✅ Desasignación completada. Timestamp actual:', lastSaveTimestamp.current);
       } catch (error) {
         console.error('Error al desasignar laboratorio:', error);
         toast.error('Error al desasignar el laboratorio');
