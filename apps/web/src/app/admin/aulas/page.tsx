@@ -369,7 +369,7 @@ export default function GestorAulasPage() {
     ) {
       const [targetX, targetY, targetPisoId] = String(over.id).split("-").map(Number);
 
-      // Solo actualizar timestamp si no hay uno reciente (< 1 segundo)
+      // 🔒 BLOQUEAR EVENTOS INMEDIATAMENTE antes de cualquier operación
       const now = Date.now();
       const timeSinceLastSave = now - lastSaveTimestamp.current;
       if (timeSinceLastSave > 1000 || lastSaveTimestamp.current === 0) {
@@ -378,6 +378,10 @@ export default function GestorAulasPage() {
       } else {
         console.log('⏩ Operación en curso, manteniendo bloqueo existente. TimeSince:', timeSinceLastSave, 'ms');
       }
+
+      // 1. Preparar los datos actualizados
+      let pisoOrigenData: { id: number; layoutJson: Casilla[][] } | null = null;
+      let pisoDestinoData: { id: number; layoutJson: Casilla[][] } | null = null;
 
       setPisos((prev) => {
         const updatedPisos = prev.map((p) => ({
@@ -430,31 +434,61 @@ export default function GestorAulasPage() {
           }
         }
 
-        // Guardar ambos pisos modificados
-        handleSaveLayout(pisoDestino.id, pisoDestino.layoutJson!);
-        if (pisoOrigen && pisoOrigen.id !== pisoDestino.id && pisoOrigen.layoutJson)
-          handleSaveLayout(pisoOrigen.id, pisoOrigen.layoutJson);
+        // Guardar referencias para hacer las operaciones después
+        pisoDestinoData = { id: pisoDestino.id, layoutJson: pisoDestino.layoutJson };
+        if (pisoOrigen && pisoOrigen.id !== pisoDestino.id && pisoOrigen.layoutJson) {
+          pisoOrigenData = { id: pisoOrigen.id, layoutJson: pisoOrigen.layoutJson };
+        }
 
         return updatedPisos;
       });
 
-      // Esperar a que el servidor termine
-      await fetch(`/api/aulas/${aulaId}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pisoId: Number(targetPisoId) }),
-      });
+      // 2. Esperar a que TODAS las operaciones del servidor terminen
+      const savePromises: Promise<any>[] = [];
 
-      // SIEMPRE extender bloqueo después de completar, sin importar si había uno anterior
+      // Guardar layouts de pisos
+      if (pisoDestinoData) {
+        savePromises.push(
+          fetch(`/api/pisos/${pisoDestinoData.id}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ layoutJson: pisoDestinoData.layoutJson }),
+          })
+        );
+      }
+      if (pisoOrigenData) {
+        savePromises.push(
+          fetch(`/api/pisos/${pisoOrigenData.id}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ layoutJson: pisoOrigenData.layoutJson }),
+          })
+        );
+      }
+
+      // Actualizar aula
+      savePromises.push(
+        fetch(`/api/aulas/${aulaId}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ pisoId: Number(targetPisoId) }),
+        })
+      );
+
+      // Esperar a que TODAS las operaciones terminen
+      setSavingLayout(true);
+      await Promise.all(savePromises);
+      setSavingLayout(false);
+
+      // 3. AHORA SÍ extender el bloqueo, después de que TODO terminó
       lastSaveTimestamp.current = Date.now();
-      console.log('✅ Operación completada. Extendiendo bloqueo a:', lastSaveTimestamp.current);
-      // Sincronización manejada por el servidor
+      console.log('✅ TODAS las operaciones completadas. Extendiendo bloqueo a:', lastSaveTimestamp.current);
       return;
     }
 
     // Drop sobre "sin asignar"
     if (over.id === DROP_ID_SIN_ASIGNAR) {
-      // Solo actualizar timestamp si no hay uno reciente
+      // 🔒 BLOQUEAR EVENTOS INMEDIATAMENTE
       const now = Date.now();
       const timeSinceLastSave = now - lastSaveTimestamp.current;
       if (timeSinceLastSave > 1000 || lastSaveTimestamp.current === 0) {
@@ -464,28 +498,50 @@ export default function GestorAulasPage() {
         console.log('⏩ Operación en curso, manteniendo bloqueo existente (desasignar). TimeSince:', timeSinceLastSave, 'ms');
       }
 
+      // 1. Preparar las operaciones a realizar
+      const savePromises: Promise<any>[] = [];
+      const pisosToUpdate: { id: number; layoutJson: Casilla[][] }[] = [];
+
       setPisos((prev) =>
         prev.map((p) => {
           const newLayout = p.layoutJson?.map((fila) =>
             fila.map((c) => (c.salaId === aulaId ? { ...c, salaId: null, salaNombre: null } : c))
           );
           if (newLayout && JSON.stringify(newLayout) !== JSON.stringify(p.layoutJson)) {
-            handleSaveLayout(p.id, newLayout);
+            pisosToUpdate.push({ id: p.id, layoutJson: newLayout });
           }
           return { ...p, layoutJson: newLayout };
         })
       );
 
-      await fetch(`/api/aulas/${aulaId}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pisoId: null }),
-      });
+      // 2. Guardar todos los layouts modificados
+      for (const piso of pisosToUpdate) {
+        savePromises.push(
+          fetch(`/api/pisos/${piso.id}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ layoutJson: piso.layoutJson }),
+          })
+        );
+      }
 
-      // SIEMPRE extender bloqueo después de completar
+      // 3. Actualizar el aula
+      savePromises.push(
+        fetch(`/api/aulas/${aulaId}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ pisoId: null }),
+        })
+      );
+
+      // 4. Esperar a que TODO termine
+      setSavingLayout(true);
+      await Promise.all(savePromises);
+      setSavingLayout(false);
+
+      // 5. Extender bloqueo después de que TODO terminó
       lastSaveTimestamp.current = Date.now();
       console.log('✅ Desasignación completada. Extendiendo bloqueo a:', lastSaveTimestamp.current);
-      // Sincronización manejada por el servidor
       return;
     }
   }
