@@ -402,101 +402,70 @@ async function handleDragEnd(event: any) {
     ) {
       const [targetX, targetY, targetPisoId] = String(over.id).split("-").map(Number);
 
-      // Marcar timestamp ANTES de hacer cambios
+      // Bloquear refetch ANTES de empezar
       lastSaveTimestamp.current = Date.now();
 
-      setPisos((prev) => {
-        const updatedPisos = prev.map((p) => ({
-          ...p,
-          layoutJson: p.layoutJson
-            ? p.layoutJson.map((fila) => fila.map((celda) => ({ ...celda })))
-            : undefined,
-        }));
+      // Buscar piso origen y destino ANTES de actualizar estado
+      const pisoOrigen = pisos.find((p) =>
+        p.layoutJson?.some((fila) => fila.some((c) => c.labId === labIdOrigen))
+      );
+      const pisoDestino = pisos.find((p) => p.id === targetPisoId);
 
-        const pisoOrigen = updatedPisos.find((p) =>
-          p.layoutJson?.some((fila) => fila.some((c) => c.labId === labIdOrigen))
+      if (!pisoDestino?.layoutJson) return;
+
+      const destinoCelda = pisoDestino.layoutJson.flat().find((c) => c.x === targetX && c.y === targetY);
+
+      // 🔒 Si la celda está bloqueada, no permitimos drop
+      if (!destinoCelda || destinoCelda.bloqueado) {
+        toast.error("❌ No se puede colocar un laboratorio en una zona bloqueada.");
+        return;
+      }
+
+      // Construir layouts actualizados
+      const updatedPisoDestino = pisoDestino.layoutJson.map(row =>
+        row.map(cell => {
+          if (cell.x === targetX && cell.y === targetY) {
+            return { ...cell, labId: labIdOrigen, labNombre: getLabName(labIdOrigen) };
+          }
+          return { ...cell };
+        })
+      );
+
+      let updatedPisoOrigen = null;
+      if (pisoOrigen && pisoOrigen.layoutJson) {
+        updatedPisoOrigen = pisoOrigen.layoutJson.map(row =>
+          row.map(cell => {
+            if (cell.labId === labIdOrigen) {
+              return { ...cell, labId: null, labNombre: null };
+            }
+            return { ...cell };
+          })
         );
-        const pisoDestino = updatedPisos.find((p) => p.id === targetPisoId);
+      }
 
-        if (!pisoDestino || !pisoDestino.layoutJson) return updatedPisos;
-
-        // celda destino por coordenadas absolutas
-const destinoCelda = pisoDestino.layoutJson
-  .flat()
-  .find((c) => c.x === targetX && c.y === targetY);
-
-// 🔒 Si la celda está bloqueada, no permitimos drop
-if (!destinoCelda || destinoCelda.bloqueado) {
-  toast.error("❌ No se puede colocar un laboratorio en una zona bloqueada.");
-  return updatedPisos;
-}
-
-
-        const origenCelda = pisoOrigen
-          ? pisoOrigen.layoutJson?.flat().find((c) => c.labId === labIdOrigen)
-          : null;
-
-        const labDestinoId = destinoCelda.labId;
-        const labDestinoNombre = destinoCelda.labNombre;
-
-        if (labDestinoId) {
-          // swap
-          destinoCelda.labId = labIdOrigen;
-          destinoCelda.labNombre = getLabName(labIdOrigen);
-          if (origenCelda) {
-            origenCelda.labId = labDestinoId;
-            origenCelda.labNombre = labDestinoNombre;
+      // Actualizar estado local INMEDIATAMENTE (optimistic update)
+      setPisos((prev) =>
+        prev.map((p) => {
+          if (p.id === targetPisoId) {
+            return { ...p, layoutJson: updatedPisoDestino };
           }
-        } else {
-          // mover
-          destinoCelda.labId = labIdOrigen;
-          destinoCelda.labNombre = getLabName(labIdOrigen);
-          if (origenCelda) {
-            origenCelda.labId = null;
-            origenCelda.labNombre = null;
+          if (pisoOrigen && p.id === pisoOrigen.id && updatedPisoOrigen) {
+            return { ...p, layoutJson: updatedPisoOrigen };
           }
-        }
+          return p;
+        })
+      );
 
-        return updatedPisos;
-      });
-
-      // Esperar a que TODAS las operaciones terminen antes de permitir refetch
+      // Guardar en servidor en background
       try {
         const promises = [];
 
-        // Obtener referencias a los pisos
-        const pisoOrigen = pisos.find((p) =>
-          p.layoutJson?.some((fila) => fila.some((c) => c.labId === labIdOrigen))
-        );
-        const pisoDestino = pisos.find((p) => p.id === targetPisoId);
+        promises.push(handleSaveLayout(targetPisoId, updatedPisoDestino));
 
-        // Guardar layout del piso destino
-        if (pisoDestino?.layoutJson) {
-          const updatedDestino = pisoDestino.layoutJson.map(row =>
-            row.map(cell => {
-              if (cell.x === targetX && cell.y === targetY) {
-                return { ...cell, labId: labIdOrigen, labNombre: getLabName(labIdOrigen) };
-              }
-              return cell;
-            })
-          );
-          promises.push(handleSaveLayout(pisoDestino.id, updatedDestino));
+        if (pisoOrigen && pisoOrigen.id !== targetPisoId && updatedPisoOrigen) {
+          promises.push(handleSaveLayout(pisoOrigen.id, updatedPisoOrigen));
         }
 
-        // Guardar layout del piso origen si es diferente
-        if (pisoOrigen && pisoOrigen.id !== targetPisoId && pisoOrigen.layoutJson) {
-          const updatedOrigen = pisoOrigen.layoutJson.map(row =>
-            row.map(cell => {
-              if (cell.labId === labIdOrigen) {
-                return { ...cell, labId: null, labNombre: null };
-              }
-              return cell;
-            })
-          );
-          promises.push(handleSaveLayout(pisoOrigen.id, updatedOrigen));
-        }
-
-        // Actualizar el laboratorio
         promises.push(
           fetch(`/api/laboratorios/${labIdOrigen}`, {
             method: "PUT",
@@ -505,15 +474,16 @@ if (!destinoCelda || destinoCelda.bloqueado) {
           })
         );
 
-        // Esperar a que TODO termine
         await Promise.all(promises);
 
-        console.log('✅ Todas las operaciones completadas, actualizando timestamp');
-        // Actualizar timestamp DESPUÉS de que todo terminó
+        console.log('✅ Operaciones completadas, extendiendo bloqueo de refetch');
+        // Extender bloqueo por 2 segundos más después de completar
         lastSaveTimestamp.current = Date.now();
       } catch (error) {
         console.error('Error en handleDragEnd:', error);
         toast.error('Error al guardar los cambios');
+        // Resetear timestamp para permitir refetch en caso de error
+        lastSaveTimestamp.current = 0;
       }
 
       return;
@@ -521,9 +491,10 @@ if (!destinoCelda || destinoCelda.bloqueado) {
 
     // Drop sobre "sin asignar"
     if (over.id === DROP_ID_SIN_ASIGNAR) {
-      // Marcar timestamp ANTES de hacer cambios
+      // Bloquear refetch ANTES de empezar
       lastSaveTimestamp.current = Date.now();
 
+      // Actualizar estado local INMEDIATAMENTE
       setPisos((prev) =>
         prev.map((p) => {
           const newLayout = p.layoutJson?.map((fila) =>
@@ -533,6 +504,7 @@ if (!destinoCelda || destinoCelda.bloqueado) {
         })
       );
 
+      // Guardar en servidor en background
       try {
         const promises = [];
 
@@ -549,7 +521,6 @@ if (!destinoCelda || destinoCelda.bloqueado) {
           }
         }
 
-        // Actualizar el laboratorio
         promises.push(
           fetch(`/api/laboratorios/${labIdOrigen}`, {
             method: "PUT",
@@ -558,15 +529,15 @@ if (!destinoCelda || destinoCelda.bloqueado) {
           })
         );
 
-        // Esperar a que TODO termine
         await Promise.all(promises);
 
-        console.log('✅ Desasignación completada, actualizando timestamp');
-        // Actualizar timestamp DESPUÉS de que todo terminó
+        console.log('✅ Desasignación completada, extendiendo bloqueo');
+        // Extender bloqueo por 2 segundos más
         lastSaveTimestamp.current = Date.now();
       } catch (error) {
         console.error('Error al desasignar laboratorio:', error);
         toast.error('Error al desasignar el laboratorio');
+        lastSaveTimestamp.current = 0;
       }
     }
   }
