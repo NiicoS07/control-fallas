@@ -361,9 +361,6 @@ export default function GestorAulasPage() {
 
     const aulaId = Number(active.id);
 
-    // Marcar timestamp del save para ignorar eventos subsecuentes
-    lastSaveTimestamp.current = Date.now();
-
     // Drop sobre celda del piso
     if (
       over.id !== DROP_ID_SIN_ASIGNAR &&
@@ -371,6 +368,9 @@ export default function GestorAulasPage() {
       !String(over.id).startsWith("arrow-")
     ) {
       const [targetX, targetY, targetPisoId] = String(over.id).split("-").map(Number);
+
+      // Marcar timestamp ANTES de hacer cambios
+      lastSaveTimestamp.current = Date.now();
 
       setPisos((prev) => {
         const updatedPisos = prev.map((p) => ({
@@ -423,43 +423,118 @@ export default function GestorAulasPage() {
           }
         }
 
-        // Guardar ambos pisos modificados
-        handleSaveLayout(pisoDestino.id, pisoDestino.layoutJson!);
-        if (pisoOrigen && pisoOrigen.id !== pisoDestino.id && pisoOrigen.layoutJson)
-          handleSaveLayout(pisoOrigen.id, pisoOrigen.layoutJson);
-
         return updatedPisos;
       });
 
-      await fetch(`/api/aulas/${aulaId}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pisoId: Number(targetPisoId) }),
-      });
-      // Sincronización manejada por el servidor
+      // Esperar a que TODAS las operaciones terminen antes de permitir refetch
+      try {
+        const promises = [];
+
+        // Obtener referencias a los pisos
+        const pisoOrigen = pisos.find((p) =>
+          p.layoutJson?.some((fila) => fila.some((c) => c.salaId === aulaId))
+        );
+        const pisoDestino = pisos.find((p) => p.id === targetPisoId);
+
+        // Guardar layout del piso destino
+        if (pisoDestino?.layoutJson) {
+          const updatedDestino = pisoDestino.layoutJson.map(row =>
+            row.map(cell => {
+              if (cell.x === targetX && cell.y === targetY) {
+                return { ...cell, salaId: aulaId, salaNombre: getAulaName(aulaId) };
+              }
+              return cell;
+            })
+          );
+          promises.push(handleSaveLayout(pisoDestino.id, updatedDestino));
+        }
+
+        // Guardar layout del piso origen si es diferente
+        if (pisoOrigen && pisoOrigen.id !== targetPisoId && pisoOrigen.layoutJson) {
+          const updatedOrigen = pisoOrigen.layoutJson.map(row =>
+            row.map(cell => {
+              if (cell.salaId === aulaId) {
+                return { ...cell, salaId: null, salaNombre: null };
+              }
+              return cell;
+            })
+          );
+          promises.push(handleSaveLayout(pisoOrigen.id, updatedOrigen));
+        }
+
+        // Actualizar el aula
+        promises.push(
+          fetch(`/api/aulas/${aulaId}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ pisoId: Number(targetPisoId) }),
+          })
+        );
+
+        // Esperar a que TODO termine
+        await Promise.all(promises);
+
+        console.log('✅ Todas las operaciones completadas, actualizando timestamp');
+        // Actualizar timestamp DESPUÉS de que todo terminó
+        lastSaveTimestamp.current = Date.now();
+      } catch (error) {
+        console.error('Error en handleDragEnd:', error);
+        toast.error('Error al guardar los cambios');
+      }
+
       return;
     }
 
     // Drop sobre "sin asignar"
     if (over.id === DROP_ID_SIN_ASIGNAR) {
+      // Marcar timestamp ANTES de hacer cambios
+      lastSaveTimestamp.current = Date.now();
+
       setPisos((prev) =>
         prev.map((p) => {
           const newLayout = p.layoutJson?.map((fila) =>
             fila.map((c) => (c.salaId === aulaId ? { ...c, salaId: null, salaNombre: null } : c))
           );
-          if (newLayout && JSON.stringify(newLayout) !== JSON.stringify(p.layoutJson)) {
-            handleSaveLayout(p.id, newLayout);
-          }
           return { ...p, layoutJson: newLayout };
         })
       );
 
-      await fetch(`/api/aulas/${aulaId}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pisoId: null }),
-      });
-      // Sincronización manejada por el servidor
+      try {
+        const promises = [];
+
+        // Guardar layouts de pisos que cambiaron
+        for (const piso of pisos) {
+          const hasAula = piso.layoutJson?.some(fila =>
+            fila.some(c => c.salaId === aulaId)
+          );
+          if (hasAula && piso.layoutJson) {
+            const newLayout = piso.layoutJson.map(fila =>
+              fila.map(c => (c.salaId === aulaId ? { ...c, salaId: null, salaNombre: null } : c))
+            );
+            promises.push(handleSaveLayout(piso.id, newLayout));
+          }
+        }
+
+        // Actualizar el aula
+        promises.push(
+          fetch(`/api/aulas/${aulaId}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ pisoId: null }),
+          })
+        );
+
+        // Esperar a que TODO termine
+        await Promise.all(promises);
+
+        console.log('✅ Desasignación completada, actualizando timestamp');
+        // Actualizar timestamp DESPUÉS de que todo terminó
+        lastSaveTimestamp.current = Date.now();
+      } catch (error) {
+        console.error('Error al desasignar aula:', error);
+        toast.error('Error al desasignar el aula');
+      }
+
       return;
     }
   }
