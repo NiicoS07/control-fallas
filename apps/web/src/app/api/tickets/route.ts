@@ -156,22 +156,44 @@ export async function POST(req: NextRequest) {
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
+    const ticketId = searchParams.get('ticketId');
     const estado = searchParams.get('estado');
     const equipoId = searchParams.get('equipoId');
     const laboratorioId = searchParams.get('laboratorioId');
+    const asignadoA = searchParams.get('asignadoA');
+    const search = searchParams.get('search');
 
     const where: any = {};
+
+    if (ticketId) {
+      where.id = parseInt(ticketId);
+    }
 
     if (estado) {
       where.estado = estado;
     }
 
-    if (equipoId) {
-      where.equipoId = parseInt(equipoId);
-    }
-
     if (laboratorioId) {
       where.laboratorioId = parseInt(laboratorioId);
+    }
+
+    if (asignadoA) {
+      where.asignadoA = asignadoA;
+    }
+
+    if (equipoId) {
+      where.itemsEquipo = {
+        some: { equipoId: parseInt(equipoId) },
+      };
+    }
+
+    if (search) {
+      where.OR = [
+        { titulo: { contains: search, mode: 'insensitive' } },
+        { descripcion: { contains: search, mode: 'insensitive' } },
+        { reportadoPorNombre: { contains: search, mode: 'insensitive' } },
+        { asignadoANombre: { contains: search, mode: 'insensitive' } },
+      ];
     }
 
     const tickets = await prisma.ticket.findMany({
