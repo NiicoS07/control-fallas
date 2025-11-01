@@ -206,7 +206,8 @@ export default function GestorAulasPage() {
       unsubAulas();
       unsubPisos();
     };
-  }, [savingLayout]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // Sin dependencias - solo se ejecuta al montar el componente
 
   /* ----------------- Responsividad ----------------- */
   useEffect(() => {
