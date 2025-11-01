@@ -423,84 +423,77 @@ async function handleDragEnd(event: any) {
         console.log('⏩ Operación en curso, manteniendo bloqueo existente. TimeSince:', timeSinceLastSave, 'ms');
       }
 
-      // 1. Preparar los datos para guardar y actualizar estado optimista
-      let pisosToSave: { pisoId: number; layoutJson: any[][] }[] = [];
-      let shouldAbort = false;
+      // 1. Primero calcular TODO sin cambiar el estado
+      const updatedPisos = pisos.map((p) => ({
+        ...p,
+        layoutJson: p.layoutJson
+          ? p.layoutJson.map((fila) => fila.map((celda) => ({ ...celda })))
+          : undefined,
+      }));
 
-      setPisos((prev) => {
-        const updatedPisos = prev.map((p) => ({
-          ...p,
-          layoutJson: p.layoutJson
-            ? p.layoutJson.map((fila) => fila.map((celda) => ({ ...celda })))
-            : undefined,
-        }));
+      const pisoOrigen = updatedPisos.find((p) =>
+        p.layoutJson?.some((fila) => fila.some((c) => c.labId === labIdOrigen))
+      );
+      const pisoDestino = updatedPisos.find((p) => p.id === targetPisoId);
 
-        const pisoOrigen = updatedPisos.find((p) =>
-          p.layoutJson?.some((fila) => fila.some((c) => c.labId === labIdOrigen))
-        );
-        const pisoDestino = updatedPisos.find((p) => p.id === targetPisoId);
+      if (!pisoDestino || !pisoDestino.layoutJson) {
+        return; // No hacer nada
+      }
 
-        if (!pisoDestino || !pisoDestino.layoutJson) {
-          shouldAbort = true;
-          return prev; // No cambiar nada
-        }
+      // celda destino por coordenadas absolutas
+      const destinoCelda = pisoDestino.layoutJson
+        .flat()
+        .find((c) => c.x === targetX && c.y === targetY);
 
-        // celda destino por coordenadas absolutas
-        const destinoCelda = pisoDestino.layoutJson
-          .flat()
-          .find((c) => c.x === targetX && c.y === targetY);
-
-        // 🔒 Si la celda está bloqueada, no permitimos drop
-        if (!destinoCelda || destinoCelda.bloqueado) {
-          toast.error("❌ No se puede colocar un laboratorio en una zona bloqueada.");
-          shouldAbort = true;
-          return prev; // No cambiar nada
-        }
-
-        const origenCelda = pisoOrigen
-          ? pisoOrigen.layoutJson?.flat().find((c) => c.labId === labIdOrigen)
-          : null;
-
-        const labDestinoId = destinoCelda.labId;
-        const labDestinoNombre = destinoCelda.labNombre;
-
-        if (labDestinoId) {
-          // swap
-          destinoCelda.labId = labIdOrigen;
-          destinoCelda.labNombre = getLabName(labIdOrigen);
-          if (origenCelda) {
-            origenCelda.labId = labDestinoId;
-            origenCelda.labNombre = labDestinoNombre;
-          }
-        } else {
-          // mover
-          destinoCelda.labId = labIdOrigen;
-          destinoCelda.labNombre = getLabName(labIdOrigen);
-          if (origenCelda) {
-            origenCelda.labId = null;
-            origenCelda.labNombre = null;
-          }
-        }
-
-        // Guardar datos para las operaciones del servidor
-        pisosToSave = [{ pisoId: pisoDestino.id, layoutJson: pisoDestino.layoutJson as any[][] }];
-        if (pisoOrigen && pisoOrigen.id !== pisoDestino.id && pisoOrigen.layoutJson) {
-          pisosToSave.push({ pisoId: pisoOrigen.id, layoutJson: pisoOrigen.layoutJson as any[][] });
-        }
-
-        return updatedPisos;
-      });
-
-      // Si se abortó la operación, salir
-      if (shouldAbort) {
+      // 🔒 Si la celda está bloqueada, no permitimos drop
+      if (!destinoCelda || destinoCelda.bloqueado) {
+        toast.error("❌ No se puede colocar un laboratorio en una zona bloqueada.");
         return;
       }
 
-      // 2. Esperar a que TODAS las operaciones del servidor terminen
+      const origenCelda = pisoOrigen
+        ? pisoOrigen.layoutJson?.flat().find((c) => c.labId === labIdOrigen)
+        : null;
+
+      const labDestinoId = destinoCelda.labId;
+      const labDestinoNombre = destinoCelda.labNombre;
+
+      if (labDestinoId) {
+        // swap
+        destinoCelda.labId = labIdOrigen;
+        destinoCelda.labNombre = getLabName(labIdOrigen);
+        if (origenCelda) {
+          origenCelda.labId = labDestinoId;
+          origenCelda.labNombre = labDestinoNombre;
+        }
+      } else {
+        // mover
+        destinoCelda.labId = labIdOrigen;
+        destinoCelda.labNombre = getLabName(labIdOrigen);
+        if (origenCelda) {
+          origenCelda.labId = null;
+          origenCelda.labNombre = null;
+        }
+      }
+
+      // Preparar datos para guardar
+      const pisosToSave: { pisoId: number; layoutJson: any[][] }[] = [
+        { pisoId: pisoDestino.id, layoutJson: pisoDestino.layoutJson as any[][] }
+      ];
+      if (pisoOrigen && pisoOrigen.id !== pisoDestino.id && pisoOrigen.layoutJson) {
+        pisosToSave.push({ pisoId: pisoOrigen.id, layoutJson: pisoOrigen.layoutJson as any[][] });
+      }
+
+      // 2. Ahora sí actualizar el estado
+      setPisos(updatedPisos);
+
+      // 3. Guardar en el servidor
+      console.log('💾 Guardando', pisosToSave.length, 'pisos y 1 laboratorio');
       const savePromises: Promise<Response>[] = [];
 
       // Guardar layouts de pisos
       for (const pisoData of pisosToSave) {
+        console.log('💾 PUT /api/pisos/' + pisoData.pisoId);
         savePromises.push(
           fetch(`/api/pisos/${pisoData.pisoId}`, {
             method: "PUT",
@@ -511,6 +504,7 @@ async function handleDragEnd(event: any) {
       }
 
       // Actualizar laboratorio
+      console.log('💾 PUT /api/laboratorios/' + labIdOrigen);
       savePromises.push(
         fetch(`/api/laboratorios/${labIdOrigen}`, {
           method: "PUT",
