@@ -168,11 +168,16 @@ export default function GestorAulasPage() {
       if (data?.type === "aulas-updated" || data?.type === "aula-created" || data?.type === "aula-deleted" || data?.type === "aula-updated") {
         // Ignorar eventos durante 5 segundos después de un save para evitar flickering
         const timeSinceLastSave = Date.now() - lastSaveTimestamp.current;
-        if (timeSinceLastSave > 5000 && !savingLayout) {
+        // Si nunca se ha guardado (timestamp = 0) O si pasaron más de 5 segundos desde el último guardado
+        const shouldReload = lastSaveTimestamp.current === 0
+          ? false // No recargar si nunca se ha guardado (evita recargas en carga inicial)
+          : timeSinceLastSave > 5000 && !savingLayout;
+
+        if (shouldReload) {
           console.log('✅ Recargando por evento aulas (pasaron', timeSinceLastSave, 'ms desde último save)');
           debouncedFetchData();
         } else {
-          console.log('⏸️ Ignorando evento aulas (muy reciente al save:', timeSinceLastSave, 'ms, savingLayout:', savingLayout, ')');
+          console.log('⏸️ Ignorando evento aulas (timeSince:', timeSinceLastSave, 'ms, lastSave:', lastSaveTimestamp.current, ', savingLayout:', savingLayout, ')');
         }
       }
     });
@@ -181,11 +186,16 @@ export default function GestorAulasPage() {
       console.log('🔔 Evento pisos-updated recibido en /admin/aulas:', data);
       // Ignorar eventos durante 5 segundos después de un save
       const timeSinceLastSave = Date.now() - lastSaveTimestamp.current;
-      if (timeSinceLastSave > 5000 && !savingLayout) {
+      // Si nunca se ha guardado (timestamp = 0) O si pasaron más de 5 segundos desde el último guardado
+      const shouldReload = lastSaveTimestamp.current === 0
+        ? false // No recargar si nunca se ha guardado (evita recargas en carga inicial)
+        : timeSinceLastSave > 5000 && !savingLayout;
+
+      if (shouldReload) {
         console.log('✅ Recargando por evento pisos (pasaron', timeSinceLastSave, 'ms desde último save)');
         debouncedFetchData();
       } else {
-        console.log('⏸️ Ignorando evento pisos (muy reciente al save:', timeSinceLastSave, 'ms, savingLayout:', savingLayout, ')');
+        console.log('⏸️ Ignorando evento pisos (timeSince:', timeSinceLastSave, 'ms, lastSave:', lastSaveTimestamp.current, ', savingLayout:', savingLayout, ')');
       }
     });
 
@@ -485,7 +495,7 @@ export default function GestorAulasPage() {
         // 3. Extender el bloqueo ANTES de desactivar savingLayout
         lastSaveTimestamp.current = Date.now();
         console.log('✅ TODAS las operaciones completadas exitosamente. Extendiendo bloqueo a:', lastSaveTimestamp.current);
-        toast.success('Aula asignada correctamente');
+        toast.success('Aula asignada correctamente', { duration: 2000 });
       } catch (error) {
         console.error('❌ Error crítico al guardar:', error);
         toast.error('Error al guardar los cambios');
@@ -566,7 +576,7 @@ export default function GestorAulasPage() {
         // 5. Extender bloqueo ANTES de desactivar savingLayout
         lastSaveTimestamp.current = Date.now();
         console.log('✅ Desasignación completada exitosamente. Extendiendo bloqueo a:', lastSaveTimestamp.current);
-        toast.success('Aula desasignada correctamente');
+        toast.success('Aula desasignada correctamente', { duration: 2000 });
       } catch (error) {
         console.error('❌ Error crítico al desasignar:', error);
         toast.error('Error al guardar los cambios');

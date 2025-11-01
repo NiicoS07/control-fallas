@@ -219,11 +219,16 @@ useEffect(() => {
     if (data?.type === "labs-updated" || data?.type === "lab-created" || data?.type === "lab-deleted" || data?.type === "lab-updated") {
       // Ignorar eventos durante 5 segundos después de un save para evitar flickering
       const timeSinceLastSave = Date.now() - lastSaveTimestamp.current;
-      if (timeSinceLastSave > 5000 && !savingLayout) {
+      // Si nunca se ha guardado (timestamp = 0) O si pasaron más de 5 segundos desde el último guardado
+      const shouldReload = lastSaveTimestamp.current === 0
+        ? false // No recargar si nunca se ha guardado (evita recargas en carga inicial)
+        : timeSinceLastSave > 5000 && !savingLayout;
+
+      if (shouldReload) {
         console.log('✅ Recargando por evento labs (pasaron', timeSinceLastSave, 'ms desde último save)');
         debouncedFetchData();
       } else {
-        console.log('⏸️ Ignorando evento labs (muy reciente al save:', timeSinceLastSave, 'ms, savingLayout:', savingLayout, ')');
+        console.log('⏸️ Ignorando evento labs (timeSince:', timeSinceLastSave, 'ms, lastSave:', lastSaveTimestamp.current, ', savingLayout:', savingLayout, ')');
       }
     }
   });
@@ -232,11 +237,16 @@ useEffect(() => {
     console.log('🔔 Evento pisos-updated recibido en /admin/laboratorios:', data);
     // Ignorar eventos durante 5 segundos después de un save
     const timeSinceLastSave = Date.now() - lastSaveTimestamp.current;
-    if (timeSinceLastSave > 5000 && !savingLayout) {
+    // Si nunca se ha guardado (timestamp = 0) O si pasaron más de 5 segundos desde el último guardado
+    const shouldReload = lastSaveTimestamp.current === 0
+      ? false // No recargar si nunca se ha guardado (evita recargas en carga inicial)
+      : timeSinceLastSave > 5000 && !savingLayout;
+
+    if (shouldReload) {
       console.log('✅ Recargando por evento pisos (pasaron', timeSinceLastSave, 'ms desde último save)');
       debouncedFetchData();
     } else {
-      console.log('⏸️ Ignorando evento pisos (muy reciente al save:', timeSinceLastSave, 'ms, savingLayout:', savingLayout, ')');
+      console.log('⏸️ Ignorando evento pisos (timeSince:', timeSinceLastSave, 'ms, lastSave:', lastSaveTimestamp.current, ', savingLayout:', savingLayout, ')');
     }
   });
 
@@ -518,7 +528,7 @@ async function handleDragEnd(event: any) {
         // 3. Extender el bloqueo ANTES de desactivar savingLayout
         lastSaveTimestamp.current = Date.now();
         console.log('✅ TODAS las operaciones completadas exitosamente. Extendiendo bloqueo a:', lastSaveTimestamp.current);
-        toast.success('Laboratorio asignado correctamente');
+        toast.success('Laboratorio asignado correctamente', { duration: 2000 });
       } catch (error) {
         console.error('❌ Error crítico al guardar:', error);
         toast.error('Error al guardar los cambios');
@@ -599,7 +609,7 @@ async function handleDragEnd(event: any) {
         // 5. Extender bloqueo ANTES de desactivar savingLayout
         lastSaveTimestamp.current = Date.now();
         console.log('✅ Desasignación completada exitosamente. Extendiendo bloqueo a:', lastSaveTimestamp.current);
-        toast.success('Laboratorio desasignado correctamente');
+        toast.success('Laboratorio desasignado correctamente', { duration: 2000 });
       } catch (error) {
         console.error('❌ Error crítico al desasignar:', error);
         toast.error('Error al guardar los cambios');
