@@ -390,84 +390,77 @@ export default function GestorAulasPage() {
         console.log('⏩ Operación en curso, manteniendo bloqueo existente. TimeSince:', timeSinceLastSave, 'ms');
       }
 
-      // 1. Preparar los datos para guardar y actualizar estado optimista
-      let pisosToSave: { pisoId: number; layoutJson: any[][] }[] = [];
-      let shouldAbort = false;
+      // 1. Primero calcular TODO sin cambiar el estado
+      const updatedPisos = pisos.map((p) => ({
+        ...p,
+        layoutJson: p.layoutJson
+          ? p.layoutJson.map((fila) => fila.map((celda) => ({ ...celda })))
+          : undefined,
+      }));
 
-      setPisos((prev) => {
-        const updatedPisos = prev.map((p) => ({
-          ...p,
-          layoutJson: p.layoutJson
-            ? p.layoutJson.map((fila) => fila.map((celda) => ({ ...celda })))
-            : undefined,
-        }));
+      const pisoOrigen = updatedPisos.find((p) =>
+        p.layoutJson?.some((fila) => fila.some((c) => c.salaId === aulaId))
+      );
+      const pisoDestino = updatedPisos.find((p) => p.id === targetPisoId);
 
-        const pisoOrigen = updatedPisos.find((p) =>
-          p.layoutJson?.some((fila) => fila.some((c) => c.salaId === aulaId))
-        );
-        const pisoDestino = updatedPisos.find((p) => p.id === targetPisoId);
+      if (!pisoDestino || !pisoDestino.layoutJson) {
+        return; // No hacer nada
+      }
 
-        if (!pisoDestino || !pisoDestino.layoutJson) {
-          shouldAbort = true;
-          return prev; // No cambiar nada
-        }
+      // celda destino por coordenadas absolutas
+      const destinoCelda = pisoDestino.layoutJson
+        .flat()
+        .find((c) => c.x === targetX && c.y === targetY);
 
-        // celda destino por coordenadas absolutas
-        const destinoCelda = pisoDestino.layoutJson
-          .flat()
-          .find((c) => c.x === targetX && c.y === targetY);
-
-        // 🔒 Si la celda está bloqueada, no permitimos drop
-        if (!destinoCelda || destinoCelda.bloqueado) {
-          toast.error("❌ No se puede colocar un aula en una zona bloqueada.");
-          shouldAbort = true;
-          return prev; // No cambiar nada
-        }
-
-        const origenCelda = pisoOrigen
-          ? pisoOrigen.layoutJson?.flat().find((c) => c.salaId === aulaId)
-          : null;
-
-        const aulaDestinoId = destinoCelda.salaId;
-        const aulaDestinoNombre = destinoCelda.salaNombre;
-
-        if (aulaDestinoId) {
-          // swap
-          destinoCelda.salaId = aulaId;
-          destinoCelda.salaNombre = getAulaName(aulaId);
-          if (origenCelda) {
-            origenCelda.salaId = aulaDestinoId;
-            origenCelda.salaNombre = aulaDestinoNombre;
-          }
-        } else {
-          // mover
-          destinoCelda.salaId = aulaId;
-          destinoCelda.salaNombre = getAulaName(aulaId);
-          if (origenCelda) {
-            origenCelda.salaId = null;
-            origenCelda.salaNombre = null;
-          }
-        }
-
-        // Guardar datos para las operaciones del servidor
-        pisosToSave = [{ pisoId: pisoDestino.id, layoutJson: pisoDestino.layoutJson as any[][] }];
-        if (pisoOrigen && pisoOrigen.id !== pisoDestino.id && pisoOrigen.layoutJson) {
-          pisosToSave.push({ pisoId: pisoOrigen.id, layoutJson: pisoOrigen.layoutJson as any[][] });
-        }
-
-        return updatedPisos;
-      });
-
-      // Si se abortó la operación, salir
-      if (shouldAbort) {
+      // 🔒 Si la celda está bloqueada, no permitimos drop
+      if (!destinoCelda || destinoCelda.bloqueado) {
+        toast.error("❌ No se puede colocar un aula en una zona bloqueada.");
         return;
       }
 
-      // 2. Esperar a que TODAS las operaciones del servidor terminen
+      const origenCelda = pisoOrigen
+        ? pisoOrigen.layoutJson?.flat().find((c) => c.salaId === aulaId)
+        : null;
+
+      const aulaDestinoId = destinoCelda.salaId;
+      const aulaDestinoNombre = destinoCelda.salaNombre;
+
+      if (aulaDestinoId) {
+        // swap
+        destinoCelda.salaId = aulaId;
+        destinoCelda.salaNombre = getAulaName(aulaId);
+        if (origenCelda) {
+          origenCelda.salaId = aulaDestinoId;
+          origenCelda.salaNombre = aulaDestinoNombre;
+        }
+      } else {
+        // mover
+        destinoCelda.salaId = aulaId;
+        destinoCelda.salaNombre = getAulaName(aulaId);
+        if (origenCelda) {
+          origenCelda.salaId = null;
+          origenCelda.salaNombre = null;
+        }
+      }
+
+      // Preparar datos para guardar
+      const pisosToSave: { pisoId: number; layoutJson: any[][] }[] = [
+        { pisoId: pisoDestino.id, layoutJson: pisoDestino.layoutJson as any[][] }
+      ];
+      if (pisoOrigen && pisoOrigen.id !== pisoDestino.id && pisoOrigen.layoutJson) {
+        pisosToSave.push({ pisoId: pisoOrigen.id, layoutJson: pisoOrigen.layoutJson as any[][] });
+      }
+
+      // 2. Ahora sí actualizar el estado
+      setPisos(updatedPisos);
+
+      // 3. Guardar en el servidor
+      console.log('💾 Guardando', pisosToSave.length, 'pisos y 1 aula');
       const savePromises: Promise<Response>[] = [];
 
       // Guardar layouts de pisos
       for (const pisoData of pisosToSave) {
+        console.log('💾 PUT /api/pisos/' + pisoData.pisoId);
         savePromises.push(
           fetch(`/api/pisos/${pisoData.pisoId}`, {
             method: "PUT",
@@ -478,6 +471,7 @@ export default function GestorAulasPage() {
       }
 
       // Actualizar aula
+      console.log('💾 PUT /api/aulas/' + aulaId);
       savePromises.push(
         fetch(`/api/aulas/${aulaId}`, {
           method: "PUT",
