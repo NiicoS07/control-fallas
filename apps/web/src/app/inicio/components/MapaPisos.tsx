@@ -251,10 +251,10 @@ export default function MapaPisos() {
       : countSalas === 1 ? "aula" : "aulas";
 
     return (
-      <section key={piso.id} className="bg-white rounded-xl shadow p-4 flex flex-col gap-3">
+      <section key={piso.id} className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-xl shadow p-4 flex flex-col gap-3">
         <div className="flex items-center justify-between mb-2">
-          <h3 className="font-semibold">{piso.nombre}</h3>
-          <span className="text-sm bg-gray-100 px-2 py-1 rounded">
+          <h3 className="font-semibold text-gray-900 dark:text-gray-100">{piso.nombre}</h3>
+          <span className="text-sm bg-gray-100 dark:bg-zinc-700 dark:text-gray-200 px-2 py-1 rounded">
             {countSalas} {labelContador}
           </span>
         </div>
@@ -263,7 +263,7 @@ export default function MapaPisos() {
           <div className="flex flex-col gap-2 min-w-max px-1 pt-2 pb-2">
             {!layout || layout.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-48">
-                <p className="text-gray-500 mb-3 text-sm text-center">
+                <p className="text-gray-500 dark:text-gray-300 mb-3 text-sm text-center">
                   Este piso no tiene un layout definido.
                 </p>
                 <button
@@ -275,7 +275,7 @@ export default function MapaPisos() {
               </div>
             ) : countSalas === 0 ? (
               <div className="flex flex-col items-center justify-center h-48">
-                <p className="text-gray-500 mb-3 text-sm text-center">
+                <p className="text-gray-500 dark:text-gray-300 mb-3 text-sm text-center">
                   No hay {tipoNombre}s asignados a este piso.
                 </p>
                 <button
@@ -296,9 +296,9 @@ export default function MapaPisos() {
                       return (
                         <div
                           key={`${x}-${y}`}
-className="w-[2.8rem] h-[2.8rem] sm:w-14 sm:h-14 md:w-[4.5rem] md:h-[4.5rem]
-                                   bg-gray-300 border border-gray-400 rounded-md grid place-items-center
-                                   text-[0.55rem] sm:text-xs font-medium text-gray-700 text-center px-1"
+                          className="w-[2.8rem] h-[2.8rem] sm:w-14 sm:h-14 md:w-[4.5rem] md:h-[4.5rem]
+                                   bg-gray-300 dark:bg-zinc-700 border border-gray-400 dark:border-zinc-600 rounded-md grid place-items-center
+                                   text-[0.55rem] sm:text-xs font-medium text-gray-700 dark:text-gray-200 text-center px-1"
                         >
                           {c.label || "Bloqueado"}
                         </div>
@@ -311,7 +311,7 @@ className="w-[2.8rem] h-[2.8rem] sm:w-14 sm:h-14 md:w-[4.5rem] md:h-[4.5rem]
                         <div
                           key={`${x}-${y}`}
                           className="w-[2.8rem] h-[2.8rem] sm:w-14 sm:h-14 md:w-[4.5rem] md:h-[4.5rem]
-                                   bg-gray-50 border border-gray-200 rounded-md shadow-inner opacity-70"
+                                   bg-gray-50 dark:bg-zinc-800/60 border border-gray-200 dark:border-zinc-700 rounded-md shadow-inner opacity-70"
                         />
                       );
                     }
@@ -337,15 +337,15 @@ className="w-[2.8rem] h-[2.8rem] sm:w-14 sm:h-14 md:w-[4.5rem] md:h-[4.5rem]
                         className={`w-[2.8rem] h-[2.8rem] sm:w-14 sm:h-14 md:w-[4.5rem] md:h-[4.5rem]
                                     rounded-lg font-semibold border flex flex-col items-center justify-center text-[0.48rem] sm:text-[0.6rem] md:text-xs leading-tight text-center ${
  estado === "ACTIVO"
- ? "bg-green-50 border-green-300 text-green-700"
+ ? "bg-green-50 border-green-300 text-green-700 dark:bg-green-500/20 dark:border-green-400/60 dark:text-green-200"
  : estado === "INACTIVO"
- ? "bg-blue-50 border-blue-300 text-blue-700"
+ ? "bg-blue-50 border-blue-300 text-blue-700 dark:bg-blue-500/20 dark:border-blue-400/60 dark:text-blue-200"
  : estado === "FALLA_REPORTADA"
- ? "bg-red-50 border-red-300 text-red-800"
+ ? "bg-red-50 border-red-300 text-red-800 dark:bg-red-500/20 dark:border-red-400/60 dark:text-red-200"
  : estado === "EN_REPARACION"
- ? "bg-yellow-50 border-yellow-300 text-yellow-800"
- : "bg-gray-600 border-gray-700 text-white"
- } ${isSelected && selected.pisoId === piso.id && selected.tipoPiso === piso.tipo ? "ring-2 ring-red-600" : ""}
+ ? "bg-yellow-50 border-yellow-300 text-yellow-800 dark:bg-yellow-500/20 dark:border-yellow-400/60 dark:text-yellow-200"
+ : "bg-gray-600 border-gray-700 text-white dark:bg-zinc-700 dark:border-zinc-500 dark:text-gray-100"
+ } ${isSelected && selected.pisoId === piso.id && selected.tipoPiso === piso.tipo ? "ring-2 ring-red-600 dark:ring-red-500" : ""}
                                     hover:scale-[1.04] hover:z-10 relative transition-transform duration-150 ease-out`}
                       >
                         <div className="flex flex-col items-center justify-center">
@@ -370,8 +370,8 @@ className="w-[2.8rem] h-[2.8rem] sm:w-14 sm:h-14 md:w-[4.5rem] md:h-[4.5rem]
 
   if (pisos.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center h-64 border rounded-lg bg-gray-50">
-        <p className="text-gray-600 mb-4">No existen pisos registrados.</p>
+      <div className="flex flex-col items-center justify-center h-64 border border-slate-200 dark:border-zinc-700 rounded-lg bg-gray-50 dark:bg-zinc-900">
+        <p className="text-gray-600 dark:text-gray-300 mb-4">No existen pisos registrados.</p>
         <button
           onClick={() => (window.location.href = "/admin/pisos")}
           className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
@@ -400,30 +400,30 @@ className="w-[2.8rem] h-[2.8rem] sm:w-14 sm:h-14 md:w-[4.5rem] md:h-[4.5rem]
             {/* Contenido centrado */}
             <div className="relative z-[1] flex min-h-full items-center justify-center p-4">
               <div
-                className="bg-white p-6 rounded-lg shadow-xl w-96 relative"
+                className="bg-white dark:bg-zinc-900 dark:text-gray-100 border border-slate-200 dark:border-zinc-700 p-6 rounded-lg shadow-xl w-96 relative"
                 role="dialog"
                 aria-modal="true"
               >
                 <button
                   onClick={() => setSelected(null)}
-                  className="absolute top-2 right-2 text-gray-500 hover:text-black"
+                  className="absolute top-2 right-2 text-gray-500 hover:text-black dark:text-gray-300 dark:hover:text-white"
                   aria-label="Cerrar"
                 >
                   ✕
                 </button>
 
-                <h4 className="font-bold text-lg mb-2">{selected.label}</h4>
+                <h4 className="font-bold text-lg text-gray-900 dark:text-gray-100 mb-2">{selected.label}</h4>
                 <span
                   className={`inline-block px-2 py-1 text-xs rounded mb-4 ${
                     selected.estado === "ACTIVO"
-                      ? "bg-green-100 text-green-700"
+                      ? "bg-green-100 text-green-700 dark:bg-green-500/20 dark:text-green-200"
                       : selected.estado === "INACTIVO"
-                      ? "bg-blue-100 text-blue-700"
+                      ? "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-200"
                       : selected.estado === "FALLA_REPORTADA"
-                      ? "bg-red-100 text-red-800"
+                      ? "bg-red-100 text-red-800 dark:bg-red-500/20 dark:text-red-200"
                       : selected.estado === "EN_REPARACION"
-                      ? "bg-yellow-100 text-yellow-800"
-                      : "bg-gray-600 text-white"
+                      ? "bg-yellow-100 text-yellow-800 dark:bg-yellow-500/20 dark:text-yellow-200"
+                      : "bg-gray-600 text-white dark:bg-zinc-700 dark:text-gray-100"
                   }`}
                 >
                   Estado: {
@@ -437,25 +437,25 @@ className="w-[2.8rem] h-[2.8rem] sm:w-14 sm:h-14 md:w-[4.5rem] md:h-[4.5rem]
 
                 {loadingInfo ? (
                   <div className="flex items-center justify-center py-4">
-                    <div className="text-gray-500 text-sm">Cargando información...</div>
+                    <div className="text-gray-500 dark:text-gray-300 text-sm">Cargando información...</div>
                   </div>
                 ) : selectedInfo ? (
                   <div className="space-y-3 mb-4">
                     {selectedInfo.numero && (
                       <div>
-                        <span className="text-sm text-gray-600">Número:</span>
+                        <span className="text-sm text-gray-600 dark:text-gray-300">Número:</span>
                         <p className="font-semibold">{selectedInfo.numero}</p>
                       </div>
                     )}
                     {selectedInfo.piso && (
                       <div>
-                        <span className="text-sm text-gray-600">Piso:</span>
+                        <span className="text-sm text-gray-600 dark:text-gray-300">Piso:</span>
                         <p className="font-semibold">{selectedInfo.piso.nombre}</p>
                       </div>
                     )}
                     {selectedInfo.layoutJson && (
                       <div>
-                        <span className="text-sm text-gray-600">Equipos asignados:</span>
+                        <span className="text-sm text-gray-600 dark:text-gray-300">Equipos asignados:</span>
                         <p className="font-semibold">
                           {selectedInfo.layoutJson.flat().filter((s: any) => s.equipo).length} equipos
                         </p>

@@ -3,6 +3,8 @@
 import { usePathname } from "next/navigation";
 import Image from "next/image";
 import Navbar from "./navbar";
+import Breadcrumbs from "./Breadcrumbs";
+import { ThemeProvider } from "@/contexts/ThemeContext";
 
 export default function LayoutContent({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -15,26 +17,29 @@ export default function LayoutContent({ children }: { children: React.ReactNode 
 
   // Para las demás páginas, mostrar layout completo
   return (
-    <>
+    <ThemeProvider>
       {/* NAVBAR */}
       <Navbar />
 
+      {/* BREADCRUMBS */}
+      <Breadcrumbs />
+
       {/* CONTENIDO: flex-grow empuja el footer hacia abajo */}
-      <main className="flex-1 w-full max-w-screen-xl mx-auto px-4 sm:px-6 py-6 pt-20 sm:pt-24 md:pt-28 lg:pt-24">
+      <main className="flex-1 w-full max-w-screen-xl mx-auto px-4 sm:px-6 py-6 pt-28 sm:pt-32 md:pt-36 lg:pt-32 text-gray-900 dark:text-gray-100">
         {children}
       </main>
 
       {/* FOOTER */}
-      <footer className="w-full bg-zinc-800 mt-auto shadow px-4 sm:px-6 lg:px-8 py-6">
+      <footer className="w-full bg-zinc-800 dark:bg-zinc-900 mt-auto shadow px-4 sm:px-6 lg:px-8 py-6">
         <div className="sm:flex sm:items-center sm:justify-between">
-          <p className="mb-4 text-sm text-center text-red-100 sm:mb-0">
+          <p className="mb-4 text-sm text-center text-red-100 dark:text-gray-300 sm:mb-0">
             © {new Date().getFullYear()} Inacap · Control de Fallas. Todos los derechos reservados.
           </p>
           <div className="flex justify-center items-center space-x-3">
             <a
               target="_blank"
               href="https://www.inacap.cl"
-              className="text-red-100 hover:text-white transition p-2 rounded-lg hover:bg-red-600"
+              className="text-red-100 dark:text-gray-300 hover:text-white dark:hover:text-white transition p-2 rounded-lg hover:bg-red-600 dark:hover:bg-zinc-700"
             >
               <span className="sr-only">Inacap</span>
               <Image
@@ -48,7 +53,7 @@ export default function LayoutContent({ children }: { children: React.ReactNode 
             <a
               href="https://github.com/NiicoS07/control-fallas"
               target="_blank"
-              className="text-red-100 hover:text-white transition p-2 rounded-lg hover:bg-slate-700"
+              className="text-red-100 dark:text-gray-300 hover:text-white dark:hover:text-white transition p-2 rounded-lg hover:bg-slate-700 dark:hover:bg-zinc-700"
             >
               <span className="sr-only">GitHub</span>
               <svg
@@ -66,6 +71,6 @@ export default function LayoutContent({ children }: { children: React.ReactNode 
           </div>
         </div>
       </footer>
-    </>
+    </ThemeProvider>
   );
 }

@@ -1,0 +1,160 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { prisma } from '@/lib/prisma';
+
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, PUT, DELETE, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+};
+
+export async function OPTIONS() {
+  return NextResponse.json({}, { headers: corsHeaders });
+}
+
+// GET /api/tickets/[id] - Obtener un ticket específico
+export async function GET(
+  req: NextRequest,
+  { params }: { params: { id: string } }
+) {
+  try {
+    const ticketId = parseInt(params.id);
+
+    if (isNaN(ticketId)) {
+      return NextResponse.json(
+        { error: 'ID de ticket inválido' },
+        { status: 400, headers: corsHeaders }
+      );
+    }
+
+    const ticket = await prisma.ticket.findUnique({
+      where: { id: ticketId },
+      include: {
+        itemsEquipo: {
+          include: {
+            equipo: {
+              include: {
+                tipo: true,
+                marca: true,
+                modelo: true,
+                laboratorio: true,
+                aula: true,
+              },
+            },
+            tipoFalla: true,
+          },
+        },
+        comentarios: {
+          orderBy: { createdAt: 'desc' },
+        },
+      },
+    });
+
+    if (!ticket) {
+      return NextResponse.json(
+        { error: 'Ticket no encontrado' },
+        { status: 404, headers: corsHeaders }
+      );
+    }
+
+    // Formatear datos para el frontend
+    const primerEquipo = ticket.itemsEquipo[0]?.equipo;
+    const ubicacion = primerEquipo?.laboratorio?.nombre || primerEquipo?.aula?.nombre || 'Sin ubicación';
+    const tipoEquipo = ticket.itemsEquipo[0]?.equipo?.tipo?.nombre || 'Sin tipo';
+    const tipoFalla = ticket.itemsEquipo[0]?.tipoFalla?.nombre || 'Sin categoría';
+
+    const formattedTicket = {
+      id: ticket.id,
+      titulo: ticket.titulo,
+      descripcion: ticket.descripcion,
+      estado: ticket.estado,
+      laboratorio: ubicacion,
+      laboratorioId: ticket.laboratorioId,
+      aulaId: ticket.aulaId,
+      tipoEquipo: tipoEquipo,
+      tipoFalla: tipoFalla,
+      cantidadEquipos: ticket.itemsEquipo.length,
+      createdAt: ticket.fechaReporte,
+      updatedAt: ticket.updatedAt,
+      reportadoPor: ticket.reportadoPorNombre || 'Desconocido',
+      itemsEquipo: ticket.itemsEquipo,
+      comentarios: ticket.comentarios,
+    };
+
+    return NextResponse.json(formattedTicket, { headers: corsHeaders });
+  } catch (error) {
+    console.error('Error al obtener ticket:', error);
+    return NextResponse.json(
+      { error: 'Error al obtener el ticket' },
+      { status: 500, headers: corsHeaders }
+    );
+  }
+}
+
+// PUT /api/tickets/[id] - Actualizar un ticket
+export async function PUT(
+  req: NextRequest,
+  { params }: { params: { id: string } }
+) {
+  try {
+    const ticketId = parseInt(params.id);
+
+    if (isNaN(ticketId)) {
+      return NextResponse.json(
+        { error: 'ID de ticket inválido' },
+        { status: 400, headers: corsHeaders }
+      );
+    }
+
+    const body = await req.json();
+    const { estado, asignadoA, asignadoANombre, observaciones } = body;
+
+    const updateData: any = {};
+
+    if (estado) updateData.estado = estado;
+    if (asignadoA !== undefined) updateData.asignadoA = asignadoA;
+    if (asignadoANombre !== undefined) updateData.asignadoANombre = asignadoANombre;
+
+    const ticket = await prisma.ticket.update({
+      where: { id: ticketId },
+      data: updateData,
+      include: {
+        itemsEquipo: {
+          include: {
+            equipo: true,
+            tipoFalla: true,
+          },
+        },
+      },
+    });
+
+    // Si hay observaciones, crear un comentario
+    if (observaciones) {
+      await prisma.ticketComentario.create({
+        data: {
+          ticketId: ticketId,
+          contenido: observaciones,
+          autor: asignadoANombre || 'Sistema',
+        },
+      });
+    }
+
+    // Emitir evento de actualización
+    try {
+      const { publishEvent } = await import('@/lib/realtime/publisher');
+      await publishEvent('equipos-updated', {
+        type: 'ticket-updated',
+        ticketId: ticket.id,
+      });
+    } catch (e) {
+      console.warn('No se pudo publicar evento de actualización:', e);
+    }
+
+    return NextResponse.json(ticket, { headers: corsHeaders });
+  } catch (error) {
+    console.error('Error al actualizar ticket:', error);
+    return NextResponse.json(
+      { error: 'Error al actualizar el ticket' },
+      { status: 500, headers: corsHeaders }
+    );
+  }
+}

@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Settings2, Trash2, RefreshCcw, Package, Hash, Tag, Cpu, Activity, MapPin, School, GraduationCap, Edit2, TrendingUp, QrCode } from "lucide-react";
+import { createPortal } from "react-dom";
+import { Settings2, Trash2, RefreshCcw, Package, Hash, Tag, Cpu, Activity, MapPin, School, GraduationCap, Edit2, TrendingUp, QrCode, X } from "lucide-react";
 
 /* ---------- rutas ---------- */
 const RUTA_GESTION_CATALOGO = "/admin/equipos/catalogo";
@@ -47,6 +48,11 @@ const btnPrimary =
 const btnGhost =
   "inline-flex items-center justify-center gap-2 h-9 px-3 rounded-lg border border-gray-300 hover:bg-gray-50 text-sm";
 
+function Portal({ children }: { children: React.ReactNode }) {
+  if (typeof document === "undefined") return null;
+  return createPortal(<>{children}</>, document.body);
+}
+
 /* ---------- Modal genérico ---------- */
 function Modal({
   open,
@@ -71,30 +77,40 @@ function Modal({
   const color =
     variant === "danger" ? "bg-red-600 hover:bg-red-700" : variant === "success" ? "bg-green-600 hover:bg-green-700" : "bg-gray-800 hover:bg-gray-900";
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
-      <div className="w-full max-w-md rounded-xl bg-white shadow-lg">
-        <div className="border-b px-5 py-4">
-          <h3 className="text-lg font-semibold">{title}</h3>
-        </div>
-        <div className="px-5 py-4 text-sm text-gray-700">{description}</div>
-        <div className="flex items-center justify-end gap-2 px-5 py-4 border-t">
-          {cancelText && (
-            <button onClick={onClose} className="h-9 rounded-lg border px-3 text-sm hover:bg-gray-50">
-              {cancelText}
+    <Portal>
+      <div
+        className="fixed inset-0 z-[60] grid place-items-center bg-black/40 p-4"
+        onClick={onClose}
+        role="dialog"
+        aria-modal="true"
+      >
+        <div
+          className="w-full max-w-md rounded-xl bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-700 shadow-lg"
+          onClick={(event) => event.stopPropagation()}
+        >
+          <div className="border-b border-gray-200 dark:border-zinc-700 px-5 py-4">
+            <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">{title}</h3>
+          </div>
+          <div className="px-5 py-4 text-sm text-gray-700 dark:text-gray-300">{description}</div>
+          <div className="flex items-center justify-end gap-2 px-5 py-4 border-t border-gray-200 dark:border-zinc-700">
+            {cancelText && (
+              <button onClick={onClose} className="h-9 rounded-lg border px-3 text-sm hover:bg-gray-50 dark:border-zinc-600 dark:hover:bg-zinc-800">
+                {cancelText}
+              </button>
+            )}
+            <button
+              onClick={() => {
+                if (onConfirm) onConfirm();
+                else onClose();
+              }}
+              className={`h-9 rounded-lg px-3 text-sm text-white ${color}`}
+            >
+              {confirmText}
             </button>
-          )}
-          <button
-            onClick={() => {
-              if (onConfirm) onConfirm();
-              else onClose();
-            }}
-            className={`h-9 rounded-lg px-3 text-sm text-white ${color}`}
-          >
-            {confirmText}
-          </button>
+          </div>
         </div>
       </div>
-    </div>
+    </Portal>
   );
 }
 
@@ -148,6 +164,7 @@ export default function GestionEquiposPage() {
   const [fTipoNombre, setFTipoNombre] = useState<string>("");
   const [fEstado, setFEstado] = useState<string>("");
   const [fRol, setFRol] = useState<string>("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   /* --------- modales --------- */
   const [alertOpen, setAlertOpen] = useState(false);
@@ -703,58 +720,31 @@ export default function GestionEquiposPage() {
           </div>
 
           {/* Filtros */}
-          <div className="flex flex-col md:flex-row md:items-end gap-3 mb-4">
-            <div className="flex-1">
+          <div className="flex flex-col gap-3 mb-4">
+            <div>
               <label className="block text-sm font-medium mb-1">Buscar</label>
-              <input
-                className="w-full border p-2 rounded"
-                placeholder="Código, tipo, marca, modelo, rol..."
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium mb-1">Tipo</label>
-              <select className="w-full border p-2 rounded" value={fTipoNombre} onChange={(e) => setFTipoNombre(e.target.value)}>
-                <option value="">(todos)</option>
-                {tipos.map((t) => (
-                  <option key={t.id} value={t.nombre}>
-                    {t.nombre}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium mb-1">Estado</label>
-              <select className="w-full border p-2 rounded" value={fEstado} onChange={(e) => setFEstado(e.target.value)}>
-                <option value="">(todos)</option>
-                {ESTADOS.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium mb-1">Rol</label>
-              <select className="w-full border p-2 rounded" value={fRol} onChange={(e) => setFRol(e.target.value)}>
-                <option value="">(todos)</option>
-                <option value="DOCENTE">DOCENTE</option>
-                <option value="ESTUDIANTE">ESTUDIANTE</option>
-                <option value="null">(sin rol)</option>
-              </select>
-            </div>
-
-            <div>
-              <button onClick={limpiarFiltros} className={btnGhost}>
-                Limpiar filtros
-              </button>
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                <input
+                  className="w-full border p-2 rounded flex-1"
+                  placeholder="Código, tipo, marca, modelo, rol..."
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                />
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => setFiltersOpen(true)}
+                    className="inline-flex items-center gap-2 h-10 px-4 rounded-lg bg-white dark:bg-zinc-900 border border-gray-300 dark:border-zinc-700 text-sm font-medium hover:bg-gray-50 dark:hover:bg-zinc-800 transition"
+                  >
+                    <Settings2 className="w-4 h-4" />
+                    Filtros
+                  </button>
+                  <button onClick={limpiarFiltros} className={`${btnGhost} h-10`}>
+                    Limpiar filtros
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
-
           {/* Vista móvil - Cards */}
           <div className="md:hidden space-y-3">
             {loadingList ? (
@@ -952,8 +942,11 @@ export default function GestionEquiposPage() {
         const showUbicacionEdit = editEstado === "ACTIVO" && (allowLab || allowAula);
 
         return (
-          <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
-            <div className="w-full max-w-2xl rounded-xl bg-white shadow-lg max-h-[90vh] overflow-y-auto">
+          <Portal>
+            <div className="fixed inset-0 z-[70] grid place-items-center bg-black/40 p-4" onClick={() => setEditando(null)} role="dialog" aria-modal="true">
+              <div
+                className="w-full max-w-2xl rounded-xl bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-700 shadow-lg max-h-[90vh] overflow-y-auto"
+                onClick={(event) => event.stopPropagation()}>
               <div className="border-b px-5 py-4">
                 <h3 className="text-lg font-semibold">Editar equipo</h3>
                 <p className="text-sm text-gray-600 mt-1">
@@ -1124,8 +1117,102 @@ export default function GestionEquiposPage() {
               </div>
             </div>
           </div>
+        </Portal>
         );
       })()}
+
+      {filtersOpen && (
+        <Portal>
+          <div
+            className="fixed inset-0 z-[65] flex items-center justify-center bg-black/40 p-4"
+            onClick={() => setFiltersOpen(false)}
+            role="dialog"
+            aria-modal="true"
+          >
+            <div
+              className="w-full max-w-lg rounded-xl bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-700 shadow-lg"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div className="flex items-start justify-between px-5 py-4 border-b border-gray-200 dark:border-zinc-700">
+                <div>
+                  <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Filtros avanzados</h3>
+                  <p className="text-sm text-gray-600 dark:text-gray-400">Refina la búsqueda por tipo, estado y rol.</p>
+                </div>
+                <button
+                  onClick={() => setFiltersOpen(false)}
+                  className="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+                  aria-label="Cerrar filtros"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="px-5 py-4 space-y-4">
+                <div>
+                  <label className="block text-sm font-medium mb-1 text-gray-800 dark:text-gray-200">Tipo</label>
+                  <select className="w-full border p-2.5 rounded-lg" value={fTipoNombre} onChange={(e) => setFTipoNombre(e.target.value)}>
+                    <option value="">(todos)</option>
+                    {tipos.map((t) => (
+                      <option key={t.id} value={t.nombre}>
+                        {t.nombre}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium mb-1 text-gray-800 dark:text-gray-200">Estado</label>
+                  <select className="w-full border p-2.5 rounded-lg" value={fEstado} onChange={(e) => setFEstado(e.target.value)}>
+                    <option value="">(todos)</option>
+                    {ESTADOS.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium mb-1 text-gray-800 dark:text-gray-200">Rol</label>
+                  <select className="w-full border p-2.5 rounded-lg" value={fRol} onChange={(e) => setFRol(e.target.value)}>
+                    <option value="">(todos)</option>
+                    <option value="DOCENTE">DOCENTE</option>
+                    <option value="ESTUDIANTE">ESTUDIANTE</option>
+                    <option value="null">(sin rol)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between px-5 py-4 border-t border-gray-200 dark:border-zinc-700">
+                <button
+                  onClick={() => {
+                    limpiarFiltros();
+                    setFiltersOpen(false);
+                  }}
+                  className="text-sm text-red-600 hover:text-red-500 dark:text-red-400 dark:hover:text-red-300 font-medium"
+                >
+                  Restablecer filtros
+                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => setFiltersOpen(false)}
+                    className="h-9 rounded-lg border px-4 text-sm hover:bg-gray-50 dark:border-zinc-600 dark:hover:bg-zinc-800"
+                  >
+                    Cerrar
+                  </button>
+                  <button
+                    onClick={() => setFiltersOpen(false)}
+                    className="h-9 rounded-lg px-4 text-sm text-white bg-red-600 hover:bg-red-700"
+                  >
+                    Aplicar
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </Portal>
+      )}
+
     </div>
   );
 }

@@ -1,0 +1,94 @@
+"use client";
+
+import { usePathname } from "next/navigation";
+import Link from "next/link";
+import { ChevronRight, Home } from "lucide-react";
+
+// Mapeo de rutas a nombres legibles
+const routeNames: Record<string, string> = {
+  inicio: "Inicio",
+  historial: "Historial",
+  estadisticas: "Estadísticas",
+  admin: "Administración",
+  pisos: "Pisos",
+  laboratorios: "Laboratorios",
+  aulas: "Aulas",
+  equipos: "Equipos",
+  usuarios: "Usuarios",
+  credenciales: "Credenciales Docente",
+  vista: "Vista",
+  gestion: "Gestión",
+  layout: "Layout",
+  perfil: "Perfil",
+  "cambiar-contrasena": "Cambiar Contraseña",
+  tickets: "Tickets",
+};
+
+export default function Breadcrumbs() {
+  const pathname = usePathname();
+
+  // No mostrar breadcrumbs en login, auth, etc.
+  if (!pathname || pathname === "/" || pathname.startsWith("/auth")) {
+    return null;
+  }
+
+  // Obtener todos los segmentos originales para construir las rutas correctamente
+  const allPaths = pathname.split("/").filter(Boolean);
+
+  // Si solo es /inicio, no mostrar breadcrumbs
+  if (allPaths.length === 1 && allPaths[0] === "inicio") {
+    return null;
+  }
+
+  // Segmentos que no queremos mostrar en el breadcrumb
+  const pathsToSkip = ["admin", "perfil"];
+
+  return (
+    <nav
+      className="fixed top-16 left-0 right-0 bg-white dark:bg-zinc-800 border-b border-gray-200 dark:border-zinc-700 z-20 shadow-sm"
+      aria-label="Breadcrumb"
+    >
+      <div className="max-w-screen-xl mx-auto px-4 py-3">
+        <ol className="flex items-center space-x-2 text-sm">
+          {/* Home */}
+          <li>
+            <Link
+              href="/inicio"
+              className="flex items-center text-gray-500 dark:text-gray-400 hover:text-red-700 dark:hover:text-red-400 transition-colors"
+            >
+              <Home className="w-4 h-4" />
+            </Link>
+          </li>
+
+          {/* Resto de rutas */}
+          {allPaths.map((path, index) => {
+            // Saltar IDs numéricos y segmentos que no queremos mostrar
+            if (/^\d+$/.test(path) || pathsToSkip.includes(path)) {
+              return null;
+            }
+
+            const href = `/${allPaths.slice(0, index + 1).join("/")}`;
+            const isLast = index === allPaths.length - 1;
+            const name = routeNames[path] || path;
+
+            return (
+              <li key={href} className="flex items-center">
+                <ChevronRight className="w-4 h-4 text-gray-400 dark:text-gray-500 mx-1" />
+                {isLast ? (
+                  <span className="font-medium text-gray-900 dark:text-white">{name}</span>
+                ) : (
+                  <Link
+                    href={href}
+                    className="text-gray-500 dark:text-gray-400 hover:text-red-700 dark:hover:text-red-400 transition-colors"
+                  >
+                    {name}
+                  </Link>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+    </nav>
+  );
+}

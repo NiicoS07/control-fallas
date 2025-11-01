@@ -2,10 +2,31 @@
 
 import { useEffect } from "react";
 import { useSession, signOut } from "next-auth/react";
+import { usePathname } from "next/navigation";
 import Image from "next/image";
+import {
+  Home,
+  Activity,
+  History,
+  BarChart3,
+  Building2,
+  Layers,
+  FlaskConical,
+  School,
+  Monitor,
+  Settings,
+  Moon,
+  Sun,
+  UserRound,
+  Users,
+  IdCard
+} from "lucide-react";
+import { useTheme } from "@/contexts/ThemeContext";
 
 export default function Navbar() {
   const { data: session, status } = useSession();
+  const pathname = usePathname();
+  const { theme, toggleTheme } = useTheme();
 
   useEffect(() => {
     // Inicializar Flowbite dinámicamente
@@ -14,10 +35,19 @@ export default function Navbar() {
         flowbite.initFlowbite();
       });
     }
-  }, [session]); // Reinicializar cuando cambia la sesión
+  }, [session]);
 
   const handleSignOut = async () => {
     await signOut({ callbackUrl: "/auth/login" });
+  };
+
+  const isActive = (path: string) => {
+    if (path === "/inicio") return pathname === path;
+    return pathname?.startsWith(path);
+  };
+
+  const isMonitoreoActive = () => {
+    return pathname?.startsWith("/historial") || pathname?.startsWith("/estadisticas");
   };
 
   return (
@@ -64,15 +94,24 @@ export default function Navbar() {
             />
           </a>
 
-          {/* PERFIL CON DROPDOWN */}
-          <div className="flex md:order-2 space-x-3 md:space-x-0 rtl:space-x-reverse">
+          {/* CONTROLES DERECHA */}
+          <div className="flex items-center md:order-2 gap-3 rtl:space-x-reverse">
+            <button
+              onClick={toggleTheme}
+              aria-label={`Cambiar a modo ${theme === "dark" ? "claro" : "oscuro"}`}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-red-200 bg-white text-red-700 shadow-sm transition hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-200 dark:border-zinc-700 dark:bg-zinc-800 dark:text-amber-300 dark:hover:bg-zinc-700 dark:focus:ring-zinc-600"
+              type="button"
+            >
+              {theme === "dark" ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
+            </button>
             <button
               id="dropdownUserButton"
               data-dropdown-toggle="dropdownUser"
-              className="flex items-center text-sm bg-white text-red-700 font-semibold rounded-lg px-4 py-2 hover:bg-gray-100 focus:ring-4 focus:ring-gray-300"
+              aria-label="Menú de perfil"
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-white text-red-700 shadow-sm transition hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-gray-200 dark:bg-zinc-700 dark:text-white dark:hover:bg-zinc-600 dark:focus:ring-zinc-600 px-3"
               type="button"
             >
-              {status === "loading" ? "..." : session?.user?.name || "Perfil"}
+              <UserRound className="w-5 h-5" />
               <svg
                 className="w-4 h-4 ml-2"
                 aria-hidden="true"
@@ -93,13 +132,13 @@ export default function Navbar() {
             {/* DROPDOWN MENU */}
             <div
               id="dropdownUser"
-              className="z-50 hidden my-4 text-base list-none bg-white divide-y divide-gray-100 rounded-lg shadow w-44"
+              className="z-50 hidden my-4 text-base list-none bg-white dark:bg-zinc-700 divide-y divide-gray-100 dark:divide-zinc-600 rounded-lg shadow w-44"
             >
               <div className="px-4 py-3">
-                <span className="block text-sm text-gray-900 font-medium">
+                <span className="block text-sm text-gray-900 dark:text-white font-medium">
                   {session?.user?.name || "Usuario"}
                 </span>
-                <span className="block text-sm text-gray-500 truncate">
+                <span className="block text-sm text-gray-500 dark:text-gray-400 truncate">
                   {session?.user?.email || "Sin email"}
                 </span>
               </div>
@@ -107,18 +146,18 @@ export default function Navbar() {
                 <li>
                   <a
                     href="/perfil/cambiar-contrasena"
-                    className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                    className="block px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-zinc-600"
                   >
                     Cambiar contraseña
                   </a>
                 </li>
                 <li>
-                  <hr className="border-gray-200 my-1" />
+                  <hr className="border-gray-200 dark:border-zinc-600 my-1" />
                 </li>
                 <li>
                   <button
                     onClick={handleSignOut}
-                    className="block w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-gray-100 font-medium"
+                    className="block w-full text-left px-4 py-2 text-sm text-red-600 dark:text-red-400 hover:bg-gray-100 dark:hover:bg-zinc-600 font-medium"
                   >
                     Cerrar sesión
                   </button>
@@ -132,174 +171,177 @@ export default function Navbar() {
             className="items-center justify-between hidden w-full md:flex md:w-auto md:order-1"
             id="navbar-sticky"
           >
-            <ul className="flex flex-col p-4 md:p-0 mt-4 font-semibold border border-red-600 rounded-lg bg-red-600 md:space-x-8 rtl:space-x-reverse md:flex-row md:mt-0 md:border-0 md:bg-transparent">
+            <ul className="flex flex-col p-4 md:p-0 mt-4 font-medium border border-red-600 rounded-lg bg-red-600 md:space-x-6 rtl:space-x-reverse md:flex-row md:mt-0 md:border-0 md:bg-transparent">
+              {/* Inicio */}
               <li>
                 <a
                   href="/inicio"
-                  className="block py-2 px-3 text-white rounded md:p-0 hover:text-gray-200"
+                  className={`flex items-center gap-1.5 py-2 px-3 text-white rounded md:p-0 hover:text-gray-200 transition-colors ${
+                    isActive("/inicio") ? "font-semibold text-white" : ""
+                  }`}
                 >
+                  <Home className="w-4 h-4" />
                   Inicio
                 </a>
               </li>
-              <li>
-                <a
-                  href="/historial"
-                  className="block py-2 px-3 text-white rounded md:p-0 hover:text-gray-200"
-                >
-                  Historial
-                </a>
-              </li>
-              <li>
-                <a
-                  href="/alertas"
-                  className="block py-2 px-3 text-white rounded md:p-0 hover:text-gray-200"
-                >
-                  Alertas
-                </a>
-              </li>
-              <li>
-                <a
-                  href="/admin/pisos"
-                  className="block py-2 px-3 text-white rounded md:p-0 hover:text-gray-200"
-                >
-                  Pisos
-                </a>
-              </li>
+
+              {/* Monitoreo */}
               <li className="relative">
                 <button
-                  id="dropdownLaboratorios"
-                  data-dropdown-toggle="dropdownMenuLaboratorios"
-                  className="flex items-center justify-between w-full py-2 px-3 text-white rounded md:p-0 hover:text-gray-200"
+                  id="dropdownMonitoreo"
+                  data-dropdown-toggle="dropdownMenuMonitoreo"
+                  className={`flex items-center gap-1.5 justify-between w-full py-2 px-3 text-white rounded md:p-0 hover:text-gray-200 transition-colors ${
+                    isMonitoreoActive() ? "font-semibold" : ""
+                  }`}
                 >
-                  Laboratorios
-                  <svg
-                    className="w-4 h-4 ml-1"
-                    aria-hidden="true"
-                    xmlns="http://www.w3.org/2000/svg"
-                    fill="none"
-                    viewBox="0 0 10 6"
-                  >
-                    <path
-                      stroke="currentColor"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth="2"
-                      d="m1 1 4 4 4-4"
-                    />
+                  <Activity className="w-4 h-4" />
+                  Monitoreo
+                  <svg className="w-3.5 h-3.5 ml-1" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 10 6">
+                    <path stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="m1 1 4 4 4-4" />
                   </svg>
                 </button>
                 <div
-                  id="dropdownMenuLaboratorios"
-                  className="z-50 hidden bg-white divide-y divide-gray-100 rounded-lg shadow w-44"
+                  id="dropdownMenuMonitoreo"
+                  className="z-50 hidden bg-white dark:bg-zinc-700 divide-y divide-gray-100 dark:divide-zinc-600 rounded-lg shadow-lg w-52"
                 >
-                  <ul className="py-2 text-sm text-gray-700">
+                  <ul className="py-2 text-sm text-gray-700 dark:text-gray-200">
                     <li>
                       <a
-                        href="/admin/laboratorios"
-                        className="block px-4 py-2 hover:bg-gray-100"
+                        href="/historial"
+                        className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"
                       >
-                        Gestionar
+                        <History className="w-4 h-4" />
+                        Historial
                       </a>
+                    </li>
+                    <li>
+                      <a
+                        href="/estadisticas"
+                        className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"
+                      >
+                        <BarChart3 className="w-4 h-4" />
+                        Estadísticas
+                      </a>
+                    </li>
+                  </ul>
+                </div>
+              </li>
+
+              {/* Espacios */}
+              <li className="relative">
+                <button
+                  id="dropdownEspacios"
+                  data-dropdown-toggle="dropdownMenuEspacios"
+                  className={`flex items-center gap-1.5 justify-between w-full py-2 px-3 text-white rounded md:p-0 hover:text-gray-200 transition-colors ${
+                    isActive("/admin/pisos") || isActive("/admin/laboratorios") || isActive("/laboratorios") || isActive("/admin/aulas") || isActive("/aulas") ? "font-semibold" : ""
+                  }`}
+                >
+                  <Building2 className="w-4 h-4" />
+                  Espacios
+                  <svg className="w-3.5 h-3.5 ml-1" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 10 6">
+                    <path stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="m1 1 4 4 4-4" />
+                  </svg>
+                </button>
+                <div
+                  id="dropdownMenuEspacios"
+                  className="z-50 hidden bg-white dark:bg-zinc-700 divide-y divide-gray-100 dark:divide-zinc-600 rounded-lg shadow-lg w-52"
+                >
+                  <ul className="py-2 text-sm text-gray-700 dark:text-gray-200">
+                    <li>
+                      <a
+                        href="/admin/pisos"
+                        className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"
+                      >
+                        <Layers className="w-4 h-4" />
+                        Pisos
+                      </a>
+                    </li>
+                    <li>
+                      <hr className="my-1 border-gray-200 dark:border-zinc-600" />
+                      <div className="px-4 py-1.5 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">Laboratorios</div>
                     </li>
                     <li>
                       <a
                         href="/laboratorios/vista"
-                        className="block px-4 py-2 hover:bg-gray-100"
+                        className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"
                       >
-                        Ver Layouts
+                        <FlaskConical className="w-4 h-4" />
+                        Ver Laboratorios
                       </a>
                     </li>
-                  </ul>
-                </div>
-              </li>
-              <li className="relative">
-                <button
-                  id="dropdownAulas"
-                  data-dropdown-toggle="dropdownMenuAulas"
-                  className="flex items-center justify-between w-full py-2 px-3 text-white rounded md:p-0 hover:text-gray-200"
-                >
-                  Aulas
-                  <svg
-                    className="w-4 h-4 ml-1"
-                    aria-hidden="true"
-                    xmlns="http://www.w3.org/2000/svg"
-                    fill="none"
-                    viewBox="0 0 10 6"
-                  >
-                    <path
-                      stroke="currentColor"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth="2"
-                      d="m1 1 4 4 4-4"
-                    />
-                  </svg>
-                </button>
-                <div
-                  id="dropdownMenuAulas"
-                  className="z-50 hidden bg-white divide-y divide-gray-100 rounded-lg shadow w-44"
-                >
-                  <ul className="py-2 text-sm text-gray-700">
                     <li>
                       <a
-                        href="/admin/aulas"
-                        className="block px-4 py-2 hover:bg-gray-100"
+                        href="/admin/laboratorios"
+                        className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"
                       >
-                        Gestionar
+                        <Settings className="w-4 h-4" />
+                        Gestionar Laboratorios
                       </a>
+                    </li>
+                    <li>
+                      <hr className="my-1 border-gray-200 dark:border-zinc-600" />
+                      <div className="px-4 py-1.5 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">Aulas</div>
                     </li>
                     <li>
                       <a
                         href="/aulas/vista"
-                        className="block px-4 py-2 hover:bg-gray-100"
+                        className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"
                       >
-                        Ver Layouts
+                        <School className="w-4 h-4" />
+                        Ver Aulas
+                      </a>
+                    </li>
+                    <li>
+                      <a
+                        href="/admin/aulas"
+                        className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"
+                      >
+                        <Settings className="w-4 h-4" />
+                        Gestionar Aulas
                       </a>
                     </li>
                   </ul>
                 </div>
               </li>
+
+              {/* Equipos */}
               <li>
                 <a
                   href="/admin/equipos"
-                  className="block py-2 px-3 text-white rounded md:p-0 hover:text-gray-200"
+                  className={`flex items-center gap-1.5 py-2 px-3 text-white rounded md:p-0 hover:text-gray-200 transition-colors ${
+                    isActive("/admin/equipos") ? "font-semibold" : ""
+                  }`}
                 >
-                  Gestión de Equipos
+                  <Monitor className="w-4 h-4" />
+                  Equipos
                 </a>
               </li>
+
+              {/* Administración (solo ADMIN) */}
               {session?.user && (session.user as any).rol === "ADMIN" && (
                 <li className="relative">
                   <button
-                    id="dropdownGestion"
-                    data-dropdown-toggle="dropdownMenuGestion"
-                    className="flex items-center justify-between w-full py-2 px-3 text-white rounded md:p-0 hover:text-gray-200"
+                    id="dropdownAdmin"
+                    data-dropdown-toggle="dropdownMenuAdmin"
+                    className={`flex items-center gap-1.5 justify-between w-full py-2 px-3 text-white rounded md:p-0 hover:text-gray-200 transition-colors ${
+                      isActive("/admin/usuarios") || isActive("/admin/credenciales") ? "font-semibold" : ""
+                    }`}
                   >
-                    Gestión
-                    <svg
-                      className="w-4 h-4 ml-1"
-                      aria-hidden="true"
-                      xmlns="http://www.w3.org/2000/svg"
-                      fill="none"
-                      viewBox="0 0 10 6"
-                    >
-                      <path
-                        stroke="currentColor"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth="2"
-                        d="m1 1 4 4 4-4"
-                      />
+                    <Settings className="w-4 h-4" />
+                    Administración
+                    <svg className="w-3.5 h-3.5 ml-1" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 10 6">
+                      <path stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="m1 1 4 4 4-4" />
                     </svg>
                   </button>
                   <div
-                    id="dropdownMenuGestion"
-                    className="z-50 hidden bg-white divide-y divide-gray-100 rounded-lg shadow w-56"
+                    id="dropdownMenuAdmin"
+                    className="z-50 hidden bg-white dark:bg-zinc-700 divide-y divide-gray-100 dark:divide-zinc-600 rounded-lg shadow-lg w-56"
                   >
-                    <ul className="py-2 text-sm text-gray-700">
+                    <ul className="py-2 text-sm text-gray-700 dark:text-gray-200">
                       <li>
                         <a
                           href="/admin/usuarios"
-                          className="block px-4 py-2 hover:bg-gray-100"
+                          className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"
                         >
                           Usuarios (Admin/Soporte)
                         </a>
@@ -307,7 +349,7 @@ export default function Navbar() {
                       <li>
                         <a
                           href="/admin/credenciales"
-                          className="block px-4 py-2 hover:bg-gray-100"
+                          className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"
                         >
                           Credenciales Docente
                         </a>
@@ -324,18 +366,16 @@ export default function Navbar() {
       {/* SIDEBAR (solo móvil) */}
       <div
         id="mobile-menu"
-        className="fixed top-0 left-0 z-40 w-72 h-screen transition-transform -translate-x-full bg-red-700 shadow-xl overflow-y-auto"
+        className="fixed top-0 left-0 z-40 w-72 h-screen transition-transform -translate-x-full bg-red-700 dark:bg-red-600 shadow-xl overflow-y-auto"
         tabIndex={-1}
         aria-labelledby="drawer-label"
       >
-        <div className="flex items-center justify-between p-4 border-b border-red-800">
-          <div className="text-white font-semibold text-lg">
-            Menú
-          </div>
+        <div className="flex items-center justify-between p-4 border-b border-red-800/70">
+          <div className="text-white font-semibold text-lg">Menú</div>
           <button
             data-drawer-hide="mobile-menu"
             aria-controls="mobile-menu"
-            className="text-white hover:bg-red-800 rounded-lg p-2 transition-colors"
+            className="text-white hover:bg-red-800/80 rounded-lg p-2 transition-colors"
           >
             <svg
               className="w-5 h-5"
@@ -344,12 +384,7 @@ export default function Navbar() {
               viewBox="0 0 24 24"
               stroke="currentColor"
             >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M6 18L18 6M6 6l12 12"
-              />
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
             </svg>
           </button>
         </div>
@@ -359,77 +394,124 @@ export default function Navbar() {
             <li>
               <a
                 href="/inicio"
-                className="flex items-center py-2.5 px-3 rounded-lg hover:bg-red-800 transition-colors"
+                className={`flex items-center gap-2 py-2.5 px-3 rounded-lg transition-colors ${
+                  isActive('/inicio') ? 'bg-red-800/90' : 'hover:bg-red-800/80'
+                }`}
               >
+                <Home className="w-4 h-4" />
                 Inicio
-              </a>
-            </li>
-            <li>
-              <a
-                href="/historial"
-                className="flex items-center py-2.5 px-3 rounded-lg hover:bg-red-800 transition-colors"
-              >
-                Historial
-              </a>
-            </li>
-            <li>
-              <a
-                href="/alertas"
-                className="flex items-center py-2.5 px-3 rounded-lg hover:bg-red-800 transition-colors"
-              >
-                Alertas
-              </a>
-            </li>
-            <li>
-              <a
-                href="/admin/pisos"
-                className="flex items-center py-2.5 px-3 rounded-lg hover:bg-red-800 transition-colors"
-              >
-                Pisos
               </a>
             </li>
 
             <li className="pt-2">
               <button
-                id="dropdownLaboratoriosMobile"
-                data-dropdown-toggle="dropdownMenuLaboratoriosMobile"
-                className="flex items-center justify-between w-full py-2.5 px-3 rounded-lg hover:bg-red-800 transition-colors"
+                id="dropdownMonitoreoMobile"
+                data-dropdown-toggle="dropdownMenuMonitoreoMobile"
+                className="flex items-center gap-2 justify-between w-full py-2.5 px-3 rounded-lg hover:bg-red-800/80 transition-colors"
               >
-                <span>Laboratorios</span>
-                <svg
-                  className="w-4 h-4"
-                  xmlns="http://www.w3.org/2000/svg"
-                  fill="none"
-                  viewBox="0 0 10 6"
-                >
-                  <path
-                    stroke="currentColor"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2"
-                    d="m1 1 4 4 4-4"
-                  />
+                <div className="flex items-center gap-2">
+                  <Activity className="w-4 h-4" />
+                  <span>Monitoreo</span>
+                </div>
+                <svg className="w-4 h-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 10 6">
+                  <path stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="m1 1 4 4 4-4" />
                 </svg>
               </button>
               <div
-                id="dropdownMenuLaboratoriosMobile"
-                className="hidden mt-1"
+                id="dropdownMenuMonitoreoMobile"
+                className="hidden mt-2 rounded-lg border border-red-600/30 bg-white/95 p-2 shadow-lg text-gray-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-gray-100"
               >
-                <ul className="pl-4 space-y-1">
+                <ul className="space-y-1">
                   <li>
                     <a
-                      href="/admin/laboratorios"
-                      className="flex items-center py-2 px-3 rounded-lg hover:bg-red-800 transition-colors text-sm"
+                      href="/historial"
+                      className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"
                     >
-                      Gestionar
+                      <History className="w-4 h-4" />
+                      Historial
                     </a>
+                  </li>
+                  <li>
+                    <a
+                      href="/estadisticas"
+                      className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"
+                    >
+                      <BarChart3 className="w-4 h-4" />
+                      Estadísticas
+                    </a>
+                  </li>
+                </ul>
+              </div>
+            </li>
+
+            <li>
+              <button
+                id="dropdownEspaciosMobile"
+                data-dropdown-toggle="dropdownMenuEspaciosMobile"
+                className="flex items-center gap-2 justify-between w-full py-2.5 px-3 rounded-lg hover:bg-red-800/80 transition-colors"
+              >
+                <div className="flex items-center gap-2">
+                  <Building2 className="w-4 h-4" />
+                  <span>Espacios</span>
+                </div>
+                <svg className="w-4 h-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 10 6">
+                  <path stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="m1 1 4 4 4-4" />
+                </svg>
+              </button>
+              <div
+                id="dropdownMenuEspaciosMobile"
+                className="hidden mt-2 rounded-lg border border-red-600/30 bg-white/95 p-2 shadow-lg text-gray-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-gray-100"
+              >
+                <ul className="space-y-1">
+                  <li>
+                    <a
+                      href="/admin/pisos"
+                      className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"
+                    >
+                      <Layers className="w-4 h-4" />
+                      Pisos
+                    </a>
+                  </li>
+                  <li className="pt-2">
+                    <div className="px-3 py-1 text-xs font-semibold text-red-700 dark:text-red-200 uppercase">Laboratorios</div>
                   </li>
                   <li>
                     <a
                       href="/laboratorios/vista"
-                      className="flex items-center py-2 px-3 rounded-lg hover:bg-red-800 transition-colors text-sm"
+                      className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"
                     >
-                      Ver Layouts
+                      <FlaskConical className="w-4 h-4" />
+                      Ver Laboratorios
+                    </a>
+                  </li>
+                  <li>
+                    <a
+                      href="/admin/laboratorios"
+                      className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"
+                    >
+                      <Settings className="w-4 h-4" />
+                      Gestionar Laboratorios
+                    </a>
+                  </li>
+                  <li className="pt-2">
+                    <div className="px-3 py-1 text-xs font-semibold text-red-700 dark:text-red-200 uppercase">Aulas</div>
+                  </li>
+                  <li>
+                    <a
+                      href="/aulas/vista"
+                      className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"
+                    >
+                      <School className="w-4 h-4" />
+                      Ver Aulas
+                    </a>
+                  </li>
+                  <li>
+                    <a
+                      href="/admin/aulas"
+                      className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"
+                    >
+                      <Settings className="w-4 h-4" />
+                      Gestionar Aulas
                     </a>
                   </li>
                 </ul>
@@ -437,102 +519,52 @@ export default function Navbar() {
             </li>
 
             <li>
-              <button
-                id="dropdownAulasMobile"
-                data-dropdown-toggle="dropdownMenuAulasMobile"
-                className="flex items-center justify-between w-full py-2.5 px-3 rounded-lg hover:bg-red-800 transition-colors"
-              >
-                <span>Aulas</span>
-                <svg
-                  className="w-4 h-4"
-                  xmlns="http://www.w3.org/2000/svg"
-                  fill="none"
-                  viewBox="0 0 10 6"
-                >
-                  <path
-                    stroke="currentColor"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2"
-                    d="m1 1 4 4 4-4"
-                  />
-                </svg>
-              </button>
-              <div
-                id="dropdownMenuAulasMobile"
-                className="hidden mt-1"
-              >
-                <ul className="pl-4 space-y-1">
-                  <li>
-                    <a
-                      href="/admin/aulas"
-                      className="flex items-center py-2 px-3 rounded-lg hover:bg-red-800 transition-colors text-sm"
-                    >
-                      Gestionar
-                    </a>
-                  </li>
-                  <li>
-                    <a
-                      href="/aulas/vista"
-                      className="flex items-center py-2 px-3 rounded-lg hover:bg-red-800 transition-colors text-sm"
-                    >
-                      Ver Layouts
-                    </a>
-                  </li>
-                </ul>
-              </div>
-            </li>
-
-            <li className="pt-2">
               <a
                 href="/admin/equipos"
-                className="flex items-center py-2.5 px-3 rounded-lg hover:bg-red-800 transition-colors"
+                className={`flex items-center gap-2 py-2.5 px-3 rounded-lg transition-colors ${
+                  isActive('/admin/equipos') ? 'bg-red-800/90' : 'hover:bg-red-800/80'
+                }`}
               >
-                Gestión de Equipos
+                <Monitor className="w-4 h-4" />
+                Equipos
               </a>
             </li>
 
-            {session?.user && (session.user as any).rol === "ADMIN" && (
-              <li>
+            {session?.user && (session.user as any).rol === 'ADMIN' && (
+              <li className="pt-2">
                 <button
-                  id="dropdownGestionMobile"
-                  data-dropdown-toggle="dropdownMenuGestionMobile"
-                  className="flex items-center justify-between w-full py-2.5 px-3 rounded-lg hover:bg-red-800 transition-colors"
+                  id="dropdownAdminMobile"
+                  data-dropdown-toggle="dropdownMenuAdminMobile"
+                  className="flex items-center gap-2 justify-between w-full py-2.5 px-3 rounded-lg hover:bg-red-800/80 transition-colors"
                 >
-                  Gestión
-                  <svg
-                    className="w-4 h-4 ml-1"
-                    xmlns="http://www.w3.org/2000/svg"
-                    fill="none"
-                    viewBox="0 0 10 6"
-                  >
-                    <path
-                      stroke="currentColor"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth="2"
-                      d="m1 1 4 4 4-4"
-                    />
+                  <div className="flex items-center gap-2">
+                    <Settings className="w-4 h-4" />
+                    <span>Administración</span>
+                  </div>
+                  <svg className="w-4 h-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 10 6">
+                    <path stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="m1 1 4 4 4-4" />
                   </svg>
                 </button>
                 <div
-                  id="dropdownMenuGestionMobile"
-                  className="hidden mt-1"
+                  id="dropdownMenuAdminMobile"
+                  className="hidden mt-2 rounded-lg border border-red-600/30 bg-white/95 p-2 shadow-lg text-gray-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-gray-100"
                 >
-                  <ul className="pl-4 space-y-1">
+                  <ul className="space-y-1">
                     <li>
                       <a
                         href="/admin/usuarios"
-                        className="flex items-center py-2 px-3 rounded-lg hover:bg-red-800 transition-colors text-sm"
+                        className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"
                       >
+                        <Users className="w-4 h-4" />
                         Usuarios (Admin/Soporte)
                       </a>
                     </li>
                     <li>
                       <a
                         href="/admin/credenciales"
-                        className="flex items-center py-2 px-3 rounded-lg hover:bg-red-800 transition-colors text-sm"
+                        className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"
                       >
+                        <IdCard className="w-4 h-4" />
                         Credenciales Docente
                       </a>
                     </li>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import { AlertCircle, Loader2 } from "lucide-react";
 
@@ -19,6 +20,7 @@ interface Ticket {
 }
 
 export default function ListaFallas() {
+  const router = useRouter();
   const [fallas, setFallas] = useState<Ticket[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -55,56 +57,61 @@ export default function ListaFallas() {
   if (loading) {
     return (
       <div className="flex items-center justify-center py-8">
-        <Loader2 className="w-6 h-6 animate-spin text-gray-400" />
+        <Loader2 className="w-6 h-6 animate-spin text-gray-400 dark:text-gray-500" />
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-center">
-        <AlertCircle className="w-5 h-5 text-red-600 mx-auto mb-2" />
-        <p className="text-sm text-red-800">{error}</p>
+      <div className="bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-900/40 rounded-lg p-4 text-center">
+        <AlertCircle className="w-5 h-5 text-red-600 dark:text-red-300 mx-auto mb-2" />
+        <p className="text-sm text-red-800 dark:text-red-200">{error}</p>
       </div>
     );
   }
 
   if (fallas.length === 0) {
     return (
-      <div className="bg-white p-6 rounded-lg shadow text-center text-gray-500">
+      <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 p-6 rounded-lg shadow text-center text-gray-500 dark:text-gray-300">
         <p>No hay fallas recientes registradas.</p>
       </div>
     );
   }
 
   return (
-    <ul className="divide-y text-sm">
+    <ul className="divide-y divide-gray-200 dark:divide-zinc-700 text-sm">
       {fallas.map((f) => (
         <li
           key={f.id}
-          className="py-2 px-2 cursor-pointer hover:bg-gray-50 transition"
+          onClick={() => router.push(`/tickets/${f.id}`)}
+          className="py-2 px-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-zinc-800/80 transition-colors rounded-md"
         >
           <div className="flex items-start justify-between gap-2">
             <div className="flex-1 min-w-0">
-              <p className="font-medium truncate">
+              <p className="font-medium text-gray-900 dark:text-gray-100 truncate">
                 {f.titulo || `${f.tipoFalla} - ${f.tipoEquipo}`}
               </p>
-              <p className="text-xs text-gray-500">{f.laboratorio}</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">{f.laboratorio}</p>
               {f.cantidadEquipos > 1 && (
-                <p className="text-xs text-gray-400">
+                <p className="text-xs text-gray-400 dark:text-gray-500">
                   {f.cantidadEquipos} equipos afectados
                 </p>
               )}
             </div>
             <span
               className={`text-xs px-2 py-0.5 rounded-full whitespace-nowrap ${
-                f.estado === 'CRITICO'
-                  ? 'bg-red-100 text-red-800'
-                  : f.estado === 'EN_PROCESO'
-                  ? 'bg-yellow-100 text-yellow-800'
-                  : f.estado === 'RESUELTO'
-                  ? 'bg-green-100 text-green-800'
-                  : 'bg-gray-100 text-gray-800'
+                f.estado === 'PENDIENTE'
+                  ? 'bg-gray-100 text-gray-800 dark:bg-zinc-700 dark:text-gray-200'
+                  : f.estado === 'EN_REVISION'
+                  ? 'bg-blue-100 text-blue-800 dark:bg-blue-500/20 dark:text-blue-200'
+                  : f.estado === 'REPARADO'
+                  ? 'bg-green-100 text-green-800 dark:bg-green-500/20 dark:text-green-200'
+                  : f.estado === 'CERRADO'
+                  ? 'bg-green-100 text-green-800 dark:bg-green-500/20 dark:text-green-200'
+                  : f.estado === 'CANCELADO'
+                  ? 'bg-red-100 text-red-800 dark:bg-red-500/20 dark:text-red-200'
+                  : 'bg-gray-100 text-gray-800 dark:bg-zinc-700 dark:text-gray-200'
               }`}
             >
               {f.estado}
