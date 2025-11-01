@@ -476,7 +476,7 @@ async function handleDragEnd(event: any) {
       });
 
       // 2. Esperar a que TODAS las operaciones del servidor terminen
-      const savePromises: Promise<any>[] = [];
+      const savePromises: Promise<Response>[] = [];
 
       // Guardar layouts de pisos
       for (const pisoData of pisosToSave) {
@@ -500,13 +500,34 @@ async function handleDragEnd(event: any) {
 
       // Esperar a que TODAS las operaciones terminen
       setSavingLayout(true);
-      await Promise.all(savePromises);
+      try {
+        const responses = await Promise.all(savePromises);
 
-      // 3. Extender el bloqueo ANTES de desactivar savingLayout
-      lastSaveTimestamp.current = Date.now();
-      console.log('✅ TODAS las operaciones completadas. Extendiendo bloqueo a:', lastSaveTimestamp.current);
+        // Verificar que todas las respuestas sean exitosas
+        for (const response of responses) {
+          if (!response.ok) {
+            const errorText = await response.text().catch(() => "Error desconocido");
+            console.error('❌ Error al guardar:', response.status, errorText);
+            toast.error(`Error al guardar: ${response.status}`);
+            // Recargar para revertir cambios optimistas
+            window.location.reload();
+            return;
+          }
+        }
 
-      setSavingLayout(false);
+        // 3. Extender el bloqueo ANTES de desactivar savingLayout
+        lastSaveTimestamp.current = Date.now();
+        console.log('✅ TODAS las operaciones completadas exitosamente. Extendiendo bloqueo a:', lastSaveTimestamp.current);
+        toast.success('Laboratorio asignado correctamente');
+      } catch (error) {
+        console.error('❌ Error crítico al guardar:', error);
+        toast.error('Error al guardar los cambios');
+        // Recargar para revertir cambios optimistas
+        window.location.reload();
+        return;
+      } finally {
+        setSavingLayout(false);
+      }
       return;
     }
 
@@ -523,7 +544,7 @@ async function handleDragEnd(event: any) {
       }
 
       // 1. Preparar las operaciones a realizar
-      const savePromises: Promise<any>[] = [];
+      const savePromises: Promise<Response>[] = [];
       const pisosToUpdate: { id: number; layoutJson: any[][] }[] = [];
 
       setPisos((prev) =>
@@ -560,13 +581,34 @@ async function handleDragEnd(event: any) {
 
       // 4. Esperar a que TODO termine
       setSavingLayout(true);
-      await Promise.all(savePromises);
+      try {
+        const responses = await Promise.all(savePromises);
 
-      // 5. Extender bloqueo ANTES de desactivar savingLayout
-      lastSaveTimestamp.current = Date.now();
-      console.log('✅ Desasignación completada. Extendiendo bloqueo a:', lastSaveTimestamp.current);
+        // Verificar que todas las respuestas sean exitosas
+        for (const response of responses) {
+          if (!response.ok) {
+            const errorText = await response.text().catch(() => "Error desconocido");
+            console.error('❌ Error al desasignar:', response.status, errorText);
+            toast.error(`Error al desasignar: ${response.status}`);
+            // Recargar para revertir cambios optimistas
+            window.location.reload();
+            return;
+          }
+        }
 
-      setSavingLayout(false);
+        // 5. Extender bloqueo ANTES de desactivar savingLayout
+        lastSaveTimestamp.current = Date.now();
+        console.log('✅ Desasignación completada exitosamente. Extendiendo bloqueo a:', lastSaveTimestamp.current);
+        toast.success('Laboratorio desasignado correctamente');
+      } catch (error) {
+        console.error('❌ Error crítico al desasignar:', error);
+        toast.error('Error al guardar los cambios');
+        // Recargar para revertir cambios optimistas
+        window.location.reload();
+        return;
+      } finally {
+        setSavingLayout(false);
+      }
     }
   }
 
