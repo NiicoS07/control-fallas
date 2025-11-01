@@ -423,7 +423,19 @@ export default function AsignarEquiposPage() {
 
     Promise.all(updatePromises)
       .then(() => {
-        // El servidor publica el evento automáticamente
+        // Publicar evento SOLO para otras ventanas
+        try {
+          const bc = new BroadcastChannel('equipos-updated');
+          bc.postMessage({
+            type: 'laboratorio-updated',
+            laboratorioId: labId,
+            timestamp: Date.now()
+          });
+          console.log('📢 Evento publicado para otras ventanas');
+          setTimeout(() => bc.close(), 100);
+        } catch (e) {
+          console.warn('No se pudo publicar evento:', e);
+        }
       })
       .catch(err => {
         console.error("Error guardando cambios:", err);
@@ -578,6 +590,22 @@ export default function AsignarEquiposPage() {
 
       // Ejecutar todo en background sin await
       Promise.all(updatePromises)
+        .then(() => {
+          // Publicar evento SOLO para otras ventanas (MapaPisos, etc.)
+          // NO para esta ventana (ya tenemos actualización optimista)
+          try {
+            const bc = new BroadcastChannel('equipos-updated');
+            bc.postMessage({
+              type: 'laboratorio-updated',
+              laboratorioId: labId,
+              timestamp: Date.now()
+            });
+            console.log('📢 Evento publicado para otras ventanas');
+            setTimeout(() => bc.close(), 100);
+          } catch (e) {
+            console.warn('No se pudo publicar evento:', e);
+          }
+        })
         .catch(err => {
           console.error("Error guardando cambios:", err);
           toast.error("Error al guardar, por favor recarga la página");
@@ -639,6 +667,21 @@ export default function AsignarEquiposPage() {
       ];
 
       Promise.all(updatePromises)
+        .then(() => {
+          // Publicar evento SOLO para otras ventanas
+          try {
+            const bc = new BroadcastChannel('equipos-updated');
+            bc.postMessage({
+              type: 'laboratorio-updated',
+              laboratorioId: labId,
+              timestamp: Date.now()
+            });
+            console.log('📢 Evento publicado para otras ventanas');
+            setTimeout(() => bc.close(), 100);
+          } catch (e) {
+            console.warn('No se pudo publicar evento:', e);
+          }
+        })
         .catch(err => {
           console.error("Error guardando cambios:", err);
           toast.error("Error al guardar, por favor recarga la página");
