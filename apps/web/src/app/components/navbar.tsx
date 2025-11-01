@@ -233,7 +233,7 @@ export default function Navbar() {
                   id="dropdownEspacios"
                   data-dropdown-toggle="dropdownMenuEspacios"
                   className={`flex items-center gap-1.5 justify-between w-full py-2 px-3 text-white rounded md:p-0 hover:text-gray-200 transition-colors ${
-                    isActive("/admin/pisos") || isActive("/admin/laboratorios") || isActive("/laboratorios") || isActive("/admin/aulas") || isActive("/aulas") ? "font-semibold" : ""
+                    isActive("/admin/pisos") || isActive("/admin/laboratorios") || isActive("/laboratorios/vista") || isActive("/admin/aulas") || isActive("/aulas/vista") ? "font-semibold" : ""
                   }`}
                 >
                   <Building2 className="w-4 h-4" />

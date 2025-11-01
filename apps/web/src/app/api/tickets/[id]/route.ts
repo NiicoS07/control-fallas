@@ -129,11 +129,13 @@ export async function PUT(
 
     // Si hay observaciones, crear un comentario
     if (observaciones) {
-      await prisma.ticketComentario.create({
+      await prisma.comentarioTicket.create({
         data: {
           ticketId: ticketId,
-          contenido: observaciones,
-          autor: asignadoANombre || 'Sistema',
+          autorId: asignadoA || 'sistema',
+          autorNombre: asignadoANombre || 'Sistema',
+          autorTipo: 'SOPORTE_TECNICO',
+          mensaje: observaciones,
         },
       });
     }
