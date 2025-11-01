@@ -3,7 +3,6 @@
 import { useEffect, useState, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { getRealtimeClient } from "@/lib/realtime";
 import {
   ArrowLeft,
   Save,
@@ -178,21 +177,6 @@ export default function LayoutLaboratorioPage() {
       }
     }
     fetchData();
-
-    // Sincronización en tiempo real con Firebase o BroadcastChannel
-    const client = getRealtimeClient();
-
-    const unsub = client.subscribe("equipos-updated", (data) => {
-      console.log('🔔 Evento equipos-updated recibido en editor de layout lab:', data);
-      if (data?.type === "laboratorio-updated" && data?.laboratorioId === labId) {
-        console.log('♻️ Recargando layout del laboratorio...');
-        fetchData();
-      }
-    });
-
-    return () => {
-      unsub();
-    };
   }, [labId]);
 
   useEffect(() => {

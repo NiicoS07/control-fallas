@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { getRealtimeClient } from "@/lib/realtime";
 import {
   ArrowLeft,
   RefreshCw,
@@ -17,7 +16,6 @@ import {
   LayoutGrid,
   AlertTriangle,
 } from "lucide-react";
-import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 
 type SlotType = "ESTUDIANTE" | "DOCENTE" | "PROYECTOR" | "PASILLO" | "BLOQUEADO";
 type EstadoEquipo = "ACTIVO" | "INACTIVO" | "FALLA_REPORTADA" | "EN_REPARACION" | "DADO_BAJA";
@@ -153,13 +151,6 @@ export default function AsignarEquiposPage() {
     fetchData();
   }, [labId]);
 
-  // ------------------- Realtime sync -------------------
-  useRealtimeSync('equipos-updated', (data) => {
-    console.log('🔔 Web: Evento recibido, actualizando grid...', data);
-    // Solo actualizar el grid sin recargar equipos disponibles
-    refreshGrid();
-  });
-
   async function abrirModalEquipo(equipo: Equipo) {
     setEquipoSeleccionado(equipo);
     setModalOpen(true);
@@ -250,28 +241,6 @@ export default function AsignarEquiposPage() {
       toast.error("Error al cargar el laboratorio");
     } finally {
       setLoading(false);
-    }
-  }
-
-  // Actualizar solo el grid (para eventos en tiempo real)
-  async function refreshGrid() {
-    try {
-      const labRes = await fetch(`/api/laboratorios/${labId}`, { cache: "no-store" });
-      const labData = await labRes.json();
-
-      if (labData.layoutJson && labData.layoutJson.length > 0) {
-        const gridWithEquipos = labData.layoutJson.map((row: Slot[]) =>
-          row.map((slot: Slot) => ({
-            ...slot,
-            equipo: slot.equipo || undefined,
-          }))
-        );
-
-        setGrid(gridWithEquipos);
-        setLaboratorio({ ...labData, layoutJson: gridWithEquipos });
-      }
-    } catch (error) {
-      console.error("Error al actualizar grid:", error);
     }
   }
 
@@ -609,21 +578,6 @@ export default function AsignarEquiposPage() {
 
       // Ejecutar todo en background sin await
       Promise.all(updatePromises)
-        .then(() => {
-          // Publicar evento de sincronización en tiempo real
-          try {
-            const bc = new BroadcastChannel('equipos-updated');
-            bc.postMessage({
-              type: 'laboratorio-updated',
-              laboratorioId: labId,
-              timestamp: Date.now()
-            });
-            console.log('📢 Web: Evento publicado - equipo asignado al laboratorio');
-            setTimeout(() => bc.close(), 100);
-          } catch (e) {
-            console.warn('No se pudo publicar evento:', e);
-          }
-        })
         .catch(err => {
           console.error("Error guardando cambios:", err);
           toast.error("Error al guardar, por favor recarga la página");
@@ -685,21 +639,6 @@ export default function AsignarEquiposPage() {
       ];
 
       Promise.all(updatePromises)
-        .then(() => {
-          // Publicar evento de sincronización en tiempo real
-          try {
-            const bc = new BroadcastChannel('equipos-updated');
-            bc.postMessage({
-              type: 'laboratorio-updated',
-              laboratorioId: labId,
-              timestamp: Date.now()
-            });
-            console.log('📢 Web: Evento publicado - equipo removido manualmente');
-            setTimeout(() => bc.close(), 100);
-          } catch (e) {
-            console.warn('No se pudo publicar evento:', e);
-          }
-        })
         .catch(err => {
           console.error("Error guardando cambios:", err);
           toast.error("Error al guardar, por favor recarga la página");
