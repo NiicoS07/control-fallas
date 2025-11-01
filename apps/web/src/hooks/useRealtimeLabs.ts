@@ -268,7 +268,7 @@ export function usePisoLabsStatuses(labIds: number[]): {
 } {
   const [statuses, setStatuses] = useState<Record<number, LabSummary>>({});
   const [loading, setLoading] = useState(true);
-  const updateTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const updateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingUpdatesRef = useRef<Record<number, LabSummary>>({});
 
   // Throttling: agrupa updates en 16ms (60fps)
@@ -372,7 +372,7 @@ export function usePisoAulasStatuses(aulaIds: number[]): {
 } {
   const [statuses, setStatuses] = useState<Record<number, AulaSummary>>({});
   const [loading, setLoading] = useState(true);
-  const updateTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const updateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingUpdatesRef = useRef<Record<number, AulaSummary>>({});
 
   const scheduleUpdate = (aulaId: number, summary: AulaSummary) => {

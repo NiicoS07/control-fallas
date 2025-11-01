@@ -83,7 +83,7 @@ export default function GestorAulasPage() {
   // refs y throttling
   const containerRefs = useRef<Record<number, HTMLDivElement | null>>({});
   const lastFlipRef = useRef<number>(0);
-  const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastSaveTimestamp = useRef<number>(0); // Timestamp del último save
 
   // Cols por página RESPONSIVO
@@ -468,11 +468,12 @@ export default function GestorAulasPage() {
       // Esperar a que TODAS las operaciones terminen
       setSavingLayout(true);
       await Promise.all(savePromises);
-      setSavingLayout(false);
 
-      // 3. AHORA SÍ extender el bloqueo, después de que TODO terminó
+      // 3. Extender el bloqueo ANTES de desactivar savingLayout
       lastSaveTimestamp.current = Date.now();
       console.log('✅ TODAS las operaciones completadas. Extendiendo bloqueo a:', lastSaveTimestamp.current);
+
+      setSavingLayout(false);
       return;
     }
 
@@ -527,11 +528,12 @@ export default function GestorAulasPage() {
       // 4. Esperar a que TODO termine
       setSavingLayout(true);
       await Promise.all(savePromises);
-      setSavingLayout(false);
 
-      // 5. Extender bloqueo después de que TODO terminó
+      // 5. Extender bloqueo ANTES de desactivar savingLayout
       lastSaveTimestamp.current = Date.now();
       console.log('✅ Desasignación completada. Extendiendo bloqueo a:', lastSaveTimestamp.current);
+
+      setSavingLayout(false);
       return;
     }
   }
