@@ -423,8 +423,9 @@ async function handleDragEnd(event: any) {
         console.log('⏩ Operación en curso, manteniendo bloqueo existente. TimeSince:', timeSinceLastSave, 'ms');
       }
 
-      // 1. Actualizar estado optimista y obtener datos para guardar
-      const pisosToSave: { pisoId: number; layoutJson: any[][] }[] = [];
+      // 1. Preparar los datos para guardar y actualizar estado optimista
+      let pisosToSave: { pisoId: number; layoutJson: any[][] }[] = [];
+      let shouldAbort = false;
 
       setPisos((prev) => {
         const updatedPisos = prev.map((p) => ({
@@ -439,7 +440,10 @@ async function handleDragEnd(event: any) {
         );
         const pisoDestino = updatedPisos.find((p) => p.id === targetPisoId);
 
-        if (!pisoDestino || !pisoDestino.layoutJson) return updatedPisos;
+        if (!pisoDestino || !pisoDestino.layoutJson) {
+          shouldAbort = true;
+          return prev; // No cambiar nada
+        }
 
         // celda destino por coordenadas absolutas
         const destinoCelda = pisoDestino.layoutJson
@@ -449,7 +453,8 @@ async function handleDragEnd(event: any) {
         // 🔒 Si la celda está bloqueada, no permitimos drop
         if (!destinoCelda || destinoCelda.bloqueado) {
           toast.error("❌ No se puede colocar un laboratorio en una zona bloqueada.");
-          return updatedPisos;
+          shouldAbort = true;
+          return prev; // No cambiar nada
         }
 
         const origenCelda = pisoOrigen
@@ -478,13 +483,18 @@ async function handleDragEnd(event: any) {
         }
 
         // Guardar datos para las operaciones del servidor
-        pisosToSave.push({ pisoId: pisoDestino.id, layoutJson: pisoDestino.layoutJson as any[][] });
+        pisosToSave = [{ pisoId: pisoDestino.id, layoutJson: pisoDestino.layoutJson as any[][] }];
         if (pisoOrigen && pisoOrigen.id !== pisoDestino.id && pisoOrigen.layoutJson) {
           pisosToSave.push({ pisoId: pisoOrigen.id, layoutJson: pisoOrigen.layoutJson as any[][] });
         }
 
         return updatedPisos;
       });
+
+      // Si se abortó la operación, salir
+      if (shouldAbort) {
+        return;
+      }
 
       // 2. Esperar a que TODAS las operaciones del servidor terminen
       const savePromises: Promise<Response>[] = [];
@@ -555,8 +565,7 @@ async function handleDragEnd(event: any) {
       }
 
       // 1. Preparar las operaciones a realizar
-      const savePromises: Promise<Response>[] = [];
-      const pisosToUpdate: { id: number; layoutJson: any[][] }[] = [];
+      let pisosToUpdate: { id: number; layoutJson: any[][] }[] = [];
 
       setPisos((prev) =>
         prev.map((p) => {
@@ -571,6 +580,8 @@ async function handleDragEnd(event: any) {
       );
 
       // 2. Guardar todos los layouts modificados
+      const savePromises: Promise<Response>[] = [];
+
       for (const piso of pisosToUpdate) {
         savePromises.push(
           fetch(`/api/pisos/${piso.id}`, {
