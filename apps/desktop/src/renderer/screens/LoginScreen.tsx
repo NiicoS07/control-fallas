@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Settings } from 'lucide-react';
+import { Settings, Eye, EyeOff, Fingerprint, LogIn } from 'lucide-react';
 import { getApiUrl } from '../config/api';
 import ServerConfigModal from '../components/ServerConfigModal';
 
@@ -24,7 +24,6 @@ function LoginScreen({ onLogin }: LoginScreenProps) {
     setIsLoading(true);
 
     try {
-      // Llamar al endpoint de login para Desktop (credenciales docente)
       const response = await fetch(`${apiUrl}/api/auth/login-desktop`, {
         method: 'POST',
         headers: {
@@ -38,12 +37,11 @@ function LoginScreen({ onLogin }: LoginScreenProps) {
 
       if (!response.ok) {
         const errorData = await response.json();
-        throw new Error(errorData.error || 'Error al iniciar sesión');
+        throw new Error(errorData.error || 'Error al iniciar sesion');
       }
 
       const data = await response.json();
 
-      // Extraer información de la credencial
       const userData = {
         id: data.credencial.id,
         username: data.credencial.username,
@@ -53,155 +51,165 @@ function LoginScreen({ onLogin }: LoginScreenProps) {
         type: 'DESKTOP_CREDENTIAL',
       };
 
-      console.log('✅ Login exitoso:', userData.username);
+      console.log('Login exitoso:', userData.username);
       onLogin(userData);
-    } catch (error: any) {
-      console.error('❌ Error en login:', error);
-      setError(error.message || 'Error al iniciar sesión. Verifica tu conexión.');
+    } catch (err: any) {
+      console.error('Error en login:', err);
+      setError(err.message || 'No fue posible iniciar sesion. Revisa tus credenciales o la red.');
       setIsLoading(false);
     }
   };
 
   function handleServerConfigSave() {
-    // Actualizar la URL cuando se guarde la configuración
     setApiUrlState(getApiUrl());
     setShowServerConfig(false);
   }
 
   return (
-    <section className="flex items-center justify-center min-h-screen bg-gray-50">
-      <div className="flex flex-col items-center w-full px-6 py-8" style={{ maxWidth: '28rem' }}>
-        {/* Botón de configuración de servidor */}
-        <button
-          onClick={() => setShowServerConfig(true)}
-          className="absolute top-4 right-4 p-2 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors"
-          title="Configurar servidor"
-        >
-          <Settings className="w-6 h-6" />
-        </button>
-
-        {/* Logo y título */}
-        <div className="flex items-center mb-6">
-          <div
-            className="mr-3 flex items-center justify-center"
-            style={{
-              width: '40px',
-              height: '40px',
-              backgroundColor: '#dc2626',
-              borderRadius: '8px',
-            }}
-          >
-            <span className="text-white font-bold text-xl">I</span>
-          </div>
-          <h1 className="text-2xl font-semibold text-gray-900">
-            Sistema de Control de Fallas
-          </h1>
-        </div>
-
-        {/* Card del formulario */}
-        <div className="w-full bg-white rounded-lg shadow p-6">
-          <h2 className="text-xl font-bold text-gray-900 mb-6">
-            Inicia sesión - Profesores
-          </h2>
-
-          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-            {/* Username */}
-            <div>
-              <label htmlFor="username" className="block mb-2 text-sm font-medium text-gray-900">
-                Usuario
-              </label>
-              <input
-                type="text"
-                id="username"
-                value={formData.username}
-                onChange={(e) => setFormData({ ...formData, username: e.target.value })}
-                placeholder="ssu_lab401"
-                required
-                disabled={isLoading}
-              />
-            </div>
-
-            {/* Password */}
-            <div>
-              <label htmlFor="password" className="block mb-2 text-sm font-medium text-gray-900">
-                Contraseña
-              </label>
-              <div style={{ position: 'relative' }}>
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  id="password"
-                  value={formData.password}
-                  onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                  required
-                  disabled={isLoading}
-                  style={{ paddingRight: '2.5rem' }}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  disabled={isLoading}
-                  style={{
-                    position: 'absolute',
-                    right: '0.75rem',
-                    top: '50%',
-                    transform: 'translateY(-50%)',
-                    background: 'none',
-                    border: 'none',
-                    cursor: 'pointer',
-                    color: '#6b7280',
-                  }}
-                >
-                  {showPassword ? '👁️' : '👁️‍🗨️'}
-                </button>
-              </div>
-            </div>
-
-            {/* Error message */}
-            {error && (
-              <div
-                style={{
-                  padding: '0.75rem',
-                  backgroundColor: '#fee2e2',
-                  borderRadius: '0.5rem',
-                  color: '#991b1b',
-                  fontSize: '0.875rem',
-                }}
-              >
-                {error}
-              </div>
-            )}
-
-            {/* Submit button */}
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="btn btn-primary w-full"
-              style={{ marginTop: '0.5rem' }}
-            >
-              {isLoading ? (
-                <span className="flex items-center gap-2">
-                  <span className="animate-spin">⏳</span>
-                  Iniciando sesión...
-                </span>
-              ) : (
-                'Iniciar Sesión'
-              )}
-            </button>
-          </form>
-        </div>
-
-        {/* Footer */}
-        <p className="mt-6 text-sm text-gray-600">
-          © {new Date().getFullYear()} Inacap. Todos los derechos reservados
-        </p>
-
-        {/* Indicador del servidor actual */}
-        <div className="mt-3 text-xs text-gray-500 font-mono">
-          Servidor: {apiUrl}
-        </div>
+    <section className="relative min-h-screen w-full overflow-hidden bg-slate-950">
+      <div className="absolute inset-0">
+        <div className="absolute inset-0 bg-gradient-to-br from-slate-950 via-slate-900 to-black" />
+        <div className="pointer-events-none absolute -top-28 left-1/4 h-96 w-96 rounded-full bg-red-600/20 blur-3xl" />
+        <div className="pointer-events-none absolute bottom-[-20%] right-1/5 h-[28rem] w-[28rem] rounded-full bg-red-500/10 blur-3xl" />
       </div>
 
-      {/* Modal de configuración de servidor */}
+      <div className="relative z-10 mx-auto flex min-h-screen w-full max-w-6xl flex-col items-center justify-center px-6 py-16">
+        <button
+          onClick={() => setShowServerConfig(true)}
+          className="absolute right-6 top-6 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/10 px-4 py-2 text-sm font-medium text-slate-200 shadow-lg backdrop-blur transition hover:bg-white/20 hover:text-white"
+          title="Configurar servidor"
+        >
+          <Settings className="h-4 w-4" />
+          Servidor
+        </button>
+
+        <div className="grid w-full max-w-5xl gap-8 lg:grid-cols-[1.05fr_0.95fr]">
+          <div className="flex h-full flex-col justify-between rounded-3xl border border-white/15 bg-white/10 p-8 text-slate-100 shadow-2xl backdrop-blur">
+            <div>
+              <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em] text-red-100">
+                <Fingerprint className="h-4 w-4" />
+                Inacap
+              </span>
+              <h1 className="mt-6 text-3xl font-semibold leading-tight text-white lg:text-4xl">
+                Controla el estado de tu laboratorio sin perder tiempo.
+              </h1>
+              <p className="mt-4 text-sm leading-relaxed text-slate-200/80">
+                Accede con tu credencial docente para gestionar incidentes, conocer la salud de los
+                equipos asignados y reportar fallas en segundos.
+              </p>
+            </div>
+
+            <div className="mt-8 space-y-4 text-sm text-slate-200/90">
+              <div className="flex items-start gap-3 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 shadow-sm">
+                <div className="mt-1 h-2 w-2 rounded-full bg-red-400" />
+                <div>
+                  <p className="font-semibold text-white">Sincronizacion en tiempo real</p>
+                  <p className="text-slate-200/70">
+                    Los cambios se reflejan al instante desde el servidor institucional.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 shadow-sm">
+                <div className="mt-1 h-2 w-2 rounded-full bg-red-400" />
+                <div>
+                  <p className="font-semibold text-white">Reportes mas claros</p>
+                  <p className="text-slate-200/70">
+                    Selecciona equipos individuales o multiples y envia detalles precisos de la falla.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-3xl border border-white/10 bg-white/95 p-8 shadow-2xl backdrop-blur">
+            <div className="mb-8">
+              <div className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-red-600 to-red-500 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-white shadow-md">
+                Acceso docente
+              </div>
+              <h2 className="mt-4 text-2xl font-semibold text-slate-900">Inicia sesion para continuar</h2>
+              <p className="mt-1 text-sm text-slate-500">
+                Usa el usuario y clave provistos por el administrador del laboratorio.
+              </p>
+            </div>
+
+            <form onSubmit={handleSubmit} className="space-y-5">
+              <div className="space-y-2">
+                <label htmlFor="username" className="text-sm font-medium text-slate-700">
+                  Usuario
+                </label>
+                <input
+                  type="text"
+                  id="username"
+                  value={formData.username}
+                  onChange={(e) => setFormData({ ...formData, username: e.target.value })}
+                  placeholder="ssu_lab401"
+                  required
+                  disabled={isLoading}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-medium text-slate-900 placeholder:text-slate-400 shadow-sm transition focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-500/30 disabled:opacity-60"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <label htmlFor="password" className="text-sm font-medium text-slate-700">
+                  Contrasena
+                </label>
+                <div className="relative">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    id="password"
+                    value={formData.password}
+                    onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                    required
+                    disabled={isLoading}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 pr-12 text-sm font-medium text-slate-900 placeholder:text-slate-400 shadow-sm transition focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-500/30 disabled:opacity-60"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    disabled={isLoading}
+                    className="absolute inset-y-0 right-3 inline-flex items-center justify-center rounded-lg px-2 text-slate-500 transition hover:text-slate-700 disabled:opacity-60"
+                  >
+                    {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                  </button>
+                </div>
+              </div>
+
+              {error && (
+                <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 shadow-sm">
+                  {error}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={isLoading}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-red-600 to-red-500 px-4 py-3 text-sm font-semibold text-white shadow-lg transition hover:from-red-500 hover:to-red-600 focus:outline-none focus:ring-2 focus:ring-red-500/40 focus:ring-offset-2 focus:ring-offset-white disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isLoading ? (
+                  <>
+                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                    Validando credenciales...
+                  </>
+                ) : (
+                  <>
+                    <LogIn className="h-4 w-4" />
+                    Iniciar sesion
+                  </>
+                )}
+              </button>
+            </form>
+
+            <div className="mt-6 rounded-2xl border border-slate-200/80 bg-slate-50 px-4 py-3 text-xs text-slate-500 shadow-sm">
+              Servidor actual: <span className="font-mono text-slate-700">{apiUrl}</span>
+            </div>
+          </div>
+        </div>
+
+        <p className="mt-12 text-xs text-slate-400">
+          {`Copyright ${new Date().getFullYear()} Inacap. Todos los derechos reservados.`}
+        </p>
+      </div>
+
       {showServerConfig && (
         <ServerConfigModal
           onClose={() => setShowServerConfig(false)}

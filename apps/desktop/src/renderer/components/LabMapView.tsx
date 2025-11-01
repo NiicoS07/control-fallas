@@ -1,5 +1,5 @@
 import React from 'react';
-import { Monitor, User, AlertTriangle, Projector } from 'lucide-react';
+import { Monitor, User, AlertTriangle, Projector, Check } from 'lucide-react';
 
 type SlotType = 'ESTUDIANTE' | 'DOCENTE' | 'PROYECTOR' | 'PASILLO' | 'BLOQUEADO' | 'VACIO';
 type EstadoEquipo = 'ACTIVO' | 'INACTIVO' | 'FALLA_REPORTADA' | 'EN_REPARACION' | 'DADO_BAJA';
@@ -31,217 +31,153 @@ interface Slot {
 interface LabMapViewProps {
   layout: Slot[][];
   onSlotClick?: (slot: Slot) => void;
-  currentEquipoId?: number; // ID del equipo actual (PC donde está instalada la app)
-  selectedEquipos?: number[]; // IDs de equipos seleccionados para reporte
-  selectionMode?: boolean; // Modo de selección múltiple activo
+  currentEquipoId?: number;
+  selectedEquipos?: number[];
+  selectionMode?: boolean;
 }
 
-function LabMapView({ layout, onSlotClick, currentEquipoId, selectedEquipos = [], selectionMode = false }: LabMapViewProps) {
+function LabMapView({
+  layout,
+  onSlotClick,
+  currentEquipoId,
+  selectedEquipos = [],
+  selectionMode = false,
+}: LabMapViewProps) {
   if (!layout || layout.length === 0) {
     return (
-      <div className="flex items-center justify-center h-64 bg-gray-50 rounded-lg border-2 border-dashed border-gray-300">
-        <p className="text-gray-500 text-sm">No hay layout configurado para este laboratorio</p>
+      <div className="flex h-64 flex-col items-center justify-center rounded-3xl border border-dashed border-slate-300 bg-slate-50">
+        <p className="text-sm font-medium text-slate-500">No hay un plano configurado para este laboratorio.</p>
+        <p className="mt-1 text-xs text-slate-400">Solicita al administrador que cargue la distribucion de equipos.</p>
       </div>
     );
   }
 
-  function getEstadoColor(estado: EstadoEquipo): string {
-    switch (estado) {
-      case 'ACTIVO':
-        return 'bg-green-500';
-      case 'INACTIVO':
-        return 'bg-blue-500';
-      case 'FALLA_REPORTADA':
-        return 'bg-red-500';
-      case 'EN_REPARACION':
-        return 'bg-yellow-500';
-      case 'DADO_BAJA':
-        return 'bg-gray-600';
-      default:
-        return 'bg-gray-300';
-    }
-  }
-
-  function getEstadoLabel(estado: EstadoEquipo): string {
-    switch (estado) {
-      case 'ACTIVO':
-        return 'Activo';
-      case 'INACTIVO':
-        return 'Inactivo';
-      case 'FALLA_REPORTADA':
-        return 'Falla Reportada';
-      case 'EN_REPARACION':
-        return 'En Reparación';
-      case 'DADO_BAJA':
-        return 'Dado de Baja';
-      default:
-        return 'Desconocido';
-    }
-  }
+  const sizeClasses = 'w-12 h-12 sm:w-14 sm:h-14 md:w-16 md:h-16 lg:w-20 lg:h-20';
+  const baseClasses =
+    'relative flex items-center justify-center rounded-xl text-[0.65rem] sm:text-xs font-semibold transition-all duration-150 ease-out';
+  const buttonClasses =
+    'border-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/60 focus-visible:ring-offset-2 focus-visible:ring-offset-white';
 
   function renderSlot(slot: Slot) {
-    // Tamaños responsivos: más pequeños en pantallas pequeñas, más grandes en pantallas grandes
-    const baseClasses = 'w-12 h-12 sm:w-14 sm:h-14 md:w-16 md:h-16 lg:w-20 lg:h-20 rounded-lg sm:rounded-xl flex items-center justify-center text-xs transition-all';
     const isCurrentEquipo = currentEquipoId && slot.equipoId === currentEquipoId;
     const isSelected = slot.equipoId && selectedEquipos.includes(slot.equipoId);
 
-    // Slot bloqueado
     if (slot.type === 'BLOQUEADO') {
       return (
         <div
           key={slot.id}
-          className={`${baseClasses} bg-gray-300 border border-gray-400 grid place-items-center text-xs font-medium text-gray-700 text-center px-1`}
+          className={`${sizeClasses} ${baseClasses} border border-slate-200 bg-slate-200/70 text-[0.55rem] font-medium text-slate-600`}
         >
           {slot.label || 'Bloqueado'}
         </div>
       );
     }
 
-    // Pasillo
     if (slot.type === 'PASILLO') {
       return (
         <div
           key={slot.id}
-          className={`${baseClasses} bg-gray-50 border border-gray-200 shadow-inner opacity-70`}
+          className={`${sizeClasses} ${baseClasses} border border-transparent bg-gradient-to-br from-white to-slate-100 opacity-60`}
+          aria-hidden="true"
         />
       );
     }
 
-    // Proyector sin equipo
     if (slot.type === 'PROYECTOR' && !slot.equipo) {
       return (
         <div
           key={slot.id}
-          className={`${baseClasses} bg-purple-50 border-2 border-dashed border-purple-300`}
+          className={`${sizeClasses} ${baseClasses} border-2 border-dashed border-purple-300 bg-purple-50`}
+          title="Proyector"
         >
-          <Projector className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6 lg:w-7 lg:h-7 text-purple-600" />
+          <Projector className="h-5 w-5 text-purple-600" />
         </div>
       );
     }
 
-    // Proyector con equipo
-    if (slot.type === 'PROYECTOR' && slot.equipo) {
-      const equipo = slot.equipo;
-
-      // Colores según el estado
-      let bgColor = 'bg-green-50';
-      let borderColor = 'border-green-300';
-      let textColor = 'text-green-700';
-
-      if (equipo.estado === 'FALLA_REPORTADA') {
-        bgColor = 'bg-red-50';
-        borderColor = 'border-red-300';
-        textColor = 'text-red-800';
-      } else if (equipo.estado === 'EN_REPARACION') {
-        bgColor = 'bg-amber-50';
-        borderColor = 'border-amber-400';
-        textColor = 'text-amber-800';
-      } else if (equipo.estado === 'INACTIVO') {
-        bgColor = 'bg-blue-50';
-        borderColor = 'border-blue-300';
-        textColor = 'text-blue-700';
-      } else if (equipo.estado === 'DADO_BAJA') {
-        bgColor = 'bg-gray-600';
-        borderColor = 'border-gray-700';
-        textColor = 'text-white';
-      }
-
-      return (
-        <button
-          key={slot.id}
-          onClick={() => onSlotClick && onSlotClick(slot)}
-          className={`${baseClasses} ${bgColor} ${borderColor} ${textColor} border rounded-xl font-semibold hover:scale-[1.04] hover:z-10 relative transition-transform duration-150 ease-out cursor-pointer`}
-        >
-          <Projector className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6 lg:w-7 lg:h-7" />
-          {equipo.estado !== 'ACTIVO' && (
-            <AlertTriangle className="absolute -top-1 -right-1 w-3 h-3 sm:w-4 sm:h-4 text-red-600 bg-white rounded-full p-0.5" />
-          )}
-        </button>
-      );
+    const tooltipParts: string[] = [];
+    if (slot.label) {
+      tooltipParts.push(slot.label);
     }
 
-    // Slot vacío (sin equipo asignado)
     if (!slot.equipo) {
-      const isEmpty = slot.type === 'VACIO';
+      if (slot.type === 'DOCENTE' || slot.type === 'ESTUDIANTE') {
+        tooltipParts.push('Puesto sin equipo');
+      }
       return (
         <div
           key={slot.id}
-          className={`${baseClasses} ${
-            isEmpty
-              ? 'bg-gray-50 border border-gray-200 shadow-inner opacity-70'
-              : 'bg-white border border-gray-300 rounded-xl shadow-sm'
-          } flex items-center justify-center`}
+          className={`${sizeClasses} ${baseClasses} border border-slate-200 bg-white text-slate-400 shadow-sm`}
+          title={tooltipParts.join(' | ') || 'Sin equipo asignado'}
         >
-          {(slot.type === 'DOCENTE' || slot.type === 'ESTUDIANTE') && (
-            <Monitor className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6 lg:w-7 lg:h-7 text-gray-400" />
-          )}
+          {(slot.type === 'DOCENTE' || slot.type === 'ESTUDIANTE') && <Monitor className="h-5 w-5" />}
         </div>
       );
     }
 
-    // Slot con equipo
     const equipo = slot.equipo;
+    const estado = equipo.estado;
 
-    // Colores según el estado (aplica tanto a estudiantes como docentes)
+    const tooltip = [
+      equipo.tipo?.nombre,
+      equipo.rol ? (equipo.rol === 'DOCENTE' ? 'Docente' : 'Estudiante') : null,
+      `Estado: ${estado.replace('_', ' ').toLowerCase()}`,
+    ]
+      .filter(Boolean)
+      .join(' | ');
+
     let bgColor = 'bg-green-50';
     let borderColor = 'border-green-300';
     let textColor = 'text-green-700';
 
-    if (equipo.estado === 'FALLA_REPORTADA') {
-      // Rojo para fallas reportadas
+    if (estado === 'FALLA_REPORTADA') {
       bgColor = 'bg-red-50';
       borderColor = 'border-red-300';
       textColor = 'text-red-800';
-    } else if (equipo.estado === 'EN_REPARACION') {
-      // Amarillo para equipos en reparación
+    } else if (estado === 'EN_REPARACION') {
       bgColor = 'bg-amber-50';
-      borderColor = 'border-amber-400';
+      borderColor = 'border-amber-300';
       textColor = 'text-amber-800';
-    } else if (equipo.estado === 'INACTIVO') {
-      // Azul para inactivos
+    } else if (estado === 'INACTIVO') {
       bgColor = 'bg-blue-50';
       borderColor = 'border-blue-300';
       textColor = 'text-blue-700';
-    } else if (equipo.estado === 'DADO_BAJA') {
-      bgColor = 'bg-gray-600';
-      borderColor = 'border-gray-700';
+    } else if (estado === 'DADO_BAJA') {
+      bgColor = 'bg-slate-600';
+      borderColor = 'border-slate-700';
       textColor = 'text-white';
     }
-    // PC docente ahora usa los mismos colores según estado que los demás
 
-    // Ícono diferente para PC del docente
-    const Icon = equipo.rol === 'DOCENTE' ? User : Monitor;
-
-    // El equipo actual NO sobrescribe colores, solo agrega borde especial
-    // (se maneja con ring-4 en el className más abajo)
-
-    // Si está en modo selección y está seleccionado, resaltar con amarillo/naranja
     if (selectionMode && isSelected) {
-      bgColor = 'bg-gradient-to-br from-orange-400 to-orange-500';
-      borderColor = 'border-orange-300';
+      bgColor = 'bg-gradient-to-br from-orange-500 to-orange-400';
+      borderColor = 'border-orange-400';
       textColor = 'text-white';
     }
+
+    const Icon = equipo.rol === 'DOCENTE' ? User : Monitor;
 
     return (
       <button
         key={slot.id}
+        type="button"
         onClick={() => onSlotClick && onSlotClick(slot)}
-        className={`${baseClasses} ${bgColor} ${borderColor} ${textColor} border-2 rounded-xl font-semibold hover:scale-[1.04] hover:z-10 relative transition-transform duration-150 ease-out cursor-pointer ${
-          isCurrentEquipo ? 'ring-2 sm:ring-3 ring-blue-400 ring-offset-1 shadow-lg' : ''
-        } ${isSelected && selectionMode ? 'ring-2 sm:ring-4 ring-orange-300 shadow-lg' : ''}`}
+        title={tooltip}
+        className={`${sizeClasses} ${baseClasses} ${buttonClasses} ${bgColor} ${borderColor} ${textColor} ${
+          isCurrentEquipo ? 'ring-2 ring-blue-400 ring-offset-1 shadow-lg' : 'shadow-sm'
+        } ${isSelected && selectionMode ? 'ring-2 ring-orange-300 shadow-lg' : ''}`}
       >
-        <Icon className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6 lg:w-7 lg:h-7" />
-        {equipo.estado !== 'ACTIVO' && !isCurrentEquipo && !isSelected && (
-          <AlertTriangle className="absolute -top-1 -right-1 w-3 h-3 sm:w-4 sm:h-4 text-red-600 bg-white rounded-full p-0.5" />
+        <Icon className="h-5 w-5" />
+        {estado !== 'ACTIVO' && !isCurrentEquipo && !isSelected && (
+          <AlertTriangle className="absolute -top-1 -right-1 h-4 w-4 rounded-full bg-white p-0.5 text-red-600 shadow" />
         )}
         {isCurrentEquipo && !selectionMode && (
-          <div className="absolute -top-5 sm:-top-6 left-1/2 -translate-x-1/2 bg-blue-600 text-white text-[0.55rem] sm:text-[0.65rem] px-1.5 sm:px-2 py-0.5 rounded whitespace-nowrap font-semibold shadow">
+          <span className="absolute -top-5 left-1/2 -translate-x-1/2 rounded-full bg-blue-600 px-2 py-0.5 text-[0.55rem] font-semibold uppercase tracking-wide text-white shadow">
             Este PC
-          </div>
+          </span>
         )}
         {isSelected && selectionMode && (
-          <div className="absolute -top-2 -right-2 w-5 h-5 sm:w-6 sm:h-6 bg-orange-600 text-white rounded-full flex items-center justify-center text-[0.6rem] sm:text-xs font-bold shadow-lg">
-            ✓
+          <div className="absolute -top-2 -right-2 flex h-6 w-6 items-center justify-center rounded-full bg-orange-500 text-white shadow-lg">
+            <Check className="h-3.5 w-3.5" />
           </div>
         )}
       </button>
@@ -249,35 +185,35 @@ function LabMapView({ layout, onSlotClick, currentEquipoId, selectedEquipos = []
   }
 
   return (
-    <div className="w-full overflow-x-auto bg-white rounded-xl shadow p-3 sm:p-4 md:p-6">
+    <div className="w-full overflow-x-auto">
       <div className="inline-block min-w-full">
-        <div className="flex flex-col gap-1 sm:gap-1.5 md:gap-2 px-1 pt-2 pb-2" style={{ width: 'fit-content' }}>
+        <div className="flex flex-col gap-1.5 px-1 pt-2 pb-4" style={{ width: 'fit-content' }}>
           {layout.map((row, y) => (
-            <div key={y} className="flex justify-center gap-1 sm:gap-1.5 md:gap-2">
+            <div key={y} className="flex justify-center gap-1.5 md:gap-2">
               {row.map((slot) => renderSlot(slot))}
             </div>
           ))}
         </div>
       </div>
 
-      {/* Leyenda */}
-      <div className="flex items-center justify-center sm:justify-end text-sm pt-3 sm:pt-4 border-t mt-3 sm:mt-4">
-        <div className="flex flex-wrap gap-2 sm:gap-3 text-[0.65rem] sm:text-xs">
-          <span className="flex items-center gap-1">
-            <span className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded bg-green-500"></span>
-            <span className="hidden sm:inline">Activo</span>
-            <span className="sm:hidden">Act.</span>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-3 text-[0.65rem] text-slate-500 sm:text-xs">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="inline-flex items-center gap-2 rounded-full bg-green-100 px-2.5 py-1 text-green-700">
+            <span className="h-3 w-3 rounded-full bg-green-500" />
+            Activo
           </span>
-          <span className="flex items-center gap-1">
-            <span className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded bg-red-500"></span>
+          <span className="inline-flex items-center gap-2 rounded-full bg-red-100 px-2.5 py-1 text-red-700">
+            <span className="h-3 w-3 rounded-full bg-red-500" />
             Falla
           </span>
-          <span className="flex items-center gap-1">
-            <span className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded bg-yellow-500"></span>
-            <span className="hidden sm:inline">Reparación</span>
-            <span className="sm:hidden">Rep.</span>
+          <span className="inline-flex items-center gap-2 rounded-full bg-amber-100 px-2.5 py-1 text-amber-700">
+            <span className="h-3 w-3 rounded-full bg-amber-500" />
+            Reparacion
           </span>
         </div>
+        <span className="hidden rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[0.6rem] font-medium text-slate-500 sm:inline">
+          Selecciona un equipo para ver sus detalles o crear un reporte.
+        </span>
       </div>
     </div>
   );
