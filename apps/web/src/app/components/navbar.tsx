@@ -275,7 +275,7 @@ export default function Navbar() {
                         className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"
                       >
                         <Settings className="w-4 h-4" />
-                        Gestionar Laboratorios
+                        Asignar Laboratorios
                       </a>
                     </li>
                     <li>
@@ -297,7 +297,7 @@ export default function Navbar() {
                         className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"
                       >
                         <Settings className="w-4 h-4" />
-                        Gestionar Aulas
+                        Asignar Aulas
                       </a>
                     </li>
                   </ul>
@@ -490,7 +490,7 @@ export default function Navbar() {
                       className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"
                     >
                       <Settings className="w-4 h-4" />
-                      Gestionar Laboratorios
+                      Asignar Laboratorios
                     </a>
                   </li>
                   <li className="pt-2">
@@ -511,7 +511,7 @@ export default function Navbar() {
                       className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"
                     >
                       <Settings className="w-4 h-4" />
-                      Gestionar Aulas
+                      Asignar Aulas
                     </a>
                   </li>
                 </ul>

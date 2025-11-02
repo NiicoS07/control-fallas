@@ -404,17 +404,17 @@ export default function LayoutLaboratorioPage() {
   function getSlotColor(type: SlotType) {
     switch (type) {
       case "PASILLO":
-        return "bg-gray-100";
+        return "bg-gray-100 dark:bg-zinc-800/60";
       case "PROYECTOR":
-        return "bg-purple-100 border-purple-400";
+        return "bg-purple-100 border-purple-400 dark:bg-purple-500/20 dark:border-purple-400/60";
       case "DOCENTE":
-        return "bg-blue-100 border-blue-400";
+        return "bg-blue-100 border-blue-400 dark:bg-blue-500/20 dark:border-blue-400/60";
       case "BLOQUEADO":
-        return "bg-gray-300 border-gray-400";
+        return "bg-gray-300 border-gray-400 dark:bg-zinc-700 dark:border-zinc-500";
       case "VACIO":
-        return "bg-gray-50 border-gray-200 border-dashed";
+        return "bg-gray-50 border-gray-200 border-dashed dark:bg-zinc-800/60 dark:border-zinc-600";
       default:
-        return "bg-white border-gray-300";
+        return "bg-white border-gray-300 dark:bg-zinc-800 dark:border-zinc-600";
     }
   }
 
@@ -429,10 +429,10 @@ export default function LayoutLaboratorioPage() {
     const borderClasses = ["border-0"];
 
     // Solo agregar bordes donde NO hay conexión
-    if (!hasTopPasillo) borderClasses.push("border-t-2 border-t-gray-300");
-    if (!hasBottomPasillo) borderClasses.push("border-b-2 border-b-gray-300");
-    if (!hasLeftPasillo) borderClasses.push("border-l-2 border-l-gray-300");
-    if (!hasRightPasillo) borderClasses.push("border-r-2 border-r-gray-300");
+    if (!hasTopPasillo) borderClasses.push("border-t-2 border-t-gray-300 dark:border-t-zinc-600");
+    if (!hasBottomPasillo) borderClasses.push("border-b-2 border-b-gray-300 dark:border-b-zinc-600");
+    if (!hasLeftPasillo) borderClasses.push("border-l-2 border-l-gray-300 dark:border-l-zinc-600");
+    if (!hasRightPasillo) borderClasses.push("border-r-2 border-r-gray-300 dark:border-r-zinc-600");
 
     // Construir clases de border-radius
     const corners = [];
@@ -489,7 +489,7 @@ export default function LayoutLaboratorioPage() {
   }
 
   return (
-    <div className="flex flex-col min-h-screen bg-gray-50">
+    <div className="flex flex-col min-h-screen bg-gray-50 dark:bg-zinc-950">
 
       <main className="flex-1 p-4 sm:p-6">
         {/* Header */}
@@ -512,7 +512,7 @@ export default function LayoutLaboratorioPage() {
             </button>
             <button
               onClick={() => router.push("/admin/laboratorios/gestion")}
-              className="inline-flex items-center gap-2 text-sm px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition"
+              className="inline-flex items-center gap-2 text-sm px-4 py-2 border border-gray-300 dark:border-zinc-700 rounded-lg hover:bg-gray-50 dark:hover:bg-zinc-800 transition"
             >
               <ArrowLeft className="w-4 h-4" />
               Volver
@@ -537,14 +537,14 @@ export default function LayoutLaboratorioPage() {
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
           {/* Plantillas - IZQUIERDA EN PC */}
           <div className="lg:col-span-1 space-y-4 order-1">
-            <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-4">
+            <div className="bg-white dark:bg-zinc-900 rounded-xl shadow-sm border border-gray-200 dark:border-zinc-700 p-4">
               <h3 className="font-semibold text-sm mb-3">Plantillas Inacap</h3>
               <div className="space-y-2">
                 {PRESETS.map((preset) => (
                   <button
                     key={preset.name}
                     onClick={() => aplicarPreset(preset)}
-                    className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 transition text-left"
+                    className="w-full px-3 py-2 text-sm border border-gray-300 dark:border-zinc-700 rounded-lg hover:bg-gray-50 dark:hover:bg-zinc-800 transition text-left"
                   >
                     {preset.name}
                   </button>
@@ -554,11 +554,11 @@ export default function LayoutLaboratorioPage() {
           </div>
 
           {/* Grid Layout - CENTRO */}
-          <div className="lg:col-span-3 bg-white rounded-xl shadow-sm border border-gray-200 p-4 sm:p-6 order-2">
+          <div className="lg:col-span-3 bg-white dark:bg-zinc-900 rounded-xl shadow-sm border border-gray-200 dark:border-zinc-700 p-4 sm:p-6 order-2">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-lg font-semibold text-gray-800">Vista del Laboratorio</h2>
               <div className="text-sm text-gray-500">
-                {config.rows} × {config.cols} = {config.rows * config.cols} slots
+                {config.rows} Ãƒâ€” {config.cols} = {config.rows * config.cols} slots
               </div>
             </div>
 
@@ -582,10 +582,10 @@ export default function LayoutLaboratorioPage() {
 
                           // Construir bordes del pasillo de fondo
                           const pasilloFondoBorders = [];
-                          if (!hasTopPasillo) pasilloFondoBorders.push("border-t-2 border-t-gray-300");
-                          if (!hasBottomPasillo) pasilloFondoBorders.push("border-b-2 border-b-gray-300");
-                          if (!hasLeftPasillo) pasilloFondoBorders.push("border-l-2 border-l-gray-300");
-                          if (!hasRightPasillo) pasilloFondoBorders.push("border-r-2 border-r-gray-300");
+                          if (!hasTopPasillo) pasilloFondoBorders.push("border-t-2 border-t-gray-300 dark:border-t-zinc-600");
+                          if (!hasBottomPasillo) pasilloFondoBorders.push("border-b-2 border-b-gray-300 dark:border-b-zinc-600");
+                          if (!hasLeftPasillo) pasilloFondoBorders.push("border-l-2 border-l-gray-300 dark:border-l-zinc-600");
+                          if (!hasRightPasillo) pasilloFondoBorders.push("border-r-2 border-r-gray-300 dark:border-r-zinc-600");
 
                           // Padding para extender el pasillo y conectar
                           const pasilloFondoPadding = [];
@@ -606,14 +606,14 @@ export default function LayoutLaboratorioPage() {
                               className="relative w-14 h-14 sm:w-16 sm:h-16 flex items-start justify-center"
                             >
                               {/* Pasillo de fondo con conexión a pasillos adyacentes */}
-                              <div className={`absolute inset-0 bg-gray-100 border-0 ${pasilloFondoBorders.join(" ")} ${pasilloFondoPadding.join(" ")}`} />
+                              <div className={`absolute inset-0 bg-gray-100 dark:bg-zinc-800/60 border-0 ${pasilloFondoBorders.join(" ")} ${pasilloFondoPadding.join(" ")}`} />
 
                               {/* Proyector flotante más pequeño */}
                               <div
                                 className={`
                                   relative mt-1 w-10 h-8 sm:w-12 sm:h-10 z-10
                                   flex flex-col items-center justify-center transition-all
-                                  bg-purple-100 border-2 border-purple-400 rounded-lg
+                                  bg-purple-100 border-2 border-purple-400 dark:bg-purple-500/20 dark:border-purple-400/60 rounded-lg
                                   ${currentTool ? "cursor-crosshair" : "cursor-default"}
                                   hover:shadow-md hover:scale-105
                                 `}
@@ -647,9 +647,9 @@ export default function LayoutLaboratorioPage() {
                             >
                               {/* Puente hacia arriba si hay pasillo arriba */}
                               {pasilloInfo.hasTopPasillo && (
-                                <div className={`absolute -top-1 h-1 bg-gray-100 z-10 border-0
-                                  ${!pasilloInfo.hasLeftPasillo ? 'left-0 border-l-2 border-l-gray-300' : '-left-1'}
-                                  ${!pasilloInfo.hasRightPasillo ? 'right-0 border-r-2 border-r-gray-300' : '-right-1'}`}
+                                <div className={`absolute -top-1 h-1 bg-gray-100 dark:bg-zinc-800/60 z-10 border-0
+                                  ${!pasilloInfo.hasLeftPasillo ? 'left-0 border-l-2 border-l-gray-300 dark:border-l-zinc-600' : '-left-1'}
+                                  ${!pasilloInfo.hasRightPasillo ? 'right-0 border-r-2 border-r-gray-300 dark:border-r-zinc-600' : '-right-1'}`}
                                   style={{
                                     left: pasilloInfo.hasLeftPasillo ? '-0.25rem' : '0',
                                     right: pasilloInfo.hasRightPasillo ? '-0.25rem' : '0'
@@ -658,9 +658,9 @@ export default function LayoutLaboratorioPage() {
                               )}
                               {/* Puente hacia abajo si hay pasillo abajo */}
                               {pasilloInfo.hasBottomPasillo && (
-                                <div className={`absolute -bottom-1 h-1 bg-gray-100 z-10 border-0
-                                  ${!pasilloInfo.hasLeftPasillo ? 'left-0 border-l-2 border-l-gray-300' : '-left-1'}
-                                  ${!pasilloInfo.hasRightPasillo ? 'right-0 border-r-2 border-r-gray-300' : '-right-1'}`}
+                                <div className={`absolute -bottom-1 h-1 bg-gray-100 dark:bg-zinc-800/60 z-10 border-0
+                                  ${!pasilloInfo.hasLeftPasillo ? 'left-0 border-l-2 border-l-gray-300 dark:border-l-zinc-600' : '-left-1'}
+                                  ${!pasilloInfo.hasRightPasillo ? 'right-0 border-r-2 border-r-gray-300 dark:border-r-zinc-600' : '-right-1'}`}
                                   style={{
                                     left: pasilloInfo.hasLeftPasillo ? '-0.25rem' : '0',
                                     right: pasilloInfo.hasRightPasillo ? '-0.25rem' : '0'
@@ -669,9 +669,9 @@ export default function LayoutLaboratorioPage() {
                               )}
                               {/* Puente hacia izquierda si hay pasillo a la izquierda */}
                               {pasilloInfo.hasLeftPasillo && (
-                                <div className={`absolute -left-1 w-1 bg-gray-100 z-10 border-0
-                                  ${!pasilloInfo.hasTopPasillo ? 'top-0 border-t-2 border-t-gray-300' : '-top-1'}
-                                  ${!pasilloInfo.hasBottomPasillo ? 'bottom-0 border-b-2 border-b-gray-300' : '-bottom-1'}`}
+                                <div className={`absolute -left-1 w-1 bg-gray-100 dark:bg-zinc-800/60 z-10 border-0
+                                  ${!pasilloInfo.hasTopPasillo ? 'top-0 border-t-2 border-t-gray-300 dark:border-t-zinc-600' : '-top-1'}
+                                  ${!pasilloInfo.hasBottomPasillo ? 'bottom-0 border-b-2 border-b-gray-300 dark:border-b-zinc-600' : '-bottom-1'}`}
                                   style={{
                                     top: pasilloInfo.hasTopPasillo ? '-0.25rem' : '0',
                                     bottom: pasilloInfo.hasBottomPasillo ? '-0.25rem' : '0'
@@ -680,9 +680,9 @@ export default function LayoutLaboratorioPage() {
                               )}
                               {/* Puente hacia derecha si hay pasillo a la derecha */}
                               {pasilloInfo.hasRightPasillo && (
-                                <div className={`absolute -right-1 w-1 bg-gray-100 z-10 border-0
-                                  ${!pasilloInfo.hasTopPasillo ? 'top-0 border-t-2 border-t-gray-300' : '-top-1'}
-                                  ${!pasilloInfo.hasBottomPasillo ? 'bottom-0 border-b-2 border-b-gray-300' : '-bottom-1'}`}
+                                <div className={`absolute -right-1 w-1 bg-gray-100 dark:bg-zinc-800/60 z-10 border-0
+                                  ${!pasilloInfo.hasTopPasillo ? 'top-0 border-t-2 border-t-gray-300 dark:border-t-zinc-600' : '-top-1'}
+                                  ${!pasilloInfo.hasBottomPasillo ? 'bottom-0 border-b-2 border-b-gray-300 dark:border-b-zinc-600' : '-bottom-1'}`}
                                   style={{
                                     top: pasilloInfo.hasTopPasillo ? '-0.25rem' : '0',
                                     bottom: pasilloInfo.hasBottomPasillo ? '-0.25rem' : '0'
@@ -732,19 +732,19 @@ export default function LayoutLaboratorioPage() {
             <div className="mt-6 pt-4 border-t border-gray-200">
               <div className="flex flex-wrap gap-4 justify-center text-xs">
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 bg-blue-100 border-2 border-blue-400 rounded-lg flex items-center justify-center">
+                  <div className="w-8 h-8 bg-blue-100 border-2 border-blue-400 dark:bg-blue-500/20 dark:border-blue-400/60 rounded-lg flex items-center justify-center">
                     <User className="w-4 h-4 text-blue-600" />
                   </div>
                   <span className="text-gray-600">Docente</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 bg-purple-100 border-2 border-purple-400 rounded-lg flex items-center justify-center">
+                  <div className="w-8 h-8 bg-purple-100 border-2 border-purple-400 dark:bg-purple-500/20 dark:border-purple-400/60 rounded-lg flex items-center justify-center">
                     <Projector className="w-4 h-4 text-purple-600" />
                   </div>
                   <span className="text-gray-600">Proyector</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 bg-white border-2 border-gray-300 rounded-lg flex items-center justify-center">
+                  <div className="w-8 h-8 bg-white dark:bg-zinc-800 border-2 border-gray-300 dark:border-zinc-600 rounded-lg flex items-center justify-center">
                     <Users className="w-4 h-4 text-green-600" />
                   </div>
                   <span className="text-gray-600">Estudiante</span>
@@ -760,7 +760,7 @@ export default function LayoutLaboratorioPage() {
                   <span className="text-gray-600">Bloqueado</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 bg-gray-50 border-2 border-gray-200 border-dashed rounded-lg"></div>
+                  <div className="w-8 h-8 bg-gray-50 border-2 border-gray-200 border-dashed dark:bg-zinc-800 dark:border-zinc-600 rounded-lg"></div>
                   <span className="text-gray-600">Vacío</span>
                 </div>
               </div>
@@ -770,7 +770,7 @@ export default function LayoutLaboratorioPage() {
           {/* Panel de Herramientas - DERECHA */}
           <div className="lg:col-span-1 space-y-4 order-3">
             {/* Dimensiones */}
-            <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-4">
+            <div className="bg-white dark:bg-zinc-900 rounded-xl shadow-sm border border-gray-200 dark:border-zinc-700 p-4">
               <h3 className="font-semibold text-sm mb-3 flex items-center gap-2">
                 <LayoutGrid className="w-4 h-4 text-red-600" />
                 Dimensiones
@@ -785,13 +785,13 @@ export default function LayoutLaboratorioPage() {
                   <div className="flex gap-2">
                     <button
                       onClick={quitarFila}
-                      className="flex-1 px-3 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition flex items-center justify-center gap-1"
+                      className="flex-1 px-3 py-2 border border-gray-300 dark:border-zinc-700 rounded-lg hover:bg-gray-50 dark:hover:bg-zinc-800 transition flex items-center justify-center gap-1"
                     >
                       <Minus className="w-4 h-4" />
                     </button>
                     <button
                       onClick={agregarFila}
-                      className="flex-1 px-3 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition flex items-center justify-center gap-1"
+                      className="flex-1 px-3 py-2 border border-gray-300 dark:border-zinc-700 rounded-lg hover:bg-gray-50 dark:hover:bg-zinc-800 transition flex items-center justify-center gap-1"
                     >
                       <Plus className="w-4 h-4" />
                     </button>
@@ -806,13 +806,13 @@ export default function LayoutLaboratorioPage() {
                   <div className="flex gap-2">
                     <button
                       onClick={quitarColumna}
-                      className="flex-1 px-3 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition flex items-center justify-center gap-1"
+                      className="flex-1 px-3 py-2 border border-gray-300 dark:border-zinc-700 rounded-lg hover:bg-gray-50 dark:hover:bg-zinc-800 transition flex items-center justify-center gap-1"
                     >
                       <Minus className="w-4 h-4" />
                     </button>
                     <button
                       onClick={agregarColumna}
-                      className="flex-1 px-3 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition flex items-center justify-center gap-1"
+                      className="flex-1 px-3 py-2 border border-gray-300 dark:border-zinc-700 rounded-lg hover:bg-gray-50 dark:hover:bg-zinc-800 transition flex items-center justify-center gap-1"
                     >
                       <Plus className="w-4 h-4" />
                     </button>
@@ -822,7 +822,7 @@ export default function LayoutLaboratorioPage() {
             </div>
 
             {/* Herramientas de dibujo */}
-            <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-4">
+            <div className="bg-white dark:bg-zinc-900 rounded-xl shadow-sm border border-gray-200 dark:border-zinc-700 p-4">
               <h3 className="font-semibold text-sm mb-3 flex items-center gap-2">
                 <Grid3x3 className="w-4 h-4 text-red-600" />
                 Herramientas
@@ -869,7 +869,7 @@ export default function LayoutLaboratorioPage() {
                   onClick={() => setCurrentTool(currentTool === "PASILLO" ? null : "PASILLO")}
                   className={`w-full px-3 py-2 rounded-lg border-2 transition flex items-center gap-2 ${
                     currentTool === "PASILLO"
-                      ? "border-gray-500 bg-gray-50 text-gray-700"
+                      ? "border-gray-500 bg-gray-50 dark:bg-zinc-900 text-gray-700 dark:text-zinc-200"
                       : "border-gray-300 hover:border-gray-400"
                   }`}
                 >
@@ -885,7 +885,7 @@ export default function LayoutLaboratorioPage() {
                       : "border-gray-300 hover:border-gray-800"
                   }`}
                 >
-                  <span className="text-sm">🚫</span>
+                  <span className="text-sm">Ã°Å¸Å¡Â«</span>
                   <span className="text-sm">Bloquear</span>
                 </button>
 

@@ -15,6 +15,7 @@ import {
   Monitor,
   X
 } from "lucide-react";
+import { AulaBlueprintOverlay } from "../../components/AulaBlueprintOverlay";
 
 // Tipos de slots permitidos para Aulas
 type SlotType = "PROYECTOR" | "VACIO";
@@ -202,11 +203,11 @@ export default function LayoutAulaPage() {
   function getSlotColor(type: SlotType) {
     switch (type) {
       case "PROYECTOR":
-        return "bg-purple-100 border-purple-400";
+        return "bg-purple-100 border-purple-400 dark:bg-purple-500/20 dark:border-purple-400/60";
       case "VACIO":
-        return "bg-gray-50 border-gray-200 border-dashed";
+        return "bg-gray-50 border-gray-200 border-dashed dark:bg-zinc-800/60 dark:border-zinc-600";
       default:
-        return "bg-white border-gray-300";
+        return "bg-white border-gray-300 dark:bg-zinc-800 dark:border-zinc-600";
     }
   }
 
@@ -233,7 +234,7 @@ export default function LayoutAulaPage() {
   }
 
   return (
-    <div className="flex flex-col min-h-screen bg-gray-50">
+    <div className="flex flex-col min-h-screen bg-gray-50 dark:bg-zinc-950">
 
       <main className="flex-1 p-4 sm:p-6">
         {/* Header */}
@@ -264,7 +265,7 @@ export default function LayoutAulaPage() {
             </button>
             <button
               onClick={() => router.push(`/admin/aulas`)}
-              className="inline-flex items-center gap-2 text-sm px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition"
+              className="inline-flex items-center gap-2 text-sm px-4 py-2 border border-gray-300 dark:border-zinc-700 rounded-lg hover:bg-gray-50 dark:hover:bg-zinc-800 transition"
             >
               <ArrowLeft className="w-4 h-4" />
               Volver
@@ -288,14 +289,12 @@ export default function LayoutAulaPage() {
         {/* Contenido principal */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Grid Layout - CENTRO */}
-          <div className="lg:col-span-2 bg-white rounded-xl shadow-sm border border-gray-200 p-4 sm:p-6">
+          <div className="lg:col-span-2 bg-white dark:bg-zinc-900 rounded-xl shadow-sm border border-gray-200 dark:border-zinc-700 p-4 sm:p-6">
             <h2 className="text-lg font-semibold text-gray-800 mb-4">Vista del Aula</h2>
 
-            <div
-              className="relative w-full max-w-2xl mx-auto aspect-[4/3] bg-no-repeat bg-center bg-cover rounded-lg overflow-hidden border-2 border-gray-200"
-              style={{ backgroundImage: `url(/imagenes/aulas_plano.png)` }}
-            >
-              <div className="absolute inset-0 flex justify-center items-center">
+            <div className="relative w-full max-w-2xl mx-auto aspect-[4/3] rounded-lg overflow-hidden border-2 border-gray-200 dark:border-zinc-700 bg-slate-100/80 dark:bg-zinc-900/80 shadow-sm backdrop-blur-[1px]">
+              <AulaBlueprintOverlay />
+              <div className="absolute inset-0 z-10 flex justify-center items-center">
                 {grid.map((row, y) => (
                   <div key={y} className="flex">
                     {row.map((slot, x) => (
@@ -324,7 +323,7 @@ export default function LayoutAulaPage() {
 
           {/* Panel de Herramientas - DERECHA */}
           <div className="lg:col-span-1 space-y-4">
-            <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-4">
+            <div className="bg-white dark:bg-zinc-900 rounded-xl shadow-sm border border-gray-200 dark:border-zinc-700 p-4">
               <h3 className="font-semibold text-sm mb-3 flex items-center gap-2">
                 <LayoutGrid className="w-4 h-4 text-red-600" />
                 Herramientas
@@ -334,8 +333,8 @@ export default function LayoutAulaPage() {
                   onClick={() => setCurrentTool(currentTool === "PROYECTOR" ? null : "PROYECTOR")}
                   className={`w-full px-3 py-2 rounded-lg border-2 transition flex items-center gap-2 ${
                     currentTool === "PROYECTOR"
-                      ? "border-purple-500 bg-purple-50 text-purple-700"
-                      : "border-gray-300 hover:border-purple-300"
+                      ? "border-purple-500 bg-purple-50 text-purple-700 dark:bg-purple-500/20 dark:text-purple-200"
+                      : "border-gray-300 dark:border-zinc-700 hover:border-purple-300 dark:hover:border-purple-300 dark:hover:bg-zinc-800"
                   }`}
                 >
                   <Projector className="w-4 h-4" />
@@ -400,3 +399,5 @@ export default function LayoutAulaPage() {
     </div>
   );
 }
+
+

@@ -41,7 +41,10 @@ export default function Breadcrumbs() {
   }
 
   // Segmentos que no queremos mostrar en el breadcrumb
-  const pathsToSkip = ["admin", "perfil"];
+  const pathsToSkip = ["admin", "perfil", "vista", "gestion"];
+
+  // Rutas que no deben ser clicables porque no existen como páginas independientes
+  const nonClickablePaths = ["laboratorios", "aulas"];
 
   return (
     <nav
@@ -70,11 +73,12 @@ export default function Breadcrumbs() {
             const href = `/${allPaths.slice(0, index + 1).join("/")}`;
             const isLast = index === allPaths.length - 1;
             const name = routeNames[path] || path;
+            const isNonClickable = nonClickablePaths.includes(path);
 
             return (
               <li key={href} className="flex items-center">
                 <ChevronRight className="w-4 h-4 text-gray-400 dark:text-gray-500 mx-1" />
-                {isLast ? (
+                {isLast || isNonClickable ? (
                   <span className="font-medium text-gray-900 dark:text-white">{name}</span>
                 ) : (
                   <Link

@@ -14,6 +14,7 @@ import {
   Lightbulb,
   AlertTriangle,
 } from "lucide-react";
+import { AulaBlueprintOverlay } from "../../components/AulaBlueprintOverlay";
 
 type SlotType = "PROYECTOR" | "VACIO";
 type EstadoEquipo = "ACTIVO" | "INACTIVO" | "FALLA_REPORTADA" | "EN_REPARACION" | "DADO_BAJA";
@@ -436,7 +437,7 @@ export default function AsignarEquiposAulaPage() {
   const proyectorAsignado = grid.flat().find((s) => s.type === "PROYECTOR" && s.equipoId);
 
   return (
-    <div className="flex flex-col min-h-screen bg-gray-50">
+    <div className="flex flex-col min-h-screen bg-gray-50 dark:bg-zinc-950">
       <main className="flex-1 p-4 sm:p-6">
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
@@ -468,9 +469,9 @@ export default function AsignarEquiposAulaPage() {
 
         {/* Stats */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
-          <div className="bg-white rounded-lg border border-gray-200 p-4">
+          <div className="bg-white dark:bg-zinc-900 rounded-lg border border-gray-200 dark:border-zinc-700 p-4">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-purple-100 rounded-lg flex items-center justify-center">
+              <div className="w-10 h-10 bg-purple-100 dark:bg-purple-500/20 rounded-lg flex items-center justify-center">
                 <Projector className="w-5 h-5 text-purple-600" />
               </div>
               <div>
@@ -481,9 +482,9 @@ export default function AsignarEquiposAulaPage() {
               </div>
             </div>
           </div>
-          <div className="bg-white rounded-lg border border-gray-200 p-4">
+          <div className="bg-white dark:bg-zinc-900 rounded-lg border border-gray-200 dark:border-zinc-700 p-4">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-amber-100 rounded-lg flex items-center justify-center">
+              <div className="w-10 h-10 bg-amber-100 dark:bg-amber-500/20 rounded-lg flex items-center justify-center">
                 <Monitor className="w-5 h-5 text-amber-600" />
               </div>
               <div>
@@ -496,14 +497,12 @@ export default function AsignarEquiposAulaPage() {
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Grid */}
-          <div className="lg:col-span-2 bg-white rounded-xl shadow-sm border border-gray-200 p-4 sm:p-6">
+          <div className="lg:col-span-2 bg-white dark:bg-zinc-900 rounded-xl shadow-sm border border-gray-200 dark:border-zinc-700 p-4 sm:p-6">
             <h2 className="text-lg font-semibold text-gray-800 mb-4">Vista del Aula</h2>
 
-            <div
-              className="relative w-full max-w-2xl mx-auto aspect-[4/3] bg-no-repeat bg-center bg-cover rounded-lg overflow-hidden border-2 border-gray-200"
-              style={{ backgroundImage: `url(/imagenes/aulas_plano.png)` }}
-            >
-              <div className="absolute inset-0 flex justify-center items-center">
+            <div className="relative w-full max-w-2xl mx-auto aspect-[4/3] rounded-lg overflow-hidden border-2 border-gray-200 dark:border-zinc-700 bg-slate-100/80 dark:bg-zinc-900/80 shadow-sm backdrop-blur-[1px]">
+              <AulaBlueprintOverlay />
+              <div className="absolute inset-0 z-10 flex justify-center items-center">
                 {grid.map((row, y) => (
                   <div key={y} className="flex">
                     {row.map((slot, x) => {
@@ -516,8 +515,8 @@ export default function AsignarEquiposAulaPage() {
                           onDrop={() => handleDrop(x, y)}
                           className={`relative w-20 h-20 sm:w-24 sm:h-24 flex flex-col items-center justify-center transition-all rounded-lg cursor-pointer hover:shadow-xl hover:scale-110 backdrop-blur-sm ${
                             slot.equipo
-                              ? "bg-purple-50/90 border-2 border-purple-400"
-                              : "bg-purple-50/70 border-2 border-dashed border-purple-300"
+                              ? "bg-purple-50/90 border-2 border-purple-400 dark:bg-purple-500/20 dark:border-purple-400/60"
+                              : "bg-purple-50/70 border-2 border-dashed border-purple-300 dark:bg-purple-500/20 dark:border-purple-400/50"
                           }`}
                         >
                           {slot.equipo ? (
@@ -540,8 +539,10 @@ export default function AsignarEquiposAulaPage() {
                                   quitarEquipo(x, y);
                                 }}
                                 className="absolute top-0.5 right-0.5 bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs hover:bg-red-600 opacity-0 group-hover:opacity-100 transition z-10"
+                                aria-label="Quitar proyector"
+                                type="button"
                               >
-                                ×
+                                &times;
                               </button>
                             </div>
                           ) : (
@@ -560,10 +561,10 @@ export default function AsignarEquiposAulaPage() {
 
           {/* Panel de equipos */}
           <div
-            className={`bg-white rounded-xl shadow-sm border-2 p-4 sm:p-6 transition-all duration-300 flex flex-col ${
+            className={`bg-white dark:bg-zinc-900 rounded-xl shadow-sm border-2 border-gray-200 dark:border-zinc-700 p-4 sm:p-6 transition-all duration-300 flex flex-col ${
               isOverDropZone
                 ? "border-indigo-400 bg-indigo-50/50 ring-2 ring-indigo-200/50 shadow-lg"
-                : "border-gray-200/60"
+                : "border-gray-200/60 dark:border-zinc-700/60"
             }`}
             onDrop={handleDropToAvailableZone}
             onDragOver={handleDragOverAvailableZone}
@@ -597,7 +598,7 @@ export default function AsignarEquiposAulaPage() {
                 )}
               </div>
 
-              <div className="p-3 bg-gray-50/50 rounded-lg border border-gray-100">
+              <div className="p-3 bg-gray-50/50 dark:bg-zinc-900/60 rounded-lg border border-gray-100 dark:border-zinc-700/60">
                 <p className="text-xs font-medium text-gray-700 mb-2 flex items-center gap-2">
                   <Filter className="w-3 h-3" />
                   Estados:
@@ -617,7 +618,7 @@ export default function AsignarEquiposAulaPage() {
                       className={`px-3 py-1.5 text-xs rounded-lg transition-all duration-200 font-medium disabled:opacity-50 disabled:cursor-not-allowed ${
                         estadoFiltro.includes(estado)
                           ? "bg-indigo-500 text-white shadow-sm hover:bg-indigo-600"
-                          : "bg-white text-gray-600 border border-gray-200 hover:border-indigo-300 hover:bg-indigo-50"
+                          : "bg-white dark:bg-zinc-900 text-gray-600 dark:text-gray-200 border border-gray-200 dark:border-zinc-700 hover:border-indigo-300 hover:bg-indigo-50 dark:hover:bg-zinc-800"
                       }`}
                     >
                       {estado.replace(/_/g, " ")}
@@ -658,7 +659,7 @@ export default function AsignarEquiposAulaPage() {
                         className={`px-3 py-1.5 text-xs rounded-lg transition-all duration-200 font-medium ${
                           tiposFiltro.includes(tipo)
                             ? "bg-blue-500 text-white shadow-sm hover:bg-blue-600"
-                            : "bg-white text-gray-600 border border-gray-200 hover:border-blue-300 hover:bg-blue-50"
+                            : "bg-white dark:bg-zinc-900 text-gray-600 dark:text-gray-200 border border-gray-200 dark:border-zinc-700 hover:border-blue-300 hover:bg-blue-50 dark:hover:bg-zinc-800"
                         }`}
                       >
                         {tipo}
@@ -703,14 +704,14 @@ export default function AsignarEquiposAulaPage() {
                       setDraggedEquipo(null);
                       setDraggedFromSlot(null);
                     }}
-                    className="p-3 bg-white border border-gray-200 rounded-xl hover:border-indigo-300 hover:shadow-md transition-all duration-200 cursor-move group active:scale-[0.97] flex flex-col justify-between"
+                    className="p-3 bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-700 rounded-xl hover:border-indigo-300 hover:shadow-md transition-all duration-200 cursor-move group active:scale-[0.97] flex flex-col justify-between"
                   >
                     <div className="flex flex-col gap-2">
                       <div className="flex items-center justify-between">
                         <div className="w-7 h-7 bg-gradient-to-br from-purple-50 to-purple-100 rounded-lg flex items-center justify-center flex-shrink-0">
                           <Projector className="w-3.5 h-3.5 text-purple-600" />
                         </div>
-                        <span className="text-[9px] px-1.5 py-0.5 rounded-full font-medium bg-purple-100 text-purple-700">
+                        <span className="text-[9px] px-1.5 py-0.5 rounded-full font-medium bg-purple-100 dark:bg-purple-500/30 text-purple-700 dark:text-purple-200">
                           PROYECTOR
                         </span>
                       </div>
@@ -777,7 +778,7 @@ export default function AsignarEquiposAulaPage() {
           onClick={() => setModalOpen(false)}
         >
           <div
-            className="bg-white rounded-xl shadow-2xl max-w-md w-full overflow-hidden"
+            className="bg-white dark:bg-zinc-900 rounded-xl shadow-2xl max-w-md w-full overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="bg-gradient-to-r from-red-600 to-red-700 p-6 text-white">
@@ -801,7 +802,7 @@ export default function AsignarEquiposAulaPage() {
               ) : (
                 <>
                   <div className="flex items-center gap-3 pb-4 border-b">
-                    <div className="w-12 h-12 bg-gray-100 rounded-lg flex items-center justify-center">
+                    <div className="w-12 h-12 bg-gray-100 dark:bg-zinc-800 rounded-lg flex items-center justify-center">
                       <Monitor className="w-6 h-6 text-gray-600" />
                     </div>
                     <div>
@@ -855,7 +856,7 @@ export default function AsignarEquiposAulaPage() {
                         <div className="bg-green-50 border border-green-200 rounded-lg p-3">
                           <div className="flex items-center gap-2">
                             <div className="w-8 h-8 bg-green-100 rounded flex items-center justify-center">
-                              <span className="text-green-600 font-bold text-lg">✓</span>
+                              <span className="text-green-600 font-bold text-lg">✔</span>
                             </div>
                             <div>
                               <p className="text-sm font-medium text-green-800">QR Generado</p>
@@ -900,3 +901,4 @@ export default function AsignarEquiposAulaPage() {
     </div>
   );
 }
+

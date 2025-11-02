@@ -120,21 +120,31 @@ export default function VistaLaboratoriosPage() {
 
   const labsSinPiso = laboratorios.filter((lab) => !lab.pisoId);
 
+  const ESTADO_STYLES: Record<EstadoEquipo, { slot: string; dot: string }> = {
+    ACTIVO: {
+      slot: "bg-green-50 border-green-300 text-green-700 dark:bg-green-500/20 dark:border-green-400/60 dark:text-green-200",
+      dot: "bg-green-500",
+    },
+    INACTIVO: {
+      slot: "bg-blue-50 border-blue-300 text-blue-700 dark:bg-blue-500/20 dark:border-blue-400/60 dark:text-blue-200",
+      dot: "bg-blue-500",
+    },
+    FALLA_REPORTADA: {
+      slot: "bg-red-50 border-red-300 text-red-800 dark:bg-red-500/20 dark:border-red-400/60 dark:text-red-200",
+      dot: "bg-red-500",
+    },
+    EN_REPARACION: {
+      slot: "bg-yellow-50 border-yellow-300 text-yellow-800 dark:bg-yellow-500/20 dark:border-yellow-400/60 dark:text-yellow-200",
+      dot: "bg-yellow-500",
+    },
+    DADO_BAJA: {
+      slot: "bg-gray-600 border-gray-700 text-white dark:bg-zinc-700 dark:border-zinc-500 dark:text-gray-100",
+      dot: "bg-gray-600",
+    },
+  };
+
   function getEstadoColor(estado: EstadoEquipo): string {
-    switch (estado) {
-      case "ACTIVO":
-        return "bg-green-500";
-      case "INACTIVO":
-        return "bg-blue-500";
-      case "FALLA_REPORTADA":
-        return "bg-red-500";
-      case "EN_REPARACION":
-        return "bg-yellow-500";
-      case "DADO_BAJA":
-        return "bg-gray-600";
-      default:
-        return "bg-gray-300";
-    }
+    return ESTADO_STYLES[estado]?.dot ?? "bg-gray-400";
   }
 
   function getEstadoLabel(estado: EstadoEquipo): string {
@@ -177,8 +187,8 @@ export default function VistaLaboratoriosPage() {
     // Proyector sin equipo
     if (slot.type === "PROYECTOR" && !slot.equipo) {
       return (
-        <div className={`${baseClasses} bg-purple-50 border-2 border-dashed border-purple-300`}>
-          <Projector className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6 text-purple-600" />
+        <div className={`${baseClasses} bg-purple-50 dark:bg-purple-500/15 border-2 border-dashed border-purple-300 dark:border-purple-400/60`}>
+          <Projector className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6 text-purple-600 dark:text-purple-200" />
         </div>
       );
     }
@@ -186,34 +196,12 @@ export default function VistaLaboratoriosPage() {
     // Proyector con equipo
     if (slot.type === "PROYECTOR" && slot.equipo) {
       const equipo = slot.equipo;
-
-      // Colores según el estado
-      let bgColor = "bg-green-50";
-      let borderColor = "border-green-300";
-      let textColor = "text-green-700";
-
-      if (equipo.estado === "FALLA_REPORTADA") {
-        bgColor = "bg-red-50";
-        borderColor = "border-red-300";
-        textColor = "text-red-800";
-      } else if (equipo.estado === "EN_REPARACION") {
-        bgColor = "bg-amber-50";
-        borderColor = "border-amber-400";
-        textColor = "text-amber-800";
-      } else if (equipo.estado === "INACTIVO") {
-        bgColor = "bg-blue-50";
-        borderColor = "border-blue-300";
-        textColor = "text-blue-700";
-      } else if (equipo.estado === "DADO_BAJA") {
-        bgColor = "bg-gray-600";
-        borderColor = "border-gray-700";
-        textColor = "text-white";
-      }
+      const estadoStyle = ESTADO_STYLES[equipo.estado] ?? ESTADO_STYLES.ACTIVO;
 
       return (
         <button
           onClick={() => setSelectedEquipo({ equipo, slot, labNombre: lab.nombre })}
-          className={`${baseClasses} ${bgColor} ${borderColor} ${textColor} border rounded-xl font-semibold hover:scale-[1.04] hover:z-10 relative transition-transform duration-150 ease-out cursor-pointer`}
+          className={`${baseClasses} border rounded-xl font-semibold hover:scale-[1.04] hover:z-10 relative transition-transform duration-150 ease-out cursor-pointer ${estadoStyle.slot}`}
         >
           <Projector className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6" />
           {equipo.estado !== "ACTIVO" && (
@@ -243,37 +231,7 @@ export default function VistaLaboratoriosPage() {
 
     // Slot con equipo
     const equipo = slot.equipo;
-
-    // Colores según el estado (aplica tanto a estudiantes como docentes)
-    let bgColor = "bg-green-50";
-    let borderColor = "border-green-300";
-    let textColor = "text-green-700";
-
-    if (equipo.estado === "FALLA_REPORTADA") {
-      // Rojo para fallas reportadas
-      bgColor = "bg-red-50";
-      borderColor = "border-red-300";
-      textColor = "text-red-800";
-    } else if (equipo.estado === "EN_REPARACION") {
-      // Amarillo para equipos en reparación
-      bgColor = "bg-amber-50";
-      borderColor = "border-amber-400";
-      textColor = "text-amber-800";
-    } else if (equipo.estado === "INACTIVO") {
-      // Azul para inactivos
-      bgColor = "bg-blue-50";
-      borderColor = "border-blue-300";
-      textColor = "text-blue-700";
-    } else if (equipo.estado === "DADO_BAJA") {
-      bgColor = "bg-gray-600";
-      borderColor = "border-gray-700";
-      textColor = "text-white";
-    } else if (equipo.estado === "ACTIVO" && equipo.rol === "DOCENTE") {
-      // Azul solo para PC docente cuando está ACTIVO
-      bgColor = "bg-blue-50";
-      borderColor = "border-blue-300";
-      textColor = "text-blue-700";
-    }
+    const estadoStyle = ESTADO_STYLES[equipo.estado] ?? ESTADO_STYLES.ACTIVO;
 
     // Ícono diferente para PC del docente
     const Icon = equipo.rol === "DOCENTE" ? User : Monitor;
@@ -281,7 +239,7 @@ export default function VistaLaboratoriosPage() {
     return (
       <button
         onClick={() => setSelectedEquipo({ equipo, slot, labNombre: lab.nombre })}
-        className={`${baseClasses} ${bgColor} ${borderColor} ${textColor} border rounded-xl font-semibold hover:scale-[1.04] hover:z-10 relative transition-transform duration-150 ease-out cursor-pointer`}
+        className={`${baseClasses} border rounded-xl font-semibold hover:scale-[1.04] hover:z-10 relative transition-transform duration-150 ease-out cursor-pointer ${estadoStyle.slot}`}
       >
         <Icon className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6" />
         {equipo.estado !== "ACTIVO" && (
@@ -384,7 +342,7 @@ export default function VistaLaboratoriosPage() {
       <main className="container mx-auto px-4 pb-10">
         <div className="space-y-6">
           {labsPorPiso.length === 0 && labsSinPiso.length === 0 ? (
-            <div className="bg-white rounded-xl shadow p-8 text-center">
+            <div className="bg-white dark:bg-zinc-900 rounded-xl shadow p-8 text-center">
               <p className="text-gray-500 mb-4">No hay laboratorios registrados.</p>
               <Link
                 href="/admin/laboratorios"
@@ -406,7 +364,7 @@ export default function VistaLaboratoriosPage() {
                       </span>
                     </div>
                     {labs.map((lab) => (
-                      <div key={lab.id} className="bg-white rounded-xl shadow p-4 flex flex-col gap-3">
+                      <div key={lab.id} className="bg-white dark:bg-zinc-900 rounded-xl shadow p-4 flex flex-col gap-3">
                         <div className="flex items-center justify-between">
                           <h3 className="font-semibold">{lab.nombre}</h3>
                           {lab.numero && (
@@ -432,7 +390,7 @@ export default function VistaLaboratoriosPage() {
                     </span>
                   </div>
                   {labsSinPiso.map((lab) => (
-                    <div key={lab.id} className="bg-white rounded-xl shadow p-4 flex flex-col gap-3">
+                    <div key={lab.id} className="bg-white dark:bg-zinc-900 rounded-xl shadow p-4 flex flex-col gap-3">
                       <div className="flex items-center justify-between">
                         <h3 className="font-semibold">{lab.nombre}</h3>
                         {lab.numero && (
