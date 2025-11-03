@@ -21,6 +21,7 @@ export async function middleware(req: NextRequest) {
     pathname.startsWith('/api/auth') ||
     pathname.startsWith('/api/health') || // API de salud para verificar disponibilidad del servidor
     pathname.startsWith('/api/laboratorios/desktop') || // API para Desktop app (usa JWT propio)
+    pathname.startsWith('/api/laboratorios/') || // API para Mobile app (lectura de layouts)
     pathname.startsWith('/api/tipos-falla') || // API pública para Desktop app
     pathname.startsWith('/api/tickets') || // API para Desktop app (usa JWT propio)
     pathname.startsWith('/api/equipos_api') || // API para Mobile app (usa JWT propio)

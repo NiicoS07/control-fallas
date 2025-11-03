@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
 import '../services/api_service.dart';
 import '../models/equipment_model.dart';
+import 'lab_map_screen.dart';
 
 class EquipmentDetailScreenByQR extends StatefulWidget {
   final String qrCode;
@@ -371,6 +372,90 @@ class _EquipmentDetailScreenByQRState
                                         ],
                                       ),
                                     ],
+                                  ),
+                                ),
+                              ),
+
+                            const SizedBox(height: 16),
+
+                            // Botón Ver en Mapa
+                            if (_equipment!.ubicacion != null &&
+                                (_equipment!.ubicacion!.laboratorio != null ||
+                                    _equipment!.ubicacion!.aula != null))
+                              Card(
+                                color: const Color(0xFF1e293b),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  side: const BorderSide(
+                                    color: Color(0xFF334155),
+                                    width: 1,
+                                  ),
+                                ),
+                                child: InkWell(
+                                  onTap: () {
+                                    final labId = _equipment!.ubicacion!.laboratorio?.id ??
+                                        _equipment!.ubicacion!.aula?.id;
+                                    if (labId != null) {
+                                      Navigator.of(context).push(
+                                        MaterialPageRoute(
+                                          builder: (_) => LabMapScreen(
+                                            laboratorioId: labId,
+                                            highlightEquipoId: _equipment!.id,
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  },
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(20),
+                                    child: Row(
+                                      children: [
+                                        Container(
+                                          padding: const EdgeInsets.all(12),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFFf97316)
+                                                .withOpacity(0.2),
+                                            borderRadius: BorderRadius.circular(12),
+                                          ),
+                                          child: const Icon(
+                                            Icons.map,
+                                            color: Color(0xFFf97316),
+                                            size: 28,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 16),
+                                        const Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                'Ver en Mapa',
+                                                style: TextStyle(
+                                                  color: Color(0xFFf8fafc),
+                                                  fontSize: 18,
+                                                  fontWeight: FontWeight.bold,
+                                                ),
+                                              ),
+                                              SizedBox(height: 4),
+                                              Text(
+                                                'Ver ubicación en el layout del laboratorio',
+                                                style: TextStyle(
+                                                  color: Color(0xFF94a3b8),
+                                                  fontSize: 14,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        const Icon(
+                                          Icons.arrow_forward_ios,
+                                          color: Color(0xFF64748b),
+                                          size: 20,
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),

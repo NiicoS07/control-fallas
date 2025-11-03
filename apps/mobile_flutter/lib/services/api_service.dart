@@ -218,4 +218,22 @@ class ApiService {
       throw Exception('Error al cerrar ticket: $e');
     }
   }
+
+  // Obtener laboratorio con layout
+  Future<Map<String, dynamic>> getLaboratorioById(int id) async {
+    try {
+      final response = await http.get(
+        Uri.parse('$baseUrl/laboratorios/$id'),
+        headers: await _getHeaders(),
+      );
+
+      if (response.statusCode == 200) {
+        return jsonDecode(response.body);
+      } else {
+        throw Exception('Error al obtener laboratorio: ${response.statusCode}');
+      }
+    } catch (e) {
+      throw Exception('Error al obtener laboratorio: $e');
+    }
+  }
 }

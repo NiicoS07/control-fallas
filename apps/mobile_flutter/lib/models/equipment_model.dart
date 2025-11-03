@@ -5,6 +5,7 @@ class Equipment {
   final String? modelo;
   final String? numeroSerie;
   final String estado;
+  final String? rol;
   final Location? ubicacion;
   final List<TicketHistory> historialTickets;
 
@@ -15,6 +16,7 @@ class Equipment {
     this.modelo,
     this.numeroSerie,
     required this.estado,
+    this.rol,
     this.ubicacion,
     required this.historialTickets,
   });
@@ -22,11 +24,16 @@ class Equipment {
   factory Equipment.fromJson(Map<String, dynamic> json) {
     return Equipment(
       id: json['id'],
-      tipo: json['tipo'],
-      marca: json['marca'],
-      modelo: json['modelo'],
+      tipo: json['tipo'] is Map ? json['tipo']['nombre'] : json['tipo'],
+      marca: json['marca'] != null
+          ? (json['marca'] is Map ? json['marca']['nombre'] : json['marca'])
+          : null,
+      modelo: json['modelo'] != null
+          ? (json['modelo'] is Map ? json['modelo']['nombre'] : json['modelo'])
+          : null,
       numeroSerie: json['numeroSerie'],
       estado: json['estado'],
+      rol: json['rol'],
       ubicacion: json['ubicacion'] != null
           ? Location.fromJson(json['ubicacion'])
           : null,
@@ -55,9 +62,9 @@ class Equipment {
 }
 
 class Location {
-  final Aula? aula;
-  final Laboratorio? laboratorio;
-  final Piso? piso;
+  final AulaInfo? aula;
+  final LaboratorioInfo? laboratorio;
+  final PisoInfo? piso;
 
   Location({
     this.aula,
@@ -67,11 +74,11 @@ class Location {
 
   factory Location.fromJson(Map<String, dynamic> json) {
     return Location(
-      aula: json['aula'] != null ? Aula.fromJson(json['aula']) : null,
+      aula: json['aula'] != null ? AulaInfo.fromJson(json['aula']) : null,
       laboratorio: json['laboratorio'] != null
-          ? Laboratorio.fromJson(json['laboratorio'])
+          ? LaboratorioInfo.fromJson(json['laboratorio'])
           : null,
-      piso: json['piso'] != null ? Piso.fromJson(json['piso']) : null,
+      piso: json['piso'] != null ? PisoInfo.fromJson(json['piso']) : null,
     );
   }
 
@@ -82,42 +89,42 @@ class Location {
   }
 }
 
-class Aula {
+class AulaInfo {
   final int id;
   final String nombre;
 
-  Aula({required this.id, required this.nombre});
+  AulaInfo({required this.id, required this.nombre});
 
-  factory Aula.fromJson(Map<String, dynamic> json) {
-    return Aula(
+  factory AulaInfo.fromJson(Map<String, dynamic> json) {
+    return AulaInfo(
       id: json['id'],
       nombre: json['nombre'],
     );
   }
 }
 
-class Laboratorio {
+class LaboratorioInfo {
   final int id;
   final String nombre;
 
-  Laboratorio({required this.id, required this.nombre});
+  LaboratorioInfo({required this.id, required this.nombre});
 
-  factory Laboratorio.fromJson(Map<String, dynamic> json) {
-    return Laboratorio(
+  factory LaboratorioInfo.fromJson(Map<String, dynamic> json) {
+    return LaboratorioInfo(
       id: json['id'],
       nombre: json['nombre'],
     );
   }
 }
 
-class Piso {
+class PisoInfo {
   final int id;
   final int numero;
 
-  Piso({required this.id, required this.numero});
+  PisoInfo({required this.id, required this.numero});
 
-  factory Piso.fromJson(Map<String, dynamic> json) {
-    return Piso(
+  factory PisoInfo.fromJson(Map<String, dynamic> json) {
+    return PisoInfo(
       id: json['id'],
       numero: json['numero'],
     );
@@ -142,7 +149,7 @@ class TicketHistory {
       id: json['id'],
       titulo: json['titulo'],
       estado: json['estado'],
-      fechaCreacion: DateTime.parse(json['fechaCreacion']),
+      fechaCreacion: DateTime.parse(json['fechaReporte'] ?? json['fechaCreacion']),
     );
   }
 }
