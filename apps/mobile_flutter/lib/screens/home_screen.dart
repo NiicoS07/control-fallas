@@ -5,6 +5,7 @@ import '../services/api_service.dart';
 import '../models/ticket_model.dart';
 import 'qr_scanner_screen.dart';
 import 'login_screen.dart';
+import 'ticket_detail_screen.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -236,7 +237,16 @@ class _HomeScreenState extends State<HomeScreen> {
                             child: InkWell(
                               borderRadius: BorderRadius.circular(12),
                               onTap: () {
-                                // TODO: Navigate to ticket detail
+                                Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => TicketDetailScreen(
+                                      ticket: ticket,
+                                    ),
+                                  ),
+                                ).then((_) {
+                                  // Recargar tickets al volver
+                                  _loadTickets();
+                                });
                               },
                               child: Padding(
                                 padding: const EdgeInsets.all(16),

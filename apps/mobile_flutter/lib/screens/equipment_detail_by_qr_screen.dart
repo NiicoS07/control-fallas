@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
 import '../services/api_service.dart';
 import '../models/equipment_model.dart';
+import '../models/ticket_model.dart';
 import 'lab_map_screen.dart';
+import 'ticket_detail_screen.dart';
 
 class EquipmentDetailScreenByQR extends StatefulWidget {
   final String qrCode;
@@ -514,47 +516,110 @@ class _EquipmentDetailScreenByQRState
                                       ...(_equipment!.historialTickets
                                           .take(5)
                                           .map((ticket) {
-                                        return Padding(
-                                          padding: const EdgeInsets.only(
-                                              bottom: 12),
-                                          child: Row(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              const Icon(
-                                                Icons.confirmation_number,
-                                                color: Color(0xFF64748b),
-                                                size: 20,
-                                              ),
-                                              const SizedBox(width: 12),
-                                              Expanded(
-                                                child: Column(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.start,
-                                                  children: [
-                                                    Text(
-                                                      ticket.titulo,
-                                                      style: const TextStyle(
-                                                        color:
-                                                            Color(0xFFf8fafc),
-                                                        fontSize: 14,
-                                                        fontWeight:
-                                                            FontWeight.w600,
-                                                      ),
-                                                    ),
-                                                    const SizedBox(height: 4),
-                                                    Text(
-                                                      '${ticket.fechaCreacion.day}/${ticket.fechaCreacion.month}/${ticket.fechaCreacion.year}',
-                                                      style: const TextStyle(
-                                                        color:
-                                                            Color(0xFF64748b),
-                                                        fontSize: 12,
-                                                      ),
-                                                    ),
-                                                  ],
+                                        return InkWell(
+                                          onTap: () {
+                                            // Convertir TicketHistory a Ticket
+                                            final ticketModel = Ticket(
+                                              id: ticket.id,
+                                              titulo: ticket.titulo,
+                                              descripcion: ticket.descripcion,
+                                              estado: ticket.estado,
+                                              prioridad: ticket.prioridad ?? 'MEDIA',
+                                              fechaCreacion: ticket.fechaCreacion,
+                                              asignado: null,
+                                              reportadoPorNombre: ticket.reportadoPorNombre,
+                                            );
+
+                                            // Navegar al detalle del ticket
+                                            Navigator.of(context).push(
+                                              MaterialPageRoute(
+                                                builder: (_) => TicketDetailScreen(
+                                                  ticket: ticketModel,
                                                 ),
                                               ),
-                                            ],
+                                            ).then((_) {
+                                              // Recargar equipo al volver
+                                              _loadEquipment();
+                                            });
+                                          },
+                                          child: Padding(
+                                            padding: const EdgeInsets.only(
+                                                bottom: 12),
+                                            child: Row(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                const Icon(
+                                                  Icons.confirmation_number,
+                                                  color: Color(0xFF64748b),
+                                                  size: 20,
+                                                ),
+                                                const SizedBox(width: 12),
+                                                Expanded(
+                                                  child: Column(
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment.start,
+                                                    children: [
+                                                      Text(
+                                                        ticket.titulo,
+                                                        style: const TextStyle(
+                                                          color:
+                                                              Color(0xFFf8fafc),
+                                                          fontSize: 14,
+                                                          fontWeight:
+                                                              FontWeight.w600,
+                                                        ),
+                                                      ),
+                                                      const SizedBox(height: 4),
+                                                      Row(
+                                                        children: [
+                                                          Container(
+                                                            padding: const EdgeInsets
+                                                                .symmetric(
+                                                              horizontal: 6,
+                                                              vertical: 2,
+                                                            ),
+                                                            decoration: BoxDecoration(
+                                                              color: _getTicketStatusColor(
+                                                                      ticket.estado)
+                                                                  .withOpacity(0.2),
+                                                              borderRadius:
+                                                                  BorderRadius
+                                                                      .circular(4),
+                                                            ),
+                                                            child: Text(
+                                                              ticket.getEstadoDisplay(),
+                                                              style: TextStyle(
+                                                                color:
+                                                                    _getTicketStatusColor(
+                                                                        ticket.estado),
+                                                                fontSize: 10,
+                                                                fontWeight:
+                                                                    FontWeight.w600,
+                                                              ),
+                                                            ),
+                                                          ),
+                                                          const SizedBox(width: 8),
+                                                          Text(
+                                                            '${ticket.fechaCreacion.day}/${ticket.fechaCreacion.month}/${ticket.fechaCreacion.year}',
+                                                            style: const TextStyle(
+                                                              color:
+                                                                  Color(0xFF64748b),
+                                                              fontSize: 12,
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                                const Icon(
+                                                  Icons.arrow_forward_ios,
+                                                  color: Color(0xFF64748b),
+                                                  size: 14,
+                                                ),
+                                              ],
+                                            ),
                                           ),
                                         );
                                       }).toList()),
@@ -606,5 +671,20 @@ class _EquipmentDetailScreenByQRState
         ],
       ),
     );
+  }
+
+  Color _getTicketStatusColor(String estado) {
+    switch (estado) {
+      case 'PENDIENTE':
+        return Colors.grey;
+      case 'EN_PROGRESO':
+        return Colors.blue;
+      case 'RESUELTO':
+        return Colors.green;
+      case 'CERRADO':
+        return Colors.grey[800]!;
+      default:
+        return Colors.grey;
+    }
   }
 }

@@ -136,12 +136,18 @@ class TicketHistory {
   final String titulo;
   final String estado;
   final DateTime fechaCreacion;
+  final String? descripcion;
+  final String? prioridad;
+  final String? reportadoPorNombre;
 
   TicketHistory({
     required this.id,
     required this.titulo,
     required this.estado,
     required this.fechaCreacion,
+    this.descripcion,
+    this.prioridad,
+    this.reportadoPorNombre,
   });
 
   factory TicketHistory.fromJson(Map<String, dynamic> json) {
@@ -150,6 +156,39 @@ class TicketHistory {
       titulo: json['titulo'],
       estado: json['estado'],
       fechaCreacion: DateTime.parse(json['fechaReporte'] ?? json['fechaCreacion']),
+      descripcion: json['descripcion'],
+      prioridad: json['prioridad'],
+      reportadoPorNombre: json['reportadoPorNombre'],
     );
+  }
+
+  String getEstadoDisplay() {
+    switch (estado) {
+      case 'PENDIENTE':
+        return 'Pendiente';
+      case 'EN_PROGRESO':
+        return 'En Progreso';
+      case 'RESUELTO':
+        return 'Resuelto';
+      case 'CERRADO':
+        return 'Cerrado';
+      default:
+        return estado;
+    }
+  }
+
+  String getPrioridadDisplay() {
+    switch (prioridad) {
+      case 'CRITICA':
+        return 'Crítica';
+      case 'ALTA':
+        return 'Alta';
+      case 'MEDIA':
+        return 'Media';
+      case 'BAJA':
+        return 'Baja';
+      default:
+        return prioridad ?? 'Media';
+    }
   }
 }
