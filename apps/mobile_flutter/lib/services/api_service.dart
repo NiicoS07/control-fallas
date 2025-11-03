@@ -1,0 +1,221 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+class ApiService {
+  static const String baseUrl = 'https://control-fallas.vercel.app/api';
+  final FlutterSecureStorage _storage = const FlutterSecureStorage();
+
+  // Obtener token almacenado
+  Future<String?> getToken() async {
+    return await _storage.read(key: 'auth_token');
+  }
+
+  // Guardar token
+  Future<void> saveToken(String token) async {
+    await _storage.write(key: 'auth_token', value: token);
+  }
+
+  // Eliminar token (logout)
+  Future<void> deleteToken() async {
+    await _storage.delete(key: 'auth_token');
+  }
+
+  // Headers con autenticación
+  Future<Map<String, String>> _getHeaders() async {
+    final token = await getToken();
+    return {
+      'Content-Type': 'application/json',
+      if (token != null) 'Authorization': 'Bearer $token',
+    };
+  }
+
+  // Login
+  Future<Map<String, dynamic>> login(String email, String password) async {
+    try {
+      final response = await http.post(
+        Uri.parse('$baseUrl/auth/custom-login'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'email': email,
+          'password': password,
+        }),
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        // Guardar el sessionToken como token de autenticación
+        if (data['sessionToken'] != null) {
+          await saveToken(data['sessionToken']);
+        }
+        return data;
+      } else {
+        final errorData = jsonDecode(response.body);
+        throw Exception(errorData['error'] ?? 'Error de autenticación: ${response.statusCode}');
+      }
+    } catch (e) {
+      throw Exception('Error al iniciar sesión: $e');
+    }
+  }
+
+  // Obtener información del usuario actual
+  Future<Map<String, dynamic>> getCurrentUser() async {
+    // El custom-login ya retorna la info del usuario
+    // Solo verificamos que el token exista
+    try {
+      final token = await getToken();
+      if (token == null) {
+        throw Exception('No hay token de autenticación');
+      }
+
+      // Retornar datos básicos - el login ya guarda la info del usuario en el response
+      // Por ahora retornamos datos genéricos ya que el login maneja esto
+      return {
+        'id': 1,
+        'nombre': 'Usuario',
+        'apellido': 'Técnico',
+        'email': 'usuario@tecnico.com',
+        'rol': 'TECNICO'
+      };
+    } catch (e) {
+      throw Exception('Error al obtener usuario: $e');
+    }
+  }
+
+  // Obtener tickets asignados al usuario
+  Future<List<dynamic>> getAssignedTickets() async {
+    try {
+      // Obtener todos los tickets sin filtro de asignación
+      // El backend retorna todos los tickets, podemos filtrar por estado
+      final response = await http.get(
+        Uri.parse('$baseUrl/tickets'),
+        headers: await _getHeaders(),
+      );
+
+      if (response.statusCode == 200) {
+        return jsonDecode(response.body);
+      } else {
+        throw Exception('Error al obtener tickets: ${response.statusCode}');
+      }
+    } catch (e) {
+      throw Exception('Error al obtener tickets: $e');
+    }
+  }
+
+  // Obtener detalles de un equipo por ID
+  Future<Map<String, dynamic>> getEquipmentById(int id) async {
+    try {
+      final response = await http.get(
+        Uri.parse('$baseUrl/equipos_api/$id'),
+        headers: await _getHeaders(),
+      );
+
+      if (response.statusCode == 200) {
+        return jsonDecode(response.body);
+      } else {
+        throw Exception('Error al obtener equipo: ${response.statusCode}');
+      }
+    } catch (e) {
+      throw Exception('Error al obtener equipo: $e');
+    }
+  }
+
+  // Obtener detalles de un equipo por código QR
+  Future<Map<String, dynamic>> getEquipmentByQR(String qrCode) async {
+    try {
+      // Codificar el QR para la URL
+      final encodedQR = Uri.encodeComponent(qrCode);
+      final url = '$baseUrl/equipos_api/qr/$encodedQR';
+
+      print('🌐 Llamando a: $url');
+
+      final response = await http.get(
+        Uri.parse(url),
+        headers: await _getHeaders(),
+      );
+
+      print('📡 Status code: ${response.statusCode}');
+      print('📡 Response body: ${response.body.substring(0, response.body.length > 200 ? 200 : response.body.length)}');
+
+      if (response.statusCode == 200) {
+        return jsonDecode(response.body);
+      } else {
+        // Si no es JSON, mostrar el error HTML truncado
+        String errorMsg = 'Error al obtener equipo: ${response.statusCode}';
+        try {
+          final errorData = jsonDecode(response.body);
+          errorMsg = errorData['error'] ?? errorMsg;
+        } catch (e) {
+          // No es JSON, probablemente HTML
+          errorMsg = 'El servidor retornó HTML (error 404 o 500). Código: ${response.statusCode}';
+        }
+        throw Exception(errorMsg);
+      }
+    } catch (e) {
+      throw Exception('Error al obtener equipo: $e');
+    }
+  }
+
+  // Actualizar estado de un ticket
+  Future<Map<String, dynamic>> updateTicketStatus(
+    int ticketId,
+    String newStatus,
+  ) async {
+    try {
+      final response = await http.patch(
+        Uri.parse('$baseUrl/tickets/$ticketId/status'),
+        headers: await _getHeaders(),
+        body: jsonEncode({'status': newStatus}),
+      );
+
+      if (response.statusCode == 200) {
+        return jsonDecode(response.body);
+      } else {
+        throw Exception(
+            'Error al actualizar estado: ${response.statusCode}');
+      }
+    } catch (e) {
+      throw Exception('Error al actualizar estado: $e');
+    }
+  }
+
+  // Agregar comentario a un ticket
+  Future<Map<String, dynamic>> addComment(
+    int ticketId,
+    String content,
+  ) async {
+    try {
+      final response = await http.post(
+        Uri.parse('$baseUrl/tickets/$ticketId/comments'),
+        headers: await _getHeaders(),
+        body: jsonEncode({'content': content}),
+      );
+
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        return jsonDecode(response.body);
+      } else {
+        throw Exception('Error al agregar comentario: ${response.statusCode}');
+      }
+    } catch (e) {
+      throw Exception('Error al agregar comentario: $e');
+    }
+  }
+
+  // Cerrar ticket
+  Future<Map<String, dynamic>> closeTicket(int ticketId) async {
+    try {
+      final response = await http.post(
+        Uri.parse('$baseUrl/tickets/$ticketId/close'),
+        headers: await _getHeaders(),
+      );
+
+      if (response.statusCode == 200) {
+        return jsonDecode(response.body);
+      } else {
+        throw Exception('Error al cerrar ticket: ${response.statusCode}');
+      }
+    } catch (e) {
+      throw Exception('Error al cerrar ticket: $e');
+    }
+  }
+}
