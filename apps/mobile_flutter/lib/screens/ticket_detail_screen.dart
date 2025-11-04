@@ -3,7 +3,7 @@ import 'package:flutter_spinkit/flutter_spinkit.dart';
 import '../services/api_service.dart';
 import '../models/ticket_model.dart';
 import 'qr_scanner_screen.dart';
-import 'equipment_detail_by_qr_screen.dart';
+import 'lab_map_screen.dart';
 
 class TicketDetailScreen extends StatefulWidget {
   final Ticket ticket;
@@ -22,11 +22,13 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
   final TextEditingController _commentController = TextEditingController();
   late Ticket _ticket;
   bool _isLoading = false;
+  bool _repairStarted = false;
 
   @override
   void initState() {
     super.initState();
     _ticket = widget.ticket;
+    _repairStarted = _ticket.estado == 'EN_PROGRESO';
   }
 
   @override
@@ -65,46 +67,89 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     }
   }
 
-  Future<void> _updateStatus(String newStatus) async {
-    setState(() {
-      _isLoading = true;
-    });
+  Future<void> _scanQRToStartRepair() async {
+    final result = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => const QRScannerScreen(returnCodeOnly: true),
+      ),
+    );
 
-    try {
-      await _apiService.updateTicketStatus(_ticket.id, newStatus);
-      setState(() {
-        _ticket = Ticket(
-          id: _ticket.id,
-          titulo: _ticket.titulo,
-          descripcion: _ticket.descripcion,
-          estado: newStatus,
-          prioridad: _ticket.prioridad,
-          fechaCreacion: _ticket.fechaCreacion,
-          asignado: _ticket.asignado,
-          reportadoPorNombre: _ticket.reportadoPorNombre,
-        );
-        _isLoading = false;
-      });
+    if (result != null && mounted) {
+      // Verificar que el QR escaneado corresponde a un equipo del ticket
+      final equipoEncontrado = _ticket.itemsEquipo.any(
+        (item) => item.equipo?.codigoQR == result,
+      );
 
-      if (mounted) {
+      if (!equipoEncontrado) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Estado actualizado a ${_ticket.getEstadoDisplay()}'),
-            backgroundColor: Colors.green,
+          const SnackBar(
+            content: Text(
+                'Este equipo no pertenece al ticket. Escanea uno de los equipos listados.'),
+            backgroundColor: Colors.orange,
+            duration: Duration(seconds: 4),
           ),
         );
+        return;
       }
-    } catch (e) {
+
       setState(() {
-        _isLoading = false;
+        _isLoading = true;
       });
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error al actualizar estado: $e'),
-            backgroundColor: Colors.red,
-          ),
+
+      try {
+        // Primero obtener el ID del equipo escaneado
+        final equipoItem = _ticket.itemsEquipo.firstWhere(
+          (item) => item.equipo?.codigoQR == result,
         );
+
+        // Actualizar estado del equipo a EN_REPARACION
+        await _apiService.updateEquipmentStatus(
+          equipoItem.equipoId,
+          'EN_REPARACION',
+        );
+
+        // Actualizar ticket a EN_PROGRESO
+        await _apiService.updateTicketStatus(_ticket.id, 'EN_PROGRESO');
+
+        setState(() {
+          _ticket = Ticket(
+            id: _ticket.id,
+            titulo: _ticket.titulo,
+            descripcion: _ticket.descripcion,
+            estado: 'EN_PROGRESO',
+            prioridad: _ticket.prioridad,
+            fechaCreacion: _ticket.fechaCreacion,
+            asignado: _ticket.asignado,
+            reportadoPorNombre: _ticket.reportadoPorNombre,
+            itemsEquipo: _ticket.itemsEquipo,
+            laboratorioId: _ticket.laboratorioId,
+            aulaId: _ticket.aulaId,
+            comentarios: _ticket.comentarios,
+          );
+          _repairStarted = true;
+          _isLoading = false;
+        });
+
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Reparación iniciada. Equipo marcado en reparación.'),
+              backgroundColor: Colors.green,
+            ),
+          );
+        }
+      } catch (e) {
+        setState(() {
+          _isLoading = false;
+        });
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Error al iniciar reparación: $e'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
       }
     }
   }
@@ -154,6 +199,54 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     }
   }
 
+  Future<void> _markAsResolved() async {
+    setState(() {
+      _isLoading = true;
+    });
+
+    try {
+      await _apiService.updateTicketStatus(_ticket.id, 'RESUELTO');
+      setState(() {
+        _ticket = Ticket(
+          id: _ticket.id,
+          titulo: _ticket.titulo,
+          descripcion: _ticket.descripcion,
+          estado: 'RESUELTO',
+          prioridad: _ticket.prioridad,
+          fechaCreacion: _ticket.fechaCreacion,
+          asignado: _ticket.asignado,
+          reportadoPorNombre: _ticket.reportadoPorNombre,
+          itemsEquipo: _ticket.itemsEquipo,
+          laboratorioId: _ticket.laboratorioId,
+          aulaId: _ticket.aulaId,
+          comentarios: _ticket.comentarios,
+        );
+        _isLoading = false;
+      });
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Ticket marcado como resuelto'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+    } catch (e) {
+      setState(() {
+        _isLoading = false;
+      });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error al marcar como resuelto: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
   Future<void> _closeTicket() async {
     final confirm = await showDialog<bool>(
       context: context,
@@ -164,7 +257,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
           style: TextStyle(color: Color(0xFFf8fafc)),
         ),
         content: const Text(
-          'Esta acción marcará el ticket como cerrado. ¿Deseas continuar?',
+          'Esta acción marcará el ticket como cerrado y los equipos como activos. ¿Deseas continuar?',
           style: TextStyle(color: Color(0xFF94a3b8)),
         ),
         actions: [
@@ -204,6 +297,10 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
             fechaCreacion: _ticket.fechaCreacion,
             asignado: _ticket.asignado,
             reportadoPorNombre: _ticket.reportadoPorNombre,
+            itemsEquipo: _ticket.itemsEquipo,
+            laboratorioId: _ticket.laboratorioId,
+            aulaId: _ticket.aulaId,
+            comentarios: _ticket.comentarios,
           );
           _isLoading = false;
         });
@@ -232,12 +329,18 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     }
   }
 
-  void _scanEquipment() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => const QRScannerScreen(),
-      ),
-    );
+  void _viewEquipmentOnMap() {
+    final labId = _ticket.laboratorioId ?? _ticket.aulaId;
+    if (labId != null && _ticket.itemsEquipo.isNotEmpty) {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => LabMapScreen(
+            laboratorioId: labId,
+            highlightEquipoId: _ticket.itemsEquipo.first.equipoId,
+          ),
+        ),
+      );
+    }
   }
 
   @override
@@ -271,7 +374,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Título y estado
+                  // Header con título y estado
                   Card(
                     color: const Color(0xFF1e293b),
                     shape: RoundedRectangleBorder(
@@ -358,6 +461,22 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                                   fontSize: 14,
                                 ),
                               ),
+                              if (_ticket.reportadoPorNombre != null) ...[
+                                const SizedBox(width: 16),
+                                const Icon(
+                                  Icons.person,
+                                  size: 16,
+                                  color: Color(0xFF64748b),
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  _ticket.reportadoPorNombre!,
+                                  style: const TextStyle(
+                                    color: Color(0xFF64748b),
+                                    fontSize: 14,
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
                         ],
@@ -385,7 +504,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             const Text(
-                              'Descripción',
+                              'Descripción General',
                               style: TextStyle(
                                 color: Color(0xFFf8fafc),
                                 fontSize: 18,
@@ -407,7 +526,244 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
 
                   const SizedBox(height: 16),
 
-                  // Acciones rápidas
+                  // Equipos afectados con fallas
+                  if (_ticket.itemsEquipo.isNotEmpty)
+                    Card(
+                      color: const Color(0xFF1e293b),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        side: const BorderSide(
+                          color: Color(0xFF334155),
+                          width: 1,
+                        ),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Text(
+                                  'Equipos Afectados',
+                                  style: TextStyle(
+                                    color: Color(0xFFf8fafc),
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFf97316),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Text(
+                                    '${_ticket.itemsEquipo.length}',
+                                    style: const TextStyle(
+                                      color: Color(0xFF0f172a),
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 16),
+                            ..._ticket.itemsEquipo.map((item) {
+                              return Container(
+                                margin: const EdgeInsets.only(bottom: 12),
+                                padding: const EdgeInsets.all(16),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF0f172a).withOpacity(0.5),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: const Color(0xFF334155),
+                                    width: 1,
+                                  ),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        const Icon(
+                                          Icons.computer,
+                                          color: Color(0xFFf97316),
+                                          size: 24,
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                item.equipo?.tipo ??
+                                                    'Equipo #${item.equipoId}',
+                                                style: const TextStyle(
+                                                  color: Color(0xFFf8fafc),
+                                                  fontSize: 16,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                              if (item.equipo?.marca != null ||
+                                                  item.equipo?.modelo != null)
+                                                Text(
+                                                  [
+                                                    item.equipo?.marca,
+                                                    item.equipo?.modelo
+                                                  ]
+                                                      .where((e) => e != null)
+                                                      .join(' - '),
+                                                  style: const TextStyle(
+                                                    color: Color(0xFF64748b),
+                                                    fontSize: 14,
+                                                  ),
+                                                ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    if (item.tipoFalla != null) ...[
+                                      const SizedBox(height: 12),
+                                      Container(
+                                        padding: const EdgeInsets.all(12),
+                                        decoration: BoxDecoration(
+                                          color: Colors.red.withOpacity(0.1),
+                                          borderRadius: BorderRadius.circular(6),
+                                          border: Border.all(
+                                            color: Colors.red.withOpacity(0.3),
+                                          ),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            const Icon(
+                                              Icons.warning_rounded,
+                                              color: Colors.red,
+                                              size: 20,
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    item.tipoFalla!.nombre,
+                                                    style: const TextStyle(
+                                                      color: Colors.red,
+                                                      fontSize: 14,
+                                                      fontWeight: FontWeight.bold,
+                                                    ),
+                                                  ),
+                                                  if (item.descripcionFalla !=
+                                                      null)
+                                                    Padding(
+                                                      padding:
+                                                          const EdgeInsets.only(
+                                                              top: 4),
+                                                      child: Text(
+                                                        item.descripcionFalla!,
+                                                        style: TextStyle(
+                                                          color: Colors
+                                                              .red[200],
+                                                          fontSize: 12,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                ],
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              );
+                            }).toList(),
+                          ],
+                        ),
+                      ),
+                    ),
+
+                  const SizedBox(height: 16),
+
+                  // Ver en mapa
+                  if (_ticket.laboratorioId != null || _ticket.aulaId != null)
+                    Card(
+                      color: const Color(0xFF1e293b),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        side: const BorderSide(
+                          color: Color(0xFF334155),
+                          width: 1,
+                        ),
+                      ),
+                      child: InkWell(
+                        onTap: _viewEquipmentOnMap,
+                        borderRadius: BorderRadius.circular(12),
+                        child: Padding(
+                          padding: const EdgeInsets.all(20),
+                          child: Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFf97316)
+                                      .withOpacity(0.2),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: const Icon(
+                                  Icons.map,
+                                  color: Color(0xFFf97316),
+                                  size: 28,
+                                ),
+                              ),
+                              const SizedBox(width: 16),
+                              const Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Ver Ubicación en Mapa',
+                                      style: TextStyle(
+                                        color: Color(0xFFf8fafc),
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    SizedBox(height: 4),
+                                    Text(
+                                      'Ver equipos en el layout del laboratorio',
+                                      style: TextStyle(
+                                        color: Color(0xFF94a3b8),
+                                        fontSize: 14,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const Icon(
+                                Icons.arrow_forward_ios,
+                                color: Color(0xFF64748b),
+                                size: 20,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+
+                  const SizedBox(height: 16),
+
+                  // Acciones según el estado
                   Card(
                     color: const Color(0xFF1e293b),
                     shape: RoundedRectangleBorder(
@@ -432,36 +788,17 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                           ),
                           const SizedBox(height: 16),
 
-                          // Botón Escanear Equipo
-                          SizedBox(
-                            width: double.infinity,
-                            child: ElevatedButton.icon(
-                              onPressed: _scanEquipment,
-                              icon: const Icon(Icons.qr_code_scanner),
-                              label: const Text('Escanear Equipo'),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFFf97316),
-                                foregroundColor: const Color(0xFF0f172a),
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 16,
-                                ),
-                              ),
-                            ),
-                          ),
-
-                          const SizedBox(height: 12),
-
-                          // Cambiar estado
+                          // Iniciar reparación (solo si está PENDIENTE)
                           if (_ticket.estado == 'PENDIENTE')
                             SizedBox(
                               width: double.infinity,
                               child: ElevatedButton.icon(
-                                onPressed: () => _updateStatus('EN_PROGRESO'),
-                                icon: const Icon(Icons.play_arrow),
-                                label: const Text('Comenzar Reparación'),
+                                onPressed: _scanQRToStartRepair,
+                                icon: const Icon(Icons.qr_code_scanner),
+                                label: const Text('Escanear QR para Comenzar'),
                                 style: ElevatedButton.styleFrom(
-                                  backgroundColor: Colors.blue,
-                                  foregroundColor: Colors.white,
+                                  backgroundColor: const Color(0xFFf97316),
+                                  foregroundColor: const Color(0xFF0f172a),
                                   padding: const EdgeInsets.symmetric(
                                     vertical: 16,
                                   ),
@@ -469,11 +806,98 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                               ),
                             ),
 
-                          if (_ticket.estado == 'EN_PROGRESO')
+                          // Zona de reparación (si está EN_PROGRESO)
+                          if (_repairStarted && _ticket.estado == 'EN_PROGRESO') ...[
+                            // Comentarios durante reparación
+                            Container(
+                              padding: const EdgeInsets.all(16),
+                              decoration: BoxDecoration(
+                                color: Colors.blue.withOpacity(0.1),
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: Colors.blue.withOpacity(0.3),
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Row(
+                                    children: [
+                                      Icon(
+                                        Icons.build,
+                                        color: Colors.blue,
+                                        size: 20,
+                                      ),
+                                      SizedBox(width: 8),
+                                      Text(
+                                        'En Reparación',
+                                        style: TextStyle(
+                                          color: Colors.blue,
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 12),
+                                  TextField(
+                                    controller: _commentController,
+                                    maxLines: 3,
+                                    style:
+                                        const TextStyle(color: Color(0xFFf8fafc)),
+                                    decoration: InputDecoration(
+                                      hintText:
+                                          'Agregar comentario sobre la reparación...',
+                                      hintStyle: const TextStyle(
+                                        color: Color(0xFF64748b),
+                                      ),
+                                      filled: true,
+                                      fillColor: const Color(0xFF0f172a),
+                                      border: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(8),
+                                        borderSide: const BorderSide(
+                                          color: Color(0xFF334155),
+                                        ),
+                                      ),
+                                      enabledBorder: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(8),
+                                        borderSide: const BorderSide(
+                                          color: Color(0xFF334155),
+                                        ),
+                                      ),
+                                      focusedBorder: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(8),
+                                        borderSide: const BorderSide(
+                                          color: Colors.blue,
+                                          width: 2,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  SizedBox(
+                                    width: double.infinity,
+                                    child: ElevatedButton.icon(
+                                      onPressed: _addComment,
+                                      icon: const Icon(Icons.send),
+                                      label: const Text('Agregar Comentario'),
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: Colors.blue,
+                                        foregroundColor: Colors.white,
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 14,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 16),
                             SizedBox(
                               width: double.infinity,
                               child: ElevatedButton.icon(
-                                onPressed: () => _updateStatus('RESUELTO'),
+                                onPressed: _markAsResolved,
                                 icon: const Icon(Icons.check_circle),
                                 label: const Text('Marcar como Resuelto'),
                                 style: ElevatedButton.styleFrom(
@@ -485,7 +909,9 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                                 ),
                               ),
                             ),
+                          ],
 
+                          // Cerrar ticket (si está RESUELTO)
                           if (_ticket.estado == 'RESUELTO')
                             SizedBox(
                               width: double.infinity,
@@ -502,85 +928,6 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                                 ),
                               ),
                             ),
-                        ],
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(height: 16),
-
-                  // Agregar comentario
-                  Card(
-                    color: const Color(0xFF1e293b),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      side: const BorderSide(
-                        color: Color(0xFF334155),
-                        width: 1,
-                      ),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(20),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Agregar Comentario',
-                            style: TextStyle(
-                              color: Color(0xFFf8fafc),
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          TextField(
-                            controller: _commentController,
-                            maxLines: 3,
-                            style: const TextStyle(color: Color(0xFFf8fafc)),
-                            decoration: InputDecoration(
-                              hintText: 'Escribe un comentario...',
-                              hintStyle: const TextStyle(
-                                color: Color(0xFF64748b),
-                              ),
-                              filled: true,
-                              fillColor: const Color(0xFF0f172a),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8),
-                                borderSide: const BorderSide(
-                                  color: Color(0xFF334155),
-                                ),
-                              ),
-                              enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8),
-                                borderSide: const BorderSide(
-                                  color: Color(0xFF334155),
-                                ),
-                              ),
-                              focusedBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8),
-                                borderSide: const BorderSide(
-                                  color: Color(0xFFf97316),
-                                  width: 2,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          SizedBox(
-                            width: double.infinity,
-                            child: ElevatedButton.icon(
-                              onPressed: _addComment,
-                              icon: const Icon(Icons.send),
-                              label: const Text('Enviar Comentario'),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFF334155),
-                                foregroundColor: const Color(0xFFf8fafc),
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 14,
-                                ),
-                              ),
-                            ),
-                          ),
                         ],
                       ),
                     ),

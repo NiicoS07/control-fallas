@@ -91,12 +91,16 @@ export async function POST(
     });
 
     // Crear entrada en el historial del equipo
+    const nombreUsuario = typeof decoded.name === 'string' ? decoded.name :
+                         typeof decoded.username === 'string' ? decoded.username :
+                         'técnico';
+
     await prisma.historialEquipo.create({
       data: {
         equipoId: equipoItem.equipoId,
         accion: 'CAMBIO_ESTADO',
-        detalle: `Reparación iniciada por ${decoded.name || decoded.username || 'técnico'} - Ticket #${ticketId}`,
-        responsable: decoded.name || decoded.username || 'Sistema',
+        detalle: `Reparación iniciada por ${nombreUsuario} - Ticket #${ticketId}`,
+        responsable: nombreUsuario,
         estadoAnterior: equipoItem.equipo?.estado || 'FALLA_REPORTADA',
         estadoNuevo: 'EN_REPARACION',
       },

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+﻿import React, { useState, useEffect, useCallback } from 'react';
 import LoginScreen from './screens/LoginScreen';
 import MainScreen from './screens/MainScreen';
 
@@ -14,41 +14,33 @@ function App() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
-  console.log('🔄 App render - user:', user?.id, 'loading:', loading);
-
-  // Verificar sesión guardada al iniciar
-  useEffect(() => {
-    checkSavedSession();
-  }, []);
-
-  const checkSavedSession = async () => {
+  const checkSavedSession = useCallback(async () => {
     try {
       const savedUser = await window.electronAPI.store.get('user');
       if (savedUser) {
-        console.log('✅ Sesión guardada encontrada:', savedUser.email || savedUser.username || savedUser.id);
+        console.log('[App] sesion guardada encontrada:', savedUser.email || savedUser.username || savedUser.id);
         setUser(savedUser);
       }
     } catch (error) {
-      console.error('Error al verificar sesión guardada:', error);
+      console.error('Error al verificar sesion guardada:', error);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  const handleLogin = async (userData: User) => {
-    // Guardar sesión en electron-store
+  useEffect(() => {
+    checkSavedSession();
+  }, [checkSavedSession]);
+
+  const handleLogin = useCallback(async (userData: User) => {
     await window.electronAPI.store.set('user', userData);
     setUser(userData);
-  };
+  }, []);
 
-  const handleLogout = async () => {
-    // Eliminar sesión del store
+  const handleLogout = useCallback(async () => {
     await window.electronAPI.store.delete('user');
     setUser(null);
-  };
-
-  // Memorizar handleLogout para evitar recreaciones
-  const memoizedHandleLogout = useMemo(() => handleLogout, []);
+  }, []);
 
   if (loading) {
     return (
@@ -81,7 +73,7 @@ function App() {
   return (
     <div className="w-full h-full">
       {user ? (
-        <MainScreen key={user.id} user={user} onLogout={memoizedHandleLogout} />
+        <MainScreen key={user.id} user={user} onLogout={handleLogout} />
       ) : (
         <LoginScreen onLogin={handleLogin} />
       )}

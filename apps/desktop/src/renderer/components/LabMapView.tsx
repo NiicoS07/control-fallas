@@ -47,16 +47,41 @@ function LabMapView({
     return (
       <div className="flex h-64 flex-col items-center justify-center rounded-3xl border border-dashed border-slate-300 bg-slate-50">
         <p className="text-sm font-medium text-slate-500">No hay un plano configurado para este laboratorio.</p>
-        <p className="mt-1 text-xs text-slate-400">Solicita al administrador que cargue la distribucion de equipos.</p>
+        <p className="mt-1 text-xs text-slate-400">Solicita al administrador que cargue la distribución de equipos.</p>
       </div>
     );
   }
 
-  const sizeClasses = 'w-12 h-12 sm:w-14 sm:h-14 md:w-16 md:h-16 lg:w-20 lg:h-20';
+  // Calcular dimensiones del layout
+  const numRows = layout.length;
+  const numCols = layout[0]?.length || 0;
+  const totalSlots = numRows * numCols;
+
+  // Determinar tamaño dinámicamente basado en filas y columnas
+  let sizeClasses = '';
+  let iconSize = '';
+  let gapSize = '';
+
+  if (numRows <= 4 && numCols <= 6) {
+    // Layout pequeño - slots grandes
+    sizeClasses = 'w-16 h-16 sm:w-18 sm:h-18 md:w-20 md:h-20 lg:w-24 lg:h-24';
+    iconSize = 'h-6 w-6 sm:h-7 sm:w-7';
+    gapSize = 'gap-2 sm:gap-2.5';
+  } else if (numRows <= 6 && numCols <= 10) {
+    // Layout mediano - slots medianos
+    sizeClasses = 'w-14 h-14 sm:w-16 sm:h-16 md:w-18 md:h-18 lg:w-20 lg:h-20';
+    iconSize = 'h-5 w-5 sm:h-6 sm:w-6';
+    gapSize = 'gap-1.5 sm:gap-2';
+  } else {
+    // Layout grande - slots pequeños
+    sizeClasses = 'w-11 h-11 sm:w-12 sm:h-12 md:w-14 md:h-14 lg:w-16 lg:h-16';
+    iconSize = 'h-4 w-4 sm:h-5 sm:w-5';
+    gapSize = 'gap-1 sm:gap-1.5';
+  }
   const baseClasses =
-    'relative flex items-center justify-center rounded-xl text-[0.65rem] sm:text-xs font-semibold transition-all duration-150 ease-out';
+    'relative flex items-center justify-center rounded-lg text-[0.6rem] sm:text-xs font-semibold transition-all duration-150 ease-out';
   const buttonClasses =
-    'border-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/60 focus-visible:ring-offset-2 focus-visible:ring-offset-white';
+    'border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/60 focus-visible:ring-offset-1 focus-visible:ring-offset-white';
 
   function renderSlot(slot: Slot) {
     const isCurrentEquipo = currentEquipoId && slot.equipoId === currentEquipoId;
@@ -87,10 +112,10 @@ function LabMapView({
       return (
         <div
           key={slot.id}
-          className={`${sizeClasses} ${baseClasses} border-2 border-dashed border-purple-300 bg-purple-50`}
+          className={`${sizeClasses} ${baseClasses} border border-dashed border-purple-300 bg-purple-50`}
           title="Proyector"
         >
-          <Projector className="h-5 w-5 text-purple-600" />
+          <Projector className={`${iconSize} text-purple-600`} />
         </div>
       );
     }
@@ -110,7 +135,7 @@ function LabMapView({
           className={`${sizeClasses} ${baseClasses} border border-slate-200 bg-white text-slate-400 shadow-sm`}
           title={tooltipParts.join(' | ') || 'Sin equipo asignado'}
         >
-          {(slot.type === 'DOCENTE' || slot.type === 'ESTUDIANTE') && <Monitor className="h-5 w-5" />}
+          {(slot.type === 'DOCENTE' || slot.type === 'ESTUDIANTE') && <Monitor className={iconSize} />}
         </div>
       );
     }
@@ -154,7 +179,8 @@ function LabMapView({
       textColor = 'text-white';
     }
 
-    const Icon = equipo.rol === 'DOCENTE' ? User : Monitor;
+    // Determinar el icono basado en el tipo de slot
+    const Icon = slot.type === 'PROYECTOR' ? Projector : (equipo.rol === 'DOCENTE' ? User : Monitor);
 
     return (
       <button
@@ -162,22 +188,15 @@ function LabMapView({
         type="button"
         onClick={() => onSlotClick && onSlotClick(slot)}
         title={tooltip}
-        className={`${sizeClasses} ${baseClasses} ${buttonClasses} ${bgColor} ${borderColor} ${textColor} ${
-          isCurrentEquipo ? 'ring-2 ring-blue-400 ring-offset-1 shadow-lg' : 'shadow-sm'
-        } ${isSelected && selectionMode ? 'ring-2 ring-orange-300 shadow-lg' : ''}`}
+        className={`${sizeClasses} ${baseClasses} ${buttonClasses} ${bgColor} ${borderColor} ${textColor} shadow-sm ${isSelected && selectionMode ? 'ring-2 ring-orange-300 shadow-lg' : ''}`}
       >
-        <Icon className="h-5 w-5" />
+        <Icon className={iconSize} />
         {estado !== 'ACTIVO' && !isCurrentEquipo && !isSelected && (
-          <AlertTriangle className="absolute -top-1 -right-1 h-4 w-4 rounded-full bg-white p-0.5 text-red-600 shadow" />
-        )}
-        {isCurrentEquipo && !selectionMode && (
-          <span className="absolute -top-5 left-1/2 -translate-x-1/2 rounded-full bg-blue-600 px-2 py-0.5 text-[0.55rem] font-semibold uppercase tracking-wide text-white shadow">
-            Este PC
-          </span>
+          <AlertTriangle className="absolute -top-1 -right-1 h-3.5 w-3.5 sm:h-4 sm:w-4 rounded-full bg-white p-0.5 text-red-600 shadow" />
         )}
         {isSelected && selectionMode && (
-          <div className="absolute -top-2 -right-2 flex h-6 w-6 items-center justify-center rounded-full bg-orange-500 text-white shadow-lg">
-            <Check className="h-3.5 w-3.5" />
+          <div className="absolute -top-1.5 -right-1.5 flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-full bg-orange-500 text-white shadow-lg">
+            <Check className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
           </div>
         )}
       </button>
@@ -185,34 +204,36 @@ function LabMapView({
   }
 
   return (
-    <div className="w-full overflow-x-auto">
-      <div className="inline-block min-w-full">
-        <div className="flex flex-col gap-1.5 px-1 pt-2 pb-4" style={{ width: 'fit-content' }}>
-          {layout.map((row, y) => (
-            <div key={y} className="flex justify-center gap-1.5 md:gap-2">
-              {row.map((slot) => renderSlot(slot))}
-            </div>
-          ))}
+    <div className="w-full h-full flex flex-col min-h-0">
+      <div className="flex-1 overflow-auto min-h-0 p-2">
+        <div className="min-h-full flex items-center justify-center">
+          <div className={`flex flex-col ${gapSize}`}>
+            {layout.map((row, y) => (
+              <div key={y} className={`flex justify-center ${gapSize}`}>
+                {row.map((slot) => renderSlot(slot))}
+              </div>
+            ))}
+          </div>
         </div>
       </div>
 
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-3 text-[0.65rem] text-slate-500 sm:text-xs">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="inline-flex items-center gap-2 rounded-full bg-green-100 px-2.5 py-1 text-green-700">
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-2 px-2 text-[0.6rem] text-slate-500 sm:text-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-green-100 px-2 py-0.5 text-green-700">
             <span className="h-3 w-3 rounded-full bg-green-500" />
             Activo
           </span>
-          <span className="inline-flex items-center gap-2 rounded-full bg-red-100 px-2.5 py-1 text-red-700">
-            <span className="h-3 w-3 rounded-full bg-red-500" />
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-red-100 px-2 py-0.5 text-red-700">
+            <span className="h-2.5 w-2.5 rounded-full bg-red-500" />
             Falla
           </span>
-          <span className="inline-flex items-center gap-2 rounded-full bg-amber-100 px-2.5 py-1 text-amber-700">
-            <span className="h-3 w-3 rounded-full bg-amber-500" />
-            Reparacion
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2 py-0.5 text-amber-700">
+            <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />
+            Reparación
           </span>
         </div>
-        <span className="hidden rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[0.6rem] font-medium text-slate-500 sm:inline">
-          Selecciona un equipo para ver sus detalles o crear un reporte.
+        <span className="hidden rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[0.55rem] font-medium text-slate-500 lg:inline">
+          Selecciona un equipo para ver detalles
         </span>
       </div>
     </div>

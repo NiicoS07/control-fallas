@@ -53,7 +53,7 @@ interface Laboratorio {
   layoutJson?: Slot[][];
 }
 
-// FunciÃ³n para obtener colores segÃºn estado
+// Función para obtener colores según estado
 function getEstadoColors(estado: EstadoEquipo) {
   switch (estado) {
     case "ACTIVO":
@@ -133,7 +133,7 @@ export default function AsignarEquiposPage() {
   const [tiposFiltro, setTiposFiltro] = useState<string[]>([]);
   const [tiposDisponibles, setTiposDisponibles] = useState<string[]>([]);
 
-  // Modal de informaciÃ³n
+  // Modal de información
   const [equipoSeleccionado, setEquipoSeleccionado] = useState<Equipo | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [loadingModal, setLoadingModal] = useState(false);
@@ -142,7 +142,7 @@ export default function AsignarEquiposPage() {
   const [credenciales, setCredenciales] = useState<Array<{ id: string; username: string; activo: boolean }>>([]);
   const [asignandoCredencial, setAsignandoCredencial] = useState(false);
 
-  // PaginaciÃ³n
+  // Paginación
   const [currentPage, setCurrentPage] = useState(0);
   const ITEMS_PER_PAGE = 10; // 2 columnas x 5 filas
 
@@ -221,7 +221,7 @@ export default function AsignarEquiposPage() {
       }
 
       // Los equipos ya vienen completos en el layoutJson
-      // Solo necesitamos cargarlos desde allÃ­
+      // Solo necesitamos cargarlos desde allí
       const gridWithEquipos = labData.layoutJson.map((row: Slot[]) =>
         row.map((slot: Slot) => ({
           ...slot,
@@ -254,19 +254,19 @@ export default function AsignarEquiposPage() {
       const res = await fetch(`/api/equipos_api?estados=${estados}`, { cache: "no-store" });
       const data = await res.json();
 
-      // Filtrar equipos que no estÃ©n asignados a ningÃºn laboratorio o que estÃ©n asignados a este laboratorio
+      // Filtrar equipos que no estén asignados a ningún laboratorio o que estén asignados a este laboratorio
       const disponibles = data.filter(
         (eq: Equipo) => !eq.laboratorioId || eq.laboratorioId === labId
       );
 
-      // Excluir equipos ya en el grid - usar el grid pasado como parÃ¡metro o el del estado
+      // Excluir equipos ya en el grid - usar el grid pasado como parámetro o el del estado
       const gridToUse = currentGrid || grid;
       const equiposEnGrid = gridToUse.flat().filter((slot) => slot.equipoId).map((slot) => slot.equipoId);
       const equiposLibres = disponibles.filter((eq: Equipo) => !equiposEnGrid.includes(eq.id));
 
       setEquiposDisponibles(equiposLibres);
 
-      // Extraer tipos Ãºnicos para el filtro
+      // Extraer tipos únicos para el filtro
       const tipos = Array.from(new Set(equiposLibres.map((eq: Equipo) => eq.tipo.nombre))).sort() as string[];
       setTiposDisponibles(tipos);
     } catch (error) {
@@ -386,13 +386,13 @@ export default function AsignarEquiposPage() {
       return s;
     }));
 
-    // âœ… ACTUALIZACIÃ“N OPTIMISTA: Actualizar UI PRIMERO (instantÃ¡neo)
+    // ✅ ACTUALIZACIÓN OPTIMISTA: Actualizar UI PRIMERO (instantáneo)
     setGrid(updatedGrid);
 
     // Agregar el equipo a la lista de disponibles
     const equipoActualizado = { ...draggedEquipo, estado: nuevoEstado, laboratorioId: undefined };
     setEquiposDisponibles(prev => {
-      // Verificar que no estÃ© ya en la lista (prevenir duplicados)
+      // Verificar que no esté ya en la lista (prevenir duplicados)
       if (prev.find(eq => eq.id === draggedEquipo.id)) {
         return prev;
       }
@@ -404,7 +404,7 @@ export default function AsignarEquiposPage() {
       : `Equipo removido del laboratorio (mantiene estado: ${nuevoEstado})`;
     toast.success(mensaje);
 
-    // âœ… GUARDAR EN BACKGROUND (no bloqueante)
+    // ✅ GUARDAR EN BACKGROUND (no bloqueante)
     const updatePromises = [
       fetch(`/api/laboratorios/${labId}`, {
         method: "PUT",
@@ -431,7 +431,7 @@ export default function AsignarEquiposPage() {
             laboratorioId: labId,
             timestamp: Date.now()
           });
-          console.log('ðŸ“¢ Evento publicado para otras ventanas');
+          console.log('📢 Evento publicado para otras ventanas');
           setTimeout(() => bc.close(), 100);
         } catch (e) {
           console.warn('No se pudo publicar evento:', e);
@@ -439,7 +439,7 @@ export default function AsignarEquiposPage() {
       })
       .catch(err => {
         console.error("Error guardando cambios:", err);
-        toast.error("Error al guardar, por favor recarga la pÃ¡gina");
+        toast.error("Error al guardar, por favor recarga la página");
       });
 
     setDraggedEquipo(null);
@@ -479,7 +479,7 @@ export default function AsignarEquiposPage() {
     }
 
     if (slot.type === "DOCENTE" && draggedEquipo.rol !== "DOCENTE") {
-      toast.error("Solo equipos con rol DOCENTE pueden ir aquÃ­");
+      toast.error("Solo equipos con rol DOCENTE pueden ir aquí");
       setDraggedEquipo(null);
       setDraggedFromSlot(null);
       return;
@@ -495,8 +495,8 @@ export default function AsignarEquiposPage() {
     // Si ya hay equipo en el slot, intercambiar
     const prevEquipo = slot.equipo;
 
-    // Determinar nuevo estado del equipo que se estÃ¡ colocando
-    // Solo cambiar a ACTIVO si estÃ¡ INACTIVO, mantener otros estados (FALLA_REPORTADA, EN_REPARACION)
+    // Determinar nuevo estado del equipo que se está colocando
+    // Solo cambiar a ACTIVO si está INACTIVO, mantener otros estados (FALLA_REPORTADA, EN_REPARACION)
     const nuevoEstadoDragged = draggedEquipo.estado === "INACTIVO" ? "ACTIVO" : draggedEquipo.estado;
     const nuevoEstadoPrev = prevEquipo && prevEquipo.estado === "ACTIVO" ? "INACTIVO" : prevEquipo?.estado;
 
@@ -505,10 +505,10 @@ export default function AsignarEquiposPage() {
       // Quitar del slot anterior si viene de otro slot
       if (draggedFromSlot && s.y === draggedFromSlot.y && s.x === draggedFromSlot.x) {
         if (prevEquipo) {
-          // Si habÃ­a equipo previo, intercambiar (mantiene su estado)
+          // Si había equipo previo, intercambiar (mantiene su estado)
           return { ...s, equipoId: prevEquipo.id, equipo: prevEquipo };
         }
-        // Si no habÃ­a equipo previo, limpiar el slot
+        // Si no había equipo previo, limpiar el slot
         return { ...s, equipoId: undefined, equipo: undefined };
       }
 
@@ -521,7 +521,7 @@ export default function AsignarEquiposPage() {
       return s;
     }));
 
-    // âœ… ACTUALIZACIÃ“N OPTIMISTA: Actualizar UI PRIMERO (instantÃ¡neo)
+    // ✅ ACTUALIZACIÓN OPTIMISTA: Actualizar UI PRIMERO (instantáneo)
     setGrid(updatedGrid);
 
     // Actualizar la lista de equipos disponibles localmente
@@ -538,7 +538,7 @@ export default function AsignarEquiposPage() {
       : `Equipo asignado (mantiene estado: ${nuevoEstadoDragged})`;
     toast.success(mensajeAsignacion);
 
-    // âœ… GUARDAR EN BACKGROUND (no bloqueante)
+    // ✅ GUARDAR EN BACKGROUND (no bloqueante)
     try {
       // 1. Guardar layout
       const layoutPromise = fetch(`/api/laboratorios/${labId}`, {
@@ -592,7 +592,7 @@ export default function AsignarEquiposPage() {
       Promise.all(updatePromises)
         .then(() => {
           // Publicar evento SOLO para otras ventanas (MapaPisos, etc.)
-          // NO para esta ventana (ya tenemos actualizaciÃ³n optimista)
+          // NO para esta ventana (ya tenemos actualización optimista)
           try {
             const bc = new BroadcastChannel('equipos-updated');
             bc.postMessage({
@@ -600,7 +600,7 @@ export default function AsignarEquiposPage() {
               laboratorioId: labId,
               timestamp: Date.now()
             });
-            console.log('ðŸ“¢ Evento publicado para otras ventanas');
+            console.log('📢 Evento publicado para otras ventanas');
             setTimeout(() => bc.close(), 100);
           } catch (e) {
             console.warn('No se pudo publicar evento:', e);
@@ -608,7 +608,7 @@ export default function AsignarEquiposPage() {
         })
         .catch(err => {
           console.error("Error guardando cambios:", err);
-          toast.error("Error al guardar, por favor recarga la pÃ¡gina");
+          toast.error("Error al guardar, por favor recarga la página");
         });
     } catch (error) {
       console.error("Error al asignar equipo:", error);
@@ -624,8 +624,8 @@ export default function AsignarEquiposPage() {
     if (!slot.equipo || !slot.equipoId) return;
 
     // Determinar nuevo estado al quitar:
-    // - ACTIVO â†’ INACTIVO
-    // - Otros estados (FALLA_REPORTADA, EN_REPARACION) â†’ mantener
+    // - ACTIVO → INACTIVO
+    // - Otros estados (FALLA_REPORTADA, EN_REPARACION) → mantener
     const nuevoEstado = slot.equipo.estado === "ACTIVO" ? "INACTIVO" : slot.equipo.estado;
 
     // Preparar el grid actualizado
@@ -636,7 +636,7 @@ export default function AsignarEquiposPage() {
       return s;
     }));
 
-    // âœ… ACTUALIZACIÃ“N OPTIMISTA: Actualizar UI PRIMERO (instantÃ¡neo)
+    // ✅ ACTUALIZACIÓN OPTIMISTA: Actualizar UI PRIMERO (instantáneo)
     setGrid(updatedGrid);
 
     // Actualizar la lista de equipos disponibles localmente
@@ -648,7 +648,7 @@ export default function AsignarEquiposPage() {
       : `Equipo removido del laboratorio (mantiene estado: ${nuevoEstado})`;
     toast.success(mensaje);
 
-    // âœ… GUARDAR EN BACKGROUND (no bloqueante)
+    // ✅ GUARDAR EN BACKGROUND (no bloqueante)
     try {
       const updatePromises = [
         fetch(`/api/laboratorios/${labId}`, {
@@ -676,7 +676,7 @@ export default function AsignarEquiposPage() {
               laboratorioId: labId,
               timestamp: Date.now()
             });
-            console.log('ðŸ“¢ Evento publicado para otras ventanas');
+            console.log('📢 Evento publicado para otras ventanas');
             setTimeout(() => bc.close(), 100);
           } catch (e) {
             console.warn('No se pudo publicar evento:', e);
@@ -684,7 +684,7 @@ export default function AsignarEquiposPage() {
         })
         .catch(err => {
           console.error("Error guardando cambios:", err);
-          toast.error("Error al guardar, por favor recarga la pÃ¡gina");
+          toast.error("Error al guardar, por favor recarga la página");
         });
     } catch (error) {
       console.error("Error al quitar equipo:", error);
@@ -713,16 +713,16 @@ export default function AsignarEquiposPage() {
   }
 
   function getPasilloStyles(x: number, y: number) {
-    // Detectar pasillos adyacentes (o proyector que tambiÃ©n tiene pasillo)
+    // Detectar pasillos adyacentes (o proyector que también tiene pasillo)
     const hasLeftPasillo = x > 0 && (grid[y][x - 1]?.type === "PASILLO" || grid[y][x - 1]?.type === "PROYECTOR");
     const hasRightPasillo = x < grid[y].length - 1 && (grid[y][x + 1]?.type === "PASILLO" || grid[y][x + 1]?.type === "PROYECTOR");
     const hasTopPasillo = y > 0 && (grid[y - 1]?.[x]?.type === "PASILLO" || grid[y - 1]?.[x]?.type === "PROYECTOR");
     const hasBottomPasillo = y < grid.length - 1 && (grid[y + 1]?.[x]?.type === "PASILLO" || grid[y + 1]?.[x]?.type === "PROYECTOR");
 
-    // Construir clases de border - sin bordes donde hay conexiÃ³n
+    // Construir clases de border - sin bordes donde hay conexión
     const borderClasses = ["border-0"];
 
-    // Solo agregar bordes donde NO hay conexiÃ³n
+    // Solo agregar bordes donde NO hay conexión
     if (!hasTopPasillo) borderClasses.push("border-t-2 border-t-gray-300 dark:border-t-zinc-600");
     if (!hasBottomPasillo) borderClasses.push("border-b-2 border-b-gray-300 dark:border-b-zinc-600");
     if (!hasLeftPasillo) borderClasses.push("border-l-2 border-l-gray-300 dark:border-l-zinc-600");
@@ -748,7 +748,7 @@ export default function AsignarEquiposPage() {
     // Si no es pasillo, usar border radius normal
     if (slot.type !== "PASILLO") return "rounded-lg";
 
-    // Para pasillos, la funciÃ³n getPasilloStyles maneja todo
+    // Para pasillos, la función getPasilloStyles maneja todo
     return "";
   }
 
@@ -781,14 +781,14 @@ export default function AsignarEquiposPage() {
     return matchesSearch && matchesTipo;
   });
 
-  // PaginaciÃ³n
+  // Paginación
   const totalPages = Math.ceil(equiposFiltrados.length / ITEMS_PER_PAGE);
   const paginatedEquipos = equiposFiltrados.slice(
     currentPage * ITEMS_PER_PAGE,
     (currentPage + 1) * ITEMS_PER_PAGE
   );
 
-  // Resetear a pÃ¡gina 0 cuando cambien los filtros
+  // Resetear a página 0 cuando cambien los filtros
   useEffect(() => {
     setCurrentPage(0);
   }, [searchTerm, tiposFiltro, estadoFiltro]);
@@ -890,9 +890,9 @@ export default function AsignarEquiposPage() {
                         const isPasillo = slot.type === "PASILLO";
                         const isProyector = slot.type === "PROYECTOR";
 
-                        // Si es proyector, renderizar con diseÃ±o especial
+                        // Si es proyector, renderizar con diseño especial
                         if (isProyector) {
-                          // Detectar pasillos adyacentes para orientaciÃ³n del pasillo de fondo
+                          // Detectar pasillos adyacentes para orientación del pasillo de fondo
                           const hasLeftPasillo = x > 0 && (grid[y][x - 1]?.type === "PASILLO" || grid[y][x - 1]?.type === "PROYECTOR");
                           const hasRightPasillo = x < grid[y].length - 1 && (grid[y][x + 1]?.type === "PASILLO" || grid[y][x + 1]?.type === "PROYECTOR");
                           const hasTopPasillo = y > 0 && (grid[y - 1]?.[x]?.type === "PASILLO" || grid[y - 1]?.[x]?.type === "PROYECTOR");
@@ -910,7 +910,7 @@ export default function AsignarEquiposPage() {
                               {/* Pasillo de fondo */}
                               <div className={`absolute inset-0 bg-gray-100 dark:bg-zinc-800/60 ${pasilloFondoBorders.join(" ")}`} />
 
-                              {/* Proyector flotante mÃ¡s pequeÃ±o */}
+                              {/* Proyector flotante más pequeño */}
                               <div
                                 onDragOver={handleDragOver}
                                 onDrop={() => handleDrop(x, y)}
@@ -962,7 +962,7 @@ export default function AsignarEquiposPage() {
                                       }}
                                       className="absolute top-0 right-0 bg-red-500 text-white rounded-full w-4 h-4 flex items-center justify-center text-[10px] hover:bg-red-600 opacity-0 group-hover:opacity-100 transition z-10"
                                     >
-                                      Ã—
+                                      ×
                                     </button>
                                   </div>
                                 ) : (
@@ -1095,7 +1095,7 @@ export default function AsignarEquiposPage() {
                                 }}
                                 className="absolute top-0.5 right-0.5 bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs hover:bg-red-600 opacity-0 group-hover:opacity-100 transition z-10"
                               >
-                                Ã—
+                                ×
                               </button>
                             </div>
                           ) : (
@@ -1163,7 +1163,7 @@ export default function AsignarEquiposPage() {
               {isOverDropZone && draggedFromSlot && (
                 <span className="text-xs font-medium text-indigo-600 animate-pulse flex items-center gap-1">
                   <span className="w-2 h-2 bg-indigo-600 rounded-full animate-ping"></span>
-                  Suelta aquÃ­ para desasignar
+                  Suelta aquí para desasignar
                 </span>
               )}
             </div>
@@ -1289,7 +1289,7 @@ export default function AsignarEquiposPage() {
                       handleDragStartEquipo(equipo);
                       if (e.dataTransfer) {
                         e.dataTransfer.effectAllowed = "move";
-                        // Crear una imagen de arrastre mÃ¡s pequeÃ±a
+                        // Crear una imagen de arrastre más pequeña
                         const dragImage = e.currentTarget.cloneNode(true) as HTMLElement;
                         dragImage.style.width = '60px';
                         dragImage.style.height = '60px';
@@ -1343,7 +1343,7 @@ export default function AsignarEquiposPage() {
                       </span>
                       <p className={`text-[10px] ${getEstadoColors(equipo.estado).text} opacity-90 line-clamp-2 leading-tight`}>
                         {equipo.tipo.nombre}
-                        {equipo.marca && ` â€¢ ${equipo.marca.nombre}`}
+                        {equipo.marca && ` • ${equipo.marca.nombre}`}
                       </p>
                     </div>
                     <div className="mt-auto">
@@ -1361,7 +1361,7 @@ export default function AsignarEquiposPage() {
                             ? "bg-blue-500"
                             : "bg-gray-500"
                         }`}></span>
-                        {equipo.estado === "FALLA_REPORTADA" ? "FALLA" : equipo.estado === "EN_REPARACION" ? "REPARACIÃ“N" : equipo.estado === "ACTIVO" ? "ACTIVO" : equipo.estado === "INACTIVO" ? "INACTIVO" : equipo.estado}
+                        {equipo.estado === "FALLA_REPORTADA" ? "FALLA" : equipo.estado === "EN_REPARACION" ? "REPARACIÓN" : equipo.estado === "ACTIVO" ? "ACTIVO" : equipo.estado === "INACTIVO" ? "INACTIVO" : equipo.estado}
                       </span>
                     </div>
                   </div>
@@ -1369,7 +1369,7 @@ export default function AsignarEquiposPage() {
               )}
             </div>
 
-            {/* PaginaciÃ³n */}
+            {/* Paginación */}
             {totalPages > 1 && (
               <div className="flex items-center justify-center gap-2 py-3">
                 <button
@@ -1377,7 +1377,7 @@ export default function AsignarEquiposPage() {
                   disabled={currentPage === 0}
                   className="px-3 py-1.5 text-sm rounded-lg border transition disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50"
                 >
-                  â†
+                  ←
                 </button>
                 <span className="text-sm text-gray-600 px-2">
                   {currentPage + 1} / {totalPages}
@@ -1387,7 +1387,7 @@ export default function AsignarEquiposPage() {
                   disabled={currentPage === totalPages - 1}
                   className="px-3 py-1.5 text-sm rounded-lg border transition disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50"
                 >
-                  â†’
+                  →
                 </button>
               </div>
             )}
@@ -1424,7 +1424,7 @@ export default function AsignarEquiposPage() {
 
       </main>
 
-      {/* Modal de informaciÃ³n de equipo */}
+      {/* Modal de información de equipo */}
       {modalOpen && equipoSeleccionado && (
         <div
           className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
@@ -1436,7 +1436,7 @@ export default function AsignarEquiposPage() {
           >
             <div className="bg-gradient-to-r from-red-600 to-red-700 p-6 text-white">
               <div className="flex items-center justify-between">
-                <h2 className="text-xl font-bold">InformaciÃ³n del Equipo</h2>
+                <h2 className="text-xl font-bold">Información del Equipo</h2>
                 <button
                   onClick={() => setModalOpen(false)}
                   className="text-white hover:bg-white/20 rounded-full p-1 transition"
@@ -1450,7 +1450,7 @@ export default function AsignarEquiposPage() {
               {loadingModal ? (
                 <div className="flex flex-col items-center justify-center py-12">
                   <RefreshCw className="w-8 h-8 animate-spin text-red-600 mb-3" />
-                  <p className="text-sm text-gray-500">Cargando informaciÃ³n actualizada...</p>
+                  <p className="text-sm text-gray-500">Cargando información actualizada...</p>
                 </div>
               ) : (
                 <>
@@ -1459,7 +1459,7 @@ export default function AsignarEquiposPage() {
                       <Monitor className="w-6 h-6 text-gray-600" />
                     </div>
                     <div>
-                      <p className="text-sm text-gray-500">CÃ³digo QR</p>
+                      <p className="text-sm text-gray-500">Código QR</p>
                       <p className="text-lg font-semibold">
                         {equipoSeleccionado.codigoQR || `#${equipoSeleccionado.id}`}
                       </p>
@@ -1520,7 +1520,7 @@ export default function AsignarEquiposPage() {
                   </div>
                 )}
 
-                {/* SecciÃ³n de Credenciales (solo para DOCENTE) */}
+                {/* Sección de Credenciales (solo para DOCENTE) */}
                 {equipoSeleccionado.rol === "DOCENTE" && (
                   <div className="pt-3 border-t">
                     <p className="text-xs text-gray-500 mb-2">Credencial Asignada</p>
@@ -1529,7 +1529,7 @@ export default function AsignarEquiposPage() {
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-2">
                             <div className="w-8 h-8 bg-green-100 rounded flex items-center justify-center">
-                              <span className="text-green-600 font-bold text-lg">âœ“</span>
+                              <span className="text-green-600 font-bold text-lg">✓</span>
                             </div>
                             <div>
                               <p className="text-sm font-medium text-green-800">Credencial Activa</p>
@@ -1571,12 +1571,12 @@ export default function AsignarEquiposPage() {
                 )}
 
                 <div className="pt-3 border-t">
-                  <p className="text-xs text-gray-500 mb-2">CÃ³digo QR</p>
+                  <p className="text-xs text-gray-500 mb-2">Código QR</p>
                   {equipoSeleccionado.codigoQR ? (
                     <div className="bg-green-50 border border-green-200 rounded-lg p-3">
                       <div className="flex items-center gap-2">
                         <div className="w-8 h-8 bg-green-100 rounded flex items-center justify-center">
-                          <span className="text-green-600 font-bold text-lg">âœ“</span>
+                          <span className="text-green-600 font-bold text-lg">✓</span>
                         </div>
                         <div>
                           <p className="text-sm font-medium text-green-800">QR Generado</p>
@@ -1606,7 +1606,7 @@ export default function AsignarEquiposPage() {
                 className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition font-medium"
                 disabled={loadingModal}
               >
-                Ver CÃ³digos QR
+                Ver Códigos QR
               </button>
               <button
                 onClick={() => setModalOpen(false)}

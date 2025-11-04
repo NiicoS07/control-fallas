@@ -40,7 +40,9 @@ export async function POST(req: NextRequest) {
     }
 
     // Obtener datos del cuerpo de la petición
-    const credencialId = decoded.credencialDocenteId || decoded.id;
+    const credencialId = typeof decoded.credencialDocenteId === 'string' ? decoded.credencialDocenteId :
+                        typeof decoded.id === 'string' ? decoded.id :
+                        String(decoded.id || '');
 
     const body = await req.json();
     const { equipos, titulo, descripcionGeneral } = body;
@@ -73,13 +75,18 @@ export async function POST(req: NextRequest) {
     const ubicacionNombre = primerEquipo.laboratorio?.nombre || primerEquipo.aula?.nombre || 'Sin ubicación';
     const tituloTicket = titulo || `Fallas en ${ubicacionNombre}`;
 
+    const reportadoPorNombre = primerEquipo.credencialDocente?.descripcion ||
+                              (typeof decoded.username === 'string' ? decoded.username :
+                               typeof decoded.name === 'string' ? decoded.name :
+                               'Sistema');
+
     // Crear el ticket principal
     const ticket = await prisma.ticket.create({
       data: {
         titulo: tituloTicket,
         descripcion: descripcionGeneral || null,
         reportadoPor: credencialId || null,
-        reportadoPorNombre: primerEquipo.credencialDocente?.descripcion || decoded.username || 'Sistema',
+        reportadoPorNombre,
         laboratorioId: primerEquipo.laboratorioId,
         aulaId: primerEquipo.aulaId,
         // Crear items de equipos

@@ -7,6 +7,10 @@ class Ticket {
   final DateTime fechaCreacion;
   final User? asignado;
   final String? reportadoPorNombre;
+  final List<TicketEquipmentItem> itemsEquipo;
+  final int? laboratorioId;
+  final int? aulaId;
+  final List<TicketComment> comentarios;
 
   Ticket({
     required this.id,
@@ -17,6 +21,10 @@ class Ticket {
     required this.fechaCreacion,
     this.asignado,
     this.reportadoPorNombre,
+    this.itemsEquipo = const [],
+    this.laboratorioId,
+    this.aulaId,
+    this.comentarios = const [],
   });
 
   factory Ticket.fromJson(Map<String, dynamic> json) {
@@ -37,6 +45,14 @@ class Ticket {
             )
           : null,
       reportadoPorNombre: json['reportadoPorNombre'],
+      itemsEquipo: (json['itemsEquipo'] as List?)
+          ?.map((item) => TicketEquipmentItem.fromJson(item))
+          .toList() ?? [],
+      laboratorioId: json['laboratorioId'],
+      aulaId: json['aulaId'],
+      comentarios: (json['comentarios'] as List?)
+          ?.map((comment) => TicketComment.fromJson(comment))
+          .toList() ?? [],
     );
   }
 
@@ -91,4 +107,120 @@ class User {
   }
 
   String get fullName => '$nombre $apellido';
+}
+
+class TicketEquipmentItem {
+  final int id;
+  final int equipoId;
+  final int? tipoFallaId;
+  final String? descripcionFalla;
+  final EquipmentInfo? equipo;
+  final FallaType? tipoFalla;
+
+  TicketEquipmentItem({
+    required this.id,
+    required this.equipoId,
+    this.tipoFallaId,
+    this.descripcionFalla,
+    this.equipo,
+    this.tipoFalla,
+  });
+
+  factory TicketEquipmentItem.fromJson(Map<String, dynamic> json) {
+    return TicketEquipmentItem(
+      id: json['id'],
+      equipoId: json['equipoId'],
+      tipoFallaId: json['tipoFallaId'],
+      descripcionFalla: json['descripcionFalla'],
+      equipo: json['equipo'] != null
+          ? EquipmentInfo.fromJson(json['equipo'])
+          : null,
+      tipoFalla: json['tipoFalla'] != null
+          ? FallaType.fromJson(json['tipoFalla'])
+          : null,
+    );
+  }
+}
+
+class EquipmentInfo {
+  final int id;
+  final String? codigoQR;
+  final String estado;
+  final String? tipo;
+  final String? marca;
+  final String? modelo;
+  final String? numeroSerie;
+
+  EquipmentInfo({
+    required this.id,
+    this.codigoQR,
+    required this.estado,
+    this.tipo,
+    this.marca,
+    this.modelo,
+    this.numeroSerie,
+  });
+
+  factory EquipmentInfo.fromJson(Map<String, dynamic> json) {
+    return EquipmentInfo(
+      id: json['id'],
+      codigoQR: json['codigoQR'],
+      estado: json['estado'] ?? 'ACTIVO',
+      tipo: json['tipo'] != null
+          ? (json['tipo'] is Map ? json['tipo']['nombre'] : json['tipo'])
+          : null,
+      marca: json['marca'] != null
+          ? (json['marca'] is Map ? json['marca']['nombre'] : json['marca'])
+          : null,
+      modelo: json['modelo'] != null
+          ? (json['modelo'] is Map ? json['modelo']['nombre'] : json['modelo'])
+          : null,
+      numeroSerie: json['numeroSerie'],
+    );
+  }
+}
+
+class FallaType {
+  final int id;
+  final String nombre;
+  final String? descripcion;
+
+  FallaType({
+    required this.id,
+    required this.nombre,
+    this.descripcion,
+  });
+
+  factory FallaType.fromJson(Map<String, dynamic> json) {
+    return FallaType(
+      id: json['id'],
+      nombre: json['nombre'],
+      descripcion: json['descripcion'],
+    );
+  }
+}
+
+class TicketComment {
+  final int id;
+  final String contenido;
+  final DateTime createdAt;
+  final String? autor;
+
+  TicketComment({
+    required this.id,
+    required this.contenido,
+    required this.createdAt,
+    this.autor,
+  });
+
+  factory TicketComment.fromJson(Map<String, dynamic> json) {
+    return TicketComment(
+      id: json['id'],
+      contenido: json['contenido'] ?? '',
+      createdAt: json['createdAt'] != null
+          ? DateTime.parse(json['createdAt'])
+          : DateTime.now(),
+      autor: json['autor'],
+    );
+  }
 }

@@ -72,12 +72,16 @@ export async function PATCH(
     });
 
     // Crear entrada en el historial del equipo
+    const nombreUsuario = typeof decoded.name === 'string' ? decoded.name :
+                         typeof decoded.username === 'string' ? decoded.username :
+                         'técnico';
+
     await prisma.historialEquipo.create({
       data: {
         equipoId,
         accion: 'CAMBIO_ESTADO',
-        detalle: `Estado cambiado por ${decoded.name || decoded.username || 'técnico'} desde app móvil`,
-        responsable: decoded.name || decoded.username || 'Sistema',
+        detalle: `Estado cambiado por ${nombreUsuario} desde app móvil`,
+        responsable: nombreUsuario,
         estadoAnterior: equipoActual.estado,
         estadoNuevo: estado,
       },

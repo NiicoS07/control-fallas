@@ -106,23 +106,25 @@ class _LabMapScreenState extends State<LabMapScreen> {
     final isHighlighted = widget.highlightEquipoId != null &&
         slot.equipoId == widget.highlightEquipoId;
 
+    const double cellSize = 60.0;
+
     // Bloqueado
     if (slot.type == SlotType.bloqueado) {
       return Container(
-        width: 56,
-        height: 56,
+        width: cellSize,
+        height: cellSize,
         decoration: BoxDecoration(
-          color: Colors.grey[300],
-          border: Border.all(color: Colors.grey[400]!),
+          color: const Color(0xFF64748b).withOpacity(0.3),
+          border: Border.all(color: const Color(0xFF475569), width: 1.5),
           borderRadius: BorderRadius.circular(8),
         ),
         child: Center(
           child: Text(
-            slot.label ?? 'Bloq.',
-            style: TextStyle(
+            slot.label ?? 'X',
+            style: const TextStyle(
               fontSize: 10,
-              fontWeight: FontWeight.w500,
-              color: Colors.grey[700],
+              fontWeight: FontWeight.bold,
+              color: Color(0xFF1e293b),
             ),
             textAlign: TextAlign.center,
           ),
@@ -133,12 +135,12 @@ class _LabMapScreenState extends State<LabMapScreen> {
     // Pasillo
     if (slot.type == SlotType.pasillo) {
       return Container(
-        width: 56,
-        height: 56,
+        width: cellSize,
+        height: cellSize,
         decoration: BoxDecoration(
-          color: Colors.grey[50],
-          border: Border.all(color: Colors.grey[200]!),
-          borderRadius: BorderRadius.circular(8),
+          color: const Color(0xFF0f172a).withOpacity(0.5),
+          border: Border.all(color: const Color(0xFF334155), width: 0.5),
+          borderRadius: BorderRadius.circular(4),
         ),
       );
     }
@@ -146,21 +148,20 @@ class _LabMapScreenState extends State<LabMapScreen> {
     // Proyector sin equipo
     if (slot.type == SlotType.proyector && slot.equipo == null) {
       return Container(
-        width: 56,
-        height: 56,
+        width: cellSize,
+        height: cellSize,
         decoration: BoxDecoration(
-          color: const Color(0xFFfaf5ff), // purple-50
+          color: const Color(0xFF7c3aed).withOpacity(0.1),
           border: Border.all(
-            color: const Color(0xFFd8b4fe), // purple-300
+            color: const Color(0xFF7c3aed),
             width: 2,
-            style: BorderStyle.solid,
           ),
           borderRadius: BorderRadius.circular(8),
         ),
         child: const Icon(
           Icons.video_label,
-          color: Color(0xFF9333ea), // purple-600
-          size: 28,
+          color: Color(0xFF7c3aed),
+          size: 30,
         ),
       );
     }
@@ -169,29 +170,24 @@ class _LabMapScreenState extends State<LabMapScreen> {
     if (slot.equipo == null) {
       final isEmpty = slot.type == SlotType.vacio;
       return Container(
-        width: 56,
-        height: 56,
+        width: cellSize,
+        height: cellSize,
         decoration: BoxDecoration(
-          color: isEmpty ? Colors.grey[50] : Colors.white,
+          color: isEmpty
+              ? const Color(0xFF0f172a).withOpacity(0.3)
+              : const Color(0xFF334155).withOpacity(0.2),
           border: Border.all(
-            color: isEmpty ? Colors.grey[200]! : Colors.grey[300]!,
+            color: const Color(0xFF475569),
+            width: isEmpty ? 0.5 : 1.5,
+            style: isEmpty ? BorderStyle.solid : BorderStyle.solid,
           ),
-          borderRadius: BorderRadius.circular(12),
-          boxShadow: isEmpty
-              ? []
-              : [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.05),
-                    blurRadius: 2,
-                    offset: const Offset(0, 1),
-                  ),
-                ],
+          borderRadius: BorderRadius.circular(isEmpty ? 4 : 10),
         ),
         child: (slot.type == SlotType.docente || slot.type == SlotType.estudiante)
             ? Icon(
-                Icons.monitor,
-                color: Colors.grey[400],
-                size: 24,
+                Icons.monitor_outlined,
+                color: const Color(0xFF64748b).withOpacity(0.5),
+                size: 26,
               )
             : null,
       );
@@ -205,7 +201,7 @@ class _LabMapScreenState extends State<LabMapScreen> {
 
     final icon = slot.type == SlotType.proyector
         ? Icons.video_label
-        : (equipo.rol == 'DOCENTE' ? Icons.person : Icons.monitor);
+        : (equipo.rol == 'DOCENTE' ? Icons.person : Icons.computer);
 
     return GestureDetector(
       onTap: () {
@@ -214,24 +210,30 @@ class _LabMapScreenState extends State<LabMapScreen> {
         });
       },
       child: Container(
-        width: 56,
-        height: 56,
+        width: cellSize,
+        height: cellSize,
         decoration: BoxDecoration(
           color: estadoBg,
           border: Border.all(
             color: isHighlighted ? const Color(0xFFf97316) : estadoBorder,
-            width: isHighlighted ? 3 : 2,
+            width: isHighlighted ? 3 : 2.5,
           ),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(10),
           boxShadow: isHighlighted
               ? [
                   BoxShadow(
-                    color: const Color(0xFFf97316).withOpacity(0.5),
-                    blurRadius: 8,
+                    color: const Color(0xFFf97316).withOpacity(0.6),
+                    blurRadius: 12,
                     spreadRadius: 2,
                   ),
                 ]
-              : [],
+              : [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.15),
+                    blurRadius: 4,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
         ),
         child: Stack(
           children: [
@@ -239,36 +241,43 @@ class _LabMapScreenState extends State<LabMapScreen> {
               child: Icon(
                 icon,
                 color: estadoColor,
-                size: 28,
+                size: 32,
               ),
             ),
             if (equipo.estado != 'ACTIVO')
               Positioned(
-                top: -2,
-                right: -2,
+                top: 2,
+                right: 2,
                 child: Container(
-                  padding: const EdgeInsets.all(2),
-                  decoration: const BoxDecoration(
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
                     color: Colors.white,
                     shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.2),
+                        blurRadius: 2,
+                      ),
+                    ],
                   ),
                   child: const Icon(
-                    Icons.warning,
+                    Icons.warning_rounded,
                     color: Colors.red,
-                    size: 16,
+                    size: 14,
                   ),
                 ),
               ),
             if (isHighlighted)
               Positioned(
-                bottom: 2,
-                right: 2,
+                bottom: 4,
+                right: 4,
                 child: Container(
-                  width: 8,
-                  height: 8,
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFf97316),
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFf97316),
                     shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 1.5),
                   ),
                 ),
               ),
@@ -472,21 +481,14 @@ class _LabMapScreenState extends State<LabMapScreen> {
                                 ),
                                 child: Padding(
                                   padding: const EdgeInsets.all(16),
-                                  child: SingleChildScrollView(
-                                    scrollDirection: Axis.horizontal,
-                                    child: Column(
-                                      children: _laboratorio!.layoutJson
-                                          .map((row) => Row(
-                                                children: row
-                                                    .map((slot) => Padding(
-                                                          padding:
-                                                              const EdgeInsets.all(
-                                                                  2),
-                                                          child: _buildSlot(slot),
-                                                        ))
-                                                    .toList(),
-                                              ))
-                                          .toList(),
+                                  child: SizedBox(
+                                    height: 400,
+                                    child: InteractiveViewer(
+                                      boundaryMargin: const EdgeInsets.all(100),
+                                      minScale: 0.3,
+                                      maxScale: 4.0,
+                                      constrained: false,
+                                      child: _buildLayoutGrid(),
                                     ),
                                   ),
                                 ),
@@ -689,5 +691,54 @@ class _LabMapScreenState extends State<LabMapScreen> {
       default:
         return estado;
     }
+  }
+
+  Widget _buildLayoutGrid() {
+    if (_laboratorio == null || _laboratorio!.layoutJson.isEmpty) {
+      return const Center(
+        child: Text(
+          'No hay layout disponible',
+          style: TextStyle(
+            color: Color(0xFF94a3b8),
+            fontSize: 14,
+          ),
+        ),
+      );
+    }
+
+    // Aplanar todas las filas en una lista de slots
+    final allSlots = <Slot>[];
+    for (var row in _laboratorio!.layoutJson) {
+      allSlots.addAll(row);
+    }
+
+    // Encontrar dimensiones del grid
+    int maxX = 0;
+    int maxY = 0;
+    for (var slot in allSlots) {
+      if (slot.x > maxX) maxX = slot.x;
+      if (slot.y > maxY) maxY = slot.y;
+    }
+
+    // Tamaño de cada celda
+    const double cellSize = 60.0;
+    const double cellSpacing = 4.0;
+
+    final width = (maxX + 1) * (cellSize + cellSpacing);
+    final height = (maxY + 1) * (cellSize + cellSpacing);
+
+    return SizedBox(
+      width: width,
+      height: height,
+      child: Stack(
+        children: allSlots.map((slot) {
+          return Positioned(
+            left: slot.x * (cellSize + cellSpacing),
+            top: slot.y * (cellSize + cellSpacing),
+            child: _buildSlot(slot),
+          );
+        }).toList(),
+      ),
+    );
   }
 }

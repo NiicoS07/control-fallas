@@ -58,8 +58,12 @@ export async function POST(
       );
     }
 
-    const autorId = decoded.credencialDocenteId || decoded.id || 'desktop';
-    const autorNombre = decoded.username || 'Docente';
+    const autorId = typeof decoded.credencialDocenteId === 'string' ? decoded.credencialDocenteId :
+                    typeof decoded.id === 'string' ? decoded.id :
+                    String(decoded.id || 'desktop');
+    const autorNombre = typeof decoded.username === 'string' ? decoded.username :
+                       typeof decoded.name === 'string' ? decoded.name :
+                       'Docente';
 
     const comentario = await prisma.comentarioTicket.create({
       data: {

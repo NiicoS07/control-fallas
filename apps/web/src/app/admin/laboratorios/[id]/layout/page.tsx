@@ -558,7 +558,7 @@ export default function LayoutLaboratorioPage() {
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-lg font-semibold text-gray-800">Vista del Laboratorio</h2>
               <div className="text-sm text-gray-500">
-                {config.rows} Ãƒâ€” {config.cols} = {config.rows * config.cols} slots
+                {config.rows} × {config.cols} = {config.rows * config.cols} slots
               </div>
             </div>
 
@@ -885,7 +885,7 @@ export default function LayoutLaboratorioPage() {
                       : "border-gray-300 hover:border-gray-800"
                   }`}
                 >
-                  <span className="text-sm">Ã°Å¸Å¡Â«</span>
+                  <span className="text-sm">🚫</span>
                   <span className="text-sm">Bloquear</span>
                 </button>
 

@@ -236,4 +236,81 @@ class ApiService {
       throw Exception('Error al obtener laboratorio: $e');
     }
   }
+
+  // Actualizar estado de equipo
+  Future<Map<String, dynamic>> updateEquipmentStatus(
+    int equipoId,
+    String newStatus,
+  ) async {
+    try {
+      final url = '$baseUrl/equipos_api/$equipoId/status';
+      final token = await getToken();
+
+      print('🌐 Llamando a updateEquipmentStatus: $url');
+      print('📦 Estado nuevo: $newStatus');
+      print('🔑 Token existe: ${token != null}, length: ${token?.length}');
+
+      final response = await http.patch(
+        Uri.parse(url),
+        headers: await _getHeaders(),
+        body: jsonEncode({'estado': newStatus}),
+      );
+
+      print('📡 Status code: ${response.statusCode}');
+      print('📡 Response body: ${response.body}');
+
+      if (response.statusCode == 200) {
+        return jsonDecode(response.body);
+      } else {
+        String errorMsg = 'Error al actualizar estado del equipo';
+        try {
+          final errorData = jsonDecode(response.body);
+          errorMsg = errorData['error'] ?? errorMsg;
+        } catch (e) {
+          errorMsg = 'Error ${response.statusCode}: ${response.body}';
+        }
+        throw Exception(errorMsg);
+      }
+    } catch (e) {
+      print('❌ Error en updateEquipmentStatus: $e');
+      throw Exception('Error al actualizar estado del equipo: $e');
+    }
+  }
+
+  // Comenzar reparación (escanear QR y actualizar estados)
+  Future<Map<String, dynamic>> startRepair(
+    int ticketId,
+    String qrCode,
+  ) async {
+    try {
+      final url = '$baseUrl/tickets/$ticketId/start-repair';
+      print('🌐 Llamando a startRepair: $url');
+      print('📦 QR Code: $qrCode');
+
+      final response = await http.post(
+        Uri.parse(url),
+        headers: await _getHeaders(),
+        body: jsonEncode({'qrCode': qrCode}),
+      );
+
+      print('📡 Status code: ${response.statusCode}');
+      print('📡 Response body: ${response.body}');
+
+      if (response.statusCode == 200) {
+        return jsonDecode(response.body);
+      } else {
+        String errorMsg = 'Error al iniciar reparación';
+        try {
+          final errorData = jsonDecode(response.body);
+          errorMsg = errorData['error'] ?? errorMsg;
+        } catch (e) {
+          errorMsg = 'El servidor retornó un error (${response.statusCode}). Body: ${response.body.substring(0, response.body.length > 100 ? 100 : response.body.length)}';
+        }
+        throw Exception(errorMsg);
+      }
+    } catch (e) {
+      print('❌ Error en startRepair: $e');
+      throw Exception('Error al iniciar reparación: $e');
+    }
+  }
 }

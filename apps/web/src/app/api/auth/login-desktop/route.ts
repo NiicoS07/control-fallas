@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+﻿import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { verifyPassword } from '@/lib/auth/password';
 import { sign } from 'jsonwebtoken';
@@ -9,12 +9,11 @@ export async function POST(request: NextRequest) {
 
     if (!username || !password) {
       return NextResponse.json(
-        { error: 'Usuario y contraseña son requeridos' },
+        { error: 'Usuario y contrasena son requeridos' },
         { status: 400 }
       );
     }
 
-    // Buscar credencial
     const credencial = await prisma.credencialDocente.findUnique({
       where: { username },
       include: {
@@ -40,7 +39,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Verificar que la credencial esté activa
     if (!credencial.activo) {
       return NextResponse.json(
         { error: 'Esta credencial ha sido desactivada' },
@@ -48,25 +46,24 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Verificar contraseña
     const isValid = await verifyPassword(password, credencial.passwordHash);
 
     if (!isValid) {
       return NextResponse.json(
-        { error: 'Contraseña incorrecta' },
+        { error: 'Contrasena incorrecta' },
         { status: 401 }
       );
     }
 
-    // Generar token JWT para la app Desktop
     const token = sign(
       {
         id: credencial.id,
         username: credencial.username,
+        credencialDocenteId: credencial.id,
         type: 'DESKTOP_CREDENTIAL',
       },
       process.env.NEXTAUTH_SECRET!,
-      { expiresIn: '30d' } // 30 días
+      { expiresIn: '30d' }
     );
 
     return NextResponse.json({

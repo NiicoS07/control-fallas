@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import { Settings, Eye, EyeOff, Fingerprint, LogIn } from 'lucide-react';
 import { getApiUrl } from '../config/api';
 import ServerConfigModal from '../components/ServerConfigModal';
@@ -37,7 +37,7 @@ function LoginScreen({ onLogin }: LoginScreenProps) {
 
       if (!response.ok) {
         const errorData = await response.json();
-        throw new Error(errorData.error || 'Error al iniciar sesion');
+        throw new Error(errorData.error || 'Error al iniciar sesión');
       }
 
       const data = await response.json();
@@ -55,7 +55,7 @@ function LoginScreen({ onLogin }: LoginScreenProps) {
       onLogin(userData);
     } catch (err: any) {
       console.error('Error en login:', err);
-      setError(err.message || 'No fue posible iniciar sesion. Revisa tus credenciales o la red.');
+      setError(err.message || 'No fue posible iniciar sesión. Revisa tus credenciales o la red.');
       setIsLoading(false);
     }
   };
@@ -66,17 +66,17 @@ function LoginScreen({ onLogin }: LoginScreenProps) {
   }
 
   return (
-    <section className="relative min-h-screen w-full overflow-hidden bg-slate-950">
+    <section className="relative min-h-screen w-full overflow-hidden bg-slate-100">
       <div className="absolute inset-0">
-        <div className="absolute inset-0 bg-gradient-to-br from-slate-950 via-slate-900 to-black" />
-        <div className="pointer-events-none absolute -top-28 left-1/4 h-96 w-96 rounded-full bg-red-600/20 blur-3xl" />
-        <div className="pointer-events-none absolute bottom-[-20%] right-1/5 h-[28rem] w-[28rem] rounded-full bg-red-500/10 blur-3xl" />
+        <div className="absolute inset-0 bg-gradient-to-br from-slate-100 via-white to-slate-200" />
+        <div className="pointer-events-none absolute -top-28 left-1/4 h-96 w-96 rounded-full bg-red-400/15 blur-3xl" />
+        <div className="pointer-events-none absolute bottom-[-20%] right-1/5 h-[28rem] w-[28rem] rounded-full bg-red-300/10 blur-3xl" />
       </div>
 
       <div className="relative z-10 mx-auto flex min-h-screen w-full max-w-6xl flex-col items-center justify-center px-6 py-16">
         <button
           onClick={() => setShowServerConfig(true)}
-          className="absolute right-6 top-6 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/10 px-4 py-2 text-sm font-medium text-slate-200 shadow-lg backdrop-blur transition hover:bg-white/20 hover:text-white"
+          className="absolute right-6 top-6 inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-600 shadow-md transition hover:bg-slate-50 hover:text-red-600"
           title="Configurar servidor"
         >
           <Settings className="h-4 w-4" />
@@ -84,49 +84,49 @@ function LoginScreen({ onLogin }: LoginScreenProps) {
         </button>
 
         <div className="grid w-full max-w-5xl gap-8 lg:grid-cols-[1.05fr_0.95fr]">
-          <div className="flex h-full flex-col justify-between rounded-3xl border border-white/15 bg-white/10 p-8 text-slate-100 shadow-2xl backdrop-blur">
+          <div className="flex h-full flex-col justify-between rounded-3xl border border-slate-200 bg-white/85 p-8 text-slate-700 shadow-xl">
             <div>
-              <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em] text-red-100">
+              <span className="inline-flex items-center gap-2 rounded-full border border-red-100 bg-red-50 px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em] text-red-600">
                 <Fingerprint className="h-4 w-4" />
                 Inacap
               </span>
-              <h1 className="mt-6 text-3xl font-semibold leading-tight text-white lg:text-4xl">
+              <h1 className="mt-6 text-3xl font-semibold leading-tight text-slate-900 lg:text-4xl">
                 Controla el estado de tu laboratorio sin perder tiempo.
               </h1>
-              <p className="mt-4 text-sm leading-relaxed text-slate-200/80">
+              <p className="mt-4 text-sm leading-relaxed text-slate-600">
                 Accede con tu credencial docente para gestionar incidentes, conocer la salud de los
                 equipos asignados y reportar fallas en segundos.
               </p>
             </div>
 
-            <div className="mt-8 space-y-4 text-sm text-slate-200/90">
-              <div className="flex items-start gap-3 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 shadow-sm">
+            <div className="mt-8 space-y-4 text-sm text-slate-600">
+              <div className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-white/80 px-4 py-3 shadow-sm">
                 <div className="mt-1 h-2 w-2 rounded-full bg-red-400" />
                 <div>
-                  <p className="font-semibold text-white">Sincronizacion en tiempo real</p>
-                  <p className="text-slate-200/70">
+                  <p className="font-semibold text-slate-800">Sincronización en tiempo real</p>
+                  <p className="text-slate-500">
                     Los cambios se reflejan al instante desde el servidor institucional.
                   </p>
                 </div>
               </div>
-              <div className="flex items-start gap-3 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 shadow-sm">
+              <div className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-white/80 px-4 py-3 shadow-sm">
                 <div className="mt-1 h-2 w-2 rounded-full bg-red-400" />
                 <div>
-                  <p className="font-semibold text-white">Reportes mas claros</p>
-                  <p className="text-slate-200/70">
-                    Selecciona equipos individuales o multiples y envia detalles precisos de la falla.
+                  <p className="font-semibold text-slate-800">Reportes más claros</p>
+                  <p className="text-slate-500">
+                    Selecciona equipos individuales o múltiples y envía detalles precisos de la falla.
                   </p>
                 </div>
               </div>
             </div>
           </div>
 
-          <div className="rounded-3xl border border-white/10 bg-white/95 p-8 shadow-2xl backdrop-blur">
+          <div className="rounded-3xl border border-slate-200 bg-white p-8 shadow-xl">
             <div className="mb-8">
               <div className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-red-600 to-red-500 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-white shadow-md">
                 Acceso docente
               </div>
-              <h2 className="mt-4 text-2xl font-semibold text-slate-900">Inicia sesion para continuar</h2>
+              <h2 className="mt-4 text-2xl font-semibold text-slate-900">Inicia sesión para continuar</h2>
               <p className="mt-1 text-sm text-slate-500">
                 Usa el usuario y clave provistos por el administrador del laboratorio.
               </p>
@@ -151,7 +151,7 @@ function LoginScreen({ onLogin }: LoginScreenProps) {
 
               <div className="space-y-2">
                 <label htmlFor="password" className="text-sm font-medium text-slate-700">
-                  Contrasena
+                  Contraseña
                 </label>
                 <div className="relative">
                   <input
@@ -183,7 +183,7 @@ function LoginScreen({ onLogin }: LoginScreenProps) {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-red-600 to-red-500 px-4 py-3 text-sm font-semibold text-white shadow-lg transition hover:from-red-500 hover:to-red-600 focus:outline-none focus:ring-2 focus:ring-red-500/40 focus:ring-offset-2 focus:ring-offset-white disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-red-600 to-red-500 px-4 py-3 text-sm font-semibold text-slate-800 shadow-lg transition hover:from-red-500 hover:to-red-600 focus:outline-none focus:ring-2 focus:ring-red-500/40 focus:ring-offset-2 focus:ring-offset-white disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {isLoading ? (
                   <>
@@ -193,7 +193,7 @@ function LoginScreen({ onLogin }: LoginScreenProps) {
                 ) : (
                   <>
                     <LogIn className="h-4 w-4" />
-                    Iniciar sesion
+                    Iniciar sesión
                   </>
                 )}
               </button>

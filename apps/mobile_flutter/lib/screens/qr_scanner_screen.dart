@@ -3,7 +3,12 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'equipment_detail_by_qr_screen.dart';
 
 class QRScannerScreen extends StatefulWidget {
-  const QRScannerScreen({Key? key}) : super(key: key);
+  final bool returnCodeOnly; // Si es true, solo devuelve el código sin navegar
+
+  const QRScannerScreen({
+    Key? key,
+    this.returnCodeOnly = false,
+  }) : super(key: key);
 
   @override
   State<QRScannerScreen> createState() => _QRScannerScreenState();
@@ -69,6 +74,14 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
             ],
           ),
         );
+      }
+      return;
+    }
+
+    // Si solo queremos devolver el código, lo hacemos directamente
+    if (widget.returnCodeOnly) {
+      if (mounted) {
+        Navigator.of(context).pop(qrCode);
       }
       return;
     }

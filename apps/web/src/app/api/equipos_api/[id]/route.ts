@@ -29,14 +29,68 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
         laboratorioId: true,
         aulaId: true,
         credencialDocenteId: true,
-        tipo: { select: { nombre: true } },
-        marca: { select: { nombre: true } },
-        modelo: { select: { nombre: true } },
+        tipoId: true,
+        marcaId: true,
+        modeloId: true,
+        tipo: { select: { id: true, nombre: true } },
+        marca: { select: { id: true, nombre: true } },
+        modelo: { select: { id: true, nombre: true } },
         credencialDocente: {
           select: {
             id: true,
             username: true,
           },
+        },
+        // Ubicación completa
+        laboratorio: {
+          select: {
+            id: true,
+            nombre: true,
+            pisoId: true,
+            piso: {
+              select: {
+                id: true,
+                nombre: true,
+                numero: true,
+              },
+            },
+          },
+        },
+        aula: {
+          select: {
+            id: true,
+            nombre: true,
+            pisoId: true,
+            piso: {
+              select: {
+                id: true,
+                nombre: true,
+                numero: true,
+              },
+            },
+          },
+        },
+        // Historial de tickets
+        ticketItems: {
+          select: {
+            ticket: {
+              select: {
+                id: true,
+                titulo: true,
+                descripcion: true,
+                estado: true,
+                fechaReporte: true,
+                fechaActualizacion: true,
+                fechaCierre: true,
+                reportadoPor: true,
+                asignadoA: true,
+              },
+            },
+          },
+          orderBy: {
+            createdAt: 'desc',
+          },
+          take: 20, // Últimos 20 tickets
         },
       },
     });
@@ -45,7 +99,23 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
       return NextResponse.json({ error: "no encontrado" }, { status: 404 });
     }
 
-    return NextResponse.json(equipo);
+    // Formatear respuesta para la app móvil
+    const response = {
+      ...equipo,
+      ubicacion: {
+        aula: equipo.aula || null,
+        laboratorio: equipo.laboratorio || null,
+        piso: equipo.laboratorio?.piso || equipo.aula?.piso || null,
+      },
+      historialTickets: equipo.ticketItems.map(item => item.ticket),
+    };
+
+    // Limpiar campos redundantes
+    delete (response as any).laboratorio;
+    delete (response as any).aula;
+    delete (response as any).ticketItems;
+
+    return NextResponse.json(response);
   } catch (error) {
     console.error("Error en GET /api/equipos_api/[id]:", error);
     return NextResponse.json({ error: "error al obtener equipo" }, { status: 500 });
