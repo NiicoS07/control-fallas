@@ -1,7 +1,7 @@
 ﻿import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { verifyPassword } from '@/lib/auth/password';
-import { sign } from 'jsonwebtoken';
+import { encode } from 'next-auth/jwt';
 
 export async function POST(request: NextRequest) {
   try {
@@ -55,16 +55,16 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const token = sign(
-      {
+    const token = await encode({
+      token: {
         id: credencial.id,
         username: credencial.username,
         credencialDocenteId: credencial.id,
         type: 'DESKTOP_CREDENTIAL',
       },
-      process.env.NEXTAUTH_SECRET!,
-      { expiresIn: '30d' }
-    );
+      secret: process.env.NEXTAUTH_SECRET!,
+      maxAge: 30 * 24 * 60 * 60, // 30 días en segundos
+    });
 
     return NextResponse.json({
       success: true,
