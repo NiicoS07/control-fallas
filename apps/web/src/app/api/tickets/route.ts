@@ -131,7 +131,7 @@ export async function POST(req: NextRequest) {
           equipoId: item.equipoId,
           accion: 'CAMBIO_ESTADO',
           detalle: `Falla reportada: ${item.descripcion?.substring(0, 100) || 'Sin descripción'}`,
-          responsable: primerEquipo.credencialDocente?.username || 'Sistema',
+          responsable: reportadoPorNombre || 'Sistema',
           estadoAnterior: equipoActual?.estado || 'ACTIVO',
           estadoNuevo: 'FALLA_REPORTADA',
         },

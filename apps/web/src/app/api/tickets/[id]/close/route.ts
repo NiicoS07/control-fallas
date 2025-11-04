@@ -44,6 +44,11 @@ export async function POST(
 
     const ticketId = parseInt(params.id);
 
+    // Obtener comentario opcional del body
+    const body = await req.json().catch(() => ({}));
+    const comentario = typeof body?.comentario === 'string' ? body.comentario.trim() :
+                      typeof body?.comment === 'string' ? body.comment.trim() : '';
+
     // Buscar el ticket con sus equipos
     const ticket = await prisma.ticket.findUnique({
       where: { id: ticketId },
@@ -61,6 +66,26 @@ export async function POST(
         { error: 'Ticket no encontrado' },
         { status: 404, headers: corsHeaders }
       );
+    }
+
+    // Si hay comentario, guardarlo antes de cerrar
+    if (comentario) {
+      const autorId = typeof decoded.credencialDocenteId === 'string' ? decoded.credencialDocenteId :
+                      typeof decoded.id === 'string' ? decoded.id :
+                      String(decoded.id || 'desktop');
+      const autorNombre = typeof decoded.username === 'string' ? decoded.username :
+                         typeof decoded.name === 'string' ? decoded.name :
+                         'Técnico';
+
+      await prisma.comentarioTicket.create({
+        data: {
+          ticketId,
+          autorId,
+          autorNombre,
+          autorTipo: 'TECNICO',
+          mensaje: `[Cierre] ${comentario}`,
+        },
+      });
     }
 
     // Cerrar el ticket

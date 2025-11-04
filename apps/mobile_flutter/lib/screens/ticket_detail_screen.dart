@@ -286,7 +286,10 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
       });
 
       try {
-        await _apiService.closeTicket(_ticket.id);
+        // Pasar el comentario si existe
+        final comentario = _commentController.text.trim();
+        await _apiService.closeTicket(_ticket.id, comentario: comentario.isNotEmpty ? comentario : null);
+        _commentController.clear();
         setState(() {
           _ticket = Ticket(
             id: _ticket.id,
@@ -870,22 +873,6 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                                         borderSide: const BorderSide(
                                           color: Colors.blue,
                                           width: 2,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  SizedBox(
-                                    width: double.infinity,
-                                    child: ElevatedButton.icon(
-                                      onPressed: _addComment,
-                                      icon: const Icon(Icons.send),
-                                      label: const Text('Agregar Comentario'),
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor: Colors.blue,
-                                        foregroundColor: Colors.white,
-                                        padding: const EdgeInsets.symmetric(
-                                          vertical: 14,
                                         ),
                                       ),
                                     ),

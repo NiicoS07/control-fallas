@@ -201,12 +201,15 @@ class ApiService {
     }
   }
 
-  // Cerrar ticket
-  Future<Map<String, dynamic>> closeTicket(int ticketId) async {
+  // Cerrar ticket con comentario opcional
+  Future<Map<String, dynamic>> closeTicket(int ticketId, {String? comentario}) async {
     try {
       final response = await http.post(
         Uri.parse('$baseUrl/tickets/$ticketId/close'),
         headers: await _getHeaders(),
+        body: jsonEncode({
+          if (comentario != null && comentario.isNotEmpty) 'comentario': comentario,
+        }),
       );
 
       if (response.statusCode == 200) {
