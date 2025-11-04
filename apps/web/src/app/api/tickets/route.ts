@@ -16,9 +16,12 @@ export async function OPTIONS() {
 // POST /api/tickets - Crear un nuevo ticket de falla
 export async function POST(req: NextRequest) {
   try {
+    console.log('📥 POST /api/tickets - Iniciando creación de ticket');
+
     // Verificar token JWT de Desktop
     const authHeader = req.headers.get('authorization');
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      console.log('❌ No hay token de autenticación');
       return NextResponse.json(
         { error: 'Token de autenticación requerido' },
         { status: 401, headers: corsHeaders }
@@ -33,11 +36,14 @@ export async function POST(req: NextRequest) {
     });
 
     if (!decoded) {
+      console.log('❌ Token inválido o expirado');
       return NextResponse.json(
         { error: 'Token inválido o expirado' },
         { status: 401, headers: corsHeaders }
       );
     }
+
+    console.log('✅ Token válido, usuario:', decoded.name || decoded.username || decoded.id);
 
     // Obtener datos del cuerpo de la petición
     const credencialId = typeof decoded.credencialDocenteId === 'string' ? decoded.credencialDocenteId :
@@ -45,15 +51,20 @@ export async function POST(req: NextRequest) {
                         String(decoded.id || '');
 
     const body = await req.json();
+    console.log('📦 Body recibido:', JSON.stringify(body, null, 2));
+
     const { equipos, titulo, descripcionGeneral } = body;
 
     // Validaciones
     if (!equipos || !Array.isArray(equipos) || equipos.length === 0) {
+      console.log('❌ No hay equipos en el body');
       return NextResponse.json(
         { error: 'Debes seleccionar al menos un equipo' },
         { status: 400, headers: corsHeaders }
       );
     }
+
+    console.log('🔍 Buscando información del primer equipo:', equipos[0].equipoId);
 
     // Obtener información del primer equipo para obtener laboratorio/aula
     const primerEquipo = await prisma.equipo.findUnique({
@@ -66,11 +77,14 @@ export async function POST(req: NextRequest) {
     });
 
     if (!primerEquipo) {
+      console.log('❌ Equipo no encontrado:', equipos[0].equipoId);
       return NextResponse.json(
         { error: 'Equipo no encontrado' },
         { status: 404, headers: corsHeaders }
       );
     }
+
+    console.log('✅ Primer equipo encontrado:', primerEquipo.id, 'Ubicación:', primerEquipo.laboratorio?.nombre || primerEquipo.aula?.nombre);
 
     const ubicacionNombre = primerEquipo.laboratorio?.nombre || primerEquipo.aula?.nombre || 'Sin ubicación';
     const tituloTicket = titulo || `Fallas en ${ubicacionNombre}`;
@@ -79,6 +93,8 @@ export async function POST(req: NextRequest) {
                               (typeof decoded.username === 'string' ? decoded.username :
                                typeof decoded.name === 'string' ? decoded.name :
                                'Sistema');
+
+    console.log('📝 Creando ticket:', tituloTicket, 'Reportado por:', reportadoPorNombre);
 
     // Crear el ticket principal
     const ticket = await prisma.ticket.create({
@@ -153,11 +169,14 @@ export async function POST(req: NextRequest) {
       console.warn('No se pudo publicar evento de actualización:', e);
     }
 
+    console.log('✅ Ticket creado exitosamente:', ticket.id);
     return NextResponse.json(ticket, { status: 201, headers: corsHeaders });
   } catch (error) {
-    console.error('Error al crear ticket:', error);
+    console.error('❌ Error al crear ticket:', error);
+    console.error('Error stack:', error instanceof Error ? error.stack : 'No stack');
+    console.error('Error message:', error instanceof Error ? error.message : String(error));
     return NextResponse.json(
-      { error: 'Error al crear el ticket' },
+      { error: 'Error al crear el ticket', details: error instanceof Error ? error.message : String(error) },
       { status: 500, headers: corsHeaders }
     );
   }
