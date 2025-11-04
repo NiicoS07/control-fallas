@@ -71,10 +71,10 @@ export async function GET(req: NextRequest) {
           select: {
             id: true,
             accion: true,
-            createdAt: true,
+            fecha: true,
           },
           orderBy: {
-            createdAt: 'desc',
+            fecha: 'desc',
           },
           take: 1, // Solo la más reciente para mostrar en la lista
         },
@@ -110,7 +110,7 @@ export async function GET(req: NextRequest) {
         estadisticas: {
           totalHistorial,
           ultimaAccion: ultimaAccion?.accion,
-          ultimaFecha: ultimaAccion?.createdAt,
+          ultimaFecha: ultimaAccion?.fecha,
           ticketsTotal,
           ticketsAbiertos,
         },

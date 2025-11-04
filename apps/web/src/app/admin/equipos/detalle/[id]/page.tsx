@@ -27,7 +27,7 @@ type HistorialItem = {
   responsable?: string | null;
   estadoAnterior?: string | null;
   estadoNuevo?: string | null;
-  createdAt: string;
+  fecha: string;
 };
 
 type Ticket = {
@@ -481,7 +481,7 @@ export default function EquipoDetallePage() {
                                 )}
                               </div>
                               <span className="text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
-                                {formatFecha(item.createdAt)}
+                                {formatFecha(item.fecha)}
                               </span>
                             </div>
 

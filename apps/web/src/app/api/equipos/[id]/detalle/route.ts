@@ -64,7 +64,7 @@ export async function GET(
         // Historial completo ordenado por fecha
         historial: {
           orderBy: {
-            createdAt: 'desc',
+            fecha: 'desc',
           },
         },
         // Tickets relacionados
