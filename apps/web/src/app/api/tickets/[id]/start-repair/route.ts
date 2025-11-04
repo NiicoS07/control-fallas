@@ -1,0 +1,131 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { prisma } from '@/lib/prisma';
+import { verify } from 'jsonwebtoken';
+
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+};
+
+// OPTIONS handler for CORS preflight
+export async function OPTIONS() {
+  return NextResponse.json({}, { headers: corsHeaders });
+}
+
+// POST /api/tickets/[id]/start-repair - Iniciar reparación escaneando QR
+export async function POST(
+  req: NextRequest,
+  { params }: { params: { id: string } }
+) {
+  try {
+    // Verificar token JWT
+    const authHeader = req.headers.get('authorization');
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return NextResponse.json(
+        { error: 'Token de autenticación requerido' },
+        { status: 401, headers: corsHeaders }
+      );
+    }
+
+    const token = authHeader.substring(7);
+    let decoded: any;
+
+    try {
+      decoded = verify(token, process.env.NEXTAUTH_SECRET!);
+    } catch (error) {
+      return NextResponse.json(
+        { error: 'Token inválido o expirado' },
+        { status: 401, headers: corsHeaders }
+      );
+    }
+
+    const ticketId = parseInt(params.id);
+    const body = await req.json();
+    const { qrCode } = body;
+
+    if (!qrCode) {
+      return NextResponse.json(
+        { error: 'Código QR requerido' },
+        { status: 400, headers: corsHeaders }
+      );
+    }
+
+    // Buscar el ticket con sus equipos
+    const ticket = await prisma.ticket.findUnique({
+      where: { id: ticketId },
+      include: {
+        itemsEquipo: {
+          include: {
+            equipo: true,
+          },
+        },
+      },
+    });
+
+    if (!ticket) {
+      return NextResponse.json(
+        { error: 'Ticket no encontrado' },
+        { status: 404, headers: corsHeaders }
+      );
+    }
+
+    // Verificar que el QR corresponde a uno de los equipos del ticket
+    const equipoItem = ticket.itemsEquipo.find(
+      (item) => item.equipo?.codigoQR === qrCode
+    );
+
+    if (!equipoItem) {
+      return NextResponse.json(
+        { error: 'El equipo escaneado no pertenece a este ticket' },
+        { status: 400, headers: corsHeaders }
+      );
+    }
+
+    // Actualizar el estado del equipo a EN_REPARACION
+    await prisma.equipo.update({
+      where: { id: equipoItem.equipoId },
+      data: { estado: 'EN_REPARACION' },
+    });
+
+    // Crear entrada en el historial del equipo
+    await prisma.historialEquipo.create({
+      data: {
+        equipoId: equipoItem.equipoId,
+        accion: 'CAMBIO_ESTADO',
+        detalle: `Reparación iniciada por ${decoded.username || 'técnico'} - Ticket #${ticketId}`,
+        responsable: decoded.username || 'Sistema',
+        estadoAnterior: equipoItem.equipo?.estado || 'FALLA_REPORTADA',
+        estadoNuevo: 'EN_REPARACION',
+      },
+    });
+
+    // Emitir evento de actualización para sincronización en tiempo real
+    try {
+      const { publishEvent } = await import('@/lib/realtime/publisher');
+      await publishEvent('equipos-updated', {
+        type: 'repair-started',
+        ticketId: ticket.id,
+        equipoId: equipoItem.equipoId,
+      });
+      console.log('📢 Evento publicado: repair-started', equipoItem.equipoId);
+    } catch (e) {
+      console.warn('No se pudo publicar evento de actualización:', e);
+    }
+
+    return NextResponse.json(
+      {
+        success: true,
+        message: 'Reparación iniciada correctamente',
+        equipoId: equipoItem.equipoId,
+      },
+      { headers: corsHeaders }
+    );
+  } catch (error) {
+    console.error('Error al iniciar reparación:', error);
+    return NextResponse.json(
+      { error: 'Error al iniciar reparación' },
+      { status: 500, headers: corsHeaders }
+    );
+  }
+}
