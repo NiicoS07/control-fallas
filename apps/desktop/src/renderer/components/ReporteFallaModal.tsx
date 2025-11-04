@@ -132,7 +132,10 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, userToken }: Repor
 
         if (!response.ok) {
           const errorData = await response.json();
-          throw new Error(errorData.error || 'Error al crear el reporte');
+          const errorMsg = errorData.details
+            ? `${errorData.error}: ${errorData.details}`
+            : (errorData.error || 'Error al crear el reporte');
+          throw new Error(errorMsg);
         }
 
         // Éxito! Emitir evento de actualización
@@ -187,7 +190,10 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, userToken }: Repor
 
         if (!response.ok) {
           const errorData = await response.json();
-          throw new Error(errorData.error || 'Error al crear el reporte');
+          const errorMsg = errorData.details
+            ? `${errorData.error}: ${errorData.details}`
+            : (errorData.error || 'Error al crear el reporte');
+          throw new Error(errorMsg);
         }
 
         // Éxito! Emitir evento de actualización

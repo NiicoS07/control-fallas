@@ -881,13 +881,22 @@ export default function AsignarEquiposAulaPage() {
             </div>
 
             <div className="bg-gray-50 px-6 py-4 flex justify-between gap-3">
-              <button
-                onClick={() => router.push("/admin/equipos/qr")}
-                className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition font-medium"
-                disabled={loadingModal}
-              >
-                Ver Códigos QR
-              </button>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => router.push(`/admin/equipos/detalle/${equipoSeleccionado.id}`)}
+                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition font-medium"
+                  disabled={loadingModal}
+                >
+                  Ver Historial
+                </button>
+                <button
+                  onClick={() => router.push("/admin/equipos/qr")}
+                  className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition font-medium"
+                  disabled={loadingModal}
+                >
+                  Ver Códigos QR
+                </button>
+              </div>
               <button
                 onClick={() => setModalOpen(false)}
                 className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition font-medium"

@@ -1,0 +1,524 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import Link from "next/link";
+import {
+  ArrowLeft,
+  Monitor,
+  MapPin,
+  QrCode,
+  Tag,
+  Activity,
+  AlertCircle,
+  CheckCircle,
+  Clock,
+  FileText,
+  TrendingUp,
+  Package,
+  Users,
+  Calendar,
+} from "lucide-react";
+
+type HistorialItem = {
+  id: number;
+  accion: string;
+  detalle?: string | null;
+  responsable?: string | null;
+  estadoAnterior?: string | null;
+  estadoNuevo?: string | null;
+  createdAt: string;
+};
+
+type Ticket = {
+  id: number;
+  titulo: string;
+  estado: string;
+  fechaReporte: string;
+  descripcionFalla: string;
+  tipoFalla?: { nombre: string } | null;
+};
+
+type Equipo = {
+  id: number;
+  codigoQR?: string | null;
+  estado: string;
+  rol?: string | null;
+  descripcion?: string | null;
+  tipo: { id: number; nombre: string };
+  marca?: { id: number; nombre: string } | null;
+  modelo?: { id: number; nombre: string } | null;
+  laboratorio?: {
+    id: number;
+    nombre: string;
+    numero?: string;
+    piso?: { nombre: string };
+  } | null;
+  aula?: {
+    id: number;
+    nombre: string;
+    numero?: string;
+    piso?: { nombre: string };
+  } | null;
+  credencialDocente?: {
+    username: string;
+    descripcion?: string;
+  } | null;
+  historial: HistorialItem[];
+  ticketItems: Array<{
+    id: number;
+    descripcionFalla: string;
+    tipoFalla?: { nombre: string } | null;
+    ticket: {
+      id: number;
+      titulo: string;
+      estado: string;
+      fechaReporte: string;
+    };
+  }>;
+};
+
+type DetalleResponse = {
+  equipo: Equipo;
+  estadisticas: {
+    totalHistorial: number;
+    totalTickets: number;
+    ticketsAbiertos: number;
+    ticketsCerrados: number;
+    cambiosEstado: number;
+    reparaciones: number;
+    fallasReportadas: number;
+  };
+};
+
+const ESTADOS: Record<string, { label: string; color: string; icon: any }> = {
+  ACTIVO: { label: "Activo", color: "bg-green-100 text-green-800 border-green-200", icon: CheckCircle },
+  INACTIVO: { label: "Inactivo", color: "bg-gray-100 text-gray-800 border-gray-200", icon: AlertCircle },
+  FALLA_REPORTADA: { label: "Falla Reportada", color: "bg-yellow-100 text-yellow-800 border-yellow-200", icon: AlertCircle },
+  EN_REPARACION: { label: "En Reparación", color: "bg-blue-100 text-blue-800 border-blue-200", icon: Activity },
+  MANTENIMIENTO: { label: "Mantenimiento", color: "bg-purple-100 text-purple-800 border-purple-200", icon: Activity },
+  DADO_BAJA: { label: "Dado de Baja", color: "bg-red-100 text-red-800 border-red-200", icon: AlertCircle },
+};
+
+const ESTADOS_TICKET: Record<string, { label: string; color: string }> = {
+  PENDIENTE: { label: "Pendiente", color: "bg-gray-100 text-gray-800" },
+  EN_REVISION: { label: "En Revisión", color: "bg-blue-100 text-blue-800" },
+  REPARADO: { label: "Reparado", color: "bg-green-100 text-green-800" },
+  CERRADO: { label: "Cerrado", color: "bg-gray-100 text-gray-600" },
+  CANCELADO: { label: "Cancelado", color: "bg-red-100 text-red-800" },
+};
+
+export default function EquipoDetallePage() {
+  const params = useParams();
+  const router = useRouter();
+  const equipoId = params.id as string;
+
+  const [data, setData] = useState<DetalleResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetchDetalle();
+  }, [equipoId]);
+
+  async function fetchDetalle() {
+    try {
+      setLoading(true);
+      setError(null);
+      const res = await fetch(`/api/equipos/${equipoId}/detalle`);
+      if (res.ok) {
+        const responseData = await res.json();
+        setData(responseData);
+      } else {
+        setError("No se pudo cargar la información del equipo");
+      }
+    } catch (err) {
+      console.error("Error al cargar detalle:", err);
+      setError("Error al cargar la información del equipo");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const formatFecha = (fecha: string) => {
+    return new Date(fecha).toLocaleString("es-ES", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gray-50 dark:bg-zinc-900 pt-20 px-4 pb-8">
+        <div className="max-w-7xl mx-auto">
+          <div className="flex items-center justify-center py-12">
+            <Activity className="w-8 h-8 text-red-600 animate-spin" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (error || !data) {
+    return (
+      <div className="min-h-screen bg-gray-50 dark:bg-zinc-900 pt-20 px-4 pb-8">
+        <div className="max-w-7xl mx-auto">
+          <div className="bg-white dark:bg-zinc-800 rounded-lg shadow-sm border border-gray-200 dark:border-zinc-700 p-12 text-center">
+            <AlertCircle className="w-12 h-12 text-red-500 mx-auto mb-4" />
+            <p className="text-gray-600 dark:text-gray-400 mb-4">
+              {error || "No se encontró el equipo"}
+            </p>
+            <Link
+              href="/admin/historial-equipos"
+              className="inline-flex items-center gap-2 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              Volver al listado
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const { equipo, estadisticas } = data;
+  const EstadoIcon = ESTADOS[equipo.estado]?.icon || AlertCircle;
+
+  return (
+    <div className="min-h-screen bg-gray-50 dark:bg-zinc-900 pt-20 px-4 pb-8">
+      <div className="max-w-7xl mx-auto">
+        {/* Header */}
+        <div className="mb-6">
+          <Link
+            href="/admin/historial-equipos"
+            className="inline-flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-400 mb-4"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            Volver al listado
+          </Link>
+
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="p-3 bg-red-100 dark:bg-red-900/30 rounded-lg">
+                <Monitor className="w-8 h-8 text-red-600 dark:text-red-400" />
+              </div>
+              <div>
+                <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
+                  {equipo.tipo.nombre}
+                </h1>
+                <p className="text-sm text-gray-600 dark:text-gray-400">
+                  {equipo.marca?.nombre} {equipo.modelo?.nombre}
+                </p>
+              </div>
+            </div>
+
+            <span
+              className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-medium border ${
+                ESTADOS[equipo.estado]?.color || ESTADOS.INACTIVO.color
+              }`}
+            >
+              <EstadoIcon className="w-4 h-4" />
+              {ESTADOS[equipo.estado]?.label || equipo.estado}
+            </span>
+          </div>
+        </div>
+
+        {/* Stats Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+          <div className="bg-white dark:bg-zinc-800 rounded-lg shadow-sm border border-gray-200 dark:border-zinc-700 p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-gray-600 dark:text-gray-400">Total Historial</p>
+                <p className="text-2xl font-bold text-gray-900 dark:text-white">
+                  {estadisticas.totalHistorial}
+                </p>
+              </div>
+              <Activity className="w-8 h-8 text-blue-500" />
+            </div>
+          </div>
+
+          <div className="bg-white dark:bg-zinc-800 rounded-lg shadow-sm border border-gray-200 dark:border-zinc-700 p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-gray-600 dark:text-gray-400">Tickets Total</p>
+                <p className="text-2xl font-bold text-gray-900 dark:text-white">
+                  {estadisticas.totalTickets}
+                </p>
+              </div>
+              <FileText className="w-8 h-8 text-purple-500" />
+            </div>
+          </div>
+
+          <div className="bg-white dark:bg-zinc-800 rounded-lg shadow-sm border border-gray-200 dark:border-zinc-700 p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-gray-600 dark:text-gray-400">Tickets Abiertos</p>
+                <p className="text-2xl font-bold text-yellow-600 dark:text-yellow-400">
+                  {estadisticas.ticketsAbiertos}
+                </p>
+              </div>
+              <AlertCircle className="w-8 h-8 text-yellow-500" />
+            </div>
+          </div>
+
+          <div className="bg-white dark:bg-zinc-800 rounded-lg shadow-sm border border-gray-200 dark:border-zinc-700 p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-gray-600 dark:text-gray-400">Reparaciones</p>
+                <p className="text-2xl font-bold text-green-600 dark:text-green-400">
+                  {estadisticas.reparaciones}
+                </p>
+              </div>
+              <CheckCircle className="w-8 h-8 text-green-500" />
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Left Column - Info */}
+          <div className="lg:col-span-1 space-y-6">
+            {/* Información General */}
+            <div className="bg-white dark:bg-zinc-800 rounded-lg shadow-sm border border-gray-200 dark:border-zinc-700 p-6">
+              <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
+                <Package className="w-5 h-5 text-red-600" />
+                Información General
+              </h2>
+              <div className="space-y-3">
+                {equipo.codigoQR && (
+                  <div className="flex items-start gap-3">
+                    <QrCode className="w-5 h-5 text-gray-400 mt-0.5" />
+                    <div>
+                      <p className="text-sm text-gray-600 dark:text-gray-400">Código QR</p>
+                      <p className="font-medium text-gray-900 dark:text-white font-mono">
+                        {equipo.codigoQR}
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {equipo.rol && (
+                  <div className="flex items-start gap-3">
+                    <Users className="w-5 h-5 text-gray-400 mt-0.5" />
+                    <div>
+                      <p className="text-sm text-gray-600 dark:text-gray-400">Rol</p>
+                      <p className="font-medium text-gray-900 dark:text-white">{equipo.rol}</p>
+                    </div>
+                  </div>
+                )}
+
+                {(equipo.laboratorio || equipo.aula) && (
+                  <div className="flex items-start gap-3">
+                    <MapPin className="w-5 h-5 text-gray-400 mt-0.5" />
+                    <div>
+                      <p className="text-sm text-gray-600 dark:text-gray-400">Ubicación</p>
+                      <p className="font-medium text-gray-900 dark:text-white">
+                        {equipo.laboratorio?.nombre || equipo.aula?.nombre}
+                      </p>
+                      {(equipo.laboratorio?.piso || equipo.aula?.piso) && (
+                        <p className="text-sm text-gray-500">
+                          {equipo.laboratorio?.piso?.nombre || equipo.aula?.piso?.nombre}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {equipo.credencialDocente && (
+                  <div className="flex items-start gap-3">
+                    <Users className="w-5 h-5 text-gray-400 mt-0.5" />
+                    <div>
+                      <p className="text-sm text-gray-600 dark:text-gray-400">Asignado a</p>
+                      <p className="font-medium text-gray-900 dark:text-white">
+                        {equipo.credencialDocente.descripcion || equipo.credencialDocente.username}
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {equipo.descripcion && (
+                  <div className="flex items-start gap-3">
+                    <Tag className="w-5 h-5 text-gray-400 mt-0.5" />
+                    <div>
+                      <p className="text-sm text-gray-600 dark:text-gray-400">Descripción</p>
+                      <p className="font-medium text-gray-900 dark:text-white">
+                        {equipo.descripcion}
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Estadísticas Detalladas */}
+            <div className="bg-white dark:bg-zinc-800 rounded-lg shadow-sm border border-gray-200 dark:border-zinc-700 p-6">
+              <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
+                <TrendingUp className="w-5 h-5 text-red-600" />
+                Estadísticas
+              </h2>
+              <div className="space-y-3">
+                <div className="flex justify-between items-center">
+                  <span className="text-sm text-gray-600 dark:text-gray-400">
+                    Cambios de estado
+                  </span>
+                  <span className="font-semibold text-gray-900 dark:text-white">
+                    {estadisticas.cambiosEstado}
+                  </span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-sm text-gray-600 dark:text-gray-400">
+                    Fallas reportadas
+                  </span>
+                  <span className="font-semibold text-gray-900 dark:text-white">
+                    {estadisticas.fallasReportadas}
+                  </span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-sm text-gray-600 dark:text-gray-400">
+                    Tickets cerrados
+                  </span>
+                  <span className="font-semibold text-gray-900 dark:text-white">
+                    {estadisticas.ticketsCerrados}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Right Column - Timeline */}
+          <div className="lg:col-span-2 space-y-6">
+            {/* Tickets */}
+            <div className="bg-white dark:bg-zinc-800 rounded-lg shadow-sm border border-gray-200 dark:border-zinc-700 p-6">
+              <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
+                <FileText className="w-5 h-5 text-red-600" />
+                Tickets Relacionados ({equipo.ticketItems.length})
+              </h2>
+              {equipo.ticketItems.length === 0 ? (
+                <p className="text-center text-gray-500 dark:text-gray-400 py-8">
+                  No hay tickets relacionados
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {equipo.ticketItems.map((item) => (
+                    <div
+                      key={item.id}
+                      className="border border-gray-200 dark:border-zinc-700 rounded-lg p-4 hover:bg-gray-50 dark:hover:bg-zinc-700/50 transition-colors"
+                    >
+                      <div className="flex items-start justify-between gap-4 mb-2">
+                        <div className="flex-1">
+                          <Link
+                            href={`/admin/tickets/${item.ticket.id}`}
+                            className="font-medium text-gray-900 dark:text-white hover:text-red-600 dark:hover:text-red-400"
+                          >
+                            #{item.ticket.id} - {item.ticket.titulo}
+                          </Link>
+                          {item.tipoFalla && (
+                            <p className="text-sm text-gray-600 dark:text-gray-400">
+                              {item.tipoFalla.nombre}
+                            </p>
+                          )}
+                        </div>
+                        <span
+                          className={`inline-flex px-2 py-1 rounded-full text-xs font-medium ${
+                            ESTADOS_TICKET[item.ticket.estado]?.color || "bg-gray-100 text-gray-800"
+                          }`}
+                        >
+                          {ESTADOS_TICKET[item.ticket.estado]?.label || item.ticket.estado}
+                        </span>
+                      </div>
+                      <p className="text-sm text-gray-600 dark:text-gray-400 mb-2">
+                        {item.descripcionFalla}
+                      </p>
+                      <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+                        <Calendar className="w-3 h-3" />
+                        {formatFecha(item.ticket.fechaReporte)}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Historial */}
+            <div className="bg-white dark:bg-zinc-800 rounded-lg shadow-sm border border-gray-200 dark:border-zinc-700 p-6">
+              <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
+                <Activity className="w-5 h-5 text-red-600" />
+                Historial Completo ({equipo.historial.length})
+              </h2>
+              {equipo.historial.length === 0 ? (
+                <p className="text-center text-gray-500 dark:text-gray-400 py-8">
+                  No hay historial disponible
+                </p>
+              ) : (
+                <div className="space-y-4">
+                  {equipo.historial.map((item, index) => (
+                    <div key={item.id} className="relative">
+                      {/* Timeline line */}
+                      {index < equipo.historial.length - 1 && (
+                        <div className="absolute left-4 top-8 bottom-0 w-0.5 bg-gray-200 dark:bg-zinc-700" />
+                      )}
+
+                      <div className="flex gap-4">
+                        <div className="relative flex-shrink-0">
+                          <div className="w-8 h-8 rounded-full bg-red-100 dark:bg-red-900/30 border-2 border-white dark:border-zinc-800 flex items-center justify-center">
+                            <Clock className="w-4 h-4 text-red-600 dark:text-red-400" />
+                          </div>
+                        </div>
+
+                        <div className="flex-1 pb-4">
+                          <div className="bg-gray-50 dark:bg-zinc-700/50 rounded-lg p-4 border border-gray-200 dark:border-zinc-700">
+                            <div className="flex items-start justify-between gap-4 mb-2">
+                              <div>
+                                <h3 className="font-medium text-gray-900 dark:text-white">
+                                  {item.accion}
+                                </h3>
+                                {item.responsable && (
+                                  <p className="text-sm text-gray-600 dark:text-gray-400">
+                                    Por: {item.responsable}
+                                  </p>
+                                )}
+                              </div>
+                              <span className="text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                                {formatFecha(item.createdAt)}
+                              </span>
+                            </div>
+
+                            {item.detalle && (
+                              <p className="text-sm text-gray-600 dark:text-gray-400 mb-2">
+                                {item.detalle}
+                              </p>
+                            )}
+
+                            {(item.estadoAnterior || item.estadoNuevo) && (
+                              <div className="flex items-center gap-2 text-sm">
+                                {item.estadoAnterior && (
+                                  <span className="px-2 py-1 rounded bg-gray-200 dark:bg-zinc-600 text-gray-700 dark:text-gray-300">
+                                    {item.estadoAnterior}
+                                  </span>
+                                )}
+                                {item.estadoAnterior && item.estadoNuevo && (
+                                  <span className="text-gray-400">→</span>
+                                )}
+                                {item.estadoNuevo && (
+                                  <span className="px-2 py-1 rounded bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400">
+                                    {item.estadoNuevo}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
