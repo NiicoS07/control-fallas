@@ -47,7 +47,7 @@ export default function Navbar() {
   };
 
   const isMonitoreoActive = () => {
-    return pathname?.startsWith("/historial") || pathname?.startsWith("/estadisticas");
+    return pathname?.startsWith("/historial") || pathname?.startsWith("/estadisticas") || pathname?.startsWith("/admin/historial-equipos");
   };
 
   return (
@@ -221,6 +221,15 @@ export default function Navbar() {
                       >
                         <BarChart3 className="w-4 h-4" />
                         Estadísticas
+                      </a>
+                    </li>
+                    <li>
+                      <a
+                        href="/admin/historial-equipos"
+                        className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"
+                      >
+                        <Monitor className="w-4 h-4" />
+                        Historial de Equipos
                       </a>
                     </li>
                   </ul>
@@ -438,6 +447,15 @@ export default function Navbar() {
                     >
                       <BarChart3 className="w-4 h-4" />
                       Estadísticas
+                    </a>
+                  </li>
+                  <li>
+                    <a
+                      href="/admin/historial-equipos"
+                      className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"
+                    >
+                      <Monitor className="w-4 h-4" />
+                      Historial de Equipos
                     </a>
                   </li>
                 </ul>
