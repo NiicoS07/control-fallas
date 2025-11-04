@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { verify } from 'jsonwebtoken';
+import { decode } from 'next-auth/jwt';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -29,11 +29,13 @@ export async function POST(
     }
 
     const token = authHeader.substring(7);
-    let decoded: any;
 
-    try {
-      decoded = verify(token, process.env.NEXTAUTH_SECRET!);
-    } catch (error) {
+    const decoded = await decode({
+      token: token,
+      secret: process.env.NEXTAUTH_SECRET!,
+    });
+
+    if (!decoded) {
       return NextResponse.json(
         { error: 'Token inválido o expirado' },
         { status: 401, headers: corsHeaders }

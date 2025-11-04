@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { verify } from 'jsonwebtoken';
+import { decode } from 'next-auth/jwt';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -26,11 +26,13 @@ export async function POST(req: NextRequest) {
     }
 
     const token = authHeader.substring(7);
-    let decoded: any;
 
-    try {
-      decoded = verify(token, process.env.NEXTAUTH_SECRET!);
-    } catch (error) {
+    const decoded = await decode({
+      token: token,
+      secret: process.env.NEXTAUTH_SECRET!,
+    });
+
+    if (!decoded) {
       return NextResponse.json(
         { error: 'Token inválido o expirado' },
         { status: 401, headers: corsHeaders }
@@ -38,6 +40,8 @@ export async function POST(req: NextRequest) {
     }
 
     // Obtener datos del cuerpo de la petición
+    const credencialId = decoded.credencialDocenteId || decoded.id;
+
     const body = await req.json();
     const { equipos, titulo, descripcionGeneral } = body;
 
@@ -74,7 +78,7 @@ export async function POST(req: NextRequest) {
       data: {
         titulo: tituloTicket,
         descripcion: descripcionGeneral || null,
-        reportadoPor: decoded.credencialDocenteId || null,
+        reportadoPor: credencialId || null,
         reportadoPorNombre: primerEquipo.credencialDocente?.descripcion || decoded.username || 'Sistema',
         laboratorioId: primerEquipo.laboratorioId,
         aulaId: primerEquipo.aulaId,
@@ -162,6 +166,7 @@ export async function GET(req: NextRequest) {
     const laboratorioId = searchParams.get('laboratorioId');
     const asignadoA = searchParams.get('asignadoA');
     const search = searchParams.get('search');
+    const reportadoPor = searchParams.get('reportadoPor');
 
     const where: any = {};
 
@@ -175,6 +180,10 @@ export async function GET(req: NextRequest) {
 
     if (laboratorioId) {
       where.laboratorioId = parseInt(laboratorioId);
+    }
+
+    if (reportadoPor) {
+      where.reportadoPor = reportadoPor;
     }
 
     if (asignadoA) {
