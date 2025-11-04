@@ -74,8 +74,8 @@ export async function PATCH(
       data: {
         equipoId,
         accion: 'CAMBIO_ESTADO',
-        detalle: `Estado cambiado por ${decoded.username || 'técnico'} desde app móvil`,
-        responsable: decoded.username || 'Sistema',
+        detalle: `Estado cambiado por ${decoded.name || decoded.username || 'técnico'} desde app móvil`,
+        responsable: decoded.name || decoded.username || 'Sistema',
         estadoAnterior: equipoActual.estado,
         estadoNuevo: estado,
       },

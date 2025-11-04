@@ -93,8 +93,8 @@ export async function POST(
       data: {
         equipoId: equipoItem.equipoId,
         accion: 'CAMBIO_ESTADO',
-        detalle: `Reparación iniciada por ${decoded.username || 'técnico'} - Ticket #${ticketId}`,
-        responsable: decoded.username || 'Sistema',
+        detalle: `Reparación iniciada por ${decoded.name || decoded.username || 'técnico'} - Ticket #${ticketId}`,
+        responsable: decoded.name || decoded.username || 'Sistema',
         estadoAnterior: equipoItem.equipo?.estado || 'FALLA_REPORTADA',
         estadoNuevo: 'EN_REPARACION',
       },
