@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { verify } from 'jsonwebtoken';
+import { decode } from 'next-auth/jwt';
 
 // Configuración de headers CORS para Desktop app
 const corsHeaders = {
@@ -32,10 +32,13 @@ export async function GET(
 
     const token = authHeader.substring(7); // Remover "Bearer "
 
-    try {
-      // Verificar el token JWT
-      verify(token, process.env.NEXTAUTH_SECRET!);
-    } catch (error) {
+    // Verificar el token JWT
+    const decoded = await decode({
+      token: token,
+      secret: process.env.NEXTAUTH_SECRET!,
+    });
+
+    if (!decoded) {
       return NextResponse.json(
         { error: 'Token inválido o expirado' },
         { status: 401, headers: corsHeaders }
