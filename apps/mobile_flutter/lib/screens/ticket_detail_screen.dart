@@ -28,7 +28,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
   void initState() {
     super.initState();
     _ticket = widget.ticket;
-    _repairStarted = _ticket.estado == 'EN_PROGRESO';
+    _repairStarted = _ticket.estado == 'EN_REVISION';
   }
 
   @override
@@ -41,9 +41,9 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     switch (estado) {
       case 'PENDIENTE':
         return Colors.grey;
-      case 'EN_PROGRESO':
+      case 'EN_REVISION':
         return Colors.blue;
-      case 'RESUELTO':
+      case 'REPARADO':
         return Colors.green;
       case 'CERRADO':
         return Colors.grey[800]!;
@@ -108,15 +108,15 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
           'EN_REPARACION',
         );
 
-        // Actualizar ticket a EN_PROGRESO
-        await _apiService.updateTicketStatus(_ticket.id, 'EN_PROGRESO');
+        // Actualizar ticket a EN_REVISION
+        await _apiService.updateTicketStatus(_ticket.id, 'EN_REVISION');
 
         setState(() {
           _ticket = Ticket(
             id: _ticket.id,
             titulo: _ticket.titulo,
             descripcion: _ticket.descripcion,
-            estado: 'EN_PROGRESO',
+            estado: 'EN_REVISION',
             prioridad: _ticket.prioridad,
             fechaCreacion: _ticket.fechaCreacion,
             asignado: _ticket.asignado,
@@ -205,13 +205,13 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     });
 
     try {
-      await _apiService.updateTicketStatus(_ticket.id, 'RESUELTO');
+      await _apiService.updateTicketStatus(_ticket.id, 'REPARADO');
       setState(() {
         _ticket = Ticket(
           id: _ticket.id,
           titulo: _ticket.titulo,
           descripcion: _ticket.descripcion,
-          estado: 'RESUELTO',
+          estado: 'REPARADO',
           prioridad: _ticket.prioridad,
           fechaCreacion: _ticket.fechaCreacion,
           asignado: _ticket.asignado,
@@ -806,8 +806,8 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                               ),
                             ),
 
-                          // Zona de reparación (si está EN_PROGRESO)
-                          if (_repairStarted && _ticket.estado == 'EN_PROGRESO') ...[
+                          // Zona de reparación (si está EN_REVISION)
+                          if (_repairStarted && _ticket.estado == 'EN_REVISION') ...[
                             // Comentarios durante reparación
                             Container(
                               padding: const EdgeInsets.all(16),
@@ -911,8 +911,8 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                             ),
                           ],
 
-                          // Cerrar ticket (si está RESUELTO)
-                          if (_ticket.estado == 'RESUELTO')
+                          // Cerrar ticket (si está REPARADO)
+                          if (_ticket.estado == 'REPARADO')
                             SizedBox(
                               width: double.infinity,
                               child: ElevatedButton.icon(

@@ -49,7 +49,9 @@ export async function POST(
     }
 
     const body = await req.json();
-    const mensaje = typeof body?.mensaje === 'string' ? body.mensaje.trim() : '';
+    // Aceptar tanto 'mensaje' como 'content' para compatibilidad
+    const mensaje = typeof body?.mensaje === 'string' ? body.mensaje.trim() :
+                    typeof body?.content === 'string' ? body.content.trim() : '';
 
     if (!mensaje) {
       return NextResponse.json(
