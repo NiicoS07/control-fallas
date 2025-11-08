@@ -422,7 +422,7 @@ export default function VistaLaboratoriosPage() {
             />
             <div className="relative z-[1] flex min-h-full items-center justify-center p-4">
               <div
-                className="bg-white p-6 rounded-lg shadow-xl w-full max-w-md relative"
+                className="bg-white p-6 rounded-lg shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto relative"
                 role="dialog"
                 aria-modal="true"
               >
