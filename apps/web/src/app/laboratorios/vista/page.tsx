@@ -10,7 +10,9 @@ import {
   Projector,
   AlertTriangle,
   Settings,
+  QrCode,
 } from "lucide-react";
+import QRCode from "react-qr-code";
 import LoadingSpinner from "@/app/components/LoadingSpinner";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 
@@ -461,10 +463,17 @@ export default function VistaLaboratoriosPage() {
 
                   {selectedEquipo.equipo.codigoQR && (
                     <div>
-                      <span className="text-sm text-gray-600">Código QR:</span>
-                      <p className="font-semibold font-mono text-sm">
-                        {selectedEquipo.equipo.codigoQR}
-                      </p>
+                      <span className="text-sm text-gray-600 mb-2 block">Código QR:</span>
+                      <div className="flex flex-col items-center gap-3 p-4 bg-white border border-gray-200 rounded-lg">
+                        <QRCode
+                          value={selectedEquipo.equipo.codigoQR}
+                          size={180}
+                          level="M"
+                        />
+                        <p className="font-semibold font-mono text-sm text-gray-700">
+                          {selectedEquipo.equipo.codigoQR}
+                        </p>
+                      </div>
                     </div>
                   )}
 
@@ -497,19 +506,28 @@ export default function VistaLaboratoriosPage() {
                   </div>
                 </div>
 
-                <div className="mt-6 flex gap-2">
+                <div className="mt-6 flex flex-col gap-2">
+                  <div className="flex gap-2">
+                    <Link
+                      href={`/admin/equipos/detalle/${selectedEquipo.equipo.id}`}
+                      className="flex-1 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-center rounded-lg transition font-medium"
+                    >
+                      Ver Historial
+                    </Link>
+                    <button
+                      onClick={() => setSelectedEquipo(null)}
+                      className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition font-medium"
+                    >
+                      Cerrar
+                    </button>
+                  </div>
                   <Link
-                    href={`/admin/equipos/detalle/${selectedEquipo.equipo.id}`}
-                    className="flex-1 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-center rounded-lg transition font-medium"
+                    href="/admin/equipos/qr"
+                    className="flex items-center justify-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white text-center rounded-lg transition font-medium"
                   >
-                    Ver Historial
+                    <QrCode className="w-4 h-4" />
+                    Gestionar Códigos QR
                   </Link>
-                  <button
-                    onClick={() => setSelectedEquipo(null)}
-                    className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition font-medium"
-                  >
-                    Cerrar
-                  </button>
                 </div>
               </div>
             </div>

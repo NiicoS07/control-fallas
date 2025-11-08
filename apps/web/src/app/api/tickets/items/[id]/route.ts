@@ -92,9 +92,9 @@ export async function PATCH(
         );
       }
 
-      // Verificar si ya está EN_REPARACION para evitar duplicados
-      if (item.estado === 'EN_REPARACION') {
-        console.log(`⚠️ Item ${itemId} ya está EN_REPARACION, no se registra cambio`);
+      // Verificar si ya está EN_REVISION para evitar duplicados
+      if (item.estado === 'EN_REVISION') {
+        console.log(`⚠️ Item ${itemId} ya está EN_REVISION, no se registra cambio`);
         return NextResponse.json(
           {
             success: true,
@@ -106,10 +106,10 @@ export async function PATCH(
         );
       }
 
-      // Actualizar el item a EN_REPARACION
+      // Actualizar el item a EN_REVISION (el equipo físico irá a EN_REPARACION)
       const itemActualizado = await prisma.ticketEquipoItem.update({
         where: { id: itemId },
-        data: { estado: 'EN_REPARACION' },
+        data: { estado: 'EN_REVISION' },
         include: {
           equipo: {
             include: {

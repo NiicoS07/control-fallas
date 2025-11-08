@@ -27,9 +27,9 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
   void initState() {
     super.initState();
     _ticket = widget.ticket;
-    // Inicializar controladores para cada equipo EN_REPARACION
+    // Inicializar controladores para cada equipo EN_REVISION
     for (var item in _ticket.itemsEquipo) {
-      if (item.estado == 'EN_REPARACION') {
+      if (item.estado == 'EN_REVISION') {
         _notesControllers[item.id] = TextEditingController(text: item.notasTecnico ?? '');
       }
     }
@@ -63,7 +63,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     switch (estado) {
       case 'PENDIENTE':
         return Colors.amber;
-      case 'EN_REPARACION':
+      case 'EN_REVISION':
         return Colors.blue;
       case 'REPARADO':
         return Colors.green;
@@ -110,7 +110,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
 
         // Actualizar controladores de notas
         for (var item in _ticket.itemsEquipo) {
-          if (item.estado == 'EN_REPARACION' && !_notesControllers.containsKey(item.id)) {
+          if (item.estado == 'EN_REVISION' && !_notesControllers.containsKey(item.id)) {
             _notesControllers[item.id] = TextEditingController(text: item.notasTecnico ?? '');
           }
         }
@@ -907,7 +907,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                       ),
                     ),
                   ),
-                ] else if (item.estado == 'EN_REPARACION') ...[
+                ] else if (item.estado == 'EN_REVISION') ...[
                   // Campo de notas y botón marcar resuelto
                   Container(
                     padding: const EdgeInsets.all(12),

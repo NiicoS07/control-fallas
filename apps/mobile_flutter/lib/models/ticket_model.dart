@@ -156,7 +156,7 @@ class TicketEquipmentItem {
     switch (estado) {
       case 'PENDIENTE':
         return 'Pendiente';
-      case 'EN_REPARACION':
+      case 'EN_REVISION':
         return 'En Reparación';
       case 'REPARADO':
         return 'Reparado';

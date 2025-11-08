@@ -102,19 +102,20 @@ export async function POST(
                          typeof decoded.username === 'string' ? decoded.username :
                          'técnico';
 
+    // Obtener IDs de todos los equipos del ticket para el evento
+    const equiposIds = ticket.itemsEquipo.map(item => item.equipoId);
+
     // Filtrar solo equipos que NO están en ACTIVO para evitar duplicados en historial
     const equiposAActualizar = ticket.itemsEquipo.filter(
       item => item.equipo?.estado !== 'ACTIVO'
     );
 
     if (equiposAActualizar.length > 0) {
-      const equiposIds = equiposAActualizar.map(item => item.equipoId);
-
       // Actualizar solo los equipos que realmente necesitan cambio
       await prisma.equipo.updateMany({
         where: {
           id: {
-            in: equiposIds,
+            in: equiposAActualizar.map(item => item.equipoId),
           },
         },
         data: {
