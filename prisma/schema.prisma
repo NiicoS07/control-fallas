@@ -19,6 +19,7 @@ enum EstadoEquipo {
   INACTIVO
   FALLA_REPORTADA
   EN_REPARACION
+  REPARADO          // Estado transitorio antes de volver a ACTIVO al cerrar ticket
   DADO_BAJA
 }
 

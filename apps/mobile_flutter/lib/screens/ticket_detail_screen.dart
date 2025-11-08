@@ -527,7 +527,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                     child: Row(
                       children: [
                         Icon(
-                          Icons.info_outline,
+                          Icons.qr_code_scanner,
                           color: Colors.blue[300],
                           size: 24,
                         ),
@@ -538,6 +538,47 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                             style: TextStyle(
                               color: Color(0xFFf8fafc),
                               fontSize: 13,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 12),
+
+                  // Banner informativo sobre estado ACTIVO
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          Colors.green[700]!.withOpacity(0.2),
+                          Colors.teal[700]!.withOpacity(0.2),
+                        ],
+                      ),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: Colors.green.withOpacity(0.3),
+                        width: 1,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.check_circle_outline,
+                          color: Colors.green[300],
+                          size: 22,
+                        ),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Text(
+                            'Los equipos se marcarán como ACTIVO cuando cierres el ticket completo.',
+                            style: TextStyle(
+                              color: Color(0xFFf8fafc),
+                              fontSize: 12,
                             ),
                           ),
                         ),
