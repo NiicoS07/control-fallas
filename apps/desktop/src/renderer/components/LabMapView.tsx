@@ -235,6 +235,10 @@ function LabMapView({
             <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />
             Reparación
           </span>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-100 px-2 py-0.5 text-teal-700">
+            <span className="h-2.5 w-2.5 rounded-full bg-teal-500" />
+            Reparado
+          </span>
         </div>
         <span className="hidden rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[0.55rem] font-medium text-slate-500 lg:inline">
           Selecciona un equipo para ver detalles

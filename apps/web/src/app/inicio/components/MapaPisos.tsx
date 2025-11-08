@@ -5,8 +5,8 @@ import { createPortal } from "react-dom";
 import LoadingSpinner from "@/app/components/LoadingSpinner";
 import { getRealtimeClient } from "@/lib/realtime";
 
-type Estado = "ACTIVO" | "INACTIVO" | "FALLA_REPORTADA" | "EN_REPARACION" | "DADO_BAJA";
-type EstadoEquipo = "ACTIVO" | "INACTIVO" | "FALLA_REPORTADA" | "EN_REPARACION" | "DADO_BAJA";
+type Estado = "ACTIVO" | "INACTIVO" | "FALLA_REPORTADA" | "EN_REPARACION" | "REPARADO" | "DADO_BAJA";
+type EstadoEquipo = "ACTIVO" | "INACTIVO" | "FALLA_REPORTADA" | "EN_REPARACION" | "REPARADO" | "DADO_BAJA";
 
 interface Equipo { id: number; estado: EstadoEquipo; }
 interface Laboratorio { id: number; nombre: string; numero?: string; equipos?: Equipo[]; }
@@ -82,11 +82,12 @@ export default function MapaPisos() {
       return "ACTIVO"; // Sin equipos = estado OK por defecto
     }
 
-    // Prioridad: FALLA_REPORTADA > EN_REPARACION > DADO_BAJA > INACTIVO > ACTIVO
+    // Prioridad: FALLA_REPORTADA > EN_REPARACION > REPARADO > DADO_BAJA > INACTIVO > ACTIVO
     const estados = sala.equipos.map(e => e.estado);
 
     if (estados.includes("FALLA_REPORTADA")) return "FALLA_REPORTADA";
     if (estados.includes("EN_REPARACION")) return "EN_REPARACION";
+    if (estados.includes("REPARADO")) return "REPARADO";
     if (estados.includes("DADO_BAJA")) return "DADO_BAJA";
     if (estados.includes("INACTIVO")) return "INACTIVO";
 
@@ -100,6 +101,8 @@ export default function MapaPisos() {
         return ["Equipos con fallas reportadas"];
       case "EN_REPARACION":
         return ["Equipos en reparación"];
+      case "REPARADO":
+        return ["Equipos reparados (pendiente cierre de ticket)"];
       case "DADO_BAJA":
         return ["Equipos dados de baja"];
       case "INACTIVO":
@@ -344,6 +347,8 @@ export default function MapaPisos() {
  ? "bg-red-50 border-red-300 text-red-800 dark:bg-red-500/20 dark:border-red-400/60 dark:text-red-200"
  : estado === "EN_REPARACION"
  ? "bg-yellow-50 border-yellow-300 text-yellow-800 dark:bg-yellow-500/20 dark:border-yellow-400/60 dark:text-yellow-200"
+ : estado === "REPARADO"
+ ? "bg-teal-50 border-teal-300 text-teal-800 dark:bg-teal-500/20 dark:border-teal-400/60 dark:text-teal-200"
  : "bg-gray-600 border-gray-700 text-white dark:bg-zinc-700 dark:border-zinc-500 dark:text-gray-100"
  } ${isSelected && selected.pisoId === piso.id && selected.tipoPiso === piso.tipo ? "ring-2 ring-red-600 dark:ring-red-500" : ""}
                                     hover:scale-[1.04] hover:z-10 relative transition-transform duration-150 ease-out`}
@@ -423,6 +428,8 @@ export default function MapaPisos() {
                       ? "bg-red-100 text-red-800 dark:bg-red-500/20 dark:text-red-200"
                       : selected.estado === "EN_REPARACION"
                       ? "bg-yellow-100 text-yellow-800 dark:bg-yellow-500/20 dark:text-yellow-200"
+                      : selected.estado === "REPARADO"
+                      ? "bg-teal-100 text-teal-800 dark:bg-teal-500/20 dark:text-teal-200"
                       : "bg-gray-600 text-white dark:bg-zinc-700 dark:text-gray-100"
                   }`}
                 >
@@ -431,6 +438,7 @@ export default function MapaPisos() {
                     selected.estado === "INACTIVO" ? "Inactivo" :
                     selected.estado === "FALLA_REPORTADA" ? "Falla Reportada" :
                     selected.estado === "EN_REPARACION" ? "En Reparación" :
+                    selected.estado === "REPARADO" ? "Reparado" :
                     "Dado de Baja"
                   }
                 </span>

@@ -373,6 +373,10 @@ export default function LaboratorioViewPage() {
                         <span className="w-3 h-3 rounded bg-yellow-500"></span>
                         Reparación
                       </span>
+                      <span className="flex items-center gap-1">
+                        <span className="w-3 h-3 rounded bg-teal-500"></span>
+                        Reparado
+                      </span>
                     </div>
                   </div>
                 </>
