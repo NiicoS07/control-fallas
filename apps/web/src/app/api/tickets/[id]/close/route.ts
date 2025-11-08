@@ -105,13 +105,14 @@ export async function POST(
     // Obtener IDs de todos los equipos del ticket para el evento
     const equiposIds = ticket.itemsEquipo.map(item => item.equipoId);
 
-    // Filtrar solo equipos que NO están en ACTIVO para evitar duplicados en historial
+    // Filtrar solo equipos que están en REPARADO para pasarlos a ACTIVO
+    // (Equipos en otros estados se mantienen sin cambios)
     const equiposAActualizar = ticket.itemsEquipo.filter(
-      item => item.equipo?.estado !== 'ACTIVO'
+      item => item.equipo?.estado === 'REPARADO'
     );
 
     if (equiposAActualizar.length > 0) {
-      // Actualizar solo los equipos que realmente necesitan cambio
+      // Actualizar solo los equipos REPARADOS a ACTIVO
       await prisma.equipo.updateMany({
         where: {
           id: {
@@ -125,23 +126,21 @@ export async function POST(
 
       // Crear entradas en el historial solo para los equipos que cambiaron de estado
       for (const item of equiposAActualizar) {
-        const estadoAnterior = item.equipo?.estado || 'EN_REPARACION';
-
         await prisma.historialEquipo.create({
           data: {
             equipoId: item.equipoId,
             accion: 'CAMBIO_ESTADO',
             detalle: `Ticket #${ticketId} cerrado por ${nombreUsuario} - Equipo reactivado`,
             responsable: nombreUsuario,
-            estadoAnterior,
+            estadoAnterior: 'REPARADO',
             estadoNuevo: 'ACTIVO',
           },
         });
       }
 
-      console.log(`✅ ${equiposAActualizar.length} equipos actualizados a ACTIVO al cerrar ticket #${ticketId}`);
+      console.log(`✅ ${equiposAActualizar.length} equipos REPARADOS actualizados a ACTIVO al cerrar ticket #${ticketId}`);
     } else {
-      console.log(`ℹ️ Todos los equipos del ticket #${ticketId} ya estaban ACTIVO, no se registró cambio`);
+      console.log(`ℹ️ No hay equipos en estado REPARADO en el ticket #${ticketId}`);
     }
 
     // Emitir evento de actualización para sincronización en tiempo real

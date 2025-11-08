@@ -211,8 +211,26 @@ export async function PATCH(
         },
       });
 
-      // No actualizamos el estado del equipo físico aquí
-      // El equipo se marcará como ACTIVO cuando se cierre todo el ticket
+      // Actualizar el equipo físico a REPARADO (estado transitorio)
+      const estadoEquipoActual = item.equipo?.estado;
+      if (estadoEquipoActual !== 'REPARADO') {
+        await prisma.equipo.update({
+          where: { id: item.equipoId },
+          data: { estado: 'REPARADO' },
+        });
+
+        // Crear entrada en el historial del equipo
+        await prisma.historialEquipo.create({
+          data: {
+            equipoId: item.equipoId,
+            accion: 'CAMBIO_ESTADO',
+            detalle: `Equipo marcado como reparado por ${nombreUsuario} - Ticket #${item.ticketId}, Item #${itemId}`,
+            responsable: nombreUsuario,
+            estadoAnterior: estadoEquipoActual || 'EN_REPARACION',
+            estadoNuevo: 'REPARADO',
+          },
+        });
+      }
 
       // Verificar si todos los items del ticket están REPARADOS
       const todosLosItems = await prisma.ticketEquipoItem.findMany({
