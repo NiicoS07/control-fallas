@@ -14,11 +14,11 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    // Obtener todos los equipos que tienen historial (que han tenido cambios de estado)
+    // Obtener todos los equipos que tienen tickets (fallas reportadas)
     const equiposConHistorial = await prisma.equipo.findMany({
       where: {
-        historial: {
-          some: {}, // Equipos que tienen al menos una entrada en el historial
+        ticketItems: {
+          some: {}, // Equipos que tienen al menos un ticket (falla reportada)
         },
       },
       select: {

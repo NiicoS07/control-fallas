@@ -740,11 +740,11 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
                         className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-5 py-2 text-sm font-semibold text-white shadow hover:bg-red-500 focus:outline-none focus:ring-2 focus:ring-red-500/40 focus:ring-offset-2 focus:ring-offset-white"
                       >
                         <FileText className="h-4 w-4" />
-                        Crear reporte
+                        Reportar fallas
                       </button>
                     ) : (
                       <p className="text-xs text-slate-500 md:text-sm">
-                        Activa el modo selección para reportar varias estaciones dentro de un ticket.
+                        Activa el modo selección para reportar fallas. Cada equipo tendrá seguimiento individual.
                       </p>
                     )}
                   </div>
@@ -898,47 +898,90 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
                         )}
 
                         {selectedTicket && (
-                          <div className="rounded-2xl border border-slate-200 bg-slate-50/80 px-3 py-3 text-xs text-slate-600 shadow-inner">
-                            <div className="flex items-center justify-between">
-                              <p className="text-sm font-semibold text-slate-800">Resumen rapido</p>
-                              <span className="text-xs font-mono text-slate-500">
-                                Ticket #{selectedTicket.id}
+                          <div className="rounded-2xl border border-slate-200 bg-gradient-to-br from-slate-50 to-white px-3 py-3 text-xs text-slate-600 shadow-lg">
+                            <div className="flex items-center justify-between mb-2">
+                              <p className="text-sm font-semibold text-slate-800">Detalle del Ticket</p>
+                              <span className="text-xs font-mono text-slate-500 bg-white px-2 py-1 rounded-lg border border-slate-200">
+                                #{selectedTicket.id}
                               </span>
                             </div>
-                            <p className="mt-2 text-xs leading-relaxed text-slate-500">
-                              {selectedTicket.descripcion?.trim() || "Sin descripción adicional."}
-                            </p>
-                            <div className="mt-3 flex flex-wrap items-center gap-3 text-[0.7rem] text-slate-500">
-                              <span className="inline-flex items-center gap-1">
-                                <Clock className="h-3.5 w-3.5 text-slate-400" />
-                                Actualizado {formatRelativeTime(selectedTicket.fechaActualizacion || selectedTicket.updatedAt || selectedTicket.fechaReporte)}
-                              </span>
-                              <span className="inline-flex items-center gap-1">
-                                <Cpu className="h-3.5 w-3.5 text-slate-400" />
-                                {selectedTicket.itemsEquipo?.length ?? 0} equipos reportados
-                              </span>
-                            </div>
-                            <div className="mt-3 space-y-2">
-                              {(selectedTicket.itemsEquipo || []).slice(0, 3).map((item) => (
-                                <div
-                                  key={item.id}
-                                  className="flex items-start gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-sm"
-                                >
-                                  <span className="mt-1 h-2 w-2 rounded-full bg-red-400" />
-                                  <div className="space-y-1">
-                                    <p className="text-xs font-semibold text-slate-700">
-                                      {item.equipo?.tipo?.nombre || "Equipo"}
-                                    </p>
-                                    <p className="text-xs text-slate-500">
-                                      {item.descripcionFalla || "Sin descripción"}
-                                    </p>
-                                  </div>
-                                </div>
-                              ))}
-                              {selectedTicket.itemsEquipo && selectedTicket.itemsEquipo.length > 3 && (
-                                <p className="text-[0.65rem] font-medium text-slate-500">
-                                  +{selectedTicket.itemsEquipo.length - 3} equipos adicionales
+
+                            {selectedTicket.descripcion?.trim() && (
+                              <div className="mb-3 p-2 bg-blue-50 rounded-lg border border-blue-200">
+                                <p className="text-[0.65rem] font-semibold text-blue-700 uppercase tracking-wide mb-1">
+                                  Notas generales
                                 </p>
+                                <p className="text-xs leading-relaxed text-blue-800">
+                                  {selectedTicket.descripcion}
+                                </p>
+                              </div>
+                            )}
+
+                            <div className="mb-3 flex flex-wrap items-center gap-2 text-[0.7rem] text-slate-500">
+                              <span className="inline-flex items-center gap-1 bg-white px-2 py-1 rounded-lg border border-slate-200">
+                                <Clock className="h-3.5 w-3.5 text-slate-400" />
+                                {formatRelativeTime(selectedTicket.fechaActualizacion || selectedTicket.updatedAt || selectedTicket.fechaReporte)}
+                              </span>
+                              <span className="inline-flex items-center gap-1 bg-white px-2 py-1 rounded-lg border border-slate-200">
+                                <Cpu className="h-3.5 w-3.5 text-red-500" />
+                                {selectedTicket.itemsEquipo?.length ?? 0} equipos
+                              </span>
+                            </div>
+
+                            {/* Mostrar equipos individuales con su estado */}
+                            <div className="space-y-2">
+                              <div className="flex items-center justify-between">
+                                <p className="text-xs font-bold text-slate-700">Equipos (seguimiento individual)</p>
+                                {selectedTicket.itemsEquipo && selectedTicket.itemsEquipo.length > 3 && (
+                                  <span className="text-[0.65rem] px-2 py-0.5 bg-slate-200 text-slate-600 rounded-full font-medium">
+                                    Mostrando 3 de {selectedTicket.itemsEquipo.length}
+                                  </span>
+                                )}
+                              </div>
+
+                              {(selectedTicket.itemsEquipo || []).slice(0, 3).map((item, idx) => {
+                                const itemMeta = getTicketStatusMeta(item.estado || 'PENDIENTE');
+                                return (
+                                  <div
+                                    key={item.id}
+                                    className="flex flex-col gap-2 rounded-xl border-2 border-slate-200 bg-white px-3 py-2 shadow-sm hover:border-red-300 transition-colors"
+                                  >
+                                    <div className="flex items-start justify-between gap-2">
+                                      <div className="flex items-center gap-2">
+                                        <div className="h-6 w-6 rounded-lg bg-gradient-to-br from-red-500 to-red-600 flex items-center justify-center text-white font-bold text-[0.65rem]">
+                                          {idx + 1}
+                                        </div>
+                                        <div>
+                                          <p className="text-xs font-bold text-slate-800">
+                                            {item.equipo?.tipo?.nombre || "Equipo"}
+                                          </p>
+                                          {item.equipo?.marca && (
+                                            <p className="text-[0.65rem] text-slate-500">
+                                              {item.equipo.marca.nombre} {item.equipo.modelo?.nombre || ''}
+                                            </p>
+                                          )}
+                                        </div>
+                                      </div>
+                                      <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.6rem] font-semibold ${itemMeta.badge}`}>
+                                        <span className={`h-1.5 w-1.5 rounded-full ${itemMeta.dot}`} />
+                                        {itemMeta.label}
+                                      </span>
+                                    </div>
+                                    <div className="pl-8">
+                                      <p className="text-[0.7rem] text-slate-600 leading-snug">
+                                        {item.descripcionFalla || "Sin descripción"}
+                                      </p>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+
+                              {selectedTicket.itemsEquipo && selectedTicket.itemsEquipo.length > 3 && (
+                                <div className="text-center py-2">
+                                  <p className="text-[0.7rem] font-medium text-slate-500">
+                                    +{selectedTicket.itemsEquipo.length - 3} equipos adicionales con seguimiento individual
+                                  </p>
+                                </div>
                               )}
                             </div>
                           </div>

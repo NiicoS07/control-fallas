@@ -3,7 +3,6 @@ import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import '../services/api_service.dart';
 import '../models/ticket_model.dart';
-import 'qr_scanner_screen.dart';
 import 'login_screen.dart';
 import 'ticket_detail_screen.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
@@ -104,15 +103,6 @@ class _HomeScreenState extends State<HomeScreen> {
         elevation: 0,
         actions: [
           IconButton(
-            icon: const Icon(Icons.qr_code_scanner, color: Color(0xFFf97316)),
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const QRScannerScreen()),
-              );
-            },
-            tooltip: 'Escanear QR',
-          ),
-          IconButton(
             icon: const Icon(Icons.refresh, color: Color(0xFF94a3b8)),
             onPressed: _loadTickets,
             tooltip: 'Recargar',
@@ -193,25 +183,14 @@ class _HomeScreenState extends State<HomeScreen> {
                               fontSize: 18,
                             ),
                           ),
-                          const SizedBox(height: 24),
-                          ElevatedButton.icon(
-                            onPressed: () {
-                              Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => const QRScannerScreen(),
-                                ),
-                              );
-                            },
-                            icon: const Icon(Icons.qr_code_scanner),
-                            label: const Text('Escanear Equipo'),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFFf97316),
-                              foregroundColor: const Color(0xFF0f172a),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 24,
-                                vertical: 12,
-                              ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Los tickets aparecerán aquí cuando se reporten fallas',
+                            style: TextStyle(
+                              color: Colors.grey[600],
+                              fontSize: 14,
                             ),
+                            textAlign: TextAlign.center,
                           ),
                         ],
                       ),
@@ -357,18 +336,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         },
                       ),
                     ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () {
-          Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const QRScannerScreen()),
-          );
-        },
-        backgroundColor: const Color(0xFFf97316),
-        child: const Icon(
-          Icons.qr_code_scanner,
-          color: Color(0xFF0f172a),
-        ),
-      ),
+      // FloatingActionButton removido - ahora se escanea QR desde los tickets individuales
     );
   }
 }

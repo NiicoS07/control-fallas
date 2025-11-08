@@ -114,6 +114,9 @@ class TicketEquipmentItem {
   final int equipoId;
   final int? tipoFallaId;
   final String? descripcionFalla;
+  final String estado;
+  final String? notasTecnico;
+  final DateTime? fechaResolucion;
   final EquipmentInfo? equipo;
   final FallaType? tipoFalla;
 
@@ -122,6 +125,9 @@ class TicketEquipmentItem {
     required this.equipoId,
     this.tipoFallaId,
     this.descripcionFalla,
+    required this.estado,
+    this.notasTecnico,
+    this.fechaResolucion,
     this.equipo,
     this.tipoFalla,
   });
@@ -132,6 +138,11 @@ class TicketEquipmentItem {
       equipoId: json['equipoId'],
       tipoFallaId: json['tipoFallaId'],
       descripcionFalla: json['descripcionFalla'],
+      estado: json['estado'] ?? 'PENDIENTE',
+      notasTecnico: json['notasTecnico'],
+      fechaResolucion: json['fechaResolucion'] != null
+          ? DateTime.parse(json['fechaResolucion'])
+          : null,
       equipo: json['equipo'] != null
           ? EquipmentInfo.fromJson(json['equipo'])
           : null,
@@ -139,6 +150,21 @@ class TicketEquipmentItem {
           ? FallaType.fromJson(json['tipoFalla'])
           : null,
     );
+  }
+
+  String getEstadoDisplay() {
+    switch (estado) {
+      case 'PENDIENTE':
+        return 'Pendiente';
+      case 'EN_REPARACION':
+        return 'En Reparación';
+      case 'REPARADO':
+        return 'Reparado';
+      case 'CERRADO':
+        return 'Cerrado';
+      default:
+        return estado;
+    }
   }
 }
 

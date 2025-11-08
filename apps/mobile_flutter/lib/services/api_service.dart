@@ -316,4 +316,87 @@ class ApiService {
       throw Exception('Error al iniciar reparación: $e');
     }
   }
+
+  // NUEVOS MÉTODOS PARA SEGUIMIENTO INDIVIDUAL POR EQUIPO
+
+  // Iniciar reparación de un item específico escaneando QR
+  Future<Map<String, dynamic>> startItemRepair(
+    int itemId,
+    String qrCode,
+  ) async {
+    try {
+      final url = '$baseUrl/tickets/items/$itemId';
+      print('🌐 Llamando a startItemRepair: $url');
+      print('📦 Item ID: $itemId, QR Code: $qrCode');
+
+      final response = await http.patch(
+        Uri.parse(url),
+        headers: await _getHeaders(),
+        body: jsonEncode({
+          'action': 'start_repair',
+          'qrCode': qrCode,
+        }),
+      );
+
+      print('📡 Status code: ${response.statusCode}');
+      print('📡 Response body: ${response.body}');
+
+      if (response.statusCode == 200) {
+        return jsonDecode(response.body);
+      } else {
+        String errorMsg = 'Error al iniciar reparación del equipo';
+        try {
+          final errorData = jsonDecode(response.body);
+          errorMsg = errorData['error'] ?? errorMsg;
+        } catch (e) {
+          errorMsg = 'Error ${response.statusCode}: ${response.body}';
+        }
+        throw Exception(errorMsg);
+      }
+    } catch (e) {
+      print('❌ Error en startItemRepair: $e');
+      throw Exception('Error al iniciar reparación del equipo: $e');
+    }
+  }
+
+  // Marcar un item específico como resuelto con notas del técnico
+  Future<Map<String, dynamic>> markItemResolved(
+    int itemId, {
+    String? notasTecnico,
+  }) async {
+    try {
+      final url = '$baseUrl/tickets/items/$itemId';
+      print('🌐 Llamando a markItemResolved: $url');
+      print('📦 Item ID: $itemId');
+
+      final response = await http.patch(
+        Uri.parse(url),
+        headers: await _getHeaders(),
+        body: jsonEncode({
+          'action': 'mark_resolved',
+          if (notasTecnico != null && notasTecnico.isNotEmpty)
+            'notasTecnico': notasTecnico,
+        }),
+      );
+
+      print('📡 Status code: ${response.statusCode}');
+      print('📡 Response body: ${response.body}');
+
+      if (response.statusCode == 200) {
+        return jsonDecode(response.body);
+      } else {
+        String errorMsg = 'Error al marcar equipo como resuelto';
+        try {
+          final errorData = jsonDecode(response.body);
+          errorMsg = errorData['error'] ?? errorMsg;
+        } catch (e) {
+          errorMsg = 'Error ${response.statusCode}: ${response.body}';
+        }
+        throw Exception(errorMsg);
+      }
+    } catch (e) {
+      print('❌ Error en markItemResolved: $e');
+      throw Exception('Error al marcar equipo como resuelto: $e');
+    }
+  }
 }

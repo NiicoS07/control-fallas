@@ -645,7 +645,7 @@ async function handleDragEnd(event: any) {
 
   return (
     // 👇 quitamos min-h-screen para no competir con el layout padre
-    <div className="bg-slate-100">
+    <div className=" rounded-3xl bg-slate-100">
       <header className="max-w-4xl mx-auto px-4 py-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
           <h2 className="text-xl font-semibold">Gestión de Laboratorios</h2>

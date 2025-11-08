@@ -84,13 +84,29 @@ export async function POST(
       );
     }
 
-    // Actualizar el estado del equipo a EN_REPARACION
+    const estadoActual = equipoItem.equipo?.estado;
+
+    // Verificar si el equipo ya está EN_REPARACION para evitar duplicados en historial
+    if (estadoActual === 'EN_REPARACION') {
+      console.log(`⚠️ Equipo ${equipoItem.equipoId} ya está EN_REPARACION, no se registra cambio`);
+      return NextResponse.json(
+        {
+          success: true,
+          message: 'El equipo ya está en reparación',
+          equipoId: equipoItem.equipoId,
+          alreadyInRepair: true,
+        },
+        { headers: corsHeaders }
+      );
+    }
+
+    // Actualizar el estado del equipo a EN_REPARACION solo si no lo está
     await prisma.equipo.update({
       where: { id: equipoItem.equipoId },
       data: { estado: 'EN_REPARACION' },
     });
 
-    // Crear entrada en el historial del equipo
+    // Crear entrada en el historial del equipo solo si hubo cambio real
     const nombreUsuario = typeof decoded.name === 'string' ? decoded.name :
                          typeof decoded.username === 'string' ? decoded.username :
                          'técnico';
@@ -101,7 +117,7 @@ export async function POST(
         accion: 'CAMBIO_ESTADO',
         detalle: `Reparación iniciada por ${nombreUsuario} - Ticket #${ticketId}`,
         responsable: nombreUsuario,
-        estadoAnterior: equipoItem.equipo?.estado || 'FALLA_REPORTADA',
+        estadoAnterior: estadoActual || 'FALLA_REPORTADA',
         estadoNuevo: 'EN_REPARACION',
       },
     });

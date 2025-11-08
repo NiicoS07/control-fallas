@@ -8,7 +8,7 @@ export default function InicioPage() {
   const [showDrawer, setShowDrawer] = useState(false);
 
   return (
-    <div className="min-h-screen bg-slate-100 dark:bg-zinc-950 text-gray-900 dark:text-gray-100">
+    <div className="rounded-3xl min-h-screen bg-slate-100 dark:bg-zinc-950 text-gray-900 dark:text-gray-100">
       {/* HEADER */}
       <header className="container mx-auto px-4 py-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>

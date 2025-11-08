@@ -496,6 +496,21 @@ export default function VistaLaboratoriosPage() {
                     </p>
                   </div>
                 </div>
+
+                <div className="mt-6 flex gap-2">
+                  <Link
+                    href={`/admin/equipos/detalle/${selectedEquipo.equipo.id}`}
+                    className="flex-1 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-center rounded-lg transition font-medium"
+                  >
+                    Ver Historial
+                  </Link>
+                  <button
+                    onClick={() => setSelectedEquipo(null)}
+                    className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition font-medium"
+                  >
+                    Cerrar
+                  </button>
+                </div>
               </div>
             </div>
           </div>,

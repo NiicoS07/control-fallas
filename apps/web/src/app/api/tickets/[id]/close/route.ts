@@ -97,10 +97,20 @@ export async function POST(
       },
     });
 
-    // Marcar todos los equipos del ticket como ACTIVO
-    const equiposIds = ticket.itemsEquipo.map(item => item.equipoId);
+    // Marcar todos los equipos del ticket como ACTIVO (solo los que no lo estén ya)
+    const nombreUsuario = typeof decoded.name === 'string' ? decoded.name :
+                         typeof decoded.username === 'string' ? decoded.username :
+                         'técnico';
 
-    if (equiposIds.length > 0) {
+    // Filtrar solo equipos que NO están en ACTIVO para evitar duplicados en historial
+    const equiposAActualizar = ticket.itemsEquipo.filter(
+      item => item.equipo?.estado !== 'ACTIVO'
+    );
+
+    if (equiposAActualizar.length > 0) {
+      const equiposIds = equiposAActualizar.map(item => item.equipoId);
+
+      // Actualizar solo los equipos que realmente necesitan cambio
       await prisma.equipo.updateMany({
         where: {
           id: {
@@ -112,25 +122,25 @@ export async function POST(
         },
       });
 
-      // Crear entradas en el historial de cada equipo
-      const nombreUsuario = typeof decoded.name === 'string' ? decoded.name :
-                           typeof decoded.username === 'string' ? decoded.username :
-                           'técnico';
-
-      for (const equipoId of equiposIds) {
-        const equipoActual = ticket.itemsEquipo.find(item => item.equipoId === equipoId);
+      // Crear entradas en el historial solo para los equipos que cambiaron de estado
+      for (const item of equiposAActualizar) {
+        const estadoAnterior = item.equipo?.estado || 'EN_REPARACION';
 
         await prisma.historialEquipo.create({
           data: {
-            equipoId,
+            equipoId: item.equipoId,
             accion: 'CAMBIO_ESTADO',
             detalle: `Ticket #${ticketId} cerrado por ${nombreUsuario} - Equipo reactivado`,
             responsable: nombreUsuario,
-            estadoAnterior: equipoActual?.equipo?.estado || 'EN_REPARACION',
+            estadoAnterior,
             estadoNuevo: 'ACTIVO',
           },
         });
       }
+
+      console.log(`✅ ${equiposAActualizar.length} equipos actualizados a ACTIVO al cerrar ticket #${ticketId}`);
+    } else {
+      console.log(`ℹ️ Todos los equipos del ticket #${ticketId} ya estaban ACTIVO, no se registró cambio`);
     }
 
     // Emitir evento de actualización para sincronización en tiempo real

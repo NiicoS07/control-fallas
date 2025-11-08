@@ -19,21 +19,28 @@ class TicketDetailScreen extends StatefulWidget {
 
 class _TicketDetailScreenState extends State<TicketDetailScreen> {
   final ApiService _apiService = ApiService();
-  final TextEditingController _commentController = TextEditingController();
   late Ticket _ticket;
   bool _isLoading = false;
-  bool _repairStarted = false;
+  Map<int, TextEditingController> _notesControllers = {};
 
   @override
   void initState() {
     super.initState();
     _ticket = widget.ticket;
-    _repairStarted = _ticket.estado == 'EN_REVISION';
+    // Inicializar controladores para cada equipo EN_REPARACION
+    for (var item in _ticket.itemsEquipo) {
+      if (item.estado == 'EN_REPARACION') {
+        _notesControllers[item.id] = TextEditingController(text: item.notasTecnico ?? '');
+      }
+    }
   }
 
   @override
   void dispose() {
-    _commentController.dispose();
+    // Liberar controladores
+    for (var controller in _notesControllers.values) {
+      controller.dispose();
+    }
     super.dispose();
   }
 
@@ -42,6 +49,21 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
       case 'PENDIENTE':
         return Colors.grey;
       case 'EN_REVISION':
+        return Colors.blue;
+      case 'REPARADO':
+        return Colors.green;
+      case 'CERRADO':
+        return Colors.grey[800]!;
+      default:
+        return Colors.grey;
+    }
+  }
+
+  Color _getItemStatusColor(String estado) {
+    switch (estado) {
+      case 'PENDIENTE':
+        return Colors.amber;
+      case 'EN_REPARACION':
         return Colors.blue;
       case 'REPARADO':
         return Colors.green;
@@ -67,7 +89,49 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     }
   }
 
-  Future<void> _scanQRToStartRepair() async {
+  // Recargar ticket desde el servidor
+  Future<void> _reloadTicket() async {
+    setState(() {
+      _isLoading = true;
+    });
+
+    try {
+      final tickets = await _apiService.getAssignedTickets();
+      final updatedTicket = tickets.firstWhere(
+        (t) => t['id'] == _ticket.id,
+        orElse: () => null,
+      );
+
+      if (updatedTicket != null && mounted) {
+        setState(() {
+          _ticket = Ticket.fromJson(updatedTicket);
+          _isLoading = false;
+        });
+
+        // Actualizar controladores de notas
+        for (var item in _ticket.itemsEquipo) {
+          if (item.estado == 'EN_REPARACION' && !_notesControllers.containsKey(item.id)) {
+            _notesControllers[item.id] = TextEditingController(text: item.notasTecnico ?? '');
+          }
+        }
+      }
+    } catch (e) {
+      setState(() {
+        _isLoading = false;
+      });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error al recargar ticket: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  // Escanear QR e iniciar reparación de un item específico
+  Future<void> _scanQRForItem(TicketEquipmentItem item) async {
     final result = await Navigator.of(context).push<String>(
       MaterialPageRoute(
         builder: (_) => const QRScannerScreen(returnCodeOnly: true),
@@ -75,69 +139,37 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     );
 
     if (result != null && mounted) {
-      // Verificar que el QR escaneado corresponde a un equipo del ticket
-      final equipoEncontrado = _ticket.itemsEquipo.any(
-        (item) => item.equipo?.codigoQR == result,
-      );
-
-      if (!equipoEncontrado) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-                'Este equipo no pertenece al ticket. Escanea uno de los equipos listados.'),
-            backgroundColor: Colors.orange,
-            duration: Duration(seconds: 4),
-          ),
-        );
-        return;
-      }
-
       setState(() {
         _isLoading = true;
       });
 
       try {
-        // Primero obtener el ID del equipo escaneado
-        final equipoItem = _ticket.itemsEquipo.firstWhere(
-          (item) => item.equipo?.codigoQR == result,
-        );
+        final response = await _apiService.startItemRepair(item.id, result);
 
-        // Actualizar estado del equipo a EN_REPARACION
-        await _apiService.updateEquipmentStatus(
-          equipoItem.equipoId,
-          'EN_REPARACION',
-        );
-
-        // Actualizar ticket a EN_REVISION
-        await _apiService.updateTicketStatus(_ticket.id, 'EN_REVISION');
-
-        setState(() {
-          _ticket = Ticket(
-            id: _ticket.id,
-            titulo: _ticket.titulo,
-            descripcion: _ticket.descripcion,
-            estado: 'EN_REVISION',
-            prioridad: _ticket.prioridad,
-            fechaCreacion: _ticket.fechaCreacion,
-            asignado: _ticket.asignado,
-            reportadoPorNombre: _ticket.reportadoPorNombre,
-            itemsEquipo: _ticket.itemsEquipo,
-            laboratorioId: _ticket.laboratorioId,
-            aulaId: _ticket.aulaId,
-            comentarios: _ticket.comentarios,
-          );
-          _repairStarted = true;
-          _isLoading = false;
-        });
-
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Reparación iniciada. Equipo marcado en reparación.'),
-              backgroundColor: Colors.green,
-            ),
-          );
+        // Si ya estaba en reparación, solo mostrar mensaje
+        if (response['alreadyInRepair'] == true) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Este equipo ya está en reparación'),
+                backgroundColor: Colors.orange,
+                duration: Duration(seconds: 2),
+              ),
+            );
+          }
+        } else {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Reparación iniciada. Equipo marcado en reparación.'),
+                backgroundColor: Colors.green,
+              ),
+            );
+          }
         }
+
+        // Recargar ticket
+        await _reloadTicket();
       } catch (e) {
         setState(() {
           _isLoading = false;
@@ -145,8 +177,9 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('Error al iniciar reparación: $e'),
+              content: Text('Error: $e'),
               backgroundColor: Colors.red,
+              duration: const Duration(seconds: 4),
             ),
           );
         }
@@ -154,36 +187,34 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     }
   }
 
-  Future<void> _addComment() async {
-    if (_commentController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('El comentario no puede estar vacío'),
-          backgroundColor: Colors.orange,
-        ),
+  // Marcar item como resuelto
+  Future<void> _markItemResolved(TicketEquipmentItem item) async {
+    setState(() {
+      _isLoading = true;
+    });
+
+    try {
+      final notas = _notesControllers[item.id]?.text.trim();
+      final response = await _apiService.markItemResolved(
+        item.id,
+        notasTecnico: notas,
       );
-      return;
-    }
-
-    setState(() {
-      _isLoading = true;
-    });
-
-    try {
-      await _apiService.addComment(_ticket.id, _commentController.text.trim());
-      _commentController.clear();
-      setState(() {
-        _isLoading = false;
-      });
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Comentario agregado'),
+          SnackBar(
+            content: Text(
+              response['allItemsResolved'] == true
+                  ? 'Equipo resuelto. ¡Todos los equipos están reparados!'
+                  : 'Equipo marcado como resuelto',
+            ),
             backgroundColor: Colors.green,
           ),
         );
       }
+
+      // Recargar ticket
+      await _reloadTicket();
     } catch (e) {
       setState(() {
         _isLoading = false;
@@ -191,7 +222,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Error al agregar comentario: $e'),
+            content: Text('Error: $e'),
             backgroundColor: Colors.red,
           ),
         );
@@ -199,54 +230,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     }
   }
 
-  Future<void> _markAsResolved() async {
-    setState(() {
-      _isLoading = true;
-    });
-
-    try {
-      await _apiService.updateTicketStatus(_ticket.id, 'REPARADO');
-      setState(() {
-        _ticket = Ticket(
-          id: _ticket.id,
-          titulo: _ticket.titulo,
-          descripcion: _ticket.descripcion,
-          estado: 'REPARADO',
-          prioridad: _ticket.prioridad,
-          fechaCreacion: _ticket.fechaCreacion,
-          asignado: _ticket.asignado,
-          reportadoPorNombre: _ticket.reportadoPorNombre,
-          itemsEquipo: _ticket.itemsEquipo,
-          laboratorioId: _ticket.laboratorioId,
-          aulaId: _ticket.aulaId,
-          comentarios: _ticket.comentarios,
-        );
-        _isLoading = false;
-      });
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Ticket marcado como resuelto'),
-            backgroundColor: Colors.green,
-          ),
-        );
-      }
-    } catch (e) {
-      setState(() {
-        _isLoading = false;
-      });
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error al marcar como resuelto: $e'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
-    }
-  }
-
+  // Cerrar ticket (solo cuando todos los items están REPARADO)
   Future<void> _closeTicket() async {
     final confirm = await showDialog<bool>(
       context: context,
@@ -286,27 +270,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
       });
 
       try {
-        // Pasar el comentario si existe
-        final comentario = _commentController.text.trim();
-        await _apiService.closeTicket(_ticket.id, comentario: comentario.isNotEmpty ? comentario : null);
-        _commentController.clear();
-        setState(() {
-          _ticket = Ticket(
-            id: _ticket.id,
-            titulo: _ticket.titulo,
-            descripcion: _ticket.descripcion,
-            estado: 'CERRADO',
-            prioridad: _ticket.prioridad,
-            fechaCreacion: _ticket.fechaCreacion,
-            asignado: _ticket.asignado,
-            reportadoPorNombre: _ticket.reportadoPorNombre,
-            itemsEquipo: _ticket.itemsEquipo,
-            laboratorioId: _ticket.laboratorioId,
-            aulaId: _ticket.aulaId,
-            comentarios: _ticket.comentarios,
-          );
-          _isLoading = false;
-        });
+        await _apiService.closeTicket(_ticket.id);
 
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -315,6 +279,8 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
               backgroundColor: Colors.green,
             ),
           );
+          // Volver a la pantalla anterior
+          Navigator.of(context).pop();
         }
       } catch (e) {
         setState(() {
@@ -348,6 +314,10 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Verificar si todos los items están REPARADO
+    final allItemsResolved = _ticket.itemsEquipo.isNotEmpty &&
+        _ticket.itemsEquipo.every((item) => item.estado == 'REPARADO');
+
     return Scaffold(
       backgroundColor: const Color(0xFF0f172a),
       appBar: AppBar(
@@ -364,6 +334,13 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
           icon: const Icon(Icons.arrow_back, color: Color(0xFFf8fafc)),
           onPressed: () => Navigator.of(context).pop(),
         ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh, color: Color(0xFFf8fafc)),
+            onPressed: _reloadTicket,
+            tooltip: 'Recargar',
+          ),
+        ],
       ),
       body: _isLoading
           ? const Center(
@@ -489,7 +466,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
 
                   const SizedBox(height: 16),
 
-                  // Descripción
+                  // Descripción general
                   if (_ticket.descripcion != null &&
                       _ticket.descripcion!.isNotEmpty)
                     Card(
@@ -507,7 +484,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             const Text(
-                              'Descripción General',
+                              'Notas Generales',
                               style: TextStyle(
                                 color: Color(0xFFf8fafc),
                                 fontSize: 18,
@@ -529,7 +506,48 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
 
                   const SizedBox(height: 16),
 
-                  // Equipos afectados con fallas
+                  // Banner informativo sobre seguimiento individual
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          Colors.blue[700]!.withOpacity(0.2),
+                          Colors.indigo[700]!.withOpacity(0.2),
+                        ],
+                      ),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: Colors.blue.withOpacity(0.3),
+                        width: 1,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.info_outline,
+                          color: Colors.blue[300],
+                          size: 24,
+                        ),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Text(
+                            'Cada equipo tiene seguimiento independiente. Escanea el QR de cada uno para iniciar la reparación.',
+                            style: TextStyle(
+                              color: Color(0xFFf8fafc),
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 16),
+
+                  // EQUIPOS con seguimiento individual
                   if (_ticket.itemsEquipo.isNotEmpty)
                     Card(
                       color: const Color(0xFF1e293b),
@@ -549,7 +567,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 const Text(
-                                  'Equipos Afectados',
+                                  'Equipos (Seguimiento Individual)',
                                   style: TextStyle(
                                     color: Color(0xFFf8fafc),
                                     fontSize: 18,
@@ -577,119 +595,10 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                               ],
                             ),
                             const SizedBox(height: 16),
-                            ..._ticket.itemsEquipo.map((item) {
-                              return Container(
-                                margin: const EdgeInsets.only(bottom: 12),
-                                padding: const EdgeInsets.all(16),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFF0f172a).withOpacity(0.5),
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(
-                                    color: const Color(0xFF334155),
-                                    width: 1,
-                                  ),
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        const Icon(
-                                          Icons.computer,
-                                          color: Color(0xFFf97316),
-                                          size: 24,
-                                        ),
-                                        const SizedBox(width: 12),
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                item.equipo?.tipo ??
-                                                    'Equipo #${item.equipoId}',
-                                                style: const TextStyle(
-                                                  color: Color(0xFFf8fafc),
-                                                  fontSize: 16,
-                                                  fontWeight: FontWeight.w600,
-                                                ),
-                                              ),
-                                              if (item.equipo?.marca != null ||
-                                                  item.equipo?.modelo != null)
-                                                Text(
-                                                  [
-                                                    item.equipo?.marca,
-                                                    item.equipo?.modelo
-                                                  ]
-                                                      .where((e) => e != null)
-                                                      .join(' - '),
-                                                  style: const TextStyle(
-                                                    color: Color(0xFF64748b),
-                                                    fontSize: 14,
-                                                  ),
-                                                ),
-                                            ],
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    if (item.tipoFalla != null) ...[
-                                      const SizedBox(height: 12),
-                                      Container(
-                                        padding: const EdgeInsets.all(12),
-                                        decoration: BoxDecoration(
-                                          color: Colors.red.withOpacity(0.1),
-                                          borderRadius: BorderRadius.circular(6),
-                                          border: Border.all(
-                                            color: Colors.red.withOpacity(0.3),
-                                          ),
-                                        ),
-                                        child: Row(
-                                          children: [
-                                            const Icon(
-                                              Icons.warning_rounded,
-                                              color: Colors.red,
-                                              size: 20,
-                                            ),
-                                            const SizedBox(width: 8),
-                                            Expanded(
-                                              child: Column(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.start,
-                                                children: [
-                                                  Text(
-                                                    item.tipoFalla!.nombre,
-                                                    style: const TextStyle(
-                                                      color: Colors.red,
-                                                      fontSize: 14,
-                                                      fontWeight: FontWeight.bold,
-                                                    ),
-                                                  ),
-                                                  if (item.descripcionFalla !=
-                                                      null)
-                                                    Padding(
-                                                      padding:
-                                                          const EdgeInsets.only(
-                                                              top: 4),
-                                                      child: Text(
-                                                        item.descripcionFalla!,
-                                                        style: TextStyle(
-                                                          color: Colors
-                                                              .red[200],
-                                                          fontSize: 12,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                ],
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                              );
+                            ..._ticket.itemsEquipo.asMap().entries.map((entry) {
+                              final index = entry.key;
+                              final item = entry.value;
+                              return _buildEquipmentItemCard(item, index + 1);
                             }).toList(),
                           ],
                         ),
@@ -766,164 +675,407 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
 
                   const SizedBox(height: 16),
 
-                  // Acciones según el estado
-                  Card(
-                    color: const Color(0xFF1e293b),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      side: const BorderSide(
-                        color: Color(0xFF334155),
-                        width: 1,
-                      ),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(20),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Acciones',
-                            style: TextStyle(
-                              color: Color(0xFFf8fafc),
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                            ),
+                  // Botón cerrar ticket (solo si todos están REPARADO)
+                  if (allItemsResolved && _ticket.estado != 'CERRADO')
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: _closeTicket,
+                        icon: const Icon(Icons.check_circle),
+                        label: const Text('Cerrar Ticket'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.green,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 16,
                           ),
-                          const SizedBox(height: 16),
-
-                          // Iniciar reparación (solo si está PENDIENTE)
-                          if (_ticket.estado == 'PENDIENTE')
-                            SizedBox(
-                              width: double.infinity,
-                              child: ElevatedButton.icon(
-                                onPressed: _scanQRToStartRepair,
-                                icon: const Icon(Icons.qr_code_scanner),
-                                label: const Text('Escanear QR para Comenzar'),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: const Color(0xFFf97316),
-                                  foregroundColor: const Color(0xFF0f172a),
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 16,
-                                  ),
-                                ),
-                              ),
-                            ),
-
-                          // Zona de reparación (si está EN_REVISION)
-                          if (_repairStarted && _ticket.estado == 'EN_REVISION') ...[
-                            // Comentarios durante reparación
-                            Container(
-                              padding: const EdgeInsets.all(16),
-                              decoration: BoxDecoration(
-                                color: Colors.blue.withOpacity(0.1),
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(
-                                  color: Colors.blue.withOpacity(0.3),
-                                ),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Row(
-                                    children: [
-                                      Icon(
-                                        Icons.build,
-                                        color: Colors.blue,
-                                        size: 20,
-                                      ),
-                                      SizedBox(width: 8),
-                                      Text(
-                                        'En Reparación',
-                                        style: TextStyle(
-                                          color: Colors.blue,
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 12),
-                                  TextField(
-                                    controller: _commentController,
-                                    maxLines: 3,
-                                    style:
-                                        const TextStyle(color: Color(0xFFf8fafc)),
-                                    decoration: InputDecoration(
-                                      hintText:
-                                          'Agregar comentario sobre la reparación...',
-                                      hintStyle: const TextStyle(
-                                        color: Color(0xFF64748b),
-                                      ),
-                                      filled: true,
-                                      fillColor: const Color(0xFF0f172a),
-                                      border: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(8),
-                                        borderSide: const BorderSide(
-                                          color: Color(0xFF334155),
-                                        ),
-                                      ),
-                                      enabledBorder: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(8),
-                                        borderSide: const BorderSide(
-                                          color: Color(0xFF334155),
-                                        ),
-                                      ),
-                                      focusedBorder: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(8),
-                                        borderSide: const BorderSide(
-                                          color: Colors.blue,
-                                          width: 2,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            SizedBox(
-                              width: double.infinity,
-                              child: ElevatedButton.icon(
-                                onPressed: _markAsResolved,
-                                icon: const Icon(Icons.check_circle),
-                                label: const Text('Marcar como Resuelto'),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: Colors.green,
-                                  foregroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 16,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-
-                          // Cerrar ticket (si está REPARADO)
-                          if (_ticket.estado == 'REPARADO')
-                            SizedBox(
-                              width: double.infinity,
-                              child: ElevatedButton.icon(
-                                onPressed: _closeTicket,
-                                icon: const Icon(Icons.close),
-                                label: const Text('Cerrar Ticket'),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: Colors.grey[700],
-                                  foregroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 16,
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
                       ),
                     ),
-                  ),
 
                   const SizedBox(height: 80),
                 ],
               ),
             ),
+    );
+  }
+
+  // Widget para cada item de equipo con su estado y acciones
+  Widget _buildEquipmentItemCard(TicketEquipmentItem item, int number) {
+    final statusColor = _getItemStatusColor(item.estado);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0f172a),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: statusColor.withOpacity(0.3),
+          width: 2,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header del equipo
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: statusColor.withOpacity(0.1),
+              borderRadius: const BorderRadius.only(
+                topLeft: Radius.circular(10),
+                topRight: Radius.circular(10),
+              ),
+            ),
+            child: Row(
+              children: [
+                // Número
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        const Color(0xFFf97316),
+                        Colors.deepOrange[700]!,
+                      ],
+                    ),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Center(
+                    child: Text(
+                      '$number',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                // Info del equipo
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.equipo?.tipo ?? 'Equipo #${item.equipoId}',
+                        style: const TextStyle(
+                          color: Color(0xFFf8fafc),
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      if (item.equipo?.marca != null ||
+                          item.equipo?.modelo != null)
+                        Text(
+                          [
+                            item.equipo?.marca,
+                            item.equipo?.modelo
+                          ].where((e) => e != null).join(' - '),
+                          style: const TextStyle(
+                            color: Color(0xFF64748b),
+                            fontSize: 13,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                // Badge de estado
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: statusColor.withOpacity(0.2),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: statusColor,
+                      width: 1.5,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: statusColor,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        item.getEstadoDisplay(),
+                        style: TextStyle(
+                          color: statusColor,
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // Contenido del equipo
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Descripción de la falla
+                if (item.descripcionFalla != null &&
+                    item.descripcionFalla!.isNotEmpty)
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.red.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: Colors.red.withOpacity(0.3),
+                        width: 1,
+                      ),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(
+                          Icons.warning_rounded,
+                          color: Colors.red,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (item.tipoFalla != null)
+                                Text(
+                                  item.tipoFalla!.nombre,
+                                  style: const TextStyle(
+                                    color: Colors.red,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              const SizedBox(height: 4),
+                              Text(
+                                item.descripcionFalla!,
+                                style: TextStyle(
+                                  color: Colors.red[200],
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                const SizedBox(height: 12),
+
+                // Acciones según el estado del item
+                if (item.estado == 'PENDIENTE') ...[
+                  // Botón escanear QR
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: () => _scanQRForItem(item),
+                      icon: const Icon(Icons.qr_code_scanner),
+                      label: const Text('Escanear QR para Comenzar'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFf97316),
+                        foregroundColor: const Color(0xFF0f172a),
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 14,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                    ),
+                  ),
+                ] else if (item.estado == 'EN_REPARACION') ...[
+                  // Campo de notas y botón marcar resuelto
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.blue.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: Colors.blue.withOpacity(0.3),
+                        width: 1,
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.build,
+                              color: Colors.blue,
+                              size: 18,
+                            ),
+                            const SizedBox(width: 8),
+                            const Text(
+                              'Notas del Técnico',
+                              style: TextStyle(
+                                color: Colors.blue,
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: _notesControllers[item.id],
+                          maxLines: 3,
+                          style: const TextStyle(color: Color(0xFFf8fafc)),
+                          decoration: InputDecoration(
+                            hintText:
+                                'Describe las acciones realizadas...',
+                            hintStyle: const TextStyle(
+                              color: Color(0xFF64748b),
+                              fontSize: 13,
+                            ),
+                            filled: true,
+                            fillColor: const Color(0xFF1e293b),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: const BorderSide(
+                                color: Color(0xFF334155),
+                              ),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: const BorderSide(
+                                color: Color(0xFF334155),
+                              ),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: const BorderSide(
+                                color: Colors.blue,
+                                width: 2,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: () => _markItemResolved(item),
+                      icon: const Icon(Icons.check_circle),
+                      label: const Text('Marcar como Resuelto'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.green,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 14,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                    ),
+                  ),
+                ] else if (item.estado == 'REPARADO') ...[
+                  // Mostrar check verde y notas si existen
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.green.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: Colors.green.withOpacity(0.3),
+                        width: 1,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.check_circle,
+                          color: Colors.green,
+                          size: 24,
+                        ),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Text(
+                            'Equipo Reparado',
+                            style: TextStyle(
+                              color: Colors.green,
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        if (item.fechaResolucion != null)
+                          Text(
+                            '${item.fechaResolucion!.day}/${item.fechaResolucion!.month}',
+                            style: TextStyle(
+                              color: Colors.green[300],
+                              fontSize: 12,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (item.notasTecnico != null &&
+                      item.notasTecnico!.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF1e293b),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Notas:',
+                            style: TextStyle(
+                              color: Color(0xFF94a3b8),
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            item.notasTecnico!,
+                            style: const TextStyle(
+                              color: Color(0xFF94a3b8),
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -18,6 +18,7 @@ import {
   Package,
   Users,
   Calendar,
+  RefreshCcw,
 } from "lucide-react";
 
 type HistorialItem = {
@@ -155,7 +156,7 @@ export default function EquipoDetallePage() {
       <div className="min-h-screen bg-gray-50 dark:bg-zinc-900 pt-20 px-4 pb-8">
         <div className="max-w-7xl mx-auto">
           <div className="flex items-center justify-center py-12">
-            <Activity className="w-8 h-8 text-red-600 animate-spin" />
+            <RefreshCcw className="w-8 h-8 text-red-600 animate-spin" />
           </div>
         </div>
       </div>
