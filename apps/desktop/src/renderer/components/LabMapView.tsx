@@ -2,7 +2,7 @@ import React from 'react';
 import { Monitor, User, AlertTriangle, Projector, Check } from 'lucide-react';
 
 type SlotType = 'ESTUDIANTE' | 'DOCENTE' | 'PROYECTOR' | 'PASILLO' | 'BLOQUEADO' | 'VACIO';
-type EstadoEquipo = 'ACTIVO' | 'INACTIVO' | 'FALLA_REPORTADA' | 'EN_REPARACION' | 'DADO_BAJA';
+type EstadoEquipo = 'ACTIVO' | 'INACTIVO' | 'FALLA_REPORTADA' | 'EN_REPARACION' | 'REPARADO' | 'DADO_BAJA';
 
 interface Equipo {
   id: number;
@@ -163,6 +163,10 @@ function LabMapView({
       bgColor = 'bg-amber-50';
       borderColor = 'border-amber-300';
       textColor = 'text-amber-800';
+    } else if (estado === 'REPARADO') {
+      bgColor = 'bg-teal-50';
+      borderColor = 'border-teal-300';
+      textColor = 'text-teal-800';
     } else if (estado === 'INACTIVO') {
       bgColor = 'bg-blue-50';
       borderColor = 'border-blue-300';
@@ -191,7 +195,7 @@ function LabMapView({
         className={`${sizeClasses} ${baseClasses} ${buttonClasses} ${bgColor} ${borderColor} ${textColor} shadow-sm ${isSelected && selectionMode ? 'ring-2 ring-orange-300 shadow-lg' : ''}`}
       >
         <Icon className={iconSize} />
-        {estado !== 'ACTIVO' && !isCurrentEquipo && !isSelected && (
+        {(estado === 'FALLA_REPORTADA' || estado === 'EN_REPARACION' || estado === 'INACTIVO' || estado === 'DADO_BAJA') && !isCurrentEquipo && !isSelected && (
           <AlertTriangle className="absolute -top-1 -right-1 h-3.5 w-3.5 sm:h-4 sm:w-4 rounded-full bg-white p-0.5 text-red-600 shadow" />
         )}
         {isSelected && selectionMode && (

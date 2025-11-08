@@ -16,7 +16,7 @@ import LoadingSpinner from "@/app/components/LoadingSpinner";
 import { getRealtimeClient } from "@/lib/realtime";
 
 type SlotType = "PROYECTOR" | "VACIO";
-type EstadoEquipo = "ACTIVO" | "INACTIVO" | "FALLA_REPORTADA" | "EN_REPARACION" | "DADO_BAJA";
+type EstadoEquipo = "ACTIVO" | "INACTIVO" | "FALLA_REPORTADA" | "EN_REPARACION" | "REPARADO" | "DADO_BAJA";
 
 interface Equipo {
   id: number;
@@ -163,6 +163,10 @@ export default function VistaAulasPage() {
       slot: "bg-yellow-50 border-yellow-300 text-yellow-800 dark:bg-yellow-500/20 dark:border-yellow-400/60 dark:text-yellow-200",
       dot: "bg-yellow-500",
     },
+    REPARADO: {
+      slot: "bg-teal-50 border-teal-300 text-teal-800 dark:bg-teal-500/20 dark:border-teal-400/60 dark:text-teal-200",
+      dot: "bg-teal-500",
+    },
     DADO_BAJA: {
       slot: "bg-gray-600 border-gray-700 text-white dark:bg-zinc-700 dark:border-zinc-500 dark:text-gray-100",
       dot: "bg-gray-600",
@@ -183,6 +187,8 @@ export default function VistaAulasPage() {
         return "Falla Reportada";
       case "EN_REPARACION":
         return "En Reparación";
+      case "REPARADO":
+        return "Reparado";
       case "DADO_BAJA":
         return "Dado de Baja";
       default:
@@ -213,7 +219,7 @@ export default function VistaAulasPage() {
           className={`${baseClasses} border rounded-xl font-semibold hover:scale-[1.04] hover:z-10 relative transition-transform duration-150 ease-out cursor-pointer ${estadoStyle.slot}`}
         >
           <Projector className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6" />
-          {equipo.estado !== "ACTIVO" && (
+          {(equipo.estado === "FALLA_REPORTADA" || equipo.estado === "EN_REPARACION" || equipo.estado === "INACTIVO" || equipo.estado === "DADO_BAJA") && (
             <AlertTriangle className="absolute -top-1 -right-1 w-3 h-3 sm:w-4 sm:h-4 text-red-600 bg-white rounded-full p-0.5" />
           )}
         </button>
