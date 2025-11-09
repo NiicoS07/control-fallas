@@ -285,17 +285,17 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, userToken }: Repor
               </div>
 
               {/* Información general del ticket (opcional) */}
-              <div className="bg-slate-50 rounded-lg p-3 sm:p-4 space-y-3 border border-slate-200">
+              <div className="bg-gray-50 rounded-lg p-3 sm:p-4 space-y-3 border border-gray-200">
                 <div className="flex items-center gap-2">
-                  <h3 className="text-sm font-semibold text-slate-700">
+                  <h3 className="text-sm font-semibold text-gray-700">
                     Información General (opcional)
                   </h3>
-                  <span className="text-[0.65rem] px-2 py-0.5 rounded-full bg-slate-200 text-slate-600 font-medium">
+                  <span className="text-[0.65rem] px-2 py-0.5 rounded-full bg-gray-200 text-gray-600 font-medium">
                     Grupal
                   </span>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-gray-700 mb-1">
                     Título del grupo
                   </label>
                   <input
@@ -303,11 +303,11 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, userToken }: Repor
                     value={tituloTicket}
                     onChange={(e) => setTituloTicket(e.target.value)}
                     placeholder="Ej: Sesión del 8 de Enero - Laboratorio 503"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-gray-700 mb-1">
                     Notas generales
                   </label>
                   <textarea
@@ -315,7 +315,7 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, userToken }: Repor
                     onChange={(e) => setDescripcionGeneral(e.target.value)}
                     placeholder="Contexto adicional sobre esta sesión o grupo de fallas..."
                     rows={2}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm resize-none"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm resize-none"
                   />
                 </div>
               </div>
@@ -520,3 +520,4 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, userToken }: Repor
 }
 
 export default ReporteFallaModal;
+

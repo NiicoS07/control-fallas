@@ -66,9 +66,9 @@ function LoginScreen({ onLogin }: LoginScreenProps) {
   }
 
   return (
-    <section className="relative min-h-screen w-full overflow-hidden bg-slate-100">
+    <section className="relative min-h-screen w-full overflow-hidden bg-gray-100">
       <div className="absolute inset-0">
-        <div className="absolute inset-0 bg-gradient-to-br from-slate-100 via-white to-slate-200" />
+        <div className="absolute inset-0 bg-gradient-to-br from-gray-100 via-white to-gray-200" />
         <div className="pointer-events-none absolute -top-28 left-1/4 h-96 w-96 rounded-full bg-red-400/15 blur-3xl" />
         <div className="pointer-events-none absolute bottom-[-20%] right-1/5 h-[28rem] w-[28rem] rounded-full bg-red-300/10 blur-3xl" />
       </div>
@@ -76,7 +76,7 @@ function LoginScreen({ onLogin }: LoginScreenProps) {
       <div className="relative z-10 mx-auto flex min-h-screen w-full max-w-6xl flex-col items-center justify-center px-6 py-16">
         <button
           onClick={() => setShowServerConfig(true)}
-          className="absolute right-6 top-6 inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-600 shadow-md transition hover:bg-slate-50 hover:text-red-600"
+          className="absolute right-6 top-6 inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-600 shadow-md transition hover:bg-gray-50 hover:text-red-600"
           title="Configurar servidor"
         >
           <Settings className="h-4 w-4" />
@@ -84,36 +84,36 @@ function LoginScreen({ onLogin }: LoginScreenProps) {
         </button>
 
         <div className="grid w-full max-w-5xl gap-8 lg:grid-cols-[1.05fr_0.95fr]">
-          <div className="flex h-full flex-col justify-between rounded-3xl border border-slate-200 bg-white/85 p-8 text-slate-700 shadow-xl">
+          <div className="flex h-full flex-col justify-between rounded-3xl border border-gray-200 bg-white/85 p-8 text-gray-700 shadow-xl">
             <div>
               <span className="inline-flex items-center gap-2 rounded-full border border-red-100 bg-red-50 px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em] text-red-600">
                 <Fingerprint className="h-4 w-4" />
                 Inacap
               </span>
-              <h1 className="mt-6 text-3xl font-semibold leading-tight text-slate-900 lg:text-4xl">
+              <h1 className="mt-6 text-3xl font-semibold leading-tight text-gray-900 lg:text-4xl">
                 Controla el estado de tu laboratorio sin perder tiempo.
               </h1>
-              <p className="mt-4 text-sm leading-relaxed text-slate-600">
+              <p className="mt-4 text-sm leading-relaxed text-gray-600">
                 Accede con tu credencial docente para gestionar incidentes, conocer la salud de los
                 equipos asignados y reportar fallas en segundos.
               </p>
             </div>
 
-            <div className="mt-8 space-y-4 text-sm text-slate-600">
-              <div className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-white/80 px-4 py-3 shadow-sm">
+            <div className="mt-8 space-y-4 text-sm text-gray-600">
+              <div className="flex items-start gap-3 rounded-2xl border border-gray-200 bg-white/80 px-4 py-3 shadow-sm">
                 <div className="mt-1 h-2 w-2 rounded-full bg-red-400" />
                 <div>
-                  <p className="font-semibold text-slate-800">Sincronización en tiempo real</p>
-                  <p className="text-slate-500">
+                  <p className="font-semibold text-gray-800">Sincronización en tiempo real</p>
+                  <p className="text-gray-500">
                     Los cambios se reflejan al instante desde el servidor institucional.
                   </p>
                 </div>
               </div>
-              <div className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-white/80 px-4 py-3 shadow-sm">
+              <div className="flex items-start gap-3 rounded-2xl border border-gray-200 bg-white/80 px-4 py-3 shadow-sm">
                 <div className="mt-1 h-2 w-2 rounded-full bg-red-400" />
                 <div>
-                  <p className="font-semibold text-slate-800">Reportes más claros</p>
-                  <p className="text-slate-500">
+                  <p className="font-semibold text-gray-800">Reportes más claros</p>
+                  <p className="text-gray-500">
                     Selecciona equipos individuales o múltiples y envía detalles precisos de la falla.
                   </p>
                 </div>
@@ -121,20 +121,20 @@ function LoginScreen({ onLogin }: LoginScreenProps) {
             </div>
           </div>
 
-          <div className="rounded-3xl border border-slate-200 bg-white p-8 shadow-xl">
+          <div className="rounded-3xl border border-gray-200 bg-white p-8 shadow-xl">
             <div className="mb-8">
               <div className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-red-600 to-red-500 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-white shadow-md">
                 Acceso docente
               </div>
-              <h2 className="mt-4 text-2xl font-semibold text-slate-900">Inicia sesión para continuar</h2>
-              <p className="mt-1 text-sm text-slate-500">
+              <h2 className="mt-4 text-2xl font-semibold text-gray-900">Inicia sesión para continuar</h2>
+              <p className="mt-1 text-sm text-gray-500">
                 Usa el usuario y clave provistos por el administrador del laboratorio.
               </p>
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-5">
               <div className="space-y-2">
-                <label htmlFor="username" className="text-sm font-medium text-slate-700">
+                <label htmlFor="username" className="text-sm font-medium text-gray-700">
                   Usuario
                 </label>
                 <input
@@ -145,12 +145,12 @@ function LoginScreen({ onLogin }: LoginScreenProps) {
                   placeholder="ssu_lab401"
                   required
                   disabled={isLoading}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-medium text-slate-900 placeholder:text-slate-400 shadow-sm transition focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-500/30 disabled:opacity-60"
+                  className="w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm font-medium text-gray-900 placeholder:text-gray-400 shadow-sm transition focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-500/30 disabled:opacity-60"
                 />
               </div>
 
               <div className="space-y-2">
-                <label htmlFor="password" className="text-sm font-medium text-slate-700">
+                <label htmlFor="password" className="text-sm font-medium text-gray-700">
                   Contraseña
                 </label>
                 <div className="relative">
@@ -161,13 +161,13 @@ function LoginScreen({ onLogin }: LoginScreenProps) {
                     onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                     required
                     disabled={isLoading}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 pr-12 text-sm font-medium text-slate-900 placeholder:text-slate-400 shadow-sm transition focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-500/30 disabled:opacity-60"
+                    className="w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 pr-12 text-sm font-medium text-gray-900 placeholder:text-gray-400 shadow-sm transition focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-500/30 disabled:opacity-60"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
                     disabled={isLoading}
-                    className="absolute inset-y-0 right-3 inline-flex items-center justify-center rounded-lg px-2 text-slate-500 transition hover:text-slate-700 disabled:opacity-60"
+                    className="absolute inset-y-0 right-3 inline-flex items-center justify-center rounded-lg px-2 text-gray-500 transition hover:text-gray-700 disabled:opacity-60"
                   >
                     {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
                   </button>
@@ -183,7 +183,7 @@ function LoginScreen({ onLogin }: LoginScreenProps) {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-red-600 to-red-500 px-4 py-3 text-sm font-semibold text-slate-800 shadow-lg transition hover:from-red-500 hover:to-red-600 focus:outline-none focus:ring-2 focus:ring-red-500/40 focus:ring-offset-2 focus:ring-offset-white disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-red-600 to-red-500 px-4 py-3 text-sm font-semibold text-white shadow-lg transition hover:from-red-500 hover:to-red-600 focus:outline-none focus:ring-2 focus:ring-red-500/40 focus:ring-offset-2 focus:ring-offset-white disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {isLoading ? (
                   <>
@@ -199,13 +199,13 @@ function LoginScreen({ onLogin }: LoginScreenProps) {
               </button>
             </form>
 
-            <div className="mt-6 rounded-2xl border border-slate-200/80 bg-slate-50 px-4 py-3 text-xs text-slate-500 shadow-sm">
-              Servidor actual: <span className="font-mono text-slate-700">{apiUrl}</span>
+            <div className="mt-6 rounded-2xl border border-gray-200/80 bg-gray-50 px-4 py-3 text-xs text-gray-500 shadow-sm">
+              Servidor actual: <span className="font-mono text-gray-700">{apiUrl}</span>
             </div>
           </div>
         </div>
 
-        <p className="mt-12 text-xs text-slate-400">
+        <p className="mt-12 text-xs text-gray-400">
           {`Copyright ${new Date().getFullYear()} Inacap. Todos los derechos reservados.`}
         </p>
       </div>

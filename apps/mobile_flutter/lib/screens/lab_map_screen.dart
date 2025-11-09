@@ -3,6 +3,7 @@ import 'package:flutter_spinkit/flutter_spinkit.dart';
 import '../services/api_service.dart';
 import '../models/laboratorio_model.dart';
 import '../models/equipment_model.dart';
+import '../theme/app_theme.dart';
 
 class LabMapScreen extends StatefulWidget {
   final int laboratorioId;
@@ -96,13 +97,13 @@ class _LabMapScreenState extends State<LabMapScreen> {
       case 'EN_REPARACION':
         return const Color(0xFFfde047); // yellow-300
       case 'DADO_BAJA':
-        return const Color(0xFF6b7280); // gray-500
+        return const Color(0xFF4b5563); // gray-500
       default:
         return Colors.grey[300]!;
     }
   }
 
-  Widget _buildSlot(Slot slot) {
+  Widget _buildSlot(Slot slot, AppColorPalette palette) {
     final isHighlighted = widget.highlightEquipoId != null &&
         slot.equipoId == widget.highlightEquipoId;
 
@@ -114,17 +115,17 @@ class _LabMapScreenState extends State<LabMapScreen> {
         width: cellSize,
         height: cellSize,
         decoration: BoxDecoration(
-          color: const Color(0xFF64748b).withOpacity(0.3),
+          color: palette.mutedForeground.withOpacity(0.3),
           border: Border.all(color: const Color(0xFF475569), width: 1.5),
           borderRadius: BorderRadius.circular(8),
         ),
         child: Center(
           child: Text(
             slot.label ?? 'X',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 10,
               fontWeight: FontWeight.bold,
-              color: Color(0xFF1e293b),
+              color: palette.secondary,
             ),
             textAlign: TextAlign.center,
           ),
@@ -138,8 +139,8 @@ class _LabMapScreenState extends State<LabMapScreen> {
         width: cellSize,
         height: cellSize,
         decoration: BoxDecoration(
-          color: const Color(0xFF0f172a).withOpacity(0.5),
-          border: Border.all(color: const Color(0xFF334155), width: 0.5),
+          color: palette.background.withOpacity(0.5),
+          border: Border.all(color: palette.border, width: 0.5),
           borderRadius: BorderRadius.circular(4),
         ),
       );
@@ -158,7 +159,7 @@ class _LabMapScreenState extends State<LabMapScreen> {
           ),
           borderRadius: BorderRadius.circular(8),
         ),
-        child: const Icon(
+        child: Icon(
           Icons.video_label,
           color: Color(0xFF7c3aed),
           size: 30,
@@ -174,8 +175,8 @@ class _LabMapScreenState extends State<LabMapScreen> {
         height: cellSize,
         decoration: BoxDecoration(
           color: isEmpty
-              ? const Color(0xFF0f172a).withOpacity(0.3)
-              : const Color(0xFF334155).withOpacity(0.2),
+              ? palette.background.withOpacity(0.3)
+              : palette.border.withOpacity(0.2),
           border: Border.all(
             color: const Color(0xFF475569),
             width: isEmpty ? 0.5 : 1.5,
@@ -186,7 +187,7 @@ class _LabMapScreenState extends State<LabMapScreen> {
         child: (slot.type == SlotType.docente || slot.type == SlotType.estudiante)
             ? Icon(
                 Icons.monitor_outlined,
-                color: const Color(0xFF64748b).withOpacity(0.5),
+                color: palette.mutedForeground.withOpacity(0.5),
                 size: 26,
               )
             : null,
@@ -215,14 +216,14 @@ class _LabMapScreenState extends State<LabMapScreen> {
         decoration: BoxDecoration(
           color: estadoBg,
           border: Border.all(
-            color: isHighlighted ? const Color(0xFFf97316) : estadoBorder,
+            color: isHighlighted ? palette.primary : estadoBorder,
             width: isHighlighted ? 3 : 2.5,
           ),
           borderRadius: BorderRadius.circular(10),
           boxShadow: isHighlighted
               ? [
                   BoxShadow(
-                    color: const Color(0xFFf97316).withOpacity(0.6),
+                    color: palette.primary.withOpacity(0.6),
                     blurRadius: 12,
                     spreadRadius: 2,
                   ),
@@ -260,7 +261,7 @@ class _LabMapScreenState extends State<LabMapScreen> {
                       ),
                     ],
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.warning_rounded,
                     color: Colors.red,
                     size: 14,
@@ -275,7 +276,7 @@ class _LabMapScreenState extends State<LabMapScreen> {
                   width: 10,
                   height: 10,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFf97316),
+                    color: palette.primary,
                     shape: BoxShape.circle,
                     border: Border.all(color: Colors.white, width: 1.5),
                   ),
@@ -289,28 +290,29 @@ class _LabMapScreenState extends State<LabMapScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+    final textTheme = Theme.of(context).textTheme;
     return Scaffold(
-      backgroundColor: const Color(0xFF0f172a),
+      backgroundColor: palette.background,
       appBar: AppBar(
+        backgroundColor: palette.background,
+        surfaceTintColor: Colors.transparent,
         title: Text(
           _laboratorio?.nombre ?? 'Mapa del Laboratorio',
-          style: const TextStyle(
+          style: textTheme.titleLarge?.copyWith(
             fontWeight: FontWeight.bold,
-            color: Color(0xFFf8fafc),
-            fontSize: 18,
+            color: palette.foreground,
           ),
         ),
-        backgroundColor: const Color(0xFF1e293b),
-        elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFFf8fafc)),
+          icon: Icon(Icons.arrow_back, color: palette.foreground),
           onPressed: () => Navigator.of(context).pop(),
         ),
       ),
       body: _isLoading
-          ? const Center(
+          ? Center(
               child: SpinKitFadingCircle(
-                color: Color(0xFFf97316),
+                color: palette.primary,
                 size: 50.0,
               ),
             )
@@ -319,51 +321,49 @@ class _LabMapScreenState extends State<LabMapScreen> {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.error_outline,
-                        color: Colors.red,
+                        color: palette.destructive,
                         size: 60,
                       ),
-                      const SizedBox(height: 16),
+                      SizedBox(height: 16),
                       Text(
                         'Error al cargar mapa',
-                        style: TextStyle(
-                          color: Colors.red[300],
-                          fontSize: 18,
+                        style: textTheme.titleMedium?.copyWith(
+                          color: palette.destructive,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
-                      const SizedBox(height: 8),
+                      SizedBox(height: 8),
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 24),
                         child: Text(
                           _error!,
-                          style: const TextStyle(
-                            color: Color(0xFF94a3b8),
-                            fontSize: 14,
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: palette.mutedForeground,
                           ),
                           textAlign: TextAlign.center,
                         ),
                       ),
-                      const SizedBox(height: 24),
-                      ElevatedButton.icon(
+                      SizedBox(height: 24),
+                      FilledButton.icon(
                         onPressed: _loadLaboratorio,
-                        icon: const Icon(Icons.refresh),
+                        icon: Icon(Icons.refresh),
                         label: const Text('Reintentar'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFFf97316),
-                          foregroundColor: const Color(0xFF0f172a),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: palette.primary,
+                          foregroundColor: palette.primaryForeground,
                         ),
                       ),
                     ],
                   ),
                 )
               : _laboratorio == null
-                  ? const Center(
+                  ? Center(
                       child: Text(
                         'Laboratorio no encontrado',
                         style: TextStyle(
-                          color: Color(0xFF94a3b8),
+                          color: palette.mutedForeground,
                           fontSize: 18,
                         ),
                       ),
@@ -377,11 +377,11 @@ class _LabMapScreenState extends State<LabMapScreen> {
                             children: [
                               // Info del laboratorio
                               Card(
-                                color: const Color(0xFF1e293b),
+                                color: palette.secondary,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12),
-                                  side: const BorderSide(
-                                    color: Color(0xFF334155),
+                                  side: BorderSide(
+                                    color: palette.border,
                                     width: 1,
                                   ),
                                 ),
@@ -389,12 +389,12 @@ class _LabMapScreenState extends State<LabMapScreen> {
                                   padding: const EdgeInsets.all(16),
                                   child: Row(
                                     children: [
-                                      const Icon(
+                                      Icon(
                                         Icons.map,
-                                        color: Color(0xFFf97316),
+                                        color: palette.primary,
                                         size: 32,
                                       ),
-                                      const SizedBox(width: 12),
+                                      SizedBox(width: 12),
                                       Expanded(
                                         child: Column(
                                           crossAxisAlignment:
@@ -402,8 +402,8 @@ class _LabMapScreenState extends State<LabMapScreen> {
                                           children: [
                                             Text(
                                               _laboratorio!.nombre,
-                                              style: const TextStyle(
-                                                color: Color(0xFFf8fafc),
+                                              style: TextStyle(
+                                                color: palette.foreground,
                                                 fontSize: 18,
                                                 fontWeight: FontWeight.bold,
                                               ),
@@ -411,8 +411,8 @@ class _LabMapScreenState extends State<LabMapScreen> {
                                             if (_laboratorio!.piso != null)
                                               Text(
                                                 'Piso ${_laboratorio!.piso!.numero}',
-                                                style: const TextStyle(
-                                                  color: Color(0xFF94a3b8),
+                                                style: TextStyle(
+                                                  color: palette.mutedForeground,
                                                   fontSize: 14,
                                                 ),
                                               ),
@@ -423,15 +423,15 @@ class _LabMapScreenState extends State<LabMapScreen> {
                                   ),
                                 ),
                               ),
-                              const SizedBox(height: 16),
+                              SizedBox(height: 16),
 
                               // Leyenda
                               Card(
-                                color: const Color(0xFF1e293b),
+                                color: palette.secondary,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12),
-                                  side: const BorderSide(
-                                    color: Color(0xFF334155),
+                                  side: BorderSide(
+                                    color: palette.border,
                                     width: 1,
                                   ),
                                 ),
@@ -440,26 +440,26 @@ class _LabMapScreenState extends State<LabMapScreen> {
                                   child: Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
-                                      const Text(
+                                      Text(
                                         'Leyenda',
                                         style: TextStyle(
-                                          color: Color(0xFFf8fafc),
+                                          color: palette.foreground,
                                           fontSize: 16,
                                           fontWeight: FontWeight.bold,
                                         ),
                                       ),
-                                      const SizedBox(height: 12),
+                                      SizedBox(height: 12),
                                       Wrap(
                                         spacing: 16,
                                         runSpacing: 8,
                                         children: [
-                                          _buildLegendItem(
+                                          _buildLegendItem(palette, 
                                               'Activo', Colors.green),
-                                          _buildLegendItem(
+                                          _buildLegendItem(palette, 
                                               'Inactivo', Colors.blue),
-                                          _buildLegendItem(
+                                          _buildLegendItem(palette, 
                                               'Falla', Colors.red),
-                                          _buildLegendItem(
+                                          _buildLegendItem(palette, 
                                               'Reparación', Colors.orange),
                                         ],
                                       ),
@@ -467,15 +467,15 @@ class _LabMapScreenState extends State<LabMapScreen> {
                                   ),
                                 ),
                               ),
-                              const SizedBox(height: 16),
+                              SizedBox(height: 16),
 
                               // Mapa del laboratorio
                               Card(
-                                color: const Color(0xFF1e293b),
+                                color: palette.secondary,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12),
-                                  side: const BorderSide(
-                                    color: Color(0xFF334155),
+                                  side: BorderSide(
+                                    color: palette.border,
                                     width: 1,
                                   ),
                                 ),
@@ -488,12 +488,12 @@ class _LabMapScreenState extends State<LabMapScreen> {
                                       minScale: 0.3,
                                       maxScale: 4.0,
                                       constrained: false,
-                                      child: _buildLayoutGrid(),
+                                      child: _buildLayoutGrid(palette),
                                     ),
                                   ),
                                 ),
                               ),
-                              const SizedBox(height: 80),
+                              SizedBox(height: 80),
                             ],
                           ),
                         ),
@@ -514,7 +514,7 @@ class _LabMapScreenState extends State<LabMapScreen> {
                                     onTap: () {}, // Prevenir cierre al tocar modal
                                     child: Card(
                                       margin: const EdgeInsets.all(24),
-                                      color: const Color(0xFF1e293b),
+                                      color: palette.secondary,
                                       shape: RoundedRectangleBorder(
                                         borderRadius: BorderRadius.circular(16),
                                       ),
@@ -543,16 +543,16 @@ class _LabMapScreenState extends State<LabMapScreen> {
                                                     size: 32,
                                                   ),
                                                 ),
-                                                const SizedBox(width: 16),
+                                                SizedBox(width: 16),
                                                 Expanded(
                                                   child: Column(
                                                     crossAxisAlignment:
                                                         CrossAxisAlignment.start,
                                                     children: [
-                                                      const Text(
+                                                      Text(
                                                         'Estado',
                                                         style: TextStyle(
-                                                          color: Color(0xFF94a3b8),
+                                                          color: palette.mutedForeground,
                                                           fontSize: 14,
                                                         ),
                                                       ),
@@ -573,9 +573,9 @@ class _LabMapScreenState extends State<LabMapScreen> {
                                                   ),
                                                 ),
                                                 IconButton(
-                                                  icon: const Icon(
+                                                  icon: Icon(
                                                     Icons.close,
-                                                    color: Color(0xFF94a3b8),
+                                                    color: palette.mutedForeground,
                                                   ),
                                                   onPressed: () {
                                                     setState(() {
@@ -585,17 +585,17 @@ class _LabMapScreenState extends State<LabMapScreen> {
                                                 ),
                                               ],
                                             ),
-                                            const SizedBox(height: 16),
-                                            const Divider(
-                                                color: Color(0xFF334155)),
-                                            const SizedBox(height: 16),
-                                            _buildInfoRow('Tipo',
+                                            SizedBox(height: 16),
+                                            Divider(
+                                                color: palette.border),
+                                            SizedBox(height: 16),
+                                            _buildInfoRow(palette, 'Tipo',
                                                 _selectedEquipo!.tipo, Icons.category),
                                             if (_selectedEquipo!.marca != null)
-                                              _buildInfoRow('Marca',
+                                              _buildInfoRow(palette, 'Marca',
                                                   _selectedEquipo!.marca!, Icons.business),
                                             if (_selectedEquipo!.modelo != null)
-                                              _buildInfoRow(
+                                              _buildInfoRow(palette, 
                                                   'Modelo',
                                                   _selectedEquipo!.modelo!,
                                                   Icons.inventory),
@@ -613,7 +613,11 @@ class _LabMapScreenState extends State<LabMapScreen> {
     );
   }
 
-  Widget _buildLegendItem(String label, Color color) {
+  Widget _buildLegendItem(
+    AppColorPalette palette,
+    String label,
+    Color color,
+  ) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -625,11 +629,11 @@ class _LabMapScreenState extends State<LabMapScreen> {
             shape: BoxShape.circle,
           ),
         ),
-        const SizedBox(width: 6),
+        SizedBox(width: 6),
         Text(
           label,
-          style: const TextStyle(
-            color: Color(0xFF94a3b8),
+          style: TextStyle(
+            color: palette.mutedForeground,
             fontSize: 12,
           ),
         ),
@@ -637,33 +641,38 @@ class _LabMapScreenState extends State<LabMapScreen> {
     );
   }
 
-  Widget _buildInfoRow(String label, String value, IconData icon) {
+  Widget _buildInfoRow(
+    AppColorPalette palette,
+    String label,
+    String value,
+    IconData icon,
+  ) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Row(
         children: [
           Icon(
             icon,
-            color: const Color(0xFF64748b),
+            color: palette.mutedForeground,
             size: 20,
           ),
-          const SizedBox(width: 12),
+          SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   label,
-                  style: const TextStyle(
-                    color: Color(0xFF64748b),
+                  style: TextStyle(
+                    color: palette.mutedForeground,
                     fontSize: 12,
                   ),
                 ),
-                const SizedBox(height: 2),
+                SizedBox(height: 2),
                 Text(
                   value,
-                  style: const TextStyle(
-                    color: Color(0xFFf8fafc),
+                  style: TextStyle(
+                    color: palette.foreground,
                     fontSize: 16,
                     fontWeight: FontWeight.w500,
                   ),
@@ -693,13 +702,13 @@ class _LabMapScreenState extends State<LabMapScreen> {
     }
   }
 
-  Widget _buildLayoutGrid() {
+  Widget _buildLayoutGrid(AppColorPalette palette) {
     if (_laboratorio == null || _laboratorio!.layoutJson.isEmpty) {
-      return const Center(
+      return Center(
         child: Text(
           'No hay layout disponible',
           style: TextStyle(
-            color: Color(0xFF94a3b8),
+            color: palette.mutedForeground,
             fontSize: 14,
           ),
         ),
@@ -735,7 +744,7 @@ class _LabMapScreenState extends State<LabMapScreen> {
           return Positioned(
             left: slot.x * (cellSize + cellSpacing),
             top: slot.y * (cellSize + cellSpacing),
-            child: _buildSlot(slot),
+            child: _buildSlot(slot, palette),
           );
         }).toList(),
       ),

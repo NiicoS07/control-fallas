@@ -45,9 +45,9 @@ function LabMapView({
 }: LabMapViewProps) {
   if (!layout || layout.length === 0) {
     return (
-      <div className="flex h-64 flex-col items-center justify-center rounded-3xl border border-dashed border-slate-300 bg-slate-50">
-        <p className="text-sm font-medium text-slate-500">No hay un plano configurado para este laboratorio.</p>
-        <p className="mt-1 text-xs text-slate-400">Solicita al administrador que cargue la distribución de equipos.</p>
+      <div className="flex h-64 flex-col items-center justify-center rounded-3xl border border-dashed border-gray-300 bg-gray-50">
+        <p className="text-sm font-medium text-gray-500">No hay un plano configurado para este laboratorio.</p>
+        <p className="mt-1 text-xs text-gray-400">Solicita al administrador que cargue la distribución de equipos.</p>
       </div>
     );
   }
@@ -91,7 +91,7 @@ function LabMapView({
       return (
         <div
           key={slot.id}
-          className={`${sizeClasses} ${baseClasses} border border-slate-200 bg-slate-200/70 text-[0.55rem] font-medium text-slate-600`}
+          className={`${sizeClasses} ${baseClasses} border border-gray-200 bg-gray-200/70 text-[0.55rem] font-medium text-gray-600`}
         >
           {slot.label || 'Bloqueado'}
         </div>
@@ -102,7 +102,7 @@ function LabMapView({
       return (
         <div
           key={slot.id}
-          className={`${sizeClasses} ${baseClasses} border border-transparent bg-gradient-to-br from-white to-slate-100 opacity-60`}
+          className={`${sizeClasses} ${baseClasses} border border-transparent bg-gradient-to-br from-white to-gray-100 opacity-60`}
           aria-hidden="true"
         />
       );
@@ -132,7 +132,7 @@ function LabMapView({
       return (
         <div
           key={slot.id}
-          className={`${sizeClasses} ${baseClasses} border border-slate-200 bg-white text-slate-400 shadow-sm`}
+          className={`${sizeClasses} ${baseClasses} border border-gray-200 bg-white text-gray-400 shadow-sm`}
           title={tooltipParts.join(' | ') || 'Sin equipo asignado'}
         >
           {(slot.type === 'DOCENTE' || slot.type === 'ESTUDIANTE') && <Monitor className={iconSize} />}
@@ -172,8 +172,8 @@ function LabMapView({
       borderColor = 'border-blue-300';
       textColor = 'text-blue-700';
     } else if (estado === 'DADO_BAJA') {
-      bgColor = 'bg-slate-600';
-      borderColor = 'border-slate-700';
+      bgColor = 'bg-gray-600';
+      borderColor = 'border-gray-700';
       textColor = 'text-white';
     }
 
@@ -221,7 +221,7 @@ function LabMapView({
         </div>
       </div>
 
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-2 px-2 text-[0.6rem] text-slate-500 sm:text-xs">
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-gray-200 pt-2 px-2 text-[0.6rem] text-gray-500 sm:text-xs">
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-green-100 px-2 py-0.5 text-green-700">
             <span className="h-3 w-3 rounded-full bg-green-500" />
@@ -240,7 +240,7 @@ function LabMapView({
             Reparado
           </span>
         </div>
-        <span className="hidden rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[0.55rem] font-medium text-slate-500 lg:inline">
+        <span className="hidden rounded-full border border-gray-200 bg-gray-50 px-2 py-0.5 text-[0.55rem] font-medium text-gray-500 lg:inline">
           Selecciona un equipo para ver detalles
         </span>
       </div>
@@ -249,3 +249,4 @@ function LabMapView({
 }
 
 export default LabMapView;
+

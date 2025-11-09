@@ -1,9 +1,9 @@
-'use client';
+﻿'use client';
 
-import { useState, useEffect, Suspense } from 'react';
+import { useState, useEffect, Suspense, FormEvent } from 'react';
 import { signIn } from 'next-auth/react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Eye, EyeOff, Lock, Mail, Loader2 } from 'lucide-react';
+import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import Image from 'next/image';
 
@@ -11,7 +11,6 @@ function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const rawCallbackUrl = searchParams.get('callbackUrl') || '/inicio';
-  // Si el callbackUrl es '/', redirigir a '/inicio' directamente
   const callbackUrl = rawCallbackUrl === '/' ? '/inicio' : rawCallbackUrl;
 
   const [formData, setFormData] = useState({
@@ -22,7 +21,6 @@ function LoginForm() {
   const [isLoading, setIsLoading] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
 
-  // Cargar email guardado si existe
   useEffect(() => {
     const savedEmail = localStorage.getItem('rememberedEmail');
     if (savedEmail) {
@@ -31,16 +29,13 @@ function LoginForm() {
     }
   }, []);
 
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
-    // Prevenir múltiples envíos
     if (isLoading) {
-      console.log('Ya se está procesando un login, ignorando...');
       return;
     }
 
-    // Obtener valores directamente del formulario
     const form = e.currentTarget;
     const emailInput = form.elements.namedItem('email') as HTMLInputElement;
     const passwordInput = form.elements.namedItem('password') as HTMLInputElement;
@@ -53,7 +48,6 @@ function LoginForm() {
       return;
     }
 
-    // Guardar o eliminar email según "Recordarme"
     if (rememberMe) {
       localStorage.setItem('rememberedEmail', email);
     } else {
@@ -63,9 +57,6 @@ function LoginForm() {
     setIsLoading(true);
 
     try {
-      console.log('🔐 Iniciando sesión con NextAuth...');
-
-      // Usar signIn de NextAuth directamente
       const result = await signIn('credentials', {
         email,
         password,
@@ -73,12 +64,7 @@ function LoginForm() {
         callbackUrl: callbackUrl === '/' ? '/inicio' : callbackUrl,
       });
 
-      console.log('📊 Resultado de signIn:', result);
-
       if (result?.error) {
-        console.error('❌ Error en signIn:', result.error);
-
-        // Parsear el mensaje de error
         let errorMessage = 'Error al iniciar sesión';
         if (result.error.includes('desactivada')) {
           errorMessage = 'Esta cuenta ha sido desactivada';
@@ -94,161 +80,165 @@ function LoginForm() {
       }
 
       if (result?.ok) {
-        console.log('✅ SignIn exitoso');
         toast.success('¡Bienvenido!');
-
-        // Pequeño delay para el toast
-        await new Promise(resolve => setTimeout(resolve, 300));
-
-        // Forzar recarga completa para que el middleware detecte la sesión
+        await new Promise((resolve) => setTimeout(resolve, 300));
         const finalUrl = result.url || callbackUrl;
-        console.log('🔄 Redirigiendo a:', finalUrl);
-
         window.location.href = finalUrl;
         return;
       }
 
-      // Si llegamos aquí, algo salió mal
-      console.error('⚠️ Resultado inesperado:', result);
       toast.error('Error inesperado al iniciar sesión');
       setIsLoading(false);
     } catch (error) {
-      console.error('💥 Error en login:', error);
+      console.error('Error en login:', error);
       toast.error('Error al conectar con el servidor');
       setIsLoading(false);
     }
   };
 
   return (
-    <section className="bg-gray-50 dark:bg-gray-900">
-      <div className="flex flex-col items-center justify-center px-6 py-8 mx-auto md:h-screen lg:py-0">
-        {/* Logo y título superior */}
-        <a href="#" className="flex items-center mb-6 text-2xl font-semibold text-gray-900 dark:text-white">
-          <img
-            className="w-10 h-10 mr-3"
-            src="/logos/logo_inacap_v2.png"
-            alt="Logo Inacap"
+    <section className="min-h-screen bg-gradient-to-br from-gray-50 via-white to-gray-100">
+      <div className="grid min-h-screen lg:grid-cols-[1.15fr_0.85fr]">
+        <div className="relative hidden overflow-hidden lg:block">
+          <Image
+            src="/imagenes/fondo_inacap.jpg"
+            alt="Campus Inacap"
+            fill
+            priority
+            sizes="(max-width: 1024px) 0px, 60vw"
+            className="object-cover"
           />
-          Sistema de Control de Fallas
-        </a>
+          <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/55 to-black/35" />
+        </div>
 
-        {/* Card del formulario */}
-        <div className="w-full bg-white rounded-lg shadow dark:border md:mt-0 sm:max-w-md xl:p-0 dark:bg-gray-800 dark:border-gray-700">
-          <div className="p-6 space-y-4 md:space-y-6 sm:p-8">
-            <h1 className="text-xl font-bold leading-tight tracking-tight text-gray-900 md:text-2xl dark:text-white">
-              Inicia sesión en tu cuenta
-            </h1>
+        <div className="flex flex-col items-center justify-center px-4 py-12 sm:px-6 lg:px-12">
+          <div className="mb-10 w-full max-w-md overflow-hidden rounded-3xl border border-gray-200 bg-gray-900/70 text-white shadow-lg backdrop-blur lg:hidden">
+            <div className="relative h-48 w-full sm:h-56">
+              <Image
+                src="/imagenes/fondo_inacap.jpg"
+                alt="Campus Inacap"
+                fill
+                sizes="100vw"
+                className="object-cover"
+              />
+              <div className="absolute inset-0 bg-black/55" />
+            </div>
+          </div>
 
-            <form className="space-y-4 md:space-y-6" onSubmit={handleSubmit}>
-              {/* Email */}
-              <div>
-                <label
-                  htmlFor="email"
-                  className="block mb-2 text-sm font-medium text-gray-900 dark:text-white"
-                >
-                  Correo Electrónico
-                </label>
-                <input
-                  type="email"
-                  name="email"
-                  id="email"
-                  autoComplete="email"
-                  value={formData.email}
-                  onChange={(e) => setFormData((prev) => ({ ...prev, email: e.target.value }))}
-                  className="bg-gray-50 border border-gray-300 text-gray-900 rounded-lg focus:ring-red-600 focus:border-red-600 block w-full p-2.5 dark:bg-gray-700 dark:border-gray-600 placeholder-gray-400 dark:placeholder-gray-400 dark:text-white dark:focus:ring-red-500 dark:focus:border-red-500"
-                  placeholder="correo@inacap.cl"
-                  required
-                  disabled={isLoading}
-                />
+          <div className="w-full max-w-md space-y-8">
+            <div className="rounded-3xl border border-gray-100 bg-white/90 p-8 shadow-xl backdrop-blur">
+              <div className="mb-8 text-center">
+                <div className="mb-4 flex items-center justify-center gap-3">
+                  <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-2xl border border-red-200 bg-white shadow-sm">
+                    <Image
+                      src="/imagenes/inacap_logo_app_borde_rojo.png"
+                      alt="Logo Inacap"
+                      width={48}
+                      height={48}
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                  <h1 className="text-3xl font-semibold text-gray-900">Inicia sesión</h1>
+                </div>
+                <p className="mt-2 text-sm text-gray-500">
+                  Usa tu correo institucional para ingresar al sistema de control de fallas.
+                </p>
               </div>
 
-              {/* Password */}
-              <div>
-                <label
-                  htmlFor="password"
-                  className="block mb-2 text-sm font-medium text-gray-900 dark:text-white"
-                >
-                  Contraseña
-                </label>
-                <div className="relative">
+              <form className="space-y-5" onSubmit={handleSubmit}>
+                <div className="space-y-2">
+                  <label htmlFor="email" className="text-sm font-semibold text-gray-700">
+                    Correo institucional
+                  </label>
                   <input
-                    type={showPassword ? 'text' : 'password'}
-                    name="password"
-                    id="password"
-                    autoComplete="current-password"
-                    value={formData.password}
-                    onChange={(e) => setFormData((prev) => ({ ...prev, password: e.target.value }))}
-                    className="bg-gray-50 border border-gray-300 text-gray-900 rounded-lg focus:ring-red-600 focus:border-red-600 block w-full p-2.5 pr-10 dark:bg-gray-700 dark:border-gray-600 dark:text-white dark:focus:ring-red-500 dark:focus:border-red-500"
+                    type="email"
+                    name="email"
+                    id="email"
+                    autoComplete="email"
+                    value={formData.email}
+                    onChange={(e) => setFormData((prev) => ({ ...prev, email: e.target.value }))}
+                    className="w-full rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm font-medium text-gray-900 placeholder:text-gray-400 shadow-sm transition focus:border-red-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-red-500/20 disabled:opacity-60"
+                    placeholder="nombre.apellido@inacap.cl"
                     required
                     disabled={isLoading}
                   />
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setShowPassword(!showPassword);
-                    }}
-                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
-                    disabled={isLoading}
-                    tabIndex={-1}
-                  >
-                    {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
-                  </button>
                 </div>
-              </div>
 
-              {/* Recordarme y Olvidé contraseña */}
-              <div className="flex items-center justify-between">
-                <div className="flex items-start">
-                  <div className="flex items-center h-5">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-sm font-semibold text-gray-700">
+                    <label htmlFor="password">Contraseña</label>
+                    <button
+                      type="button"
+                      className="text-xs font-semibold text-red-600 hover:text-red-500"
+                      onClick={() => router.push('/auth/forgot-password')}
+                    >
+                      ¿Olvidaste tu contraseña?
+                    </button>
+                  </div>
+                  <div className="relative">
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      name="password"
+                      id="password"
+                      autoComplete="current-password"
+                      value={formData.password}
+                      onChange={(e) => setFormData((prev) => ({ ...prev, password: e.target.value }))}
+                      className="w-full rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 pr-12 text-sm font-medium text-gray-900 placeholder:text-gray-400 shadow-sm transition focus:border-red-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-red-500/20 disabled:opacity-60"
+                      required
+                      disabled={isLoading}
+                    />
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setShowPassword(!showPassword);
+                      }}
+                      className="absolute inset-y-0 right-3 inline-flex items-center justify-center px-2 text-gray-400 transition hover:text-gray-700"
+                      disabled={isLoading}
+                      tabIndex={-1}
+                    >
+                      {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between text-sm">
+                  <label className="inline-flex items-center gap-2 text-gray-600">
                     <input
                       id="remember"
-                      aria-describedby="remember"
                       type="checkbox"
                       checked={rememberMe}
                       onChange={(e) => setRememberMe(e.target.checked)}
-                      className="w-4 h-4 border border-gray-300 rounded bg-gray-50 focus:ring-3 focus:ring-red-300 dark:bg-gray-700 dark:border-gray-600 dark:focus:ring-red-600 dark:ring-offset-gray-800"
+                      className="h-4 w-4 rounded border-gray-300 text-red-600 focus:ring-red-500"
                       disabled={isLoading}
                     />
-                  </div>
-                  <div className="ml-3 text-sm">
-                    <label htmlFor="remember" className="text-gray-500 dark:text-gray-300">
-                      Recordarme
-                    </label>
-                  </div>
+                    Recordarme en este equipo
+                  </label>
                 </div>
-                <a
-                  href="/auth/forgot-password"
-                  className="text-sm font-medium text-red-600 hover:underline dark:text-red-500"
-                >
-                  ¿Olvidaste tu contraseña?
-                </a>
-              </div>
 
-              {/* Botón de submit */}
-              <button
-                type="submit"
-                disabled={isLoading}
-                className="w-full text-white bg-red-600 hover:bg-red-700 focus:ring-4 focus:outline-none focus:ring-red-300 font-medium rounded-lg text-sm px-5 py-2.5 text-center dark:bg-red-600 dark:hover:bg-red-700 dark:focus:ring-red-800 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-              >
-                {isLoading ? (
-                  <>
-                    <Loader2 className="w-5 h-5 animate-spin" />
-                    Iniciando sesión...
-                  </>
-                ) : (
-                  'Iniciar Sesión'
-                )}
-              </button>
-            </form>
+                <button
+                  type="submit"
+                  disabled={isLoading}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-red-600 to-red-500 px-4 py-3 text-base font-semibold text-white shadow-lg shadow-red-500/30 transition hover:from-red-500 hover:to-red-500 focus:outline-none focus:ring-2 focus:ring-red-500/40 focus:ring-offset-2 focus:ring-offset-white disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isLoading ? (
+                    <>
+                      <Loader2 className="h-5 w-5 animate-spin" />
+                      Validando credenciales...
+                    </>
+                  ) : (
+                    'Ingresar'
+                  )}
+                </button>
+              </form>
+            </div>
+
+            <p className="text-center text-sm text-gray-400">
+              © {new Date().getFullYear()} Inacap. Todos los derechos reservados
+            </p>
           </div>
         </div>
-
-        {/* Footer */}
-        <p className="mt-8 text-sm text-gray-500 dark:text-gray-400">
-          © {new Date().getFullYear()} Inacap. Todos los derechos reservados
-        </p>
       </div>
     </section>
   );
@@ -256,11 +246,13 @@ function LoginForm() {
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={
-      <div className="flex items-center justify-center min-h-screen">
-        <Loader2 className="w-8 h-8 animate-spin text-red-600" />
-      </div>
-    }>
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center">
+          <Loader2 className="h-8 w-8 animate-spin text-red-600" />
+        </div>
+      }
+    >
       <LoginForm />
     </Suspense>
   );

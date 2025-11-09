@@ -8,6 +8,7 @@
 import type { LucideIcon } from "lucide-react";
 import LabMapView from "../components/LabMapView";
 import ReporteFallaModal from "../components/ReporteFallaModal";
+import TicketDetailModal from "../components/TicketDetailModal";
 import {
   MapPin,
   AlertCircle,
@@ -23,9 +24,11 @@ import {
   MessageSquare,
   Sparkles,
   Clock,
+  LogOut,
 } from "lucide-react";
 import { getApiUrl } from "../config/api";
 import { getRealtimeClient } from "../lib/realtime";
+import logoInacap from "../../../assets/images/inacap_logo_app_sin_borde.png";
 
 interface MainScreenProps {
   user: {
@@ -118,13 +121,13 @@ const TICKET_STATUS_META: Record<
   },
   CERRADO: {
     label: "Cerrado",
-    badge: "border border-slate-300 bg-slate-200 text-slate-700",
-    dot: "bg-slate-500",
+    badge: "border border-gray-300 bg-gray-200 text-gray-700",
+    dot: "bg-gray-500",
   },
   CANCELADO: {
     label: "Cancelado",
-    badge: "border border-slate-200 bg-slate-100 text-slate-600",
-    dot: "bg-slate-400",
+    badge: "border border-gray-200 bg-gray-100 text-gray-600",
+    dot: "bg-gray-400",
   },
 };
 
@@ -133,8 +136,8 @@ function getTicketStatusMeta(status: string) {
   return (
     TICKET_STATUS_META[normalized] || {
       label: normalized || "Desconocido",
-      badge: "border border-slate-200 bg-slate-100 text-slate-600",
-      dot: "bg-slate-400",
+      badge: "border border-gray-200 bg-gray-100 text-gray-600",
+      dot: "bg-gray-400",
     }
   );
 }
@@ -211,6 +214,7 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
   const [ticketsError, setTicketsError] = useState<string | null>(null);
   const [ticketsUpdatedAt, setTicketsUpdatedAt] = useState<number | null>(null);
   const [selectedTicketId, setSelectedTicketId] = useState<number | null>(null);
+  const [showTicketModal, setShowTicketModal] = useState(false);
 
   const userRef = useRef(user);
   const apiUrlRef = useRef(API_URL);
@@ -468,6 +472,7 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
           break;
 
         case 'ticket-closed':
+        case 'ticket-cancelled':
           // Actualizar los equipos afectados y el ticket
           if (data.equiposIds && Array.isArray(data.equiposIds)) {
             data.equiposIds.forEach((equipoId: number) => {
@@ -645,8 +650,8 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
         value: labSummary.docentes,
         subtitle: `${labSummary.estudiantes} estudiantes`,
         icon: Users,
-        iconBg: "bg-slate-100",
-        iconClass: "text-slate-600",
+        iconBg: "bg-gray-100",
+        iconClass: "text-gray-600",
         chip: null,
         chipClass: "",
       },
@@ -700,6 +705,48 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
 
   const isTicketsSkeleton = loadingTickets && tickets.length === 0;
 
+  const handleCancelTicket = useCallback(async (ticketId: number) => {
+    const currentUser = userRef.current;
+    const currentApiUrl = apiUrlRef.current;
+
+    if (!currentUser.token) {
+      throw new Error('No hay token de autenticación');
+    }
+
+    const headers: HeadersInit = {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${currentUser.token}`,
+    };
+
+    const response = await fetch(`${currentApiUrl}/api/tickets/${ticketId}/cancelar`, {
+      method: 'PATCH',
+      headers,
+    });
+
+    if (!response.ok) {
+      throw new Error('No se pudo cancelar el ticket');
+    }
+
+    // Recargar tickets después de cancelar
+    await fetchTickets();
+  }, [fetchTickets]);
+
+  const handleEditTicket = useCallback((ticketId: number) => {
+    // TODO: Implementar edición de ticket (RF017)
+    console.log('Editar ticket:', ticketId);
+    // Por ahora solo mostramos un mensaje
+    alert('Funcionalidad de edición en desarrollo');
+  }, []);
+
+  const handleOpenTicketDetail = useCallback((ticketId: number) => {
+    setSelectedTicketId(ticketId);
+    setShowTicketModal(true);
+  }, []);
+
+  const handleCloseTicketModal = useCallback(() => {
+    setShowTicketModal(false);
+  }, []);
+
   function handleReporteSuccess() {
     setLoadingLab(true);
     setSelectedSlot(null);
@@ -710,41 +757,41 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
     fetchTickets();
   }
   return (
-    <div className="relative flex h-screen flex-col bg-gradient-to-br from-slate-100 via-white to-slate-100 text-slate-900">
+    <div className="relative flex h-screen flex-col bg-gradient-to-br from-gray-100 via-white to-gray-100 text-gray-900">
       <div className="absolute inset-0 -z-10">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(248,250,252,1)_0%,_rgba(226,232,240,0.65)_40%,_rgba(226,232,240,0.3)_70%,_rgba(226,232,240,0.15)_100%)]" />
         <div className="pointer-events-none absolute left-[-12%] top-10 h-72 w-72 rounded-full bg-red-400/10 blur-3xl" />
-        <div className="pointer-events-none absolute right-[-10%] bottom-[-18%] h-96 w-96 rounded-full bg-slate-400/15 blur-3xl" />
+        <div className="pointer-events-none absolute right-[-10%] bottom-[-18%] h-96 w-96 rounded-full bg-gray-400/15 blur-3xl" />
       </div>
 
-      <header className="sticky top-0 z-20 border-b border-slate-200/70 bg-white/85 backdrop-blur">
-        <div className="mx-auto flex w-full max-w-[95%] items-center justify-between px-3 py-3">
+      <header className="sticky top-0 z-20 border-b border-red-800/40 bg-gradient-to-r from-red-700 via-red-600 to-red-600 text-white shadow-lg shadow-red-900/20 backdrop-blur">
+        <div className="mx-auto flex w-full max-w-[95%] items-center justify-between px-4 py-3">
           <div className="flex items-center gap-4">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-red-600 to-red-500 text-base font-semibold text-white shadow-md">
-              CF
-            </div>
+<img
+  src={logoInacap}
+  alt="Inacap"
+  className="h-[4.5rem] w-auto object-contain drop-shadow"
+/>
+
             <div>
-              <p className="text-[0.7rem] font-semibold uppercase tracking-[0.35em] text-slate-400">
-                Aplicacion desktop
+              <p className="text-[0.7rem] font-semibold uppercase tracking-[0.35em] text-red-100/80">
+                {"APLICACI\u00D3N DE ESCRITORIO"}
               </p>
-              <h1 className="text-lg font-semibold text-slate-900">Control de Fallas</h1>
+              <h1 className="text-lg font-semibold text-white">Control de Fallas</h1>
             </div>
           </div>
 
           <div className="flex items-center gap-4">
-            <div className="text-right">
-              <p className="text-sm font-semibold text-slate-900">
-                {user.name || user.username || "Usuario"}
-              </p>
-              <p className="text-xs text-slate-500">
-                {user.email || user.descripcion || user.username || ""}
-              </p>
-            </div>
+            <p className="text-sm font-semibold text-white">
+              {user.name || user.username || "Usuario"}
+            </p>
             <button
+              type="button"
               onClick={onLogout}
-              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-red-600 to-red-500 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:from-red-500 hover:to-red-500 focus:outline-none focus:ring-2 focus:ring-red-500/40 focus:ring-offset-2 focus:ring-offset-white"
+              className="inline-flex items-center gap-2 rounded-xl border border-white/30 bg-white/10 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-white/15 focus:outline-none focus:ring-2 focus:ring-white/50 focus:ring-offset-2 focus:ring-offset-red-600/50"
             >
-              Cerrar sesión
+              <LogOut className="h-4 w-4" />
+              {"Cerrar sesi\u00F3n"}
             </button>
           </div>
         </div>
@@ -753,11 +800,11 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
       <main className="flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-[95%] px-3 py-3">
           {loadingLab ? (
-            <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white/90 p-12 text-center shadow-lg">
-              <div className="mx-auto flex max-w-sm flex-col items-center gap-4 text-slate-500">
-                <div className="h-12 w-12 animate-spin rounded-full border-4 border-slate-200 border-t-red-500" />
+            <div className="overflow-hidden rounded-3xl border border-gray-200 bg-white/90 p-12 text-center shadow-lg">
+              <div className="mx-auto flex max-w-sm flex-col items-center gap-4 text-gray-500">
+                <div className="h-12 w-12 animate-spin rounded-full border-4 border-gray-200 border-t-red-500" />
                 <p className="text-sm font-medium">Preparando tu laboratorio...</p>
-                <p className="text-xs text-slate-400">Sincronizando con el servidor institucional.</p>
+                <p className="text-xs text-gray-400">Sincronizando con el servidor institucional.</p>
               </div>
             </div>
           ) : errorLab ? (
@@ -780,27 +827,27 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
           ) : laboratorio ? (
             <div className="flex flex-col lg:flex-row gap-3">
               <aside className="w-full lg:w-52 xl:w-56 flex-shrink-0 space-y-2.5">
-                <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg">
-                  <div className="border-b border-slate-100 bg-gradient-to-r from-white via-white to-slate-50 px-3 py-2">
-                    <div className="flex items-center gap-2 text-sm font-medium text-slate-500">
+                <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-lg">
+                  <div className="border-b border-gray-100 bg-gradient-to-r from-white via-white to-gray-50 px-3 py-2">
+                    <div className="flex items-center gap-2 text-sm font-medium text-gray-500">
                       <MapPin className="h-4 w-4 text-red-500" />
                       Laboratorio asignado
                     </div>
-                    <h2 className="mt-1 text-xl font-semibold text-slate-900">
+                    <h2 className="mt-1 text-xl font-semibold text-gray-900">
                       {laboratorio.nombre}
                     </h2>
                     {laboratorio.piso && (
-                      <p className="text-sm text-slate-500">{laboratorio.piso.nombre}</p>
+                      <p className="text-sm text-gray-500">{laboratorio.piso.nombre}</p>
                     )}
                   </div>
                   <div className="space-y-2 px-3 py-2">
                     {laboratorio.numero && (
-                      <span className="inline-flex items-center rounded-full bg-slate-900 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-white">
+                      <span className="inline-flex items-center rounded-full bg-gray-900 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-white">
                         No. {laboratorio.numero}
                       </span>
                     )}
                     {currentEquipoId && (
-                      <span className="inline-flex items-center rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-600 shadow-sm">
+                      <span className="inline-flex items-center rounded-full border border-gray-200 bg-white px-3 py-1 text-xs font-medium text-gray-600 shadow-sm">
                         Equipo actual ID: {currentEquipoId}
                       </span>
                     )}
@@ -812,7 +859,7 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
                     {summaryCards.map((card) => (
                       <div
                         key={card.label}
-                        className="rounded-xl border border-slate-200 bg-white/90 p-2.5 shadow-sm transition hover:-translate-y-0.5 hover:shadow"
+                        className="rounded-xl border border-gray-200 bg-white/90 p-2.5 shadow-sm transition hover:-trangray-y-0.5 hover:shadow"
                       >
                         <div className="flex items-start gap-2.5">
                           <div
@@ -821,14 +868,14 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
                             <card.icon className={`h-4 w-4 ${card.iconClass}`} />
                           </div>
                           <div className="flex-1">
-                            <p className="text-[0.65rem] font-semibold uppercase tracking-wide text-slate-500">
+                            <p className="text-[0.65rem] font-semibold uppercase tracking-wide text-gray-500">
                               {card.label}
                             </p>
-                            <p className="mt-0.5 text-xl font-semibold text-slate-900">
+                            <p className="mt-0.5 text-xl font-semibold text-gray-900">
                               {card.value}
                             </p>
                             {card.subtitle ? (
-                              <p className="mt-1 text-xs text-slate-500">{card.subtitle}</p>
+                              <p className="mt-1 text-xs text-gray-500">{card.subtitle}</p>
                             ) : null}
                           </div>
                         </div>
@@ -844,7 +891,7 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
               </aside>
 
               <div className="flex-1 min-w-0 space-y-4">
-                <div className="rounded-2xl border border-slate-200 bg-white/90 p-3 shadow-md">
+                <div className="rounded-2xl border border-gray-200 bg-white/90 p-3 shadow-md">
                   <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
                     <div className="flex flex-wrap items-center gap-3">
                       <button
@@ -852,7 +899,7 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
                         className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
                           selectionMode
                             ? "bg-orange-500 text-white shadow hover:bg-orange-500/90"
-                            : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                            : "bg-gray-100 text-gray-700 hover:bg-gray-200"
                         }`}
                       >
                         {selectionMode ? <CheckSquare className="h-4 w-4" /> : <Square className="h-4 w-4" />}
@@ -868,7 +915,7 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
                           </div>
                           <button
                             onClick={clearSelection}
-                            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 text-slate-500 transition hover:bg-slate-100"
+                            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-gray-200 text-gray-500 transition hover:bg-gray-100"
                             title="Limpiar selección"
                           >
                             <X className="h-4 w-4" />
@@ -886,7 +933,7 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
                         Reportar fallas
                       </button>
                     ) : (
-                      <p className="text-xs text-slate-500 md:text-sm">
+                      <p className="text-xs text-gray-500 md:text-sm">
                         Activa el modo selección para reportar fallas. Cada equipo tendrá seguimiento individual.
                       </p>
                     )}
@@ -894,7 +941,7 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
                 </div>
 
                 <div className="grid gap-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]">
-                  <div className="rounded-2xl border border-slate-200 bg-white/95 shadow-xl h-[calc(100vh-220px)] flex flex-col overflow-hidden">
+                  <div className="rounded-2xl border border-gray-200 bg-white/95 shadow-xl h-[calc(100vh-220px)] flex flex-col overflow-hidden">
                     <LabMapView
                       layout={laboratorio.layoutJson || []}
                       onSlotClick={handleSlotClick}
@@ -905,19 +952,19 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
                   </div>
 
                   <div className="space-y-3 flex flex-col h-[calc(100vh-220px)]">
-                    <div className="rounded-2xl border border-slate-200 bg-white/95 shadow-md flex flex-col flex-1 min-h-0">
-                      <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
+                    <div className="rounded-2xl border border-gray-200 bg-white/95 shadow-md flex flex-col flex-1 min-h-0">
+                      <div className="flex items-center justify-between gap-3 border-b border-gray-100 px-4 py-3">
                         <div>
-                          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.25em] text-slate-500">
+                          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.25em] text-gray-500">
                             <MessageSquare className="h-4 w-4 text-red-500" />
                             Mis tickets
                           </div>
-                          <p className="mt-1 text-xs text-slate-400">Actualizado: {ticketsUpdatedLabel}</p>
+                          <p className="mt-1 text-xs text-gray-400">Actualizado: {ticketsUpdatedLabel}</p>
                         </div>
                         <button
                           onClick={fetchTickets}
                           disabled={refreshingTickets}
-                          className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-600 transition hover:border-red-300 hover:text-red-600 focus:outline-none focus:ring-2 focus:ring-red-500/30 focus:ring-offset-2 focus:ring-offset-white disabled:cursor-not-allowed disabled:opacity-60"
+                          className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-600 transition hover:border-red-300 hover:text-red-600 focus:outline-none focus:ring-2 focus:ring-red-500/30 focus:ring-offset-2 focus:ring-offset-white disabled:cursor-not-allowed disabled:opacity-60"
                         >
                           <RefreshCw className={`h-4 w-4 ${refreshingTickets ? "animate-spin text-red-500" : ""}`} />
                           {refreshingTickets ? "Actualizando" : "Actualizar"}
@@ -928,7 +975,7 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
                         {isTicketsSkeleton ? (
                           <div className="space-y-2">
                             {[1, 2, 3].map((item) => (
-                              <div key={item} className="h-16 animate-pulse rounded-2xl bg-slate-100/80" />
+                              <div key={item} className="h-16 animate-pulse rounded-2xl bg-gray-100/80" />
                             ))}
                           </div>
                         ) : ticketsError ? (
@@ -936,15 +983,15 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
                             {ticketsError}
                           </div>
                         ) : tickets.length === 0 ? (
-                          <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-6 text-center text-sm text-slate-500">
-                            <p className="font-semibold text-slate-700">Sin tickets abiertos</p>
-                            <p className="mt-2 text-xs text-slate-400">
+                          <div className="rounded-2xl border border-gray-200 bg-gray-50 px-4 py-6 text-center text-sm text-gray-500">
+                            <p className="font-semibold text-gray-700">Sin tickets abiertos</p>
+                            <p className="mt-2 text-xs text-gray-400">
                               Cuando registres una falla la veras aqui junto a su estado.
                             </p>
                           </div>
                         ) : (
                           <>
-                            <div className="grid grid-cols-2 gap-2 text-xs text-slate-500">
+                            <div className="grid grid-cols-2 gap-2 text-xs text-gray-500">
                               <div className="rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2">
                                 <p className="text-[0.65rem] font-semibold uppercase text-amber-600">
                                   Pendientes
@@ -969,19 +1016,18 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
                                   {ticketSummary.reparados}
                                 </p>
                               </div>
-                              <div className="rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2">
-                                <p className="text-[0.65rem] font-semibold uppercase text-slate-600">
+                              <div className="rounded-2xl border border-gray-200 bg-gray-50 px-3 py-2">
+                                <p className="text-[0.65rem] font-semibold uppercase text-gray-600">
                                   Cerrados
                                 </p>
-                                <p className="text-lg font-semibold text-slate-700">
+                                <p className="text-lg font-semibold text-gray-700">
                                   {ticketSummary.cerrados}
                                 </p>
                               </div>
                             </div>
 
-                            <div className="max-h-[300px] space-y-2 overflow-y-auto pr-1">
+                            <div className="space-y-2">
                               {tickets.map((ticket) => {
-                                const isActive = selectedTicketId === ticket.id;
                                 const meta = getTicketStatusMeta(ticket.estado);
                                 const lastUpdate =
                                   ticket.fechaActualizacion ||
@@ -993,23 +1039,15 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
                                   <button
                                     key={ticket.id}
                                     type="button"
-                                    onClick={() => setSelectedTicketId(ticket.id)}
-                                    className={`group w-full text-left rounded-xl border px-3 py-2 transition ${
-                                      isActive
-                                        ? "border-red-300 bg-red-50/80 shadow-lg"
-                                        : "border-slate-200 bg-slate-50/70 hover:border-red-300 hover:bg-red-50/60"
-                                    }`}
+                                    onClick={() => handleOpenTicketDetail(ticket.id)}
+                                    className="group w-full text-left rounded-xl border border-gray-200 bg-gray-50/70 px-3 py-2 transition hover:border-red-300 hover:bg-red-50/60 hover:shadow-md"
                                   >
                                     <div className="flex items-start justify-between gap-2">
                                       <div>
-                                        <p
-                                          className={`text-sm font-semibold ${
-                                            isActive ? "text-red-700" : "text-slate-800"
-                                          }`}
-                                        >
+                                        <p className="text-sm font-semibold text-gray-800 group-hover:text-red-700 transition">
                                           {ticket.titulo}
                                         </p>
-                                        <p className="text-xs text-slate-500">
+                                        <p className="text-xs text-gray-500">
                                           {formatRelativeTime(lastUpdate)}
                                         </p>
                                       </div>
@@ -1021,14 +1059,14 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
                                       </span>
                                     </div>
 
-                                    <div className="mt-3 flex flex-wrap items-center gap-3 text-[0.7rem] text-slate-500">
-                                      <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white/80 px-2.5 py-1 font-medium text-slate-600">
+                                    <div className="mt-3 flex flex-wrap items-center gap-3 text-[0.7rem] text-gray-500">
+                                      <span className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white/80 px-2.5 py-1 font-medium text-gray-600">
                                         <Cpu className="h-3 w-3 text-red-500" />
                                         {ticket.itemsEquipo?.length ?? 0} equipos
                                       </span>
                                       {ticket.asignadoANombre && (
-                                        <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white/80 px-2.5 py-1 font-medium text-slate-600">
-                                          <Users className="h-3 w-3 text-slate-500" />
+                                        <span className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white/80 px-2.5 py-1 font-medium text-gray-600">
+                                          <Users className="h-3 w-3 text-gray-500" />
                                           {ticket.asignadoANombre}
                                         </span>
                                       )}
@@ -1039,113 +1077,6 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
                             </div>
                           </>
                         )}
-
-                        {selectedTicket && (
-                          <div className="rounded-2xl border border-slate-200 bg-gradient-to-br from-slate-50 to-white px-3 py-3 text-xs text-slate-600 shadow-lg">
-                            <div className="flex items-center justify-between mb-2">
-                              <p className="text-sm font-semibold text-slate-800">Detalle del Ticket</p>
-                              <span className="text-xs font-mono text-slate-500 bg-white px-2 py-1 rounded-lg border border-slate-200">
-                                #{selectedTicket.id}
-                              </span>
-                            </div>
-
-                            {selectedTicket.descripcion?.trim() && (
-                              <div className="mb-3 p-2 bg-blue-50 rounded-lg border border-blue-200">
-                                <p className="text-[0.65rem] font-semibold text-blue-700 uppercase tracking-wide mb-1">
-                                  Notas generales
-                                </p>
-                                <p className="text-xs leading-relaxed text-blue-800">
-                                  {selectedTicket.descripcion}
-                                </p>
-                              </div>
-                            )}
-
-                            <div className="mb-3 flex flex-wrap items-center gap-2 text-[0.7rem] text-slate-500">
-                              <span className="inline-flex items-center gap-1 bg-white px-2 py-1 rounded-lg border border-slate-200">
-                                <Clock className="h-3.5 w-3.5 text-slate-400" />
-                                {formatRelativeTime(selectedTicket.fechaActualizacion || selectedTicket.updatedAt || selectedTicket.fechaReporte)}
-                              </span>
-                              <span className="inline-flex items-center gap-1 bg-white px-2 py-1 rounded-lg border border-slate-200">
-                                <Cpu className="h-3.5 w-3.5 text-red-500" />
-                                {selectedTicket.itemsEquipo?.length ?? 0} equipos
-                              </span>
-                            </div>
-
-                            {/* Mostrar equipos individuales con su estado */}
-                            <div className="space-y-2">
-                              <div className="flex items-center justify-between">
-                                <p className="text-xs font-bold text-slate-700">Equipos (seguimiento individual)</p>
-                                {selectedTicket.itemsEquipo && selectedTicket.itemsEquipo.length > 3 && (
-                                  <span className="text-[0.65rem] px-2 py-0.5 bg-slate-200 text-slate-600 rounded-full font-medium">
-                                    Mostrando 3 de {selectedTicket.itemsEquipo.length}
-                                  </span>
-                                )}
-                              </div>
-
-                              {(selectedTicket.itemsEquipo || []).slice(0, 3).map((item, idx) => {
-                                const itemMeta = getTicketStatusMeta(item.estado || 'PENDIENTE');
-                                return (
-                                  <div
-                                    key={item.id}
-                                    className="flex flex-col gap-2 rounded-xl border-2 border-slate-200 bg-white px-3 py-2 shadow-sm hover:border-red-300 transition-colors"
-                                  >
-                                    <div className="flex items-start justify-between gap-2">
-                                      <div className="flex items-center gap-2">
-                                        <div className="h-6 w-6 rounded-lg bg-gradient-to-br from-red-500 to-red-600 flex items-center justify-center text-white font-bold text-[0.65rem]">
-                                          {idx + 1}
-                                        </div>
-                                        <div>
-                                          <p className="text-xs font-bold text-slate-800">
-                                            {item.equipo?.tipo?.nombre || "Equipo"}
-                                          </p>
-                                          {item.equipo?.marca && (
-                                            <p className="text-[0.65rem] text-slate-500">
-                                              {item.equipo.marca.nombre} {item.equipo.modelo?.nombre || ''}
-                                            </p>
-                                          )}
-                                        </div>
-                                      </div>
-                                      <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.6rem] font-semibold ${itemMeta.badge}`}>
-                                        <span className={`h-1.5 w-1.5 rounded-full ${itemMeta.dot}`} />
-                                        {itemMeta.label}
-                                      </span>
-                                    </div>
-                                    <div className="pl-8">
-                                      <p className="text-[0.7rem] text-slate-600 leading-snug">
-                                        {item.descripcionFalla || "Sin descripción"}
-                                      </p>
-                                    </div>
-                                  </div>
-                                );
-                              })}
-
-                              {selectedTicket.itemsEquipo && selectedTicket.itemsEquipo.length > 3 && (
-                                <div className="text-center py-2">
-                                  <p className="text-[0.7rem] font-medium text-slate-500">
-                                    +{selectedTicket.itemsEquipo.length - 3} equipos adicionales con seguimiento individual
-                                  </p>
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="rounded-2xl border border-dashed border-slate-200 bg-white/70 px-4 py-3 shadow-inner">
-                      <div className="flex items-start gap-3">
-                        <Sparkles className="h-5 w-5 text-red-500" />
-                        <div>
-                          <p className="text-sm font-semibold text-slate-800">
-                            Comunicación con soporte
-                          </p>
-                          <p className="mt-1 text-xs text-slate-500">
-                            Pronto agregaremos mensajes bidireccionales para conversar con soporte desde la aplicación.
-                          </p>
-                        </div>
-                      </div>
-                      <div className="mt-4 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-500">
-                        Mientras tanto, cada ticket mostrara su estado actualizado en este panel.
                       </div>
                     </div>
                   </div>
@@ -1170,6 +1101,16 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
           slots={selectedSlots}
           onClose={handleCloseModal}
           onSuccess={handleReporteSuccess}
+          userToken={user.token}
+        />
+      )}
+
+      {showTicketModal && selectedTicket && (
+        <TicketDetailModal
+          ticket={selectedTicket}
+          onClose={handleCloseTicketModal}
+          onCancel={handleCancelTicket}
+          onEdit={handleEditTicket}
           userToken={user.token}
         />
       )}

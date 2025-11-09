@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
 import '../services/api_service.dart';
 import '../models/equipment_model.dart';
+import '../theme/app_theme.dart';
 
 class EquipmentDetailScreen extends StatefulWidget {
   final int equipoId;
@@ -47,20 +48,20 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
     }
   }
 
-  Color _getStatusColor(String estado) {
+  Color _getStatusColor(AppColorPalette palette, String estado) {
     switch (estado) {
       case 'DISPONIBLE':
-        return Colors.green;
+        return palette.chart2;
       case 'EN_USO':
-        return Colors.blue;
+        return palette.chart3;
       case 'MANTENIMIENTO':
-        return Colors.orange;
+        return palette.chart4;
       case 'REPARACION':
-        return Colors.red;
+        return palette.destructive;
       case 'FUERA_SERVICIO':
-        return Colors.grey[800]!;
+        return palette.border;
       default:
-        return Colors.grey;
+        return palette.mutedForeground;
     }
   }
 
@@ -83,34 +84,36 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+    final textTheme = Theme.of(context).textTheme;
     return Scaffold(
-      backgroundColor: const Color(0xFF0f172a),
+      backgroundColor: palette.background,
       appBar: AppBar(
+        backgroundColor: palette.background,
+        surfaceTintColor: Colors.transparent,
         title: Text(
           'Equipo #${widget.equipoId}',
-          style: const TextStyle(
+          style: textTheme.titleLarge?.copyWith(
             fontWeight: FontWeight.bold,
-            color: Color(0xFFf8fafc),
+            color: palette.foreground,
           ),
         ),
-        backgroundColor: const Color(0xFF1e293b),
-        elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFFf8fafc)),
+          icon: Icon(Icons.arrow_back, color: palette.foreground),
           onPressed: () => Navigator.of(context).pop(),
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh, color: Color(0xFF94a3b8)),
+            icon: Icon(Icons.refresh, color: palette.mutedForeground),
             onPressed: _loadEquipment,
             tooltip: 'Recargar',
           ),
         ],
       ),
       body: _isLoading
-          ? const Center(
+          ? Center(
               child: SpinKitFadingCircle(
-                color: Color(0xFFf97316),
+                color: palette.primary,
                 size: 50.0,
               ),
             )
@@ -119,58 +122,56 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.error_outline,
-                        color: Colors.red,
+                        color: palette.destructive,
                         size: 60,
                       ),
-                      const SizedBox(height: 16),
+                      SizedBox(height: 16),
                       Text(
                         'Error al cargar equipo',
-                        style: TextStyle(
-                          color: Colors.red[300],
-                          fontSize: 18,
+                        style: textTheme.titleMedium?.copyWith(
+                          color: palette.destructive,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
-                      const SizedBox(height: 8),
+                      SizedBox(height: 8),
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 24),
                         child: Text(
                           _error!,
-                          style: const TextStyle(
-                            color: Color(0xFF94a3b8),
-                            fontSize: 14,
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: palette.mutedForeground,
                           ),
                           textAlign: TextAlign.center,
                         ),
                       ),
-                      const SizedBox(height: 24),
-                      ElevatedButton.icon(
+                      SizedBox(height: 24),
+                      FilledButton.icon(
                         onPressed: _loadEquipment,
-                        icon: const Icon(Icons.refresh),
-                        label: const Text('Reintentar'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFFf97316),
-                          foregroundColor: const Color(0xFF0f172a),
+                        icon: Icon(Icons.refresh),
+                        label: Text('Reintentar'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: palette.primary,
+                          foregroundColor: palette.primaryForeground,
                         ),
                       ),
                     ],
                   ),
                 )
               : _equipment == null
-                  ? const Center(
+                  ? Center(
                       child: Text(
                         'Equipo no encontrado',
                         style: TextStyle(
-                          color: Color(0xFF94a3b8),
+                          color: palette.mutedForeground,
                           fontSize: 18,
                         ),
                       ),
                     )
                   : RefreshIndicator(
                       onRefresh: _loadEquipment,
-                      color: const Color(0xFFf97316),
+                      color: palette.primary,
                       child: SingleChildScrollView(
                         physics: const AlwaysScrollableScrollPhysics(),
                         padding: const EdgeInsets.all(16),
@@ -179,11 +180,11 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
                           children: [
                             // Estado del equipo
                             Card(
-                              color: const Color(0xFF1e293b),
+                              color: palette.secondary,
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(12),
-                                side: const BorderSide(
-                                  color: Color(0xFF334155),
+                                side: BorderSide(
+                                  color: palette.border,
                                   width: 1,
                                 ),
                               ),
@@ -194,35 +195,42 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
                                     Container(
                                       padding: const EdgeInsets.all(12),
                                       decoration: BoxDecoration(
-                                        color: _getStatusColor(_equipment!.estado)
-                                            .withOpacity(0.2),
+                                        color: _getStatusColor(
+                                          palette,
+                                          _equipment!.estado,
+                                        ).withOpacity(0.2),
                                         borderRadius: BorderRadius.circular(12),
                                       ),
                                       child: Icon(
                                         _getStatusIcon(_equipment!.estado),
-                                        color: _getStatusColor(_equipment!.estado),
+                                        color: _getStatusColor(
+                                          palette,
+                                          _equipment!.estado,
+                                        ),
                                         size: 32,
                                       ),
                                     ),
-                                    const SizedBox(width: 16),
+                                    SizedBox(width: 16),
                                     Expanded(
                                       child: Column(
                                         crossAxisAlignment:
                                             CrossAxisAlignment.start,
                                         children: [
-                                          const Text(
+                                          Text(
                                             'Estado',
                                             style: TextStyle(
-                                              color: Color(0xFF94a3b8),
+                                              color: palette.mutedForeground,
                                               fontSize: 14,
                                             ),
                                           ),
-                                          const SizedBox(height: 4),
+                                          SizedBox(height: 4),
                                           Text(
                                             _equipment!.getEstadoDisplay(),
                                             style: TextStyle(
                                               color: _getStatusColor(
-                                                  _equipment!.estado),
+                                                palette,
+                                                _equipment!.estado,
+                                              ),
                                               fontSize: 20,
                                               fontWeight: FontWeight.bold,
                                             ),
@@ -235,15 +243,15 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
                               ),
                             ),
 
-                            const SizedBox(height: 16),
+                            SizedBox(height: 16),
 
                             // Información del equipo
                             Card(
-                              color: const Color(0xFF1e293b),
+                              color: palette.secondary,
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(12),
-                                side: const BorderSide(
-                                  color: Color(0xFF334155),
+                                side: BorderSide(
+                                  color: palette.border,
                                   width: 1,
                                 ),
                               ),
@@ -252,25 +260,25 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const Text(
+                                    Text(
                                       'Información del Equipo',
                                       style: TextStyle(
-                                        color: Color(0xFFf8fafc),
+                                        color: palette.foreground,
                                         fontSize: 18,
                                         fontWeight: FontWeight.bold,
                                       ),
                                     ),
-                                    const SizedBox(height: 16),
-                                    _buildInfoRow(
+                                    SizedBox(height: 16),
+                                    _buildInfoRow(palette, 
                                         'Tipo', _equipment!.tipo, Icons.category),
                                     if (_equipment!.marca != null)
-                                      _buildInfoRow('Marca', _equipment!.marca!,
+                                      _buildInfoRow(palette, 'Marca', _equipment!.marca!,
                                           Icons.business),
                                     if (_equipment!.modelo != null)
-                                      _buildInfoRow('Modelo',
+                                      _buildInfoRow(palette, 'Modelo',
                                           _equipment!.modelo!, Icons.inventory),
                                     if (_equipment!.numeroSerie != null)
-                                      _buildInfoRow(
+                                      _buildInfoRow(palette, 
                                           'N° de Serie',
                                           _equipment!.numeroSerie!,
                                           Icons.numbers),
@@ -279,16 +287,16 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
                               ),
                             ),
 
-                            const SizedBox(height: 16),
+                            SizedBox(height: 16),
 
                             // Ubicación
                             if (_equipment!.ubicacion != null)
                               Card(
-                                color: const Color(0xFF1e293b),
+                                color: palette.secondary,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12),
-                                  side: const BorderSide(
-                                    color: Color(0xFF334155),
+                                  side: BorderSide(
+                                    color: palette.border,
                                     width: 1,
                                   ),
                                 ),
@@ -297,23 +305,23 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
                                   child: Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
-                                      const Text(
+                                      Text(
                                         'Ubicación',
                                         style: TextStyle(
-                                          color: Color(0xFFf8fafc),
+                                          color: palette.foreground,
                                           fontSize: 18,
                                           fontWeight: FontWeight.bold,
                                         ),
                                       ),
-                                      const SizedBox(height: 16),
+                                      SizedBox(height: 16),
                                       Row(
                                         children: [
-                                          const Icon(
+                                          Icon(
                                             Icons.location_on,
-                                            color: Color(0xFFf97316),
+                                            color: palette.primary,
                                             size: 24,
                                           ),
-                                          const SizedBox(width: 12),
+                                          SizedBox(width: 12),
                                           Expanded(
                                             child: Column(
                                               crossAxisAlignment:
@@ -322,8 +330,8 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
                                                 Text(
                                                   _equipment!.ubicacion!
                                                       .getDisplayName(),
-                                                  style: const TextStyle(
-                                                    color: Color(0xFFf8fafc),
+                                                  style: TextStyle(
+                                                    color: palette.foreground,
                                                     fontSize: 16,
                                                     fontWeight: FontWeight.w600,
                                                   ),
@@ -332,8 +340,8 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
                                                     null)
                                                   Text(
                                                     'Piso ${_equipment!.ubicacion!.piso!.numero}',
-                                                    style: const TextStyle(
-                                                      color: Color(0xFF94a3b8),
+                                                    style: TextStyle(
+                                                      color: palette.mutedForeground,
                                                       fontSize: 14,
                                                     ),
                                                   ),
@@ -347,16 +355,16 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
                                 ),
                               ),
 
-                            const SizedBox(height: 16),
+                            SizedBox(height: 16),
 
                             // Historial de tickets
                             if (_equipment!.historialTickets.isNotEmpty)
                               Card(
-                                color: const Color(0xFF1e293b),
+                                color: palette.secondary,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12),
-                                  side: const BorderSide(
-                                    color: Color(0xFF334155),
+                                  side: BorderSide(
+                                    color: palette.border,
                                     width: 1,
                                   ),
                                 ),
@@ -367,29 +375,29 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
                                     children: [
                                       Row(
                                         children: [
-                                          const Text(
+                                          Text(
                                             'Historial de Tickets',
                                             style: TextStyle(
-                                              color: Color(0xFFf8fafc),
+                                              color: palette.foreground,
                                               fontSize: 18,
                                               fontWeight: FontWeight.bold,
                                             ),
                                           ),
-                                          const SizedBox(width: 8),
+                                          SizedBox(width: 8),
                                           Container(
                                             padding: const EdgeInsets.symmetric(
                                               horizontal: 8,
                                               vertical: 2,
                                             ),
                                             decoration: BoxDecoration(
-                                              color: const Color(0xFFf97316),
+                                              color: palette.primary,
                                               borderRadius:
                                                   BorderRadius.circular(12),
                                             ),
                                             child: Text(
                                               '${_equipment!.historialTickets.length}',
-                                              style: const TextStyle(
-                                                color: Color(0xFF0f172a),
+                                              style: TextStyle(
+                                                color: palette.background,
                                                 fontSize: 12,
                                                 fontWeight: FontWeight.bold,
                                               ),
@@ -397,7 +405,7 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
                                           ),
                                         ],
                                       ),
-                                      const SizedBox(height: 16),
+                                      SizedBox(height: 16),
                                       ...(_equipment!.historialTickets
                                           .take(5)
                                           .map((ticket) {
@@ -408,12 +416,12 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
                                             crossAxisAlignment:
                                                 CrossAxisAlignment.start,
                                             children: [
-                                              const Icon(
+                                              Icon(
                                                 Icons.confirmation_number,
-                                                color: Color(0xFF64748b),
+                                                color: palette.mutedForeground,
                                                 size: 20,
                                               ),
-                                              const SizedBox(width: 12),
+                                              SizedBox(width: 12),
                                               Expanded(
                                                 child: Column(
                                                   crossAxisAlignment:
@@ -421,20 +429,20 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
                                                   children: [
                                                     Text(
                                                       ticket.titulo,
-                                                      style: const TextStyle(
+                                                      style: TextStyle(
                                                         color:
-                                                            Color(0xFFf8fafc),
+                                                            palette.foreground,
                                                         fontSize: 14,
                                                         fontWeight:
                                                             FontWeight.w600,
                                                       ),
                                                     ),
-                                                    const SizedBox(height: 4),
+                                                    SizedBox(height: 4),
                                                     Text(
                                                       '${ticket.fechaCreacion.day}/${ticket.fechaCreacion.month}/${ticket.fechaCreacion.year}',
-                                                      style: const TextStyle(
+                                                      style: TextStyle(
                                                         color:
-                                                            Color(0xFF64748b),
+                                                            palette.mutedForeground,
                                                         fontSize: 12,
                                                       ),
                                                     ),
@@ -456,33 +464,38 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
     );
   }
 
-  Widget _buildInfoRow(String label, String value, IconData icon) {
+  Widget _buildInfoRow(
+    AppColorPalette palette,
+    String label,
+    String value,
+    IconData icon,
+  ) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: Row(
         children: [
           Icon(
             icon,
-            color: const Color(0xFF64748b),
+            color: palette.mutedForeground,
             size: 20,
           ),
-          const SizedBox(width: 12),
+          SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   label,
-                  style: const TextStyle(
-                    color: Color(0xFF64748b),
+                  style: TextStyle(
+                    color: palette.mutedForeground,
                     fontSize: 12,
                   ),
                 ),
-                const SizedBox(height: 2),
+                SizedBox(height: 2),
                 Text(
                   value,
-                  style: const TextStyle(
-                    color: Color(0xFFf8fafc),
+                  style: TextStyle(
+                    color: palette.foreground,
                     fontSize: 16,
                     fontWeight: FontWeight.w500,
                   ),

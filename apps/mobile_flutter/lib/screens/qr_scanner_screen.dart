@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import '../theme/app_theme.dart';
 import 'equipment_detail_by_qr_screen.dart';
 
 class QRScannerScreen extends StatefulWidget {
@@ -25,6 +26,7 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
   }
 
   void _handleQRDetected(BarcodeCapture capture) async {
+    final palette = context.palette;
     if (_isProcessing) return;
 
     final List<Barcode> barcodes = capture.barcodes;
@@ -49,14 +51,14 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
         showDialog(
           context: context,
           builder: (context) => AlertDialog(
-            backgroundColor: const Color(0xFF1e293b),
-            title: const Text(
+            backgroundColor: palette.secondary,
+            title: Text(
               'Código vacío',
-              style: TextStyle(color: Color(0xFFf8fafc)),
+              style: TextStyle(color: palette.foreground),
             ),
-            content: const Text(
+            content: Text(
               'El código QR está vacío',
-              style: TextStyle(color: Color(0xFF94a3b8)),
+              style: TextStyle(color: palette.mutedForeground),
             ),
             actions: [
               TextButton(
@@ -66,9 +68,9 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
                     _isProcessing = false;
                   });
                 },
-                child: const Text(
+                child: Text(
                   'Reintentar',
-                  style: TextStyle(color: Color(0xFFf97316)),
+                  style: TextStyle(color: palette.primary),
                 ),
               ),
             ],
@@ -91,39 +93,39 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
       final shouldNavigate = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
-          backgroundColor: const Color(0xFF1e293b),
+          backgroundColor: palette.secondary,
           title: Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.check_circle,
-                color: Color(0xFFf97316),
+                color: palette.primary,
               ),
-              const SizedBox(width: 8),
-              const Text(
+              SizedBox(width: 8),
+              Text(
                 'QR Escaneado',
-                style: TextStyle(color: Color(0xFFf8fafc)),
+                style: TextStyle(color: palette.foreground),
               ),
             ],
           ),
           content: Text(
             'Código: $qrCode\n\n¿Deseas ver los detalles del equipo?',
-            style: const TextStyle(color: Color(0xFF94a3b8)),
+            style: TextStyle(color: palette.mutedForeground),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(false),
-              child: const Text(
+              child: Text(
                 'Cancelar',
-                style: TextStyle(color: Color(0xFF94a3b8)),
+                style: TextStyle(color: palette.mutedForeground),
               ),
             ),
             ElevatedButton(
               onPressed: () => Navigator.of(context).pop(true),
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFf97316),
-                foregroundColor: const Color(0xFF0f172a),
+                backgroundColor: palette.primary,
+                foregroundColor: palette.background,
               ),
-              child: const Text('Ver Detalle'),
+              child: Text('Ver Detalle'),
             ),
           ],
         ),
@@ -145,8 +147,9 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Scaffold(
-      backgroundColor: const Color(0xFF0f172a),
+      backgroundColor: palette.background,
       body: Stack(
         children: [
           // Cámara
@@ -168,37 +171,37 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
                       colors: [
-                        const Color(0xFF0f172a).withOpacity(0.9),
-                        const Color(0xFF0f172a).withOpacity(0.0),
+                        palette.background.withOpacity(0.9),
+                        palette.background.withOpacity(0.0),
                       ],
                     ),
                   ),
                   child: Column(
                     children: [
-                      const Text(
+                      Text(
                         'Escanear Código QR',
                         style: TextStyle(
-                          color: Color(0xFFf8fafc),
+                          color: palette.foreground,
                           fontSize: 24,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      const Text(
+                      SizedBox(height: 8),
+                      Text(
                         'Apunta la cámara al código QR del equipo',
                         style: TextStyle(
-                          color: Color(0xFF94a3b8),
+                          color: palette.mutedForeground,
                           fontSize: 14,
                         ),
                         textAlign: TextAlign.center,
                       ),
-                      const SizedBox(height: 8),
+                      SizedBox(height: 8),
                       Text(
                         _isProcessing ? 'PROCESANDO...' : 'BUSCANDO...',
                         style: TextStyle(
                           color: _isProcessing
-                              ? const Color(0xFFf97316)
-                              : const Color(0xFF94a3b8),
+                              ? palette.primary
+                              : palette.mutedForeground,
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
                         ),
@@ -223,14 +226,14 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
                         child: Container(
                           width: 40,
                           height: 40,
-                          decoration: const BoxDecoration(
+                          decoration: BoxDecoration(
                             border: Border(
                               top: BorderSide(
-                                color: Color(0xFFf97316),
+                                color: palette.primary,
                                 width: 4,
                               ),
                               left: BorderSide(
-                                color: Color(0xFFf97316),
+                                color: palette.primary,
                                 width: 4,
                               ),
                             ),
@@ -244,14 +247,14 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
                         child: Container(
                           width: 40,
                           height: 40,
-                          decoration: const BoxDecoration(
+                          decoration: BoxDecoration(
                             border: Border(
                               top: BorderSide(
-                                color: Color(0xFFf97316),
+                                color: palette.primary,
                                 width: 4,
                               ),
                               right: BorderSide(
-                                color: Color(0xFFf97316),
+                                color: palette.primary,
                                 width: 4,
                               ),
                             ),
@@ -265,14 +268,14 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
                         child: Container(
                           width: 40,
                           height: 40,
-                          decoration: const BoxDecoration(
+                          decoration: BoxDecoration(
                             border: Border(
                               bottom: BorderSide(
-                                color: Color(0xFFf97316),
+                                color: palette.primary,
                                 width: 4,
                               ),
                               left: BorderSide(
-                                color: Color(0xFFf97316),
+                                color: palette.primary,
                                 width: 4,
                               ),
                             ),
@@ -286,14 +289,14 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
                         child: Container(
                           width: 40,
                           height: 40,
-                          decoration: const BoxDecoration(
+                          decoration: BoxDecoration(
                             border: Border(
                               bottom: BorderSide(
-                                color: Color(0xFFf97316),
+                                color: palette.primary,
                                 width: 4,
                               ),
                               right: BorderSide(
-                                color: Color(0xFFf97316),
+                                color: palette.primary,
                                 width: 4,
                               ),
                             ),
@@ -316,15 +319,15 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
                       colors: [
-                        const Color(0xFF0f172a).withOpacity(0.0),
-                        const Color(0xFF0f172a).withOpacity(0.9),
+                        palette.background.withOpacity(0.0),
+                        palette.background.withOpacity(0.9),
                       ],
                     ),
                   ),
                   child: Column(
                     children: [
                       if (_isProcessing)
-                        const Padding(
+                        Padding(
                           padding: EdgeInsets.only(bottom: 16),
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,
@@ -335,7 +338,7 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
                                   valueColor: AlwaysStoppedAnimation<Color>(
-                                    Color(0xFFf97316),
+                                    palette.primary,
                                   ),
                                 ),
                               ),
@@ -343,7 +346,7 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
                               Text(
                                 'Procesando...',
                                 style: TextStyle(
-                                  color: Color(0xFFf8fafc),
+                                  color: palette.foreground,
                                   fontSize: 14,
                                   fontWeight: FontWeight.w600,
                                 ),
@@ -359,20 +362,20 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
                             onPressed: () {
                               cameraController.toggleTorch();
                             },
-                            icon: const Icon(
+                            icon: Icon(
                               Icons.flash_on,
-                              color: Color(0xFFf97316),
+                              color: palette.primary,
                               size: 28,
                             ),
                           ),
                           // Cancel button
                           ElevatedButton.icon(
                             onPressed: () => Navigator.of(context).pop(),
-                            icon: const Icon(Icons.close),
-                            label: const Text('Cancelar'),
+                            icon: Icon(Icons.close),
+                            label: Text('Cancelar'),
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF1f2937),
-                              foregroundColor: const Color(0xFFf8fafc),
+                              backgroundColor: palette.secondary,
+                              foregroundColor: palette.foreground,
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 24,
                                 vertical: 12,
@@ -384,9 +387,9 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
                             onPressed: () {
                               cameraController.switchCamera();
                             },
-                            icon: const Icon(
+                            icon: Icon(
                               Icons.flip_camera_android,
-                              color: Color(0xFFf97316),
+                              color: palette.primary,
                               size: 28,
                             ),
                           ),

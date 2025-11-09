@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
 import '../services/api_service.dart';
 import '../models/ticket_model.dart';
+import '../theme/app_theme.dart';
 import 'qr_scanner_screen.dart';
 import 'lab_map_screen.dart';
 
@@ -232,33 +233,34 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
 
   // Cerrar ticket (solo cuando todos los items están REPARADO)
   Future<void> _closeTicket() async {
+    final palette = context.palette;
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF1e293b),
-        title: const Text(
+        backgroundColor: palette.secondary,
+        title: Text(
           '¿Cerrar ticket?',
-          style: TextStyle(color: Color(0xFFf8fafc)),
+          style: TextStyle(color: palette.foreground),
         ),
-        content: const Text(
+        content: Text(
           'Esta acción marcará el ticket como cerrado y los equipos como activos. ¿Deseas continuar?',
-          style: TextStyle(color: Color(0xFF94a3b8)),
+          style: TextStyle(color: palette.mutedForeground),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text(
+            child: Text(
               'Cancelar',
-              style: TextStyle(color: Color(0xFF94a3b8)),
+              style: TextStyle(color: palette.mutedForeground),
             ),
           ),
           ElevatedButton(
             onPressed: () => Navigator.of(context).pop(true),
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFf97316),
-              foregroundColor: const Color(0xFF0f172a),
+              backgroundColor: palette.primary,
+              foregroundColor: palette.background,
             ),
-            child: const Text('Cerrar Ticket'),
+            child: Text('Cerrar Ticket'),
           ),
         ],
       ),
@@ -314,38 +316,40 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+    final textTheme = Theme.of(context).textTheme;
     // Verificar si todos los items están REPARADO
     final allItemsResolved = _ticket.itemsEquipo.isNotEmpty &&
         _ticket.itemsEquipo.every((item) => item.estado == 'REPARADO');
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0f172a),
+      backgroundColor: palette.background,
       appBar: AppBar(
-        title: const Text(
+        backgroundColor: palette.background,
+        surfaceTintColor: Colors.transparent,
+        title: Text(
           'Detalles del Ticket',
-          style: TextStyle(
+          style: textTheme.titleLarge?.copyWith(
             fontWeight: FontWeight.bold,
-            color: Color(0xFFf8fafc),
+            color: palette.foreground,
           ),
         ),
-        backgroundColor: const Color(0xFF1e293b),
-        elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFFf8fafc)),
+          icon: Icon(Icons.arrow_back, color: palette.foreground),
           onPressed: () => Navigator.of(context).pop(),
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh, color: Color(0xFFf8fafc)),
+            icon: Icon(Icons.refresh, color: palette.foreground),
             onPressed: _reloadTicket,
             tooltip: 'Recargar',
           ),
         ],
       ),
       body: _isLoading
-          ? const Center(
+          ? Center(
               child: SpinKitFadingCircle(
-                color: Color(0xFFf97316),
+                color: palette.primary,
                 size: 50.0,
               ),
             )
@@ -356,11 +360,11 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                 children: [
                   // Header con título y estado
                   Card(
-                    color: const Color(0xFF1e293b),
+                    color: palette.secondary,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
-                      side: const BorderSide(
-                        color: Color(0xFF334155),
+                      side: BorderSide(
+                        color: palette.border,
                         width: 1,
                       ),
                     ),
@@ -371,13 +375,13 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                         children: [
                           Text(
                             _ticket.titulo,
-                            style: const TextStyle(
-                              color: Color(0xFFf8fafc),
+                            style: TextStyle(
+                              color: palette.foreground,
                               fontSize: 20,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
-                          const SizedBox(height: 12),
+                          SizedBox(height: 12),
                           Row(
                             children: [
                               Container(
@@ -399,7 +403,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 12),
+                              SizedBox(width: 12),
                               Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 12,
@@ -425,34 +429,34 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                               ),
                             ],
                           ),
-                          const SizedBox(height: 12),
+                          SizedBox(height: 12),
                           Row(
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.access_time,
                                 size: 16,
-                                color: Color(0xFF64748b),
+                                color: palette.mutedForeground,
                               ),
-                              const SizedBox(width: 6),
+                              SizedBox(width: 6),
                               Text(
                                 '${_ticket.fechaCreacion.day}/${_ticket.fechaCreacion.month}/${_ticket.fechaCreacion.year}',
-                                style: const TextStyle(
-                                  color: Color(0xFF64748b),
+                                style: TextStyle(
+                                  color: palette.mutedForeground,
                                   fontSize: 14,
                                 ),
                               ),
                               if (_ticket.reportadoPorNombre != null) ...[
-                                const SizedBox(width: 16),
-                                const Icon(
+                                SizedBox(width: 16),
+                                Icon(
                                   Icons.person,
                                   size: 16,
-                                  color: Color(0xFF64748b),
+                                  color: palette.mutedForeground,
                                 ),
-                                const SizedBox(width: 6),
+                                SizedBox(width: 6),
                                 Text(
                                   _ticket.reportadoPorNombre!,
-                                  style: const TextStyle(
-                                    color: Color(0xFF64748b),
+                                  style: TextStyle(
+                                    color: palette.mutedForeground,
                                     fontSize: 14,
                                   ),
                                 ),
@@ -464,17 +468,17 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                     ),
                   ),
 
-                  const SizedBox(height: 16),
+                  SizedBox(height: 16),
 
                   // Descripción general
                   if (_ticket.descripcion != null &&
                       _ticket.descripcion!.isNotEmpty)
                     Card(
-                      color: const Color(0xFF1e293b),
+                      color: palette.secondary,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
-                        side: const BorderSide(
-                          color: Color(0xFF334155),
+                        side: BorderSide(
+                          color: palette.border,
                           width: 1,
                         ),
                       ),
@@ -483,19 +487,19 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
+                            Text(
                               'Notas Generales',
                               style: TextStyle(
-                                color: Color(0xFFf8fafc),
+                                color: palette.foreground,
                                 fontSize: 18,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
-                            const SizedBox(height: 12),
+                            SizedBox(height: 12),
                             Text(
                               _ticket.descripcion!,
-                              style: const TextStyle(
-                                color: Color(0xFF94a3b8),
+                              style: TextStyle(
+                                color: palette.mutedForeground,
                                 fontSize: 16,
                               ),
                             ),
@@ -504,7 +508,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                       ),
                     ),
 
-                  const SizedBox(height: 16),
+                  SizedBox(height: 16),
 
                   // Banner informativo sobre seguimiento individual
                   Container(
@@ -531,12 +535,12 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                           color: Colors.blue[300],
                           size: 24,
                         ),
-                        const SizedBox(width: 12),
-                        const Expanded(
+                        SizedBox(width: 12),
+                        Expanded(
                           child: Text(
                             'Cada equipo tiene seguimiento independiente. Escanea el QR de cada uno para iniciar la reparación.',
                             style: TextStyle(
-                              color: Color(0xFFf8fafc),
+                              color: palette.foreground,
                               fontSize: 13,
                             ),
                           ),
@@ -545,7 +549,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                     ),
                   ),
 
-                  const SizedBox(height: 12),
+                  SizedBox(height: 12),
 
                   // Banner informativo sobre estado ACTIVO
                   Container(
@@ -572,12 +576,12 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                           color: Colors.green[300],
                           size: 22,
                         ),
-                        const SizedBox(width: 12),
-                        const Expanded(
+                        SizedBox(width: 12),
+                        Expanded(
                           child: Text(
                             'Los equipos se marcarán como ACTIVO cuando cierres el ticket completo.',
                             style: TextStyle(
-                              color: Color(0xFFf8fafc),
+                              color: palette.foreground,
                               fontSize: 12,
                             ),
                           ),
@@ -586,16 +590,16 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                     ),
                   ),
 
-                  const SizedBox(height: 16),
+                  SizedBox(height: 16),
 
                   // EQUIPOS con seguimiento individual
                   if (_ticket.itemsEquipo.isNotEmpty)
                     Card(
-                      color: const Color(0xFF1e293b),
+                      color: palette.secondary,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
-                        side: const BorderSide(
-                          color: Color(0xFF334155),
+                        side: BorderSide(
+                          color: palette.border,
                           width: 1,
                         ),
                       ),
@@ -607,10 +611,10 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                const Text(
+                                Text(
                                   'Equipos (Seguimiento Individual)',
                                   style: TextStyle(
-                                    color: Color(0xFFf8fafc),
+                                    color: palette.foreground,
                                     fontSize: 18,
                                     fontWeight: FontWeight.bold,
                                   ),
@@ -621,13 +625,13 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                                     vertical: 4,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFFf97316),
+                                    color: palette.primary,
                                     borderRadius: BorderRadius.circular(12),
                                   ),
                                   child: Text(
                                     '${_ticket.itemsEquipo.length}',
-                                    style: const TextStyle(
-                                      color: Color(0xFF0f172a),
+                                    style: TextStyle(
+                                      color: palette.background,
                                       fontSize: 12,
                                       fontWeight: FontWeight.bold,
                                     ),
@@ -635,27 +639,31 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 16),
+                            SizedBox(height: 16),
                             ..._ticket.itemsEquipo.asMap().entries.map((entry) {
                               final index = entry.key;
                               final item = entry.value;
-                              return _buildEquipmentItemCard(item, index + 1);
+                              return _buildEquipmentItemCard(
+                                palette,
+                                item,
+                                index + 1,
+                              );
                             }).toList(),
                           ],
                         ),
                       ),
                     ),
 
-                  const SizedBox(height: 16),
+                  SizedBox(height: 16),
 
                   // Ver en mapa
                   if (_ticket.laboratorioId != null || _ticket.aulaId != null)
                     Card(
-                      color: const Color(0xFF1e293b),
+                      color: palette.secondary,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
-                        side: const BorderSide(
-                          color: Color(0xFF334155),
+                        side: BorderSide(
+                          color: palette.border,
                           width: 1,
                         ),
                       ),
@@ -669,25 +677,25 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                               Container(
                                 padding: const EdgeInsets.all(12),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFFf97316)
+                                  color: palette.primary
                                       .withOpacity(0.2),
                                   borderRadius: BorderRadius.circular(12),
                                 ),
-                                child: const Icon(
+                                child: Icon(
                                   Icons.map,
-                                  color: Color(0xFFf97316),
+                                  color: palette.primary,
                                   size: 28,
                                 ),
                               ),
-                              const SizedBox(width: 16),
-                              const Expanded(
+                              SizedBox(width: 16),
+                              Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
                                       'Ver Ubicación en Mapa',
                                       style: TextStyle(
-                                        color: Color(0xFFf8fafc),
+                                        color: palette.foreground,
                                         fontSize: 18,
                                         fontWeight: FontWeight.bold,
                                       ),
@@ -696,16 +704,16 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                                     Text(
                                       'Ver equipos en el layout del laboratorio',
                                       style: TextStyle(
-                                        color: Color(0xFF94a3b8),
+                                        color: palette.mutedForeground,
                                         fontSize: 14,
                                       ),
                                     ),
                                   ],
                                 ),
                               ),
-                              const Icon(
+                              Icon(
                                 Icons.arrow_forward_ios,
-                                color: Color(0xFF64748b),
+                                color: palette.mutedForeground,
                                 size: 20,
                               ),
                             ],
@@ -714,7 +722,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                       ),
                     ),
 
-                  const SizedBox(height: 16),
+                  SizedBox(height: 16),
 
                   // Botón cerrar ticket (solo si todos están REPARADO)
                   if (allItemsResolved && _ticket.estado != 'CERRADO')
@@ -722,8 +730,8 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                       width: double.infinity,
                       child: ElevatedButton.icon(
                         onPressed: _closeTicket,
-                        icon: const Icon(Icons.check_circle),
-                        label: const Text('Cerrar Ticket'),
+                        icon: Icon(Icons.check_circle),
+                        label: Text('Cerrar Ticket'),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.green,
                           foregroundColor: Colors.white,
@@ -737,7 +745,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                       ),
                     ),
 
-                  const SizedBox(height: 80),
+                  SizedBox(height: 80),
                 ],
               ),
             ),
@@ -745,13 +753,17 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
   }
 
   // Widget para cada item de equipo con su estado y acciones
-  Widget _buildEquipmentItemCard(TicketEquipmentItem item, int number) {
+  Widget _buildEquipmentItemCard(
+    AppColorPalette palette,
+    TicketEquipmentItem item,
+    int number,
+  ) {
     final statusColor = _getItemStatusColor(item.estado);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
-        color: const Color(0xFF0f172a),
+        color: palette.background,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: statusColor.withOpacity(0.3),
@@ -782,7 +794,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                       colors: [
-                        const Color(0xFFf97316),
+                        palette.primary,
                         Colors.deepOrange[700]!,
                       ],
                     ),
@@ -791,7 +803,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                   child: Center(
                     child: Text(
                       '$number',
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.bold,
                         fontSize: 16,
@@ -799,7 +811,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(width: 12),
+                SizedBox(width: 12),
                 // Info del equipo
                 Expanded(
                   child: Column(
@@ -807,8 +819,8 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                     children: [
                       Text(
                         item.equipo?.tipo ?? 'Equipo #${item.equipoId}',
-                        style: const TextStyle(
-                          color: Color(0xFFf8fafc),
+                        style: TextStyle(
+                          color: palette.foreground,
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
                         ),
@@ -820,8 +832,8 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                             item.equipo?.marca,
                             item.equipo?.modelo
                           ].where((e) => e != null).join(' - '),
-                          style: const TextStyle(
-                            color: Color(0xFF64748b),
+                          style: TextStyle(
+                            color: palette.mutedForeground,
                             fontSize: 13,
                           ),
                         ),
@@ -853,7 +865,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                           shape: BoxShape.circle,
                         ),
                       ),
-                      const SizedBox(width: 6),
+                      SizedBox(width: 6),
                       Text(
                         item.getEstadoDisplay(),
                         style: TextStyle(
@@ -891,12 +903,12 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.warning_rounded,
                           color: Colors.red,
                           size: 20,
                         ),
-                        const SizedBox(width: 8),
+                        SizedBox(width: 8),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -904,13 +916,13 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                               if (item.tipoFalla != null)
                                 Text(
                                   item.tipoFalla!.nombre,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     color: Colors.red,
                                     fontSize: 14,
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
-                              const SizedBox(height: 4),
+                              SizedBox(height: 4),
                               Text(
                                 item.descripcionFalla!,
                                 style: TextStyle(
@@ -925,7 +937,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                     ),
                   ),
 
-                const SizedBox(height: 12),
+                SizedBox(height: 12),
 
                 // Acciones según el estado del item
                 if (item.estado == 'PENDIENTE') ...[
@@ -934,11 +946,11 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                     width: double.infinity,
                     child: ElevatedButton.icon(
                       onPressed: () => _scanQRForItem(item),
-                      icon: const Icon(Icons.qr_code_scanner),
-                      label: const Text('Escanear QR para Comenzar'),
+                      icon: Icon(Icons.qr_code_scanner),
+                      label: Text('Escanear QR para Comenzar'),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFf97316),
-                        foregroundColor: const Color(0xFF0f172a),
+                        backgroundColor: palette.primary,
+                        foregroundColor: palette.background,
                         padding: const EdgeInsets.symmetric(
                           vertical: 14,
                         ),
@@ -965,13 +977,13 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                       children: [
                         Row(
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.build,
                               color: Colors.blue,
                               size: 18,
                             ),
-                            const SizedBox(width: 8),
-                            const Text(
+                            SizedBox(width: 8),
+                            Text(
                               'Notas del Técnico',
                               style: TextStyle(
                                 color: Colors.blue,
@@ -981,35 +993,35 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                             ),
                           ],
                         ),
-                        const SizedBox(height: 10),
+                        SizedBox(height: 10),
                         TextField(
                           controller: _notesControllers[item.id],
                           maxLines: 3,
-                          style: const TextStyle(color: Color(0xFFf8fafc)),
+                          style: TextStyle(color: palette.foreground),
                           decoration: InputDecoration(
                             hintText:
                                 'Describe las acciones realizadas...',
-                            hintStyle: const TextStyle(
-                              color: Color(0xFF64748b),
+                            hintStyle: TextStyle(
+                              color: palette.mutedForeground,
                               fontSize: 13,
                             ),
                             filled: true,
-                            fillColor: const Color(0xFF1e293b),
+                            fillColor: palette.secondary,
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
-                              borderSide: const BorderSide(
-                                color: Color(0xFF334155),
+                              borderSide: BorderSide(
+                                color: palette.border,
                               ),
                             ),
                             enabledBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
-                              borderSide: const BorderSide(
-                                color: Color(0xFF334155),
+                              borderSide: BorderSide(
+                                color: palette.border,
                               ),
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
-                              borderSide: const BorderSide(
+                              borderSide: BorderSide(
                                 color: Colors.blue,
                                 width: 2,
                               ),
@@ -1019,13 +1031,13 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  SizedBox(height: 12),
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton.icon(
                       onPressed: () => _markItemResolved(item),
-                      icon: const Icon(Icons.check_circle),
-                      label: const Text('Marcar como Resuelto'),
+                      icon: Icon(Icons.check_circle),
+                      label: Text('Marcar como Resuelto'),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.green,
                         foregroundColor: Colors.white,
@@ -1052,13 +1064,13 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                     ),
                     child: Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.check_circle,
                           color: Colors.green,
                           size: 24,
                         ),
-                        const SizedBox(width: 12),
-                        const Expanded(
+                        SizedBox(width: 12),
+                        Expanded(
                           child: Text(
                             'Equipo Reparado',
                             style: TextStyle(
@@ -1081,29 +1093,29 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                   ),
                   if (item.notasTecnico != null &&
                       item.notasTecnico!.isNotEmpty) ...[
-                    const SizedBox(height: 8),
+                    SizedBox(height: 8),
                     Container(
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF1e293b),
+                        color: palette.secondary,
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'Notas:',
                             style: TextStyle(
-                              color: Color(0xFF94a3b8),
+                              color: palette.mutedForeground,
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
-                          const SizedBox(height: 4),
+                          SizedBox(height: 4),
                           Text(
                             item.notasTecnico!,
-                            style: const TextStyle(
-                              color: Color(0xFF94a3b8),
+                            style: TextStyle(
+                              color: palette.mutedForeground,
                               fontSize: 12,
                             ),
                           ),

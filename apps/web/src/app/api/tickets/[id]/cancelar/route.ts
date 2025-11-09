@@ -1,0 +1,189 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { prisma } from '@/lib/prisma';
+import { decode } from 'next-auth/jwt';
+
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'PATCH, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+};
+
+// OPTIONS handler for CORS preflight
+export async function OPTIONS() {
+  return NextResponse.json({}, { headers: corsHeaders });
+}
+
+// PATCH /api/tickets/[id]/cancelar - Cancelar ticket (solo si está PENDIENTE)
+export async function PATCH(
+  req: NextRequest,
+  { params }: { params: { id: string } }
+) {
+  try {
+    // Verificar token JWT
+    const authHeader = req.headers.get('authorization');
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return NextResponse.json(
+        { error: 'Token de autenticación requerido' },
+        { status: 401, headers: corsHeaders }
+      );
+    }
+
+    const token = authHeader.substring(7);
+
+    const decoded = await decode({
+      token: token,
+      secret: process.env.NEXTAUTH_SECRET!,
+    });
+
+    if (!decoded) {
+      return NextResponse.json(
+        { error: 'Token inválido o expirado' },
+        { status: 401, headers: corsHeaders }
+      );
+    }
+
+    const ticketId = parseInt(params.id);
+
+    // Obtener motivo opcional del body
+    const body = await req.json().catch(() => ({}));
+    const motivo = typeof body?.motivo === 'string' ? body.motivo.trim() : 'Cancelado por el usuario';
+
+    // Buscar el ticket con sus equipos
+    const ticket = await prisma.ticket.findUnique({
+      where: { id: ticketId },
+      include: {
+        itemsEquipo: {
+          include: {
+            equipo: true,
+          },
+        },
+      },
+    });
+
+    if (!ticket) {
+      return NextResponse.json(
+        { error: 'Ticket no encontrado' },
+        { status: 404, headers: corsHeaders }
+      );
+    }
+
+    // RF016: Solo se puede cancelar si está en estado PENDIENTE
+    if (ticket.estado !== 'PENDIENTE') {
+      return NextResponse.json(
+        {
+          error: 'Solo se pueden cancelar tickets en estado PENDIENTE',
+          estadoActual: ticket.estado
+        },
+        { status: 400, headers: corsHeaders }
+      );
+    }
+
+    // Opcional: Verificar que el usuario sea el que reportó el ticket
+    // (Comentado por ahora, puedes descomentarlo si quieres esta validación)
+    /*
+    const usuarioId = typeof decoded.credencialDocenteId === 'string' ? decoded.credencialDocenteId :
+                      typeof decoded.id === 'string' ? decoded.id :
+                      String(decoded.id || '');
+
+    if (ticket.reportadoPor !== usuarioId && decoded.rol !== 'ADMIN' && decoded.rol !== 'SOPORTE_TECNICO') {
+      return NextResponse.json(
+        { error: 'No tienes permiso para cancelar este ticket' },
+        { status: 403, headers: corsHeaders }
+      );
+    }
+    */
+
+    const nombreUsuario = typeof decoded.name === 'string' ? decoded.name :
+                         typeof decoded.username === 'string' ? decoded.username :
+                         'Usuario';
+
+    // Agregar comentario de cancelación
+    await prisma.comentarioTicket.create({
+      data: {
+        ticketId,
+        autorId: String(decoded.credencialDocenteId || decoded.id || 'desktop'),
+        autorNombre: nombreUsuario,
+        autorTipo: 'PROFESOR',
+        mensaje: `[Cancelación] ${motivo}`,
+      },
+    });
+
+    // Cancelar el ticket
+    const ticketCancelado = await prisma.ticket.update({
+      where: { id: ticketId },
+      data: {
+        estado: 'CANCELADO',
+        fechaCierre: new Date(),
+      },
+    });
+
+    // Obtener IDs de todos los equipos del ticket
+    const equiposIds = ticket.itemsEquipo.map(item => item.equipoId);
+
+    // Revertir equipos que están en FALLA_REPORTADA a ACTIVO
+    // (Los equipos en otros estados se mantienen sin cambios)
+    const equiposARevertir = ticket.itemsEquipo.filter(
+      item => item.equipo?.estado === 'FALLA_REPORTADA'
+    );
+
+    if (equiposARevertir.length > 0) {
+      // Actualizar solo los equipos FALLA_REPORTADA a ACTIVO
+      await prisma.equipo.updateMany({
+        where: {
+          id: {
+            in: equiposARevertir.map(item => item.equipoId),
+          },
+        },
+        data: {
+          estado: 'ACTIVO',
+        },
+      });
+
+      // Crear entradas en el historial para los equipos que cambiaron de estado
+      for (const item of equiposARevertir) {
+        await prisma.historialEquipo.create({
+          data: {
+            equipoId: item.equipoId,
+            accion: 'CAMBIO_ESTADO',
+            detalle: `Ticket #${ticketId} cancelado por ${nombreUsuario} - Equipo reactivado`,
+            responsable: nombreUsuario,
+            estadoAnterior: 'FALLA_REPORTADA',
+            estadoNuevo: 'ACTIVO',
+          },
+        });
+      }
+
+      console.log(`✅ ${equiposARevertir.length} equipos revertidos a ACTIVO al cancelar ticket #${ticketId}`);
+    } else {
+      console.log(`ℹ️ No hay equipos en estado FALLA_REPORTADA en el ticket #${ticketId}`);
+    }
+
+    // Emitir evento de actualización para sincronización en tiempo real (RF034)
+    try {
+      const { publishEvent } = await import('@/lib/realtime/publisher');
+      await publishEvent('equipos-updated', {
+        type: 'ticket-cancelled',
+        ticketId,
+        equiposIds,
+      });
+      console.log('📢 Evento publicado: ticket-cancelled', ticketId);
+    } catch (e) {
+      console.warn('No se pudo publicar evento de actualización:', e);
+    }
+
+    return NextResponse.json(
+      {
+        success: true,
+        message: 'Ticket cancelado correctamente',
+        ticket: ticketCancelado,
+      },
+      { headers: corsHeaders }
+    );
+  } catch (error) {
+    console.error('Error al cancelar ticket:', error);
+    return NextResponse.json(
+      { error: 'Error al cancelar ticket' },
+      { status: 500, headers: corsHeaders }
+    );
+  }
+}

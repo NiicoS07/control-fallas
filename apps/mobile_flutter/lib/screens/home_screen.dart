@@ -3,7 +3,9 @@ import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import '../services/api_service.dart';
 import '../models/ticket_model.dart';
+import '../theme/app_theme.dart';
 import 'login_screen.dart';
+import 'settings_screen.dart';
 import 'ticket_detail_screen.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
 
@@ -57,67 +59,78 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Color _getPriorityColor(String prioridad) {
+  Color _getPriorityColor(AppColorPalette palette, String prioridad) {
     switch (prioridad) {
       case 'CRITICA':
-        return Colors.red;
+        return palette.destructive;
       case 'ALTA':
-        return Colors.orange;
+        return palette.chart1;
       case 'MEDIA':
-        return Colors.yellow[700]!;
+        return palette.chart4;
       case 'BAJA':
-        return Colors.green;
+        return palette.chart2;
       default:
-        return Colors.grey;
+        return palette.mutedForeground;
     }
   }
 
-  Color _getStatusColor(String estado) {
+  Color _getStatusColor(AppColorPalette palette, String estado) {
     switch (estado) {
       case 'PENDIENTE':
-        return Colors.grey;
+        return palette.border;
       case 'EN_PROGRESO':
-        return Colors.blue;
+        return palette.chart3;
       case 'RESUELTO':
-        return Colors.green;
+        return palette.chart2;
       case 'CERRADO':
-        return Colors.grey[800]!;
+        return palette.mutedForeground;
       default:
-        return Colors.grey;
+        return palette.mutedForeground;
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+    final textTheme = Theme.of(context).textTheme;
     return Scaffold(
-      backgroundColor: const Color(0xFF0f172a),
+      backgroundColor: palette.background,
       appBar: AppBar(
-        title: const Text(
+        backgroundColor: palette.background,
+        surfaceTintColor: Colors.transparent,
+        leading: IconButton(
+          icon: Icon(Icons.settings, color: palette.foreground),
+          onPressed: () {
+            Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const SettingsScreen()),
+            );
+          },
+          tooltip: 'Configuración',
+        ),
+        title: Text(
           'Mis Tickets',
-          style: TextStyle(
+          style: textTheme.titleLarge?.copyWith(
             fontWeight: FontWeight.bold,
-            color: Color(0xFFf8fafc),
+            color: palette.foreground,
           ),
         ),
-        backgroundColor: const Color(0xFF1e293b),
-        elevation: 0,
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh, color: Color(0xFF94a3b8)),
+            icon: Icon(Icons.refresh, color: palette.mutedForeground),
             onPressed: _loadTickets,
             tooltip: 'Recargar',
           ),
           IconButton(
-            icon: const Icon(Icons.logout, color: Color(0xFF94a3b8)),
+            icon: Icon(Icons.logout, color: palette.mutedForeground),
             onPressed: _handleLogout,
             tooltip: 'Cerrar sesión',
           ),
         ],
       ),
       body: _isLoading
-          ? const Center(
+          ? Center(
               child: SpinKitFadingCircle(
-                color: Color(0xFFf97316),
+                color: palette.primary,
                 size: 50.0,
               ),
             )
@@ -126,17 +139,16 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.error_outline,
-                        color: Colors.red,
+                        color: palette.destructive,
                         size: 60,
                       ),
                       const SizedBox(height: 16),
                       Text(
                         'Error al cargar tickets',
-                        style: TextStyle(
-                          color: Colors.red[300],
-                          fontSize: 18,
+                        style: textTheme.titleMedium?.copyWith(
+                          color: palette.destructive,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -145,21 +157,20 @@ class _HomeScreenState extends State<HomeScreen> {
                         padding: const EdgeInsets.symmetric(horizontal: 24),
                         child: Text(
                           _error!,
-                          style: const TextStyle(
-                            color: Color(0xFF94a3b8),
-                            fontSize: 14,
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: palette.mutedForeground,
                           ),
                           textAlign: TextAlign.center,
                         ),
                       ),
                       const SizedBox(height: 24),
-                      ElevatedButton.icon(
+                      FilledButton.icon(
                         onPressed: _loadTickets,
                         icon: const Icon(Icons.refresh),
                         label: const Text('Reintentar'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFFf97316),
-                          foregroundColor: const Color(0xFF0f172a),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: palette.primary,
+                          foregroundColor: palette.primaryForeground,
                         ),
                       ),
                     ],
@@ -173,22 +184,21 @@ class _HomeScreenState extends State<HomeScreen> {
                           Icon(
                             Icons.inbox_outlined,
                             size: 80,
-                            color: Colors.grey[700],
+                            color: palette.mutedForeground,
                           ),
                           const SizedBox(height: 16),
                           Text(
                             'No tienes tickets asignados',
-                            style: TextStyle(
-                              color: Colors.grey[500],
-                              fontSize: 18,
+                            style: textTheme.titleMedium?.copyWith(
+                              color: palette.foreground,
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            'Los tickets aparecerán aquí cuando se reporten fallas',
-                            style: TextStyle(
-                              color: Colors.grey[600],
-                              fontSize: 14,
+                            'Los tickets apareceran aqui cuando se reporten fallas',
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: palette.mutedForeground,
                             ),
                             textAlign: TextAlign.center,
                           ),
@@ -197,19 +207,19 @@ class _HomeScreenState extends State<HomeScreen> {
                     )
                   : RefreshIndicator(
                       onRefresh: _loadTickets,
-                      color: const Color(0xFFf97316),
+                      color: palette.primary,
                       child: ListView.builder(
                         padding: const EdgeInsets.all(16),
                         itemCount: _tickets.length,
                         itemBuilder: (context, index) {
                           final ticket = _tickets[index];
                           return Card(
-                            color: const Color(0xFF1e293b),
+                            color: palette.secondary,
                             margin: const EdgeInsets.only(bottom: 12),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
-                              side: const BorderSide(
-                                color: Color(0xFF334155),
+                              side: BorderSide(
+                                color: palette.border,
                                 width: 1,
                               ),
                             ),
@@ -239,10 +249,11 @@ class _HomeScreenState extends State<HomeScreen> {
                                         Expanded(
                                           child: Text(
                                             ticket.titulo,
-                                            style: const TextStyle(
+                                            style: textTheme.titleMedium
+                                                ?.copyWith(
                                               fontSize: 16,
                                               fontWeight: FontWeight.bold,
-                                              color: Color(0xFFf8fafc),
+                                              color: palette.foreground,
                                             ),
                                           ),
                                         ),
@@ -253,13 +264,16 @@ class _HomeScreenState extends State<HomeScreen> {
                                           ),
                                           decoration: BoxDecoration(
                                             color: _getPriorityColor(
-                                                    ticket.prioridad)
-                                                .withOpacity(0.2),
+                                              palette,
+                                              ticket.prioridad,
+                                            ).withOpacity(0.2),
                                             borderRadius:
                                                 BorderRadius.circular(6),
                                             border: Border.all(
                                               color: _getPriorityColor(
-                                                  ticket.prioridad),
+                                                palette,
+                                                ticket.prioridad,
+                                              ),
                                               width: 1,
                                             ),
                                           ),
@@ -267,7 +281,9 @@ class _HomeScreenState extends State<HomeScreen> {
                                             ticket.getPrioridadDisplay(),
                                             style: TextStyle(
                                               color: _getPriorityColor(
-                                                  ticket.prioridad),
+                                                palette,
+                                                ticket.prioridad,
+                                              ),
                                               fontSize: 12,
                                               fontWeight: FontWeight.bold,
                                             ),
@@ -280,8 +296,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                         ticket.descripcion!.isNotEmpty)
                                       Text(
                                         ticket.descripcion!,
-                                        style: const TextStyle(
-                                          color: Color(0xFF94a3b8),
+                                        style: textTheme.bodyMedium?.copyWith(
+                                          color: palette.mutedForeground,
                                           fontSize: 14,
                                         ),
                                         maxLines: 2,
@@ -297,33 +313,35 @@ class _HomeScreenState extends State<HomeScreen> {
                                           ),
                                           decoration: BoxDecoration(
                                             color: _getStatusColor(
-                                                    ticket.estado)
-                                                .withOpacity(0.2),
+                                              palette,
+                                              ticket.estado,
+                                            ).withOpacity(0.2),
                                             borderRadius:
                                                 BorderRadius.circular(6),
                                           ),
                                           child: Text(
                                             ticket.getEstadoDisplay(),
                                             style: TextStyle(
-                                              color:
-                                                  _getStatusColor(ticket.estado),
+                                              color: _getStatusColor(
+                                                palette,
+                                                ticket.estado,
+                                              ),
                                               fontSize: 12,
                                               fontWeight: FontWeight.w600,
                                             ),
                                           ),
                                         ),
                                         const SizedBox(width: 12),
-                                        const Icon(
+                                        Icon(
                                           Icons.access_time,
                                           size: 14,
-                                          color: Color(0xFF64748b),
+                                          color: palette.mutedForeground,
                                         ),
                                         const SizedBox(width: 4),
                                         Text(
                                           '${ticket.fechaCreacion.day}/${ticket.fechaCreacion.month}/${ticket.fechaCreacion.year}',
-                                          style: const TextStyle(
-                                            color: Color(0xFF64748b),
-                                            fontSize: 12,
+                                          style: textTheme.bodySmall?.copyWith(
+                                            color: palette.mutedForeground,
                                           ),
                                         ),
                                       ],

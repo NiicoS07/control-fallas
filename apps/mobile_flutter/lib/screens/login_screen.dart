@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../providers/auth_provider.dart';
+import '../theme/app_theme.dart';
 import 'home_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -26,6 +28,7 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _handleLogin() async {
     if (!_formKey.currentState!.validate()) return;
 
+    final palette = context.palette;
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
 
     final success = await authProvider.login(
@@ -40,117 +43,116 @@ class _LoginScreenState extends State<LoginScreen> {
     } else if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(authProvider.error ?? 'Error al iniciar sesión'),
-          backgroundColor: Colors.red,
+          content: Text(authProvider.error ?? 'Error al iniciar sesion'),
+          backgroundColor: palette.destructive,
         ),
       );
     }
   }
 
+  InputDecoration _buildInputDecoration({
+    required AppColorPalette palette,
+    required String label,
+    required IconData icon,
+    Widget? suffixIcon,
+  }) {
+    final baseBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(16),
+      borderSide: BorderSide(color: palette.border),
+    );
+
+    return InputDecoration(
+      labelText: label,
+      labelStyle: TextStyle(color: palette.mutedForeground),
+      prefixIcon: Icon(icon, color: palette.mutedForeground),
+      suffixIcon: suffixIcon,
+      filled: true,
+      fillColor: palette.secondary,
+      border: baseBorder,
+      enabledBorder: baseBorder,
+      focusedBorder: baseBorder.copyWith(
+        borderSide: BorderSide(
+          color: palette.primary,
+          width: 2,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+    final textTheme = Theme.of(context).textTheme;
+
     return Scaffold(
-      backgroundColor: const Color(0xFF0f172a),
+      backgroundColor: palette.background,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24.0),
+            padding: const EdgeInsets.all(24),
             child: Form(
               key: _formKey,
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // Logo o título
-                  const Icon(
+                  Icon(
                     Icons.build_circle,
                     size: 80,
-                    color: Color(0xFFf97316),
+                    color: palette.primary,
                   ),
                   const SizedBox(height: 24),
-                  const Text(
+                  Text(
                     'Control de Fallas',
-                    style: TextStyle(
-                      fontSize: 32,
+                    style: textTheme.headlineSmall?.copyWith(
                       fontWeight: FontWeight.bold,
-                      color: Color(0xFFf8fafc),
+                      color: palette.foreground,
                     ),
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 8),
-                  const Text(
-                    'Sistema de Soporte Técnico',
-                    style: TextStyle(
-                      fontSize: 16,
-                      color: Color(0xFF94a3b8),
+                  Text(
+                    'Sistema de Soporte Tecnico',
+                    style: textTheme.bodyLarge?.copyWith(
+                      color: palette.mutedForeground,
                     ),
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 48),
-
-                  // Email field
                   TextFormField(
                     controller: _emailController,
                     keyboardType: TextInputType.emailAddress,
-                    style: const TextStyle(color: Color(0xFFf8fafc)),
-                    decoration: InputDecoration(
-                      labelText: 'Correo electrónico',
-                      labelStyle: const TextStyle(color: Color(0xFF94a3b8)),
-                      prefixIcon: const Icon(
-                        Icons.email_outlined,
-                        color: Color(0xFF94a3b8),
-                      ),
-                      filled: true,
-                      fillColor: const Color(0xFF1e293b),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide.none,
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: const BorderSide(
-                          color: Color(0xFF334155),
-                          width: 1,
-                        ),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: const BorderSide(
-                          color: Color(0xFFf97316),
-                          width: 2,
-                        ),
-                      ),
+                    style: TextStyle(color: palette.foreground),
+                    decoration: _buildInputDecoration(
+                      palette: palette,
+                      label: 'Correo electronico',
+                      icon: Icons.email_outlined,
                     ),
                     validator: (value) {
                       if (value == null || value.isEmpty) {
                         return 'Por favor ingresa tu correo';
                       }
                       if (!value.contains('@')) {
-                        return 'Por favor ingresa un correo válido';
+                        return 'Por favor ingresa un correo valido';
                       }
                       return null;
                     },
                   ),
                   const SizedBox(height: 16),
-
-                  // Password field
                   TextFormField(
                     controller: _passwordController,
                     obscureText: _obscurePassword,
-                    style: const TextStyle(color: Color(0xFFf8fafc)),
-                    decoration: InputDecoration(
-                      labelText: 'Contraseña',
-                      labelStyle: const TextStyle(color: Color(0xFF94a3b8)),
-                      prefixIcon: const Icon(
-                        Icons.lock_outline,
-                        color: Color(0xFF94a3b8),
-                      ),
+                    style: TextStyle(color: palette.foreground),
+                    decoration: _buildInputDecoration(
+                      palette: palette,
+                      label: 'Contrasena',
+                      icon: Icons.lock_outline,
                       suffixIcon: IconButton(
                         icon: Icon(
                           _obscurePassword
                               ? Icons.visibility_outlined
                               : Icons.visibility_off_outlined,
-                          color: const Color(0xFF94a3b8),
+                          color: palette.mutedForeground,
                         ),
                         onPressed: () {
                           setState(() {
@@ -158,67 +160,39 @@ class _LoginScreenState extends State<LoginScreen> {
                           });
                         },
                       ),
-                      filled: true,
-                      fillColor: const Color(0xFF1e293b),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide.none,
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: const BorderSide(
-                          color: Color(0xFF334155),
-                          width: 1,
-                        ),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: const BorderSide(
-                          color: Color(0xFFf97316),
-                          width: 2,
-                        ),
-                      ),
                     ),
                     validator: (value) {
                       if (value == null || value.isEmpty) {
-                        return 'Por favor ingresa tu contraseña';
+                        return 'Por favor ingresa tu contrasena';
                       }
                       if (value.length < 6) {
-                        return 'La contraseña debe tener al menos 6 caracteres';
+                        return 'La contrasena debe tener al menos 6 caracteres';
                       }
                       return null;
                     },
                   ),
                   const SizedBox(height: 32),
-
-                  // Login button
                   Consumer<AuthProvider>(
                     builder: (context, authProvider, child) {
                       return ElevatedButton(
                         onPressed:
                             authProvider.isLoading ? null : _handleLogin,
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFFf97316),
-                          foregroundColor: const Color(0xFF0f172a),
                           padding: const EdgeInsets.symmetric(vertical: 16),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          elevation: 0,
                         ),
                         child: authProvider.isLoading
-                            ? const SizedBox(
+                            ? SizedBox(
                                 height: 20,
                                 width: 20,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
                                   valueColor: AlwaysStoppedAnimation<Color>(
-                                    Color(0xFF0f172a),
+                                    palette.primaryForeground,
                                   ),
                                 ),
                               )
                             : const Text(
-                                'Iniciar Sesión',
+                                'Iniciar Sesion',
                                 style: TextStyle(
                                   fontSize: 16,
                                   fontWeight: FontWeight.bold,
