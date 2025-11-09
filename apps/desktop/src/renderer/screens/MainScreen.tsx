@@ -9,6 +9,7 @@ import type { LucideIcon } from "lucide-react";
 import LabMapView from "../components/LabMapView";
 import ReporteFallaModal from "../components/ReporteFallaModal";
 import TicketDetailModal from "../components/TicketDetailModal";
+import EditTicketModal from "../components/EditTicketModal";
 import {
   MapPin,
   AlertCircle,
@@ -215,6 +216,7 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
   const [ticketsUpdatedAt, setTicketsUpdatedAt] = useState<number | null>(null);
   const [selectedTicketId, setSelectedTicketId] = useState<number | null>(null);
   const [showTicketModal, setShowTicketModal] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
 
   const userRef = useRef(user);
   const apiUrlRef = useRef(API_URL);
@@ -473,12 +475,9 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
 
         case 'ticket-closed':
         case 'ticket-cancelled':
-          // Actualizar los equipos afectados y el ticket
-          if (data.equiposIds && Array.isArray(data.equiposIds)) {
-            data.equiposIds.forEach((equipoId: number) => {
-              updateEquipoInLayout(equipoId);
-            });
-          }
+          // Recargar laboratorio completo para asegurar sincronización correcta
+          fetchLaboratorio();
+          // Actualizar el ticket específico
           if (data.ticketId) {
             updateTicket(data.ticketId);
           }
@@ -724,19 +723,30 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
     });
 
     if (!response.ok) {
-      throw new Error('No se pudo cancelar el ticket');
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.error || 'No se pudo cancelar el ticket');
     }
 
-    // Recargar tickets después de cancelar
-    await fetchTickets();
-  }, [fetchTickets]);
+    // Recargar todo para asegurar sincronización
+    await Promise.all([
+      fetchTickets(),
+      fetchLaboratorio()
+    ]);
+
+    console.log('✅ Ticket cancelado y datos actualizados');
+  }, [fetchTickets, fetchLaboratorio]);
 
   const handleEditTicket = useCallback((ticketId: number) => {
-    // TODO: Implementar edición de ticket (RF017)
-    console.log('Editar ticket:', ticketId);
-    // Por ahora solo mostramos un mensaje
-    alert('Funcionalidad de edición en desarrollo');
+    setSelectedTicketId(ticketId);
+    setShowTicketModal(false); // Cerrar modal de detalle
+    setShowEditModal(true); // Abrir modal de edición
   }, []);
+
+  const handleEditSuccess = useCallback(() => {
+    // Recargar tickets después de editar
+    fetchTickets();
+    fetchLaboratorio();
+  }, [fetchTickets, fetchLaboratorio]);
 
   const handleOpenTicketDetail = useCallback((ticketId: number) => {
     setSelectedTicketId(ticketId);
@@ -745,6 +755,10 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
 
   const handleCloseTicketModal = useCallback(() => {
     setShowTicketModal(false);
+  }, []);
+
+  const handleCloseEditModal = useCallback(() => {
+    setShowEditModal(false);
   }, []);
 
   function handleReporteSuccess() {
@@ -1111,6 +1125,15 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
           onClose={handleCloseTicketModal}
           onCancel={handleCancelTicket}
           onEdit={handleEditTicket}
+          userToken={user.token}
+        />
+      )}
+
+      {showEditModal && selectedTicket && (
+        <EditTicketModal
+          ticket={selectedTicket}
+          onClose={handleCloseEditModal}
+          onSuccess={handleEditSuccess}
           userToken={user.token}
         />
       )}

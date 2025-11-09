@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, Clock, Cpu, Users, MessageSquare, Edit3, XCircle, AlertTriangle } from 'lucide-react';
+import { X, Clock, Cpu, Users, MessageSquare, Edit3, XCircle, AlertTriangle, AlertCircle } from 'lucide-react';
 
 interface Ticket {
   id: number;
@@ -129,6 +129,7 @@ function formatRelativeTime(input?: string | number | Date | null) {
 function TicketDetailModal({ ticket, onClose, onCancel, onEdit }: TicketDetailModalProps) {
   const [cancelling, setCancelling] = useState(false);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
 
   const meta = getTicketStatusMeta(ticket.estado);
   const lastUpdate =
@@ -144,12 +145,15 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit }: TicketDetailMo
     if (!onCancel) return;
 
     setCancelling(true);
+    setCancelError(null);
     try {
       await onCancel(ticket.id);
       setShowCancelConfirm(false);
       onClose();
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error al cancelar ticket:', error);
+      setCancelError(error.message || 'Error al cancelar el ticket');
+      setShowCancelConfirm(false);
     } finally {
       setCancelling(false);
     }
@@ -294,6 +298,14 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit }: TicketDetailMo
 
         {/* Footer con botones de acción */}
         <div className="sticky bottom-0 border-t border-gray-200 bg-white px-6 py-4">
+          {/* Mensaje de error */}
+          {cancelError && (
+            <div className="mb-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 flex items-center gap-2">
+              <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0" />
+              <p className="text-sm font-medium text-red-700">{cancelError}</p>
+            </div>
+          )}
+
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               {/* Botón Editar - RF017 */}
