@@ -102,7 +102,7 @@ export async function PATCH(
             updateItemData.tipoFallaId = item.tipoFallaId;
           }
 
-          await prisma.itemEquipoTicket.update({
+          await prisma.ticketEquipoItem.update({
             where: { id: item.id },
             data: updateItemData,
           });
