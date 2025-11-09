@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
+import 'package:firebase_database/firebase_database.dart';
 import '../services/api_service.dart';
 import '../models/ticket_model.dart';
 import '../theme/app_theme.dart';
+import 'dart:async';
 
 class TicketChatScreen extends StatefulWidget {
   final Ticket ticket;
@@ -26,6 +28,8 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
   bool _isSending = false;
   String? _error;
 
+  StreamSubscription<DatabaseEvent>? _firebaseSubscription;
+
   @override
   void initState() {
     super.initState();
@@ -34,10 +38,38 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _scrollToBottom();
     });
+
+    // Escuchar actualizaciones en tiempo real de Firebase
+    _setupFirebaseListener();
+  }
+
+  void _setupFirebaseListener() {
+    try {
+      final database = FirebaseDatabase.instance;
+      final ref = database.ref('equipos-updated');
+
+      _firebaseSubscription = ref.onValue.listen((event) {
+        final data = event.snapshot.value as Map<dynamic, dynamic>?;
+        if (data != null) {
+          final type = data['type'];
+          final ticketId = data['ticketId'];
+
+          // Si es un evento relacionado con este ticket, recargar comentarios
+          if (ticketId == widget.ticket.id &&
+              (type == 'ticket-comment' || type == 'ticket-updated')) {
+            _reloadTicket();
+          }
+        }
+      });
+    } catch (e) {
+      print('Error al configurar Firebase listener: $e');
+      // Continuar sin tiempo real si Firebase no está disponible
+    }
   }
 
   @override
   void dispose() {
+    _firebaseSubscription?.cancel();
     _messageController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -57,31 +89,49 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
     final mensaje = _messageController.text.trim();
     if (mensaje.isEmpty || _isSending) return;
 
+    // Limpiar input inmediatamente
+    _messageController.clear();
+
+    // Crear mensaje optimista
+    final optimisticMessage = TicketComment.optimistic(
+      mensaje: mensaje,
+      autorNombre: 'Tú', // O el nombre del usuario actual
+      autorTipo: 'SOPORTE_TECNICO',
+    );
+
+    // Agregar mensaje optimista a la lista inmediatamente
     setState(() {
-      _isSending = true;
+      _comentarios.add(optimisticMessage);
       _error = null;
     });
 
+    // Scroll al final
+    Future.delayed(const Duration(milliseconds: 100), () {
+      _scrollToBottom();
+    });
+
+    // Enviar mensaje al servidor en background
     try {
-      await _apiService.addComment(widget.ticket.id, mensaje);
+      final response = await _apiService.addComment(widget.ticket.id, mensaje);
 
-      // Limpiar input
-      _messageController.clear();
-
-      // Recargar ticket para obtener comentarios actualizados
-      await _reloadTicket();
-
-      // Scroll al final
-      Future.delayed(const Duration(milliseconds: 100), () {
-        _scrollToBottom();
+      // Reemplazar mensaje optimista con el del servidor
+      setState(() {
+        final index = _comentarios.indexWhere((c) => c.id == optimisticMessage.id);
+        if (index != -1) {
+          _comentarios[index] = TicketComment.fromJson(response).copyWith(
+            status: MessageStatus.sent,
+          );
+        }
       });
     } catch (e) {
+      // Marcar mensaje como fallido
       setState(() {
-        _error = e.toString();
-      });
-    } finally {
-      setState(() {
-        _isSending = false;
+        final index = _comentarios.indexWhere((c) => c.id == optimisticMessage.id);
+        if (index != -1) {
+          // Remover mensaje fallido y mostrar error
+          _comentarios.removeAt(index);
+        }
+        _error = 'Error al enviar mensaje: ${e.toString().replaceAll('Exception: ', '')}';
       });
     }
   }
@@ -98,6 +148,11 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
         final ticket = Ticket.fromJson(updatedTicket);
         setState(() {
           _comentarios = ticket.comentarios;
+        });
+
+        // Hacer scroll al final después de recargar
+        Future.delayed(const Duration(milliseconds: 100), () {
+          _scrollToBottom();
         });
       }
     } catch (e) {
@@ -119,6 +174,32 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
       return 'Hace ${difference.inDays} d';
     } else {
       return '${dateTime.day}/${dateTime.month}/${dateTime.year}';
+    }
+  }
+
+  Widget _buildStatusIcon(MessageStatus status) {
+    switch (status) {
+      case MessageStatus.sending:
+        // Reloj para "enviando"
+        return const Icon(
+          Icons.access_time,
+          size: 14,
+          color: Colors.grey,
+        );
+      case MessageStatus.sent:
+        // Doble check gris para "enviado"
+        return const Icon(
+          Icons.done_all,
+          size: 16,
+          color: Colors.grey,
+        );
+      case MessageStatus.read:
+        // Doble check azul para "leído"
+        return Icon(
+          Icons.done_all,
+          size: 16,
+          color: Colors.blue[600],
+        );
     }
   }
 
@@ -211,6 +292,7 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
                         padding: const EdgeInsets.all(16),
                         itemCount: _comentarios.length,
                         itemBuilder: (context, index) {
+                          // Los comentarios vienen ordenados del más antiguo al más reciente
                           final comentario = _comentarios[index];
                           return _buildMessageBubble(comentario, palette);
                         },
@@ -243,7 +325,7 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
               ),
             ),
 
-          // Input de mensaje
+          // Input de mensaje (solo si el ticket está asignado a mí)
           Container(
             decoration: BoxDecoration(
               color: palette.secondary,
@@ -252,7 +334,8 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
               ),
             ),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: Row(
+            child: widget.ticket.asignado != null
+                ? Row(
               children: [
                 Expanded(
                   child: TextField(
@@ -309,6 +392,20 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
                   ),
                 ),
               ],
+            )
+                : Center(
+              child: Padding(
+                padding: const EdgeInsets.all(16.0),
+                child: Text(
+                  'Debes tomar este ticket para poder enviar mensajes',
+                  style: TextStyle(
+                    color: palette.mutedForeground,
+                    fontSize: 14,
+                    fontStyle: FontStyle.italic,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ),
             ),
           ),
         ],
@@ -377,17 +474,27 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
                   ),
                 ),
 
-                // Timestamp
+                // Timestamp con ticks de estado
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                  child: Text(
-                    _formatTime(comentario.createdAt),
-                    style: TextStyle(
-                      color: isSoporte
-                          ? Colors.blue[600]
-                          : palette.mutedForeground,
-                      fontSize: 11,
-                    ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _formatTime(comentario.createdAt),
+                        style: TextStyle(
+                          color: isSoporte
+                              ? Colors.blue[600]
+                              : palette.mutedForeground,
+                          fontSize: 11,
+                        ),
+                      ),
+                      // Mostrar ticks solo si soy el autor (soporte)
+                      if (isSoporte) ...[
+                        const SizedBox(width: 4),
+                        _buildStatusIcon(comentario.status),
+                      ],
+                    ],
                   ),
                 ),
               ],

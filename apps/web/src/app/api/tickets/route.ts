@@ -265,8 +265,7 @@ export async function GET(req: NextRequest) {
           },
         },
         comentarios: {
-          orderBy: { createdAt: 'desc' },
-          take: 5,
+          orderBy: { createdAt: 'asc' }, // Ascendente: más antiguos primero, recientes al final
         },
       },
       orderBy: { fechaReporte: 'desc' },

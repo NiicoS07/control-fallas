@@ -59,6 +59,7 @@ dependencies:
   # Firebase Cloud Messaging for push notifications
   firebase_core: ^3.10.0
   firebase_messaging: ^15.1.5
+  firebase_database: ^11.3.10
 
   # Local notifications
   flutter_local_notifications: ^18.0.1

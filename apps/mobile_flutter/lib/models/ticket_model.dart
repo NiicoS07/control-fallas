@@ -226,12 +226,20 @@ class FallaType {
   }
 }
 
+enum MessageStatus {
+  sending,    // Enviando (reloj o tick simple)
+  sent,       // Enviado (doble tick gris)
+  read,       // Leído (doble tick azul)
+}
+
 class TicketComment {
   final int id;
   final String mensaje;
   final DateTime createdAt;
   final String? autorNombre;
   final String? autorTipo; // 'PROFESOR', 'DOCENTE', 'SOPORTE_TECNICO'
+  final MessageStatus status;
+  final bool isOptimistic; // True si es un mensaje temporal (no confirmado por servidor)
 
   TicketComment({
     required this.id,
@@ -239,6 +247,8 @@ class TicketComment {
     required this.createdAt,
     this.autorNombre,
     this.autorTipo,
+    this.status = MessageStatus.sent,
+    this.isOptimistic = false,
   });
 
   factory TicketComment.fromJson(Map<String, dynamic> json) {
@@ -250,6 +260,35 @@ class TicketComment {
           : DateTime.now(),
       autorNombre: json['autorNombre'] ?? json['autor'],
       autorTipo: json['autorTipo'],
+      status: MessageStatus.sent, // Mensajes del servidor ya están enviados
+      isOptimistic: false,
+    );
+  }
+
+  // Crear mensaje optimista (temporal)
+  TicketComment.optimistic({
+    required this.mensaje,
+    required this.autorNombre,
+    required this.autorTipo,
+  }) : id = DateTime.now().millisecondsSinceEpoch, // ID temporal
+       createdAt = DateTime.now(),
+       status = MessageStatus.sending,
+       isOptimistic = true;
+
+  // Copiar con nuevos valores
+  TicketComment copyWith({
+    int? id,
+    MessageStatus? status,
+    bool? isOptimistic,
+  }) {
+    return TicketComment(
+      id: id ?? this.id,
+      mensaje: mensaje,
+      createdAt: createdAt,
+      autorNombre: autorNombre,
+      autorTipo: autorTipo,
+      status: status ?? this.status,
+      isOptimistic: isOptimistic ?? this.isOptimistic,
     );
   }
 

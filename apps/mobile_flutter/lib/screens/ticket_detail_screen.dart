@@ -232,6 +232,77 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     }
   }
 
+  // Liberar ticket (quitar asignación)
+  Future<void> _liberarTicket() async {
+    final palette = context.palette;
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: palette.secondary,
+        title: Text(
+          '¿Liberar este ticket?',
+          style: TextStyle(color: palette.foreground),
+        ),
+        content: Text(
+          'El ticket volverá a estado PENDIENTE y estará disponible para que otro técnico lo tome.',
+          style: TextStyle(color: palette.mutedForeground),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(
+              'Cancelar',
+              style: TextStyle(color: palette.mutedForeground),
+            ),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.orange[700],
+              foregroundColor: Colors.white,
+            ),
+            child: Text('Liberar'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm == true) {
+      setState(() {
+        _isLoading = true;
+      });
+
+      try {
+        await _apiService.liberarTicket(_ticket.id);
+
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Ticket liberado exitosamente'),
+              backgroundColor: Colors.orange,
+            ),
+          );
+
+          // Volver a la pantalla anterior
+          Navigator.of(context).pop();
+        }
+      } catch (e) {
+        if (mounted) {
+          setState(() {
+            _isLoading = false;
+          });
+
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Error: ${e.toString().replaceAll('Exception: ', '')}'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+      }
+    }
+  }
+
   // Cerrar ticket (solo cuando todos los items están REPARADO)
   Future<void> _closeTicket() async {
     final palette = context.palette;
@@ -824,6 +895,29 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                         ),
                       ),
                     ),
+
+                  // Botón liberar ticket (si está asignado a mí y no está cerrado)
+                  if (_ticket.asignado != null && _ticket.estado != 'CERRADO' && _ticket.estado != 'CANCELADO') ...[
+                    SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: _liberarTicket,
+                        icon: Icon(Icons.person_remove),
+                        label: Text('Liberar Ticket'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.orange[700],
+                          side: BorderSide(color: Colors.orange[700]!),
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 16,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
 
                   SizedBox(height: 80),
                 ],
