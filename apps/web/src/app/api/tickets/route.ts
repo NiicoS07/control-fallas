@@ -169,6 +169,24 @@ export async function POST(req: NextRequest) {
       console.warn('No se pudo publicar evento de actualización:', e);
     }
 
+    // Enviar notificación push a la app móvil (RF020)
+    try {
+      const { sendNotificationToTopic } = await import('@/lib/firebase-admin');
+      await sendNotificationToTopic(
+        'soporte-tickets', // Topic al que están suscritos los técnicos
+        'Nuevo Ticket Reportado',
+        `${titulo} - ${equipos.length} equipo${equipos.length === 1 ? '' : 's'}`,
+        {
+          ticketId: ticket.id.toString(),
+          type: 'new-ticket',
+        }
+      );
+      console.log('📱 Notificación push enviada para ticket:', ticket.id);
+    } catch (e) {
+      console.warn('No se pudo enviar notificación push:', e);
+      // No fallar si las notificaciones no están configuradas
+    }
+
     console.log('✅ Ticket creado exitosamente:', ticket.id);
     return NextResponse.json(ticket, { status: 201, headers: corsHeaders });
   } catch (error) {

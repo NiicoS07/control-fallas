@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "553732175905",
+    "project_id": "control-fallas-inacap",
+    "storage_bucket": "control-fallas-inacap.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:553732175905:android:00a89f2eb8ab13c91f8b60",
+        "android_client_info": {
+          "package_name": "com.nico07.controlfallasmobile.mobile_flutter"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDnVBR9EnUuU1Ew9ykD0HSXARy21tZ7ThY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

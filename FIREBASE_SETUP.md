@@ -1,313 +1,272 @@
-# 🔥 Configuración de Firebase para Sincronización en Tiempo Real
+# Configuración de Firebase para Control de Fallas
 
-Este documento explica cómo configurar Firebase para habilitar la sincronización en tiempo real en producción (Vercel).
+Esta guía te ayudará a configurar Firebase Cloud Messaging (FCM) para las notificaciones push en la aplicación móvil.
 
-## 📋 Resumen
+## Prerequisitos
 
-- **Desarrollo local:** Usa `BroadcastChannel` (sin configuración necesaria)
-- **Producción (Vercel):** Usa `Firebase Firestore` para sincronización real entre usuarios
+- Cuenta de Google/Firebase
+- Proyecto Firebase creado
+- Flutter instalado
+- Node.js instalado
 
 ---
 
-## 🚀 Paso 1: Crear proyecto en Firebase
+## Paso 1: Configurar Firebase Console
+
+### 1.1 Acceder a Firebase Console
 
 1. Ve a [Firebase Console](https://console.firebase.google.com/)
-2. Haz clic en **"Add project"** (Crear proyecto)
-3. Nombre del proyecto: `control-fallas` (o el que prefieras)
-4. Habilita Google Analytics si lo deseas (opcional)
-5. Haz clic en **"Create project"**
+2. Selecciona tu proyecto `control-fallas-inacap` (o créalo si no existe)
+
+### 1.2 Agregar aplicación Android
+
+1. En la página principal del proyecto, haz clic en el ícono de Android para agregar una app Android
+2. Ingresa los siguientes datos:
+   - **Nombre del paquete Android**: `com.nico07.controlfallasmobile.mobile_flutter`
+   - **Alias de la app** (opcional): Control de Fallas Mobile
+   - **Certificado de firma SHA-1** (opcional por ahora)
+3. Haz clic en **Registrar app**
+
+### 1.3 Descargar google-services.json
+
+1. Después de registrar la app, descarga el archivo `google-services.json`
+2. **IMPORTANTE**: Copia este archivo a:
+   ```
+   apps/mobile_flutter/android/app/google-services.json
+   ```
+3. Reemplaza el archivo de plantilla que está actualmente en esa ubicación
 
 ---
 
-## 🔑 Paso 2: Obtener credenciales del cliente (Frontend)
+## Paso 2: Actualizar firebase_options.dart
 
-### 2.1 Registrar una aplicación web
+Después de descargar `google-services.json`, necesitas actualizar el archivo de configuración de Flutter:
 
-1. En Firebase Console, ve a **Project Settings** (⚙️ > Project settings)
-2. En la sección **"Your apps"**, haz clic en el ícono **`</>`** (Web)
-3. Nombre de la app: `control-fallas-web`
-4. **NO** marques "Firebase Hosting" (ya usamos Vercel)
-5. Haz clic en **"Register app"**
+1. Abre el archivo: `apps/mobile_flutter/lib/firebase_options.dart`
 
-### 2.2 Copiar las credenciales
+2. Reemplaza los valores de plantilla con los valores reales de tu `google-services.json`:
 
-Verás un objeto como este:
-
-```javascript
-const firebaseConfig = {
-  apiKey: "AIzaSyXXXXXXXXXXXXXXXXXXXXXXXXX",
-  authDomain: "control-fallas.firebaseapp.com",
-  projectId: "control-fallas",
-  storageBucket: "control-fallas.appspot.com",
-  messagingSenderId: "123456789012",
-  appId: "1:123456789012:web:abcdef123456"
-};
+```dart
+static const FirebaseOptions android = FirebaseOptions(
+  apiKey: 'AIzaSy...', // current_key del google-services.json
+  appId: '1:553732175905:android:...', // mobilesdk_app_id del google-services.json
+  messagingSenderId: '553732175905', // project_number del google-services.json
+  projectId: 'control-fallas-inacap', // project_id del google-services.json
+  storageBucket: 'control-fallas-inacap.appspot.com', // storage_bucket del google-services.json
+);
 ```
 
-### 2.3 Agregar a Vercel (variables de entorno públicas)
-
-En Vercel Dashboard > tu proyecto > Settings > Environment Variables:
-
-```
-NEXT_PUBLIC_FIREBASE_API_KEY=AIzaSyXXXXXXXXXXXXXXXXXXXXXXXXX
-NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=control-fallas.firebaseapp.com
-NEXT_PUBLIC_FIREBASE_PROJECT_ID=control-fallas
-NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=control-fallas.appspot.com
-NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=123456789012
-NEXT_PUBLIC_FIREBASE_APP_ID=1:123456789012:web:abcdef123456
-```
+**Mapeo de valores:**
+- `apiKey` → `client[0].api_key[0].current_key`
+- `appId` → `client[0].client_info.mobilesdk_app_id`
+- `messagingSenderId` → `project_info.project_number`
+- `projectId` → `project_info.project_id`
+- `storageBucket` → `project_info.storage_bucket`
 
 ---
 
-## 🔐 Paso 3: Obtener credenciales del servidor (Backend)
+## Paso 3: Habilitar Cloud Messaging API
 
-### 3.1 Crear Service Account
+1. En Firebase Console, ve a **Project Settings** (Configuración del proyecto)
+2. Ve a la pestaña **Cloud Messaging**
+3. Si no está habilitada, haz clic en **Enable Cloud Messaging API**
+4. Copia el **Server Key** (lo necesitarás más adelante, aunque no es estrictamente necesario con Firebase Admin SDK)
 
-1. En Firebase Console, ve a **Project Settings** > **Service Accounts**
-2. Haz clic en **"Generate new private key"**
-3. Confirma haciendo clic en **"Generate key"**
-4. Se descargará un archivo JSON como: `control-fallas-firebase-adminsdk-xxxxx.json`
+---
 
-### 3.2 Preparar el JSON para Vercel
+## Paso 4: Generar credenciales de Firebase Admin SDK (Backend)
 
-**IMPORTANTE:** Vercel necesita el JSON en **una sola línea**, sin saltos de línea.
+Para que el backend (Next.js) pueda enviar notificaciones push, necesitas configurar Firebase Admin SDK:
 
-#### Opción A: Manual (recomendado)
+### 4.1 Generar clave privada
 
-1. Abre el archivo JSON descargado
-2. Copia **TODO** el contenido
-3. Ve a [jsonformatter.org/json-minify](https://jsonformatter.org/json-minify)
-4. Pega el JSON y haz clic en "Minify"
-5. Copia el resultado (será una sola línea)
+1. En Firebase Console, ve a **Project Settings** → **Service Accounts**
+2. Haz clic en **Generate New Private Key**
+3. Confirma haciendo clic en **Generate Key**
+4. Se descargará un archivo JSON (por ejemplo: `control-fallas-inacap-firebase-adminsdk-xxxxx.json`)
 
-#### Opción B: Con comando (Linux/Mac)
+### 4.2 Configurar variables de entorno (Opción A - RECOMENDADA para producción)
+
+Abre el archivo `apps/web/.env.local` y actualiza estas variables:
 
 ```bash
-cat control-fallas-firebase-adminsdk-xxxxx.json | tr -d '\n'
+# Firebase Admin SDK (Backend - Para notificaciones push)
+FIREBASE_PROJECT_ID=control-fallas-inacap
+FIREBASE_CLIENT_EMAIL=firebase-adminsdk-xxxxx@control-fallas-inacap.iam.gserviceaccount.com
+FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\nTU_PRIVATE_KEY_COMPLETA_AQUI\n-----END PRIVATE KEY-----\n"
 ```
 
-### 3.3 Agregar a Vercel
+**Valores a reemplazar:**
+- `FIREBASE_PROJECT_ID`: El `project_id` del JSON descargado
+- `FIREBASE_CLIENT_EMAIL`: El `client_email` del JSON descargado
+- `FIREBASE_PRIVATE_KEY`: El `private_key` del JSON descargado (**incluye los saltos de línea `\n`**)
 
-En Vercel Dashboard > tu proyecto > Settings > Environment Variables:
+**IMPORTANTE sobre FIREBASE_PRIVATE_KEY:**
+- Copia el valor completo de `private_key` del JSON
+- Los saltos de línea deben estar como `\n` literalmente
+- Envuélvelo entre comillas dobles
+- Ejemplo:
+  ```
+  FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0...\n-----END PRIVATE KEY-----\n"
+  ```
 
-**Variable:**
-```
-FIREBASE_SERVICE_ACCOUNT_KEY
-```
+### 4.3 Configurar archivo JSON (Opción B - Solo para desarrollo local)
 
-**Valor:** (pega el JSON minificado en una sola línea)
-```
-{"type":"service_account","project_id":"control-fallas","private_key_id":"abc123...","private_key":"-----BEGIN PRIVATE KEY-----\nMIIE...\n-----END PRIVATE KEY-----\n","client_email":"firebase-adminsdk-xxxxx@control-fallas.iam.gserviceaccount.com",...}
-```
+Si prefieres usar el archivo JSON directamente (solo desarrollo):
 
-**Importante:**
-- Asegúrate de que los `\n` dentro de `private_key` estén presentes (son necesarios)
-- NO añadas comillas extras, solo el JSON minificado
+1. Renombra el archivo descargado a: `firebase-service-account.json`
+2. Colócalo en: `apps/web/firebase-service-account.json`
+3. **IMPORTANTE**: Asegúrate de que este archivo esté en `.gitignore` para no subirlo a GitHub
 
 ---
 
-## 🔄 Paso 4: Habilitar Firestore
+## Paso 5: Verificar la configuración
 
-1. En Firebase Console, ve a **Firestore Database**
-2. Haz clic en **"Create database"**
-3. Selecciona **"Start in production mode"** (configuraremos las reglas después)
-4. Elige la ubicación: `us-central1` (o la más cercana a tus usuarios)
-5. Haz clic en **"Enable"**
+### 5.1 Backend (Next.js)
 
----
-
-## 🔒 Paso 5: Configurar reglas de seguridad
-
-### 5.1 Ir a Firestore Rules
-
-1. En Firebase Console, ve a **Firestore Database** > **Rules**
-
-### 5.2 Pegar estas reglas
-
-```javascript
-rules_version = '2';
-
-service cloud.firestore {
-  match /databases/{database}/documents {
-    // Colección de eventos (para sincronización en tiempo real)
-    match /events/{eventId} {
-      // Solo el servidor puede escribir
-      allow write: if false;
-
-      // Los clientes pueden leer todos los eventos
-      allow read: if true;
-    }
-
-    // Colección de equipos (si decides usarla)
-    match /equipos/{equipoId} {
-      // Solo el servidor puede escribir
-      allow write: if false;
-
-      // Los clientes pueden leer
-      allow read: if true;
-    }
-
-    // Por defecto: denegar todo
-    match /{document=**} {
-      allow read, write: if false;
-    }
-  }
-}
-```
-
-### 5.3 Publicar las reglas
-
-Haz clic en **"Publish"**
-
----
-
-## ⚙️ Paso 6: Activar Firebase en Vercel
-
-### 6.1 Agregar variable de activación
-
-En Vercel Dashboard > Environment Variables:
-
-```
-NEXT_PUBLIC_REALTIME_PROVIDER=firebase
-```
-
-**Importante:** Esta variable debe estar en **Production**, **Preview** y **Development**.
-
-### 6.2 Redesplegar
-
-1. Ve a Deployments en Vercel
-2. Haz clic en los 3 puntos del último deploy
-3. Selecciona **"Redeploy"**
-4. Marca **"Use existing Build Cache"** = OFF (para forzar rebuild)
-5. Haz clic en **"Redeploy"**
-
----
-
-## ✅ Paso 7: Verificar que funciona
-
-### 7.1 Ver logs del servidor
-
-En Vercel > tu deployment > Function Logs, deberías ver:
-
-```
-✅ Firebase Admin SDK inicializado con Service Account
-📧 Service Account Email: firebase-adminsdk-xxxxx@control-fallas.iam.gserviceaccount.com
-🆔 Project ID: control-fallas
-```
-
-### 7.2 Ver logs del cliente
-
-Abre la consola del navegador en tu app desplegada:
-
-```
-✅ Conectado a Firebase
-🔥 [Firebase] Suscribiéndose al canal: labs
-🔥 [Firebase] Suscribiéndose al canal: equipos-updated
-```
-
-### 7.3 Probar sincronización
-
-1. Abre la app en **Chrome** en tu PC
-2. Abre la app en **Safari** en tu celular
-3. En Chrome, crea un laboratorio nuevo
-4. En Safari, deberías ver el laboratorio aparecer **automáticamente** sin recargar
-
-**Logs esperados en Safari:**
-```
-🔥 [Firebase] Evento recibido en canal labs: {type: 'lab-created', laboratorioId: 5}
-♻️ Recargando laboratorios...
-```
-
----
-
-## 🐛 Troubleshooting
-
-### Error: "Firebase config incompleta"
-
-**Causa:** Faltan variables de entorno del cliente.
-
-**Solución:**
-1. Verifica que todas las variables `NEXT_PUBLIC_FIREBASE_*` estén en Vercel
-2. Redespliega sin caché
-
----
-
-### Error: "Firebase admin DB no está inicializado"
-
-**Causa:** La variable `FIREBASE_SERVICE_ACCOUNT_KEY` está mal formateada.
-
-**Solución:**
-1. Verifica que el JSON esté en **una sola línea**
-2. Verifica que los `\n` dentro de `private_key` estén presentes
-3. NO agregues comillas extras al valor
-
----
-
-### Error: "Missing or insufficient permissions"
-
-**Causa:** Las reglas de Firestore son muy restrictivas.
-
-**Solución:**
-1. Ve a Firestore > Rules
-2. Verifica que la regla de `events` permita `allow read: if true;`
-3. Publica las reglas
-
----
-
-### Los eventos no llegan en tiempo real
-
-**Causa:** El servidor no está escribiendo a Firestore.
-
-**Solución:**
-1. Ve a Firebase Console > Firestore Database
-2. Busca la colección `events`
-3. Si está vacía o no existe, verifica los logs del servidor en Vercel
-4. Debería haber mensajes como: `✅ Firebase: Evento publicado con ID abc123`
-
----
-
-## 🔄 Volver a BroadcastChannel (modo desarrollo)
-
-Si quieres desactivar Firebase temporalmente:
-
-1. En Vercel, cambia la variable:
+1. Abre una terminal en `apps/web`
+2. Ejecuta:
+   ```bash
+   npm run dev
    ```
-   NEXT_PUBLIC_REALTIME_PROVIDER=broadcast
+3. Busca en los logs:
    ```
-2. Redespliega
+   ✅ Firebase Admin inicializado con variables de entorno
+   ```
+   O si usas el archivo JSON:
+   ```
+   ✅ Firebase Admin inicializado con archivo JSON
+   ```
+
+### 5.2 Mobile (Flutter)
+
+1. Conecta un dispositivo Android o inicia un emulador
+2. Abre una terminal en `apps/mobile_flutter`
+3. Ejecuta:
+   ```bash
+   flutter pub get
+   flutter run
+   ```
+4. Busca en los logs:
+   ```
+   ✅ Firebase inicializado correctamente
+   ✅ Suscrito al topic "soporte-tickets"
+   ```
 
 ---
 
-## 📊 Monitoreo de uso
+## Paso 6: Probar notificaciones
 
-Firebase tiene un plan gratuito generoso:
+### 6.1 Crear un ticket desde Desktop
 
-- **Lecturas:** 50,000 por día
-- **Escrituras:** 20,000 por día
-- **Borrados:** 20,000 por día
+1. Abre la app de escritorio (`apps/desktop`)
+2. Reporta una falla en algún equipo
+3. Esto debería crear un ticket y enviar una notificación push
 
-Para ver tu uso:
-1. Firebase Console > Usage and billing
-2. Firestore Database
+### 6.2 Verificar en Mobile
 
----
+1. La app móvil debería recibir una notificación:
+   - **Título**: "Nuevo Ticket Reportado"
+   - **Cuerpo**: "Fallas en [Nombre del laboratorio] - X equipos"
 
-## 🎯 Resumen de variables en Vercel
+### 6.3 Revisar logs
 
-```bash
-# Cliente (públicas)
-NEXT_PUBLIC_REALTIME_PROVIDER=firebase
-NEXT_PUBLIC_FIREBASE_API_KEY=AIzaSy...
-NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=control-fallas.firebaseapp.com
-NEXT_PUBLIC_FIREBASE_PROJECT_ID=control-fallas
-NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=control-fallas.appspot.com
-NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=123456789012
-NEXT_PUBLIC_FIREBASE_APP_ID=1:123456789012:web:abc123
+**Backend:**
+```
+📱 Notificación push enviada para ticket: 123
+```
 
-# Servidor (privada)
-FIREBASE_SERVICE_ACCOUNT_KEY={"type":"service_account",...}
+**Mobile:**
+```
+📬 Notificación recibida: Nuevo Ticket Reportado
 ```
 
 ---
 
-¡Listo! Ahora tu app tiene sincronización en tiempo real entre todos los usuarios conectados. 🎉
+## Paso 7: Pruebas de notificaciones (Opcional)
+
+Puedes enviar una notificación de prueba desde Firebase Console:
+
+1. Ve a **Cloud Messaging** en Firebase Console
+2. Haz clic en **Send your first message**
+3. Ingresa:
+   - **Notification title**: "Prueba"
+   - **Notification text**: "Esto es una prueba"
+4. Selecciona como target: **Topic** → `soporte-tickets`
+5. Haz clic en **Send message**
+
+La app móvil debería recibir esta notificación.
+
+---
+
+## Troubleshooting
+
+### Error: "Default FirebaseApp is not initialized"
+
+**Solución**: Verifica que `google-services.json` esté en la ubicación correcta y que los valores en `firebase_options.dart` sean correctos.
+
+### Error: "Failed to get token"
+
+**Solución**:
+- Verifica que los permisos de notificaciones estén habilitados en el dispositivo
+- Revisa que Cloud Messaging API esté habilitada en Firebase Console
+- Verifica que el package name en `google-services.json` coincida con el de tu app
+
+### Error al enviar notificaciones desde el backend
+
+**Solución**:
+- Verifica que las variables de entorno (`FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`) estén configuradas correctamente
+- Si usas el archivo JSON, verifica que esté en la ubicación correcta
+- Revisa los logs del backend para más detalles del error
+
+### Las notificaciones no llegan cuando la app está en background
+
+**Solución**:
+- Verifica que el handler de background messages esté configurado correctamente en `main.dart`
+- En Android, verifica que la app no esté siendo optimizada por el sistema (Battery optimization)
+
+### Error: "PERMISSION_DENIED"
+
+**Solución**:
+- Regenera la clave privada de Firebase Admin SDK
+- Verifica que el Service Account tenga los permisos correctos (debe ser Editor o Admin)
+
+---
+
+## Archivos importantes
+
+- `apps/mobile_flutter/android/app/google-services.json` - Configuración de Firebase para Android
+- `apps/mobile_flutter/lib/firebase_options.dart` - Configuración de Firebase para Flutter
+- `apps/web/.env.local` - Variables de entorno del backend (incluye Firebase Admin SDK)
+- `apps/mobile_flutter/lib/services/notification_service.dart` - Servicio de notificaciones
+- `apps/web/src/lib/firebase-admin.ts` - Firebase Admin SDK para el backend
+
+---
+
+## Seguridad
+
+**NUNCA subas a GitHub:**
+- ❌ `google-services.json` (ya está en `.gitignore`)
+- ❌ `firebase-service-account.json` (ya está en `.gitignore`)
+- ❌ `.env.local` con las credenciales reales (ya está en `.gitignore`)
+- ❌ Las claves privadas de Firebase Admin SDK
+
+**Para producción:**
+- Usa variables de entorno en tu plataforma de hosting (Vercel, Heroku, etc.)
+- Nunca hardcodees las credenciales en el código
+- Rota las claves regularmente
+
+---
+
+## Resumen de pasos rápidos
+
+1. ✅ Descargar `google-services.json` y colocarlo en `apps/mobile_flutter/android/app/`
+2. ✅ Actualizar `firebase_options.dart` con los valores correctos
+3. ✅ Generar clave privada de Firebase Admin SDK
+4. ✅ Actualizar variables de entorno en `apps/web/.env.local`
+5. ✅ Ejecutar `flutter pub get` en `apps/mobile_flutter`
+6. ✅ Probar creando un ticket desde la app de escritorio
+
+---
+
+Si tienes problemas con la configuración, revisa los logs tanto del backend como de la app móvil para identificar el error específico.

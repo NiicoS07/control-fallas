@@ -5,6 +5,7 @@ import '../models/ticket_model.dart';
 import '../theme/app_theme.dart';
 import 'qr_scanner_screen.dart';
 import 'lab_map_screen.dart';
+import 'ticket_chat_screen.dart';
 
 class TicketDetailScreen extends StatefulWidget {
   final Ticket ticket;
@@ -653,6 +654,85 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                         ),
                       ),
                     ),
+
+                  SizedBox(height: 16),
+
+                  // Chat con profesor
+                  Card(
+                    color: palette.secondary,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(
+                        color: Colors.blue.withOpacity(0.3),
+                        width: 1,
+                      ),
+                    ),
+                    child: InkWell(
+                      onTap: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => TicketChatScreen(ticket: _ticket),
+                          ),
+                        ).then((_) {
+                          // Recargar ticket al volver del chat
+                          _reloadTicket();
+                        });
+                      },
+                      borderRadius: BorderRadius.circular(12),
+                      child: Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: [Colors.blue[600]!, Colors.blue[500]!],
+                                ),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Icon(
+                                Icons.chat_bubble,
+                                color: Colors.white,
+                                size: 28,
+                              ),
+                            ),
+                            SizedBox(width: 16),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Chat con Profesor',
+                                    style: TextStyle(
+                                      color: palette.foreground,
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  SizedBox(height: 4),
+                                  Text(
+                                    _ticket.comentarios.isNotEmpty
+                                        ? '${_ticket.comentarios.length} mensaje${_ticket.comentarios.length == 1 ? '' : 's'}'
+                                        : 'Sin mensajes aún',
+                                    style: TextStyle(
+                                      color: palette.mutedForeground,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Icon(
+                              Icons.arrow_forward_ios,
+                              color: palette.mutedForeground,
+                              size: 20,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
 
                   SizedBox(height: 16),
 

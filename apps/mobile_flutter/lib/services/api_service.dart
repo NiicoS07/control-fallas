@@ -182,19 +182,20 @@ class ApiService {
   // Agregar comentario a un ticket
   Future<Map<String, dynamic>> addComment(
     int ticketId,
-    String content,
+    String mensaje,
   ) async {
     try {
       final response = await http.post(
-        Uri.parse('$baseUrl/tickets/$ticketId/comments'),
+        Uri.parse('$baseUrl/tickets/$ticketId/comentarios'),
         headers: await _getHeaders(),
-        body: jsonEncode({'content': content}),
+        body: jsonEncode({'mensaje': mensaje}),
       );
 
       if (response.statusCode == 200 || response.statusCode == 201) {
         return jsonDecode(response.body);
       } else {
-        throw Exception('Error al agregar comentario: ${response.statusCode}');
+        final errorData = jsonDecode(response.body);
+        throw Exception(errorData['error'] ?? 'Error al agregar comentario: ${response.statusCode}');
       }
     } catch (e) {
       throw Exception('Error al agregar comentario: $e');

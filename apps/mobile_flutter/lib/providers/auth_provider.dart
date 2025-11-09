@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import '../models/user_model.dart';
 import '../services/api_service.dart';
 
@@ -26,6 +27,14 @@ class AuthProvider with ChangeNotifier {
       final userResponse = await _apiService.getCurrentUser();
       _user = User.fromJson(userResponse);
 
+      // Suscribirse al topic de Firebase para notificaciones
+      try {
+        await FirebaseMessaging.instance.subscribeToTopic('soporte-tickets');
+        print('✅ Suscrito al topic "soporte-tickets"');
+      } catch (e) {
+        print('⚠️ Error al suscribirse al topic: $e');
+      }
+
       _isLoading = false;
       notifyListeners();
       return true;
@@ -39,6 +48,14 @@ class AuthProvider with ChangeNotifier {
 
   // Logout
   Future<void> logout() async {
+    // Desuscribirse del topic de Firebase
+    try {
+      await FirebaseMessaging.instance.unsubscribeFromTopic('soporte-tickets');
+      print('✅ Desuscrito del topic "soporte-tickets"');
+    } catch (e) {
+      print('⚠️ Error al desuscribirse del topic: $e');
+    }
+
     await _apiService.deleteToken();
     _user = null;
     notifyListeners();
@@ -52,6 +69,15 @@ class AuthProvider with ChangeNotifier {
 
       final userResponse = await _apiService.getCurrentUser();
       _user = User.fromJson(userResponse);
+
+      // Suscribirse al topic de Firebase si ya estaba autenticado
+      try {
+        await FirebaseMessaging.instance.subscribeToTopic('soporte-tickets');
+        print('✅ Suscrito al topic "soporte-tickets"');
+      } catch (e) {
+        print('⚠️ Error al suscribirse al topic: $e');
+      }
+
       notifyListeners();
       return true;
     } catch (e) {

@@ -85,6 +85,7 @@ interface Ticket {
   comentarios?: Array<{
     id: number;
     autorNombre?: string | null;
+    autorTipo?: string | null;
     mensaje: string;
     createdAt: string;
   }>;
@@ -761,6 +762,13 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
     setShowEditModal(false);
   }, []);
 
+  const handleMessageSent = useCallback(() => {
+    // Actualizar el ticket cuando se envía un mensaje para que aparezca inmediatamente
+    if (selectedTicketId) {
+      updateTicket(selectedTicketId);
+    }
+  }, [selectedTicketId, updateTicket]);
+
   function handleReporteSuccess() {
     setLoadingLab(true);
     setSelectedSlot(null);
@@ -1125,6 +1133,7 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
           onClose={handleCloseTicketModal}
           onCancel={handleCancelTicket}
           onEdit={handleEditTicket}
+          onMessageSent={handleMessageSent}
           userToken={user.token}
         />
       )}

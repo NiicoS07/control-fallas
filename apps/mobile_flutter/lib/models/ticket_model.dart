@@ -228,25 +228,31 @@ class FallaType {
 
 class TicketComment {
   final int id;
-  final String contenido;
+  final String mensaje;
   final DateTime createdAt;
-  final String? autor;
+  final String? autorNombre;
+  final String? autorTipo; // 'PROFESOR', 'DOCENTE', 'SOPORTE_TECNICO'
 
   TicketComment({
     required this.id,
-    required this.contenido,
+    required this.mensaje,
     required this.createdAt,
-    this.autor,
+    this.autorNombre,
+    this.autorTipo,
   });
 
   factory TicketComment.fromJson(Map<String, dynamic> json) {
     return TicketComment(
       id: json['id'],
-      contenido: json['contenido'] ?? '',
+      mensaje: json['mensaje'] ?? json['contenido'] ?? '',
       createdAt: json['createdAt'] != null
           ? DateTime.parse(json['createdAt'])
           : DateTime.now(),
-      autor: json['autor'],
+      autorNombre: json['autorNombre'] ?? json['autor'],
+      autorTipo: json['autorTipo'],
     );
   }
+
+  bool get esProfesor => autorTipo == 'PROFESOR' || autorTipo == 'DOCENTE';
+  bool get esSoporte => autorTipo == 'SOPORTE_TECNICO';
 }

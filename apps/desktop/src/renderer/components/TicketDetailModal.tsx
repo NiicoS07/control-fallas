@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { X, Clock, Cpu, Users, MessageSquare, Edit3, XCircle, AlertTriangle, AlertCircle } from 'lucide-react';
+import React, { useState, useRef, useEffect } from 'react';
+import { X, Clock, Cpu, Users, MessageSquare, Edit3, XCircle, AlertTriangle, AlertCircle, Send } from 'lucide-react';
+import { getApiUrl } from '../config/api';
 
 interface Ticket {
   id: number;
@@ -29,6 +30,7 @@ interface Ticket {
   comentarios?: Array<{
     id: number;
     autorNombre?: string | null;
+    autorTipo?: string | null;
     mensaje: string;
     createdAt: string;
   }>;
@@ -39,6 +41,7 @@ interface TicketDetailModalProps {
   onClose: () => void;
   onCancel?: (ticketId: number) => Promise<void>;
   onEdit?: (ticketId: number) => void;
+  onMessageSent?: () => void; // Callback para actualizar el ticket después de enviar mensaje
   userToken?: string;
 }
 
@@ -126,10 +129,17 @@ function formatRelativeTime(input?: string | number | Date | null) {
     : `En ${years} año${yearSuffix}`;
 }
 
-function TicketDetailModal({ ticket, onClose, onCancel, onEdit }: TicketDetailModalProps) {
+function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, userToken }: TicketDetailModalProps) {
+  const API_URL = getApiUrl();
   const [cancelling, setCancelling] = useState(false);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
+
+  // Estados del chat
+  const [mensajeNuevo, setMensajeNuevo] = useState('');
+  const [enviandoMensaje, setEnviandoMensaje] = useState(false);
+  const [errorMensaje, setErrorMensaje] = useState<string | null>(null);
+  const chatContainerRef = useRef<HTMLDivElement>(null);
 
   const meta = getTicketStatusMeta(ticket.estado);
   const lastUpdate =
@@ -156,6 +166,53 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit }: TicketDetailMo
       setShowCancelConfirm(false);
     } finally {
       setCancelling(false);
+    }
+  };
+
+  // Auto-scroll al último mensaje cuando se carga o actualiza el chat
+  useEffect(() => {
+    if (chatContainerRef.current) {
+      chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
+    }
+  }, [ticket.comentarios]);
+
+  const handleEnviarMensaje = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    const mensaje = mensajeNuevo.trim();
+    if (!mensaje || !userToken) return;
+
+    setEnviandoMensaje(true);
+    setErrorMensaje(null);
+
+    try {
+      const response = await fetch(`${API_URL}/api/tickets/${ticket.id}/comentarios`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${userToken}`,
+        },
+        body: JSON.stringify({ mensaje }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || 'Error al enviar mensaje');
+      }
+
+      // Limpiar input
+      setMensajeNuevo('');
+      console.log('✅ Mensaje enviado correctamente');
+
+      // Notificar al padre para que actualice el ticket
+      if (onMessageSent) {
+        onMessageSent();
+      }
+    } catch (error: any) {
+      console.error('Error al enviar mensaje:', error);
+      setErrorMensaje(error.message || 'Error al enviar el mensaje');
+    } finally {
+      setEnviandoMensaje(false);
     }
   };
 
@@ -261,38 +318,103 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit }: TicketDetailMo
             </div>
           </div>
 
-          {/* Chat/Comentarios - Placeholder para RF012 */}
-          <div className="rounded-xl border border-dashed border-gray-300 bg-gray-50 p-4">
-            <div className="flex items-start gap-3 mb-3">
-              <MessageSquare className="h-5 w-5 text-red-500" />
-              <div>
-                <p className="text-sm font-semibold text-gray-800">
-                  Comunicación con Soporte
+          {/* Chat Bidireccional - RF012 */}
+          <div className="rounded-xl border-2 border-blue-200 bg-gradient-to-br from-blue-50 to-white overflow-hidden">
+            {/* Header del Chat */}
+            <div className="bg-gradient-to-r from-blue-600 to-blue-500 px-4 py-3 flex items-center gap-3">
+              <MessageSquare className="h-5 w-5 text-white" />
+              <div className="flex-1">
+                <p className="text-sm font-semibold text-white">
+                  Chat con Soporte Técnico
                 </p>
-                <p className="mt-1 text-xs text-gray-600">
-                  Chat bidireccional en desarrollo
+                <p className="text-xs text-blue-100">
+                  {ticket.comentarios && ticket.comentarios.length > 0
+                    ? `${ticket.comentarios.length} mensaje${ticket.comentarios.length === 1 ? '' : 's'}`
+                    : 'Sin mensajes aún'}
                 </p>
               </div>
             </div>
 
-            {/* Comentarios existentes */}
-            {ticket.comentarios && ticket.comentarios.length > 0 && (
-              <div className="space-y-2 mt-3">
-                {ticket.comentarios.map((comentario) => (
-                  <div key={comentario.id} className="rounded-lg bg-white border border-gray-200 p-3">
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-xs font-semibold text-gray-700">
-                        {comentario.autorNombre || 'Usuario'}
-                      </span>
-                      <span className="text-xs text-gray-500">
-                        {formatRelativeTime(comentario.createdAt)}
-                      </span>
+            {/* Área de mensajes */}
+            <div
+              ref={chatContainerRef}
+              className="h-64 overflow-y-auto p-4 space-y-3 bg-white"
+            >
+              {ticket.comentarios && ticket.comentarios.length > 0 ? (
+                ticket.comentarios.map((comentario) => {
+                  const esProfesor = comentario.autorTipo === 'PROFESOR' || comentario.autorTipo === 'DOCENTE';
+
+                  return (
+                    <div
+                      key={comentario.id}
+                      className={`flex ${esProfesor ? 'justify-end' : 'justify-start'}`}
+                    >
+                      <div className={`max-w-[75%] ${esProfesor ? 'items-end' : 'items-start'} flex flex-col gap-1`}>
+                        {/* Nombre del autor */}
+                        <span className={`text-xs font-semibold ${esProfesor ? 'text-blue-700' : 'text-gray-600'}`}>
+                          {comentario.autorNombre || 'Usuario'}
+                        </span>
+
+                        {/* Burbuja del mensaje */}
+                        <div
+                          className={`rounded-2xl px-4 py-2.5 ${
+                            esProfesor
+                              ? 'bg-gradient-to-br from-blue-500 to-blue-600 text-white rounded-br-sm'
+                              : 'bg-gray-100 text-gray-800 border border-gray-200 rounded-bl-sm'
+                          }`}
+                        >
+                          <p className="text-sm leading-relaxed break-words">
+                            {comentario.mensaje}
+                          </p>
+                        </div>
+
+                        {/* Timestamp */}
+                        <span className={`text-xs ${esProfesor ? 'text-blue-600' : 'text-gray-500'}`}>
+                          {formatRelativeTime(comentario.createdAt)}
+                        </span>
+                      </div>
                     </div>
-                    <p className="text-sm text-gray-700">{comentario.mensaje}</p>
+                  );
+                })
+              ) : (
+                <div className="h-full flex items-center justify-center">
+                  <div className="text-center text-gray-400">
+                    <MessageSquare className="h-12 w-12 mx-auto mb-2 opacity-50" />
+                    <p className="text-sm font-medium">Sin mensajes aún</p>
+                    <p className="text-xs mt-1">Inicia la conversación con soporte técnico</p>
                   </div>
-                ))}
-              </div>
-            )}
+                </div>
+              )}
+            </div>
+
+            {/* Input para enviar mensaje */}
+            <div className="border-t-2 border-blue-100 bg-gray-50 p-3">
+              {errorMensaje && (
+                <div className="mb-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 flex items-center gap-2">
+                  <AlertCircle className="h-4 w-4 text-red-600 flex-shrink-0" />
+                  <p className="text-xs font-medium text-red-700">{errorMensaje}</p>
+                </div>
+              )}
+
+              <form onSubmit={handleEnviarMensaje} className="flex gap-2">
+                <input
+                  type="text"
+                  value={mensajeNuevo}
+                  onChange={(e) => setMensajeNuevo(e.target.value)}
+                  disabled={enviandoMensaje}
+                  placeholder="Escribe tu mensaje..."
+                  className="flex-1 rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:bg-gray-100 disabled:cursor-not-allowed"
+                />
+                <button
+                  type="submit"
+                  disabled={enviandoMensaje || !mensajeNuevo.trim()}
+                  className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <Send className="h-4 w-4" />
+                  {enviandoMensaje ? 'Enviando...' : 'Enviar'}
+                </button>
+              </form>
+            </div>
           </div>
         </div>
 
