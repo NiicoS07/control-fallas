@@ -344,18 +344,161 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
     fetchTickets();
   }, [fetchTickets]);
 
+  // Función para actualizar solo un equipo específico en el layout
+  const updateEquipoInLayout = useCallback(async (equipoId: number) => {
+    try {
+      const currentUser = userRef.current;
+      const currentApiUrl = apiUrlRef.current;
+
+      if (!currentUser.token) return;
+
+      const headers: HeadersInit = {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${currentUser.token}`,
+      };
+
+      // Obtener solo el equipo actualizado
+      const response = await fetch(`${currentApiUrl}/api/equipos/${equipoId}/detalle`, {
+        cache: "no-store",
+        headers,
+      });
+
+      if (!response.ok) return;
+
+      const data = await response.json();
+      const equipoActualizado = data.equipo;
+
+      if (!equipoActualizado) return;
+
+      // Actualizar el equipo en el layout existente sin recargar todo
+      setLaboratorio((prev) => {
+        if (!prev || !prev.layoutJson) return prev;
+
+        const newLayout = prev.layoutJson.map((fila) =>
+          fila.map((slot) => {
+            if (slot.equipo?.id === equipoId) {
+              return {
+                ...slot,
+                equipo: {
+                  ...slot.equipo,
+                  estado: equipoActualizado.estado,
+                },
+              };
+            }
+            return slot;
+          })
+        );
+
+        return {
+          ...prev,
+          layoutJson: newLayout,
+        };
+      });
+    } catch (error) {
+      console.error("[MainScreen] Error al actualizar equipo:", error);
+    }
+  }, []);
+
+  // Función para actualizar solo un ticket específico
+  const updateTicket = useCallback(async (ticketId: number) => {
+    try {
+      const currentUser = userRef.current;
+      const currentApiUrl = apiUrlRef.current;
+
+      if (!currentUser.token) return;
+
+      const headers: HeadersInit = {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${currentUser.token}`,
+      };
+
+      const response = await fetch(`${currentApiUrl}/api/tickets/${ticketId}`, {
+        cache: "no-store",
+        headers,
+      });
+
+      if (!response.ok) return;
+
+      const ticketActualizado = await response.json();
+
+      setTickets((prev) => {
+        const index = prev.findIndex((t) => t.id === ticketId);
+        if (index === -1) {
+          // Ticket nuevo, agregarlo
+          return [...prev, ticketActualizado];
+        }
+        // Ticket existente, actualizarlo
+        const newTickets = [...prev];
+        newTickets[index] = ticketActualizado;
+        return newTickets;
+      });
+    } catch (error) {
+      console.error("[MainScreen] Error al actualizar ticket:", error);
+    }
+  }, []);
+
   useEffect(() => {
     const realtimeClient = getRealtimeClient();
 
-    const unsubscribe = realtimeClient.subscribe("equipos-updated", () => {
-      fetchLaboratorio();
-      fetchTickets();
+    const unsubscribe = realtimeClient.subscribe("equipos-updated", (data: any) => {
+      // Si no hay data o type, recargamos todo por seguridad
+      if (!data || !data.type) {
+        fetchLaboratorio();
+        fetchTickets();
+        return;
+      }
+
+      // Actualización granular basada en el tipo de evento
+      switch (data.type) {
+        case 'item-repair-started':
+        case 'item-resolved':
+          // Solo actualizar el equipo específico
+          if (data.equipoId) {
+            updateEquipoInLayout(data.equipoId);
+          }
+          // Actualizar el ticket relacionado
+          if (data.ticketId) {
+            updateTicket(data.ticketId);
+          }
+          break;
+
+        case 'ticket-created':
+          // Recargar solo tickets cuando se crea uno nuevo
+          fetchTickets();
+          break;
+
+        case 'ticket-closed':
+          // Actualizar los equipos afectados y el ticket
+          if (data.equiposIds && Array.isArray(data.equiposIds)) {
+            data.equiposIds.forEach((equipoId: number) => {
+              updateEquipoInLayout(equipoId);
+            });
+          }
+          if (data.ticketId) {
+            updateTicket(data.ticketId);
+          }
+          break;
+
+        case 'ticket-comment':
+        case 'ticket-updated':
+          // Solo actualizar el ticket específico
+          if (data.ticketId) {
+            updateTicket(data.ticketId);
+          }
+          break;
+
+        default:
+          // Para cualquier otro tipo de evento, recargamos todo
+          fetchLaboratorio();
+          fetchTickets();
+          break;
+      }
     });
 
     return () => {
       unsubscribe();
     };
-  }, [fetchLaboratorio, fetchTickets]);
+  }, [fetchLaboratorio, fetchTickets, updateEquipoInLayout, updateTicket]);
 
   function handleSlotClick(slot: any) {
     if (!slot.equipo) {
