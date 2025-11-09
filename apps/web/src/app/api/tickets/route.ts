@@ -175,7 +175,7 @@ export async function POST(req: NextRequest) {
       await sendNotificationToTopic(
         'soporte-tickets', // Topic al que están suscritos los técnicos
         'Nuevo Ticket Reportado',
-        `${titulo} - ${equipos.length} equipo${equipos.length === 1 ? '' : 's'}`,
+        `${tituloTicket} - ${equipos.length} equipo${equipos.length === 1 ? '' : 's'}`,
         {
           ticketId: ticket.id.toString(),
           type: 'new-ticket',
