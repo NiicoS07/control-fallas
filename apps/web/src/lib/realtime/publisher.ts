@@ -28,15 +28,17 @@ export async function publishEvent(channel: string, data: any): Promise<void> {
     return;
   }
 
-  // Si es Firebase (producción), publicar a Firestore
+  // Si es Firebase (producción), publicar a Firestore Y Realtime Database
   if (provider === 'firebase') {
     console.log(`🔥 Intentando publicar a Firebase...`);
     try {
       // Importación dinámica para evitar errores en desarrollo
       let db = null;
+      let realtimeDb = null;
       try {
-        const { getDB } = await import('@/lib/firebase/admin');
+        const { getDB, getRealtimeDB } = await import('@/lib/firebase/admin');
         db = getDB();
+        realtimeDb = getRealtimeDB();
       } catch (importError) {
         console.error('❌ Error al importar Firebase Admin:', importError);
         console.warn('⚠️ Continuando sin sincronización en tiempo real');
@@ -44,8 +46,9 @@ export async function publishEvent(channel: string, data: any): Promise<void> {
       }
 
       console.log(`🔥 Firebase Admin DB:`, db ? 'Inicializado' : 'NULL');
+      console.log(`🔥 Firebase Realtime DB:`, realtimeDb ? 'Inicializado' : 'NULL');
 
-      if (!db) {
+      if (!db && !realtimeDb) {
         console.warn('⚠️ Firebase admin DB no está inicializado, saltando publicación');
         return;
       }
@@ -57,28 +60,43 @@ export async function publishEvent(channel: string, data: any): Promise<void> {
         timestampMs: Date.now(),
       };
 
-      console.log(`🔥 Escribiendo en Firestore (colección 'events'):`, eventDoc);
+      // 1. Publicar a Firestore (para Desktop)
+      if (db) {
+        console.log(`🔥 Escribiendo en Firestore (colección 'events'):`, eventDoc);
 
-      // Escribir en la colección 'events' de Firestore
-      const docRef = await db.collection('events').add(eventDoc);
-      console.log(`✅ Firebase: Evento publicado con ID ${docRef.id}`);
-      console.log(`   Canal: ${channel}`);
-      console.log(`   Data:`, JSON.stringify(data, null, 2));
+        const docRef = await db.collection('events').add(eventDoc);
+        console.log(`✅ Firestore: Evento publicado con ID ${docRef.id}`);
+        console.log(`   Canal: ${channel}`);
+        console.log(`   Data:`, JSON.stringify(data, null, 2));
 
-      // Auto-limpiar eventos antiguos (agresivo: mantener solo últimos 5 minutos)
-      // Esto evita acumulación y loops infinitos al reconectar
-      const fiveMinutesAgo = Date.now() - (5 * 60 * 1000);
-      const oldEvents = await db.collection('events')
-        .where('timestampMs', '<', fiveMinutesAgo)
-        .limit(500)
-        .get();
+        // Auto-limpiar eventos antiguos (agresivo: mantener solo últimos 5 minutos)
+        // Esto evita acumulación y loops infinitos al reconectar
+        const fiveMinutesAgo = Date.now() - (5 * 60 * 1000);
+        const oldEvents = await db.collection('events')
+          .where('timestampMs', '<', fiveMinutesAgo)
+          .limit(500)
+          .get();
 
-      if (!oldEvents.empty) {
-        console.log(`🧹 Limpiando ${oldEvents.size} eventos antiguos (>5 min)...`);
-        const batch = db.batch();
-        oldEvents.docs.forEach((doc) => batch.delete(doc.ref));
-        await batch.commit();
-        console.log(`✅ ${oldEvents.size} eventos antiguos eliminados`);
+        if (!oldEvents.empty) {
+          console.log(`🧹 Limpiando ${oldEvents.size} eventos antiguos (>5 min)...`);
+          const batch = db.batch();
+          oldEvents.docs.forEach((doc) => batch.delete(doc.ref));
+          await batch.commit();
+          console.log(`✅ ${oldEvents.size} eventos antiguos eliminados`);
+        }
+      }
+
+      // 2. Publicar a Realtime Database (para Mobile)
+      if (realtimeDb) {
+        console.log(`🔥 Escribiendo en Realtime Database (nodo '${channel}'):`, data);
+
+        await realtimeDb.ref(channel).set({
+          ...data,
+          timestamp: new Date().toISOString(),
+          timestampMs: Date.now(),
+        });
+
+        console.log(`✅ Realtime Database: Evento publicado en nodo '${channel}'`);
       }
 
     } catch (error) {

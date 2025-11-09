@@ -135,21 +135,30 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
 
+  // Estado local para el ticket que se actualiza con polling
+  // Asegurar que los comentarios estén en orden ascendente (más viejos primero)
+  const [localTicket, setLocalTicket] = useState<Ticket>(() => ({
+    ...ticket,
+    comentarios: ticket.comentarios ? [...ticket.comentarios].sort((a, b) =>
+      new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+    ) : []
+  }));
+
   // Estados del chat
   const [mensajeNuevo, setMensajeNuevo] = useState('');
   const [enviandoMensaje, setEnviandoMensaje] = useState(false);
   const [errorMensaje, setErrorMensaje] = useState<string | null>(null);
   const chatContainerRef = useRef<HTMLDivElement>(null);
 
-  const meta = getTicketStatusMeta(ticket.estado);
+  const meta = getTicketStatusMeta(localTicket.estado);
   const lastUpdate =
-    ticket.fechaActualizacion ||
-    ticket.updatedAt ||
-    ticket.fechaReporte ||
-    ticket.createdAt;
+    localTicket.fechaActualizacion ||
+    localTicket.updatedAt ||
+    localTicket.fechaReporte ||
+    localTicket.createdAt;
 
-  const isPending = ticket.estado?.toUpperCase() === 'PENDIENTE';
-  const isClosed = ticket.estado?.toUpperCase() === 'CERRADO' || ticket.estado?.toUpperCase() === 'CANCELADO';
+  const isPending = localTicket.estado?.toUpperCase() === 'PENDIENTE';
+  const isClosed = localTicket.estado?.toUpperCase() === 'CERRADO' || localTicket.estado?.toUpperCase() === 'CANCELADO';
 
   const handleCancelTicket = async () => {
     if (!onCancel) return;
@@ -157,7 +166,7 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
     setCancelling(true);
     setCancelError(null);
     try {
-      await onCancel(ticket.id);
+      await onCancel(localTicket.id);
       setShowCancelConfirm(false);
       onClose();
     } catch (error: any) {
@@ -169,12 +178,41 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
     }
   };
 
-  // Auto-scroll al último mensaje cuando se carga o actualiza el chat
+  // Auto-scroll al último mensaje solo si el usuario ya está cerca del final
   useEffect(() => {
     if (chatContainerRef.current) {
-      chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
+      const container = chatContainerRef.current;
+      const isNearBottom = container.scrollHeight - container.scrollTop - container.clientHeight < 100;
+
+      // Solo auto-scroll si está cerca del final (evita reset mientras lee mensajes viejos)
+      if (isNearBottom) {
+        container.scrollTop = container.scrollHeight;
+      }
     }
-  }, [ticket.comentarios]);
+  }, [localTicket.comentarios]);
+
+  // Polling para actualizar el ticket cada 3 segundos
+  useEffect(() => {
+    const interval = setInterval(async () => {
+      try {
+        const response = await fetch(`${API_URL}/api/tickets?ticketId=${localTicket.id}`, {
+          headers: userToken ? { 'Authorization': `Bearer ${userToken}` } : {},
+        });
+
+        if (response.ok) {
+          const tickets = await response.json();
+          if (tickets && tickets.length > 0) {
+            setLocalTicket(tickets[0]);
+          }
+        }
+      } catch (error) {
+        console.error('Error al actualizar ticket:', error);
+        // Silenciar errores de polling para no interrumpir la UX
+      }
+    }, 3000); // Actualizar cada 3 segundos
+
+    return () => clearInterval(interval);
+  }, [localTicket.id, API_URL, userToken]);
 
   const handleEnviarMensaje = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -182,11 +220,30 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
     const mensaje = mensajeNuevo.trim();
     if (!mensaje || !userToken) return;
 
-    setEnviandoMensaje(true);
+    // Limpiar input inmediatamente para UX fluida
+    setMensajeNuevo('');
     setErrorMensaje(null);
 
+    // Crear mensaje optimista con ID temporal
+    const tempId = Date.now();
+    const optimisticComment = {
+      id: tempId,
+      mensaje: mensaje,
+      createdAt: new Date().toISOString(),
+      autorNombre: 'Tú',
+      autorTipo: 'DOCENTE',
+    };
+
+    // Agregar mensaje optimista inmediatamente
+    setLocalTicket(prev => ({
+      ...prev,
+      comentarios: [...(prev.comentarios || []), optimisticComment]
+    }));
+
+    setEnviandoMensaje(true);
+
     try {
-      const response = await fetch(`${API_URL}/api/tickets/${ticket.id}/comentarios`, {
+      const response = await fetch(`${API_URL}/api/tickets/${localTicket.id}/comentarios`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -200,8 +257,16 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
         throw new Error(errorData.error || 'Error al enviar mensaje');
       }
 
-      // Limpiar input
-      setMensajeNuevo('');
+      const comentarioReal = await response.json();
+
+      // Reemplazar mensaje optimista con el mensaje real del servidor
+      setLocalTicket(prev => ({
+        ...prev,
+        comentarios: (prev.comentarios || []).map(c =>
+          c.id === tempId ? comentarioReal : c
+        )
+      }));
+
       console.log('✅ Mensaje enviado correctamente');
 
       // Notificar al padre para que actualice el ticket
@@ -211,6 +276,12 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
     } catch (error: any) {
       console.error('Error al enviar mensaje:', error);
       setErrorMensaje(error.message || 'Error al enviar el mensaje');
+
+      // Remover mensaje optimista si falla
+      setLocalTicket(prev => ({
+        ...prev,
+        comentarios: (prev.comentarios || []).filter(c => c.id !== tempId)
+      }));
     } finally {
       setEnviandoMensaje(false);
     }
@@ -224,7 +295,7 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
           <div className="flex items-start justify-between gap-4">
             <div className="flex-1">
               <div className="flex items-center gap-3">
-                <h2 className="text-xl font-bold text-gray-900">{ticket.titulo}</h2>
+                <h2 className="text-xl font-bold text-gray-900">{localTicket.titulo}</h2>
                 <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold ${meta.badge}`}>
                   <span className={`h-2 w-2 rounded-full ${meta.dot}`} />
                   {meta.label}
@@ -232,7 +303,7 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-gray-500">
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="font-mono text-xs font-semibold text-gray-600">#{ticket.id}</span>
+                  <span className="font-mono text-xs font-semibold text-gray-600">#{localTicket.id}</span>
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Clock className="h-4 w-4" />
@@ -240,12 +311,12 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Cpu className="h-4 w-4 text-red-500" />
-                  {ticket.itemsEquipo?.length ?? 0} equipos
+                  {localTicket.itemsEquipo?.length ?? 0} equipos
                 </span>
-                {ticket.asignadoANombre && (
+                {localTicket.asignadoANombre && (
                   <span className="inline-flex items-center gap-1.5">
                     <Users className="h-4 w-4" />
-                    {ticket.asignadoANombre}
+                    {localTicket.asignadoANombre}
                   </span>
                 )}
               </div>
@@ -262,13 +333,13 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
         {/* Content */}
         <div className="overflow-y-auto max-h-[calc(90vh-200px)] px-6 py-4 space-y-4">
           {/* Descripción General */}
-          {ticket.descripcion?.trim() && (
+          {localTicket.descripcion?.trim() && (
             <div className="rounded-xl border border-blue-200 bg-blue-50 p-4">
               <p className="text-xs font-semibold uppercase tracking-wide text-blue-700 mb-2">
                 Notas generales
               </p>
               <p className="text-sm leading-relaxed text-blue-900">
-                {ticket.descripcion}
+                {localTicket.descripcion}
               </p>
             </div>
           )}
@@ -279,7 +350,7 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
               Equipos con Seguimiento Individual
             </h3>
             <div className="space-y-2">
-              {(ticket.itemsEquipo || []).map((item, idx) => {
+              {(localTicket.itemsEquipo || []).map((item, idx) => {
                 const itemMeta = getTicketStatusMeta(item.estado || 'PENDIENTE');
                 return (
                   <div
@@ -328,8 +399,8 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
                   Chat con Soporte Técnico
                 </p>
                 <p className="text-xs text-blue-100">
-                  {ticket.comentarios && ticket.comentarios.length > 0
-                    ? `${ticket.comentarios.length} mensaje${ticket.comentarios.length === 1 ? '' : 's'}`
+                  {localTicket.comentarios && localTicket.comentarios.length > 0
+                    ? `${localTicket.comentarios.length} mensaje${localTicket.comentarios.length === 1 ? '' : 's'}`
                     : 'Sin mensajes aún'}
                 </p>
               </div>
@@ -340,8 +411,8 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
               ref={chatContainerRef}
               className="h-64 overflow-y-auto p-4 space-y-3 bg-white"
             >
-              {ticket.comentarios && ticket.comentarios.length > 0 ? (
-                ticket.comentarios.map((comentario) => {
+              {localTicket.comentarios && localTicket.comentarios.length > 0 ? (
+                localTicket.comentarios.map((comentario) => {
                   const esProfesor = comentario.autorTipo === 'PROFESOR' || comentario.autorTipo === 'DOCENTE';
 
                   return (
@@ -433,7 +504,7 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
               {/* Botón Editar - RF017 */}
               {!isClosed && onEdit && (
                 <button
-                  onClick={() => onEdit(ticket.id)}
+                  onClick={() => onEdit(localTicket.id)}
                   className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-sm font-semibold text-blue-700 transition hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
                 >
                   <Edit3 className="h-4 w-4" />

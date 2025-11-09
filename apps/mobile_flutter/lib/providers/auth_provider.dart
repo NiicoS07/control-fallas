@@ -27,12 +27,17 @@ class AuthProvider with ChangeNotifier {
       final userResponse = await _apiService.getCurrentUser();
       _user = User.fromJson(userResponse);
 
-      // Suscribirse al topic de Firebase para notificaciones
+      // Suscribirse a los topics de Firebase para notificaciones
       try {
+        // Topic general para todos los técnicos
         await FirebaseMessaging.instance.subscribeToTopic('soporte-tickets');
         print('✅ Suscrito al topic "soporte-tickets"');
+
+        // Topic personalizado para este usuario (para mensajes directos)
+        await FirebaseMessaging.instance.subscribeToTopic('user-${_user!.id}');
+        print('✅ Suscrito al topic personalizado "user-${_user!.id}"');
       } catch (e) {
-        print('⚠️ Error al suscribirse al topic: $e');
+        print('⚠️ Error al suscribirse a topics: $e');
       }
 
       _isLoading = false;
@@ -48,12 +53,19 @@ class AuthProvider with ChangeNotifier {
 
   // Logout
   Future<void> logout() async {
-    // Desuscribirse del topic de Firebase
+    // Desuscribirse de los topics de Firebase
     try {
+      // Topic general
       await FirebaseMessaging.instance.unsubscribeFromTopic('soporte-tickets');
       print('✅ Desuscrito del topic "soporte-tickets"');
+
+      // Topic personalizado
+      if (_user != null) {
+        await FirebaseMessaging.instance.unsubscribeFromTopic('user-${_user!.id}');
+        print('✅ Desuscrito del topic personalizado "user-${_user!.id}"');
+      }
     } catch (e) {
-      print('⚠️ Error al desuscribirse del topic: $e');
+      print('⚠️ Error al desuscribirse de topics: $e');
     }
 
     await _apiService.deleteToken();
@@ -70,12 +82,17 @@ class AuthProvider with ChangeNotifier {
       final userResponse = await _apiService.getCurrentUser();
       _user = User.fromJson(userResponse);
 
-      // Suscribirse al topic de Firebase si ya estaba autenticado
+      // Suscribirse a los topics de Firebase si ya estaba autenticado
       try {
+        // Topic general
         await FirebaseMessaging.instance.subscribeToTopic('soporte-tickets');
         print('✅ Suscrito al topic "soporte-tickets"');
+
+        // Topic personalizado
+        await FirebaseMessaging.instance.subscribeToTopic('user-${_user!.id}');
+        print('✅ Suscrito al topic personalizado "user-${_user!.id}"');
       } catch (e) {
-        print('⚠️ Error al suscribirse al topic: $e');
+        print('⚠️ Error al suscribirse a topics: $e');
       }
 
       notifyListeners();

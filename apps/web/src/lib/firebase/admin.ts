@@ -8,9 +8,11 @@
 
 import { getApps, initializeApp, cert, App } from 'firebase-admin/app';
 import { getFirestore, Firestore } from 'firebase-admin/firestore';
+import { getDatabase, Database } from 'firebase-admin/database';
 
 let app: App | null = null;
 let db: Firestore | null = null;
+let realtimeDb: Database | null = null;
 let initializationAttempted = false;
 let initializationFailed = false;
 
@@ -49,14 +51,21 @@ function initializeFirebaseAdmin(): Firestore | null {
       try {
         const serviceAccount = JSON.parse(serviceAccountKey);
 
+        // Construir databaseURL si no está en service account
+        const databaseURL = process.env.FIREBASE_DATABASE_URL ||
+                          `https://${serviceAccount.project_id}-default-rtdb.firebaseio.com`;
+
         app = initializeApp({
           credential: cert(serviceAccount),
+          databaseURL: databaseURL,
         });
 
         db = getFirestore(app);
+        realtimeDb = getDatabase(app);
         console.log('✅ Firebase Admin SDK inicializado con Service Account');
         console.log('📧 Service Account Email:', serviceAccount.client_email);
         console.log('🆔 Project ID:', serviceAccount.project_id);
+        console.log('🔥 Realtime Database URL:', databaseURL);
         return db;
       } catch (parseError) {
         console.error('❌ Error al parsear FIREBASE_SERVICE_ACCOUNT_KEY:', parseError);
@@ -77,16 +86,22 @@ function initializeFirebaseAdmin(): Firestore | null {
     }
 
     // Inicializar Firebase Admin con credenciales individuales
+    const databaseURL = process.env.FIREBASE_DATABASE_URL ||
+                      `https://${projectId}-default-rtdb.firebaseio.com`;
+
     app = initializeApp({
       credential: cert({
         projectId,
         clientEmail,
         privateKey: privateKey.replace(/\\n/g, '\n'), // Arreglar saltos de línea
       }),
+      databaseURL: databaseURL,
     });
 
     db = getFirestore(app);
+    realtimeDb = getDatabase(app);
     console.log('✅ Firebase Admin: Inicializado correctamente con credenciales individuales');
+    console.log('🔥 Realtime Database URL:', databaseURL);
     return db;
   } catch (error) {
     console.error('❌ Error al inicializar Firebase Admin:', error);
@@ -107,6 +122,16 @@ export function getDB(): Firestore | null {
     return initializeFirebaseAdmin();
   }
   return db;
+}
+
+/**
+ * Obtiene la instancia de Realtime Database (inicializa lazy si es necesario)
+ */
+export function getRealtimeDB(): Database | null {
+  if (!initializationAttempted) {
+    initializeFirebaseAdmin();
+  }
+  return realtimeDb;
 }
 
 // ⚠️ NO INICIALIZAR AUTOMÁTICAMENTE al importar el módulo

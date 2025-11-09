@@ -128,6 +128,7 @@ export async function POST(
       },
     });
 
+    // Publicar evento de tiempo real
     try {
       const { publishEvent } = await import('@/lib/realtime/publisher');
       await publishEvent('equipos-updated', {
@@ -136,6 +137,49 @@ export async function POST(
       });
     } catch (error) {
       console.warn('No se pudo notificar el comentario nuevo:', error);
+    }
+
+    // Enviar notificación push al destinatario
+    try {
+      const { sendNotificationToTopic } = await import('@/lib/firebase-admin');
+
+      // Si el autor es técnico, notificar al profesor
+      if (autorTipo === 'SOPORTE_TECNICO') {
+        // Notificar al profesor que reportó el ticket
+        if (ticket.reportadoPor) {
+          await sendNotificationToTopic(
+            `user-${ticket.reportadoPor}`, // Topic específico del usuario
+            'Nuevo mensaje en tu ticket',
+            `${autorNombre}: ${mensaje.substring(0, 100)}${mensaje.length > 100 ? '...' : ''}`,
+            {
+              ticketId: ticketId.toString(),
+              type: 'new-comment',
+              screen: 'ticket-chat',
+            }
+          );
+          console.log('📱 Notificación push enviada al profesor:', ticket.reportadoPor);
+        }
+      }
+
+      // Si el autor es profesor, notificar al técnico asignado
+      if (autorTipo === 'DOCENTE' || autorTipo === 'PROFESOR') {
+        if (ticket.asignadoA) {
+          await sendNotificationToTopic(
+            `user-${ticket.asignadoA}`, // Topic específico del técnico
+            'Nuevo mensaje en ticket asignado',
+            `${autorNombre}: ${mensaje.substring(0, 100)}${mensaje.length > 100 ? '...' : ''}`,
+            {
+              ticketId: ticketId.toString(),
+              type: 'new-comment',
+              screen: 'ticket-chat',
+            }
+          );
+          console.log('📱 Notificación push enviada al técnico:', ticket.asignadoA);
+        }
+      }
+    } catch (error) {
+      console.warn('No se pudo enviar notificación push:', error);
+      // No fallar si las notificaciones no están configuradas
     }
 
     return NextResponse.json(comentario, {
