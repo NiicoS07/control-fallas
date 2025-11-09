@@ -59,6 +59,50 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Future<void> _tomarTicket(int ticketId) async {
+    try {
+      // Mostrar loading
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => const Center(
+          child: CircularProgressIndicator(),
+        ),
+      );
+
+      await _apiService.asignarTicket(ticketId);
+
+      if (mounted) {
+        Navigator.of(context).pop(); // Cerrar loading
+
+        // Mostrar mensaje de éxito
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Ticket asignado exitosamente'),
+            backgroundColor: Colors.green,
+            duration: Duration(seconds: 2),
+          ),
+        );
+
+        // Recargar tickets
+        _loadTickets();
+      }
+    } catch (e) {
+      if (mounted) {
+        Navigator.of(context).pop(); // Cerrar loading
+
+        // Mostrar error
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error: ${e.toString().replaceAll('Exception: ', '')}'),
+            backgroundColor: Colors.red,
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      }
+    }
+  }
+
   Color _getPriorityColor(AppColorPalette palette, String prioridad) {
     switch (prioridad) {
       case 'CRITICA':
@@ -346,6 +390,47 @@ class _HomeScreenState extends State<HomeScreen> {
                                         ),
                                       ],
                                     ),
+                                    // Mostrar información de asignación
+                                    if (ticket.asignado != null) ...[
+                                      const SizedBox(height: 8),
+                                      Row(
+                                        children: [
+                                          Icon(
+                                            Icons.person,
+                                            size: 14,
+                                            color: palette.mutedForeground,
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            'Asignado a: ${ticket.asignado!.nombre}',
+                                            style: textTheme.bodySmall?.copyWith(
+                                              color: palette.mutedForeground,
+                                              fontStyle: FontStyle.italic,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                    // Botón "Tomar Ticket" si está pendiente
+                                    if (ticket.estado == 'PENDIENTE' && ticket.asignado == null) ...[
+                                      const SizedBox(height: 12),
+                                      SizedBox(
+                                        width: double.infinity,
+                                        child: ElevatedButton.icon(
+                                          onPressed: () => _tomarTicket(ticket.id),
+                                          icon: const Icon(Icons.assignment_ind, size: 18),
+                                          label: const Text('Tomar Ticket'),
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor: Colors.green[600],
+                                            foregroundColor: Colors.white,
+                                            padding: const EdgeInsets.symmetric(vertical: 8),
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius: BorderRadius.circular(8),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ],
                                 ),
                               ),

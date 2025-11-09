@@ -210,8 +210,8 @@ function LabMapView({
   return (
     <div className="w-full h-full flex flex-col min-h-0">
       <div className="flex-1 overflow-auto min-h-0 p-2">
-        <div className="min-h-full flex items-center justify-center">
-          <div className={`flex flex-col ${gapSize}`}>
+        <div className="min-h-full flex items-center">
+          <div className={`mx-auto inline-flex min-w-max flex-col px-4 sm:px-6 ${gapSize}`}>
             {layout.map((row, y) => (
               <div key={y} className={`flex justify-center ${gapSize}`}>
                 {row.map((slot) => renderSlot(slot))}

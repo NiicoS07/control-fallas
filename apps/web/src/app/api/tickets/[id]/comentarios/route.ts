@@ -60,19 +60,70 @@ export async function POST(
       );
     }
 
-    const autorId = typeof decoded.credencialDocenteId === 'string' ? decoded.credencialDocenteId :
-                    typeof decoded.id === 'string' ? decoded.id :
-                    String(decoded.id || 'desktop');
-    const autorNombre = typeof decoded.username === 'string' ? decoded.username :
-                       typeof decoded.name === 'string' ? decoded.name :
-                       'Docente';
+    // Obtener el ticket para validar permisos
+    const ticket = await prisma.ticket.findUnique({
+      where: { id: ticketId },
+    });
+
+    if (!ticket) {
+      return NextResponse.json(
+        { error: 'Ticket no encontrado' },
+        { status: 404, headers: corsHeaders }
+      );
+    }
+
+    // Determinar si es técnico o docente
+    const esCredencialDocente = !!decoded.credencialDocenteId;
+    const esTecnico = !esCredencialDocente && decoded.rol === 'SOPORTE_TECNICO';
+
+    let autorId: string;
+    let autorNombre: string;
+    let autorTipo: string;
+
+    if (esCredencialDocente) {
+      // Es un docente (Desktop app)
+      autorId = typeof decoded.credencialDocenteId === 'string' ? decoded.credencialDocenteId :
+                String(decoded.credencialDocenteId || '');
+      autorNombre = typeof decoded.username === 'string' ? decoded.username :
+                    typeof decoded.name === 'string' ? decoded.name :
+                    'Docente';
+      autorTipo = 'DOCENTE';
+
+      // Validar que sea el docente que reportó el ticket
+      if (ticket.reportadoPor !== autorId) {
+        return NextResponse.json(
+          { error: 'Solo el profesor que reportó el ticket puede escribir comentarios' },
+          { status: 403, headers: corsHeaders }
+        );
+      }
+    } else if (esTecnico) {
+      // Es un técnico (Mobile app)
+      autorId = typeof decoded.id === 'string' ? decoded.id : String(decoded.id || '');
+      autorNombre = typeof decoded.name === 'string' ? decoded.name :
+                    typeof decoded.username === 'string' ? decoded.username :
+                    'Técnico';
+      autorTipo = 'SOPORTE_TECNICO';
+
+      // Validar que el ticket esté asignado a este técnico
+      if (!ticket.asignadoA || ticket.asignadoA !== autorId) {
+        return NextResponse.json(
+          { error: 'Solo el técnico asignado puede escribir comentarios en este ticket' },
+          { status: 403, headers: corsHeaders }
+        );
+      }
+    } else {
+      return NextResponse.json(
+        { error: 'No tienes permisos para comentar en este ticket' },
+        { status: 403, headers: corsHeaders }
+      );
+    }
 
     const comentario = await prisma.comentarioTicket.create({
       data: {
         ticketId,
         autorId,
         autorNombre,
-        autorTipo: 'DOCENTE',
+        autorTipo,
         mensaje,
       },
     });

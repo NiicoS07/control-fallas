@@ -202,6 +202,44 @@ class ApiService {
     }
   }
 
+  // Asignar ticket a un técnico (tomar ticket)
+  Future<Map<String, dynamic>> asignarTicket(int ticketId) async {
+    try {
+      final response = await http.patch(
+        Uri.parse('$baseUrl/tickets/$ticketId/asignar'),
+        headers: await _getHeaders(),
+      );
+
+      if (response.statusCode == 200) {
+        return jsonDecode(response.body);
+      } else {
+        final errorData = jsonDecode(response.body);
+        throw Exception(errorData['error'] ?? 'Error al asignar ticket: ${response.statusCode}');
+      }
+    } catch (e) {
+      throw Exception('Error al asignar ticket: $e');
+    }
+  }
+
+  // Liberar ticket (quitar asignación)
+  Future<Map<String, dynamic>> liberarTicket(int ticketId) async {
+    try {
+      final response = await http.patch(
+        Uri.parse('$baseUrl/tickets/$ticketId/liberar'),
+        headers: await _getHeaders(),
+      );
+
+      if (response.statusCode == 200) {
+        return jsonDecode(response.body);
+      } else {
+        final errorData = jsonDecode(response.body);
+        throw Exception(errorData['error'] ?? 'Error al liberar ticket: ${response.statusCode}');
+      }
+    } catch (e) {
+      throw Exception('Error al liberar ticket: $e');
+    }
+  }
+
   // Cerrar ticket con comentario opcional
   Future<Map<String, dynamic>> closeTicket(int ticketId, {String? comentario}) async {
     try {
