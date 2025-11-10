@@ -1,5 +1,11 @@
+import 'dart:convert';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter/material.dart';
+import '../screens/ticket_chat_screen.dart';
+import '../screens/ticket_detail_screen.dart';
+import '../models/ticket_model.dart';
+import 'api_service.dart';
 
 class NotificationService {
   static final NotificationService _instance = NotificationService._internal();
@@ -11,9 +17,11 @@ class NotificationService {
       FlutterLocalNotificationsPlugin();
 
   bool _initialized = false;
+  GlobalKey<NavigatorState>? _navigatorKey;
 
   /// Inicializar notificaciones
-  Future<void> initialize() async {
+  Future<void> initialize(GlobalKey<NavigatorState> navigatorKey) async {
+    _navigatorKey = navigatorKey;
     if (_initialized) return;
 
     // Solicitar permisos
@@ -88,18 +96,26 @@ class NotificationService {
 
   /// Manejar mensajes en foreground
   void _handleForegroundMessage(RemoteMessage message) {
-    print('📬 Mensaje recibido en foreground: ${message.notification?.title}');
+    print('📬 ===== NOTIFICACIÓN RECIBIDA EN FOREGROUND =====');
+    print('📬 Título: ${message.notification?.title}');
+    print('📬 Cuerpo: ${message.notification?.body}');
+    print('📬 Data: ${message.data}');
+    print('📬 From: ${message.from}');
+    print('📬 MessageId: ${message.messageId}');
 
     RemoteNotification? notification = message.notification;
     AndroidNotification? android = message.notification?.android;
 
     // Mostrar notificación local
     if (notification != null && android != null) {
+      print('✅ Mostrando notificación local...');
       _showLocalNotification(
         notification.title ?? 'Nuevo mensaje',
         notification.body ?? '',
         message.data,
       );
+    } else {
+      print('⚠️ No se pudo mostrar notificación: notification=$notification, android=$android');
     }
   }
 
@@ -126,32 +142,111 @@ class NotificationService {
       iOS: iOSDetails,
     );
 
+    // Convertir data a JSON para poder parsearlo después
+    final String payloadJson = jsonEncode(data);
+
     await _localNotifications.show(
       DateTime.now().millisecond,
       title,
       body,
       platformDetails,
-      payload: data.toString(),
+      payload: payloadJson,
     );
   }
 
   /// Manejar cuando se toca una notificación
   void _handleMessageOpenedApp(RemoteMessage message) {
-    print('🔔 Notificación tocada: ${message.data}');
+    print('🔔 ===== NOTIFICACIÓN TOCADA =====');
+    print('🔔 Data: ${message.data}');
+    print('🔔 Type: ${message.data['type']}');
+    print('🔔 Screen: ${message.data['screen']}');
 
-    // TODO: Navegar a la pantalla correspondiente
-    // Por ejemplo, si el mensaje contiene ticketId, navegar al chat del ticket
-    if (message.data.containsKey('ticketId')) {
-      int ticketId = int.parse(message.data['ticketId'].toString());
-      print('➡️ Navegar al ticket: $ticketId');
-      // Aquí deberías usar un NavigatorKey global para navegar
+    if (_navigatorKey?.currentContext == null) {
+      print('⚠️ NavigatorKey no disponible aún');
+      return;
+    }
+
+    // Navegar según el tipo de notificación
+    _navigateToScreen(message.data);
+  }
+
+  /// Navegar a la pantalla correspondiente según los datos de la notificación
+  void _navigateToScreen(Map<String, dynamic> data) async {
+    if (_navigatorKey?.currentContext == null) return;
+
+    final context = _navigatorKey!.currentContext!;
+    final String? type = data['type'];
+    final String? screen = data['screen'];
+    final String? ticketIdStr = data['ticketId'];
+
+    if (ticketIdStr == null) {
+      print('⚠️ No hay ticketId en la notificación');
+      return;
+    }
+
+    final int ticketId = int.tryParse(ticketIdStr) ?? 0;
+    print('➡️ Navegando a ticket ID: $ticketId, screen: $screen, type: $type');
+
+    try {
+      // Primero obtener los datos del ticket desde la API
+      final api = ApiService();
+      final tickets = await api.getAssignedTickets();
+      final ticket = tickets.firstWhere(
+        (t) => t['id'] == ticketId,
+        orElse: () => null,
+      );
+
+      if (ticket == null) {
+        print('⚠️ Ticket no encontrado: $ticketId');
+        return;
+      }
+
+      final ticketObj = Ticket.fromJson(ticket);
+
+      // Navegar según el tipo de notificación
+      if (screen == 'ticket-chat' || type == 'new-comment') {
+        // Navegar al chat del ticket
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => TicketChatScreen(ticket: ticketObj),
+          ),
+        );
+        print('✅ Navegación al chat del ticket completada');
+      } else if (screen == 'ticket-detail' || type == 'ticket-assigned') {
+        // Navegar a los detalles del ticket
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => TicketDetailScreen(ticket: ticketObj),
+          ),
+        );
+        print('✅ Navegación a detalles del ticket completada');
+      }
+    } catch (e) {
+      print('❌ Error al navegar: $e');
     }
   }
 
   /// Manejar cuando se toca una notificación local
   void _onNotificationTapped(NotificationResponse response) {
     print('🔔 Notificación local tocada: ${response.payload}');
-    // TODO: Similar a _handleMessageOpenedApp
+
+    if (_navigatorKey?.currentContext == null) {
+      print('⚠️ NavigatorKey no disponible aún');
+      return;
+    }
+
+    // Parsear el payload JSON y navegar
+    if (response.payload != null) {
+      try {
+        final Map<String, dynamic> data = jsonDecode(response.payload!);
+        print('📦 Payload parseado: $data');
+
+        // Navegar a la pantalla correspondiente
+        _navigateToScreen(data);
+      } catch (e) {
+        print('❌ Error al parsear payload: $e');
+      }
+    }
   }
 
   /// Obtener el token FCM actual

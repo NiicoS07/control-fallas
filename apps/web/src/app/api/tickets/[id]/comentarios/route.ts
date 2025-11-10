@@ -134,6 +134,10 @@ export async function POST(
       await publishEvent('equipos-updated', {
         type: 'ticket-comment',
         ticketId,
+        autorNombre,
+        autorTipo,
+        mensaje,
+        comentarioId: comentario.id,
       });
     } catch (error) {
       console.warn('No se pudo notificar el comentario nuevo:', error);

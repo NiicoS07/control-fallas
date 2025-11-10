@@ -150,6 +150,16 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
   const [errorMensaje, setErrorMensaje] = useState<string | null>(null);
   const chatContainerRef = useRef<HTMLDivElement>(null);
 
+  // Mantener mensajes optimistas separados del estado del servidor
+  const [pendingComments, setPendingComments] = useState<Array<{
+    id: string;
+    mensaje: string;
+    createdAt: string;
+    autorNombre: string;
+    autorTipo: string;
+    status: 'sending';
+  }>>([]);
+
   const meta = getTicketStatusMeta(localTicket.estado);
   const lastUpdate =
     localTicket.fechaActualizacion ||
@@ -159,6 +169,10 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
 
   const isPending = localTicket.estado?.toUpperCase() === 'PENDIENTE';
   const isClosed = localTicket.estado?.toUpperCase() === 'CERRADO' || localTicket.estado?.toUpperCase() === 'CANCELADO';
+
+  // Combinar comentarios del servidor con mensajes optimistas pendientes
+  const allComments = [...(localTicket.comentarios || []), ...pendingComments]
+    .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
 
   const handleCancelTicket = async () => {
     if (!onCancel) return;
@@ -201,7 +215,7 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
         container.scrollTop = container.scrollHeight;
       }
     }
-  }, [localTicket.comentarios]);
+  }, [allComments]);
 
   // Polling para actualizar el ticket cada 3 segundos
   useEffect(() => {
@@ -247,11 +261,8 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
       status: 'sending' as const, // Agregar estado para indicador visual
     };
 
-    // Agregar mensaje optimista inmediatamente
-    setLocalTicket(prev => ({
-      ...prev,
-      comentarios: [...(prev.comentarios || []), optimisticComment]
-    }));
+    // Agregar mensaje optimista a pendingComments (separado del estado del servidor)
+    setPendingComments(prev => [...prev, optimisticComment]);
 
     // Enviar al servidor sin bloquear UI
     (async () => {
@@ -272,13 +283,8 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
 
         const comentarioReal = await response.json();
 
-        // Reemplazar mensaje optimista con el mensaje real del servidor
-        setLocalTicket(prev => ({
-          ...prev,
-          comentarios: (prev.comentarios || []).map(c =>
-            c.id === tempId ? { ...comentarioReal, status: 'sent' } : c
-          )
-        }));
+        // Remover mensaje optimista - el polling traerá el mensaje real del servidor
+        setPendingComments(prev => prev.filter(c => c.id !== tempId));
 
         console.log('✅ Mensaje enviado correctamente');
 
@@ -291,10 +297,7 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
         setErrorMensaje(error.message || 'Error al enviar el mensaje');
 
         // Remover mensaje optimista si falla
-        setLocalTicket(prev => ({
-          ...prev,
-          comentarios: (prev.comentarios || []).filter(c => c.id !== tempId)
-        }));
+        setPendingComments(prev => prev.filter(c => c.id !== tempId));
       }
     })();
   };
@@ -411,8 +414,8 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
                   Chat con Soporte Técnico
                 </p>
                 <p className="text-xs text-blue-100">
-                  {localTicket.comentarios && localTicket.comentarios.length > 0
-                    ? `${localTicket.comentarios.length} mensaje${localTicket.comentarios.length === 1 ? '' : 's'}`
+                  {allComments && allComments.length > 0
+                    ? `${allComments.length} mensaje${allComments.length === 1 ? '' : 's'}`
                     : 'Sin mensajes aún'}
                 </p>
               </div>
@@ -423,8 +426,8 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
               ref={chatContainerRef}
               className="h-64 overflow-y-auto p-4 space-y-3 bg-white"
             >
-              {localTicket.comentarios && localTicket.comentarios.length > 0 ? (
-                localTicket.comentarios.map((comentario) => {
+              {allComments && allComments.length > 0 ? (
+                allComments.map((comentario) => {
                   const esProfesor = comentario.autorTipo === 'PROFESOR' || comentario.autorTipo === 'DOCENTE';
 
                   return (

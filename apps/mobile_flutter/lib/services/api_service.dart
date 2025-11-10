@@ -16,9 +16,24 @@ class ApiService {
     await _storage.write(key: 'auth_token', value: token);
   }
 
+  // Guardar información del usuario
+  Future<void> saveUserInfo(Map<String, dynamic> user) async {
+    await _storage.write(key: 'user_info', value: jsonEncode(user));
+  }
+
+  // Obtener información del usuario guardada
+  Future<Map<String, dynamic>?> getUserInfo() async {
+    final userJson = await _storage.read(key: 'user_info');
+    if (userJson != null) {
+      return jsonDecode(userJson);
+    }
+    return null;
+  }
+
   // Eliminar token (logout)
   Future<void> deleteToken() async {
     await _storage.delete(key: 'auth_token');
+    await _storage.delete(key: 'user_info');
   }
 
   // Headers con autenticación
@@ -44,10 +59,18 @@ class ApiService {
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
+
         // Guardar el sessionToken como token de autenticación
         if (data['sessionToken'] != null) {
           await saveToken(data['sessionToken']);
         }
+
+        // Guardar información del usuario
+        if (data['user'] != null) {
+          await saveUserInfo(data['user']);
+          print('✅ Usuario guardado: ${data['user']}');
+        }
+
         return data;
       } else {
         final errorData = jsonDecode(response.body);
@@ -60,23 +83,21 @@ class ApiService {
 
   // Obtener información del usuario actual
   Future<Map<String, dynamic>> getCurrentUser() async {
-    // El custom-login ya retorna la info del usuario
-    // Solo verificamos que el token exista
     try {
       final token = await getToken();
       if (token == null) {
         throw Exception('No hay token de autenticación');
       }
 
-      // Retornar datos básicos - el login ya guarda la info del usuario en el response
-      // Por ahora retornamos datos genéricos ya que el login maneja esto
-      return {
-        'id': 1,
-        'nombre': 'Usuario',
-        'apellido': 'Técnico',
-        'email': 'usuario@tecnico.com',
-        'rol': 'TECNICO'
-      };
+      // Obtener información del usuario guardada durante el login
+      final userInfo = await getUserInfo();
+      if (userInfo != null) {
+        print('✅ getCurrentUser: ID del usuario = ${userInfo['id']}');
+        return userInfo;
+      }
+
+      // Fallback: si no hay info guardada, lanzar error
+      throw Exception('No hay información del usuario guardada');
     } catch (e) {
       throw Exception('Error al obtener usuario: $e');
     }

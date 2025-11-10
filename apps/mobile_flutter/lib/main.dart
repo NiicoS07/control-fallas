@@ -11,11 +11,19 @@ import 'package:flutter/services.dart';
 import 'theme/app_theme.dart';
 import 'services/notification_service.dart';
 
+// NavigatorKey global para navegación desde notificaciones
+final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
+
 /// Handler de mensajes en background
 @pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-  print('📬 Mensaje en background: ${message.notification?.title}');
+  print('📬 ===== NOTIFICACIÓN RECIBIDA EN BACKGROUND =====');
+  print('📬 Título: ${message.notification?.title}');
+  print('📬 Cuerpo: ${message.notification?.body}');
+  print('📬 Data: ${message.data}');
+  print('📬 From: ${message.from}');
+  print('📬 MessageId: ${message.messageId}');
 }
 
 void main() async {
@@ -32,8 +40,8 @@ void main() async {
     // Configurar handler de background messages
     FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
 
-    // Inicializar servicio de notificaciones
-    await NotificationService().initialize();
+    // Inicializar servicio de notificaciones con navigatorKey
+    await NotificationService().initialize(navigatorKey);
   } catch (e) {
     print('❌ Error al inicializar Firebase: $e');
     print('⚠️ La app continuará sin notificaciones');
@@ -64,6 +72,7 @@ class MyApp extends StatelessWidget {
           return MaterialApp(
             title: 'Control de Fallas',
             debugShowCheckedModeBanner: false,
+            navigatorKey: navigatorKey, // Agregar navigatorKey global
             theme: AppTheme.lightTheme,
             darkTheme: AppTheme.darkTheme,
             themeMode: themeProvider.mode,

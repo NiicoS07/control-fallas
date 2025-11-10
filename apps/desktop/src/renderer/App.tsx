@@ -30,6 +30,17 @@ function App() {
 
   useEffect(() => {
     checkSavedSession();
+
+    // Solicitar permisos de notificación al iniciar
+    if ("Notification" in window && Notification.permission === "default") {
+      Notification.requestPermission().then((permission) => {
+        if (permission === "granted") {
+          console.log("✅ Permisos de notificación otorgados");
+        } else {
+          console.log("❌ Permisos de notificación denegados");
+        }
+      });
+    }
   }, [checkSavedSession]);
 
   const handleLogin = useCallback(async (userData: User) => {

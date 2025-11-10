@@ -223,6 +223,9 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
   const apiUrlRef = useRef(API_URL);
   const ticketsRef = useRef<Ticket[]>([]);
 
+  // Estado para manejar notificaciones pendientes de abrir
+  const pendingNotificationRef = useRef<{ ticketId: number; openChat?: boolean } | null>(null);
+
   useEffect(() => {
     userRef.current = user;
     apiUrlRef.current = API_URL;
@@ -444,6 +447,43 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
     }
   }, []);
 
+  // Función para mostrar notificación nativa del SO
+  const showNativeNotification = useCallback((title: string, body: string, ticketId: number, openChat: boolean = false) => {
+    // Verificar permisos de notificación
+    if (!("Notification" in window)) {
+      console.warn("Este navegador no soporta notificaciones de escritorio");
+      return;
+    }
+
+    // Solicitar permisos si es necesario
+    if (Notification.permission === "granted") {
+      const notification = new Notification(title, {
+        body,
+        icon: logoInacap, // Usar el logo de la app
+        badge: logoInacap,
+        tag: `ticket-${ticketId}`, // Evitar duplicados
+        requireInteraction: false,
+      });
+
+      notification.onclick = () => {
+        // Enfocar la ventana
+        window.focus();
+
+        // Guardar referencia para abrir el ticket después
+        pendingNotificationRef.current = { ticketId, openChat };
+
+        // Cerrar la notificación
+        notification.close();
+      };
+    } else if (Notification.permission !== "denied") {
+      Notification.requestPermission().then((permission) => {
+        if (permission === "granted") {
+          showNativeNotification(title, body, ticketId, openChat);
+        }
+      });
+    }
+  }, []);
+
   useEffect(() => {
     const realtimeClient = getRealtimeClient();
 
@@ -472,6 +512,7 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
         case 'ticket-created':
           // Recargar solo tickets cuando se crea uno nuevo
           fetchTickets();
+          // No mostrar notificación aquí porque el profesor es quien crea el ticket
           break;
 
         case 'ticket-closed':
@@ -485,6 +526,21 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
           break;
 
         case 'ticket-comment':
+          // Solo actualizar el ticket específico
+          if (data.ticketId) {
+            updateTicket(data.ticketId);
+          }
+          // Mostrar notificación de nuevo comentario
+          if (data.ticketId && data.autorNombre && data.mensaje) {
+            showNativeNotification(
+              `💬 Nuevo mensaje de ${data.autorNombre}`,
+              data.mensaje.length > 100 ? data.mensaje.substring(0, 100) + '...' : data.mensaje,
+              data.ticketId,
+              true // Abrir directamente el chat
+            );
+          }
+          break;
+
         case 'ticket-updated':
           // Solo actualizar el ticket específico
           if (data.ticketId) {
@@ -503,7 +559,34 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
     return () => {
       unsubscribe();
     };
-  }, [fetchLaboratorio, fetchTickets, updateEquipoInLayout, updateTicket]);
+  }, [fetchLaboratorio, fetchTickets, updateEquipoInLayout, updateTicket, showNativeNotification]);
+
+  // Efecto para abrir ticket cuando se hace clic en una notificación
+  useEffect(() => {
+    if (pendingNotificationRef.current && tickets.length > 0) {
+      const { ticketId, openChat } = pendingNotificationRef.current;
+
+      // Buscar el ticket en la lista
+      const ticket = tickets.find(t => t.id === ticketId);
+
+      if (ticket) {
+        console.log(`🔔 Abriendo ticket ${ticketId} desde notificación${openChat ? ' (chat)' : ''}`);
+
+        // Seleccionar el ticket y abrir el modal
+        setSelectedTicketId(ticketId);
+        setShowTicketModal(true);
+
+        // Limpiar la referencia
+        pendingNotificationRef.current = null;
+
+        // Si debe abrir el chat, ya se mostrará automáticamente porque el ticket tiene el modal abierto
+        // El usuario verá el chat directamente en el TicketDetailModal
+      } else {
+        console.warn(`⚠️ Ticket ${ticketId} no encontrado en la lista actual`);
+        // No limpiar la referencia aún, tal vez se cargue después
+      }
+    }
+  }, [tickets]);
 
   function handleSlotClick(slot: any) {
     if (!slot.equipo) {

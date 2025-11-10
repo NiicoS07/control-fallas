@@ -160,6 +160,8 @@ export async function POST(req: NextRequest) {
       await publishEvent('equipos-updated', {
         type: 'ticket-created',
         ticketId: ticket.id,
+        titulo: tituloTicket,
+        descripcion: descripcionGeneral || null,
         laboratorioId: primerEquipo.laboratorioId,
         aulaId: primerEquipo.aulaId,
         equipoIds: equipos.map((e: any) => e.equipoId)
