@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { X, Clock, Cpu, Users, MessageSquare, Edit3, XCircle, AlertTriangle, AlertCircle, Send } from 'lucide-react';
+import { X, Clock, Cpu, Users, MessageSquare, Edit3, XCircle, AlertTriangle, AlertCircle, Send, Check, CheckCheck } from 'lucide-react';
 import { getApiUrl } from '../config/api';
 
 interface Ticket {
@@ -28,11 +28,12 @@ interface Ticket {
     };
   }>;
   comentarios?: Array<{
-    id: number;
+    id: number | string;
     autorNombre?: string | null;
     autorTipo?: string | null;
     mensaje: string;
     createdAt: string;
+    status?: 'sending' | 'sent' | 'read';
   }>;
 }
 
@@ -146,7 +147,6 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
 
   // Estados del chat
   const [mensajeNuevo, setMensajeNuevo] = useState('');
-  const [enviandoMensaje, setEnviandoMensaje] = useState(false);
   const [errorMensaje, setErrorMensaje] = useState<string | null>(null);
   const chatContainerRef = useRef<HTMLDivElement>(null);
 
@@ -177,6 +177,18 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
       setCancelling(false);
     }
   };
+
+  // Scroll inicial al abrir el modal (una sola vez)
+  useEffect(() => {
+    if (chatContainerRef.current) {
+      // Forzar scroll al final cuando se abre el modal
+      setTimeout(() => {
+        if (chatContainerRef.current) {
+          chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
+        }
+      }, 100);
+    }
+  }, []); // Solo al montar
 
   // Auto-scroll al último mensaje solo si el usuario ya está cerca del final
   useEffect(() => {
@@ -225,13 +237,14 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
     setErrorMensaje(null);
 
     // Crear mensaje optimista con ID temporal
-    const tempId = Date.now();
+    const tempId = `temp-${Date.now()}`;
     const optimisticComment = {
       id: tempId,
       mensaje: mensaje,
       createdAt: new Date().toISOString(),
       autorNombre: 'Tú',
       autorTipo: 'DOCENTE',
+      status: 'sending' as const, // Agregar estado para indicador visual
     };
 
     // Agregar mensaje optimista inmediatamente
@@ -240,51 +253,50 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
       comentarios: [...(prev.comentarios || []), optimisticComment]
     }));
 
-    setEnviandoMensaje(true);
+    // Enviar al servidor sin bloquear UI
+    (async () => {
+      try {
+        const response = await fetch(`${API_URL}/api/tickets/${localTicket.id}/comentarios`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${userToken}`,
+          },
+          body: JSON.stringify({ mensaje }),
+        });
 
-    try {
-      const response = await fetch(`${API_URL}/api/tickets/${localTicket.id}/comentarios`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${userToken}`,
-        },
-        body: JSON.stringify({ mensaje }),
-      });
+        if (!response.ok) {
+          const errorData = await response.json();
+          throw new Error(errorData.error || 'Error al enviar mensaje');
+        }
 
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || 'Error al enviar mensaje');
+        const comentarioReal = await response.json();
+
+        // Reemplazar mensaje optimista con el mensaje real del servidor
+        setLocalTicket(prev => ({
+          ...prev,
+          comentarios: (prev.comentarios || []).map(c =>
+            c.id === tempId ? { ...comentarioReal, status: 'sent' } : c
+          )
+        }));
+
+        console.log('✅ Mensaje enviado correctamente');
+
+        // Notificar al padre para que actualice el ticket (sin esperar)
+        if (onMessageSent) {
+          onMessageSent();
+        }
+      } catch (error: any) {
+        console.error('Error al enviar mensaje:', error);
+        setErrorMensaje(error.message || 'Error al enviar el mensaje');
+
+        // Remover mensaje optimista si falla
+        setLocalTicket(prev => ({
+          ...prev,
+          comentarios: (prev.comentarios || []).filter(c => c.id !== tempId)
+        }));
       }
-
-      const comentarioReal = await response.json();
-
-      // Reemplazar mensaje optimista con el mensaje real del servidor
-      setLocalTicket(prev => ({
-        ...prev,
-        comentarios: (prev.comentarios || []).map(c =>
-          c.id === tempId ? comentarioReal : c
-        )
-      }));
-
-      console.log('✅ Mensaje enviado correctamente');
-
-      // Notificar al padre para que actualice el ticket
-      if (onMessageSent) {
-        onMessageSent();
-      }
-    } catch (error: any) {
-      console.error('Error al enviar mensaje:', error);
-      setErrorMensaje(error.message || 'Error al enviar el mensaje');
-
-      // Remover mensaje optimista si falla
-      setLocalTicket(prev => ({
-        ...prev,
-        comentarios: (prev.comentarios || []).filter(c => c.id !== tempId)
-      }));
-    } finally {
-      setEnviandoMensaje(false);
-    }
+    })();
   };
 
   return (
@@ -439,10 +451,21 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
                           </p>
                         </div>
 
-                        {/* Timestamp */}
-                        <span className={`text-xs ${esProfesor ? 'text-blue-600' : 'text-gray-500'}`}>
-                          {formatRelativeTime(comentario.createdAt)}
-                        </span>
+                        {/* Timestamp con indicadores de estado */}
+                        <div className={`flex items-center gap-1 text-xs ${esProfesor ? 'text-blue-600' : 'text-gray-500'}`}>
+                          <span>{formatRelativeTime(comentario.createdAt)}</span>
+                          {esProfesor && (
+                            <>
+                              {comentario.status === 'sending' ? (
+                                <Clock className="h-3 w-3 text-gray-400" />
+                              ) : comentario.status === 'sent' ? (
+                                <CheckCheck className="h-3.5 w-3.5 text-gray-400" />
+                              ) : (
+                                <CheckCheck className="h-3.5 w-3.5 text-blue-500" />
+                              )}
+                            </>
+                          )}
+                        </div>
                       </div>
                     </div>
                   );
@@ -472,17 +495,16 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
                   type="text"
                   value={mensajeNuevo}
                   onChange={(e) => setMensajeNuevo(e.target.value)}
-                  disabled={enviandoMensaje}
                   placeholder="Escribe tu mensaje..."
-                  className="flex-1 rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:bg-gray-100 disabled:cursor-not-allowed"
+                  className="flex-1 rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                 />
                 <button
                   type="submit"
-                  disabled={enviandoMensaje || !mensajeNuevo.trim()}
+                  disabled={!mensajeNuevo.trim()}
                   className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Send className="h-4 w-4" />
-                  {enviandoMensaje ? 'Enviando...' : 'Enviar'}
+                  Enviar
                 </button>
               </form>
             </div>

@@ -135,6 +135,28 @@ export async function PATCH(
       console.warn('No se pudo publicar evento de actualización:', e);
     }
 
+    // Enviar notificación push al profesor que reportó el ticket
+    try {
+      const { sendNotificationToTopic } = await import('@/lib/firebase-admin');
+
+      if (ticket.reportadoPor) {
+        await sendNotificationToTopic(
+          `user-${ticket.reportadoPor}`, // Topic del profesor
+          'Ticket Asignado',
+          `${tecnicoNombre} ha tomado tu ticket. Ya puedes enviar mensajes en el chat.`,
+          {
+            ticketId: ticketId.toString(),
+            type: 'ticket-assigned',
+            screen: 'ticket-detail',
+          }
+        );
+        console.log('📱 Notificación push enviada al profesor:', ticket.reportadoPor);
+      }
+    } catch (error) {
+      console.warn('No se pudo enviar notificación push al profesor:', error);
+      // No fallar si las notificaciones no están configuradas
+    }
+
     console.log('✅ Ticket asignado exitosamente a:', tecnicoNombre);
     return NextResponse.json(ticketActualizado, { headers: corsHeaders });
   } catch (error) {

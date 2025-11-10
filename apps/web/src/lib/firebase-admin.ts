@@ -2,8 +2,22 @@ import * as admin from 'firebase-admin';
 
 // Inicializar Firebase Admin SDK
 if (!admin.apps.length) {
-  // Opción 1: Usando variables de entorno (RECOMENDADO para producción)
-  if (process.env.FIREBASE_PROJECT_ID) {
+  // Opción 1: Usando FIREBASE_SERVICE_ACCOUNT_KEY (JSON completo - RECOMENDADO para Vercel)
+  if (process.env.FIREBASE_SERVICE_ACCOUNT_KEY) {
+    try {
+      const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_KEY);
+      admin.initializeApp({
+        credential: admin.credential.cert(serviceAccount),
+      });
+      console.log('✅ Firebase Admin inicializado con FIREBASE_SERVICE_ACCOUNT_KEY');
+      console.log('📧 Service Account Email:', serviceAccount.client_email);
+    } catch (error) {
+      console.error('❌ Error al parsear FIREBASE_SERVICE_ACCOUNT_KEY:', error);
+      console.warn('⚠️ Las notificaciones push NO funcionarán');
+    }
+  }
+  // Opción 2: Usando variables individuales (fallback)
+  else if (process.env.FIREBASE_PROJECT_ID) {
     admin.initializeApp({
       credential: admin.credential.cert({
         projectId: process.env.FIREBASE_PROJECT_ID,
@@ -11,16 +25,16 @@ if (!admin.apps.length) {
         privateKey: process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n'),
       }),
     });
-    console.log('✅ Firebase Admin inicializado con variables de entorno');
+    console.log('✅ Firebase Admin inicializado con variables de entorno individuales');
   }
-  // Opción 2: Usando archivo JSON (SOLO para desarrollo local)
+  // Opción 3: Usando archivo JSON (SOLO para desarrollo local)
   else {
     try {
       const serviceAccount = require('../../firebase-service-account.json');
       admin.initializeApp({
         credential: admin.credential.cert(serviceAccount),
       });
-      console.log('✅ Firebase Admin inicializado con archivo JSON');
+      console.log('✅ Firebase Admin inicializado con archivo JSON local');
     } catch (error) {
       console.warn('⚠️ No se pudo inicializar Firebase Admin:', error);
       console.warn('⚠️ Las notificaciones push NO funcionarán');
