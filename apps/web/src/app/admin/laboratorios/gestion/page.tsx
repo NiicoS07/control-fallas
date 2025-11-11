@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowUpDown } from "lucide-react";
 import { getRealtimeClient } from "@/lib/realtime";
+import LoadingSpinner from "@/app/components/LoadingSpinner";
+import { Pagination, usePagination } from "@/app/components/Pagination";
 
 interface Laboratorio {
   id: number;
@@ -218,8 +220,24 @@ export default function GestionLaboratoriosPage() {
     }
   }
 
-  if (loading)
-    return <div className="flex items-center justify-center h-64 text-gray-500">Cargando...</div>;
+  // Ordenar laboratorios
+  const labsOrdenados = [...labs].sort((a, b) => {
+    const numA = parseInt(a.numero || "0");
+    const numB = parseInt(b.numero || "0");
+    return sortDesc ? numB - numA : numA - numB;
+  });
+
+  // Paginación - DEBE estar antes del loading return
+  const {
+    currentPage,
+    setCurrentPage,
+    totalPages,
+    paginatedItems: labsPaginados,
+    itemsPerPage,
+    totalItems,
+  } = usePagination(labsOrdenados, 15); // 15 items por página
+
+  if (loading) return <LoadingSpinner message="Cargando laboratorios..." />;
 
   return (
     <div className="min-h-screen bg-slate-100">
@@ -288,11 +306,7 @@ export default function GestionLaboratoriosPage() {
                 No hay laboratorios registrados.
               </div>
             ) : (
-              [...labs].sort((a, b) => {
-                const numA = parseInt(a.numero || "0");
-                const numB = parseInt(b.numero || "0");
-                return sortDesc ? numB - numA : numA - numB;
-              }).map((lab) => (
+              labsPaginados.map((lab) => (
                 <div key={lab.id} className="bg-gray-50 rounded-lg p-4 border border-gray-200">
                   <div className="space-y-3">
                     <div className="grid grid-cols-2 gap-3">
@@ -373,11 +387,7 @@ export default function GestionLaboratoriosPage() {
                       <col style={{ width: '40%' }} />
                     </colgroup>
                     <tbody>
-                      {[...labs].sort((a, b) => {
-                        const numA = parseInt(a.numero || "0");
-                        const numB = parseInt(b.numero || "0");
-                        return sortDesc ? numB - numA : numA - numB;
-                      }).map((lab, idx) => (
+                      {labsPaginados.map((lab, idx) => (
                         <tr
                           key={lab.id}
                           className={`border-b border-gray-200 hover:bg-gray-50 transition ${
@@ -422,6 +432,18 @@ export default function GestionLaboratoriosPage() {
               </>
             )}
           </div>
+
+          {/* Paginación */}
+          {labs.length > 0 && (
+            <Pagination
+              currentPage={currentPage}
+              totalPages={totalPages}
+              onPageChange={setCurrentPage}
+              totalItems={totalItems}
+              itemsPerPage={itemsPerPage}
+              className="mt-4 pt-4 border-t border-gray-200"
+            />
+          )}
         </section>
 
         {/* Scrollbar styling */}

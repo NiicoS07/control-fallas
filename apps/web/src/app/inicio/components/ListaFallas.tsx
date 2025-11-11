@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
-import { AlertCircle, Loader2 } from "lucide-react";
+import { AlertCircle, Loader2, RefreshCw } from "lucide-react";
+import { Pagination, usePagination } from "@/app/components/Pagination";
 
 interface Ticket {
   id: number;
@@ -23,13 +24,29 @@ export default function ListaFallas() {
   const router = useRouter();
   const [fallas, setFallas] = useState<Ticket[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function fetchFallas() {
+  async function fetchFallas(isRefresh = false) {
     try {
-      setLoading(true);
+      if (isRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
       setError(null);
-      const response = await fetch('/api/tickets/recientes', { cache: 'no-store' });
+
+      // Agregar timestamp para evitar caché del navegador
+      const timestamp = new Date().getTime();
+      const response = await fetch(`/api/tickets/recientes?t=${timestamp}`, {
+        cache: 'no-store',
+        headers: {
+          'Cache-Control': 'no-cache, no-store, must-revalidate',
+          'Pragma': 'no-cache',
+          'Expires': '0'
+        }
+      });
+
       if (!response.ok) {
         throw new Error('Error al cargar las fallas');
       }
@@ -40,6 +57,7 @@ export default function ListaFallas() {
       setError(err.message || 'Error al cargar las fallas');
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }
 
@@ -48,11 +66,26 @@ export default function ListaFallas() {
     fetchFallas();
   }, []);
 
-  // Escuchar eventos de tiempo real para actualizar
+  // Escuchar múltiples eventos de tiempo real para actualizar
   useRealtimeSync('equipos-updated', (data) => {
-    console.log('🔔 Fallas Recientes: Evento recibido, recargando...', data);
-    fetchFallas();
+    console.log('🔔 Fallas Recientes: Evento equipos-updated recibido, recargando...', data);
+    fetchFallas(true);
   });
+
+  // Función manual de refresh
+  const handleRefresh = () => {
+    fetchFallas(true);
+  };
+
+  // Paginación usando el hook personalizado - DEBE estar antes de los returns condicionales
+  const {
+    currentPage,
+    setCurrentPage,
+    totalPages,
+    paginatedItems: fallasPaginadas,
+    itemsPerPage,
+    totalItems,
+  } = usePagination(fallas, 5); // 5 items por página
 
   if (loading) {
     return (
@@ -80,8 +113,21 @@ export default function ListaFallas() {
   }
 
   return (
-    <ul className="divide-y divide-gray-200 dark:divide-zinc-700 text-sm">
-      {fallas.map((f) => (
+    <div className="space-y-3">
+      {/* Botón de refresh */}
+      <div className="flex justify-end">
+        <button
+          onClick={handleRefresh}
+          disabled={refreshing}
+          className="flex items-center gap-2 px-3 py-1.5 text-sm text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 hover:bg-gray-100 dark:hover:bg-zinc-800 rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+          {refreshing ? 'Actualizando...' : 'Actualizar'}
+        </button>
+      </div>
+
+      <ul className="divide-y divide-gray-200 dark:divide-zinc-700 text-sm">
+        {fallasPaginadas.map((f) => (
         <li
           key={f.id}
           onClick={() => router.push(`/tickets/${f.id}`)}
@@ -119,6 +165,17 @@ export default function ListaFallas() {
           </div>
         </li>
       ))}
-    </ul>
+      </ul>
+
+      {/* Paginación */}
+      <Pagination
+        currentPage={currentPage}
+        totalPages={totalPages}
+        onPageChange={setCurrentPage}
+        totalItems={totalItems}
+        itemsPerPage={itemsPerPage}
+        className="pt-3 border-t border-gray-200 dark:border-zinc-700"
+      />
+    </div>
   );
 }

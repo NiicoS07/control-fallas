@@ -16,6 +16,7 @@ import {
   LayoutGrid,
   AlertTriangle,
 } from "lucide-react";
+import { Pagination, usePagination } from "@/app/components/Pagination";
 
 type SlotType = "ESTUDIANTE" | "DOCENTE" | "PROYECTOR" | "PASILLO" | "BLOQUEADO";
 type EstadoOperativo = "ACTIVO" | "INACTIVO" | "DADO_BAJA";
@@ -164,10 +165,6 @@ export default function AsignarEquiposPage() {
   // Credenciales docente
   const [credenciales, setCredenciales] = useState<Array<{ id: string; username: string; activo: boolean }>>([]);
   const [asignandoCredencial, setAsignandoCredencial] = useState(false);
-
-  // Paginación
-  const [currentPage, setCurrentPage] = useState(0);
-  const ITEMS_PER_PAGE = 10; // 2 columnas x 5 filas
 
   // ------------------- Fetch data -------------------
   useEffect(() => {
@@ -811,24 +808,21 @@ export default function AsignarEquiposPage() {
     return matchesSearch && matchesTipo;
   });
 
-  // Paginación
-  const totalPages = Math.ceil(equiposFiltrados.length / ITEMS_PER_PAGE);
-  const paginatedEquipos = equiposFiltrados.slice(
-    currentPage * ITEMS_PER_PAGE,
-    (currentPage + 1) * ITEMS_PER_PAGE
-  );
+  // Paginación usando el hook personalizado
+  const {
+    currentPage,
+    setCurrentPage,
+    totalPages,
+    paginatedItems: paginatedEquipos,
+    resetPage,
+    itemsPerPage,
+    totalItems,
+  } = usePagination(equiposFiltrados, 10);
 
   // Resetear a página 0 cuando cambien los filtros
   useEffect(() => {
-    setCurrentPage(0);
-  }, [searchTerm, tiposFiltro, estadoOperativoFiltro, estadoTecnicoFiltro]);
-
-  // Auto-ajustar página si la actual ya no es válida
-  useEffect(() => {
-    if (totalPages > 0 && currentPage >= totalPages) {
-      setCurrentPage(totalPages - 1);
-    }
-  }, [totalPages, currentPage]);
+    resetPage();
+  }, [searchTerm, tiposFiltro, estadoOperativoFiltro, estadoTecnicoFiltro, resetPage]);
 
   if (loading) {
     return (
@@ -1437,27 +1431,14 @@ export default function AsignarEquiposPage() {
             </div>
 
             {/* Paginación */}
-            {totalPages > 1 && (
-              <div className="flex items-center justify-center gap-2 py-3">
-                <button
-                  onClick={() => setCurrentPage(Math.max(0, currentPage - 1))}
-                  disabled={currentPage === 0}
-                  className="px-3 py-1.5 text-sm rounded-lg border transition disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50"
-                >
-                  ←
-                </button>
-                <span className="text-sm text-gray-600 px-2">
-                  {currentPage + 1} / {totalPages}
-                </span>
-                <button
-                  onClick={() => setCurrentPage(Math.min(totalPages - 1, currentPage + 1))}
-                  disabled={currentPage === totalPages - 1}
-                  className="px-3 py-1.5 text-sm rounded-lg border transition disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50"
-                >
-                  →
-                </button>
-              </div>
-            )}
+            <Pagination
+              currentPage={currentPage}
+              totalPages={totalPages}
+              onPageChange={setCurrentPage}
+              totalItems={totalItems}
+              itemsPerPage={itemsPerPage}
+              className="py-3"
+            />
 
             {/* Instrucciones - al final */}
             <div className="p-3 bg-indigo-50/50 border border-indigo-100 rounded-lg space-y-2 mt-auto">

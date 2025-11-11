@@ -11,7 +11,7 @@ import {
   BarChart3,
   Building2,
   Layers,
-  FlaskConical,
+  Computer,
   School,
   Monitor,
   Settings,
@@ -19,7 +19,8 @@ import {
   Sun,
   UserRound,
   Users,
-  IdCard
+  IdCard,
+  LayoutGrid
 } from "lucide-react";
 import { useTheme } from "@/contexts/ThemeContext";
 
@@ -274,7 +275,7 @@ export default function Navbar() {
                         href="/laboratorios/vista"
                         className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"
                       >
-                        <FlaskConical className="w-4 h-4" />
+                        <Computer className="w-4 h-4" />
                         Ver Laboratorios
                       </a>
                     </li>
@@ -283,8 +284,17 @@ export default function Navbar() {
                         href="/admin/laboratorios"
                         className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"
                       >
-                        <Settings className="w-4 h-4" />
+                        <LayoutGrid className="w-4 h-4" />
                         Asignar Laboratorios
+                      </a>
+                    </li>
+                    <li>
+                      <a
+                        href="/admin/laboratorios/gestion"
+                        className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"
+                      >
+                        <Settings className="w-4 h-4" />
+                        Gestión de Laboratorios
                       </a>
                     </li>
                     <li>
@@ -305,8 +315,17 @@ export default function Navbar() {
                         href="/admin/aulas"
                         className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"
                       >
-                        <Settings className="w-4 h-4" />
+                        <LayoutGrid className="w-4 h-4" />
                         Asignar Aulas
+                      </a>
+                    </li>
+                    <li>
+                      <a
+                        href="/admin/aulas/gestion"
+                        className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"
+                      >
+                        <Settings className="w-4 h-4" />
+                        Gestión de Aulas
                       </a>
                     </li>
                   </ul>
@@ -498,7 +517,7 @@ export default function Navbar() {
                       href="/laboratorios/vista"
                       className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"
                     >
-                      <FlaskConical className="w-4 h-4" />
+                      <Computer className="w-4 h-4" />
                       Ver Laboratorios
                     </a>
                   </li>
@@ -507,8 +526,17 @@ export default function Navbar() {
                       href="/admin/laboratorios"
                       className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"
                     >
-                      <Settings className="w-4 h-4" />
+                      <LayoutGrid className="w-4 h-4" />
                       Asignar Laboratorios
+                    </a>
+                  </li>
+                  <li>
+                    <a
+                      href="/admin/laboratorios/gestion"
+                      className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"
+                    >
+                      <Settings className="w-4 h-4" />
+                      Gestión de Laboratorios
                     </a>
                   </li>
                   <li className="pt-2">
@@ -528,8 +556,17 @@ export default function Navbar() {
                       href="/admin/aulas"
                       className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"
                     >
-                      <Settings className="w-4 h-4" />
+                      <LayoutGrid className="w-4 h-4" />
                       Asignar Aulas
+                    </a>
+                  </li>
+                  <li>
+                    <a
+                      href="/admin/aulas/gestion"
+                      className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"
+                    >
+                      <Settings className="w-4 h-4" />
+                      Gestión de Aulas
                     </a>
                   </li>
                 </ul>

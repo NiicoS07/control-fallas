@@ -11,6 +11,7 @@ import {
   Filter,
   Calendar
 } from "lucide-react";
+import { Pagination, usePagination } from "@/app/components/Pagination";
 
 interface Ticket {
   id: number;
@@ -85,6 +86,22 @@ export default function HistorialPage() {
     e.preventDefault();
     fetchTickets();
   };
+
+  // Paginación usando el hook personalizado - DEBE estar antes de los returns condicionales
+  const {
+    currentPage,
+    setCurrentPage,
+    totalPages,
+    paginatedItems: ticketsPaginados,
+    resetPage,
+    itemsPerPage,
+    totalItems,
+  } = usePagination(tickets, 10); // 10 items por página
+
+  // Resetear a página 0 cuando cambien los filtros
+  useEffect(() => {
+    resetPage();
+  }, [filtroEstado, busqueda, resetPage]);
 
   const getEstadoBadge = (estado: string) => {
     switch (estado) {
@@ -182,60 +199,72 @@ export default function HistorialPage() {
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4">
-          {tickets.map((ticket) => (
-            <div
-              key={ticket.id}
-              onClick={() => router.push(`/tickets/${ticket.id}`)}
-              className="bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg shadow-sm hover:shadow-md transition-all cursor-pointer p-4"
-            >
-              <div className="flex items-start justify-between gap-4">
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 mb-2">
-                    {getEstadoIcon(ticket.estado)}
-                    <h3 className="font-semibold text-gray-900 dark:text-white truncate">
-                      {ticket.titulo || `Ticket #${ticket.id}`}
-                    </h3>
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-4">
+            {ticketsPaginados.map((ticket) => (
+              <div
+                key={ticket.id}
+                onClick={() => router.push(`/tickets/${ticket.id}`)}
+                className="bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg shadow-sm hover:shadow-md transition-all cursor-pointer p-4"
+              >
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 mb-2">
+                      {getEstadoIcon(ticket.estado)}
+                      <h3 className="font-semibold text-gray-900 dark:text-white truncate">
+                        {ticket.titulo || `Ticket #${ticket.id}`}
+                      </h3>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2 text-sm text-gray-600 dark:text-gray-400">
+                      <div className="flex items-center gap-1">
+                        <span className="font-medium">Laboratorio:</span>
+                        <span>{ticket.laboratorio}</span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <span className="font-medium">Tipo:</span>
+                        <span>{ticket.tipoFalla} - {ticket.tipoEquipo}</span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <span className="font-medium">Equipos:</span>
+                        <span>{ticket.cantidadEquipos}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-4 mt-2 text-xs text-gray-500 dark:text-gray-400">
+                      <div className="flex items-center gap-1">
+                        <Calendar className="w-3 h-3" />
+                        {new Date(ticket.createdAt).toLocaleDateString('es-CL', {
+                          year: 'numeric',
+                          month: 'short',
+                          day: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit'
+                        })}
+                      </div>
+                      <div>
+                        Reportado por: {ticket.reportadoPor}
+                      </div>
+                    </div>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-2 text-sm text-gray-600 dark:text-gray-400">
-                    <div className="flex items-center gap-1">
-                      <span className="font-medium">Laboratorio:</span>
-                      <span>{ticket.laboratorio}</span>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <span className="font-medium">Tipo:</span>
-                      <span>{ticket.tipoFalla} - {ticket.tipoEquipo}</span>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <span className="font-medium">Equipos:</span>
-                      <span>{ticket.cantidadEquipos}</span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-4 mt-2 text-xs text-gray-500 dark:text-gray-400">
-                    <div className="flex items-center gap-1">
-                      <Calendar className="w-3 h-3" />
-                      {new Date(ticket.createdAt).toLocaleDateString('es-CL', {
-                        year: 'numeric',
-                        month: 'short',
-                        day: 'numeric',
-                        hour: '2-digit',
-                        minute: '2-digit'
-                      })}
-                    </div>
-                    <div>
-                      Reportado por: {ticket.reportadoPor}
-                    </div>
-                  </div>
+                  <span className={`px-3 py-1 rounded-full text-sm font-medium whitespace-nowrap ${getEstadoBadge(ticket.estado)}`}>
+                    {ticket.estado}
+                  </span>
                 </div>
-
-                <span className={`px-3 py-1 rounded-full text-sm font-medium whitespace-nowrap ${getEstadoBadge(ticket.estado)}`}>
-                  {ticket.estado}
-                </span>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
+
+          {/* Paginación */}
+          <Pagination
+            currentPage={currentPage}
+            totalPages={totalPages}
+            onPageChange={setCurrentPage}
+            totalItems={totalItems}
+            itemsPerPage={itemsPerPage}
+            className="pt-4"
+          />
         </div>
       )}
     </div>

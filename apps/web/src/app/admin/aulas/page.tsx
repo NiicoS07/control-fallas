@@ -3,6 +3,8 @@
 import React, { useEffect, useRef, useState, useMemo } from "react";
 import Link from "next/link";
 import { getRealtimeClient } from "@/lib/realtime";
+import LoadingSpinner from "@/app/components/LoadingSpinner";
+import { Pagination, usePagination } from "@/app/components/Pagination";
 import {
   DndContext,
   rectIntersection,
@@ -85,6 +87,7 @@ export default function GestorAulasPage() {
   const lastFlipRef = useRef<number>(0);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastSaveTimestamp = useRef<number>(0); // Timestamp del último save
+  const initialLoadComplete = useRef<boolean>(false); // Flag para saber si ya completó la carga inicial
 
   // Cols por página RESPONSIVO
   const [colsPerPage, setColsPerPage] = useState(8);
@@ -138,6 +141,12 @@ export default function GestorAulasPage() {
         setAulas(aulasData);
         setPageByPiso(initialPages);
         setLoading(false);
+
+        // Marcar carga inicial como completada después de un pequeño delay
+        setTimeout(() => {
+          initialLoadComplete.current = true;
+          console.log('✅ Carga inicial completada, eventos en tiempo real ahora activos');
+        }, 1000);
       } catch (error) {
         console.error('❌ Error crítico al cargar datos:', error);
         toast.error('Error crítico al cargar la aplicación. Por favor recarga la página.');
@@ -166,37 +175,53 @@ export default function GestorAulasPage() {
     const unsubAulas = client.subscribe("aulas", (data) => {
       console.log('🔔 Evento recibido en /admin/aulas (canal aulas):', data);
       if (data?.type === "aulas-updated" || data?.type === "aula-created" || data?.type === "aula-deleted" || data?.type === "aula-updated") {
-        // Ignorar eventos durante 5 segundos después de un save para evitar flickering
-        const timeSinceLastSave = Date.now() - lastSaveTimestamp.current;
-        // Si nunca se ha guardado (timestamp = 0) O si pasaron más de 5 segundos desde el último guardado
-        const shouldReload = lastSaveTimestamp.current === 0
-          ? false // No recargar si nunca se ha guardado (evita recargas en carga inicial)
-          : timeSinceLastSave > 5000 && !savingLayout;
+        // Ignorar eventos si:
+        // 1. No completó la carga inicial (evita duplicación durante carga)
+        // 2. Está guardando actualmente
+        // 3. Guardó hace menos de 3 segundos (evita recargar inmediatamente después de guardar)
 
-        if (shouldReload) {
-          console.log('✅ Recargando por evento aulas (pasaron', timeSinceLastSave, 'ms desde último save)');
-          debouncedFetchData();
-        } else {
-          console.log('⏸️ Ignorando evento aulas (timeSince:', timeSinceLastSave, 'ms, lastSave:', lastSaveTimestamp.current, ', savingLayout:', savingLayout, ')');
+        if (!initialLoadComplete.current) {
+          console.log('⏸️ Ignorando evento aulas: Carga inicial no completada');
+          return;
         }
+
+        if (savingLayout) {
+          console.log('⏸️ Ignorando evento aulas: Guardando actualmente');
+          return;
+        }
+
+        const timeSinceLastSave = Date.now() - lastSaveTimestamp.current;
+        if (lastSaveTimestamp.current > 0 && timeSinceLastSave < 3000) {
+          console.log('⏸️ Ignorando evento aulas: Guardó hace', timeSinceLastSave, 'ms (< 3 segundos)');
+          return;
+        }
+
+        console.log('✅ Recargando por evento aulas (pasaron', timeSinceLastSave, 'ms desde último save)');
+        debouncedFetchData();
       }
     });
 
     const unsubPisos = client.subscribe("pisos-updated", (data) => {
       console.log('🔔 Evento pisos-updated recibido en /admin/aulas:', data);
-      // Ignorar eventos durante 5 segundos después de un save
-      const timeSinceLastSave = Date.now() - lastSaveTimestamp.current;
-      // Si nunca se ha guardado (timestamp = 0) O si pasaron más de 5 segundos desde el último guardado
-      const shouldReload = lastSaveTimestamp.current === 0
-        ? false // No recargar si nunca se ha guardado (evita recargas en carga inicial)
-        : timeSinceLastSave > 5000 && !savingLayout;
 
-      if (shouldReload) {
-        console.log('✅ Recargando por evento pisos (pasaron', timeSinceLastSave, 'ms desde último save)');
-        debouncedFetchData();
-      } else {
-        console.log('⏸️ Ignorando evento pisos (timeSince:', timeSinceLastSave, 'ms, lastSave:', lastSaveTimestamp.current, ', savingLayout:', savingLayout, ')');
+      if (!initialLoadComplete.current) {
+        console.log('⏸️ Ignorando evento pisos: Carga inicial no completada');
+        return;
       }
+
+      if (savingLayout) {
+        console.log('⏸️ Ignorando evento pisos: Guardando actualmente');
+        return;
+      }
+
+      const timeSinceLastSave = Date.now() - lastSaveTimestamp.current;
+      if (lastSaveTimestamp.current > 0 && timeSinceLastSave < 3000) {
+        console.log('⏸️ Ignorando evento pisos: Guardó hace', timeSinceLastSave, 'ms (< 3 segundos)');
+        return;
+      }
+
+      console.log('✅ Recargando por evento pisos (pasaron', timeSinceLastSave, 'ms desde último save)');
+      debouncedFetchData();
     });
 
     return () => {
@@ -597,15 +622,24 @@ export default function GestorAulasPage() {
   }
 
   /* ----------------- Render ----------------- */
-  if (loading)
-    return <div className="flex items-center justify-center h-64 text-gray-500">Cargando...</div>;
-
   const aulasSinAsignar = aulas.filter(
     (a) =>
       !pisos.some((p) =>
         p.layoutJson?.some((fila) => fila.some((c) => c.salaId === a.id))
       )
   );
+
+  // Paginación para aulas sin asignar - DEBE estar antes del loading return
+  const {
+    currentPage,
+    setCurrentPage,
+    totalPages,
+    paginatedItems: aulasSinAsignarPaginadas,
+    itemsPerPage,
+    totalItems,
+  } = usePagination(aulasSinAsignar, 15); // 15 items por página
+
+  if (loading) return <LoadingSpinner message="Cargando aulas..." />;
 
   return (
     <div className="bg-slate-100">
@@ -643,7 +677,14 @@ export default function GestorAulasPage() {
         >
           {/* SIN ASIGNAR */}
           <section className="bg-white rounded-xl shadow p-4 mb-6">
-            <h3 className="font-semibold mb-3 text-gray-700">Aulas sin asignar</h3>
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="font-semibold text-gray-700">Aulas sin asignar</h3>
+              {aulasSinAsignar.length > 0 && (
+                <span className="text-sm text-gray-500">
+                  {aulasSinAsignar.length} {aulasSinAsignar.length === 1 ? 'aula' : 'aulas'}
+                </span>
+              )}
+            </div>
             <DroppableSinAsignar>
               {aulasSinAsignar.length === 0 ? (
                 <div className="w-full flex flex-col justify-center items-center py-8 text-gray-400 text-sm gap-2">
@@ -656,9 +697,21 @@ export default function GestorAulasPage() {
                   </Link>
                 </div>
               ) : (
-                aulasSinAsignar.map((aula) => <DraggableAula key={aula.id} aula={aula} />)
+                aulasSinAsignarPaginadas.map((aula) => <DraggableAula key={aula.id} aula={aula} />)
               )}
             </DroppableSinAsignar>
+
+            {/* Paginación */}
+            {aulasSinAsignar.length > 0 && (
+              <Pagination
+                currentPage={currentPage}
+                totalPages={totalPages}
+                onPageChange={setCurrentPage}
+                totalItems={totalItems}
+                itemsPerPage={itemsPerPage}
+                className="mt-4 pt-4 border-t border-gray-200"
+              />
+            )}
           </section>
 
           {/* PISOS con paginación */}
