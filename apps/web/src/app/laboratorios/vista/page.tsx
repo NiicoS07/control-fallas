@@ -286,7 +286,7 @@ export default function VistaLaboratoriosPage() {
       );
     }
 
-    const equiposAsignados = lab.layoutJson.flat().filter((s) => s.equipo).length;
+    const equiposAsignados = lab.layoutJson.flat().filter((s) => s.equipo && (s.type === "ESTUDIANTE" || s.type === "DOCENTE")).length;
     const totalSlots = lab.layoutJson
       .flat()
       .filter((s) => s.type === "ESTUDIANTE" || s.type === "DOCENTE").length;

@@ -238,7 +238,7 @@ export default function AulaViewPage() {
     );
   }
 
-  const equiposAsignados = aula.layoutJson?.flat().filter((s) => s.equipo).length || 0;
+  const equiposAsignados = aula.layoutJson?.flat().filter((s) => s.equipo && s.type === "PROYECTOR").length || 0;
   const totalSlots = aula.layoutJson?.flat().filter((s) => s.type === "PROYECTOR").length || 0;
 
   return (

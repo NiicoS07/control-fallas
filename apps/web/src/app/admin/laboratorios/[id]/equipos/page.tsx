@@ -445,7 +445,7 @@ export default function AsignarEquiposPage() {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          estado: nuevoEstadoOperativo,
+          estadoOperativo: nuevoEstadoOperativo,
           laboratorioId: null,
         }),
       })
@@ -544,7 +544,7 @@ export default function AsignarEquiposPage() {
 
       // Colocar en nuevo slot con el equipo completo actualizado
       if (s.y === y && s.x === x) {
-        const equipoActualizado = { ...draggedEquipo, estado: nuevoEstadoDragged, laboratorioId: labId };
+        const equipoActualizado = { ...draggedEquipo, estadoOperativo: nuevoEstadoDragged, laboratorioId: labId };
         return { ...s, equipoId: draggedEquipo.id, equipo: equipoActualizado };
       }
 
@@ -559,7 +559,7 @@ export default function AsignarEquiposPage() {
       setEquiposDisponibles(prev => prev.filter(eq => eq.id !== draggedEquipo.id));
     }
     if (prevEquipo && !draggedFromSlot) {
-      const equipoParaLista = { ...prevEquipo, estado: nuevoEstadoPrev as EstadoOperativo, laboratorioId: undefined };
+      const equipoParaLista = { ...prevEquipo, estadoOperativo: nuevoEstadoPrev as EstadoOperativo, laboratorioId: undefined };
       setEquiposDisponibles(prev => [...prev, equipoParaLista]);
     }
 
@@ -585,7 +585,7 @@ export default function AsignarEquiposPage() {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            estado: nuevoEstadoDragged,
+            estadoOperativo: nuevoEstadoDragged,
             laboratorioId: labId,
             _allowSetActive: true, // Permitir cambiar a ACTIVO desde el layout
           }),
@@ -599,7 +599,7 @@ export default function AsignarEquiposPage() {
               method: "PUT",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
-                estado: prevEquipo.estadoOperativo,
+                estadoOperativo: prevEquipo.estadoOperativo,
                 laboratorioId: labId,
               }),
             })
@@ -610,7 +610,7 @@ export default function AsignarEquiposPage() {
               method: "PUT",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
-                estado: nuevoEstadoPrev,
+                estadoOperativo: nuevoEstadoPrev,
                 laboratorioId: null,
               }),
             })
@@ -670,7 +670,7 @@ export default function AsignarEquiposPage() {
     setGrid(updatedGrid);
 
     // Actualizar la lista de equipos disponibles localmente
-    const equipoActualizado = { ...slot.equipo, estado: nuevoEstado, laboratorioId: undefined };
+    const equipoActualizado = { ...slot.equipo, estadoOperativo: nuevoEstado, laboratorioId: undefined };
     setEquiposDisponibles(prev => [...prev, equipoActualizado]);
 
     const mensaje = nuevoEstado === "INACTIVO"
@@ -690,7 +690,7 @@ export default function AsignarEquiposPage() {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            estado: nuevoEstado,
+            estadoOperativo: nuevoEstado,
             laboratorioId: null,
           }),
         })
@@ -822,6 +822,13 @@ export default function AsignarEquiposPage() {
   useEffect(() => {
     setCurrentPage(0);
   }, [searchTerm, tiposFiltro, estadoOperativoFiltro, estadoTecnicoFiltro]);
+
+  // Auto-ajustar página si la actual ya no es válida
+  useEffect(() => {
+    if (totalPages > 0 && currentPage >= totalPages) {
+      setCurrentPage(totalPages - 1);
+    }
+  }, [totalPages, currentPage]);
 
   if (loading) {
     return (

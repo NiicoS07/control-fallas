@@ -78,6 +78,10 @@ export default function AsignarEquiposAulaPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [loadingModal, setLoadingModal] = useState(false);
 
+  // Paginación
+  const [currentPage, setCurrentPage] = useState(0);
+  const ITEMS_PER_PAGE = 10;
+
   // ------------------- Fetch data -------------------
   useEffect(() => {
     fetchData();
@@ -433,6 +437,25 @@ export default function AsignarEquiposAulaPage() {
     return matchesTipo;
   });
 
+  // Paginación
+  const totalPages = Math.ceil(equiposFiltrados.length / ITEMS_PER_PAGE);
+  const paginatedEquipos = equiposFiltrados.slice(
+    currentPage * ITEMS_PER_PAGE,
+    (currentPage + 1) * ITEMS_PER_PAGE
+  );
+
+  // Resetear a página 0 cuando cambien los filtros
+  useEffect(() => {
+    setCurrentPage(0);
+  }, [tiposFiltro, estadoOperativoFiltro, estadoTecnicoFiltro]);
+
+  // Auto-ajustar página si la actual ya no es válida
+  useEffect(() => {
+    if (totalPages > 0 && currentPage >= totalPages) {
+      setCurrentPage(totalPages - 1);
+    }
+  }, [totalPages, currentPage]);
+
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-screen">
@@ -704,7 +727,7 @@ export default function AsignarEquiposAulaPage() {
                   No hay proyectores disponibles con los filtros seleccionados
                 </p>
               ) : (
-                equiposFiltrados.map((equipo) => (
+                paginatedEquipos.map((equipo) => (
                   <div
                     key={equipo.id}
                     draggable
@@ -762,6 +785,29 @@ export default function AsignarEquiposAulaPage() {
                 ))
               )}
             </div>
+
+            {/* Paginación */}
+            {totalPages > 1 && (
+              <div className="flex items-center justify-center gap-2 py-3">
+                <button
+                  onClick={() => setCurrentPage(Math.max(0, currentPage - 1))}
+                  disabled={currentPage === 0}
+                  className="px-3 py-1.5 text-sm rounded-lg border transition disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50"
+                >
+                  ←
+                </button>
+                <span className="text-sm text-gray-600 px-2">
+                  {currentPage + 1} / {totalPages}
+                </span>
+                <button
+                  onClick={() => setCurrentPage(Math.min(totalPages - 1, currentPage + 1))}
+                  disabled={currentPage === totalPages - 1}
+                  className="px-3 py-1.5 text-sm rounded-lg border transition disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50"
+                >
+                  →
+                </button>
+              </div>
+            )}
 
             {/* Instrucciones */}
             <div className="p-3 bg-indigo-50/50 border border-indigo-100 rounded-lg space-y-2 mt-auto">

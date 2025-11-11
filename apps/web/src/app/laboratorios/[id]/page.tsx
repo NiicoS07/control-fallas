@@ -295,7 +295,7 @@ export default function LaboratorioViewPage() {
     );
   }
 
-  const equiposAsignados = laboratorio.layoutJson?.flat().filter((s) => s.equipo).length || 0;
+  const equiposAsignados = laboratorio.layoutJson?.flat().filter((s) => s.equipo && (s.type === "ESTUDIANTE" || s.type === "DOCENTE")).length || 0;
   const totalSlots = laboratorio.layoutJson
     ?.flat()
     .filter((s) => s.type === "ESTUDIANTE" || s.type === "DOCENTE").length || 0;

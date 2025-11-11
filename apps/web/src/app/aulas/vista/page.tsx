@@ -260,7 +260,7 @@ export default function VistaAulasPage() {
       );
     }
 
-    const equiposAsignados = aula.layoutJson.flat().filter((s) => s.equipo).length;
+    const equiposAsignados = aula.layoutJson.flat().filter((s) => s.equipo && s.type === "PROYECTOR").length;
     const totalSlots = aula.layoutJson.flat().filter((s) => s.type === "PROYECTOR").length;
 
     if (totalSlots === 0) {
