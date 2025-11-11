@@ -122,23 +122,23 @@ export async function PATCH(
         },
       });
 
-      // Actualizar el estado del equipo físico a EN_REPARACION (solo si no lo está)
-      const estadoEquipoActual = item.equipo?.estado;
+      // Actualizar el estado técnico del equipo físico a EN_REPARACION (solo si no lo está)
+      const estadoEquipoActual = item.equipo?.estadoTecnico;
       if (estadoEquipoActual !== 'EN_REPARACION') {
         await prisma.equipo.update({
           where: { id: item.equipoId },
-          data: { estado: 'EN_REPARACION' },
+          data: { estadoTecnico: 'EN_REPARACION' },
         });
 
         // Crear entrada en el historial del equipo
         await prisma.historialEquipo.create({
           data: {
             equipoId: item.equipoId,
-            accion: 'CAMBIO_ESTADO',
+            accion: 'CAMBIO_ESTADO_TECNICO',
             detalle: `Reparación iniciada por ${nombreUsuario} - Ticket #${item.ticketId}, Item #${itemId}`,
             responsable: nombreUsuario,
-            estadoAnterior: estadoEquipoActual || 'FALLA_REPORTADA',
-            estadoNuevo: 'EN_REPARACION',
+            estadoTecnicoAnterior: estadoEquipoActual || 'FALLA_REPORTADA',
+            estadoTecnicoNuevo: 'EN_REPARACION',
           },
         });
       }
@@ -212,22 +212,22 @@ export async function PATCH(
       });
 
       // Actualizar el equipo físico a REPARADO (estado transitorio)
-      const estadoEquipoActual = item.equipo?.estado;
+      const estadoEquipoActual = item.equipo?.estadoTecnico;
       if (estadoEquipoActual !== 'REPARADO') {
         await prisma.equipo.update({
           where: { id: item.equipoId },
-          data: { estado: 'REPARADO' },
+          data: { estadoTecnico: 'REPARADO' },
         });
 
         // Crear entrada en el historial del equipo
         await prisma.historialEquipo.create({
           data: {
             equipoId: item.equipoId,
-            accion: 'CAMBIO_ESTADO',
+            accion: 'CAMBIO_ESTADO_TECNICO',
             detalle: `Equipo marcado como reparado por ${nombreUsuario} - Ticket #${item.ticketId}, Item #${itemId}`,
             responsable: nombreUsuario,
-            estadoAnterior: estadoEquipoActual || 'EN_REPARACION',
-            estadoNuevo: 'REPARADO',
+            estadoTecnicoAnterior: estadoEquipoActual || 'EN_REPARACION',
+            estadoTecnicoNuevo: 'REPARADO',
           },
         });
       }

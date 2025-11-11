@@ -7,7 +7,8 @@ import { Monitor, Search, RefreshCcw, ExternalLink, Activity, Clock, AlertCircle
 type Equipo = {
   id: number;
   codigoQR?: string | null;
-  estado: string;
+  estadoOperativo: string;
+  estadoTecnico: string;
   rol?: string | null;
   tipo: { nombre: string };
   marca?: { nombre: string } | null;
@@ -25,13 +26,17 @@ type Equipo = {
   };
 };
 
-const ESTADOS: Record<string, { label: string; color: string }> = {
+const ESTADOS_TECNICOS: Record<string, { label: string; color: string }> = {
+  OK: { label: "OK", color: "bg-green-100 text-green-800 border-green-200" },
+  FALLA_REPORTADA: { label: "Falla Reportada", color: "bg-red-100 text-red-800 border-red-200" },
+  EN_REPARACION: { label: "En Reparación", color: "bg-yellow-100 text-yellow-800 border-yellow-200" },
+  REPARADO: { label: "Reparado", color: "bg-teal-100 text-teal-800 border-teal-200" },
+};
+
+const ESTADOS_OPERATIVOS: Record<string, { label: string; color: string }> = {
   ACTIVO: { label: "Activo", color: "bg-green-100 text-green-800 border-green-200" },
-  INACTIVO: { label: "Inactivo", color: "bg-gray-100 text-gray-800 border-gray-200" },
-  FALLA_REPORTADA: { label: "Falla Reportada", color: "bg-yellow-100 text-yellow-800 border-yellow-200" },
-  EN_REPARACION: { label: "En Reparación", color: "bg-blue-100 text-blue-800 border-blue-200" },
-  MANTENIMIENTO: { label: "Mantenimiento", color: "bg-purple-100 text-purple-800 border-purple-200" },
-  DADO_BAJA: { label: "Dado de Baja", color: "bg-red-100 text-red-800 border-red-200" },
+  INACTIVO: { label: "Inactivo", color: "bg-blue-100 text-blue-800 border-blue-200" },
+  DADO_BAJA: { label: "Dado de Baja", color: "bg-gray-100 text-gray-800 border-gray-200" },
 };
 
 export default function HistorialEquiposPage() {
@@ -69,7 +74,7 @@ export default function HistorialEquiposPage() {
       equipo.laboratorio?.nombre.toLowerCase().includes(searchTerm.toLowerCase()) ||
       equipo.aula?.nombre.toLowerCase().includes(searchTerm.toLowerCase());
 
-    const matchEstado = estadoFilter === "TODOS" || equipo.estado === estadoFilter;
+    const matchEstado = estadoFilter === "TODOS" || equipo.estadoTecnico === estadoFilter || equipo.estadoOperativo === estadoFilter;
 
     return matchSearch && matchEstado;
   });
@@ -130,11 +135,20 @@ export default function HistorialEquiposPage() {
                 className="w-full px-3 py-2 border border-gray-300 dark:border-zinc-600 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent dark:bg-zinc-700 dark:text-white"
               >
                 <option value="TODOS">Todos los estados</option>
-                {Object.entries(ESTADOS).map(([key, { label }]) => (
-                  <option key={key} value={key}>
-                    {label}
-                  </option>
-                ))}
+                <optgroup label="Estados Técnicos">
+                  {Object.entries(ESTADOS_TECNICOS).map(([key, { label }]) => (
+                    <option key={key} value={key}>
+                      {label}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Estados Operativos">
+                  {Object.entries(ESTADOS_OPERATIVOS).map(([key, { label }]) => (
+                    <option key={key} value={key}>
+                      {label}
+                    </option>
+                  ))}
+                </optgroup>
               </select>
             </div>
 
@@ -241,13 +255,22 @@ export default function HistorialEquiposPage() {
 
                       {/* Estado */}
                       <td className="px-4 py-4">
-                        <span
-                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${
-                            ESTADOS[equipo.estado]?.color || ESTADOS.INACTIVO.color
-                          }`}
-                        >
-                          {ESTADOS[equipo.estado]?.label || equipo.estado}
-                        </span>
+                        <div className="flex flex-col gap-1">
+                          <span
+                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${
+                              ESTADOS_OPERATIVOS[equipo.estadoOperativo]?.color || ESTADOS_OPERATIVOS.INACTIVO.color
+                            }`}
+                          >
+                            {ESTADOS_OPERATIVOS[equipo.estadoOperativo]?.label || equipo.estadoOperativo}
+                          </span>
+                          <span
+                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${
+                              ESTADOS_TECNICOS[equipo.estadoTecnico]?.color || ESTADOS_TECNICOS.OK.color
+                            }`}
+                          >
+                            {ESTADOS_TECNICOS[equipo.estadoTecnico]?.label || equipo.estadoTecnico}
+                          </span>
+                        </div>
                       </td>
 
                       {/* Última Actividad */}

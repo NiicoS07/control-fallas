@@ -110,15 +110,15 @@ export async function GET(
       ).length,
       // Contar cambios de estado por tipo
       cambiosEstado: equipo.historial.filter(
-        (h) => h.accion === 'CAMBIO_ESTADO'
+        (h) => h.accion === 'CAMBIO_ESTADO' || h.accion === 'CAMBIO_ESTADO_TECNICO' || h.accion === 'CAMBIO_ESTADO_OPERATIVO'
       ).length,
       reparaciones: equipo.historial.filter(
         (h) =>
           h.accion === 'REPARACION' ||
-          (h.estadoNuevo === 'ACTIVO' && h.estadoAnterior === 'EN_REPARACION')
+          (h.estadoTecnicoNuevo === 'OK' && h.estadoTecnicoAnterior === 'EN_REPARACION')
       ).length,
       fallasReportadas: equipo.historial.filter(
-        (h) => h.estadoNuevo === 'FALLA_REPORTADA'
+        (h) => h.estadoTecnicoNuevo === 'FALLA_REPORTADA'
       ).length,
     };
 

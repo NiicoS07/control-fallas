@@ -18,6 +18,8 @@ class NotificationService {
 
   bool _initialized = false;
   GlobalKey<NavigatorState>? _navigatorKey;
+  RemoteMessage? _pendingMessage; // Mensaje pendiente de procesar
+  int? _currentActiveTicketId; // ID del ticket actualmente en vista
 
   /// Inicializar notificaciones
   Future<void> initialize(GlobalKey<NavigatorState> navigatorKey) async {
@@ -103,6 +105,16 @@ class NotificationService {
     print('📬 From: ${message.from}');
     print('📬 MessageId: ${message.messageId}');
 
+    // Verificar si es un mensaje del ticket actualmente en vista
+    final String? ticketIdStr = message.data['ticketId'];
+    if (ticketIdStr != null) {
+      final int? ticketId = int.tryParse(ticketIdStr);
+      if (ticketId != null && ticketId == _currentActiveTicketId) {
+        print('🚫 Notificación suprimida: el usuario está viendo este ticket ($ticketId)');
+        return; // No mostrar notificación si el usuario está en ese chat
+      }
+    }
+
     RemoteNotification? notification = message.notification;
     AndroidNotification? android = message.notification?.android;
 
@@ -162,12 +174,39 @@ class NotificationService {
     print('🔔 Screen: ${message.data['screen']}');
 
     if (_navigatorKey?.currentContext == null) {
-      print('⚠️ NavigatorKey no disponible aún');
+      print('⚠️ NavigatorKey no disponible aún, guardando mensaje pendiente...');
+      _pendingMessage = message;
       return;
     }
 
     // Navegar según el tipo de notificación
     _navigateToScreen(message.data);
+  }
+
+  /// Procesar mensaje pendiente (llamar cuando la navegación esté lista)
+  void processPendingMessage() {
+    if (_pendingMessage != null && _navigatorKey?.currentContext != null) {
+      print('✅ Procesando mensaje pendiente...');
+      _navigateToScreen(_pendingMessage!.data);
+      _pendingMessage = null;
+    }
+  }
+
+  /// Verificar si hay mensaje pendiente
+  bool hasPendingMessage() {
+    return _pendingMessage != null;
+  }
+
+  /// Establecer el ticket actualmente en vista (para no mostrar notificaciones de ese ticket)
+  void setActiveTicket(int ticketId) {
+    _currentActiveTicketId = ticketId;
+    print('📌 Ticket activo establecido: $ticketId');
+  }
+
+  /// Limpiar el ticket activo (cuando se sale del chat)
+  void clearActiveTicket() {
+    print('📌 Ticket activo limpiado: $_currentActiveTicketId');
+    _currentActiveTicketId = null;
   }
 
   /// Navegar a la pantalla correspondiente según los datos de la notificación

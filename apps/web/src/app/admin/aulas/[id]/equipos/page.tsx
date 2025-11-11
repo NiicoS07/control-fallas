@@ -17,7 +17,8 @@ import {
 import { AulaBlueprintOverlay } from "../../components/AulaBlueprintOverlay";
 
 type SlotType = "PROYECTOR" | "VACIO";
-type EstadoEquipo = "ACTIVO" | "INACTIVO" | "FALLA_REPORTADA" | "EN_REPARACION" | "DADO_BAJA";
+type EstadoOperativo = "ACTIVO" | "INACTIVO" | "DADO_BAJA";
+type EstadoTecnico = "OK" | "FALLA_REPORTADA" | "EN_REPARACION" | "REPARADO";
 
 interface Equipo {
   id: number;
@@ -26,7 +27,8 @@ interface Equipo {
   marca?: { nombre: string };
   modelo?: { nombre: string };
   rol?: "ESTUDIANTE" | "DOCENTE";
-  estado: EstadoEquipo;
+  estadoOperativo: EstadoOperativo;
+  estadoTecnico: EstadoTecnico;
   aulaId?: number;
 }
 
@@ -66,7 +68,8 @@ export default function AsignarEquiposAulaPage() {
   const [isOverDropZone, setIsOverDropZone] = useState(false);
 
   // Filtros
-  const [estadoFiltro, setEstadoFiltro] = useState<EstadoEquipo[]>(["INACTIVO", "FALLA_REPORTADA", "EN_REPARACION"]);
+  const [estadoOperativoFiltro, setEstadoOperativoFiltro] = useState<EstadoOperativo[]>(["INACTIVO"]);
+  const [estadoTecnicoFiltro, setEstadoTecnicoFiltro] = useState<EstadoTecnico[]>(["OK", "FALLA_REPORTADA", "EN_REPARACION", "REPARADO"]);
   const [tiposFiltro, setTiposFiltro] = useState<string[]>([]);
   const [tiposDisponibles, setTiposDisponibles] = useState<string[]>([]);
 
@@ -130,10 +133,17 @@ export default function AsignarEquiposAulaPage() {
   async function fetchEquiposDisponibles(currentGrid?: Slot[][]) {
     setLoadingEquipos(true);
     try {
-      const estados = estadoFiltro.length > 0
-        ? estadoFiltro.join(",")
-        : "INACTIVO,FALLA_REPORTADA,EN_REPARACION,ACTIVO,DADO_BAJA";
-      const res = await fetch(`/api/equipos_api?estados=${estados}`, { cache: "no-store" });
+      const estadosOperativos = estadoOperativoFiltro.length > 0
+        ? estadoOperativoFiltro.join(",")
+        : "ACTIVO,INACTIVO,DADO_BAJA";
+      const estadosTecnicos = estadoTecnicoFiltro.length > 0
+        ? estadoTecnicoFiltro.join(",")
+        : "OK,FALLA_REPORTADA,EN_REPARACION,REPARADO";
+
+      const res = await fetch(
+        `/api/equipos_api?estadosOperativos=${estadosOperativos}&estadosTecnicos=${estadosTecnicos}`,
+        { cache: "no-store" }
+      );
       const data = await res.json();
 
       const disponibles = data.filter(
@@ -164,7 +174,7 @@ export default function AsignarEquiposAulaPage() {
     if (!loading) {
       fetchEquiposDisponibles(grid);
     }
-  }, [estadoFiltro]);
+  }, [estadoOperativoFiltro, estadoTecnicoFiltro]);
 
   // ------------------- Drag and Drop -------------------
   function handleDragStartEquipo(equipo: Equipo) {
@@ -191,7 +201,7 @@ export default function AsignarEquiposAulaPage() {
       return;
     }
 
-    const nuevoEstado = draggedEquipo.estado === "ACTIVO" ? "INACTIVO" : draggedEquipo.estado;
+    const nuevoEstadoOperativo = draggedEquipo.estadoOperativo === "ACTIVO" ? "INACTIVO" : draggedEquipo.estadoOperativo;
 
     const updatedGrid = grid.map((row) => row.map((s) => {
       if (s.y === draggedFromSlot.y && s.x === draggedFromSlot.x) {
@@ -202,7 +212,7 @@ export default function AsignarEquiposAulaPage() {
 
     setGrid(updatedGrid);
 
-    const equipoActualizado = { ...draggedEquipo, estado: nuevoEstado, aulaId: undefined };
+    const equipoActualizado = { ...draggedEquipo, estadoOperativo: nuevoEstadoOperativo, aulaId: undefined };
     setEquiposDisponibles(prev => {
       if (prev.find(eq => eq.id === draggedEquipo.id)) {
         return prev;
@@ -210,9 +220,9 @@ export default function AsignarEquiposAulaPage() {
       return [...prev, equipoActualizado];
     });
 
-    const mensaje = nuevoEstado === "INACTIVO"
+    const mensaje = nuevoEstadoOperativo === "INACTIVO"
       ? "Equipo removido y cambiado a INACTIVO"
-      : `Equipo removido del aula (mantiene estado: ${nuevoEstado})`;
+      : `Equipo removido del aula (mantiene estado: ${nuevoEstadoOperativo})`;
     toast.success(mensaje);
 
     const updatePromises = [
@@ -225,7 +235,7 @@ export default function AsignarEquiposAulaPage() {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          estado: nuevoEstado,
+          estadoOperativo: nuevoEstadoOperativo,
           aulaId: null,
         }),
       })
@@ -272,8 +282,8 @@ export default function AsignarEquiposAulaPage() {
 
     const prevEquipo = slot.equipo;
 
-    const nuevoEstadoDragged = draggedEquipo.estado === "INACTIVO" ? "ACTIVO" : draggedEquipo.estado;
-    const nuevoEstadoPrev = prevEquipo && prevEquipo.estado === "ACTIVO" ? "INACTIVO" : prevEquipo?.estado;
+    const nuevoEstadoOperativoDragged = draggedEquipo.estadoOperativo === "INACTIVO" ? "ACTIVO" : draggedEquipo.estadoOperativo;
+    const nuevoEstadoOperativoPrev = prevEquipo && prevEquipo.estadoOperativo === "ACTIVO" ? "INACTIVO" : prevEquipo?.estadoOperativo;
 
     const updatedGrid = grid.map((row) => row.map((s) => {
       if (draggedFromSlot && s.y === draggedFromSlot.y && s.x === draggedFromSlot.x) {
@@ -284,7 +294,7 @@ export default function AsignarEquiposAulaPage() {
       }
 
       if (s.y === y && s.x === x) {
-        const equipoActualizado = { ...draggedEquipo, estado: nuevoEstadoDragged, aulaId: aulaId };
+        const equipoActualizado = { ...draggedEquipo, estadoOperativo: nuevoEstadoOperativoDragged, aulaId: aulaId };
         return { ...s, equipoId: draggedEquipo.id, equipo: equipoActualizado };
       }
 
@@ -297,13 +307,13 @@ export default function AsignarEquiposAulaPage() {
       setEquiposDisponibles(prev => prev.filter(eq => eq.id !== draggedEquipo.id));
     }
     if (prevEquipo && !draggedFromSlot) {
-      const equipoParaLista = { ...prevEquipo, estado: nuevoEstadoPrev as EstadoEquipo, aulaId: undefined };
+      const equipoParaLista = { ...prevEquipo, estadoOperativo: nuevoEstadoOperativoPrev as EstadoOperativo, aulaId: undefined };
       setEquiposDisponibles(prev => [...prev, equipoParaLista]);
     }
 
-    const mensajeAsignacion = nuevoEstadoDragged === "ACTIVO"
+    const mensajeAsignacion = nuevoEstadoOperativoDragged === "ACTIVO"
       ? "Equipo asignado y activado correctamente"
-      : `Equipo asignado (mantiene estado: ${nuevoEstadoDragged})`;
+      : `Equipo asignado (mantiene estado: ${nuevoEstadoOperativoDragged})`;
     toast.success(mensajeAsignacion);
 
     try {
@@ -320,7 +330,7 @@ export default function AsignarEquiposAulaPage() {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            estado: nuevoEstadoDragged,
+            estadoOperativo: nuevoEstadoOperativoDragged,
             aulaId: aulaId,
             _allowSetActive: true, // Permitir cambiar a ACTIVO desde el layout
           }),
@@ -334,7 +344,7 @@ export default function AsignarEquiposAulaPage() {
               method: "PUT",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
-                estado: prevEquipo.estado,
+                estadoOperativo: prevEquipo.estadoOperativo,
                 aulaId: aulaId,
               }),
             })
@@ -345,7 +355,7 @@ export default function AsignarEquiposAulaPage() {
               method: "PUT",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
-                estado: nuevoEstadoPrev,
+                estadoOperativo: nuevoEstadoOperativoPrev,
                 aulaId: null,
               }),
             })
@@ -370,7 +380,7 @@ export default function AsignarEquiposAulaPage() {
     const slot = grid[y][x];
     if (!slot.equipo || !slot.equipoId) return;
 
-    const nuevoEstado = slot.equipo.estado === "ACTIVO" ? "INACTIVO" : slot.equipo.estado;
+    const nuevoEstadoOperativo = slot.equipo.estadoOperativo === "ACTIVO" ? "INACTIVO" : slot.equipo.estadoOperativo;
 
     const updatedGrid = grid.map((row) => row.map((s) => {
       if (s.y === y && s.x === x) {
@@ -381,12 +391,12 @@ export default function AsignarEquiposAulaPage() {
 
     setGrid(updatedGrid);
 
-    const equipoActualizado = { ...slot.equipo, estado: nuevoEstado, aulaId: undefined };
+    const equipoActualizado = { ...slot.equipo, estadoOperativo: nuevoEstadoOperativo, aulaId: undefined };
     setEquiposDisponibles(prev => [...prev, equipoActualizado]);
 
-    const mensaje = nuevoEstado === "INACTIVO"
+    const mensaje = nuevoEstadoOperativo === "INACTIVO"
       ? "Equipo removido y cambiado a INACTIVO"
-      : `Equipo removido del aula (mantiene estado: ${nuevoEstado})`;
+      : `Equipo removido del aula (mantiene estado: ${nuevoEstadoOperativo})`;
     toast.success(mensaje);
 
     try {
@@ -400,7 +410,7 @@ export default function AsignarEquiposAulaPage() {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            estado: nuevoEstado,
+            estadoOperativo: nuevoEstadoOperativo,
             aulaId: null,
           }),
         })
@@ -584,10 +594,11 @@ export default function AsignarEquiposAulaPage() {
             <div className="mb-4 space-y-3">
               <div className="flex justify-between items-center mb-2">
                 <p className="text-xs font-medium text-gray-700">Filtros</p>
-                {(estadoFiltro.length > 0 || tiposFiltro.length > 0) && (
+                {(estadoOperativoFiltro.length > 0 || estadoTecnicoFiltro.length > 0 || tiposFiltro.length > 0) && (
                   <button
                     onClick={() => {
-                      setEstadoFiltro([]);
+                      setEstadoOperativoFiltro([]);
+                      setEstadoTecnicoFiltro([]);
                       setTiposFiltro([]);
                     }}
                     className="text-xs text-indigo-600 hover:text-indigo-700 flex items-center gap-1 font-medium transition-colors"
@@ -601,22 +612,22 @@ export default function AsignarEquiposAulaPage() {
               <div className="p-3 bg-gray-50/50 dark:bg-zinc-900/60 rounded-lg border border-gray-100 dark:border-zinc-700/60">
                 <p className="text-xs font-medium text-gray-700 mb-2 flex items-center gap-2">
                   <Filter className="w-3 h-3" />
-                  Estados:
+                  Estados Técnicos:
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  {(["INACTIVO", "FALLA_REPORTADA", "EN_REPARACION"] as EstadoEquipo[]).map((estado) => (
+                  {(["OK", "FALLA_REPORTADA", "EN_REPARACION", "REPARADO"] as EstadoTecnico[]).map((estado) => (
                     <button
                       key={estado}
                       onClick={() => {
-                        if (estadoFiltro.includes(estado)) {
-                          setEstadoFiltro(estadoFiltro.filter((e) => e !== estado));
+                        if (estadoTecnicoFiltro.includes(estado)) {
+                          setEstadoTecnicoFiltro(estadoTecnicoFiltro.filter((e) => e !== estado));
                         } else {
-                          setEstadoFiltro([...estadoFiltro, estado]);
+                          setEstadoTecnicoFiltro([...estadoTecnicoFiltro, estado]);
                         }
                       }}
                       disabled={loadingEquipos}
                       className={`px-3 py-1.5 text-xs rounded-lg transition-all duration-200 font-medium disabled:opacity-50 disabled:cursor-not-allowed ${
-                        estadoFiltro.includes(estado)
+                        estadoTecnicoFiltro.includes(estado)
                           ? "bg-indigo-500 text-white shadow-sm hover:bg-indigo-600"
                           : "bg-white dark:bg-zinc-900 text-gray-600 dark:text-gray-200 border border-gray-200 dark:border-zinc-700 hover:border-indigo-300 hover:bg-indigo-50 dark:hover:bg-zinc-800"
                       }`}
@@ -726,21 +737,25 @@ export default function AsignarEquiposAulaPage() {
                     <div className="mt-2">
                       <span
                         className={`inline-flex items-center text-[9px] px-2 py-1 rounded-full font-medium w-full justify-center ${
-                          equipo.estado === "FALLA_REPORTADA"
+                          equipo.estadoTecnico === "FALLA_REPORTADA"
                             ? "bg-red-100 text-red-700"
-                            : equipo.estado === "EN_REPARACION"
+                            : equipo.estadoTecnico === "EN_REPARACION"
                             ? "bg-amber-100 text-amber-700"
+                            : equipo.estadoTecnico === "REPARADO"
+                            ? "bg-teal-100 text-teal-700"
                             : "bg-slate-100 text-slate-700"
                         }`}
                       >
                         <span className={`w-1 h-1 rounded-full mr-1 ${
-                          equipo.estado === "FALLA_REPORTADA"
+                          equipo.estadoTecnico === "FALLA_REPORTADA"
                             ? "bg-red-500"
-                            : equipo.estado === "EN_REPARACION"
+                            : equipo.estadoTecnico === "EN_REPARACION"
                             ? "bg-amber-500"
+                            : equipo.estadoTecnico === "REPARADO"
+                            ? "bg-teal-500"
                             : "bg-slate-500"
                         }`}></span>
-                        {equipo.estado === "FALLA_REPORTADA" ? "FALLA" : equipo.estado === "EN_REPARACION" ? "REPARACIÓN" : equipo.estado}
+                        {equipo.estadoTecnico === "FALLA_REPORTADA" ? "FALLA" : equipo.estadoTecnico === "EN_REPARACION" ? "REPARACIÓN" : equipo.estadoTecnico === "REPARADO" ? "REPARADO" : equipo.estadoTecnico}
                       </span>
                     </div>
                   </div>
@@ -835,19 +850,32 @@ export default function AsignarEquiposAulaPage() {
 
                     <div>
                       <p className="text-xs text-gray-500 mb-1">Estado</p>
-                      <span
-                        className={`inline-block px-3 py-1 rounded-full text-sm font-medium ${
-                          equipoSeleccionado.estado === "ACTIVO"
-                            ? "bg-green-100 text-green-700"
-                            : equipoSeleccionado.estado === "FALLA_REPORTADA"
-                            ? "bg-red-100 text-red-700"
-                            : equipoSeleccionado.estado === "EN_REPARACION"
-                            ? "bg-yellow-100 text-yellow-700"
-                            : "bg-gray-100 text-gray-700"
-                        }`}
-                      >
-                        {equipoSeleccionado.estado.replace(/_/g, " ")}
-                      </span>
+                      <div className="flex flex-wrap gap-2">
+                        <span
+                          className={`inline-block px-3 py-1 rounded-full text-sm font-medium ${
+                            equipoSeleccionado.estadoOperativo === "ACTIVO"
+                              ? "bg-green-100 text-green-700"
+                              : equipoSeleccionado.estadoOperativo === "INACTIVO"
+                              ? "bg-blue-100 text-blue-700"
+                              : "bg-gray-100 text-gray-700"
+                          }`}
+                        >
+                          {equipoSeleccionado.estadoOperativo.replace(/_/g, " ")}
+                        </span>
+                        <span
+                          className={`inline-block px-3 py-1 rounded-full text-sm font-medium ${
+                            equipoSeleccionado.estadoTecnico === "FALLA_REPORTADA"
+                              ? "bg-red-100 text-red-700"
+                              : equipoSeleccionado.estadoTecnico === "EN_REPARACION"
+                              ? "bg-yellow-100 text-yellow-700"
+                              : equipoSeleccionado.estadoTecnico === "REPARADO"
+                              ? "bg-teal-100 text-teal-700"
+                              : "bg-green-100 text-green-700"
+                          }`}
+                        >
+                          {equipoSeleccionado.estadoTecnico.replace(/_/g, " ")}
+                        </span>
+                      </div>
                     </div>
 
                     <div className="pt-3 border-t">

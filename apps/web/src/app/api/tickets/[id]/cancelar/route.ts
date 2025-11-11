@@ -120,14 +120,14 @@ export async function PATCH(
     // Obtener IDs de todos los equipos del ticket
     const equiposIds = ticket.itemsEquipo.map(item => item.equipoId);
 
-    // Revertir equipos que están en FALLA_REPORTADA a ACTIVO
+    // Revertir equipos que están en FALLA_REPORTADA a OK
     // (Los equipos en otros estados se mantienen sin cambios)
     const equiposARevertir = ticket.itemsEquipo.filter(
-      item => item.equipo?.estado === 'FALLA_REPORTADA'
+      item => item.equipo?.estadoTecnico === 'FALLA_REPORTADA'
     );
 
     if (equiposARevertir.length > 0) {
-      // Actualizar solo los equipos FALLA_REPORTADA a ACTIVO
+      // Actualizar solo los equipos FALLA_REPORTADA a OK
       await prisma.equipo.updateMany({
         where: {
           id: {
@@ -135,7 +135,7 @@ export async function PATCH(
           },
         },
         data: {
-          estado: 'ACTIVO',
+          estadoTecnico: 'OK',
         },
       });
 
@@ -144,16 +144,16 @@ export async function PATCH(
         await prisma.historialEquipo.create({
           data: {
             equipoId: item.equipoId,
-            accion: 'CAMBIO_ESTADO',
+            accion: 'CAMBIO_ESTADO_TECNICO',
             detalle: `Ticket #${ticketId} cancelado por ${nombreUsuario} - Equipo reactivado`,
             responsable: nombreUsuario,
-            estadoAnterior: 'FALLA_REPORTADA',
-            estadoNuevo: 'ACTIVO',
+            estadoTecnicoAnterior: 'FALLA_REPORTADA',
+            estadoTecnicoNuevo: 'OK',
           },
         });
       }
 
-      console.log(`✅ ${equiposARevertir.length} equipos revertidos a ACTIVO al cancelar ticket #${ticketId}`);
+      console.log(`✅ ${equiposARevertir.length} equipos revertidos a OK al cancelar ticket #${ticketId}`);
     } else {
       console.log(`ℹ️ No hay equipos en estado FALLA_REPORTADA en el ticket #${ticketId}`);
     }

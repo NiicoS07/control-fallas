@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { EstadoEquipo, RolEquipo } from "@prisma/client";
+import { EstadoOperativo, EstadoTecnico, RolEquipo } from "@prisma/client";
 import { generarCodigoQR } from "@/lib/qr";
 
 export async function POST(req: Request) {
   try {
     const data = await req.json();
-    const { tipoId, marcaId, modeloId, cantidad, estado, rolDocente, ubicacion, generarQR } = data;
+    const { tipoId, marcaId, modeloId, cantidad, estadoOperativo, estadoTecnico, rolDocente, ubicacion, generarQR } = data;
 
     if (!tipoId || !cantidad || cantidad < 1)
       return NextResponse.json({ error: "tipoId y cantidad requeridos" }, { status: 400 });
@@ -66,7 +66,8 @@ export async function POST(req: Request) {
         data: { etiqueta: `L-${Date.now().toString(36).toUpperCase()}` },
       });
 
-      const estadoFinal = estado ?? EstadoEquipo.INACTIVO;
+      const estadoOperativoFinal = estadoOperativo ?? EstadoOperativo.INACTIVO;
+      const estadoTecnicoFinal = estadoTecnico ?? EstadoTecnico.OK;
 
       // Preparar array de equipos para creación masiva
       const equiposData = [];
@@ -79,7 +80,8 @@ export async function POST(req: Request) {
           tipoId: tipo.id,
           marcaId: marcaId ?? null,
           modeloId: modeloId ?? null,
-          estado: estadoFinal,
+          estadoOperativo: estadoOperativoFinal,
+          estadoTecnico: estadoTecnicoFinal,
           rol,
           laboratorioId: lab ?? null,
           aulaId: aula ?? null,

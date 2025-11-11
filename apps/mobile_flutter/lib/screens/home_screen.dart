@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import '../services/api_service.dart';
+import '../services/notification_service.dart';
 import '../models/ticket_model.dart';
 import '../theme/app_theme.dart';
 import 'login_screen.dart';
@@ -26,6 +27,11 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _loadTickets();
+
+    // Procesar mensaje pendiente si la app se abrió desde una notificación
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      NotificationService().processPendingMessage();
+    });
   }
 
   Future<void> _loadTickets() async {

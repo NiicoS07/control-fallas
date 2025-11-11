@@ -92,14 +92,15 @@ export async function GET(
     const equipos = await prisma.equipo.findMany({
       where: {
         laboratorioId: labId,
-        estado: {
+        estadoOperativo: {
           not: 'DADO_BAJA'
         }
       },
       select: {
         id: true,
         codigoQR: true,
-        estado: true,
+        estadoOperativo: true,
+        estadoTecnico: true,
         rol: true,
         tipo: { select: { nombre: true } },
         marca: { select: { nombre: true } },

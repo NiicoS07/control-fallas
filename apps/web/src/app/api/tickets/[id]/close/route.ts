@@ -97,7 +97,7 @@ export async function POST(
       },
     });
 
-    // Marcar todos los equipos del ticket como ACTIVO (solo los que no lo estén ya)
+    // Marcar todos los equipos del ticket con estadoTecnico OK (solo los que están en REPARADO)
     const nombreUsuario = typeof decoded.name === 'string' ? decoded.name :
                          typeof decoded.username === 'string' ? decoded.username :
                          'técnico';
@@ -105,14 +105,14 @@ export async function POST(
     // Obtener IDs de todos los equipos del ticket para el evento
     const equiposIds = ticket.itemsEquipo.map(item => item.equipoId);
 
-    // Filtrar solo equipos que están en REPARADO para pasarlos a ACTIVO
+    // Filtrar solo equipos que están en REPARADO para pasarlos a OK
     // (Equipos en otros estados se mantienen sin cambios)
     const equiposAActualizar = ticket.itemsEquipo.filter(
-      item => item.equipo?.estado === 'REPARADO'
+      item => item.equipo?.estadoTecnico === 'REPARADO'
     );
 
     if (equiposAActualizar.length > 0) {
-      // Actualizar solo los equipos REPARADOS a ACTIVO
+      // Actualizar solo los equipos REPARADOS a OK
       await prisma.equipo.updateMany({
         where: {
           id: {
@@ -120,7 +120,7 @@ export async function POST(
           },
         },
         data: {
-          estado: 'ACTIVO',
+          estadoTecnico: 'OK',
         },
       });
 
@@ -129,16 +129,16 @@ export async function POST(
         await prisma.historialEquipo.create({
           data: {
             equipoId: item.equipoId,
-            accion: 'CAMBIO_ESTADO',
-            detalle: `Ticket #${ticketId} cerrado por ${nombreUsuario} - Equipo reactivado`,
+            accion: 'CAMBIO_ESTADO_TECNICO',
+            detalle: `Ticket #${ticketId} cerrado por ${nombreUsuario} - Equipo reparado`,
             responsable: nombreUsuario,
-            estadoAnterior: 'REPARADO',
-            estadoNuevo: 'ACTIVO',
+            estadoTecnicoAnterior: 'REPARADO',
+            estadoTecnicoNuevo: 'OK',
           },
         });
       }
 
-      console.log(`✅ ${equiposAActualizar.length} equipos REPARADOS actualizados a ACTIVO al cerrar ticket #${ticketId}`);
+      console.log(`✅ ${equiposAActualizar.length} equipos REPARADOS actualizados a OK al cerrar ticket #${ticketId}`);
     } else {
       console.log(`ℹ️ No hay equipos en estado REPARADO en el ticket #${ticketId}`);
     }

@@ -4,6 +4,7 @@ import '../services/api_service.dart';
 import '../models/laboratorio_model.dart';
 import '../models/equipment_model.dart';
 import '../theme/app_theme.dart';
+import '../utils/estado_helpers.dart';
 
 class LabMapScreen extends StatefulWidget {
   final int laboratorioId;
@@ -52,56 +53,7 @@ class _LabMapScreenState extends State<LabMapScreen> {
     }
   }
 
-  Color _getEstadoColor(String estado) {
-    switch (estado) {
-      case 'ACTIVO':
-        return Colors.green;
-      case 'INACTIVO':
-        return Colors.blue;
-      case 'FALLA_REPORTADA':
-        return Colors.red;
-      case 'EN_REPARACION':
-        return Colors.orange;
-      case 'DADO_BAJA':
-        return Colors.grey[700]!;
-      default:
-        return Colors.grey;
-    }
-  }
-
-  Color _getEstadoBackgroundColor(String estado) {
-    switch (estado) {
-      case 'ACTIVO':
-        return const Color(0xFFf0fdf4); // green-50
-      case 'INACTIVO':
-        return const Color(0xFFeff6ff); // blue-50
-      case 'FALLA_REPORTADA':
-        return const Color(0xFFfef2f2); // red-50
-      case 'EN_REPARACION':
-        return const Color(0xFFfffbeb); // yellow-50
-      case 'DADO_BAJA':
-        return const Color(0xFF4b5563); // gray-600
-      default:
-        return Colors.grey[100]!;
-    }
-  }
-
-  Color _getEstadoBorderColor(String estado) {
-    switch (estado) {
-      case 'ACTIVO':
-        return const Color(0xFF86efac); // green-300
-      case 'INACTIVO':
-        return const Color(0xFF93c5fd); // blue-300
-      case 'FALLA_REPORTADA':
-        return const Color(0xFFfca5a5); // red-300
-      case 'EN_REPARACION':
-        return const Color(0xFFfde047); // yellow-300
-      case 'DADO_BAJA':
-        return const Color(0xFF4b5563); // gray-500
-      default:
-        return Colors.grey[300]!;
-    }
-  }
+  // Using estado_helpers.dart for all color/status methods
 
   Widget _buildSlot(Slot slot, AppColorPalette palette) {
     final isHighlighted = widget.highlightEquipoId != null &&
@@ -196,9 +148,15 @@ class _LabMapScreenState extends State<LabMapScreen> {
 
     // Slot con equipo
     final equipo = slot.equipo!;
-    final estadoBg = _getEstadoBackgroundColor(equipo.estado);
-    final estadoBorder = _getEstadoBorderColor(equipo.estado);
-    final estadoColor = _getEstadoColor(equipo.estado);
+
+    // Use estadoTecnico for visual representation (technicians care about repair status)
+    final estadoBg = getEstadoTecnicoBackgroundColor(equipo.estadoTecnico);
+    final estadoBorder = getEstadoTecnicoBorderColor(equipo.estadoTecnico);
+    final estadoColor = getEstadoTecnicoColor(equipo.estadoTecnico);
+
+    // Apply gray-out effect if equipment is DADO_BAJA
+    final opacity = getEquipmentOpacity(equipo.estadoOperativo);
+    final isGrayedOut = isEquipmentGrayedOut(equipo.estadoOperativo);
 
     final icon = slot.type == SlotType.proyector
         ? Icons.video_label
@@ -210,79 +168,96 @@ class _LabMapScreenState extends State<LabMapScreen> {
           _selectedEquipo = equipo;
         });
       },
-      child: Container(
-        width: cellSize,
-        height: cellSize,
-        decoration: BoxDecoration(
-          color: estadoBg,
-          border: Border.all(
-            color: isHighlighted ? palette.primary : estadoBorder,
-            width: isHighlighted ? 3 : 2.5,
-          ),
-          borderRadius: BorderRadius.circular(10),
-          boxShadow: isHighlighted
-              ? [
-                  BoxShadow(
-                    color: palette.primary.withOpacity(0.6),
-                    blurRadius: 12,
-                    spreadRadius: 2,
-                  ),
-                ]
-              : [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.15),
-                    blurRadius: 4,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-        ),
-        child: Stack(
-          children: [
-            Center(
-              child: Icon(
-                icon,
-                color: estadoColor,
-                size: 32,
-              ),
+      child: Opacity(
+        opacity: opacity,
+        child: Container(
+          width: cellSize,
+          height: cellSize,
+          decoration: BoxDecoration(
+            color: isGrayedOut ? Colors.grey[300] : estadoBg,
+            border: Border.all(
+              color: isHighlighted
+                  ? palette.primary
+                  : (isGrayedOut ? Colors.grey[600]! : estadoBorder),
+              width: isHighlighted ? 3 : 2.5,
             ),
-            if (equipo.estado != 'ACTIVO')
-              Positioned(
-                top: 2,
-                right: 2,
-                child: Container(
-                  padding: const EdgeInsets.all(3),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(0.2),
-                        blurRadius: 2,
-                      ),
-                    ],
+            borderRadius: BorderRadius.circular(10),
+            boxShadow: isHighlighted
+                ? [
+                    BoxShadow(
+                      color: palette.primary.withOpacity(0.6),
+                      blurRadius: 12,
+                      spreadRadius: 2,
+                    ),
+                  ]
+                : [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.15),
+                      blurRadius: 4,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+          ),
+          child: Stack(
+            children: [
+              Center(
+                child: Icon(
+                  icon,
+                  color: isGrayedOut ? Colors.grey[700] : estadoColor,
+                  size: 32,
+                ),
+              ),
+              // Show warning icon for equipment with technical issues
+              if (equipo.estadoTecnico != 'OK')
+                Positioned(
+                  top: 2,
+                  right: 2,
+                  child: Container(
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.2),
+                          blurRadius: 2,
+                        ),
+                      ],
+                    ),
+                    child: Icon(
+                      getEstadoTecnicoIcon(equipo.estadoTecnico),
+                      color: estadoColor,
+                      size: 14,
+                    ),
                   ),
+                ),
+              // Show block icon if equipment is DADO_BAJA
+              if (isGrayedOut)
+                Positioned(
+                  bottom: 2,
+                  left: 2,
                   child: Icon(
-                    Icons.warning_rounded,
-                    color: Colors.red,
+                    Icons.block,
+                    color: Colors.grey[700],
                     size: 14,
                   ),
                 ),
-              ),
-            if (isHighlighted)
-              Positioned(
-                bottom: 4,
-                right: 4,
-                child: Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    color: palette.primary,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 1.5),
+              if (isHighlighted)
+                Positioned(
+                  bottom: 4,
+                  right: 4,
+                  child: Container(
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(
+                      color: palette.primary,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 1.5),
+                    ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -441,7 +416,7 @@ class _LabMapScreenState extends State<LabMapScreen> {
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        'Leyenda',
+                                        'Leyenda (Estado Técnico)',
                                         style: TextStyle(
                                           color: palette.foreground,
                                           fontSize: 16,
@@ -453,14 +428,14 @@ class _LabMapScreenState extends State<LabMapScreen> {
                                         spacing: 16,
                                         runSpacing: 8,
                                         children: [
-                                          _buildLegendItem(palette, 
-                                              'Activo', Colors.green),
-                                          _buildLegendItem(palette, 
-                                              'Inactivo', Colors.blue),
-                                          _buildLegendItem(palette, 
-                                              'Falla', Colors.red),
-                                          _buildLegendItem(palette, 
-                                              'Reparación', Colors.orange),
+                                          _buildLegendItem(palette,
+                                              'OK', getEstadoTecnicoColor('OK')),
+                                          _buildLegendItem(palette,
+                                              'Falla', getEstadoTecnicoColor('FALLA_REPORTADA')),
+                                          _buildLegendItem(palette,
+                                              'Reparando', getEstadoTecnicoColor('EN_REPARACION')),
+                                          _buildLegendItem(palette,
+                                              'Reparado', getEstadoTecnicoColor('REPARADO')),
                                         ],
                                       ),
                                     ],
@@ -530,16 +505,16 @@ class _LabMapScreenState extends State<LabMapScreen> {
                                                 Container(
                                                   padding: const EdgeInsets.all(12),
                                                   decoration: BoxDecoration(
-                                                    color: _getEstadoColor(
-                                                            _selectedEquipo!.estado)
+                                                    color: getEstadoTecnicoColor(
+                                                            _selectedEquipo!.estadoTecnico)
                                                         .withOpacity(0.2),
                                                     borderRadius:
                                                         BorderRadius.circular(12),
                                                   ),
                                                   child: Icon(
                                                     Icons.computer,
-                                                    color: _getEstadoColor(
-                                                        _selectedEquipo!.estado),
+                                                    color: getEstadoTecnicoColor(
+                                                        _selectedEquipo!.estadoTecnico),
                                                     size: 32,
                                                   ),
                                                 ),
@@ -550,23 +525,29 @@ class _LabMapScreenState extends State<LabMapScreen> {
                                                         CrossAxisAlignment.start,
                                                     children: [
                                                       Text(
-                                                        'Estado',
+                                                        'Estado Técnico',
                                                         style: TextStyle(
                                                           color: palette.mutedForeground,
                                                           fontSize: 14,
                                                         ),
                                                       ),
                                                       Text(
-                                                        _getEstadoDisplay(
-                                                            _selectedEquipo!
-                                                                .estado),
+                                                        _selectedEquipo!.getEstadoTecnicoDisplay(),
                                                         style: TextStyle(
-                                                          color: _getEstadoColor(
-                                                              _selectedEquipo!
-                                                                  .estado),
+                                                          color: getEstadoTecnicoColor(
+                                                              _selectedEquipo!.estadoTecnico),
                                                           fontSize: 20,
                                                           fontWeight:
                                                               FontWeight.bold,
+                                                        ),
+                                                      ),
+                                                      SizedBox(height: 4),
+                                                      Text(
+                                                        'Op: ${_selectedEquipo!.getEstadoOperativoDisplay()}',
+                                                        style: TextStyle(
+                                                          color: getEstadoOperativoColor(
+                                                              _selectedEquipo!.estadoOperativo),
+                                                          fontSize: 12,
                                                         ),
                                                       ),
                                                     ],
@@ -685,22 +666,7 @@ class _LabMapScreenState extends State<LabMapScreen> {
     );
   }
 
-  String _getEstadoDisplay(String estado) {
-    switch (estado) {
-      case 'ACTIVO':
-        return 'Activo';
-      case 'INACTIVO':
-        return 'Inactivo';
-      case 'FALLA_REPORTADA':
-        return 'Falla Reportada';
-      case 'EN_REPARACION':
-        return 'En Reparación';
-      case 'DADO_BAJA':
-        return 'Dado de Baja';
-      default:
-        return estado;
-    }
-  }
+  // Removed _getEstadoDisplay - now using helpers from estado_helpers.dart
 
   Widget _buildLayoutGrid(AppColorPalette palette) {
     if (_laboratorio == null || _laboratorio!.layoutJson.isEmpty) {

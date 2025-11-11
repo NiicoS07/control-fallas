@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { EstadoEquipo, RolEquipo } from "@prisma/client";
+import { EstadoOperativo, EstadoTecnico, RolEquipo } from "@prisma/client";
 
 // Opcional pero útil cuando hay dudas de runtime
 export const runtime = "nodejs";
@@ -8,25 +8,25 @@ export const runtime = "nodejs";
 /* ========== GET: listado ========== */
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
-  const estadoParam = searchParams.get("estado") as EstadoEquipo | null;
-  const estadosParam = searchParams.get("estados"); // Múltiples estados separados por coma
+  const estadoOperativoParam = searchParams.get("estadoOperativo") as EstadoOperativo | null;
+  const estadoTecnicoParam = searchParams.get("estadoTecnico") as EstadoTecnico | null;
   const incluirBaja = searchParams.get("incluirBaja") === "1";
   const laboratorioIdParam = searchParams.get("laboratorioId");
   const tipoParam = searchParams.get("tipo"); // Filtro por tipo (rol)
 
   const where: any = {};
 
-  // Filtro por múltiples estados
-  if (estadosParam) {
-    const estados = estadosParam.split(",").filter(e => Object.values(EstadoEquipo).includes(e as EstadoEquipo));
-    if (estados.length > 0) {
-      where.estado = { in: estados };
-    }
-  } else if (estadoParam) {
-    where.estado = estadoParam;
+  // Filtro por estado operativo
+  if (estadoOperativoParam && Object.values(EstadoOperativo).includes(estadoOperativoParam)) {
+    where.estadoOperativo = estadoOperativoParam;
   } else if (!incluirBaja) {
-    // por defecto: excluir DADO_BAJA
-    where.NOT = { estado: EstadoEquipo.DADO_BAJA };
+    // Por defecto: excluir DADO_BAJA
+    where.estadoOperativo = { not: EstadoOperativo.DADO_BAJA };
+  }
+
+  // Filtro por estado técnico
+  if (estadoTecnicoParam && Object.values(EstadoTecnico).includes(estadoTecnicoParam)) {
+    where.estadoTecnico = estadoTecnicoParam;
   }
 
   // Filtro por laboratorioId
@@ -46,7 +46,10 @@ export async function GET(req: Request) {
       codigoQR: true,
       qrImpreso: true,
       qrImpresoFecha: true,
-      estado: true,
+      estadoOperativo: true,
+      estadoTecnico: true,
+      motivoBaja: true,
+      fechaBaja: true,
       descripcion: true,
       rol: true,
       laboratorioId: true,
@@ -90,7 +93,10 @@ export async function GET(req: Request) {
     codigoQR: equipo.codigoQR,
     qrImpreso: equipo.qrImpreso,
     qrImpresoFecha: equipo.qrImpresoFecha,
-    estado: equipo.estado,
+    estadoOperativo: equipo.estadoOperativo,
+    estadoTecnico: equipo.estadoTecnico,
+    motivoBaja: equipo.motivoBaja,
+    fechaBaja: equipo.fechaBaja,
     descripcion: equipo.descripcion,
     rol: equipo.rol,
     aulaId: equipo.aulaId,
@@ -112,10 +118,16 @@ export async function POST(req: Request) {
     const tipoId = Number(b?.tipoId) || null;
     if (!tipoId) return NextResponse.json({ error: "tipoId es requerido" }, { status: 400 });
 
-    const estado: EstadoEquipo =
-      Object.values(EstadoEquipo).includes(b?.estado as EstadoEquipo)
-        ? (b.estado as EstadoEquipo)
-        : EstadoEquipo.INACTIVO;
+    // Por defecto: INACTIVO y OK (recién creado, sin asignar)
+    const estadoOperativo: EstadoOperativo =
+      Object.values(EstadoOperativo).includes(b?.estadoOperativo as EstadoOperativo)
+        ? (b.estadoOperativo as EstadoOperativo)
+        : EstadoOperativo.INACTIVO;
+
+    const estadoTecnico: EstadoTecnico =
+      Object.values(EstadoTecnico).includes(b?.estadoTecnico as EstadoTecnico)
+        ? (b.estadoTecnico as EstadoTecnico)
+        : EstadoTecnico.OK;
 
     let rol: RolEquipo | null = null;
     if (b?.rol && Object.values(RolEquipo).includes(b.rol as RolEquipo)) {
@@ -133,7 +145,8 @@ export async function POST(req: Request) {
         tipoId,
         marcaId: b?.marcaId ? Number(b.marcaId) : null,
         modeloId: b?.modeloId ? Number(b.modeloId) : null,
-        estado,
+        estadoOperativo,
+        estadoTecnico,
         rol,
         descripcion: b?.descripcion ?? null,
         laboratorioId,
@@ -141,7 +154,7 @@ export async function POST(req: Request) {
       },
       select: {
         id: true, tipoId: true, marcaId: true, modeloId: true,
-        estado: true, rol: true, descripcion: true,
+        estadoOperativo: true, estadoTecnico: true, rol: true, descripcion: true,
         laboratorioId: true, aulaId: true,
       },
     });
@@ -152,8 +165,9 @@ export async function POST(req: Request) {
         data: {
           equipoId: nuevo.id,
           accion: "CREADO",
-          detalle: `Equipo creado con estado ${nuevo.estado}`,
-          estadoNuevo: nuevo.estado,
+          detalle: `Equipo creado - Estado operativo: ${nuevo.estadoOperativo}, Estado técnico: ${nuevo.estadoTecnico}`,
+          estadoOperativoNuevo: nuevo.estadoOperativo,
+          estadoTecnicoNuevo: nuevo.estadoTecnico,
           laboratorioNuevoId: nuevo.laboratorioId,
           aulaNuevoId: nuevo.aulaId,
         },
@@ -171,7 +185,8 @@ export async function POST(req: Request) {
         equipoId: nuevo.id,
         laboratorioId: nuevo.laboratorioId,
         aulaId: nuevo.aulaId,
-        estado: nuevo.estado,
+        estadoOperativo: nuevo.estadoOperativo,
+        estadoTecnico: nuevo.estadoTecnico,
       });
       console.log('📢 Evento publicado: equipo-created', nuevo.id);
     } catch (e) {

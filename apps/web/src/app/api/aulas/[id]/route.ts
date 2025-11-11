@@ -31,7 +31,8 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
           select: {
             id: true,
             codigoQR: true,
-            estado: true,
+            estadoOperativo: true,
+            estadoTecnico: true,
             rol: true,
             tipo: { select: { nombre: true } },
             marca: { select: { nombre: true } },

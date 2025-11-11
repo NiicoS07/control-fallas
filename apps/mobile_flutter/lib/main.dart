@@ -102,8 +102,13 @@ class _SplashScreenState extends State<SplashScreen> {
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
     final isAuthenticated = await authProvider.checkAuth();
 
-    // Esperar un poco para mostrar el splash screen
-    await Future.delayed(const Duration(seconds: 1));
+    // Si hay notificación pendiente, no esperar el splash
+    final hasPendingNotification = NotificationService().hasPendingMessage();
+
+    if (!hasPendingNotification) {
+      // Esperar un poco para mostrar el splash screen
+      await Future.delayed(const Duration(seconds: 1));
+    }
 
     if (mounted) {
       Navigator.of(context).pushReplacement(

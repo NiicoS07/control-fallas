@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
 import 'package:firebase_database/firebase_database.dart';
 import '../services/api_service.dart';
+import '../services/notification_service.dart';
 import '../models/ticket_model.dart';
 import '../theme/app_theme.dart';
 import 'dart:async';
@@ -18,10 +19,11 @@ class TicketChatScreen extends StatefulWidget {
   State<TicketChatScreen> createState() => _TicketChatScreenState();
 }
 
-class _TicketChatScreenState extends State<TicketChatScreen> {
+class _TicketChatScreenState extends State<TicketChatScreen> with WidgetsBindingObserver {
   final ApiService _apiService = ApiService();
   final TextEditingController _messageController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
+  final FocusNode _messageFocusNode = FocusNode();
 
   List<TicketComment> _comentarios = [];
   bool _isLoading = true;
@@ -35,12 +37,29 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
     super.initState();
     _comentarios = widget.ticket.comentarios;
     _isLoading = false;
+
+    // Agregar observer para detectar cambios en el teclado
+    WidgetsBinding.instance.addObserver(this);
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _scrollToBottom();
+      _scrollToBottom(animate: false); // Sin animación al abrir
     });
+
+    // Notificar que este ticket está activo (no mostrar notificaciones de este ticket)
+    NotificationService().setActiveTicket(widget.ticket.id);
 
     // Escuchar actualizaciones en tiempo real de Firebase
     _setupFirebaseListener();
+  }
+
+  @override
+  void didChangeMetrics() {
+    // Cuando cambian las métricas (incluyendo el teclado), hacer scroll si es necesario
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _messageFocusNode.hasFocus && _scrollController.hasClients) {
+        _scrollToBottom(animate: false); // Sin animación para mejor rendimiento
+      }
+    });
   }
 
   void _setupFirebaseListener() {
@@ -69,19 +88,31 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
 
   @override
   void dispose() {
+    // Limpiar el ticket activo al salir del chat
+    NotificationService().clearActiveTicket();
+
+    // Remover observer del teclado
+    WidgetsBinding.instance.removeObserver(this);
+
     _firebaseSubscription?.cancel();
     _messageController.dispose();
     _scrollController.dispose();
+    _messageFocusNode.dispose();
     super.dispose();
   }
 
-  void _scrollToBottom() {
+  void _scrollToBottom({bool animate = true}) {
     if (_scrollController.hasClients) {
-      _scrollController.animateTo(
-        _scrollController.position.maxScrollExtent,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeOut,
-      );
+      if (animate) {
+        _scrollController.animateTo(
+          _scrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOut,
+        );
+      } else {
+        // Saltar instantáneamente al final (sin animación)
+        _scrollController.jumpTo(_scrollController.position.maxScrollExtent);
+      }
     }
   }
 
@@ -105,9 +136,11 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
       _error = null;
     });
 
-    // Scroll al final
-    Future.delayed(const Duration(milliseconds: 100), () {
-      _scrollToBottom();
+    // Scroll al final inmediatamente después del rebuild
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _scrollToBottom(animate: false);
+      }
     });
 
     // Enviar mensaje al servidor en background
@@ -151,8 +184,10 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
         });
 
         // Hacer scroll al final después de recargar
-        Future.delayed(const Duration(milliseconds: 100), () {
-          _scrollToBottom();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            _scrollToBottom(animate: false);
+          }
         });
       }
     } catch (e) {
@@ -210,6 +245,7 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
 
     return Scaffold(
       backgroundColor: palette.background,
+      resizeToAvoidBottomInset: true, // Ajustar cuando aparece el teclado
       appBar: AppBar(
         backgroundColor: Colors.blue[600],
         surfaceTintColor: Colors.transparent,
@@ -340,6 +376,7 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
                 Expanded(
                   child: TextField(
                     controller: _messageController,
+                    focusNode: _messageFocusNode,
                     enabled: !_isSending,
                     maxLines: null,
                     textCapitalization: TextCapitalization.sentences,

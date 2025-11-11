@@ -24,7 +24,8 @@ export async function GET(req: NextRequest) {
       select: {
         id: true,
         codigoQR: true,
-        estado: true,
+        estadoOperativo: true,
+        estadoTecnico: true,
         rol: true,
         descripcion: true,
         tipo: {

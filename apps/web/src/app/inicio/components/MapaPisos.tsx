@@ -5,10 +5,16 @@ import { createPortal } from "react-dom";
 import LoadingSpinner from "@/app/components/LoadingSpinner";
 import { getRealtimeClient } from "@/lib/realtime";
 
-type Estado = "ACTIVO" | "INACTIVO" | "FALLA_REPORTADA" | "EN_REPARACION" | "REPARADO" | "DADO_BAJA";
-type EstadoEquipo = "ACTIVO" | "INACTIVO" | "FALLA_REPORTADA" | "EN_REPARACION" | "REPARADO" | "DADO_BAJA";
+// Estados separados: técnico (condición) vs operativo (disponibilidad física)
+type EstadoTecnico = "OK" | "FALLA_REPORTADA" | "EN_REPARACION" | "REPARADO";
+type EstadoOperativo = "ACTIVO" | "INACTIVO" | "DADO_BAJA";
+type EstadoDisplay = EstadoTecnico | EstadoOperativo;
 
-interface Equipo { id: number; estado: EstadoEquipo; }
+interface Equipo {
+  id: number;
+  estadoTecnico: EstadoTecnico;
+  estadoOperativo: EstadoOperativo;
+}
 interface Laboratorio { id: number; nombre: string; numero?: string; equipos?: Equipo[]; }
 interface Aula { id: number; nombre: string; numero?: string; equipos?: Equipo[]; }
 
@@ -33,14 +39,14 @@ interface Casilla {
   salaNombre?: string | null;
   x?: number;
   y?: number;
-  estado?: Estado;
+  estado?: EstadoDisplay;
   issues?: string[];
 }
 
 export default function MapaPisos() {
   const [pisos, setPisos] = useState<Piso[]>([]);
   const [loading, setLoading] = useState(true);
-  const [selected, setSelected] = useState<{ id: number; label?: string; estado: Estado; issues: string[]; pisoId: number; tipoPiso: "LABORATORIO" | "AULA" } | null>(null);
+  const [selected, setSelected] = useState<{ id: number; label?: string; estado: EstadoDisplay; issues: string[]; pisoId: number; tipoPiso: "LABORATORIO" | "AULA" } | null>(null);
   const [selectedInfo, setSelectedInfo] = useState<any>(null);
   const [loadingInfo, setLoadingInfo] = useState(false);
 
@@ -76,26 +82,31 @@ export default function MapaPisos() {
   };
 
   // Calcular estado basado en equipos asignados
-  const calcularEstado = (piso: Piso, idSala: number): Estado => {
+  // Prioridad: Estados técnicos (FALLA_REPORTADA, EN_REPARACION, REPARADO) > Estados operativos (DADO_BAJA, INACTIVO)
+  const calcularEstado = (piso: Piso, idSala: number): EstadoDisplay => {
     const sala = getSalaById(piso, idSala);
     if (!sala || !sala.equipos || sala.equipos.length === 0) {
-      return "ACTIVO"; // Sin equipos = estado OK por defecto
+      return "OK"; // Sin equipos = estado OK por defecto
     }
 
-    // Prioridad: FALLA_REPORTADA > EN_REPARACION > REPARADO > DADO_BAJA > INACTIVO > ACTIVO
-    const estados = sala.equipos.map(e => e.estado);
+    const estadosTecnicos = sala.equipos.map(e => e.estadoTecnico);
+    const estadosOperativos = sala.equipos.map(e => e.estadoOperativo);
 
-    if (estados.includes("FALLA_REPORTADA")) return "FALLA_REPORTADA";
-    if (estados.includes("EN_REPARACION")) return "EN_REPARACION";
-    if (estados.includes("REPARADO")) return "REPARADO";
-    if (estados.includes("DADO_BAJA")) return "DADO_BAJA";
-    if (estados.includes("INACTIVO")) return "INACTIVO";
+    // Prioridad 1: Estados técnicos (problemas que afectan uso)
+    if (estadosTecnicos.includes("FALLA_REPORTADA")) return "FALLA_REPORTADA";
+    if (estadosTecnicos.includes("EN_REPARACION")) return "EN_REPARACION";
+    if (estadosTecnicos.includes("REPARADO")) return "REPARADO";
 
-    return "ACTIVO";
+    // Prioridad 2: Estados operativos (disponibilidad física)
+    if (estadosOperativos.includes("DADO_BAJA")) return "DADO_BAJA";
+    if (estadosOperativos.includes("INACTIVO")) return "INACTIVO";
+
+    // Todo OK y activo
+    return "OK";
   };
 
   // Generar issues basados en el estado
-  const generarIssues = (estado: Estado): string[] => {
+  const generarIssues = (estado: EstadoDisplay): string[] => {
     switch (estado) {
       case "FALLA_REPORTADA":
         return ["Equipos con fallas reportadas"];
@@ -107,7 +118,7 @@ export default function MapaPisos() {
         return ["Equipos dados de baja"];
       case "INACTIVO":
         return ["Equipos inactivos"];
-      case "ACTIVO":
+      case "OK":
       default:
         return [];
     }
@@ -293,7 +304,7 @@ export default function MapaPisos() {
                 <div key={y} className="flex justify-center gap-2 sm:gap-3">
                   {fila.map((c, x) => {
                     const idAsig = assignedId(piso, c);
-                    const estado: Estado = idAsig ? calcularEstado(piso, idAsig) : "ACTIVO";
+                    const estado: EstadoDisplay = idAsig ? calcularEstado(piso, idAsig) : "OK";
 
                     if (c.bloqueado) {
                       return (
@@ -339,7 +350,7 @@ export default function MapaPisos() {
                         }
                         className={`w-[2.8rem] h-[2.8rem] sm:w-14 sm:h-14 md:w-[4.5rem] md:h-[4.5rem]
                                     rounded-lg font-semibold border flex flex-col items-center justify-center text-[0.48rem] sm:text-[0.6rem] md:text-xs leading-tight text-center ${
- estado === "ACTIVO"
+ estado === "OK"
  ? "bg-green-50 border-green-300 text-green-700 dark:bg-green-500/20 dark:border-green-400/60 dark:text-green-200"
  : estado === "INACTIVO"
  ? "bg-blue-50 border-blue-300 text-blue-700 dark:bg-blue-500/20 dark:border-blue-400/60 dark:text-blue-200"
@@ -420,7 +431,7 @@ export default function MapaPisos() {
                 <h4 className="font-bold text-lg text-gray-900 dark:text-gray-100 mb-2">{selected.label}</h4>
                 <span
                   className={`inline-block px-2 py-1 text-xs rounded mb-4 ${
-                    selected.estado === "ACTIVO"
+                    selected.estado === "OK"
                       ? "bg-green-100 text-green-700 dark:bg-green-500/20 dark:text-green-200"
                       : selected.estado === "INACTIVO"
                       ? "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-200"
@@ -434,7 +445,7 @@ export default function MapaPisos() {
                   }`}
                 >
                   Estado: {
-                    selected.estado === "ACTIVO" ? "Activo" :
+                    selected.estado === "OK" ? "OK" :
                     selected.estado === "INACTIVO" ? "Inactivo" :
                     selected.estado === "FALLA_REPORTADA" ? "Falla Reportada" :
                     selected.estado === "EN_REPARACION" ? "En Reparación" :

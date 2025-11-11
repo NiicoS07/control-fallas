@@ -16,7 +16,8 @@ interface Equipo {
   marca?: { nombre: string };
   modelo?: { nombre: string };
   rol?: 'ESTUDIANTE' | 'DOCENTE';
-  estado: string;
+  estadoOperativo: 'ACTIVO' | 'INACTIVO' | 'DADO_BAJA';
+  estadoTecnico: 'OK' | 'FALLA_REPORTADA' | 'EN_REPARACION' | 'REPARADO';
 }
 
 interface Slot {

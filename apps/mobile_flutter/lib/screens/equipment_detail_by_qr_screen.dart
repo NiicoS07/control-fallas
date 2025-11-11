@@ -4,6 +4,7 @@ import '../services/api_service.dart';
 import '../models/equipment_model.dart';
 import '../models/ticket_model.dart';
 import '../theme/app_theme.dart';
+import '../utils/estado_helpers.dart';
 import 'lab_map_screen.dart';
 import 'ticket_detail_screen.dart';
 
@@ -53,64 +54,7 @@ class _EquipmentDetailScreenByQRState
     }
   }
 
-  Color _getStatusColor(AppColorPalette palette, String estado) {
-    switch (estado) {
-      case 'DISPONIBLE':
-      case 'ACTIVO':
-        return palette.chart2;
-      case 'EN_USO':
-        return palette.chart3;
-      case 'MANTENIMIENTO':
-        return palette.chart4;
-      case 'REPARACION':
-      case 'FALLA_REPORTADA':
-        return palette.destructive;
-      case 'FUERA_SERVICIO':
-        return palette.border;
-      default:
-        return palette.mutedForeground;
-    }
-  }
-
-  IconData _getStatusIcon(String estado) {
-    switch (estado) {
-      case 'DISPONIBLE':
-      case 'ACTIVO':
-        return Icons.check_circle;
-      case 'EN_USO':
-        return Icons.computer;
-      case 'MANTENIMIENTO':
-        return Icons.build;
-      case 'REPARACION':
-      case 'FALLA_REPORTADA':
-        return Icons.warning;
-      case 'FUERA_SERVICIO':
-        return Icons.block;
-      default:
-        return Icons.help;
-    }
-  }
-
-  String _getEstadoDisplay(String estado) {
-    switch (estado) {
-      case 'ACTIVO':
-        return 'Activo';
-      case 'DISPONIBLE':
-        return 'Disponible';
-      case 'EN_USO':
-        return 'En Uso';
-      case 'MANTENIMIENTO':
-        return 'Mantenimiento';
-      case 'REPARACION':
-        return 'En Reparación';
-      case 'FALLA_REPORTADA':
-        return 'Falla Reportada';
-      case 'FUERA_SERVICIO':
-        return 'Fuera de Servicio';
-      default:
-        return estado;
-    }
-  }
+  // Removed local estado methods - now using estado_helpers.dart
 
   @override
   Widget build(BuildContext context) {
@@ -209,7 +153,7 @@ class _EquipmentDetailScreenByQRState
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            // Estado del equipo
+                            // Estado Técnico del equipo (Primary - for technicians)
                             Card(
                               color: palette.secondary,
                               shape: RoundedRectangleBorder(
@@ -226,17 +170,15 @@ class _EquipmentDetailScreenByQRState
                                     Container(
                                       padding: const EdgeInsets.all(12),
                                       decoration: BoxDecoration(
-                                        color: _getStatusColor(
-                                          palette,
-                                          _equipment!.estado,
+                                        color: getEstadoTecnicoColor(
+                                          _equipment!.estadoTecnico,
                                         ).withOpacity(0.2),
                                         borderRadius: BorderRadius.circular(12),
                                       ),
                                       child: Icon(
-                                        _getStatusIcon(_equipment!.estado),
-                                        color: _getStatusColor(
-                                          palette,
-                                          _equipment!.estado,
+                                        getEstadoTecnicoIcon(_equipment!.estadoTecnico),
+                                        color: getEstadoTecnicoColor(
+                                          _equipment!.estadoTecnico,
                                         ),
                                         size: 32,
                                       ),
@@ -248,7 +190,7 @@ class _EquipmentDetailScreenByQRState
                                             CrossAxisAlignment.start,
                                         children: [
                                           Text(
-                                            'Estado',
+                                            'Estado Técnico',
                                             style: TextStyle(
                                               color: palette.mutedForeground,
                                               fontSize: 14,
@@ -256,17 +198,61 @@ class _EquipmentDetailScreenByQRState
                                           ),
                                           SizedBox(height: 4),
                                           Text(
-                                            _getEstadoDisplay(_equipment!.estado),
+                                            _equipment!.getEstadoTecnicoDisplay(),
                                             style: TextStyle(
-                                              color: _getStatusColor(
-                                                palette,
-                                                _equipment!.estado,
+                                              color: getEstadoTecnicoColor(
+                                                _equipment!.estadoTecnico,
                                               ),
                                               fontSize: 20,
                                               fontWeight: FontWeight.bold,
                                             ),
                                           ),
                                         ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+
+                            SizedBox(height: 12),
+
+                            // Estado Operativo (Secondary info)
+                            Card(
+                              color: palette.secondary,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                side: BorderSide(
+                                  color: palette.border,
+                                  width: 1,
+                                ),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 20,
+                                  vertical: 12,
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      getEstadoOperativoIcon(_equipment!.estadoOperativo),
+                                      color: getEstadoOperativoColor(_equipment!.estadoOperativo),
+                                      size: 20,
+                                    ),
+                                    SizedBox(width: 12),
+                                    Text(
+                                      'Estado Operativo: ',
+                                      style: TextStyle(
+                                        color: palette.mutedForeground,
+                                        fontSize: 14,
+                                      ),
+                                    ),
+                                    Text(
+                                      _equipment!.getEstadoOperativoDisplay(),
+                                      style: TextStyle(
+                                        color: getEstadoOperativoColor(_equipment!.estadoOperativo),
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
                                       ),
                                     ),
                                   ],

@@ -14,13 +14,19 @@ enum TipoPisoEnum {
   AULA
 }
 
-enum EstadoEquipo {
-  ACTIVO
-  INACTIVO
-  FALLA_REPORTADA
-  EN_REPARACION
-  REPARADO          // Estado transitorio antes de volver a ACTIVO al cerrar ticket
-  DADO_BAJA
+// Estados operativos (disponibilidad física del equipo)
+enum EstadoOperativo {
+  ACTIVO      // En uso o disponible para usar
+  INACTIVO    // En bodega, mantenimiento preventivo, sin asignar
+  DADO_BAJA   // Descartado, vendido, robado, irreparable
+}
+
+// Estados técnicos (condición de funcionamiento)
+enum EstadoTecnico {
+  OK                // Funcionando correctamente
+  FALLA_REPORTADA   // Ticket abierto, falla reportada
+  EN_REPARACION     // Técnico trabajando en la reparación
+  REPARADO          // Reparado, esperando cierre de ticket
 }
 
 enum RolEquipo {
@@ -242,9 +248,14 @@ model Equipo {
   marca          Marca?          @relation(fields: [marcaId], references: [id])
   modeloId       Int?
   modelo         Modelo?         @relation(fields: [modeloId], references: [id])
-  estado         EstadoEquipo    @default(ACTIVO)
+
+  // Estados separados (disponibilidad y condición técnica)
+  estadoOperativo EstadoOperativo @default(ACTIVO)
+  estadoTecnico   EstadoTecnico   @default(OK)
+
   descripcion    String?
 
+  // ✅ Ubicación (solo puede tener UNA ubicación a la vez)
   laboratorioId  Int?
   laboratorio    Laboratorio?    @relation(fields: [laboratorioId], references: [id])
   aulaId         Int?
@@ -253,6 +264,11 @@ model Equipo {
   // Relación con credencial docente (para equipos de docentes)
   credencialDocenteId  String?
   credencialDocente    CredencialDocente?  @relation("CredencialEquipo", fields: [credencialDocenteId], references: [id])
+
+  // ✅ NUEVO: Información de baja
+  motivoBaja     String?         // "Obsoleto", "Robado", "Irreparable", "Vendido"
+  fechaBaja      DateTime?
+  dadoDeBajaPor  String?         // ID del usuario que dio de baja
 
   historial      HistorialEquipo[]
   ticketItems    TicketEquipoItem[] // Items de tickets donde aparece este equipo
@@ -269,6 +285,8 @@ model Equipo {
   @@index([aulaId])
   @@index([qrImpreso])
   @@index([credencialDocenteId])
+  @@index([estadoOperativo])
+  @@index([estadoTecnico])
 }
 
 /* ─────────── HISTORIAL Y TRAZABILIDAD ─────────── */
@@ -277,7 +295,7 @@ model HistorialEquipo {
   equipoId        Int
   equipo          Equipo        @relation(fields: [equipoId], references: [id])
   fecha           DateTime      @default(now())
-  accion          String        // "ASIGNADO", "DESASIGNADO", "CAMBIO_ESTADO", "CREADO", "DADO_BAJA"
+  accion          String        // "ASIGNADO", "DESASIGNADO", "CAMBIO_ESTADO_OPERATIVO", "CAMBIO_ESTADO_TECNICO", "CREADO", "DADO_BAJA"
   detalle         String?
   responsable     String?
 
@@ -289,9 +307,11 @@ model HistorialEquipo {
   laboratorioNuevoId     Int?
   aulaNuevoId            Int?
 
-  // Estado anterior y nuevo (para cambios de estado)
-  estadoAnterior  EstadoEquipo?
-  estadoNuevo     EstadoEquipo?
+  // Estados separados (para tracking de cambios)
+  estadoOperativoAnterior EstadoOperativo?
+  estadoOperativoNuevo    EstadoOperativo?
+  estadoTecnicoAnterior   EstadoTecnico?
+  estadoTecnicoNuevo      EstadoTecnico?
 
   @@index([equipoId])
   @@index([fecha])

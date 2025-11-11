@@ -130,26 +130,27 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    // Actualizar el estado de todos los equipos a FALLA_REPORTADA
+    // Actualizar el estado técnico de todos los equipos a FALLA_REPORTADA
     for (const item of equipos) {
       const equipoActual = await prisma.equipo.findUnique({
         where: { id: item.equipoId },
+        select: { estadoTecnico: true },
       });
 
       await prisma.equipo.update({
         where: { id: item.equipoId },
-        data: { estado: 'FALLA_REPORTADA' },
+        data: { estadoTecnico: 'FALLA_REPORTADA' },
       });
 
       // Crear entrada en el historial
       await prisma.historialEquipo.create({
         data: {
           equipoId: item.equipoId,
-          accion: 'CAMBIO_ESTADO',
-          detalle: `Falla reportada: ${item.descripcion?.substring(0, 100) || 'Sin descripción'}`,
+          accion: 'CAMBIO_ESTADO_TECNICO',
+          detalle: `Falla reportada - Ticket #${ticket.id}: ${item.descripcion?.substring(0, 100) || 'Sin descripción'}`,
           responsable: reportadoPorNombre || 'Sistema',
-          estadoAnterior: equipoActual?.estado || 'ACTIVO',
-          estadoNuevo: 'FALLA_REPORTADA',
+          estadoTecnicoAnterior: equipoActual?.estadoTecnico || 'OK',
+          estadoTecnicoNuevo: 'FALLA_REPORTADA',
         },
       });
     }

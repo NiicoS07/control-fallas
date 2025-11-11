@@ -17,7 +17,8 @@ export async function GET() {
             equipos: {
               select: {
                 id: true,
-                estado: true,
+                estadoOperativo: true,
+                estadoTecnico: true,
               },
             },
           },
@@ -31,7 +32,8 @@ export async function GET() {
             equipos: {
               select: {
                 id: true,
-                estado: true,
+                estadoOperativo: true,
+                estadoTecnico: true,
               },
             },
           },

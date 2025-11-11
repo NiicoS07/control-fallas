@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { X, Clock, Cpu, Users, MessageSquare, Edit3, XCircle, AlertTriangle, AlertCircle, Send, Check, CheckCheck } from 'lucide-react';
 import { getApiUrl } from '../config/api';
 
@@ -192,29 +192,36 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
     }
   };
 
-  // Scroll inicial al abrir el modal (una sola vez)
-  useEffect(() => {
-    if (chatContainerRef.current) {
-      // Forzar scroll al final cuando se abre el modal
-      setTimeout(() => {
-        if (chatContainerRef.current) {
-          chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
-        }
-      }, 100);
+  // Scroll inicial síncrono (antes del paint) para evitar flicker
+  const lastTicketIdRef = useRef<number | null>(null);
+
+  useLayoutEffect(() => {
+    // Si es un ticket nuevo o es la primera vez, hacer scroll al final inmediatamente
+    if (lastTicketIdRef.current !== localTicket.id && allComments.length > 0) {
+      if (chatContainerRef.current) {
+        chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
+      }
+      lastTicketIdRef.current = localTicket.id;
     }
-  }, []); // Solo al montar
+  }, [localTicket.id, allComments]);
 
-  // Auto-scroll al último mensaje solo si el usuario ya está cerca del final
+  // Auto-scroll suave para mensajes nuevos (después de la primera carga)
+  const previousCommentsLengthRef = useRef(allComments.length);
   useEffect(() => {
-    if (chatContainerRef.current) {
-      const container = chatContainerRef.current;
-      const isNearBottom = container.scrollHeight - container.scrollTop - container.clientHeight < 100;
+    if (!chatContainerRef.current) return;
 
-      // Solo auto-scroll si está cerca del final (evita reset mientras lee mensajes viejos)
+    const container = chatContainerRef.current;
+    const newMessagesArrived = allComments.length > previousCommentsLengthRef.current;
+
+    // Solo hacer auto-scroll si hay mensajes nuevos Y el usuario está cerca del final
+    if (newMessagesArrived) {
+      const isNearBottom = container.scrollHeight - container.scrollTop - container.clientHeight < 100;
       if (isNearBottom) {
         container.scrollTop = container.scrollHeight;
       }
     }
+
+    previousCommentsLengthRef.current = allComments.length;
   }, [allComments]);
 
   // Polling para actualizar el ticket cada 3 segundos

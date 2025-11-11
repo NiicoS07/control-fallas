@@ -15,6 +15,25 @@ import {
   Loader2
 } from "lucide-react";
 
+interface Equipo {
+  id: number;
+  codigoQR?: string;
+  estadoOperativo: "ACTIVO" | "INACTIVO" | "DADO_BAJA";
+  estadoTecnico: "OK" | "FALLA_REPORTADA" | "EN_REPARACION" | "REPARADO";
+  tipo: { nombre: string };
+  marca?: { nombre: string };
+  modelo?: { nombre: string };
+}
+
+interface ItemEquipo {
+  id: number;
+  equipoId: number;
+  equipo?: Equipo;
+  descripcionFalla: string;
+  tipoFalla?: { nombre: string };
+  estado: string;
+}
+
 interface Ticket {
   id: number;
   titulo: string | null;
@@ -28,6 +47,7 @@ interface Ticket {
   createdAt: string;
   updatedAt: string;
   reportadoPor: string;
+  itemsEquipo?: ItemEquipo[];
 }
 
 export default function DetalleTicketPage() {
@@ -96,6 +116,34 @@ export default function DetalleTicketPage() {
         return <AlertTriangle className="w-5 h-5 text-red-600 dark:text-red-400" />;
       default:
         return <AlertTriangle className="w-5 h-5 text-gray-600 dark:text-gray-400" />;
+    }
+  };
+
+  const getEstadoOperativoBadge = (estado: string) => {
+    switch (estado) {
+      case 'ACTIVO':
+        return 'bg-green-100 text-green-800 dark:bg-green-500/20 dark:text-green-200';
+      case 'INACTIVO':
+        return 'bg-gray-100 text-gray-800 dark:bg-zinc-700 dark:text-gray-200';
+      case 'DADO_BAJA':
+        return 'bg-red-100 text-red-800 dark:bg-red-500/20 dark:text-red-200';
+      default:
+        return 'bg-gray-100 text-gray-800 dark:bg-zinc-700 dark:text-gray-200';
+    }
+  };
+
+  const getEstadoTecnicoBadge = (estado: string) => {
+    switch (estado) {
+      case 'OK':
+        return 'bg-green-100 text-green-700 dark:bg-green-500/20 dark:text-green-200';
+      case 'FALLA_REPORTADA':
+        return 'bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-200';
+      case 'EN_REPARACION':
+        return 'bg-yellow-100 text-yellow-700 dark:bg-yellow-500/20 dark:text-yellow-200';
+      case 'REPARADO':
+        return 'bg-teal-100 text-teal-700 dark:bg-teal-500/20 dark:text-teal-200';
+      default:
+        return 'bg-gray-100 text-gray-700 dark:bg-zinc-700 dark:text-gray-200';
     }
   };
 
@@ -209,13 +257,83 @@ export default function DetalleTicketPage() {
 
       {/* Descripción */}
       {ticket.descripcion && (
-        <div className="bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg shadow-sm p-6">
+        <div className="bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg shadow-sm p-6 mb-6">
           <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
             Descripción
           </h2>
           <p className="text-gray-700 dark:text-gray-300 whitespace-pre-wrap">
             {ticket.descripcion}
           </p>
+        </div>
+      )}
+
+      {/* Equipos afectados */}
+      {ticket.itemsEquipo && ticket.itemsEquipo.length > 0 && (
+        <div className="bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg shadow-sm p-6">
+          <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
+            Equipos Afectados ({ticket.itemsEquipo.length})
+          </h2>
+          <div className="space-y-3">
+            {ticket.itemsEquipo.map((item) => (
+              <div
+                key={item.id}
+                className="border border-gray-200 dark:border-zinc-700 rounded-lg p-4 hover:bg-gray-50 dark:hover:bg-zinc-700/50 transition-colors"
+              >
+                <div className="flex items-start justify-between gap-4 mb-3">
+                  <div className="flex items-center gap-3 flex-1">
+                    <Monitor className="w-5 h-5 text-gray-600 dark:text-gray-400" />
+                    <div>
+                      <p className="font-semibold text-gray-900 dark:text-white">
+                        {item.equipo?.tipo?.nombre || 'Equipo'}
+                        {item.equipo?.codigoQR && (
+                          <span className="ml-2 text-xs font-mono text-gray-500 dark:text-gray-400">
+                            {item.equipo.codigoQR}
+                          </span>
+                        )}
+                      </p>
+                      {(item.equipo?.marca || item.equipo?.modelo) && (
+                        <p className="text-xs text-gray-600 dark:text-gray-400">
+                          {item.equipo?.marca?.nombre} {item.equipo?.modelo?.nombre}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Estados del equipo */}
+                {item.equipo && (
+                  <div className="flex flex-wrap gap-2 mb-3">
+                    <span className={`px-2 py-1 rounded text-xs font-medium ${getEstadoOperativoBadge(item.equipo.estadoOperativo)}`}>
+                      Operativo: {item.equipo.estadoOperativo.replace(/_/g, ' ')}
+                    </span>
+                    <span className={`px-2 py-1 rounded text-xs font-medium ${getEstadoTecnicoBadge(item.equipo.estadoTecnico)}`}>
+                      Técnico: {item.equipo.estadoTecnico.replace(/_/g, ' ')}
+                    </span>
+                    {item.equipo.estadoOperativo === 'DADO_BAJA' && (
+                      <span className="px-2 py-1 rounded text-xs font-medium bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-200 border border-red-200 dark:border-red-800">
+                        No se puede reparar (dado de baja)
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {/* Descripción de la falla */}
+                {item.tipoFalla && (
+                  <div className="mb-2">
+                    <span className="inline-flex items-center gap-1 px-2 py-1 bg-gray-100 dark:bg-zinc-700 rounded text-xs font-medium text-gray-700 dark:text-gray-300">
+                      <AlertTriangle className="w-3 h-3" />
+                      {item.tipoFalla.nombre}
+                    </span>
+                  </div>
+                )}
+                <div className="bg-gray-50 dark:bg-zinc-900/50 rounded p-3 text-sm">
+                  <p className="text-gray-700 dark:text-gray-300">
+                    {item.descripcionFalla}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </div>

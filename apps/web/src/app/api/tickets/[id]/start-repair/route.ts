@@ -84,10 +84,10 @@ export async function POST(
       );
     }
 
-    const estadoActual = equipoItem.equipo?.estado;
+    const estadoTecnicoActual = equipoItem.equipo?.estadoTecnico;
 
     // Verificar si el equipo ya está EN_REPARACION para evitar duplicados en historial
-    if (estadoActual === 'EN_REPARACION') {
+    if (estadoTecnicoActual === 'EN_REPARACION') {
       console.log(`⚠️ Equipo ${equipoItem.equipoId} ya está EN_REPARACION, no se registra cambio`);
       return NextResponse.json(
         {
@@ -100,13 +100,19 @@ export async function POST(
       );
     }
 
-    // Actualizar el estado del equipo a EN_REPARACION solo si no lo está
-    await prisma.equipo.update({
-      where: { id: equipoItem.equipoId },
-      data: { estado: 'EN_REPARACION' },
+    // Actualizar el estado del item a EN_REVISION (en proceso de reparación)
+    await prisma.ticketEquipoItem.update({
+      where: { id: equipoItem.id },
+      data: { estado: 'EN_REVISION' },
     });
 
-    // Crear entrada en el historial del equipo solo si hubo cambio real
+    // Actualizar el estado técnico del equipo a EN_REPARACION
+    await prisma.equipo.update({
+      where: { id: equipoItem.equipoId },
+      data: { estadoTecnico: 'EN_REPARACION' },
+    });
+
+    // Crear entrada en el historial del equipo
     const nombreUsuario = typeof decoded.name === 'string' ? decoded.name :
                          typeof decoded.username === 'string' ? decoded.username :
                          'técnico';
@@ -114,11 +120,11 @@ export async function POST(
     await prisma.historialEquipo.create({
       data: {
         equipoId: equipoItem.equipoId,
-        accion: 'CAMBIO_ESTADO',
+        accion: 'CAMBIO_ESTADO_TECNICO',
         detalle: `Reparación iniciada por ${nombreUsuario} - Ticket #${ticketId}`,
         responsable: nombreUsuario,
-        estadoAnterior: estadoActual || 'FALLA_REPORTADA',
-        estadoNuevo: 'EN_REPARACION',
+        estadoTecnicoAnterior: estadoTecnicoActual || 'FALLA_REPORTADA',
+        estadoTecnicoNuevo: 'EN_REPARACION',
       },
     });
 

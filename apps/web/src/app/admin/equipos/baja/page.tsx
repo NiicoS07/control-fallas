@@ -12,11 +12,13 @@ type Equipo = {
   tipo?: { nombre: string } | string;
   marca?: { nombre: string } | null;
   modelo?: { nombre: string } | null;
-  estado: string;
+  estadoOperativo: string;
+  estadoTecnico: string;
   rol?: string | null;
 };
 
-const ESTADOS = ["INACTIVO", "ACTIVO", "FALLA_REPORTADA", "EN_REPARACION", "DADO_BAJA"] as const;
+const ESTADOS_OPERATIVOS = ["ACTIVO", "INACTIVO", "DADO_BAJA"] as const;
+const ESTADOS_TECNICOS = ["OK", "FALLA_REPORTADA", "EN_REPARACION", "REPARADO"] as const;
 
 /* ---------- helpers de estilo ---------- */
 const btnGhost =
@@ -79,13 +81,29 @@ function Modal({
 }
 
 /* ========== Badges ========== */
-function EstadoBadge({ estado }: { estado: string }) {
+function EstadoOperativoBadge({ estado }: { estado: string }) {
   const styles: Record<string, string> = {
     ACTIVO: "bg-green-100 text-green-700",
-    INACTIVO: "bg-gray-100 text-gray-700",
-    EN_REPARACION: "bg-yellow-100 text-yellow-800",
-    FALLA_REPORTADA: "bg-amber-100 text-amber-800",
+    INACTIVO: "bg-blue-100 text-blue-700",
     DADO_BAJA: "bg-red-100 text-red-700",
+  };
+  return (
+    <span
+      className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
+        styles[estado] ?? "bg-gray-100 text-gray-700"
+      }`}
+    >
+      {estado}
+    </span>
+  );
+}
+
+function EstadoTecnicoBadge({ estado }: { estado: string }) {
+  const styles: Record<string, string> = {
+    OK: "bg-green-100 text-green-700",
+    FALLA_REPORTADA: "bg-red-100 text-red-700",
+    EN_REPARACION: "bg-yellow-100 text-yellow-800",
+    REPARADO: "bg-teal-100 text-teal-700",
   };
   return (
     <span
@@ -217,10 +235,10 @@ export default function DadosDeBajaPage() {
       const res = await fetch(`/api/equipos_api/${id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ estado: "INACTIVO" }),
+        body: JSON.stringify({ estadoOperativo: "INACTIVO" }),
       });
       if (res.ok) {
-        openModal("Restaurado", "El equipo fue restaurado a INACTIVO.", undefined, "success");
+        openModal("Restaurado", "El equipo fue restaurado a INACTIVO (estado técnico se mantiene).", undefined, "success");
         load();
       } else {
         const e = await res.json().catch(() => ({}));
@@ -299,7 +317,10 @@ export default function DadosDeBajaPage() {
                       <p className="text-xs text-gray-500 font-medium">Código QR</p>
                       <p className="text-sm font-semibold break-all">{e.codigoQR ?? "—"}</p>
                     </div>
-                    <EstadoBadge estado={e.estado} />
+                    <div className="flex flex-col gap-1">
+                      <EstadoOperativoBadge estado={e.estadoOperativo} />
+                      <EstadoTecnicoBadge estado={e.estadoTecnico} />
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-2 gap-3">
@@ -381,7 +402,8 @@ export default function DadosDeBajaPage() {
               <th className="px-4 py-3 font-semibold text-left whitespace-nowrap">MARCA</th>
               <th className="px-4 py-3 font-semibold text-left whitespace-nowrap">MODELO</th>
               <th className="px-4 py-3 font-semibold text-left whitespace-nowrap">ROL</th>
-              <th className="px-4 py-3 font-semibold text-left whitespace-nowrap">ESTADO</th>
+              <th className="px-4 py-3 font-semibold text-left whitespace-nowrap">ESTADO OP.</th>
+              <th className="px-4 py-3 font-semibold text-left whitespace-nowrap">ESTADO TÉC.</th>
               <th className="px-4 py-3 font-semibold text-left whitespace-nowrap">ACCIONES</th>
             </tr>
           </thead>
@@ -425,7 +447,10 @@ export default function DadosDeBajaPage() {
                     <RolBadge rol={e.rol} />
                   </td>
                   <td className="px-4 py-3">
-                    <EstadoBadge estado={e.estado} />
+                    <EstadoOperativoBadge estado={e.estadoOperativo} />
+                  </td>
+                  <td className="px-4 py-3">
+                    <EstadoTecnicoBadge estado={e.estadoTecnico} />
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:gap-2">

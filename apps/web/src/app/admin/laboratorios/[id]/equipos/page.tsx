@@ -18,7 +18,8 @@ import {
 } from "lucide-react";
 
 type SlotType = "ESTUDIANTE" | "DOCENTE" | "PROYECTOR" | "PASILLO" | "BLOQUEADO";
-type EstadoEquipo = "ACTIVO" | "INACTIVO" | "FALLA_REPORTADA" | "EN_REPARACION" | "DADO_BAJA";
+type EstadoOperativo = "ACTIVO" | "INACTIVO" | "DADO_BAJA";
+type EstadoTecnico = "OK" | "FALLA_REPORTADA" | "EN_REPARACION" | "REPARADO";
 
 interface Equipo {
   id: number;
@@ -27,7 +28,8 @@ interface Equipo {
   marca?: { nombre: string };
   modelo?: { nombre: string };
   rol?: "ESTUDIANTE" | "DOCENTE";
-  estado: EstadoEquipo;
+  estadoOperativo: EstadoOperativo;
+  estadoTecnico: EstadoTecnico;
   laboratorioId?: number;
   credencialDocenteId?: string;
   credencialDocente?: {
@@ -53,17 +55,37 @@ interface Laboratorio {
   layoutJson?: Slot[][];
 }
 
-// Función para obtener colores según estado
-function getEstadoColors(estado: EstadoEquipo) {
-  switch (estado) {
-    case "ACTIVO":
-      return {
+// Función para obtener colores según estados (combina operativo y técnico)
+function getEstadoColors(estadoOperativo: EstadoOperativo, estadoTecnico: EstadoTecnico) {
+  // Si está dado de baja, mostrar rojo oscuro independientemente del estado técnico
+  if (estadoOperativo === "DADO_BAJA") {
+    return {
+      bg: "from-gray-600 to-gray-700",
+      border: "border-gray-800",
+      text: "text-white",
+      badgeBg: "bg-gray-700",
+      badgeText: "text-white",
+      iconBg: "from-gray-700 to-gray-800"
+    };
+  }
+
+  // Priorizar el estado técnico para el color
+  switch (estadoTecnico) {
+    case "OK":
+      return estadoOperativo === "ACTIVO" ? {
         bg: "from-green-50 to-green-100",
         border: "border-green-300",
         text: "text-green-700",
         badgeBg: "bg-green-100",
         badgeText: "text-green-700",
         iconBg: "from-green-100 to-green-200"
+      } : {
+        bg: "from-blue-50 to-blue-100",
+        border: "border-blue-300",
+        text: "text-blue-700",
+        badgeBg: "bg-blue-100",
+        badgeText: "text-blue-700",
+        iconBg: "from-blue-100 to-blue-200"
       };
     case "FALLA_REPORTADA":
       return {
@@ -83,14 +105,14 @@ function getEstadoColors(estado: EstadoEquipo) {
         badgeText: "text-amber-700",
         iconBg: "from-amber-100 to-amber-200"
       };
-    case "INACTIVO":
+    case "REPARADO":
       return {
-        bg: "from-blue-50 to-blue-100",
-        border: "border-blue-300",
-        text: "text-blue-700",
-        badgeBg: "bg-blue-100",
-        badgeText: "text-blue-700",
-        iconBg: "from-blue-100 to-blue-200"
+        bg: "from-teal-50 to-teal-100",
+        border: "border-teal-300",
+        text: "text-teal-700",
+        badgeBg: "bg-teal-100",
+        badgeText: "text-teal-700",
+        iconBg: "from-teal-100 to-teal-200"
       };
     default:
       return {
@@ -129,7 +151,8 @@ export default function AsignarEquiposPage() {
 
   // Filtros
   const [searchTerm, setSearchTerm] = useState("");
-  const [estadoFiltro, setEstadoFiltro] = useState<EstadoEquipo[]>(["INACTIVO", "FALLA_REPORTADA", "EN_REPARACION"]);
+  const [estadoOperativoFiltro, setEstadoOperativoFiltro] = useState<EstadoOperativo[]>(["INACTIVO"]);
+  const [estadoTecnicoFiltro, setEstadoTecnicoFiltro] = useState<EstadoTecnico[]>(["OK", "FALLA_REPORTADA", "EN_REPARACION", "REPARADO"]);
   const [tiposFiltro, setTiposFiltro] = useState<string[]>([]);
   const [tiposDisponibles, setTiposDisponibles] = useState<string[]>([]);
 
@@ -247,11 +270,18 @@ export default function AsignarEquiposPage() {
   async function fetchEquiposDisponibles(currentGrid?: Slot[][]) {
     setLoadingEquipos(true);
     try {
-      // Si no hay filtros, buscar todos los estados disponibles
-      const estados = estadoFiltro.length > 0
-        ? estadoFiltro.join(",")
-        : "INACTIVO,FALLA_REPORTADA,EN_REPARACION,ACTIVO,DADO_BAJA";
-      const res = await fetch(`/api/equipos_api?estados=${estados}`, { cache: "no-store" });
+      // Construir filtros para ambos estados
+      const estadosOperativos = estadoOperativoFiltro.length > 0
+        ? estadoOperativoFiltro.join(",")
+        : "ACTIVO,INACTIVO,DADO_BAJA";
+      const estadosTecnicos = estadoTecnicoFiltro.length > 0
+        ? estadoTecnicoFiltro.join(",")
+        : "OK,FALLA_REPORTADA,EN_REPARACION,REPARADO";
+
+      const res = await fetch(
+        `/api/equipos_api?estadosOperativos=${estadosOperativos}&estadosTecnicos=${estadosTecnicos}`,
+        { cache: "no-store" }
+      );
       const data = await res.json();
 
       // Filtrar equipos que no estén asignados a ningún laboratorio o que estén asignados a este laboratorio
@@ -281,7 +311,7 @@ export default function AsignarEquiposPage() {
     if (!loading) {
       fetchEquiposDisponibles(grid);
     }
-  }, [estadoFiltro]);
+  }, [estadoOperativoFiltro, estadoTecnicoFiltro]);
 
 
   // ------------------- Drag and Drop -------------------
@@ -375,8 +405,8 @@ export default function AsignarEquiposPage() {
       return;
     }
 
-    // Determinar nuevo estado al quitar
-    const nuevoEstado = draggedEquipo.estado === "ACTIVO" ? "INACTIVO" : draggedEquipo.estado;
+    // Determinar nuevo estado operativo al quitar (ACTIVO → INACTIVO)
+    const nuevoEstadoOperativo = draggedEquipo.estadoOperativo === "ACTIVO" ? "INACTIVO" : draggedEquipo.estadoOperativo;
 
     // Preparar el grid actualizado quitando el equipo del slot
     const updatedGrid = grid.map((row) => row.map((s) => {
@@ -390,7 +420,7 @@ export default function AsignarEquiposPage() {
     setGrid(updatedGrid);
 
     // Agregar el equipo a la lista de disponibles
-    const equipoActualizado = { ...draggedEquipo, estado: nuevoEstado, laboratorioId: undefined };
+    const equipoActualizado = { ...draggedEquipo, estadoOperativo: nuevoEstadoOperativo, laboratorioId: undefined };
     setEquiposDisponibles(prev => {
       // Verificar que no esté ya en la lista (prevenir duplicados)
       if (prev.find(eq => eq.id === draggedEquipo.id)) {
@@ -399,9 +429,9 @@ export default function AsignarEquiposPage() {
       return [...prev, equipoActualizado];
     });
 
-    const mensaje = nuevoEstado === "INACTIVO"
+    const mensaje = nuevoEstadoOperativo === "INACTIVO"
       ? "Equipo removido y cambiado a INACTIVO"
-      : `Equipo removido del laboratorio (mantiene estado: ${nuevoEstado})`;
+      : `Equipo removido del laboratorio (mantiene estado: ${nuevoEstadoOperativo})`;
     toast.success(mensaje);
 
     // ✅ GUARDAR EN BACKGROUND (no bloqueante)
@@ -415,7 +445,7 @@ export default function AsignarEquiposPage() {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          estado: nuevoEstado,
+          estado: nuevoEstadoOperativo,
           laboratorioId: null,
         }),
       })
@@ -497,8 +527,8 @@ export default function AsignarEquiposPage() {
 
     // Determinar nuevo estado del equipo que se está colocando
     // Solo cambiar a ACTIVO si está INACTIVO, mantener otros estados (FALLA_REPORTADA, EN_REPARACION)
-    const nuevoEstadoDragged = draggedEquipo.estado === "INACTIVO" ? "ACTIVO" : draggedEquipo.estado;
-    const nuevoEstadoPrev = prevEquipo && prevEquipo.estado === "ACTIVO" ? "INACTIVO" : prevEquipo?.estado;
+    const nuevoEstadoDragged = draggedEquipo.estadoOperativo === "INACTIVO" ? "ACTIVO" : draggedEquipo.estadoOperativo;
+    const nuevoEstadoPrev = prevEquipo && prevEquipo.estadoOperativo === "ACTIVO" ? "INACTIVO" : prevEquipo?.estadoOperativo;
 
     // Preparar el grid actualizado con los equipos completos
     const updatedGrid = grid.map((row) => row.map((s) => {
@@ -529,7 +559,7 @@ export default function AsignarEquiposPage() {
       setEquiposDisponibles(prev => prev.filter(eq => eq.id !== draggedEquipo.id));
     }
     if (prevEquipo && !draggedFromSlot) {
-      const equipoParaLista = { ...prevEquipo, estado: nuevoEstadoPrev as EstadoEquipo, laboratorioId: undefined };
+      const equipoParaLista = { ...prevEquipo, estado: nuevoEstadoPrev as EstadoOperativo, laboratorioId: undefined };
       setEquiposDisponibles(prev => [...prev, equipoParaLista]);
     }
 
@@ -569,7 +599,7 @@ export default function AsignarEquiposPage() {
               method: "PUT",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
-                estado: prevEquipo.estado,
+                estado: prevEquipo.estadoOperativo,
                 laboratorioId: labId,
               }),
             })
@@ -626,7 +656,7 @@ export default function AsignarEquiposPage() {
     // Determinar nuevo estado al quitar:
     // - ACTIVO → INACTIVO
     // - Otros estados (FALLA_REPORTADA, EN_REPARACION) → mantener
-    const nuevoEstado = slot.equipo.estado === "ACTIVO" ? "INACTIVO" : slot.equipo.estado;
+    const nuevoEstado = slot.equipo.estadoOperativo === "ACTIVO" ? "INACTIVO" : slot.equipo.estadoOperativo;
 
     // Preparar el grid actualizado
     const updatedGrid = grid.map((row) => row.map((s) => {
@@ -791,7 +821,7 @@ export default function AsignarEquiposPage() {
   // Resetear a página 0 cuando cambien los filtros
   useEffect(() => {
     setCurrentPage(0);
-  }, [searchTerm, tiposFiltro, estadoFiltro]);
+  }, [searchTerm, tiposFiltro, estadoOperativoFiltro, estadoTecnicoFiltro]);
 
   if (loading) {
     return (
@@ -943,14 +973,14 @@ export default function AsignarEquiposPage() {
                                     onClick={() => abrirModalEquipo(slot.equipo!)}
                                     className="w-full h-full flex flex-col items-center justify-center cursor-move group touch-none transition-opacity duration-150 relative"
                                   >
-                                    <Projector className={`w-5 h-5 ${getEstadoColors(slot.equipo.estado).text.replace('text-', 'text-purple-')}`} />
-                                    {slot.equipo.estado !== "ACTIVO" && (
+                                    <Projector className={`w-5 h-5 ${getEstadoColors(slot.equipo.estadoOperativo, slot.equipo.estadoTecnico).text.replace('text-', 'text-purple-')}`} />
+                                    {(slot.equipo.estadoOperativo !== "ACTIVO" || slot.equipo.estadoTecnico !== "OK") && (
                                       <div className={`absolute bottom-0 left-0 w-1.5 h-1.5 rounded-full ${
-                                        slot.equipo.estado === "FALLA_REPORTADA"
+                                        slot.equipo.estadoTecnico === "FALLA_REPORTADA"
                                           ? "bg-red-500"
-                                          : slot.equipo.estado === "EN_REPARACION"
+                                          : slot.equipo.estadoTecnico === "EN_REPARACION"
                                           ? "bg-amber-500"
-                                          : slot.equipo.estado === "INACTIVO"
+                                          : slot.equipo.estadoOperativo === "INACTIVO"
                                           ? "bg-blue-500"
                                           : "bg-gray-500"
                                       }`} />
@@ -1076,14 +1106,14 @@ export default function AsignarEquiposPage() {
                               onClick={() => abrirModalEquipo(slot.equipo!)}
                               className="w-full h-full flex flex-col items-center justify-center p-1 cursor-move group touch-none transition-opacity duration-150"
                             >
-                              <Monitor className={`w-6 h-6 ${getEstadoColors(slot.equipo.estado).text}`} />
-                              {slot.equipo.estado !== "ACTIVO" && (
+                              <Monitor className={`w-6 h-6 ${getEstadoColors(slot.equipo.estadoOperativo, slot.equipo.estadoTecnico).text}`} />
+                              {(slot.equipo.estadoOperativo !== "ACTIVO" || slot.equipo.estadoTecnico !== "OK") && (
                                 <div className={`absolute bottom-0.5 left-0.5 w-2 h-2 rounded-full ${
-                                  slot.equipo.estado === "FALLA_REPORTADA"
+                                  slot.equipo.estadoTecnico === "FALLA_REPORTADA"
                                     ? "bg-red-500"
-                                    : slot.equipo.estado === "EN_REPARACION"
+                                    : slot.equipo.estadoTecnico === "EN_REPARACION"
                                     ? "bg-amber-500"
-                                    : slot.equipo.estado === "INACTIVO"
+                                    : slot.equipo.estadoOperativo === "INACTIVO"
                                     ? "bg-blue-500"
                                     : "bg-gray-500"
                                 }`} />
@@ -1172,10 +1202,11 @@ export default function AsignarEquiposPage() {
             <div className="mb-4 space-y-3">
               <div className="flex justify-between items-center mb-2">
                 <p className="text-xs font-medium text-gray-700">Filtros</p>
-                {(estadoFiltro.length > 0 || tiposFiltro.length > 0) && (
+                {(estadoOperativoFiltro.length > 0 || estadoTecnicoFiltro.length > 0 || tiposFiltro.length > 0) && (
                   <button
                     onClick={() => {
-                      setEstadoFiltro([]);
+                      setEstadoOperativoFiltro([]);
+                      setEstadoTecnicoFiltro([]);
                       setTiposFiltro([]);
                     }}
                     className="text-xs text-indigo-600 hover:text-indigo-700 flex items-center gap-1 font-medium transition-colors"
@@ -1189,24 +1220,53 @@ export default function AsignarEquiposPage() {
               <div className="p-3 bg-gray-50/50 rounded-lg border border-gray-100">
                 <p className="text-xs font-medium text-gray-700 mb-2 flex items-center gap-2">
                   <Filter className="w-3 h-3" />
-                  Estados:
+                  Estados Operativos:
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  {(["INACTIVO", "FALLA_REPORTADA", "EN_REPARACION"] as EstadoEquipo[]).map((estado) => (
+                  {(["INACTIVO", "ACTIVO"] as EstadoOperativo[]).map((estado) => (
                     <button
                       key={estado}
                       onClick={() => {
-                        if (estadoFiltro.includes(estado)) {
-                          setEstadoFiltro(estadoFiltro.filter((e) => e !== estado));
+                        if (estadoOperativoFiltro.includes(estado)) {
+                          setEstadoOperativoFiltro(estadoOperativoFiltro.filter((e) => e !== estado));
                         } else {
-                          setEstadoFiltro([...estadoFiltro, estado]);
+                          setEstadoOperativoFiltro([...estadoOperativoFiltro, estado]);
                         }
                       }}
                       disabled={loadingEquipos}
                       className={`px-3 py-1.5 text-xs rounded-lg transition-all duration-200 font-medium disabled:opacity-50 disabled:cursor-not-allowed ${
-                        estadoFiltro.includes(estado)
+                        estadoOperativoFiltro.includes(estado)
                           ? "bg-indigo-500 text-white shadow-sm hover:bg-indigo-600"
                           : "bg-white text-gray-600 border border-gray-200 hover:border-indigo-300 hover:bg-indigo-50"
+                      }`}
+                    >
+                      {estado.replace(/_/g, " ")}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="p-3 bg-amber-50/50 rounded-lg border border-amber-100 mt-2">
+                <p className="text-xs font-medium text-gray-700 mb-2 flex items-center gap-2">
+                  <Filter className="w-3 h-3" />
+                  Estados Técnicos:
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {(["OK", "FALLA_REPORTADA", "EN_REPARACION", "REPARADO"] as EstadoTecnico[]).map((estado) => (
+                    <button
+                      key={estado}
+                      onClick={() => {
+                        if (estadoTecnicoFiltro.includes(estado)) {
+                          setEstadoTecnicoFiltro(estadoTecnicoFiltro.filter((e) => e !== estado));
+                        } else {
+                          setEstadoTecnicoFiltro([...estadoTecnicoFiltro, estado]);
+                        }
+                      }}
+                      disabled={loadingEquipos}
+                      className={`px-3 py-1.5 text-xs rounded-lg transition-all duration-200 font-medium disabled:opacity-50 disabled:cursor-not-allowed ${
+                        estadoTecnicoFiltro.includes(estado)
+                          ? "bg-amber-500 text-white shadow-sm hover:bg-amber-600"
+                          : "bg-white text-gray-600 border border-gray-200 hover:border-amber-300 hover:bg-amber-50"
                       }`}
                     >
                       {estado.replace(/_/g, " ")}
@@ -1315,12 +1375,12 @@ export default function AsignarEquiposPage() {
                     onTouchStart={(e) => handleTouchStartEquipo(e, equipo)}
                     onTouchMove={handleTouchMove}
                     onTouchEnd={resetDragState}
-                    className={`aspect-square p-3 bg-gradient-to-br ${getEstadoColors(equipo.estado).bg} border-2 ${getEstadoColors(equipo.estado).border} rounded-xl hover:shadow-md transition-all duration-200 cursor-move hover:border-indigo-300 group active:scale-[0.97] touch-none flex flex-col justify-between`}
+                    className={`aspect-square p-3 bg-gradient-to-br ${getEstadoColors(equipo.estadoOperativo, equipo.estadoTecnico).bg} border-2 ${getEstadoColors(equipo.estadoOperativo, equipo.estadoTecnico).border} rounded-xl hover:shadow-md transition-all duration-200 cursor-move hover:border-indigo-300 group active:scale-[0.97] touch-none flex flex-col justify-between`}
                   >
                     <div className="flex flex-col gap-2">
                       <div className="flex items-center justify-between">
-                        <div className={`w-7 h-7 bg-gradient-to-br ${getEstadoColors(equipo.estado).iconBg} rounded-lg flex items-center justify-center flex-shrink-0`}>
-                          <Monitor className={`w-3.5 h-3.5 ${getEstadoColors(equipo.estado).text}`} />
+                        <div className={`w-7 h-7 bg-gradient-to-br ${getEstadoColors(equipo.estadoOperativo, equipo.estadoTecnico).iconBg} rounded-lg flex items-center justify-center flex-shrink-0`}>
+                          <Monitor className={`w-3.5 h-3.5 ${getEstadoColors(equipo.estadoOperativo, equipo.estadoTecnico).text}`} />
                         </div>
                         {equipo.tipo.nombre.toLowerCase().includes("proyector") ? (
                           <span className="text-[9px] px-1.5 py-0.5 rounded-full font-medium bg-purple-100 text-purple-700">
@@ -1338,30 +1398,30 @@ export default function AsignarEquiposPage() {
                           </span>
                         )}
                       </div>
-                      <span className={`text-xs font-semibold ${getEstadoColors(equipo.estado).text} line-clamp-1`}>
+                      <span className={`text-xs font-semibold ${getEstadoColors(equipo.estadoOperativo, equipo.estadoTecnico).text} line-clamp-1`}>
                         {equipo.codigoQR || `#${equipo.id}`}
                       </span>
-                      <p className={`text-[10px] ${getEstadoColors(equipo.estado).text} opacity-90 line-clamp-2 leading-tight`}>
+                      <p className={`text-[10px] ${getEstadoColors(equipo.estadoOperativo, equipo.estadoTecnico).text} opacity-90 line-clamp-2 leading-tight`}>
                         {equipo.tipo.nombre}
                         {equipo.marca && ` • ${equipo.marca.nombre}`}
                       </p>
                     </div>
                     <div className="mt-auto">
                       <span
-                        className={`inline-flex items-center text-[9px] px-2 py-1 rounded-full font-medium w-full justify-center ${getEstadoColors(equipo.estado).badgeBg} ${getEstadoColors(equipo.estado).badgeText}`}
+                        className={`inline-flex items-center text-[9px] px-2 py-1 rounded-full font-medium w-full justify-center ${getEstadoColors(equipo.estadoOperativo, equipo.estadoTecnico).badgeBg} ${getEstadoColors(equipo.estadoOperativo, equipo.estadoTecnico).badgeText}`}
                       >
                         <span className={`w-1 h-1 rounded-full mr-1 ${
-                          equipo.estado === "FALLA_REPORTADA"
+                          equipo.estadoTecnico === "FALLA_REPORTADA"
                             ? "bg-red-500"
-                            : equipo.estado === "EN_REPARACION"
+                            : equipo.estadoTecnico === "EN_REPARACION"
                             ? "bg-amber-500"
-                            : equipo.estado === "ACTIVO"
+                            : equipo.estadoOperativo === "ACTIVO"
                             ? "bg-green-500"
-                            : equipo.estado === "INACTIVO"
+                            : equipo.estadoOperativo === "INACTIVO"
                             ? "bg-blue-500"
                             : "bg-gray-500"
                         }`}></span>
-                        {equipo.estado === "FALLA_REPORTADA" ? "FALLA" : equipo.estado === "EN_REPARACION" ? "REPARACIÓN" : equipo.estado === "ACTIVO" ? "ACTIVO" : equipo.estado === "INACTIVO" ? "INACTIVO" : equipo.estado}
+                        {equipo.estadoTecnico === "FALLA_REPORTADA" ? "FALLA" : equipo.estadoTecnico === "EN_REPARACION" ? "REPARACIÓN" : equipo.estadoOperativo === "ACTIVO" ? "ACTIVO" : equipo.estadoOperativo === "INACTIVO" ? "INACTIVO" : `${equipo.estadoOperativo}/${equipo.estadoTecnico}`}
                       </span>
                     </div>
                   </div>
@@ -1490,19 +1550,32 @@ export default function AsignarEquiposPage() {
 
                 <div>
                   <p className="text-xs text-gray-500 mb-1">Estado</p>
-                  <span
-                    className={`inline-block px-3 py-1 rounded-full text-sm font-medium ${
-                      equipoSeleccionado.estado === "ACTIVO"
-                        ? "bg-green-100 text-green-700"
-                        : equipoSeleccionado.estado === "FALLA_REPORTADA"
-                        ? "bg-red-100 text-red-700"
-                        : equipoSeleccionado.estado === "EN_REPARACION"
-                        ? "bg-yellow-100 text-yellow-700"
-                        : "bg-gray-100 dark:bg-zinc-800 text-gray-700 dark:text-zinc-200"
-                    }`}
-                  >
-                    {equipoSeleccionado.estado.replace(/_/g, " ")}
-                  </span>
+                  <div className="flex flex-wrap gap-2">
+                    <span
+                      className={`inline-block px-3 py-1 rounded-full text-sm font-medium ${
+                        equipoSeleccionado.estadoOperativo === "ACTIVO"
+                          ? "bg-green-100 text-green-700"
+                          : equipoSeleccionado.estadoOperativo === "INACTIVO"
+                          ? "bg-blue-100 text-blue-700"
+                          : "bg-gray-100 dark:bg-zinc-800 text-gray-700 dark:text-zinc-200"
+                      }`}
+                    >
+                      {equipoSeleccionado.estadoOperativo.replace(/_/g, " ")}
+                    </span>
+                    <span
+                      className={`inline-block px-3 py-1 rounded-full text-sm font-medium ${
+                        equipoSeleccionado.estadoTecnico === "FALLA_REPORTADA"
+                          ? "bg-red-100 text-red-700"
+                          : equipoSeleccionado.estadoTecnico === "EN_REPARACION"
+                          ? "bg-yellow-100 text-yellow-700"
+                          : equipoSeleccionado.estadoTecnico === "REPARADO"
+                          ? "bg-teal-100 text-teal-700"
+                          : "bg-green-100 text-green-700"
+                      }`}
+                    >
+                      {equipoSeleccionado.estadoTecnico.replace(/_/g, " ")}
+                    </span>
+                  </div>
                 </div>
 
                 {equipoSeleccionado.rol && (

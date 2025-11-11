@@ -30,6 +30,7 @@ import {
 import { getApiUrl } from "../config/api";
 import { getRealtimeClient } from "../lib/realtime";
 import logoInacap from "../../../assets/images/inacap_logo_app_sin_borde.png";
+import NotificationCenter, { type Notification } from "../components/NotificationCenter";
 
 interface MainScreenProps {
   user: {
@@ -226,6 +227,9 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
   // Estado para manejar notificaciones pendientes de abrir
   const pendingNotificationRef = useRef<{ ticketId: number; openChat?: boolean } | null>(null);
 
+  // Estado para notificaciones internas
+  const [notifications, setNotifications] = useState<Notification[]>([]);
+
   useEffect(() => {
     userRef.current = user;
     apiUrlRef.current = API_URL;
@@ -391,7 +395,8 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
                 ...slot,
                 equipo: {
                   ...slot.equipo,
-                  estado: equipoActualizado.estado,
+                  estadoOperativo: equipoActualizado.estadoOperativo,
+                  estadoTecnico: equipoActualizado.estadoTecnico,
                 },
               };
             }
@@ -447,41 +452,50 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
     }
   }, []);
 
-  // Función para mostrar notificación nativa del SO
-  const showNativeNotification = useCallback((title: string, body: string, ticketId: number, openChat: boolean = false) => {
-    // Verificar permisos de notificación
-    if (!("Notification" in window)) {
-      console.warn("Este navegador no soporta notificaciones de escritorio");
-      return;
-    }
+  // Función para agregar notificación interna
+  const addNotification = useCallback((
+    type: 'message' | 'ticket-assigned' | 'ticket-updated',
+    title: string,
+    body: string,
+    ticketId: number,
+    openChat: boolean = false
+  ) => {
+    const newNotification: Notification = {
+      id: `${Date.now()}-${Math.random()}`,
+      type,
+      title,
+      body,
+      ticketId,
+      timestamp: new Date(),
+      read: false,
+      openChat,
+    };
 
-    // Solicitar permisos si es necesario
-    if (Notification.permission === "granted") {
-      const notification = new Notification(title, {
-        body,
-        icon: logoInacap, // Usar el logo de la app
-        badge: logoInacap,
-        tag: `ticket-${ticketId}`, // Evitar duplicados
-        requireInteraction: false,
-      });
+    setNotifications(prev => [newNotification, ...prev].slice(0, 50)); // Mantener máximo 50
+  }, []);
 
-      notification.onclick = () => {
-        // Enfocar la ventana
-        window.focus();
+  // Manejar clic en notificación
+  const handleNotificationClick = useCallback((notification: Notification) => {
+    // Abrir el modal inmediatamente (el polling ya mantiene los datos actualizados)
+    setSelectedTicketId(notification.ticketId);
+    setShowTicketModal(true);
+  }, []);
 
-        // Guardar referencia para abrir el ticket después
-        pendingNotificationRef.current = { ticketId, openChat };
+  // Marcar notificación como leída
+  const markAsRead = useCallback((notificationId: string) => {
+    setNotifications(prev =>
+      prev.map(n => n.id === notificationId ? { ...n, read: true } : n)
+    );
+  }, []);
 
-        // Cerrar la notificación
-        notification.close();
-      };
-    } else if (Notification.permission !== "denied") {
-      Notification.requestPermission().then((permission) => {
-        if (permission === "granted") {
-          showNativeNotification(title, body, ticketId, openChat);
-        }
-      });
-    }
+  // Marcar todas como leídas
+  const markAllAsRead = useCallback(() => {
+    setNotifications(prev => prev.map(n => ({ ...n, read: true })));
+  }, []);
+
+  // Limpiar todas las notificaciones
+  const clearAllNotifications = useCallback(() => {
+    setNotifications([]);
   }, []);
 
   useEffect(() => {
@@ -530,9 +544,10 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
           if (data.ticketId) {
             updateTicket(data.ticketId);
           }
-          // Mostrar notificación de nuevo comentario
-          if (data.ticketId && data.autorNombre && data.mensaje) {
-            showNativeNotification(
+          // Agregar notificación SOLO si el mensaje es del técnico (no del profesor)
+          if (data.ticketId && data.autorNombre && data.mensaje && data.autorTipo === 'SOPORTE_TECNICO') {
+            addNotification(
+              'message',
               `💬 Nuevo mensaje de ${data.autorNombre}`,
               data.mensaje.length > 100 ? data.mensaje.substring(0, 100) + '...' : data.mensaje,
               data.ticketId,
@@ -559,7 +574,7 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
     return () => {
       unsubscribe();
     };
-  }, [fetchLaboratorio, fetchTickets, updateEquipoInLayout, updateTicket, showNativeNotification]);
+  }, [fetchLaboratorio, fetchTickets, updateEquipoInLayout, updateTicket, addNotification]);
 
   // Efecto para abrir ticket cuando se hace clic en una notificación
   useEffect(() => {
@@ -590,6 +605,25 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
 
   function handleSlotClick(slot: any) {
     if (!slot.equipo) {
+      return;
+    }
+
+    const equipo = slot.equipo;
+
+    // Validation: Cannot report equipment that is DADO_BAJA
+    if (equipo.estadoOperativo === 'DADO_BAJA') {
+      // Optionally show a notification or warning
+      console.warn('No se puede reportar un equipo dado de baja');
+      return;
+    }
+
+    // Validation: Cannot report if already has FALLA_REPORTADA or EN_REPARACION
+    if (equipo.estadoTecnico === 'FALLA_REPORTADA' || equipo.estadoTecnico === 'EN_REPARACION') {
+      console.warn('Este equipo ya tiene una falla reportada o está en reparación');
+      // Still allow viewing details in non-selection mode
+      if (!selectionMode) {
+        setSelectedSlot(slot);
+      }
       return;
     }
 
@@ -657,8 +691,10 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
       row.forEach((slot: any) => {
         if (slot?.equipo) {
           counters.total += 1;
-          switch (slot.equipo.estado) {
-            case "ACTIVO":
+
+          // Count based on estadoTecnico (technical status)
+          switch (slot.equipo.estadoTecnico) {
+            case "OK":
               counters.activos += 1;
               break;
             case "FALLA_REPORTADA":
@@ -667,14 +703,19 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
             case "EN_REPARACION":
               counters.reparacion += 1;
               break;
-            case "INACTIVO":
-              counters.inactivos += 1;
-              break;
-            case "DADO_BAJA":
-              counters.baja += 1;
+            case "REPARADO":
+              // Count as active (reparado means ready to use)
+              counters.activos += 1;
               break;
             default:
               break;
+          }
+
+          // Count based on estadoOperativo (operational status)
+          if (slot.equipo.estadoOperativo === "DADO_BAJA") {
+            counters.baja += 1;
+          } else if (slot.equipo.estadoOperativo === "INACTIVO") {
+            counters.inactivos += 1;
           }
 
           if (slot.equipo.rol === "DOCENTE") {
@@ -890,6 +931,18 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
             <p className="text-sm font-semibold text-white">
               {user.name || user.username || "Usuario"}
             </p>
+
+            {/* Centro de notificaciones */}
+            <div className="bg-white/10 rounded-lg">
+              <NotificationCenter
+                notifications={notifications}
+                onNotificationClick={handleNotificationClick}
+                onMarkAsRead={markAsRead}
+                onMarkAllAsRead={markAllAsRead}
+                onClearAll={clearAllNotifications}
+              />
+            </div>
+
             <button
               type="button"
               onClick={onLogout}

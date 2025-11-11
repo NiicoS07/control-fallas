@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { decode } from 'next-auth/jwt';
+import {
+  validarCambioEstadoOperativo,
+  ErrorValidacionEquipo
+} from '@/lib/validaciones-equipo';
+import { EstadoOperativo, EstadoTecnico } from '@prisma/client';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -13,7 +18,7 @@ export async function OPTIONS() {
   return NextResponse.json({}, { headers: corsHeaders });
 }
 
-// PATCH /api/equipos_api/[id]/status - Actualizar estado del equipo
+// PATCH /api/equipos_api/[id]/status - Actualizar estado operativo o técnico del equipo
 export async function PATCH(
   req: NextRequest,
   { params }: { params: { id: string } }
@@ -44,11 +49,11 @@ export async function PATCH(
 
     const equipoId = parseInt(params.id);
     const body = await req.json();
-    const { estado } = body;
+    const { estadoOperativo, estadoTecnico } = body;
 
-    if (!estado) {
+    if (!estadoOperativo && !estadoTecnico) {
       return NextResponse.json(
-        { error: 'Estado requerido' },
+        { error: 'Debe especificar estadoOperativo o estadoTecnico' },
         { status: 400, headers: corsHeaders }
       );
     }
@@ -65,27 +70,73 @@ export async function PATCH(
       );
     }
 
-    // Actualizar el estado del equipo
-    const equipoActualizado = await prisma.equipo.update({
-      where: { id: equipoId },
-      data: { estado },
-    });
-
-    // Crear entrada en el historial del equipo
     const nombreUsuario = typeof decoded.name === 'string' ? decoded.name :
                          typeof decoded.username === 'string' ? decoded.username :
                          'técnico';
 
-    await prisma.historialEquipo.create({
-      data: {
-        equipoId,
-        accion: 'CAMBIO_ESTADO',
-        detalle: `Estado cambiado por ${nombreUsuario} desde app móvil`,
-        responsable: nombreUsuario,
-        estadoAnterior: equipoActual.estado,
-        estadoNuevo: estado,
-      },
+    // Preparar datos de actualización
+    const dataToUpdate: {
+      estadoOperativo?: EstadoOperativo;
+      estadoTecnico?: EstadoTecnico;
+    } = {};
+
+    // Validar y actualizar estado operativo si se proporciona
+    if (estadoOperativo) {
+      try {
+        validarCambioEstadoOperativo(
+          equipoActual.estadoOperativo,
+          estadoOperativo,
+          equipoActual.estadoTecnico
+        );
+        dataToUpdate.estadoOperativo = estadoOperativo;
+      } catch (error) {
+        if (error instanceof ErrorValidacionEquipo) {
+          return NextResponse.json(
+            { error: error.message },
+            { status: 400, headers: corsHeaders }
+          );
+        }
+        throw error;
+      }
+    }
+
+    // Actualizar estado técnico si se proporciona
+    if (estadoTecnico) {
+      dataToUpdate.estadoTecnico = estadoTecnico;
+    }
+
+    // Actualizar el equipo
+    const equipoActualizado = await prisma.equipo.update({
+      where: { id: equipoId },
+      data: dataToUpdate,
     });
+
+    // Crear entrada en el historial del equipo
+    if (estadoOperativo && equipoActual.estadoOperativo !== estadoOperativo) {
+      await prisma.historialEquipo.create({
+        data: {
+          equipoId,
+          accion: 'CAMBIO_ESTADO_OPERATIVO',
+          detalle: `Estado operativo cambiado de ${equipoActual.estadoOperativo} a ${estadoOperativo} por ${nombreUsuario}`,
+          responsable: nombreUsuario,
+          estadoOperativoAnterior: equipoActual.estadoOperativo,
+          estadoOperativoNuevo: estadoOperativo,
+        },
+      });
+    }
+
+    if (estadoTecnico && equipoActual.estadoTecnico !== estadoTecnico) {
+      await prisma.historialEquipo.create({
+        data: {
+          equipoId,
+          accion: 'CAMBIO_ESTADO_TECNICO',
+          detalle: `Estado técnico cambiado de ${equipoActual.estadoTecnico} a ${estadoTecnico} por ${nombreUsuario}`,
+          responsable: nombreUsuario,
+          estadoTecnicoAnterior: equipoActual.estadoTecnico,
+          estadoTecnicoNuevo: estadoTecnico,
+        },
+      });
+    }
 
     // Emitir evento de actualización para sincronización en tiempo real
     try {
@@ -93,8 +144,10 @@ export async function PATCH(
       await publishEvent('equipos-updated', {
         type: 'equipment-status-changed',
         equipoId,
-        estadoAnterior: equipoActual.estado,
-        estadoNuevo: estado,
+        estadoOperativoAnterior: equipoActual.estadoOperativo,
+        estadoOperativoNuevo: estadoOperativo || equipoActual.estadoOperativo,
+        estadoTecnicoAnterior: equipoActual.estadoTecnico,
+        estadoTecnicoNuevo: estadoTecnico || equipoActual.estadoTecnico,
       });
       console.log('📢 Evento publicado: equipment-status-changed', equipoId);
     } catch (e) {

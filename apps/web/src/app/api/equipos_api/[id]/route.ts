@@ -1,7 +1,14 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { EstadoEquipo, RolEquipo } from "@prisma/client";
+import { EstadoOperativo, EstadoTecnico, RolEquipo } from "@prisma/client";
 import { syncEquipoToFirestore } from "@/lib/firestore-admin";
+import {
+  validarPuedeAsignarUbicacion,
+  validarPuedeDarDeBaja,
+  validarUbicacionUnica,
+  validarCambioEstadoOperativo,
+  ErrorValidacionEquipo
+} from '@/lib/validaciones-equipo';
 
 function toNum(v: any) {
   if (v === null || v === undefined) return null;
@@ -23,7 +30,10 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
         codigoQR: true,
         qrImpreso: true,
         qrImpresoFecha: true,
-        estado: true,
+        estadoOperativo: true,
+        estadoTecnico: true,
+        motivoBaja: true,
+        fechaBaja: true,
         descripcion: true,
         rol: true,
         laboratorioId: true,
@@ -134,16 +144,21 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
 
   if ("descripcion" in b) data.descripcion = b.descripcion ?? null;
 
-  if (b?.estado && Object.values(EstadoEquipo).includes(b.estado as EstadoEquipo)) {
-    // RESTRICCIÓN: No permitir cambiar a ACTIVO directamente desde API
-    // El estado ACTIVO solo se asigna desde el layout (drag & drop)
-    if (b.estado === "ACTIVO" && !b._allowSetActive) {
-      return NextResponse.json(
-        { error: "No se puede cambiar a ACTIVO desde aquí. Asigna el equipo en el layout del laboratorio/aula." },
-        { status: 400 }
-      );
+  // Manejar cambios de estadoOperativo
+  if (b?.estadoOperativo && Object.values(EstadoOperativo).includes(b.estadoOperativo as EstadoOperativo)) {
+    data.estadoOperativo = b.estadoOperativo as EstadoOperativo;
+
+    // Si se está dando de baja, requerir motivo
+    if (b.estadoOperativo === EstadoOperativo.DADO_BAJA) {
+      data.motivoBaja = b.motivoBaja || "No especificado";
+      data.fechaBaja = new Date();
+      data.dadoDeBajaPor = b.dadoDeBajaPor || null;
     }
-    data.estado = b.estado as EstadoEquipo;
+  }
+
+  // Manejar cambios de estadoTecnico
+  if (b?.estadoTecnico && Object.values(EstadoTecnico).includes(b.estadoTecnico as EstadoTecnico)) {
+    data.estadoTecnico = b.estadoTecnico as EstadoTecnico;
   }
 
   if ("rol" in b) {
@@ -161,12 +176,16 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     const lab = "laboratorioId" in b ? toNum(b.laboratorioId) : undefined;
     const aula = "aulaId" in b ? toNum(b.aulaId) : undefined;
 
-    if (lab && aula) {
-      return NextResponse.json(
-        { error: "laboratorioId y aulaId no pueden estar presentes a la vez" },
-        { status: 400 }
-      );
+    // Validar ubicación única
+    try {
+      validarUbicacionUnica(lab, aula);
+    } catch (error) {
+      if (error instanceof ErrorValidacionEquipo) {
+        return NextResponse.json({ error: error.message }, { status: 400 });
+      }
+      throw error;
     }
+
     if ("laboratorioId" in b) data.laboratorioId = lab ?? null;
     if ("aulaId" in b) data.aulaId = aula ?? null;
   }
@@ -177,19 +196,72 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   }
 
   try {
-    // Primero obtener el equipo actual para saber si está asignado a un laboratorio/aula
+    // Primero obtener el equipo actual para validaciones
     const equipoActual = await prisma.equipo.findUnique({
       where: { id },
-      select: { laboratorioId: true, aulaId: true, estado: true },
+      select: {
+        laboratorioId: true,
+        aulaId: true,
+        estadoOperativo: true,
+        estadoTecnico: true,
+        ticketItems: {
+          where: {
+            estado: { in: ['PENDIENTE', 'EN_REVISION'] }
+          }
+        }
+      },
     });
 
     if (!equipoActual) {
       return NextResponse.json({ error: "no encontrado" }, { status: 404 });
     }
 
+    // Validar cambio de estado operativo si se proporciona
+    if (data.estadoOperativo && data.estadoOperativo !== equipoActual.estadoOperativo) {
+      // Validar si puede cambiar de estado
+      try {
+        validarCambioEstadoOperativo(
+          equipoActual.estadoOperativo,
+          data.estadoOperativo,
+          data.estadoTecnico || equipoActual.estadoTecnico
+        );
+
+        // Si se está dando de baja, validar que no tenga tickets activos
+        if (data.estadoOperativo === EstadoOperativo.DADO_BAJA) {
+          validarPuedeDarDeBaja({
+            estadoOperativo: equipoActual.estadoOperativo,
+            ticketItems: equipoActual.ticketItems,
+          });
+        }
+      } catch (error) {
+        if (error instanceof ErrorValidacionEquipo) {
+          return NextResponse.json({ error: error.message }, { status: 400 });
+        }
+        throw error;
+      }
+    }
+
+    // Validar asignación a ubicación si se proporciona
+    if ((data.laboratorioId || data.aulaId) && !b._allowSetActive) {
+      const estadoOp = data.estadoOperativo || equipoActual.estadoOperativo;
+      const estadoTec = data.estadoTecnico || equipoActual.estadoTecnico;
+
+      try {
+        validarPuedeAsignarUbicacion(
+          { estadoOperativo: estadoOp, estadoTecnico: estadoTec },
+          data.laboratorioId ? 'laboratorio' : 'aula'
+        );
+      } catch (error) {
+        if (error instanceof ErrorValidacionEquipo) {
+          return NextResponse.json({ error: error.message }, { status: 400 });
+        }
+        throw error;
+      }
+    }
+
     // Si se está dando de baja, desactivando, o se está quitando de un laboratorio/aula, limpiar el layout
-    const seDaBaja = data.estado === EstadoEquipo.DADO_BAJA;
-    const seDesactiva = data.estado === EstadoEquipo.INACTIVO;
+    const seDaBaja = data.estadoOperativo === EstadoOperativo.DADO_BAJA;
+    const seDesactiva = data.estadoOperativo === EstadoOperativo.INACTIVO;
     const seQuitaLab = "laboratorioId" in b && b.laboratorioId === null && equipoActual.laboratorioId;
     const seQuitaAula = "aulaId" in b && b.aulaId === null && equipoActual.aulaId;
 
@@ -295,7 +367,8 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     try {
       await syncEquipoToFirestore({
         id: out.id,
-        estado: out.estado,
+        estadoOperativo: out.estadoOperativo,
+        estadoTecnico: out.estadoTecnico,
         laboratorioId: out.laboratorioId,
         aulaId: out.aulaId,
       });
@@ -306,15 +379,28 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
 
     // Registrar en historial los cambios importantes
     try {
-      // Cambio de estado
-      if (data.estado && data.estado !== equipoActual.estado) {
+      // Cambio de estado operativo
+      if (data.estadoOperativo && data.estadoOperativo !== equipoActual.estadoOperativo) {
         await prisma.historialEquipo.create({
           data: {
             equipoId: id,
-            accion: data.estado === EstadoEquipo.DADO_BAJA ? "DADO_BAJA" : "CAMBIO_ESTADO",
-            detalle: `Estado cambiado de ${equipoActual.estado} a ${data.estado}`,
-            estadoAnterior: equipoActual.estado,
-            estadoNuevo: data.estado,
+            accion: data.estadoOperativo === EstadoOperativo.DADO_BAJA ? "DADO_BAJA" : "CAMBIO_ESTADO_OPERATIVO",
+            detalle: `Estado operativo cambiado de ${equipoActual.estadoOperativo} a ${data.estadoOperativo}${data.motivoBaja ? ` - Motivo: ${data.motivoBaja}` : ''}`,
+            estadoOperativoAnterior: equipoActual.estadoOperativo,
+            estadoOperativoNuevo: data.estadoOperativo,
+          },
+        });
+      }
+
+      // Cambio de estado técnico
+      if (data.estadoTecnico && data.estadoTecnico !== equipoActual.estadoTecnico) {
+        await prisma.historialEquipo.create({
+          data: {
+            equipoId: id,
+            accion: "CAMBIO_ESTADO_TECNICO",
+            detalle: `Estado técnico cambiado de ${equipoActual.estadoTecnico} a ${data.estadoTecnico}`,
+            estadoTecnicoAnterior: equipoActual.estadoTecnico,
+            estadoTecnicoNuevo: data.estadoTecnico,
           },
         });
       }
@@ -361,7 +447,8 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
         equipoId: id,
         laboratorioId: out.laboratorioId,
         aulaId: out.aulaId,
-        estado: out.estado
+        estadoOperativo: out.estadoOperativo,
+        estadoTecnico: out.estadoTecnico
       });
       console.log('📢 Evento publicado: equipo-updated', id);
     } catch (e) {

@@ -32,7 +32,8 @@ type EquipoListado = {
   tipo?: { nombre: string } | string;
   marca?: { nombre: string } | null;
   modelo?: { nombre: string } | null;
-  estado: string;
+  estadoOperativo: string;
+  estadoTecnico: string;
   descripcion?: string | null;
   rol?: string | null;
 };
@@ -40,7 +41,8 @@ type EquipoListado = {
 type Laboratorio = { id: number; nombre: string; numero?: string };
 type Aula = { id: number; nombre: string; numero?: string };
 
-const ESTADOS = ["INACTIVO", "ACTIVO", "FALLA_REPORTADA", "EN_REPARACION", "DADO_BAJA"] as const;
+const ESTADOS_OPERATIVOS = ["ACTIVO", "INACTIVO", "DADO_BAJA"] as const;
+const ESTADOS_TECNICOS = ["OK", "FALLA_REPORTADA", "EN_REPARACION", "REPARADO"] as const;
 
 /* ---------- estilos ---------- */
 const btnPrimary =
@@ -126,7 +128,8 @@ export default function GestionEquiposPage() {
 
   // Estados para edición
   const [editando, setEditando] = useState<EquipoListado | null>(null);
-  const [editEstado, setEditEstado] = useState<string>("");
+  const [editEstadoOperativo, setEditEstadoOperativo] = useState<string>("");
+  const [editEstadoTecnico, setEditEstadoTecnico] = useState<string>("");
   const [editRol, setEditRol] = useState<string | null>(null);
   const [editDestino, setEditDestino] = useState<"LAB" | "AULA" | null>(null);
   const [editLaboratorioId, setEditLaboratorioId] = useState<number | "">("");
@@ -143,7 +146,6 @@ export default function GestionEquiposPage() {
 
   /* --------- payload lote --------- */
   const [cantidad, setCantidad] = useState<number>(1);
-  const [estado, setEstado] = useState<string>("INACTIVO");
   const [rolDocente, setRolDocente] = useState<boolean>(false);
 
   // destino mutuamente excluyente (solo visible si estado === ACTIVO)
@@ -162,7 +164,8 @@ export default function GestionEquiposPage() {
   /* --------- filtros listado --------- */
   const [q, setQ] = useState("");
   const [fTipoNombre, setFTipoNombre] = useState<string>("");
-  const [fEstado, setFEstado] = useState<string>("");
+  const [fEstadoOperativo, setFEstadoOperativo] = useState<string>("");
+  const [fEstadoTecnico, setFEstadoTecnico] = useState<string>("");
   const [fRol, setFRol] = useState<string>("");
   const [filtersOpen, setFiltersOpen] = useState(false);
 
@@ -278,7 +281,8 @@ export default function GestionEquiposPage() {
   const unicoPorLab = (currentTipo?.maxPorLaboratorio ?? null) === 1;
   const unicoPorAula = (currentTipo?.maxPorAula ?? null) === 1;
 
-  const showUbicacion = estado === "ACTIVO" && (allowLab || allowAula);
+  // Equipos nuevos siempre se registran como INACTIVO con estado tecnico OK
+  const showUbicacion = false; // Ya no se asigna ubicación al registrar
 
   // Bloqueo si tipo es único y cantidad > 1
   const bloqueaUbicacionPorCantidad =
@@ -304,7 +308,7 @@ export default function GestionEquiposPage() {
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tipoId, estado, allowDocente, allowLab, allowAula, showUbicacion, bloqueaUbicacionPorCantidad]);
+  }, [tipoId, allowDocente, allowLab, allowAula, showUbicacion, bloqueaUbicacionPorCantidad]);
 
   /* --------- registrar lote --------- */
   const registrarLote = async () => {
@@ -351,7 +355,8 @@ export default function GestionEquiposPage() {
       marca: marcaSel?.nombre,
       modelo: modeloSel?.nombre,
       cantidad,
-      estado: "INACTIVO", // Siempre INACTIVO al registrar
+      estadoOperativo: "INACTIVO", // Siempre INACTIVO al registrar
+      estadoTecnico: "OK", // Siempre OK al registrar (sin fallas)
       generarQR: true,
       ubicacion: {}, // Sin ubicación al registrar
     };
@@ -381,7 +386,8 @@ export default function GestionEquiposPage() {
   /* --------- abrir modal de edición --------- */
   const abrirEdicion = (equipo: EquipoListado) => {
     setEditando(equipo);
-    setEditEstado(equipo.estado);
+    setEditEstadoOperativo(equipo.estadoOperativo);
+    setEditEstadoTecnico(equipo.estadoTecnico);
     setEditRol(equipo.rol || null);
     // Reset ubicación
     setEditDestino(null);
@@ -409,7 +415,8 @@ export default function GestionEquiposPage() {
     setSaving(true);
     try {
       const body: any = {
-        estado: editEstado,
+        estadoOperativo: editEstadoOperativo,
+        estadoTecnico: editEstadoTecnico,
         rol: editRol || null,
       };
 
@@ -455,7 +462,7 @@ export default function GestionEquiposPage() {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              estado: "DADO_BAJA",
+              estadoOperativo: "DADO_BAJA",
               laboratorioId: null,
               aulaId: null,
             }),
@@ -488,18 +495,20 @@ export default function GestionEquiposPage() {
       const codigo = e.codigoQR ?? "";
 
       if (fTipoNombre && tipoTxt !== fTipoNombre) return false;
-      if (fEstado && e.estado !== fEstado) return false;
+      if (fEstadoOperativo && e.estadoOperativo !== fEstadoOperativo) return false;
+      if (fEstadoTecnico && e.estadoTecnico !== fEstadoTecnico) return false;
       if (fRol && (fRol === "null" ? !!rolTxt : rolTxt !== fRol)) return false;
 
       if (!needle) return true;
-      return [tipoTxt, marcaTxt, modeloTxt, rolTxt, e.estado, codigo].join(" ").toLowerCase().includes(needle);
+      return [tipoTxt, marcaTxt, modeloTxt, rolTxt, e.estadoOperativo, e.estadoTecnico, codigo].join(" ").toLowerCase().includes(needle);
     });
-  }, [equipos, q, fTipoNombre, fEstado, fRol]);
+  }, [equipos, q, fTipoNombre, fEstadoOperativo, fEstadoTecnico, fRol]);
 
   const limpiarFiltros = () => {
     setQ("");
     setFTipoNombre("");
-    setFEstado("");
+    setFEstadoOperativo("");
+    setFEstadoTecnico("");
     setFRol("");
   };
 
@@ -769,7 +778,8 @@ export default function GestionEquiposPage() {
                         </div>
                         <div>
                           <p className="text-xs text-gray-500 font-medium">Estado</p>
-                          <p className="text-sm font-semibold">{e.estado}</p>
+                          <p className="text-xs font-medium">{e.estadoOperativo}</p>
+                          <p className="text-xs text-gray-600">{e.estadoTecnico}</p>
                         </div>
                       </div>
 
@@ -845,7 +855,8 @@ export default function GestionEquiposPage() {
                         <th className="px-4 py-3 font-semibold text-left whitespace-nowrap">Marca</th>
                         <th className="px-4 py-3 font-semibold text-left whitespace-nowrap">Modelo</th>
                         <th className="px-4 py-3 font-semibold text-left whitespace-nowrap">Rol</th>
-                        <th className="px-4 py-3 font-semibold text-left whitespace-nowrap">Estado</th>
+                        <th className="px-4 py-3 font-semibold text-left whitespace-nowrap">Estado Op.</th>
+                        <th className="px-4 py-3 font-semibold text-left whitespace-nowrap">Estado Téc.</th>
                         <th className="px-4 py-3 font-semibold text-center whitespace-nowrap">Acciones</th>
                       </tr>
                     </thead>
@@ -870,7 +881,8 @@ export default function GestionEquiposPage() {
                             <td className="px-4 py-3">{e.marca?.nombre ?? "—"}</td>
                             <td className="px-4 py-3">{e.modelo?.nombre ?? "—"}</td>
                             <td className="px-4 py-3">{e.rol ?? "—"}</td>
-                            <td className="px-4 py-3">{e.estado}</td>
+                            <td className="px-4 py-3">{e.estadoOperativo}</td>
+                            <td className="px-4 py-3">{e.estadoTecnico}</td>
                             <td className="px-4 py-3 text-center">
                               <div className="flex gap-2 justify-center items-center flex-wrap">
                                 <button
@@ -939,7 +951,6 @@ export default function GestionEquiposPage() {
         const allowDocente = !!tipoEquipo?.allowRolDocente;
         const allowLab = !!tipoEquipo?.allowLaboratorio;
         const allowAula = !!tipoEquipo?.allowAula;
-        const showUbicacionEdit = editEstado === "ACTIVO" && (allowLab || allowAula);
 
         return (
           <Portal>
@@ -955,18 +966,18 @@ export default function GestionEquiposPage() {
               </div>
 
               <div className="px-5 py-4 space-y-4">
-                {/* Estado */}
+                {/* Estado Operativo */}
                 <div>
                   <label className="flex items-center gap-2 text-sm font-medium mb-2 text-gray-700">
                     <Activity className="w-4 h-4 text-gray-500" />
-                    Estado
+                    Estado Operativo
                   </label>
                   <select
                     className="w-full border border-gray-300 p-2.5 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500"
-                    value={editEstado}
-                    onChange={(e) => setEditEstado(e.target.value)}
+                    value={editEstadoOperativo}
+                    onChange={(e) => setEditEstadoOperativo(e.target.value)}
                   >
-                    {ESTADOS.filter(s => s !== "DADO_BAJA" && s !== "ACTIVO").map((s) => (
+                    {ESTADOS_OPERATIVOS.filter(s => s !== "ACTIVO").map((s) => (
                       <option key={s} value={s}>
                         {s}
                       </option>
@@ -974,6 +985,28 @@ export default function GestionEquiposPage() {
                   </select>
                   <p className="text-xs text-gray-500 mt-1.5">
                     ℹ️ El estado ACTIVO solo se asigna al colocar el equipo en el layout del laboratorio/aula
+                  </p>
+                </div>
+
+                {/* Estado Técnico */}
+                <div>
+                  <label className="flex items-center gap-2 text-sm font-medium mb-2 text-gray-700">
+                    <Activity className="w-4 h-4 text-gray-500" />
+                    Estado Técnico
+                  </label>
+                  <select
+                    className="w-full border border-gray-300 p-2.5 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500"
+                    value={editEstadoTecnico}
+                    onChange={(e) => setEditEstadoTecnico(e.target.value)}
+                  >
+                    {ESTADOS_TECNICOS.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-xs text-gray-500 mt-1.5">
+                    Indica la condición técnica del equipo (OK, con falla, en reparación, reparado)
                   </p>
                 </div>
 
@@ -997,7 +1030,7 @@ export default function GestionEquiposPage() {
                 )}
 
                 {/* INFO: Ubicación ya no se maneja aquí */}
-                {false && showUbicacionEdit && (
+                {false && (
                   <div className="border-t pt-4">
                     <label className="flex items-center gap-2 text-sm font-medium mb-2 text-gray-700">
                       <MapPin className="w-4 h-4 text-gray-500" />
@@ -1089,14 +1122,6 @@ export default function GestionEquiposPage() {
                   </div>
                 )}
 
-                {!showUbicacionEdit && editEstado !== "ACTIVO" && (
-                  <div className="flex items-center gap-2 p-3 bg-blue-50 border border-blue-200 rounded-lg">
-                    <MapPin className="w-4 h-4 text-blue-600" />
-                    <p className="text-xs text-blue-700">
-                      La ubicación solo se asigna cuando el estado es ACTIVO
-                    </p>
-                  </div>
-                )}
               </div>
 
               <div className="flex items-center justify-end gap-2 px-5 py-4 border-t">
@@ -1161,10 +1186,22 @@ export default function GestionEquiposPage() {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium mb-1 text-gray-800 dark:text-gray-200">Estado</label>
-                  <select className="w-full border p-2.5 rounded-lg" value={fEstado} onChange={(e) => setFEstado(e.target.value)}>
+                  <label className="block text-sm font-medium mb-1 text-gray-800 dark:text-gray-200">Estado Operativo</label>
+                  <select className="w-full border p-2.5 rounded-lg" value={fEstadoOperativo} onChange={(e) => setFEstadoOperativo(e.target.value)}>
                     <option value="">(todos)</option>
-                    {ESTADOS.map((s) => (
+                    {ESTADOS_OPERATIVOS.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium mb-1 text-gray-800 dark:text-gray-200">Estado Técnico</label>
+                  <select className="w-full border p-2.5 rounded-lg" value={fEstadoTecnico} onChange={(e) => setFEstadoTecnico(e.target.value)}>
+                    <option value="">(todos)</option>
+                    {ESTADOS_TECNICOS.map((s) => (
                       <option key={s} value={s}>
                         {s}
                       </option>

@@ -4,10 +4,14 @@ class Equipment {
   final String? marca;
   final String? modelo;
   final String? numeroSerie;
-  final String estado;
+  final String estadoOperativo;  // ACTIVO, INACTIVO, DADO_BAJA
+  final String estadoTecnico;     // OK, FALLA_REPORTADA, EN_REPARACION, REPARADO
   final String? rol;
   final Location? ubicacion;
   final List<TicketHistory> historialTickets;
+
+  // Legacy field for backward compatibility
+  String get estado => estadoTecnico;
 
   Equipment({
     required this.id,
@@ -15,13 +19,43 @@ class Equipment {
     this.marca,
     this.modelo,
     this.numeroSerie,
-    required this.estado,
+    required this.estadoOperativo,
+    required this.estadoTecnico,
     this.rol,
     this.ubicacion,
     required this.historialTickets,
   });
 
   factory Equipment.fromJson(Map<String, dynamic> json) {
+    // Handle both new and old API responses
+    String estadoOp = json['estadoOperativo'] ?? 'INACTIVO';
+    String estadoTec = json['estadoTecnico'] ?? 'OK';
+
+    // Fallback: if old 'estado' field exists but new fields don't
+    if (json.containsKey('estado') && !json.containsKey('estadoOperativo')) {
+      final oldEstado = json['estado'] as String;
+      // Map old estados to new system
+      switch (oldEstado) {
+        case 'DISPONIBLE':
+        case 'EN_USO':
+          estadoOp = 'ACTIVO';
+          estadoTec = 'OK';
+          break;
+        case 'MANTENIMIENTO':
+        case 'REPARACION':
+          estadoOp = 'ACTIVO';
+          estadoTec = 'EN_REPARACION';
+          break;
+        case 'FUERA_SERVICIO':
+          estadoOp = 'INACTIVO';
+          estadoTec = 'FALLA_REPORTADA';
+          break;
+        default:
+          estadoOp = 'INACTIVO';
+          estadoTec = 'OK';
+      }
+    }
+
     return Equipment(
       id: json['id'],
       tipo: json['tipo'] is Map ? json['tipo']['nombre'] : json['tipo'],
@@ -32,7 +66,8 @@ class Equipment {
           ? (json['modelo'] is Map ? json['modelo']['nombre'] : json['modelo'])
           : null,
       numeroSerie: json['numeroSerie'],
-      estado: json['estado'],
+      estadoOperativo: estadoOp,
+      estadoTecnico: estadoTec,
       rol: json['rol'],
       ubicacion: json['ubicacion'] != null
           ? Location.fromJson(json['ubicacion'])
@@ -43,21 +78,37 @@ class Equipment {
     );
   }
 
-  String getEstadoDisplay() {
-    switch (estado) {
-      case 'DISPONIBLE':
-        return 'Disponible';
-      case 'EN_USO':
-        return 'En Uso';
-      case 'MANTENIMIENTO':
-        return 'En Mantenimiento';
-      case 'REPARACION':
-        return 'En Reparación';
-      case 'FUERA_SERVICIO':
-        return 'Fuera de Servicio';
+  String getEstadoOperativoDisplay() {
+    switch (estadoOperativo) {
+      case 'ACTIVO':
+        return 'Activo';
+      case 'INACTIVO':
+        return 'Inactivo';
+      case 'DADO_BAJA':
+        return 'Dado de Baja';
       default:
-        return estado;
+        return estadoOperativo;
     }
+  }
+
+  String getEstadoTecnicoDisplay() {
+    switch (estadoTecnico) {
+      case 'OK':
+        return 'OK';
+      case 'FALLA_REPORTADA':
+        return 'Falla Reportada';
+      case 'EN_REPARACION':
+        return 'En Reparación';
+      case 'REPARADO':
+        return 'Reparado';
+      default:
+        return estadoTecnico;
+    }
+  }
+
+  // Legacy method for backward compatibility
+  String getEstadoDisplay() {
+    return getEstadoTecnicoDisplay();
   }
 }
 

@@ -28,6 +28,10 @@ type HistorialItem = {
   responsable?: string | null;
   estadoAnterior?: string | null;
   estadoNuevo?: string | null;
+  estadoOperativoAnterior?: string | null;
+  estadoOperativoNuevo?: string | null;
+  estadoTecnicoAnterior?: string | null;
+  estadoTecnicoNuevo?: string | null;
   fecha: string;
 };
 
@@ -43,7 +47,8 @@ type Ticket = {
 type Equipo = {
   id: number;
   codigoQR?: string | null;
-  estado: string;
+  estadoOperativo: string;
+  estadoTecnico: string;
   rol?: string | null;
   descripcion?: string | null;
   tipo: { id: number; nombre: string };
@@ -92,13 +97,17 @@ type DetalleResponse = {
   };
 };
 
-const ESTADOS: Record<string, { label: string; color: string; icon: any }> = {
-  ACTIVO: { label: "Activo", color: "bg-green-100 text-green-800 border-green-200", icon: CheckCircle },
-  INACTIVO: { label: "Inactivo", color: "bg-gray-100 text-gray-800 border-gray-200", icon: AlertCircle },
-  FALLA_REPORTADA: { label: "Falla Reportada", color: "bg-yellow-100 text-yellow-800 border-yellow-200", icon: AlertCircle },
-  EN_REPARACION: { label: "En Reparación", color: "bg-blue-100 text-blue-800 border-blue-200", icon: Activity },
-  MANTENIMIENTO: { label: "Mantenimiento", color: "bg-purple-100 text-purple-800 border-purple-200", icon: Activity },
-  DADO_BAJA: { label: "Dado de Baja", color: "bg-red-100 text-red-800 border-red-200", icon: AlertCircle },
+const ESTADOS_OPERATIVOS: Record<string, { label: string; color: string; icon: any }> = {
+  ACTIVO: { label: "Activo", color: "bg-green-100 text-green-800 border-green-200 dark:bg-green-500/20 dark:text-green-200 dark:border-green-800", icon: CheckCircle },
+  INACTIVO: { label: "Inactivo", color: "bg-gray-100 text-gray-800 border-gray-200 dark:bg-zinc-700 dark:text-gray-200 dark:border-zinc-600", icon: AlertCircle },
+  DADO_BAJA: { label: "Dado de Baja", color: "bg-red-100 text-red-800 border-red-200 dark:bg-red-500/20 dark:text-red-200 dark:border-red-800", icon: AlertCircle },
+};
+
+const ESTADOS_TECNICOS: Record<string, { label: string; color: string; icon: any }> = {
+  OK: { label: "OK", color: "bg-green-100 text-green-800 border-green-200 dark:bg-green-500/20 dark:text-green-200 dark:border-green-800", icon: CheckCircle },
+  FALLA_REPORTADA: { label: "Falla Reportada", color: "bg-red-100 text-red-800 border-red-200 dark:bg-red-500/20 dark:text-red-200 dark:border-red-800", icon: AlertCircle },
+  EN_REPARACION: { label: "En Reparación", color: "bg-yellow-100 text-yellow-800 border-yellow-200 dark:bg-yellow-500/20 dark:text-yellow-200 dark:border-yellow-800", icon: Activity },
+  REPARADO: { label: "Reparado", color: "bg-teal-100 text-teal-800 border-teal-200 dark:bg-teal-500/20 dark:text-teal-200 dark:border-teal-800", icon: CheckCircle },
 };
 
 const ESTADOS_TICKET: Record<string, { label: string; color: string }> = {
@@ -186,7 +195,8 @@ export default function EquipoDetallePage() {
   }
 
   const { equipo, estadisticas } = data;
-  const EstadoIcon = ESTADOS[equipo.estado]?.icon || AlertCircle;
+  const EstadoOperativoIcon = ESTADOS_OPERATIVOS[equipo.estadoOperativo]?.icon || AlertCircle;
+  const EstadoTecnicoIcon = ESTADOS_TECNICOS[equipo.estadoTecnico]?.icon || AlertCircle;
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-zinc-900 pt-20 px-4 pb-8">
@@ -216,14 +226,24 @@ export default function EquipoDetallePage() {
               </div>
             </div>
 
-            <span
-              className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-medium border ${
-                ESTADOS[equipo.estado]?.color || ESTADOS.INACTIVO.color
-              }`}
-            >
-              <EstadoIcon className="w-4 h-4" />
-              {ESTADOS[equipo.estado]?.label || equipo.estado}
-            </span>
+            <div className="flex flex-col gap-2">
+              <span
+                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-medium border ${
+                  ESTADOS_OPERATIVOS[equipo.estadoOperativo]?.color || ESTADOS_OPERATIVOS.INACTIVO.color
+                }`}
+              >
+                <EstadoOperativoIcon className="w-4 h-4" />
+                Operativo: {ESTADOS_OPERATIVOS[equipo.estadoOperativo]?.label || equipo.estadoOperativo}
+              </span>
+              <span
+                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-medium border ${
+                  ESTADOS_TECNICOS[equipo.estadoTecnico]?.color || ESTADOS_TECNICOS.OK.color
+                }`}
+              >
+                <EstadoTecnicoIcon className="w-4 h-4" />
+                Técnico: {ESTADOS_TECNICOS[equipo.estadoTecnico]?.label || equipo.estadoTecnico}
+              </span>
+            </div>
           </div>
         </div>
 
@@ -492,7 +512,56 @@ export default function EquipoDetallePage() {
                               </p>
                             )}
 
-                            {(item.estadoAnterior || item.estadoNuevo) && (
+                            {/* Cambio de estado operativo */}
+                            {(item.estadoOperativoAnterior || item.estadoOperativoNuevo) && (
+                              <div className="mb-2">
+                                <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Estado Operativo:</p>
+                                <div className="flex items-center gap-2 text-sm">
+                                  {item.estadoOperativoAnterior && (
+                                    <span className="px-2 py-1 rounded bg-gray-200 dark:bg-zinc-600 text-gray-700 dark:text-gray-300">
+                                      {item.estadoOperativoAnterior}
+                                    </span>
+                                  )}
+                                  {item.estadoOperativoAnterior && item.estadoOperativoNuevo && (
+                                    <span className="text-gray-400">→</span>
+                                  )}
+                                  {item.estadoOperativoNuevo && (
+                                    <span className={`px-2 py-1 rounded ${
+                                      ESTADOS_OPERATIVOS[item.estadoOperativoNuevo]?.color || 'bg-gray-100 text-gray-700'
+                                    }`}>
+                                      {item.estadoOperativoNuevo}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Cambio de estado técnico */}
+                            {(item.estadoTecnicoAnterior || item.estadoTecnicoNuevo) && (
+                              <div className="mb-2">
+                                <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Estado Técnico:</p>
+                                <div className="flex items-center gap-2 text-sm">
+                                  {item.estadoTecnicoAnterior && (
+                                    <span className="px-2 py-1 rounded bg-gray-200 dark:bg-zinc-600 text-gray-700 dark:text-gray-300">
+                                      {item.estadoTecnicoAnterior}
+                                    </span>
+                                  )}
+                                  {item.estadoTecnicoAnterior && item.estadoTecnicoNuevo && (
+                                    <span className="text-gray-400">→</span>
+                                  )}
+                                  {item.estadoTecnicoNuevo && (
+                                    <span className={`px-2 py-1 rounded ${
+                                      ESTADOS_TECNICOS[item.estadoTecnicoNuevo]?.color || 'bg-gray-100 text-gray-700'
+                                    }`}>
+                                      {item.estadoTecnicoNuevo}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Legacy: estado único (para compatibilidad con registros antiguos) */}
+                            {(item.estadoAnterior || item.estadoNuevo) && !item.estadoOperativoAnterior && !item.estadoTecnicoAnterior && (
                               <div className="flex items-center gap-2 text-sm">
                                 {item.estadoAnterior && (
                                   <span className="px-2 py-1 rounded bg-gray-200 dark:bg-zinc-600 text-gray-700 dark:text-gray-300">

@@ -16,7 +16,8 @@ import LoadingSpinner from "@/app/components/LoadingSpinner";
 import { getRealtimeClient } from "@/lib/realtime";
 
 type SlotType = "PROYECTOR" | "VACIO";
-type EstadoEquipo = "ACTIVO" | "INACTIVO" | "FALLA_REPORTADA" | "EN_REPARACION" | "REPARADO" | "DADO_BAJA";
+type EstadoOperativo = "ACTIVO" | "INACTIVO" | "DADO_BAJA";
+type EstadoTecnico = "OK" | "FALLA_REPORTADA" | "EN_REPARACION" | "REPARADO";
 
 interface Equipo {
   id: number;
@@ -25,7 +26,8 @@ interface Equipo {
   marca?: { nombre: string };
   modelo?: { nombre: string };
   rol?: "ESTUDIANTE" | "DOCENTE";
-  estado: EstadoEquipo;
+  estadoOperativo: EstadoOperativo;
+  estadoTecnico: EstadoTecnico;
 }
 
 interface Slot {
@@ -146,14 +148,10 @@ export default function VistaAulasPage() {
 
   const aulasSinPiso = aulas.filter((aula) => !aula.pisoId);
 
-  const ESTADO_STYLES: Record<EstadoEquipo, { slot: string; dot: string }> = {
-    ACTIVO: {
+  const ESTADO_STYLES: Record<EstadoTecnico, { slot: string; dot: string }> = {
+    OK: {
       slot: "bg-green-50 border-green-300 text-green-700 dark:bg-green-500/20 dark:border-green-400/60 dark:text-green-200",
       dot: "bg-green-500",
-    },
-    INACTIVO: {
-      slot: "bg-blue-50 border-blue-300 text-blue-700 dark:bg-blue-500/20 dark:border-blue-400/60 dark:text-blue-200",
-      dot: "bg-blue-500",
     },
     FALLA_REPORTADA: {
       slot: "bg-red-50 border-red-300 text-red-800 dark:bg-red-500/20 dark:border-red-400/60 dark:text-red-200",
@@ -167,30 +165,40 @@ export default function VistaAulasPage() {
       slot: "bg-teal-50 border-teal-300 text-teal-800 dark:bg-teal-500/20 dark:border-teal-400/60 dark:text-teal-200",
       dot: "bg-teal-500",
     },
+  };
+
+  const ESTADO_OPERATIVO_STYLES: Record<EstadoOperativo, { slot: string; dot: string }> = {
+    ACTIVO: {
+      slot: "bg-green-50 border-green-300 text-green-700 dark:bg-green-500/20 dark:border-green-400/60 dark:text-green-200",
+      dot: "bg-green-500",
+    },
+    INACTIVO: {
+      slot: "bg-blue-50 border-blue-300 text-blue-700 dark:bg-blue-500/20 dark:border-blue-400/60 dark:text-blue-200",
+      dot: "bg-blue-500",
+    },
     DADO_BAJA: {
       slot: "bg-gray-600 border-gray-700 text-white dark:bg-zinc-700 dark:border-zinc-500 dark:text-gray-100",
       dot: "bg-gray-600",
     },
   };
 
-  function getEstadoColor(estado: EstadoEquipo): string {
-    return ESTADO_STYLES[estado]?.dot ?? "bg-gray-400";
+  function getEstadoColor(estadoTecnico: EstadoTecnico): string {
+    return ESTADO_STYLES[estadoTecnico]?.dot ?? "bg-gray-400";
   }
 
-  function getEstadoLabel(estado: EstadoEquipo): string {
-    switch (estado) {
-      case "ACTIVO":
-        return "Activo";
-      case "INACTIVO":
-        return "Inactivo";
+  function getEstadoLabel(estadoOperativo: EstadoOperativo, estadoTecnico: EstadoTecnico): string {
+    // Priority: DADO_BAJA > technical problems > operational state
+    if (estadoOperativo === "DADO_BAJA") return "Dado de Baja";
+
+    switch (estadoTecnico) {
       case "FALLA_REPORTADA":
         return "Falla Reportada";
       case "EN_REPARACION":
         return "En Reparación";
       case "REPARADO":
         return "Reparado";
-      case "DADO_BAJA":
-        return "Dado de Baja";
+      case "OK":
+        return estadoOperativo === "ACTIVO" ? "Activo" : "Inactivo";
       default:
         return "Desconocido";
     }
@@ -211,7 +219,9 @@ export default function VistaAulasPage() {
     // Proyector con equipo
     if (slot.type === "PROYECTOR" && slot.equipo) {
       const equipo = slot.equipo;
-      const estadoStyle = ESTADO_STYLES[equipo.estado] ?? ESTADO_STYLES.ACTIVO;
+      const estadoStyle = equipo.estadoOperativo === "DADO_BAJA"
+        ? ESTADO_OPERATIVO_STYLES.DADO_BAJA
+        : (ESTADO_STYLES[equipo.estadoTecnico] ?? ESTADO_STYLES.OK);
 
       return (
         <button
@@ -219,7 +229,7 @@ export default function VistaAulasPage() {
           className={`${baseClasses} border rounded-xl font-semibold hover:scale-[1.04] hover:z-10 relative transition-transform duration-150 ease-out cursor-pointer ${estadoStyle.slot}`}
         >
           <Projector className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6" />
-          {(equipo.estado === "FALLA_REPORTADA" || equipo.estado === "EN_REPARACION" || equipo.estado === "INACTIVO" || equipo.estado === "DADO_BAJA") && (
+          {(equipo.estadoTecnico === "FALLA_REPORTADA" || equipo.estadoTecnico === "EN_REPARACION" || equipo.estadoOperativo === "INACTIVO" || equipo.estadoOperativo === "DADO_BAJA") && (
             <AlertTriangle className="absolute -top-1 -right-1 w-3 h-3 sm:w-4 sm:h-4 text-red-600 bg-white rounded-full p-0.5" />
           )}
         </button>
@@ -461,11 +471,11 @@ export default function VistaAulasPage() {
                     <div className="flex items-center gap-2 mt-1">
                       <span
                         className={`w-3 h-3 rounded-full ${getEstadoColor(
-                          selectedEquipo.equipo.estado
+                          selectedEquipo.equipo.estadoTecnico
                         )}`}
                       ></span>
                       <span className="font-semibold">
-                        {getEstadoLabel(selectedEquipo.equipo.estado)}
+                        {getEstadoLabel(selectedEquipo.equipo.estadoOperativo, selectedEquipo.equipo.estadoTecnico)}
                       </span>
                     </div>
                   </div>

@@ -2,7 +2,8 @@ import React from 'react';
 import { Monitor, User, AlertTriangle, Projector, Check } from 'lucide-react';
 
 type SlotType = 'ESTUDIANTE' | 'DOCENTE' | 'PROYECTOR' | 'PASILLO' | 'BLOQUEADO' | 'VACIO';
-type EstadoEquipo = 'ACTIVO' | 'INACTIVO' | 'FALLA_REPORTADA' | 'EN_REPARACION' | 'REPARADO' | 'DADO_BAJA';
+type EstadoOperativo = 'ACTIVO' | 'INACTIVO' | 'DADO_BAJA';
+type EstadoTecnico = 'OK' | 'FALLA_REPORTADA' | 'EN_REPARACION' | 'REPARADO';
 
 interface Equipo {
   id: number;
@@ -11,7 +12,8 @@ interface Equipo {
   marca?: { nombre: string };
   modelo?: { nombre: string };
   rol?: 'ESTUDIANTE' | 'DOCENTE';
-  estado: EstadoEquipo;
+  estadoOperativo: EstadoOperativo;
+  estadoTecnico: EstadoTecnico;
   credencialDocente?: {
     id: string;
     username: string;
@@ -141,12 +143,14 @@ function LabMapView({
     }
 
     const equipo = slot.equipo;
-    const estado = equipo.estado;
+    const estadoTecnico = equipo.estadoTecnico;
+    const estadoOperativo = equipo.estadoOperativo;
 
     const tooltip = [
       equipo.tipo?.nombre,
       equipo.rol ? (equipo.rol === 'DOCENTE' ? 'Docente' : 'Estudiante') : null,
-      `Estado: ${estado.replace('_', ' ').toLowerCase()}`,
+      `Técnico: ${estadoTecnico.replace('_', ' ').toLowerCase()}`,
+      `Operativo: ${estadoOperativo.replace('_', ' ').toLowerCase()}`,
     ]
       .filter(Boolean)
       .join(' | ');
@@ -155,23 +159,23 @@ function LabMapView({
     let borderColor = 'border-green-300';
     let textColor = 'text-green-700';
 
-    if (estado === 'FALLA_REPORTADA') {
+    // Display is based on estadoTecnico (technical status)
+    if (estadoTecnico === 'FALLA_REPORTADA') {
       bgColor = 'bg-red-50';
       borderColor = 'border-red-300';
       textColor = 'text-red-800';
-    } else if (estado === 'EN_REPARACION') {
+    } else if (estadoTecnico === 'EN_REPARACION') {
       bgColor = 'bg-amber-50';
       borderColor = 'border-amber-300';
       textColor = 'text-amber-800';
-    } else if (estado === 'REPARADO') {
+    } else if (estadoTecnico === 'REPARADO') {
       bgColor = 'bg-teal-50';
       borderColor = 'border-teal-300';
       textColor = 'text-teal-800';
-    } else if (estado === 'INACTIVO') {
-      bgColor = 'bg-blue-50';
-      borderColor = 'border-blue-300';
-      textColor = 'text-blue-700';
-    } else if (estado === 'DADO_BAJA') {
+    }
+
+    // Gray out if equipment is decommissioned (estadoOperativo = DADO_BAJA)
+    if (estadoOperativo === 'DADO_BAJA') {
       bgColor = 'bg-gray-600';
       borderColor = 'border-gray-700';
       textColor = 'text-white';
@@ -195,7 +199,7 @@ function LabMapView({
         className={`${sizeClasses} ${baseClasses} ${buttonClasses} ${bgColor} ${borderColor} ${textColor} shadow-sm ${isSelected && selectionMode ? 'ring-2 ring-orange-300 shadow-lg' : ''}`}
       >
         <Icon className={iconSize} />
-        {(estado === 'FALLA_REPORTADA' || estado === 'EN_REPARACION' || estado === 'INACTIVO' || estado === 'DADO_BAJA') && !isCurrentEquipo && !isSelected && (
+        {(estadoTecnico === 'FALLA_REPORTADA' || estadoTecnico === 'EN_REPARACION' || estadoOperativo === 'DADO_BAJA') && !isCurrentEquipo && !isSelected && (
           <AlertTriangle className="absolute -top-1 -right-1 h-3.5 w-3.5 sm:h-4 sm:w-4 rounded-full bg-white p-0.5 text-red-600 shadow" />
         )}
         {isSelected && selectionMode && (

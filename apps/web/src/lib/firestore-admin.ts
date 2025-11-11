@@ -77,11 +77,12 @@ function getFirestoreAdmin(): Firestore | null {
 
 /**
  * Sincroniza un equipo a Firestore desde el servidor
- * Solo sincroniza: id, estado, laboratorioId, aulaId
+ * Solo sincroniza: id, estadoOperativo, estadoTecnico, laboratorioId, aulaId
  */
 export async function syncEquipoToFirestore(equipo: {
   id: number;
-  estado: string;
+  estadoOperativo: string;
+  estadoTecnico: string;
   laboratorioId: number | null;
   aulaId: number | null;
 }): Promise<void> {
@@ -97,7 +98,8 @@ export async function syncEquipoToFirestore(equipo: {
     await equipoRef.set(
       {
         id: equipo.id,
-        estado: equipo.estado,
+        estadoOperativo: equipo.estadoOperativo,
+        estadoTecnico: equipo.estadoTecnico,
         laboratorioId: equipo.laboratorioId,
         aulaId: equipo.aulaId,
         updatedAt: Date.now(),
