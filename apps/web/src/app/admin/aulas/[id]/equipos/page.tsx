@@ -966,4 +966,5 @@ export default function AsignarEquiposAulaPage() {
       )}
     </div>
   );
+  
 }
