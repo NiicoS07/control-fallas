@@ -162,7 +162,7 @@ export default function EquipoDetallePage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50 dark:bg-zinc-900 pt-20 px-4 pb-8">
+      <div className="min-h-screen bg-gray-50 dark:bg-zinc-900 px-4 pb-8">
         <div className="max-w-7xl mx-auto">
           <div className="flex items-center justify-center py-12">
             <RefreshCcw className="w-8 h-8 text-red-600 animate-spin" />
@@ -174,7 +174,7 @@ export default function EquipoDetallePage() {
 
   if (error || !data) {
     return (
-      <div className="min-h-screen bg-gray-50 dark:bg-zinc-900 pt-20 px-4 pb-8">
+      <div className="min-h-screen bg-gray-50 dark:bg-zinc-900 px-4 pb-8">
         <div className="max-w-7xl mx-auto">
           <div className="bg-white dark:bg-zinc-800 rounded-lg shadow-sm border border-gray-200 dark:border-zinc-700 p-12 text-center">
             <AlertCircle className="w-12 h-12 text-red-500 mx-auto mb-4" />
@@ -199,7 +199,7 @@ export default function EquipoDetallePage() {
   const EstadoTecnicoIcon = ESTADOS_TECNICOS[equipo.estadoTecnico]?.icon || AlertCircle;
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-zinc-900 pt-20 px-4 pb-8">
+    <div className="min-h-screen bg-gray-50 dark:bg-zinc-900 px-4 pb-8">
       <div className="max-w-7xl mx-auto">
         {/* Header */}
         <div className="mb-6">

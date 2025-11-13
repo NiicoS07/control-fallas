@@ -108,7 +108,7 @@ export default function HistorialEquiposPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-zinc-900 pt-20 px-4 pb-8">
+    <div className="min-h-screen bg-gray-50 dark:bg-zinc-900 px-4 pb-8">
       <div className="max-w-7xl mx-auto">
         {/* Header */}
         <div className="mb-6">
