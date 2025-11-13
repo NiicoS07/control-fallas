@@ -390,7 +390,7 @@ export default function AsignarEquiposPage() {
     }
 
     // Determinar nuevo estado operativo al quitar (ACTIVO → INACTIVO)
-    const nuevoEstadoOperativo = draggedEquipo.estadoOperativo === "ACTIVO" ? "INACTIVO" : draggedEquipo.estadoOperativo;
+    const nuevoEstadoOperativo: EstadoOperativo = draggedEquipo.estadoOperativo === "ACTIVO" ? "INACTIVO" : draggedEquipo.estadoOperativo;
 
     // Preparar el grid actualizado quitando el equipo del slot
     const updatedGrid = grid.map((row) => row.map((s) => {
@@ -512,8 +512,8 @@ export default function AsignarEquiposPage() {
     // Determinar nuevo estado del equipo que se está colocando
     // Cambiar a ACTIVO cuando se asigna (excepto si está DADO_BAJA)
     // El estado técnico (FALLA_REPORTADA, EN_REPARACION) se mantiene independiente
-    const nuevoEstadoDragged = draggedEquipo.estadoOperativo === "DADO_BAJA" ? "DADO_BAJA" : "ACTIVO";
-    const nuevoEstadoPrev = prevEquipo && prevEquipo.estadoOperativo === "ACTIVO" ? "INACTIVO" : prevEquipo?.estadoOperativo;
+    const nuevoEstadoDragged: EstadoOperativo = draggedEquipo.estadoOperativo === "DADO_BAJA" ? "DADO_BAJA" : "ACTIVO";
+    const nuevoEstadoPrev: EstadoOperativo | undefined = prevEquipo && prevEquipo.estadoOperativo === "ACTIVO" ? "INACTIVO" : prevEquipo?.estadoOperativo;
 
     // Preparar el grid actualizado con los equipos completos
     const updatedGrid = grid.map((row) => row.map((s) => {
@@ -641,7 +641,7 @@ export default function AsignarEquiposPage() {
     // Determinar nuevo estado al quitar:
     // - ACTIVO → INACTIVO
     // - Otros estados (FALLA_REPORTADA, EN_REPARACION) → mantener
-    const nuevoEstado = slot.equipo.estadoOperativo === "ACTIVO" ? "INACTIVO" : slot.equipo.estadoOperativo;
+    const nuevoEstado: EstadoOperativo = slot.equipo.estadoOperativo === "ACTIVO" ? "INACTIVO" : slot.equipo.estadoOperativo;
 
     // Preparar el grid actualizado
     const updatedGrid = grid.map((row) => row.map((s) => {

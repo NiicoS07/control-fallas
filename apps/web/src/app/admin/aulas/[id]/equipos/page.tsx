@@ -192,7 +192,7 @@ export default function AsignarEquiposAulaPage() {
       return;
     }
 
-    const nuevoEstadoOperativo = draggedEquipo.estadoOperativo === "ACTIVO" ? "INACTIVO" : draggedEquipo.estadoOperativo;
+    const nuevoEstadoOperativo: EstadoOperativo = draggedEquipo.estadoOperativo === "ACTIVO" ? "INACTIVO" : draggedEquipo.estadoOperativo;
 
     const updatedGrid = grid.map((row) => row.map((s) => {
       if (s.y === draggedFromSlot.y && s.x === draggedFromSlot.x) {
@@ -277,8 +277,8 @@ export default function AsignarEquiposAulaPage() {
 
     const prevEquipo = slot.equipo;
 
-    const nuevoEstadoOperativoDragged = draggedEquipo.estadoOperativo === "INACTIVO" ? "ACTIVO" : draggedEquipo.estadoOperativo;
-    const nuevoEstadoOperativoPrev = prevEquipo && prevEquipo.estadoOperativo === "ACTIVO" ? "INACTIVO" : prevEquipo?.estadoOperativo;
+    const nuevoEstadoOperativoDragged: EstadoOperativo = draggedEquipo.estadoOperativo === "INACTIVO" ? "ACTIVO" : draggedEquipo.estadoOperativo;
+    const nuevoEstadoOperativoPrev: EstadoOperativo | undefined = prevEquipo && prevEquipo.estadoOperativo === "ACTIVO" ? "INACTIVO" : prevEquipo?.estadoOperativo;
 
     const updatedGrid = grid.map((row) => row.map((s) => {
       if (draggedFromSlot && s.y === draggedFromSlot.y && s.x === draggedFromSlot.x) {
@@ -375,7 +375,7 @@ export default function AsignarEquiposAulaPage() {
     const slot = grid[y][x];
     if (!slot.equipo || !slot.equipoId) return;
 
-    const nuevoEstadoOperativo = slot.equipo.estadoOperativo === "ACTIVO" ? "INACTIVO" : slot.equipo.estadoOperativo;
+    const nuevoEstadoOperativo: EstadoOperativo = slot.equipo.estadoOperativo === "ACTIVO" ? "INACTIVO" : slot.equipo.estadoOperativo;
 
     const updatedGrid = grid.map((row) => row.map((s) => {
       if (s.y === y && s.x === x) {
