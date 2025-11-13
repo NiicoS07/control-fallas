@@ -209,7 +209,114 @@ export default function HistorialEquiposPage() {
           </div>
         ) : (
           <div className="space-y-4">
-            <div className="bg-white dark:bg-zinc-800 rounded-lg shadow-sm border border-gray-200 dark:border-zinc-700 overflow-hidden">
+            {/* Vista móvil - Cards */}
+            <div className="md:hidden space-y-3">
+              {equiposPaginados.map((equipo) => (
+                <div
+                  key={equipo.id}
+                  className="bg-white dark:bg-zinc-800 rounded-lg p-4 border border-gray-200 dark:border-zinc-700 shadow-sm"
+                >
+                  <div className="space-y-3">
+                    {/* Equipo */}
+                    <div>
+                      <p className="text-xs text-gray-500 dark:text-gray-400 font-medium mb-1">Equipo</p>
+                      <p className="text-sm font-semibold text-gray-900 dark:text-white">
+                        {equipo.tipo.nombre}
+                      </p>
+                      {equipo.codigoQR && (
+                        <p className="text-xs text-gray-500 dark:text-gray-400">
+                          QR: {equipo.codigoQR}
+                        </p>
+                      )}
+                      {(equipo.marca || equipo.modelo) && (
+                        <p className="text-xs text-gray-500 dark:text-gray-400">
+                          {equipo.marca?.nombre} {equipo.modelo?.nombre}
+                        </p>
+                      )}
+                    </div>
+
+                    {/* Ubicación y Estados */}
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 font-medium mb-1">Ubicación</p>
+                        <p className="text-sm text-gray-900 dark:text-white">
+                          {equipo.laboratorio?.nombre || equipo.aula?.nombre || "Sin ubicación"}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 font-medium mb-1">Estados</p>
+                        <div className="flex flex-col gap-1">
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border ${
+                              ESTADOS_OPERATIVOS[equipo.estadoOperativo]?.color || ESTADOS_OPERATIVOS.INACTIVO.color
+                            }`}
+                          >
+                            {ESTADOS_OPERATIVOS[equipo.estadoOperativo]?.label || equipo.estadoOperativo}
+                          </span>
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border ${
+                              ESTADOS_TECNICOS[equipo.estadoTecnico]?.color || ESTADOS_TECNICOS.OK.color
+                            }`}
+                          >
+                            {ESTADOS_TECNICOS[equipo.estadoTecnico]?.label || equipo.estadoTecnico}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Última Actividad */}
+                    <div>
+                      <p className="text-xs text-gray-500 dark:text-gray-400 font-medium mb-1">Última Actividad</p>
+                      {equipo.estadisticas.ultimaAccion && (
+                        <p className="text-sm text-gray-900 dark:text-white font-medium">
+                          {equipo.estadisticas.ultimaAccion}
+                        </p>
+                      )}
+                      <p className="text-xs text-gray-500 dark:text-gray-400 flex items-center gap-1 mt-1">
+                        <Clock className="w-3 h-3" />
+                        {formatFecha(equipo.estadisticas.ultimaFecha)}
+                      </p>
+                    </div>
+
+                    {/* Historial y Tickets */}
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 font-medium mb-1">Historial</p>
+                        <p className="text-sm text-gray-900 dark:text-white flex items-center gap-1">
+                          <Activity className="w-4 h-4 text-gray-400" />
+                          {equipo.estadisticas.totalHistorial} eventos
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 font-medium mb-1">Tickets</p>
+                        <p className="text-sm text-gray-900 dark:text-white">
+                          {equipo.estadisticas.ticketsTotal} total
+                        </p>
+                        {equipo.estadisticas.ticketsAbiertos > 0 && (
+                          <p className="text-xs text-yellow-600 dark:text-yellow-400 font-medium">
+                            {equipo.estadisticas.ticketsAbiertos} abiertos
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Botón Ver Detalle */}
+                    <div className="pt-3 border-t border-gray-200 dark:border-zinc-700">
+                      <Link
+                        href={`/admin/equipos/detalle/${equipo.id}`}
+                        className="w-full flex items-center justify-center gap-1.5 px-3 py-2 text-sm font-medium bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors"
+                      >
+                        Ver Detalle
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </Link>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Vista desktop/tablet - Tabla */}
+            <div className="hidden md:block bg-white dark:bg-zinc-800 rounded-lg shadow-sm border border-gray-200 dark:border-zinc-700 overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full">
                   <thead className="bg-gray-50 dark:bg-zinc-700">

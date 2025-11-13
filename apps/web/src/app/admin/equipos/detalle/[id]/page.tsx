@@ -7,7 +7,7 @@ import {
   ArrowLeft,
   Monitor,
   MapPin,
-  QrCode,
+  QrCode as QrCodeIcon,
   Tag,
   Activity,
   AlertCircle,
@@ -19,7 +19,10 @@ import {
   Users,
   Calendar,
   RefreshCcw,
+  ExternalLink,
 } from "lucide-react";
+import QRCode from "react-qr-code";
+import { Pagination, usePagination } from "@/app/components/Pagination";
 
 type HistorialItem = {
   id: number;
@@ -159,6 +162,16 @@ export default function EquipoDetallePage() {
       minute: "2-digit",
     });
   };
+
+  // Paginación del historial - DEBE estar antes de los returns condicionales
+  const {
+    currentPage,
+    setCurrentPage,
+    totalPages,
+    paginatedItems: historialPaginado,
+    itemsPerPage,
+    totalItems,
+  } = usePagination(data?.equipo?.historial || [], 10); // 10 items por página
 
   if (loading) {
     return (
@@ -309,11 +322,18 @@ export default function EquipoDetallePage() {
               </h2>
               <div className="space-y-3">
                 {equipo.codigoQR && (
-                  <div className="flex items-start gap-3">
-                    <QrCode className="w-5 h-5 text-gray-400 mt-0.5" />
-                    <div>
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-center gap-2">
+                      <QrCodeIcon className="w-5 h-5 text-gray-400" />
                       <p className="text-sm text-gray-600 dark:text-gray-400">Código QR</p>
-                      <p className="font-medium text-gray-900 dark:text-white font-mono">
+                    </div>
+                    <div className="flex flex-col items-center gap-3 p-4 bg-gray-50 dark:bg-zinc-900 border border-gray-200 dark:border-zinc-600 rounded-lg">
+                      <QRCode
+                        value={equipo.codigoQR}
+                        size={180}
+                        level="M"
+                      />
+                      <p className="font-semibold font-mono text-sm text-gray-700 dark:text-gray-300">
                         {equipo.codigoQR}
                       </p>
                     </div>
@@ -333,16 +353,23 @@ export default function EquipoDetallePage() {
                 {(equipo.laboratorio || equipo.aula) && (
                   <div className="flex items-start gap-3">
                     <MapPin className="w-5 h-5 text-gray-400 mt-0.5" />
-                    <div>
+                    <div className="flex-1">
                       <p className="text-sm text-gray-600 dark:text-gray-400">Ubicación</p>
                       <p className="font-medium text-gray-900 dark:text-white">
                         {equipo.laboratorio?.nombre || equipo.aula?.nombre}
                       </p>
                       {(equipo.laboratorio?.piso || equipo.aula?.piso) && (
-                        <p className="text-sm text-gray-500">
+                        <p className="text-sm text-gray-500 dark:text-gray-400">
                           {equipo.laboratorio?.piso?.nombre || equipo.aula?.piso?.nombre}
                         </p>
                       )}
+                      <Link
+                        href={equipo.laboratorio ? `/laboratorios/${equipo.laboratorio.id}` : `/aulas/${equipo.aula?.id}`}
+                        className="inline-flex items-center gap-1.5 mt-2 px-3 py-1.5 text-xs font-medium text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 bg-red-50 hover:bg-red-100 dark:bg-red-900/20 dark:hover:bg-red-900/30 rounded-lg transition-colors"
+                      >
+                        Ver vista del {equipo.laboratorio ? 'laboratorio' : 'aula'}
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </Link>
                     </div>
                   </div>
                 )}
@@ -473,117 +500,131 @@ export default function EquipoDetallePage() {
                   No hay historial disponible
                 </p>
               ) : (
-                <div className="space-y-4">
-                  {equipo.historial.map((item, index) => (
-                    <div key={item.id} className="relative">
-                      {/* Timeline line */}
-                      {index < equipo.historial.length - 1 && (
-                        <div className="absolute left-4 top-8 bottom-0 w-0.5 bg-gray-200 dark:bg-zinc-700" />
-                      )}
+                <>
+                  <div className="space-y-4">
+                    {historialPaginado.map((item, index) => (
+                      <div key={item.id} className="relative">
+                        {/* Timeline line */}
+                        {index < historialPaginado.length - 1 && (
+                          <div className="absolute left-4 top-8 bottom-0 w-0.5 bg-gray-200 dark:bg-zinc-700" />
+                        )}
 
-                      <div className="flex gap-4">
-                        <div className="relative flex-shrink-0">
-                          <div className="w-8 h-8 rounded-full bg-red-100 dark:bg-red-900/30 border-2 border-white dark:border-zinc-800 flex items-center justify-center">
-                            <Clock className="w-4 h-4 text-red-600 dark:text-red-400" />
-                          </div>
-                        </div>
-
-                        <div className="flex-1 pb-4">
-                          <div className="bg-gray-50 dark:bg-zinc-700/50 rounded-lg p-4 border border-gray-200 dark:border-zinc-700">
-                            <div className="flex items-start justify-between gap-4 mb-2">
-                              <div>
-                                <h3 className="font-medium text-gray-900 dark:text-white">
-                                  {item.accion}
-                                </h3>
-                                {item.responsable && (
-                                  <p className="text-sm text-gray-600 dark:text-gray-400">
-                                    Por: {item.responsable}
-                                  </p>
-                                )}
-                              </div>
-                              <span className="text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
-                                {formatFecha(item.fecha)}
-                              </span>
+                        <div className="flex gap-4">
+                          <div className="relative flex-shrink-0">
+                            <div className="w-8 h-8 rounded-full bg-red-100 dark:bg-red-900/30 border-2 border-white dark:border-zinc-800 flex items-center justify-center">
+                              <Clock className="w-4 h-4 text-red-600 dark:text-red-400" />
                             </div>
+                          </div>
 
-                            {item.detalle && (
-                              <p className="text-sm text-gray-600 dark:text-gray-400 mb-2">
-                                {item.detalle}
-                              </p>
-                            )}
+                          <div className="flex-1 pb-4 min-w-0">
+                            <div className="bg-gray-50 dark:bg-zinc-700/50 rounded-lg p-4 border border-gray-200 dark:border-zinc-700 break-words overflow-hidden">
+                              <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 sm:gap-4 mb-2">
+                                <div className="min-w-0 flex-1">
+                                  <h3 className="font-medium text-gray-900 dark:text-white break-words">
+                                    {item.accion}
+                                  </h3>
+                                  {item.responsable && (
+                                    <p className="text-sm text-gray-600 dark:text-gray-400 break-words">
+                                      Por: {item.responsable}
+                                    </p>
+                                  )}
+                                </div>
+                                <span className="text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap flex-shrink-0">
+                                  {formatFecha(item.fecha)}
+                                </span>
+                              </div>
 
-                            {/* Cambio de estado operativo */}
-                            {(item.estadoOperativoAnterior || item.estadoOperativoNuevo) && (
-                              <div className="mb-2">
-                                <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Estado Operativo:</p>
-                                <div className="flex items-center gap-2 text-sm">
-                                  {item.estadoOperativoAnterior && (
-                                    <span className="px-2 py-1 rounded bg-gray-200 dark:bg-zinc-600 text-gray-700 dark:text-gray-300">
-                                      {item.estadoOperativoAnterior}
+                              {item.detalle && (
+                                <p className="text-sm text-gray-600 dark:text-gray-400 mb-2 break-words">
+                                  {item.detalle}
+                                </p>
+                              )}
+
+                              {/* Cambio de estado operativo */}
+                              {(item.estadoOperativoAnterior || item.estadoOperativoNuevo) && (
+                                <div className="mb-2">
+                                  <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Estado Operativo:</p>
+                                  <div className="flex flex-wrap items-center gap-2 text-sm">
+                                    {item.estadoOperativoAnterior && (
+                                      <span className="px-2 py-1 rounded bg-gray-200 dark:bg-zinc-600 text-gray-700 dark:text-gray-300 text-xs sm:text-sm">
+                                        {item.estadoOperativoAnterior}
+                                      </span>
+                                    )}
+                                    {item.estadoOperativoAnterior && item.estadoOperativoNuevo && (
+                                      <span className="text-gray-400">→</span>
+                                    )}
+                                    {item.estadoOperativoNuevo && (
+                                      <span className={`px-2 py-1 rounded text-xs sm:text-sm ${
+                                        ESTADOS_OPERATIVOS[item.estadoOperativoNuevo]?.color || 'bg-gray-100 text-gray-700'
+                                      }`}>
+                                        {item.estadoOperativoNuevo}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              )}
+
+                              {/* Cambio de estado técnico */}
+                              {(item.estadoTecnicoAnterior || item.estadoTecnicoNuevo) && (
+                                <div className="mb-2">
+                                  <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Estado Técnico:</p>
+                                  <div className="flex flex-wrap items-center gap-2 text-sm">
+                                    {item.estadoTecnicoAnterior && (
+                                      <span className="px-2 py-1 rounded bg-gray-200 dark:bg-zinc-600 text-gray-700 dark:text-gray-300 text-xs sm:text-sm">
+                                        {item.estadoTecnicoAnterior}
+                                      </span>
+                                    )}
+                                    {item.estadoTecnicoAnterior && item.estadoTecnicoNuevo && (
+                                      <span className="text-gray-400">→</span>
+                                    )}
+                                    {item.estadoTecnicoNuevo && (
+                                      <span className={`px-2 py-1 rounded text-xs sm:text-sm ${
+                                        ESTADOS_TECNICOS[item.estadoTecnicoNuevo]?.color || 'bg-gray-100 text-gray-700'
+                                      }`}>
+                                        {item.estadoTecnicoNuevo}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              )}
+
+                              {/* Legacy: estado único (para compatibilidad con registros antiguos) */}
+                              {(item.estadoAnterior || item.estadoNuevo) && !item.estadoOperativoAnterior && !item.estadoTecnicoAnterior && (
+                                <div className="flex flex-wrap items-center gap-2 text-sm">
+                                  {item.estadoAnterior && (
+                                    <span className="px-2 py-1 rounded bg-gray-200 dark:bg-zinc-600 text-gray-700 dark:text-gray-300 text-xs sm:text-sm">
+                                      {item.estadoAnterior}
                                     </span>
                                   )}
-                                  {item.estadoOperativoAnterior && item.estadoOperativoNuevo && (
+                                  {item.estadoAnterior && item.estadoNuevo && (
                                     <span className="text-gray-400">→</span>
                                   )}
-                                  {item.estadoOperativoNuevo && (
-                                    <span className={`px-2 py-1 rounded ${
-                                      ESTADOS_OPERATIVOS[item.estadoOperativoNuevo]?.color || 'bg-gray-100 text-gray-700'
-                                    }`}>
-                                      {item.estadoOperativoNuevo}
+                                  {item.estadoNuevo && (
+                                    <span className="px-2 py-1 rounded bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 text-xs sm:text-sm">
+                                      {item.estadoNuevo}
                                     </span>
                                   )}
                                 </div>
-                              </div>
-                            )}
-
-                            {/* Cambio de estado técnico */}
-                            {(item.estadoTecnicoAnterior || item.estadoTecnicoNuevo) && (
-                              <div className="mb-2">
-                                <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Estado Técnico:</p>
-                                <div className="flex items-center gap-2 text-sm">
-                                  {item.estadoTecnicoAnterior && (
-                                    <span className="px-2 py-1 rounded bg-gray-200 dark:bg-zinc-600 text-gray-700 dark:text-gray-300">
-                                      {item.estadoTecnicoAnterior}
-                                    </span>
-                                  )}
-                                  {item.estadoTecnicoAnterior && item.estadoTecnicoNuevo && (
-                                    <span className="text-gray-400">→</span>
-                                  )}
-                                  {item.estadoTecnicoNuevo && (
-                                    <span className={`px-2 py-1 rounded ${
-                                      ESTADOS_TECNICOS[item.estadoTecnicoNuevo]?.color || 'bg-gray-100 text-gray-700'
-                                    }`}>
-                                      {item.estadoTecnicoNuevo}
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-                            )}
-
-                            {/* Legacy: estado único (para compatibilidad con registros antiguos) */}
-                            {(item.estadoAnterior || item.estadoNuevo) && !item.estadoOperativoAnterior && !item.estadoTecnicoAnterior && (
-                              <div className="flex items-center gap-2 text-sm">
-                                {item.estadoAnterior && (
-                                  <span className="px-2 py-1 rounded bg-gray-200 dark:bg-zinc-600 text-gray-700 dark:text-gray-300">
-                                    {item.estadoAnterior}
-                                  </span>
-                                )}
-                                {item.estadoAnterior && item.estadoNuevo && (
-                                  <span className="text-gray-400">→</span>
-                                )}
-                                {item.estadoNuevo && (
-                                  <span className="px-2 py-1 rounded bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400">
-                                    {item.estadoNuevo}
-                                  </span>
-                                )}
-                              </div>
-                            )}
+                              )}
+                            </div>
                           </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+
+                  {/* Paginación */}
+                  {totalPages > 1 && (
+                    <Pagination
+                      currentPage={currentPage}
+                      totalPages={totalPages}
+                      onPageChange={setCurrentPage}
+                      totalItems={totalItems}
+                      itemsPerPage={itemsPerPage}
+                      className="mt-6 pt-6 border-t border-gray-200 dark:border-zinc-700"
+                    />
+                  )}
+                </>
               )}
             </div>
           </div>

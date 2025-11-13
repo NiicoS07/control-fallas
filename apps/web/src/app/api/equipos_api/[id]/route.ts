@@ -217,7 +217,8 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     }
 
     // Validar cambio de estado operativo si se proporciona
-    if (data.estadoOperativo && data.estadoOperativo !== equipoActual.estadoOperativo) {
+    // Saltar validación si viene con _allowSetActive (desde asignación de layout)
+    if (data.estadoOperativo && data.estadoOperativo !== equipoActual.estadoOperativo && !b._allowSetActive) {
       // Validar si puede cambiar de estado
       try {
         validarCambioEstadoOperativo(

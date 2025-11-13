@@ -152,8 +152,7 @@ export default function AsignarEquiposPage() {
 
   // Filtros
   const [searchTerm, setSearchTerm] = useState("");
-  const [estadoOperativoFiltro, setEstadoOperativoFiltro] = useState<EstadoOperativo[]>(["INACTIVO"]);
-  const [estadoTecnicoFiltro, setEstadoTecnicoFiltro] = useState<EstadoTecnico[]>(["OK", "FALLA_REPORTADA", "EN_REPARACION", "REPARADO"]);
+  const [estadoTecnicoFiltro, setEstadoTecnicoFiltro] = useState<EstadoTecnico[]>([]);
   const [tiposFiltro, setTiposFiltro] = useState<string[]>([]);
   const [tiposDisponibles, setTiposDisponibles] = useState<string[]>([]);
 
@@ -253,7 +252,7 @@ export default function AsignarEquiposPage() {
       setGrid(gridWithEquipos);
       setLaboratorio({ ...labData, layoutJson: gridWithEquipos });
 
-      // Fetch equipos disponibles (INACTIVO, FALLA_REPORTADA, EN_REPARACION)
+      // Fetch equipos disponibles según filtros (por defecto: ACTIVO e INACTIVO, todos los estados técnicos)
       // Pasar el grid actualizado para evitar usar el estado antiguo
       await fetchEquiposDisponibles(gridWithEquipos);
     } catch (error) {
@@ -267,16 +266,9 @@ export default function AsignarEquiposPage() {
   async function fetchEquiposDisponibles(currentGrid?: Slot[][]) {
     setLoadingEquipos(true);
     try {
-      // Construir filtros para ambos estados
-      const estadosOperativos = estadoOperativoFiltro.length > 0
-        ? estadoOperativoFiltro.join(",")
-        : "ACTIVO,INACTIVO,DADO_BAJA";
-      const estadosTecnicos = estadoTecnicoFiltro.length > 0
-        ? estadoTecnicoFiltro.join(",")
-        : "OK,FALLA_REPORTADA,EN_REPARACION,REPARADO";
-
+      // Siempre traer equipos ACTIVO e INACTIVO, con todos los estados técnicos
       const res = await fetch(
-        `/api/equipos_api?estadosOperativos=${estadosOperativos}&estadosTecnicos=${estadosTecnicos}`,
+        `/api/equipos_api?estadosOperativos=ACTIVO,INACTIVO&estadosTecnicos=OK,FALLA_REPORTADA,EN_REPARACION,REPARADO`,
         { cache: "no-store" }
       );
       const data = await res.json();
@@ -293,7 +285,7 @@ export default function AsignarEquiposPage() {
 
       setEquiposDisponibles(equiposLibres);
 
-      // Extraer tipos únicos para el filtro
+      // Extraer tipos únicos para el filtro (todos los disponibles, no filtrados)
       const tipos = Array.from(new Set(equiposLibres.map((eq: Equipo) => eq.tipo.nombre))).sort() as string[];
       setTiposDisponibles(tipos);
     } catch (error) {
@@ -303,12 +295,7 @@ export default function AsignarEquiposPage() {
     }
   }
 
-  // Refetch equipos cuando cambian los filtros (NO cuando cambia grid)
-  useEffect(() => {
-    if (!loading) {
-      fetchEquiposDisponibles(grid);
-    }
-  }, [estadoOperativoFiltro, estadoTecnicoFiltro]);
+  // Ya no necesitamos refetch cuando cambian filtros porque filtramos localmente
 
 
   // ------------------- Drag and Drop -------------------
@@ -523,8 +510,9 @@ export default function AsignarEquiposPage() {
     const prevEquipo = slot.equipo;
 
     // Determinar nuevo estado del equipo que se está colocando
-    // Solo cambiar a ACTIVO si está INACTIVO, mantener otros estados (FALLA_REPORTADA, EN_REPARACION)
-    const nuevoEstadoDragged = draggedEquipo.estadoOperativo === "INACTIVO" ? "ACTIVO" : draggedEquipo.estadoOperativo;
+    // Cambiar a ACTIVO cuando se asigna (excepto si está DADO_BAJA)
+    // El estado técnico (FALLA_REPORTADA, EN_REPARACION) se mantiene independiente
+    const nuevoEstadoDragged = draggedEquipo.estadoOperativo === "DADO_BAJA" ? "DADO_BAJA" : "ACTIVO";
     const nuevoEstadoPrev = prevEquipo && prevEquipo.estadoOperativo === "ACTIVO" ? "INACTIVO" : prevEquipo?.estadoOperativo;
 
     // Preparar el grid actualizado con los equipos completos
@@ -562,7 +550,7 @@ export default function AsignarEquiposPage() {
 
     const mensajeAsignacion = nuevoEstadoDragged === "ACTIVO"
       ? "Equipo asignado y activado correctamente"
-      : `Equipo asignado (mantiene estado: ${nuevoEstadoDragged})`;
+      : `Equipo asignado (estado: ${nuevoEstadoDragged})`;
     toast.success(mensajeAsignacion);
 
     // ✅ GUARDAR EN BACKGROUND (no bloqueante)
@@ -668,7 +656,13 @@ export default function AsignarEquiposPage() {
 
     // Actualizar la lista de equipos disponibles localmente
     const equipoActualizado = { ...slot.equipo, estadoOperativo: nuevoEstado, laboratorioId: undefined };
-    setEquiposDisponibles(prev => [...prev, equipoActualizado]);
+    setEquiposDisponibles(prev => {
+      const nuevosEquipos = [...prev, equipoActualizado];
+      // Actualizar tipos disponibles
+      const nuevosTipos = Array.from(new Set(nuevosEquipos.map(eq => eq.tipo.nombre))).sort() as string[];
+      setTiposDisponibles(nuevosTipos);
+      return nuevosEquipos;
+    });
 
     const mensaje = nuevoEstado === "INACTIVO"
       ? "Equipo removido y cambiado a INACTIVO"
@@ -805,7 +799,10 @@ export default function AsignarEquiposPage() {
     const matchesTipo =
       tiposFiltro.length === 0 || tiposFiltro.includes(eq.tipo.nombre);
 
-    return matchesSearch && matchesTipo;
+    const matchesEstadoTecnico =
+      estadoTecnicoFiltro.length === 0 || estadoTecnicoFiltro.includes(eq.estadoTecnico);
+
+    return matchesSearch && matchesTipo && matchesEstadoTecnico;
   });
 
   // Paginación usando el hook personalizado
@@ -822,7 +819,7 @@ export default function AsignarEquiposPage() {
   // Resetear a página 0 cuando cambien los filtros
   useEffect(() => {
     resetPage();
-  }, [searchTerm, tiposFiltro, estadoOperativoFiltro, estadoTecnicoFiltro, resetPage]);
+  }, [searchTerm, tiposFiltro, estadoTecnicoFiltro, resetPage]);
 
   if (loading) {
     return (
@@ -1203,10 +1200,9 @@ export default function AsignarEquiposPage() {
             <div className="mb-4 space-y-3">
               <div className="flex justify-between items-center mb-2">
                 <p className="text-xs font-medium text-gray-700">Filtros</p>
-                {(estadoOperativoFiltro.length > 0 || estadoTecnicoFiltro.length > 0 || tiposFiltro.length > 0) && (
+                {(estadoTecnicoFiltro.length > 0 || tiposFiltro.length > 0) && (
                   <button
                     onClick={() => {
-                      setEstadoOperativoFiltro([]);
                       setEstadoTecnicoFiltro([]);
                       setTiposFiltro([]);
                     }}
@@ -1218,36 +1214,7 @@ export default function AsignarEquiposPage() {
                 )}
               </div>
 
-              <div className="p-3 bg-gray-50/50 rounded-lg border border-gray-100">
-                <p className="text-xs font-medium text-gray-700 mb-2 flex items-center gap-2">
-                  <Filter className="w-3 h-3" />
-                  Estados Operativos:
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {(["INACTIVO", "ACTIVO"] as EstadoOperativo[]).map((estado) => (
-                    <button
-                      key={estado}
-                      onClick={() => {
-                        if (estadoOperativoFiltro.includes(estado)) {
-                          setEstadoOperativoFiltro(estadoOperativoFiltro.filter((e) => e !== estado));
-                        } else {
-                          setEstadoOperativoFiltro([...estadoOperativoFiltro, estado]);
-                        }
-                      }}
-                      disabled={loadingEquipos}
-                      className={`px-3 py-1.5 text-xs rounded-lg transition-all duration-200 font-medium disabled:opacity-50 disabled:cursor-not-allowed ${
-                        estadoOperativoFiltro.includes(estado)
-                          ? "bg-indigo-500 text-white shadow-sm hover:bg-indigo-600"
-                          : "bg-white text-gray-600 border border-gray-200 hover:border-indigo-300 hover:bg-indigo-50"
-                      }`}
-                    >
-                      {estado.replace(/_/g, " ")}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="p-3 bg-amber-50/50 rounded-lg border border-amber-100 mt-2">
+              <div className="p-3 bg-amber-50/50 rounded-lg border border-amber-100">
                 <p className="text-xs font-medium text-gray-700 mb-2 flex items-center gap-2">
                   <Filter className="w-3 h-3" />
                   Estados Técnicos:
