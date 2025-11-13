@@ -69,8 +69,7 @@ export default function AsignarEquiposAulaPage() {
   const [isOverDropZone, setIsOverDropZone] = useState(false);
 
   // Filtros
-  const [estadoOperativoFiltro, setEstadoOperativoFiltro] = useState<EstadoOperativo[]>(["INACTIVO"]);
-  const [estadoTecnicoFiltro, setEstadoTecnicoFiltro] = useState<EstadoTecnico[]>(["OK", "FALLA_REPORTADA", "EN_REPARACION", "REPARADO"]);
+  const [estadoTecnicoFiltro, setEstadoTecnicoFiltro] = useState<EstadoTecnico[]>([]);
   const [tiposFiltro, setTiposFiltro] = useState<string[]>([]);
   const [tiposDisponibles, setTiposDisponibles] = useState<string[]>([]);
 
@@ -134,15 +133,9 @@ export default function AsignarEquiposAulaPage() {
   async function fetchEquiposDisponibles(currentGrid?: Slot[][]) {
     setLoadingEquipos(true);
     try {
-      const estadosOperativos = estadoOperativoFiltro.length > 0
-        ? estadoOperativoFiltro.join(",")
-        : "ACTIVO,INACTIVO,DADO_BAJA";
-      const estadosTecnicos = estadoTecnicoFiltro.length > 0
-        ? estadoTecnicoFiltro.join(",")
-        : "OK,FALLA_REPORTADA,EN_REPARACION,REPARADO";
-
+      // Siempre traer equipos ACTIVO e INACTIVO, con todos los estados técnicos
       const res = await fetch(
-        `/api/equipos_api?estadosOperativos=${estadosOperativos}&estadosTecnicos=${estadosTecnicos}`,
+        `/api/equipos_api?estadosOperativos=ACTIVO,INACTIVO&estadosTecnicos=OK,FALLA_REPORTADA,EN_REPARACION,REPARADO`,
         { cache: "no-store" }
       );
       const data = await res.json();
@@ -162,6 +155,7 @@ export default function AsignarEquiposAulaPage() {
 
       setEquiposDisponibles(proyectores);
 
+      // Extraer tipos únicos para el filtro (todos los disponibles, no filtrados)
       const tipos = Array.from(new Set(proyectores.map((eq: Equipo) => eq.tipo.nombre))).sort() as string[];
       setTiposDisponibles(tipos);
     } catch (error) {
@@ -171,11 +165,7 @@ export default function AsignarEquiposAulaPage() {
     }
   }
 
-  useEffect(() => {
-    if (!loading) {
-      fetchEquiposDisponibles(grid);
-    }
-  }, [estadoOperativoFiltro, estadoTecnicoFiltro]);
+  // Ya no necesitamos refetch cuando cambian filtros porque filtramos localmente
 
   // ------------------- Drag and Drop -------------------
   function handleDragStartEquipo(equipo: Equipo) {
@@ -218,7 +208,11 @@ export default function AsignarEquiposAulaPage() {
       if (prev.find(eq => eq.id === draggedEquipo.id)) {
         return prev;
       }
-      return [...prev, equipoActualizado];
+      const nuevosEquipos = [...prev, equipoActualizado];
+      // Actualizar tipos disponibles
+      const nuevosTipos = Array.from(new Set(nuevosEquipos.map(eq => eq.tipo.nombre))).sort() as string[];
+      setTiposDisponibles(nuevosTipos);
+      return nuevosEquipos;
     });
 
     const mensaje = nuevoEstadoOperativo === "INACTIVO"
@@ -393,7 +387,13 @@ export default function AsignarEquiposAulaPage() {
     setGrid(updatedGrid);
 
     const equipoActualizado = { ...slot.equipo, estadoOperativo: nuevoEstadoOperativo, aulaId: undefined };
-    setEquiposDisponibles(prev => [...prev, equipoActualizado]);
+    setEquiposDisponibles(prev => {
+      const nuevosEquipos = [...prev, equipoActualizado];
+      // Actualizar tipos disponibles
+      const nuevosTipos = Array.from(new Set(nuevosEquipos.map(eq => eq.tipo.nombre))).sort() as string[];
+      setTiposDisponibles(nuevosTipos);
+      return nuevosEquipos;
+    });
 
     const mensaje = nuevoEstadoOperativo === "INACTIVO"
       ? "Equipo removido y cambiado a INACTIVO"
@@ -431,7 +431,10 @@ export default function AsignarEquiposAulaPage() {
     const matchesTipo =
       tiposFiltro.length === 0 || tiposFiltro.includes(eq.tipo.nombre);
 
-    return matchesTipo;
+    const matchesEstadoTecnico =
+      estadoTecnicoFiltro.length === 0 || estadoTecnicoFiltro.includes(eq.estadoTecnico);
+
+    return matchesTipo && matchesEstadoTecnico;
   });
 
   // Paginación usando el hook personalizado
@@ -448,7 +451,7 @@ export default function AsignarEquiposAulaPage() {
   // Resetear a página 0 cuando cambien los filtros
   useEffect(() => {
     resetPage();
-  }, [tiposFiltro, estadoOperativoFiltro, estadoTecnicoFiltro, resetPage]);
+  }, [tiposFiltro, estadoTecnicoFiltro, resetPage]);
 
   if (loading) {
     return (
@@ -611,10 +614,9 @@ export default function AsignarEquiposAulaPage() {
             <div className="mb-4 space-y-3">
               <div className="flex justify-between items-center mb-2">
                 <p className="text-xs font-medium text-gray-700">Filtros</p>
-                {(estadoOperativoFiltro.length > 0 || estadoTecnicoFiltro.length > 0 || tiposFiltro.length > 0) && (
+                {(estadoTecnicoFiltro.length > 0 || tiposFiltro.length > 0) && (
                   <button
                     onClick={() => {
-                      setEstadoOperativoFiltro([]);
                       setEstadoTecnicoFiltro([]);
                       setTiposFiltro([]);
                     }}
