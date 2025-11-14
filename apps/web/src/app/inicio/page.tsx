@@ -49,8 +49,7 @@ export default function InicioPage() {
 
           {/* Columna derecha → lista de fallas */}
           <div className="hidden md:block bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-xl shadow p-4">
-            <h3 className="font-semibold text-gray-900 dark:text-gray-100 mb-4">Fallas recientes</h3>
-            <ListaFallas />
+            <ListaFallas title="Fallas recientes" />
           </div>
         </div>
       </main>

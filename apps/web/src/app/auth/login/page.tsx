@@ -129,19 +129,19 @@ function LoginForm() {
             <div className="rounded-3xl border border-gray-100 bg-white/90 p-8 shadow-xl backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/90">
               <div className="mb-8 text-center">
                 <div className="mb-4 flex items-center justify-center gap-3">
-                  <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-2xl border border-red-200 bg-white shadow-sm dark:border-red-500/70 dark:bg-zinc-900">
+                  <div className="flex h-9 w-9 items-center justify-center overflow-hidden  border-red-200 bg-white shadow-sm dark:border-red-500/70 dark:bg-zinc-900">
                     <Image
-                      src="/imagenes/inacap_logo_app_borde_rojo.png"
+                      src="/imagenes/inacap_logo_simbolo.png"
                       alt="Logo Inacap"
-                      width={48}
-                      height={48}
+                      width={42}
+                      height={42}
                       className="h-full w-full object-cover"
                     />
                   </div>
                   <h1 className="text-3xl font-semibold text-gray-900 dark:text-gray-50">Inicia sesión</h1>
                 </div>
                 <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
-                  Usa tu correo institucional para ingresar al sistema de control de fallas.
+                  Usa tu correo para ingresar al sistema de control de fallas de Inacap.
                 </p>
               </div>
 

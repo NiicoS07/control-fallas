@@ -6,6 +6,10 @@ import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import { AlertCircle, Loader2, RefreshCw } from "lucide-react";
 import { Pagination, usePagination } from "@/app/components/Pagination";
 
+interface ListaFallasProps {
+  title?: string;
+}
+
 interface Ticket {
   id: number;
   titulo: string | null;
@@ -20,7 +24,7 @@ interface Ticket {
   reportadoPor: string;
 }
 
-export default function ListaFallas() {
+export default function ListaFallas({ title }: ListaFallasProps = {}) {
   const router = useRouter();
   const [fallas, setFallas] = useState<Ticket[]>([]);
   const [loading, setLoading] = useState(true);
@@ -115,15 +119,20 @@ export default function ListaFallas() {
   return (
     <div className="space-y-3">
       {/* Botón de refresh */}
-      <div className="flex justify-end">
-        <button
-          onClick={handleRefresh}
-          disabled={refreshing}
-          className="flex items-center gap-2 px-3 py-1.5 text-sm text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 hover:bg-gray-100 dark:hover:bg-zinc-800 rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
-          {refreshing ? 'Actualizando...' : 'Actualizar'}
-        </button>
+      <div className="flex items-center justify-between gap-2">
+        {title && (
+          <h3 className="text-base font-semibold text-gray-900 dark:text-gray-100">{title}</h3>
+        )}
+        <div className="flex justify-end flex-1">
+          <button
+            onClick={handleRefresh}
+            disabled={refreshing}
+            className="flex items-center gap-2 px-3 py-1.5 text-sm text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 hover:bg-gray-100 dark:hover:bg-zinc-800 rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+            {refreshing ? 'Actualizando...' : 'Actualizar'}
+          </button>
+        </div>
       </div>
 
       <ul className="divide-y divide-gray-200 dark:divide-zinc-700 text-sm">
