@@ -102,7 +102,7 @@ export async function GET(
         estadoOperativo: true,
         estadoTecnico: true,
         rol: true,
-        tipo: { select: { nombre: true } },
+        tipo: { select: { nombre: true, icono: true } },
         marca: { select: { nombre: true } },
         modelo: { select: { nombre: true } },
         credencialDocente: {

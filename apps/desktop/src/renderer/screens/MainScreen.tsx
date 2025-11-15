@@ -511,16 +511,14 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
         return;
       }
 
-      // Actualización granular basada en el tipo de evento
+      // Actualización basada en el tipo de evento
       switch (data.type) {
         case 'item-repair-started':
         case 'item-resolved':
         case 'equipo-updated':
-          // Solo actualizar el equipo específico
-          if (data.equipoId) {
-            console.log(`🔄 Actualizando equipo ${data.equipoId}`);
-            updateEquipoInLayout(data.equipoId);
-          }
+          // Recargar laboratorio para obtener los datos actualizados
+          console.log(`🔄 Equipo actualizado, recargando laboratorio`);
+          fetchLaboratorio();
           // Actualizar el ticket relacionado si existe
           if (data.ticketId) {
             updateTicket(data.ticketId);
@@ -528,29 +526,20 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
           break;
 
         case 'ticket-created':
-          // Recargar solo tickets cuando se crea uno nuevo
-          console.log(`🎫 Ticket creado, recargando tickets`);
+          // Recargar tickets y laboratorio
+          console.log(`🎫 Ticket creado, recargando datos`);
           fetchTickets();
-          // Si el ticket es de equipos de este laboratorio, actualizar equipos
-          if (data.equipoIds && Array.isArray(data.equipoIds)) {
-            data.equipoIds.forEach((equipoId: number) => {
-              updateEquipoInLayout(equipoId);
-            });
-          }
+          fetchLaboratorio();
           break;
 
         case 'ticket-closed':
         case 'ticket-cancelled':
-          // Actualizar tickets afectados
+          // Recargar todo para asegurar sincronización
+          console.log(`🎫 Ticket cerrado/cancelado, recargando datos`);
+          fetchTickets();
+          fetchLaboratorio();
           if (data.ticketId) {
             updateTicket(data.ticketId);
-          }
-          // Actualizar equipos afectados
-          if (data.equipoIds && Array.isArray(data.equipoIds)) {
-            console.log(`🔄 Actualizando ${data.equipoIds.length} equipos del ticket`);
-            data.equipoIds.forEach((equipoId: number) => {
-              updateEquipoInLayout(equipoId);
-            });
           }
           break;
 
@@ -581,10 +570,8 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
         case 'laboratorio-updated':
         case 'aula-updated':
           // Cambio en el layout, recargar laboratorio completo
-          if (data.hasLayoutChange) {
-            console.log(`🏗️ Layout actualizado, recargando laboratorio`);
-            fetchLaboratorio();
-          }
+          console.log(`🏗️ Layout actualizado, recargando laboratorio`);
+          fetchLaboratorio();
           break;
 
         case 'equipo-deleted':
@@ -603,7 +590,7 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
     return () => {
       unsubscribe();
     };
-  }, [fetchLaboratorio, fetchTickets, updateEquipoInLayout, updateTicket, addNotification]);
+  }, [fetchLaboratorio, fetchTickets, updateTicket, addNotification]);
 
   // Efecto para abrir ticket cuando se hace clic en una notificación
   useEffect(() => {
