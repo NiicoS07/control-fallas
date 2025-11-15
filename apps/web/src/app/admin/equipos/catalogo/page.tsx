@@ -9,12 +9,13 @@ import {
   ChevronRight,
   Settings,
   X,
-  Microscope,
+  Beaker,
   School,
   MapPin,
   GraduationCap,
   Info,
   Circle,
+  Loader2,
 } from "lucide-react";
 import { TipoIcon } from "@/components/ui/TipoIcon";
 import { IconSelector } from "@/components/ui/IconSelector";
@@ -42,7 +43,7 @@ type ModalData =
 
 /* ---------- estilos reutilizables ---------- */
 const btnPrimary =
-  "inline-flex items-center justify-center gap-2 h-9 px-3 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-medium whitespace-nowrap shadow shrink-0 transition-colors";
+  "inline-flex items-center justify-center gap-2 h-9 px-3 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-medium whitespace-nowrap shadow shrink-0 transition-colors disabled:opacity-50 disabled:cursor-not-allowed";
 
 const btnSecondary =
   "inline-flex items-center justify-center gap-2 h-9 px-3 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 text-sm font-medium whitespace-nowrap transition-colors";
@@ -63,6 +64,7 @@ function ModalEditor({
   initialIcono,
   showIconSelector,
   loading,
+  loadingIcon,
   onCancel,
   onSave,
 }: {
@@ -72,6 +74,7 @@ function ModalEditor({
   initialIcono?: string;
   showIconSelector?: boolean;
   loading?: boolean;
+  loadingIcon?: boolean;
   onCancel: () => void;
   onSave: (nombre: string, icono?: string) => void;
 }) {
@@ -85,29 +88,34 @@ function ModalEditor({
       <div className="absolute inset-0 bg-black/60" onClick={onCancel} />
       <div className="relative min-h-screen w-full flex items-center justify-center p-4">
         <div
-          className="bg-white rounded-xl shadow-lg p-6 w-full max-w-md relative max-h-[90vh] overflow-y-auto"
+          className="bg-white dark:bg-zinc-900 rounded-xl shadow-lg p-6 w-full max-w-md relative max-h-[90vh] overflow-y-auto"
           onClick={(e) => e.stopPropagation()}
         >
-          <h3 className="text-lg font-semibold mb-4">{title}</h3>
+          <h3 className="text-lg font-semibold mb-4 text-gray-900 dark:text-white">{title}</h3>
 
           <div className="space-y-4">
-            <label className="block text-sm font-medium text-gray-600">
+            <label className="block text-sm font-medium text-gray-600 dark:text-gray-300">
               Nombre
               <input
                 type="text"
                 value={nombre}
                 onChange={(e) => setNombre(clampName(e.target.value, maxLength))}
                 maxLength={maxLength}
-                className="border rounded-lg w-full px-3 py-2 mt-1"
+                className="border rounded-lg w-full px-3 py-2 mt-1 dark:bg-zinc-800 dark:border-zinc-700 dark:text-white"
+                disabled={loading}
               />
-              <span className="text-xs text-gray-500">Máx. {maxLength} caracteres</span>
+              <span className="text-xs text-gray-500 dark:text-gray-400">
+                Máx. {maxLength} caracteres
+              </span>
             </label>
 
-            {showIconSelector && <IconSelector selected={icono} onSelect={setIcono} />}
+            {showIconSelector && (
+              <IconSelector selected={icono} onSelect={setIcono} loading={loadingIcon} />
+            )}
           </div>
 
           <div className="flex justify-end gap-2 mt-6">
-            <button onClick={onCancel} className={btnSecondary}>
+            <button onClick={onCancel} className={btnSecondary} disabled={loading}>
               Cancelar
             </button>
             <button
@@ -119,13 +127,20 @@ function ModalEditor({
               className={btnPrimary}
               disabled={loading}
             >
-              Guardar
+              {loading ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Guardando...
+                </>
+              ) : (
+                "Guardar"
+              )}
             </button>
           </div>
 
           <button
             onClick={onCancel}
-            className="absolute top-2 right-3 text-gray-400 hover:text-gray-600 text-2xl leading-none"
+            className="absolute top-2 right-3 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 text-2xl leading-none"
             aria-label="Cerrar"
           >
             ×
@@ -163,17 +178,17 @@ function ConfigModal({
       <div className="absolute inset-0 bg-black/60" onClick={onClose} />
       <div className="relative min-h-screen w-full flex items-center justify-center p-4">
         <div
-          className="bg-white rounded-xl shadow-lg p-6 w-full max-w-2xl relative max-h-[90vh] overflow-y-auto"
+          className="bg-white dark:bg-zinc-900 rounded-xl shadow-lg p-6 w-full max-w-2xl relative max-h-[90vh] overflow-y-auto"
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-lg font-semibold flex items-center gap-2">
+          <div className="flex items-center justify-between mb-6">
+            <h3 className="text-lg font-semibold flex items-center gap-2 text-gray-900 dark:text-white">
               <Settings className="w-5 h-5 text-red-600" />
               Configuración de "{tipo.nombre}"
             </h3>
             <button
               onClick={onClose}
-              className="text-gray-400 hover:text-gray-600 p-1 rounded hover:bg-gray-100"
+              className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 p-1 rounded hover:bg-gray-100 dark:hover:bg-zinc-800"
             >
               <X className="w-5 h-5" />
             </button>
@@ -181,21 +196,21 @@ function ConfigModal({
 
           <div className="space-y-4">
             {/* Ubicaciones permitidas */}
-            <div className="bg-gray-50 rounded-lg p-4 border border-gray-200">
-              <h5 className="text-sm font-semibold text-gray-700 mb-3 flex items-center gap-2">
-                <Circle className="w-2 h-2 fill-blue-500 text-blue-500" />
+            <div className="bg-gray-50 dark:bg-zinc-800 rounded-lg p-4 border border-gray-200 dark:border-zinc-700">
+              <h5 className="text-sm font-semibold text-gray-700 dark:text-gray-200 mb-3 flex items-center gap-2">
+                <Beaker className="w-4 h-4 text-blue-600" />
                 Ubicaciones permitidas
               </h5>
-              <div className="mb-3 px-3 py-2 bg-blue-50 border border-blue-200 rounded-lg flex items-start gap-2">
-                <Info className="w-4 h-4 text-blue-600 mt-0.5 flex-shrink-0" />
-                <p className="text-xs text-blue-700">
+              <div className="mb-3 px-3 py-2 bg-blue-50 dark:bg-blue-500/10 border border-blue-200 dark:border-blue-500/30 rounded-lg flex items-start gap-2">
+                <Info className="w-4 h-4 text-blue-600 dark:text-blue-400 mt-0.5 flex-shrink-0" />
+                <p className="text-xs text-blue-700 dark:text-blue-300">
                   <strong>Nota:</strong> Todos los equipos pueden estar sin ubicación específica por
                   defecto. Solo marca las ubicaciones donde <em>sí</em> quieres permitir este tipo.
                 </p>
               </div>
 
               <div className="space-y-2.5 pl-2">
-                <label className="flex items-center gap-3 text-sm cursor-pointer hover:bg-white p-2 rounded transition">
+                <label className="flex items-center gap-3 text-sm cursor-pointer hover:bg-white dark:hover:bg-zinc-700 p-2 rounded transition">
                   <input
                     type="checkbox"
                     checked={tipo.allowLaboratorio}
@@ -203,15 +218,17 @@ function ConfigModal({
                     disabled={loadingFlags[`${tipo.id}-allowLaboratorio`]}
                     className="w-4 h-4 text-blue-600 disabled:opacity-50 disabled:cursor-not-allowed"
                   />
-                  <Microscope className="w-4 h-4 text-blue-600" />
-                  <span className={`flex-1 ${loadingFlags[`${tipo.id}-allowLaboratorio`] ? "opacity-50" : ""}`}>
+                  <Beaker className="w-4 h-4 text-blue-600" />
+                  <span
+                    className={`flex-1 dark:text-gray-200 ${loadingFlags[`${tipo.id}-allowLaboratorio`] ? "opacity-50" : ""}`}
+                  >
                     {loadingFlags[`${tipo.id}-allowLaboratorio`] ? "Actualizando..." : "Laboratorio"}
                   </span>
                 </label>
 
                 {tipo.allowLaboratorio && (
-                  <div className="ml-7 pl-3 border-l-2 border-blue-200 space-y-2">
-                    <label className="flex items-center gap-3 text-sm cursor-pointer hover:bg-blue-50 p-2 rounded transition">
+                  <div className="ml-7 pl-3 border-l-2 border-blue-200 dark:border-blue-500/30 space-y-2">
+                    <label className="flex items-center gap-3 text-sm cursor-pointer hover:bg-blue-50 dark:hover:bg-blue-500/10 p-2 rounded transition">
                       <input
                         type="checkbox"
                         checked={(tipo.maxPorLaboratorio ?? null) === 1}
@@ -220,7 +237,9 @@ function ConfigModal({
                         className="w-4 h-4 text-blue-600 disabled:opacity-50 disabled:cursor-not-allowed"
                       />
                       <MapPin className="w-3.5 h-3.5 text-blue-600" />
-                      <span className={`flex-1 text-xs ${loadingFlags[`${tipo.id}-maxPorLaboratorio`] ? "opacity-50" : ""}`}>
+                      <span
+                        className={`flex-1 text-xs dark:text-gray-200 ${loadingFlags[`${tipo.id}-maxPorLaboratorio`] ? "opacity-50" : ""}`}
+                      >
                         {loadingFlags[`${tipo.id}-maxPorLaboratorio`]
                           ? "Actualizando..."
                           : "Único por laboratorio (máx. 1)"}
@@ -229,7 +248,7 @@ function ConfigModal({
                   </div>
                 )}
 
-                <label className="flex items-center gap-3 text-sm cursor-pointer hover:bg-white p-2 rounded transition">
+                <label className="flex items-center gap-3 text-sm cursor-pointer hover:bg-white dark:hover:bg-zinc-700 p-2 rounded transition">
                   <input
                     type="checkbox"
                     checked={tipo.allowAula}
@@ -238,14 +257,16 @@ function ConfigModal({
                     className="w-4 h-4 text-green-600 disabled:opacity-50 disabled:cursor-not-allowed"
                   />
                   <School className="w-4 h-4 text-green-600" />
-                  <span className={`flex-1 ${loadingFlags[`${tipo.id}-allowAula`] ? "opacity-50" : ""}`}>
+                  <span
+                    className={`flex-1 dark:text-gray-200 ${loadingFlags[`${tipo.id}-allowAula`] ? "opacity-50" : ""}`}
+                  >
                     {loadingFlags[`${tipo.id}-allowAula`] ? "Actualizando..." : "Aula"}
                   </span>
                 </label>
 
                 {tipo.allowAula && (
-                  <div className="ml-7 pl-3 border-l-2 border-green-200 space-y-2">
-                    <label className="flex items-center gap-3 text-sm cursor-pointer hover:bg-green-50 p-2 rounded transition">
+                  <div className="ml-7 pl-3 border-l-2 border-green-200 dark:border-green-500/30 space-y-2">
+                    <label className="flex items-center gap-3 text-sm cursor-pointer hover:bg-green-50 dark:hover:bg-green-500/10 p-2 rounded transition">
                       <input
                         type="checkbox"
                         checked={(tipo.maxPorAula ?? null) === 1}
@@ -254,7 +275,9 @@ function ConfigModal({
                         className="w-4 h-4 text-green-600 disabled:opacity-50 disabled:cursor-not-allowed"
                       />
                       <MapPin className="w-3.5 h-3.5 text-green-600" />
-                      <span className={`flex-1 text-xs ${loadingFlags[`${tipo.id}-maxPorAula`] ? "opacity-50" : ""}`}>
+                      <span
+                        className={`flex-1 text-xs dark:text-gray-200 ${loadingFlags[`${tipo.id}-maxPorAula`] ? "opacity-50" : ""}`}
+                      >
                         {loadingFlags[`${tipo.id}-maxPorAula`] ? "Actualizando..." : "Único por aula (máx. 1)"}
                       </span>
                     </label>
@@ -264,13 +287,13 @@ function ConfigModal({
             </div>
 
             {/* Otras configuraciones */}
-            <div className="bg-gray-50 rounded-lg p-4 border border-gray-200">
-              <h5 className="text-sm font-semibold text-gray-700 mb-3 flex items-center gap-2">
+            <div className="bg-gray-50 dark:bg-zinc-800 rounded-lg p-4 border border-gray-200 dark:border-zinc-700">
+              <h5 className="text-sm font-semibold text-gray-700 dark:text-gray-200 mb-3 flex items-center gap-2">
                 <Circle className="w-2 h-2 fill-orange-500 text-orange-500" />
                 Otras configuraciones
               </h5>
               <div className="space-y-2.5 pl-2">
-                <label className="flex items-center gap-3 text-sm cursor-pointer hover:bg-white p-2 rounded transition">
+                <label className="flex items-center gap-3 text-sm cursor-pointer hover:bg-white dark:hover:bg-zinc-700 p-2 rounded transition">
                   <input
                     type="checkbox"
                     checked={tipo.allowRolDocente}
@@ -279,7 +302,9 @@ function ConfigModal({
                     className="w-4 h-4 text-orange-600 disabled:opacity-50 disabled:cursor-not-allowed"
                   />
                   <GraduationCap className="w-4 h-4 text-orange-600" />
-                  <span className={`flex-1 ${loadingFlags[`${tipo.id}-allowRolDocente`] ? "opacity-50" : ""}`}>
+                  <span
+                    className={`flex-1 dark:text-gray-200 ${loadingFlags[`${tipo.id}-allowRolDocente`] ? "opacity-50" : ""}`}
+                  >
                     {loadingFlags[`${tipo.id}-allowRolDocente`]
                       ? "Actualizando..."
                       : "Permite marcar como DOCENTE/ESTUDIANTE"}
@@ -306,7 +331,9 @@ export default function CatalogoPage() {
   const [modelos, setModelos] = useState<Modelo[]>([]);
   const [selectedModeloId, setSelectedModeloId] = useState<number | null>(null);
 
+  const [initialLoading, setInitialLoading] = useState(true);
   const [loading, setLoading] = useState(false);
+  const [loadingIcon, setLoadingIcon] = useState(false);
   const [modal, setModal] = useState<ModalData>(null);
   const [showConfig, setShowConfig] = useState(false);
 
@@ -327,13 +354,49 @@ export default function CatalogoPage() {
     }
   }
 
+  // Precarga inicial de TODO
   useEffect(() => {
-    loadTipos();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    async function loadAll() {
+      setInitialLoading(true);
+      try {
+        // Cargar tipos primero
+        const tiposRes = await fetch("/api/catalogo/tipos");
+        const tiposData = await tiposRes.json();
+        setTipos(tiposData);
+
+        if (tiposData.length > 0) {
+          const firstTipoId = tiposData[0].id;
+          setTipoId(firstTipoId);
+
+          // Cargar marcas del primer tipo
+          const marcasRes = await fetch(`/api/catalogo/marcas?tipoId=${firstTipoId}`);
+          const marcasData = await marcasRes.json();
+          setMarcas(marcasData);
+
+          if (marcasData.length > 0) {
+            const firstMarcaId = marcasData[0].id;
+            setMarcaId(firstMarcaId);
+
+            // Cargar modelos de la primera marca
+            const modelosRes = await fetch(
+              `/api/catalogo/modelos?marcaId=${firstMarcaId}&tipoId=${firstTipoId}`
+            );
+            const modelosData = await modelosRes.json();
+            setModelos(modelosData);
+          }
+        }
+      } catch (error) {
+        console.error("Error loading catalog data:", error);
+      } finally {
+        setInitialLoading(false);
+      }
+    }
+
+    loadAll();
   }, []);
 
   useEffect(() => {
-    if (!tipoId) return;
+    if (!tipoId || initialLoading) return;
     setMarcaId(null);
     setModelos([]);
     setSelectedModeloId(null);
@@ -341,16 +404,16 @@ export default function CatalogoPage() {
       .then((r) => r.json())
       .then(setMarcas)
       .catch(() => setMarcas([]));
-  }, [tipoId]);
+  }, [tipoId, initialLoading]);
 
   useEffect(() => {
-    if (!marcaId || !tipoId) return;
+    if (!marcaId || !tipoId || initialLoading) return;
     setSelectedModeloId(null);
     fetch(`/api/catalogo/modelos?marcaId=${marcaId}&tipoId=${tipoId}`)
       .then((r) => r.json())
       .then(setModelos)
       .catch(() => setModelos([]));
-  }, [marcaId, tipoId]);
+  }, [marcaId, tipoId, initialLoading]);
 
   /* ---------------- CRUD ---------------- */
   async function toggleFlag(
@@ -409,12 +472,20 @@ export default function CatalogoPage() {
     const data = modal?.tipo === "tipo" ? (modal.data as Tipo) : undefined;
     const method = data?.id ? "PUT" : "POST";
     const url = data?.id ? `/api/catalogo/tipos/${data.id}` : `/api/catalogo/tipos`;
+
+    // Si está editando y cambió el icono, mostrar loading en el icono
+    if (data?.id && icono && icono !== data.icono) {
+      setLoadingIcon(true);
+    }
+
     const res = await fetch(url, {
       method,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...data, nombre: clampName(nombre, 20), icono }),
     });
     setLoading(false);
+    setLoadingIcon(false);
+
     if (res.ok) {
       setModal(null);
       loadTipos();
@@ -537,14 +608,26 @@ export default function CatalogoPage() {
       currentTipo.maxPorLaboratorio === 1 ||
       currentTipo.maxPorAula === 1);
 
+  // Estado de carga inicial
+  if (initialLoading) {
+    return (
+      <div className="p-6 flex items-center justify-center min-h-screen">
+        <div className="text-center">
+          <Loader2 className="w-12 h-12 animate-spin text-red-600 mx-auto mb-4" />
+          <p className="text-gray-600 dark:text-gray-400">Cargando catálogo...</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="p-6 space-y-6">
       {/* Header con breadcrumb y botón de config */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-semibold mb-2">Gestor de Catálogo</h1>
+          <h1 className="text-2xl font-semibold mb-2 dark:text-white">Gestor de Catálogo</h1>
           {currentTipo && (
-            <div className="flex items-center gap-2 text-sm text-gray-600">
+            <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
               <TipoIcon iconName={currentTipo.icono} className="w-4 h-4" />
               <span className="font-medium">{currentTipo.nombre}</span>
               {currentMarca && (
@@ -566,14 +649,11 @@ export default function CatalogoPage() {
         {currentTipo && (
           <button
             onClick={() => setShowConfig(true)}
-            className={`${btnSecondary} relative`}
+            className="inline-flex items-center justify-center gap-2 h-9 px-3 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-medium whitespace-nowrap shadow shrink-0 transition-colors"
             title="Configuración del tipo"
           >
             <Settings className="w-4 h-4" />
             Configuración
-            {hasActiveConfig && (
-              <span className="absolute -top-1 -right-1 w-3 h-3 bg-red-500 rounded-full border-2 border-white" />
-            )}
           </button>
         )}
       </div>
@@ -581,27 +661,27 @@ export default function CatalogoPage() {
       {/* 3 Columnas Kanban */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* Columna 1: Tipos */}
-        <section className="bg-white rounded-xl shadow border border-gray-200">
-          <div className="p-4 border-b border-gray-200 bg-gray-50 rounded-t-xl">
+        <section className="bg-white dark:bg-zinc-900 rounded-xl shadow border border-gray-200 dark:border-zinc-700">
+          <div className="p-4 border-b border-gray-200 dark:border-zinc-700 bg-gray-50 dark:bg-zinc-800 rounded-t-xl">
             <div className="flex items-center justify-between mb-2">
-              <h2 className="font-semibold text-gray-800">Tipos de equipo</h2>
+              <h2 className="font-semibold text-gray-800 dark:text-white">Tipos de equipo</h2>
               <button onClick={() => setModal({ tipo: "tipo" })} className={btnPrimary}>
                 <Plus className="w-4 h-4" />
               </button>
             </div>
-            <p className="text-xs text-gray-500">{tipos.length} tipo(s)</p>
+            <p className="text-xs text-gray-500 dark:text-gray-400">{tipos.length} tipo(s)</p>
           </div>
 
           <div className="p-3 space-y-2 max-h-[600px] overflow-y-auto">
             {tipos.map((t) => (
               <div
                 key={t.id}
-                className={`${chipItemBase} ${tipoId === t.id ? chipItemActive : ""}`}
+                className={`${chipItemBase} ${tipoId === t.id ? chipItemActive : ""} dark:bg-zinc-800 dark:border-zinc-700`}
                 onClick={() => setTipoId(t.id)}
               >
                 <div className="flex items-center gap-2 flex-1 min-w-0">
                   <TipoIcon iconName={t.icono} className="w-5 h-5 text-red-600 shrink-0" />
-                  <span className="font-medium text-gray-700 truncate" title={t.nombre}>
+                  <span className="font-medium text-gray-700 dark:text-gray-200 truncate" title={t.nombre}>
                     {t.nombre}
                   </span>
                 </div>
@@ -615,7 +695,7 @@ export default function CatalogoPage() {
                     disabled={deletingTipo === t.id}
                     className="disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    <Edit className="w-4 h-4 text-gray-500 hover:text-blue-600" />
+                    <Edit className="w-4 h-4 text-gray-500 hover:text-blue-600 dark:text-gray-400" />
                   </button>
                   <button
                     onClick={(e) => {
@@ -636,16 +716,18 @@ export default function CatalogoPage() {
               </div>
             ))}
             {tipos.length === 0 && (
-              <p className="text-sm text-gray-500 text-center py-8">No hay tipos registrados.</p>
+              <p className="text-sm text-gray-500 dark:text-gray-400 text-center py-8">
+                No hay tipos registrados.
+              </p>
             )}
           </div>
         </section>
 
         {/* Columna 2: Marcas */}
-        <section className="bg-white rounded-xl shadow border border-gray-200">
-          <div className="p-4 border-b border-gray-200 bg-gray-50 rounded-t-xl">
+        <section className="bg-white dark:bg-zinc-900 rounded-xl shadow border border-gray-200 dark:border-zinc-700">
+          <div className="p-4 border-b border-gray-200 dark:border-zinc-700 bg-gray-50 dark:bg-zinc-800 rounded-t-xl">
             <div className="flex items-center justify-between mb-2">
-              <h2 className="font-semibold text-gray-800">Marcas</h2>
+              <h2 className="font-semibold text-gray-800 dark:text-white">Marcas</h2>
               <button
                 onClick={() => setModal({ tipo: "marca" })}
                 className={btnPrimary}
@@ -654,23 +736,28 @@ export default function CatalogoPage() {
                 <Plus className="w-4 h-4" />
               </button>
             </div>
-            <p className="text-xs text-gray-500">
+            <p className="text-xs text-gray-500 dark:text-gray-400">
               {tipoId ? `${marcas.length} marca(s)` : "Selecciona un tipo"}
             </p>
           </div>
 
           <div className="p-3 space-y-2 max-h-[600px] overflow-y-auto">
             {!tipoId ? (
-              <p className="text-sm text-gray-500 text-center py-8">Selecciona un tipo de equipo</p>
+              <p className="text-sm text-gray-500 dark:text-gray-400 text-center py-8">
+                Selecciona un tipo de equipo
+              </p>
             ) : (
               <>
                 {marcas.map((m) => (
                   <div
                     key={m.id}
-                    className={`${chipItemBase} ${marcaId === m.id ? chipItemActive : ""}`}
+                    className={`${chipItemBase} ${marcaId === m.id ? chipItemActive : ""} dark:bg-zinc-800 dark:border-zinc-700`}
                     onClick={() => setMarcaId(m.id)}
                   >
-                    <span className="font-medium text-gray-700 truncate flex-1" title={m.nombre}>
+                    <span
+                      className="font-medium text-gray-700 dark:text-gray-200 truncate flex-1"
+                      title={m.nombre}
+                    >
                       {m.nombre}
                     </span>
                     <div className="flex gap-2 shrink-0">
@@ -682,7 +769,7 @@ export default function CatalogoPage() {
                         disabled={deletingMarca === m.id}
                         className="disabled:opacity-50 disabled:cursor-not-allowed"
                       >
-                        <Edit className="w-4 h-4 text-gray-500 hover:text-blue-600" />
+                        <Edit className="w-4 h-4 text-gray-500 hover:text-blue-600 dark:text-gray-400" />
                       </button>
                       <button
                         onClick={(e) => {
@@ -704,7 +791,7 @@ export default function CatalogoPage() {
                   </div>
                 ))}
                 {marcas.length === 0 && (
-                  <p className="text-sm text-gray-500 text-center py-8">
+                  <p className="text-sm text-gray-500 dark:text-gray-400 text-center py-8">
                     No hay marcas para este tipo
                   </p>
                 )}
@@ -714,10 +801,10 @@ export default function CatalogoPage() {
         </section>
 
         {/* Columna 3: Modelos */}
-        <section className="bg-white rounded-xl shadow border border-gray-200">
-          <div className="p-4 border-b border-gray-200 bg-gray-50 rounded-t-xl">
+        <section className="bg-white dark:bg-zinc-900 rounded-xl shadow border border-gray-200 dark:border-zinc-700">
+          <div className="p-4 border-b border-gray-200 dark:border-zinc-700 bg-gray-50 dark:bg-zinc-800 rounded-t-xl">
             <div className="flex items-center justify-between mb-2">
-              <h2 className="font-semibold text-gray-800">Modelos</h2>
+              <h2 className="font-semibold text-gray-800 dark:text-white">Modelos</h2>
               <button
                 onClick={() => setModal({ tipo: "modelo" })}
                 className={btnPrimary}
@@ -726,14 +813,16 @@ export default function CatalogoPage() {
                 <Plus className="w-4 h-4" />
               </button>
             </div>
-            <p className="text-xs text-gray-500">
+            <p className="text-xs text-gray-500 dark:text-gray-400">
               {marcaId ? `${modelos.length} modelo(s)` : "Selecciona una marca"}
             </p>
           </div>
 
           <div className="p-3 space-y-2 max-h-[600px] overflow-y-auto">
             {!marcaId ? (
-              <p className="text-sm text-gray-500 text-center py-8">Selecciona una marca</p>
+              <p className="text-sm text-gray-500 dark:text-gray-400 text-center py-8">
+                Selecciona una marca
+              </p>
             ) : (
               <>
                 {modelos.map((m) => (
@@ -741,10 +830,13 @@ export default function CatalogoPage() {
                     key={m.id}
                     className={`${chipItemBase} ${
                       selectedModeloId === m.id ? chipItemActive : ""
-                    }`}
+                    } dark:bg-zinc-800 dark:border-zinc-700`}
                     onClick={() => setSelectedModeloId(m.id)}
                   >
-                    <span className="font-medium text-gray-700 truncate flex-1" title={m.nombre}>
+                    <span
+                      className="font-medium text-gray-700 dark:text-gray-200 truncate flex-1"
+                      title={m.nombre}
+                    >
                       {m.nombre}
                     </span>
                     <div className="flex gap-2 shrink-0">
@@ -756,7 +848,7 @@ export default function CatalogoPage() {
                         disabled={deletingModelo === m.id}
                         className="disabled:opacity-50 disabled:cursor-not-allowed"
                       >
-                        <Edit className="w-4 h-4 text-gray-500 hover:text-blue-600" />
+                        <Edit className="w-4 h-4 text-gray-500 hover:text-blue-600 dark:text-gray-400" />
                       </button>
                       <button
                         onClick={(e) => {
@@ -778,7 +870,7 @@ export default function CatalogoPage() {
                   </div>
                 ))}
                 {modelos.length === 0 && (
-                  <p className="text-sm text-gray-500 text-center py-8">
+                  <p className="text-sm text-gray-500 dark:text-gray-400 text-center py-8">
                     No hay modelos para esta marca
                   </p>
                 )}
@@ -799,6 +891,7 @@ export default function CatalogoPage() {
           initialIcono={modal.tipo === "tipo" ? (modal.data as Tipo)?.icono : undefined}
           showIconSelector={modal.tipo === "tipo"}
           loading={loading}
+          loadingIcon={loadingIcon}
           onCancel={() => setModal(null)}
           onSave={(nombre, icono) => {
             if (modal.tipo === "tipo") handleSaveTipo(nombre, icono);

@@ -2,14 +2,15 @@
 
 import { useState } from "react";
 import { ICONOS_TIPOS_MAP, ICONOS_TIPOS_LABELS, type IconoTipoKey } from "@/lib/iconos-tipos";
-import { Check } from "lucide-react";
+import { Check, Loader2 } from "lucide-react";
 
 interface IconSelectorProps {
   selected: string;
   onSelect: (iconKey: string) => void;
+  loading?: boolean;
 }
 
-export function IconSelector({ selected, onSelect }: IconSelectorProps) {
+export function IconSelector({ selected, onSelect, loading }: IconSelectorProps) {
   const [hoveredIcon, setHoveredIcon] = useState<string | null>(null);
 
   return (
@@ -25,12 +26,13 @@ export function IconSelector({ selected, onSelect }: IconSelectorProps) {
             <button
               key={iconKey}
               type="button"
-              onClick={() => onSelect(iconKey)}
+              onClick={() => !loading && onSelect(iconKey)}
               onMouseEnter={() => setHoveredIcon(iconKey)}
               onMouseLeave={() => setHoveredIcon(null)}
+              disabled={loading}
               className={`
                 relative p-3 rounded-lg border-2 transition-all
-                hover:bg-white hover:shadow-md
+                hover:bg-white hover:shadow-md disabled:cursor-not-allowed disabled:opacity-50
                 ${isSelected
                   ? "border-red-500 bg-red-50"
                   : "border-gray-200 bg-white"
@@ -38,10 +40,14 @@ export function IconSelector({ selected, onSelect }: IconSelectorProps) {
               `}
               title={ICONOS_TIPOS_LABELS[iconKey]}
             >
-              <IconComponent
-                className={`w-6 h-6 mx-auto ${isSelected ? "text-red-600" : "text-gray-700"}`}
-              />
-              {isSelected && (
+              {loading && isSelected ? (
+                <Loader2 className="w-6 h-6 mx-auto text-red-600 animate-spin" />
+              ) : (
+                <IconComponent
+                  className={`w-6 h-6 mx-auto ${isSelected ? "text-red-600" : "text-gray-700"}`}
+                />
+              )}
+              {isSelected && !loading && (
                 <div className="absolute -top-1 -right-1 bg-red-600 rounded-full p-0.5">
                   <Check className="w-3 h-3 text-white" />
                 </div>
@@ -51,11 +57,10 @@ export function IconSelector({ selected, onSelect }: IconSelectorProps) {
         })}
       </div>
 
-      {hoveredIcon && (
-        <div className="text-xs text-center text-gray-600 h-5">
-          {ICONOS_TIPOS_LABELS[hoveredIcon as IconoTipoKey]}
-        </div>
-      )}
+      {/* Altura fija para evitar parpadeos cuando cambia el texto */}
+      <div className="text-xs text-center text-gray-600 h-5 flex items-center justify-center">
+        {hoveredIcon && ICONOS_TIPOS_LABELS[hoveredIcon as IconoTipoKey]}
+      </div>
     </div>
   );
 }
