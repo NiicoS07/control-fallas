@@ -164,7 +164,7 @@ export async function PATCH(
       await publishEvent('equipos-updated', {
         type: 'ticket-cancelled',
         ticketId,
-        equiposIds,
+        equipoIds: equiposIds,
       });
       console.log('📢 Evento publicado: ticket-cancelled', ticketId);
     } catch (e) {

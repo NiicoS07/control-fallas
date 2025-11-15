@@ -149,7 +149,7 @@ export async function POST(
       await publishEvent('equipos-updated', {
         type: 'ticket-closed',
         ticketId,
-        equiposIds,
+        equipoIds: equiposIds,
       });
       console.log('📢 Evento publicado: ticket-closed', ticketId);
     } catch (e) {

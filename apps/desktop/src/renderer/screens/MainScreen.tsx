@@ -384,6 +384,8 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
 
       if (!equipoActualizado) return;
 
+      console.log(`🔄 Actualizando equipo ${equipoId} en layout`, equipoActualizado);
+
       // Actualizar el equipo en el layout existente sin recargar todo
       setLaboratorio((prev) => {
         if (!prev || !prev.layoutJson) return prev;
@@ -394,9 +396,8 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
               return {
                 ...slot,
                 equipo: {
-                  ...slot.equipo,
-                  estadoOperativo: equipoActualizado.estadoOperativo,
-                  estadoTecnico: equipoActualizado.estadoTecnico,
+                  ...equipoActualizado,
+                  tipo: equipoActualizado.tipo || slot.equipo.tipo,
                 },
               };
             }
@@ -502,10 +503,11 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
     const realtimeClient = getRealtimeClient();
 
     const unsubscribe = realtimeClient.subscribe("equipos-updated", (data: any) => {
-      // Si no hay data o type, recargamos todo por seguridad
+      console.log(`🔔 [Realtime] Evento recibido:`, data);
+
+      // Si no hay data o type, solo logueamos y no hacemos nada
       if (!data || !data.type) {
-        fetchLaboratorio();
-        fetchTickets();
+        console.warn('[Realtime] Evento sin tipo, ignorando');
         return;
       }
 
@@ -513,11 +515,13 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
       switch (data.type) {
         case 'item-repair-started':
         case 'item-resolved':
+        case 'equipo-updated':
           // Solo actualizar el equipo específico
           if (data.equipoId) {
+            console.log(`🔄 Actualizando equipo ${data.equipoId}`);
             updateEquipoInLayout(data.equipoId);
           }
-          // Actualizar el ticket relacionado
+          // Actualizar el ticket relacionado si existe
           if (data.ticketId) {
             updateTicket(data.ticketId);
           }
@@ -525,17 +529,28 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
 
         case 'ticket-created':
           // Recargar solo tickets cuando se crea uno nuevo
+          console.log(`🎫 Ticket creado, recargando tickets`);
           fetchTickets();
-          // No mostrar notificación aquí porque el profesor es quien crea el ticket
+          // Si el ticket es de equipos de este laboratorio, actualizar equipos
+          if (data.equipoIds && Array.isArray(data.equipoIds)) {
+            data.equipoIds.forEach((equipoId: number) => {
+              updateEquipoInLayout(equipoId);
+            });
+          }
           break;
 
         case 'ticket-closed':
         case 'ticket-cancelled':
-          // Recargar laboratorio completo para asegurar sincronización correcta
-          fetchLaboratorio();
-          // Actualizar el ticket específico
+          // Actualizar tickets afectados
           if (data.ticketId) {
             updateTicket(data.ticketId);
+          }
+          // Actualizar equipos afectados
+          if (data.equipoIds && Array.isArray(data.equipoIds)) {
+            console.log(`🔄 Actualizando ${data.equipoIds.length} equipos del ticket`);
+            data.equipoIds.forEach((equipoId: number) => {
+              updateEquipoInLayout(equipoId);
+            });
           }
           break;
 
@@ -563,10 +578,24 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
           }
           break;
 
-        default:
-          // Para cualquier otro tipo de evento, recargamos todo
+        case 'laboratorio-updated':
+        case 'aula-updated':
+          // Cambio en el layout, recargar laboratorio completo
+          if (data.hasLayoutChange) {
+            console.log(`🏗️ Layout actualizado, recargando laboratorio`);
+            fetchLaboratorio();
+          }
+          break;
+
+        case 'equipo-deleted':
+          // Recargar laboratorio cuando se elimina un equipo
+          console.log(`🗑️ Equipo eliminado, recargando laboratorio`);
           fetchLaboratorio();
-          fetchTickets();
+          break;
+
+        default:
+          // Para eventos desconocidos, solo logueamos
+          console.warn(`⚠️ Tipo de evento desconocido: ${data.type}`);
           break;
       }
     });
