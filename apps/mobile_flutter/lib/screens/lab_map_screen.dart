@@ -5,6 +5,7 @@ import '../models/laboratorio_model.dart';
 import '../models/equipment_model.dart';
 import '../theme/app_theme.dart';
 import '../utils/estado_helpers.dart';
+import '../utils/icon_mapper.dart';
 
 class LabMapScreen extends StatefulWidget {
   final int laboratorioId;
@@ -158,9 +159,9 @@ class _LabMapScreenState extends State<LabMapScreen> {
     final opacity = getEquipmentOpacity(equipo.estadoOperativo);
     final isGrayedOut = isEquipmentGrayedOut(equipo.estadoOperativo);
 
-    final icon = slot.type == SlotType.proyector
-        ? Icons.video_label
-        : (equipo.rol == 'DOCENTE' ? Icons.person : Icons.computer);
+    // Usar el icono dinámico del tipo de equipo
+    final icon = IconMapper.getIconForTipo(equipo.iconoTipo);
+    final isDocente = equipo.rol == 'DOCENTE';
 
     return GestureDetector(
       onTap: () {
@@ -207,6 +208,30 @@ class _LabMapScreenState extends State<LabMapScreen> {
                   size: 32,
                 ),
               ),
+              // Badge de docente (pequeño icono en esquina)
+              if (isDocente && !isGrayedOut)
+                Positioned(
+                  bottom: 2,
+                  right: 2,
+                  child: Container(
+                    padding: const EdgeInsets.all(2),
+                    decoration: BoxDecoration(
+                      color: Colors.blue,
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.2),
+                          blurRadius: 2,
+                        ),
+                      ],
+                    ),
+                    child: Icon(
+                      Icons.person,
+                      color: Colors.white,
+                      size: 12,
+                    ),
+                  ),
+                ),
               // Show warning icon for equipment with technical issues
               if (equipo.estadoTecnico != 'OK')
                 Positioned(

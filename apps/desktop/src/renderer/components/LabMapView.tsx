@@ -1,5 +1,6 @@
 import React from 'react';
-import { Monitor, User, AlertTriangle, Projector, Check } from 'lucide-react';
+import { Monitor, User, AlertTriangle, Check } from 'lucide-react';
+import { TipoIcon } from './TipoIcon';
 
 type SlotType = 'ESTUDIANTE' | 'DOCENTE' | 'PROYECTOR' | 'PASILLO' | 'BLOQUEADO' | 'VACIO';
 type EstadoOperativo = 'ACTIVO' | 'INACTIVO' | 'DADO_BAJA';
@@ -8,7 +9,7 @@ type EstadoTecnico = 'OK' | 'FALLA_REPORTADA' | 'EN_REPARACION' | 'REPARADO';
 interface Equipo {
   id: number;
   codigoQR?: string;
-  tipo: { nombre: string };
+  tipo: { nombre: string; icono?: string };
   marca?: { nombre: string };
   modelo?: { nombre: string };
   rol?: 'ESTUDIANTE' | 'DOCENTE';
@@ -117,7 +118,7 @@ function LabMapView({
           className={`${sizeClasses} ${baseClasses} border border-dashed border-purple-300 bg-purple-50`}
           title="Proyector"
         >
-          <Projector className={`${iconSize} text-purple-600`} />
+          <TipoIcon iconName="projector" className={`${iconSize} text-purple-600`} />
         </div>
       );
     }
@@ -187,9 +188,6 @@ function LabMapView({
       textColor = 'text-white';
     }
 
-    // Determinar el icono basado en el tipo de slot
-    const Icon = slot.type === 'PROYECTOR' ? Projector : (equipo.rol === 'DOCENTE' ? User : Monitor);
-
     return (
       <button
         key={slot.id}
@@ -198,7 +196,12 @@ function LabMapView({
         title={tooltip}
         className={`${sizeClasses} ${baseClasses} ${buttonClasses} ${bgColor} ${borderColor} ${textColor} shadow-sm ${isSelected && selectionMode ? 'ring-2 ring-orange-300 shadow-lg' : ''}`}
       >
-        <Icon className={iconSize} />
+        <div className="relative">
+          <TipoIcon iconName={equipo.tipo?.icono || 'monitor'} className={iconSize} />
+          {equipo.rol === 'DOCENTE' && (
+            <User className="absolute -top-1 -right-1 h-2.5 w-2.5 sm:h-3 sm:w-3 rounded-full bg-blue-500 p-0.5 text-white shadow" />
+          )}
+        </div>
         {(estadoTecnico === 'FALLA_REPORTADA' || estadoTecnico === 'EN_REPARACION' || estadoOperativo === 'DADO_BAJA') && !isCurrentEquipo && !isSelected && (
           <AlertTriangle className="absolute -top-1 -right-1 h-3.5 w-3.5 sm:h-4 sm:w-4 rounded-full bg-white p-0.5 text-red-600 shadow" />
         )}

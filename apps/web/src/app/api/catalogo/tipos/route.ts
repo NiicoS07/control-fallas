@@ -21,12 +21,13 @@ export async function GET(req: Request) {
       id: true,
       nombre: true,
       slug: true,
+      icono: true,
       allowLaboratorio: true,
       allowAula: true,
       allowSinUbicacion: true,
-      allowRolDocente: true,            
-      maxPorLaboratorio: true,         
-      maxPorAula: true,                 
+      allowRolDocente: true,
+      maxPorLaboratorio: true,
+      maxPorAula: true,
     },
     orderBy: { nombre: "asc" },
   });
@@ -50,14 +51,15 @@ export async function POST(req: Request) {
     data: {
       nombre,
       slug: toSlug(nombre),
+      icono: body?.icono || "monitor-speaker",
       allowLaboratorio: body?.allowLaboratorio ?? true,
       allowAula: body?.allowAula ?? false,
       allowSinUbicacion: body?.allowSinUbicacion ?? true,
-      allowRolDocente: !!body?.allowRolDocente,                    
-      maxPorLaboratorio: posIntOrNull(body?.maxPorLaboratorio),    
-      maxPorAula: posIntOrNull(body?.maxPorAula),                  
+      allowRolDocente: !!body?.allowRolDocente,
+      maxPorLaboratorio: posIntOrNull(body?.maxPorLaboratorio),
+      maxPorAula: posIntOrNull(body?.maxPorAula),
     },
-    select: { id: true, nombre: true },
+    select: { id: true, nombre: true, icono: true },
   });
 
   return NextResponse.json(tipo);

@@ -12,7 +12,7 @@ interface TipoFalla {
 interface Equipo {
   id: number;
   codigoQR?: string;
-  tipo: { nombre: string };
+  tipo: { nombre: string; icono?: string };
   marca?: { nombre: string };
   modelo?: { nombre: string };
   rol?: 'ESTUDIANTE' | 'DOCENTE';

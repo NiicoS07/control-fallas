@@ -169,6 +169,7 @@ model TipoEquipo {
   id                Int          @id @default(autoincrement())
   nombre            String       @unique        // "PC", "LAPTOP", "ALL_IN_ONE", "MAC", "TABLET", "PROYECTOR", etc.
   slug              String?      @unique        // opcional para URLs/identificadores
+  icono             String       @default("monitor-speaker") // Icono de lucide-react para el tipo
   allowLaboratorio  Boolean      @default(true)
   allowAula         Boolean      @default(false)
   allowSinUbicacion Boolean      @default(true)

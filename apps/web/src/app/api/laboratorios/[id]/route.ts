@@ -36,7 +36,7 @@ export async function GET(
         const equipos = await prisma.equipo.findMany({
           where: { id: { in: equipoIds } },
           include: {
-            tipo: { select: { nombre: true } },
+            tipo: { select: { nombre: true, icono: true } },
             marca: { select: { nombre: true } },
             modelo: { select: { nombre: true } },
           },

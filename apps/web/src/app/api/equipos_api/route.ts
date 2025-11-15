@@ -55,7 +55,7 @@ export async function GET(req: Request) {
       laboratorioId: true,
       aulaId: true,
       credencialDocenteId: true,
-      tipo: { select: { nombre: true } },
+      tipo: { select: { nombre: true, icono: true } },
       marca: { select: { nombre: true } },
       modelo: { select: { nombre: true } },
       laboratorio: {

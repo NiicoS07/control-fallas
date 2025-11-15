@@ -13,6 +13,7 @@ import {
   Clock,
   QrCode,
 } from "lucide-react";
+import { TipoIcon } from "@/components/ui/TipoIcon";
 import QRCode from "react-qr-code";
 import LoadingSpinner from "@/app/components/LoadingSpinner";
 import { getRealtimeClient } from "@/lib/realtime";
@@ -24,9 +25,10 @@ type EstadoTecnico = "OK" | "FALLA_REPORTADA" | "EN_REPARACION" | "REPARADO";
 interface Equipo {
   id: number;
   codigoQR?: string;
-  tipo: { nombre: string };
+  tipo: { nombre: string; icono: string };
   marca?: { nombre: string };
   modelo?: { nombre: string };
+  rol?: "ESTUDIANTE" | "DOCENTE";
   estadoOperativo: EstadoOperativo;
   estadoTecnico: EstadoTecnico;
 }
@@ -223,7 +225,10 @@ export default function AulaViewPage() {
           onClick={() => setSelectedEquipo({ equipo, slot })}
           className={`${baseClasses} border rounded-xl font-semibold hover:scale-[1.04] hover:z-10 relative transition-transform duration-150 ease-out cursor-pointer ${estadoStyle.slot}`}
         >
-          <Projector className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6" />
+          <TipoIcon iconName={equipo.tipo.icono} className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6" />
+          {equipo.rol === "DOCENTE" && (
+            <User className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 sm:w-3 sm:h-3 bg-blue-500 text-white rounded-full p-0.5" />
+          )}
           {(equipo.estadoTecnico !== "OK" || equipo.estadoOperativo === "DADO_BAJA" || equipo.estadoOperativo === "INACTIVO") && (
             <AlertTriangle className="absolute -top-1 -right-1 w-3 h-3 sm:w-4 sm:h-4 text-red-600 bg-white rounded-full p-0.5" />
           )}

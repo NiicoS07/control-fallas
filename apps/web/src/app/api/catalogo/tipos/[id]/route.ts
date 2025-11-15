@@ -21,7 +21,11 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
     data.nombre = nombre;
   }
 
-  ["allowLaboratorio", "allowAula", "allowSinUbicacion", "allowRolDocente"].forEach((k) => {  // ✅ incluye allowRolDocente
+  if (typeof body?.icono === "string") {
+    data.icono = body.icono;
+  }
+
+  ["allowLaboratorio", "allowAula", "allowSinUbicacion", "allowRolDocente"].forEach((k) => {
     if (typeof body?.[k] === "boolean") data[k] = body[k];
   });
 
@@ -41,6 +45,7 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
       select: {
         id: true,
         nombre: true,
+        icono: true,
         allowLaboratorio: true,
         allowAula: true,
         allowSinUbicacion: true,

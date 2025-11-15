@@ -6,9 +6,9 @@ import {
   Edit,
   Trash2,
   Plus,
-  Layers,
-  Laptop,
-  MonitorSpeaker,
+  ChevronRight,
+  Settings,
+  X,
   Microscope,
   School,
   MapPin,
@@ -16,16 +16,19 @@ import {
   Info,
   Circle,
 } from "lucide-react";
+import { TipoIcon } from "@/components/ui/TipoIcon";
+import { IconSelector } from "@/components/ui/IconSelector";
 
 /* ---------- Tipos ---------- */
 type Tipo = {
   id: number;
   nombre: string;
+  icono: string;
   allowLaboratorio: boolean;
   allowAula: boolean;
   allowSinUbicacion: boolean;
   allowRolDocente: boolean;
-  maxPorLaboratorio?: number | null; // ✅
+  maxPorLaboratorio?: number | null;
   maxPorAula?: number | null;
 };
 type Marca = { id: number; nombre: string };
@@ -39,27 +42,26 @@ type ModalData =
 
 /* ---------- estilos reutilizables ---------- */
 const btnPrimary =
-  "inline-flex items-center justify-center gap-2 h-9 px-3 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-medium whitespace-nowrap shadow shrink-0";
+  "inline-flex items-center justify-center gap-2 h-9 px-3 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-medium whitespace-nowrap shadow shrink-0 transition-colors";
+
+const btnSecondary =
+  "inline-flex items-center justify-center gap-2 h-9 px-3 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 text-sm font-medium whitespace-nowrap transition-colors";
 
 const chipItemBase =
-  "border border-gray-200 rounded-lg px-3 py-2 min-h-[44px] flex justify-between items-center transition-colors ring-2 ring-transparent select-none";
-const chipItemHover = "hover:bg-gray-50";
-const chipItemActive = "ring-sky-500 bg-sky-50";
-
-/* anchos fijos en desktop/tablet */
-const W_TIPO_MARCA = "w-full md:w-[380px]";
-const W_MODELO = "w-full md:w-[560px]";
+  "border border-gray-200 rounded-lg px-3 py-2.5 min-h-[48px] flex justify-between items-center transition-all hover:shadow-md cursor-pointer select-none bg-white";
+const chipItemActive = "ring-2 ring-red-500 bg-red-50 border-red-300";
 
 function clampName(s: string, limit: number) {
-  // No hacemos trim durante la edición para permitir espacios
   return s.length > limit ? s.slice(0, limit) : s;
 }
 
-/* ---------- modal reutilizable (con portal) ---------- */
+/* ---------- Modal Editor ---------- */
 function ModalEditor({
   title,
   maxLength,
   initialName,
+  initialIcono,
+  showIconSelector,
   loading,
   onCancel,
   onSave,
@@ -67,50 +69,52 @@ function ModalEditor({
   title: string;
   maxLength: number;
   initialName?: string;
+  initialIcono?: string;
+  showIconSelector?: boolean;
   loading?: boolean;
   onCancel: () => void;
-  onSave: (nombre: string) => void;
+  onSave: (nombre: string, icono?: string) => void;
 }) {
   const [nombre, setNombre] = useState<string>(clampName(initialName ?? "", maxLength));
+  const [icono, setIcono] = useState<string>(initialIcono ?? "monitor-speaker");
 
-  // Evita render en SSR
   if (typeof document === "undefined") return null;
 
   return createPortal(
     <div className="fixed inset-0 z-[10000000]">
-      {/* Backdrop que sí cubre TODO, incluida la navbar */}
       <div className="absolute inset-0 bg-black/60" onClick={onCancel} />
-
-      {/* Contenedor centrado */}
       <div className="relative min-h-screen w-full flex items-center justify-center p-4">
-        {/* Modal content */}
         <div
-          className="bg-white rounded-xl shadow-lg p-6 w-96 relative"
+          className="bg-white rounded-xl shadow-lg p-6 w-full max-w-md relative max-h-[90vh] overflow-y-auto"
           onClick={(e) => e.stopPropagation()}
         >
-          <h3 className="text-lg font-semibold mb-3">{title}</h3>
+          <h3 className="text-lg font-semibold mb-4">{title}</h3>
 
-          <label className="block text-sm font-medium text-gray-600">
-            Nombre
-            <input
-              type="text"
-              value={nombre}
-              onChange={(e) => setNombre(clampName(e.target.value, maxLength))}
-              maxLength={maxLength}
-              className="border rounded-lg w-full px-3 py-2 mt-1"
-            />
-            <span className="text-xs text-gray-500">Máx. {maxLength} caracteres</span>
-          </label>
+          <div className="space-y-4">
+            <label className="block text-sm font-medium text-gray-600">
+              Nombre
+              <input
+                type="text"
+                value={nombre}
+                onChange={(e) => setNombre(clampName(e.target.value, maxLength))}
+                maxLength={maxLength}
+                className="border rounded-lg w-full px-3 py-2 mt-1"
+              />
+              <span className="text-xs text-gray-500">Máx. {maxLength} caracteres</span>
+            </label>
 
-          <div className="flex justify-end gap-2 mt-5">
-            <button onClick={onCancel} className="px-4 py-2 text-sm bg-gray-100 hover:bg-gray-200 rounded">
+            {showIconSelector && <IconSelector selected={icono} onSelect={setIcono} />}
+          </div>
+
+          <div className="flex justify-end gap-2 mt-6">
+            <button onClick={onCancel} className={btnSecondary}>
               Cancelar
             </button>
             <button
               onClick={() => {
                 const n = nombre.trim();
                 if (!n) return alert("Ingresa un nombre válido.");
-                onSave(n);
+                onSave(n, showIconSelector ? icono : undefined);
               }}
               className={btnPrimary}
               disabled={loading}
@@ -121,7 +125,7 @@ function ModalEditor({
 
           <button
             onClick={onCancel}
-            className="absolute top-2 right-3 text-gray-400 hover:text-gray-600 text-lg"
+            className="absolute top-2 right-3 text-gray-400 hover:text-gray-600 text-2xl leading-none"
             aria-label="Cerrar"
           >
             ×
@@ -133,6 +137,165 @@ function ModalEditor({
   );
 }
 
+/* ---------- Modal de Configuración ---------- */
+function ConfigModal({
+  tipo,
+  loadingFlags,
+  onClose,
+  onToggleFlag,
+  onSetUnicoPorLaboratorio,
+  onSetUnicoPorAula,
+}: {
+  tipo: Tipo;
+  loadingFlags: Record<string, boolean>;
+  onClose: () => void;
+  onToggleFlag: (
+    fld: keyof Pick<Tipo, "allowLaboratorio" | "allowAula" | "allowRolDocente">,
+    value: boolean
+  ) => void;
+  onSetUnicoPorLaboratorio: (checked: boolean) => void;
+  onSetUnicoPorAula: (checked: boolean) => void;
+}) {
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
+    <div className="fixed inset-0 z-[10000000]">
+      <div className="absolute inset-0 bg-black/60" onClick={onClose} />
+      <div className="relative min-h-screen w-full flex items-center justify-center p-4">
+        <div
+          className="bg-white rounded-xl shadow-lg p-6 w-full max-w-2xl relative max-h-[90vh] overflow-y-auto"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-lg font-semibold flex items-center gap-2">
+              <Settings className="w-5 h-5 text-red-600" />
+              Configuración de "{tipo.nombre}"
+            </h3>
+            <button
+              onClick={onClose}
+              className="text-gray-400 hover:text-gray-600 p-1 rounded hover:bg-gray-100"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          <div className="space-y-4">
+            {/* Ubicaciones permitidas */}
+            <div className="bg-gray-50 rounded-lg p-4 border border-gray-200">
+              <h5 className="text-sm font-semibold text-gray-700 mb-3 flex items-center gap-2">
+                <Circle className="w-2 h-2 fill-blue-500 text-blue-500" />
+                Ubicaciones permitidas
+              </h5>
+              <div className="mb-3 px-3 py-2 bg-blue-50 border border-blue-200 rounded-lg flex items-start gap-2">
+                <Info className="w-4 h-4 text-blue-600 mt-0.5 flex-shrink-0" />
+                <p className="text-xs text-blue-700">
+                  <strong>Nota:</strong> Todos los equipos pueden estar sin ubicación específica por
+                  defecto. Solo marca las ubicaciones donde <em>sí</em> quieres permitir este tipo.
+                </p>
+              </div>
+
+              <div className="space-y-2.5 pl-2">
+                <label className="flex items-center gap-3 text-sm cursor-pointer hover:bg-white p-2 rounded transition">
+                  <input
+                    type="checkbox"
+                    checked={tipo.allowLaboratorio}
+                    onChange={(e) => onToggleFlag("allowLaboratorio", e.target.checked)}
+                    disabled={loadingFlags[`${tipo.id}-allowLaboratorio`]}
+                    className="w-4 h-4 text-blue-600 disabled:opacity-50 disabled:cursor-not-allowed"
+                  />
+                  <Microscope className="w-4 h-4 text-blue-600" />
+                  <span className={`flex-1 ${loadingFlags[`${tipo.id}-allowLaboratorio`] ? "opacity-50" : ""}`}>
+                    {loadingFlags[`${tipo.id}-allowLaboratorio`] ? "Actualizando..." : "Laboratorio"}
+                  </span>
+                </label>
+
+                {tipo.allowLaboratorio && (
+                  <div className="ml-7 pl-3 border-l-2 border-blue-200 space-y-2">
+                    <label className="flex items-center gap-3 text-sm cursor-pointer hover:bg-blue-50 p-2 rounded transition">
+                      <input
+                        type="checkbox"
+                        checked={(tipo.maxPorLaboratorio ?? null) === 1}
+                        onChange={(e) => onSetUnicoPorLaboratorio(e.target.checked)}
+                        disabled={loadingFlags[`${tipo.id}-maxPorLaboratorio`]}
+                        className="w-4 h-4 text-blue-600 disabled:opacity-50 disabled:cursor-not-allowed"
+                      />
+                      <MapPin className="w-3.5 h-3.5 text-blue-600" />
+                      <span className={`flex-1 text-xs ${loadingFlags[`${tipo.id}-maxPorLaboratorio`] ? "opacity-50" : ""}`}>
+                        {loadingFlags[`${tipo.id}-maxPorLaboratorio`]
+                          ? "Actualizando..."
+                          : "Único por laboratorio (máx. 1)"}
+                      </span>
+                    </label>
+                  </div>
+                )}
+
+                <label className="flex items-center gap-3 text-sm cursor-pointer hover:bg-white p-2 rounded transition">
+                  <input
+                    type="checkbox"
+                    checked={tipo.allowAula}
+                    onChange={(e) => onToggleFlag("allowAula", e.target.checked)}
+                    disabled={loadingFlags[`${tipo.id}-allowAula`]}
+                    className="w-4 h-4 text-green-600 disabled:opacity-50 disabled:cursor-not-allowed"
+                  />
+                  <School className="w-4 h-4 text-green-600" />
+                  <span className={`flex-1 ${loadingFlags[`${tipo.id}-allowAula`] ? "opacity-50" : ""}`}>
+                    {loadingFlags[`${tipo.id}-allowAula`] ? "Actualizando..." : "Aula"}
+                  </span>
+                </label>
+
+                {tipo.allowAula && (
+                  <div className="ml-7 pl-3 border-l-2 border-green-200 space-y-2">
+                    <label className="flex items-center gap-3 text-sm cursor-pointer hover:bg-green-50 p-2 rounded transition">
+                      <input
+                        type="checkbox"
+                        checked={(tipo.maxPorAula ?? null) === 1}
+                        onChange={(e) => onSetUnicoPorAula(e.target.checked)}
+                        disabled={loadingFlags[`${tipo.id}-maxPorAula`]}
+                        className="w-4 h-4 text-green-600 disabled:opacity-50 disabled:cursor-not-allowed"
+                      />
+                      <MapPin className="w-3.5 h-3.5 text-green-600" />
+                      <span className={`flex-1 text-xs ${loadingFlags[`${tipo.id}-maxPorAula`] ? "opacity-50" : ""}`}>
+                        {loadingFlags[`${tipo.id}-maxPorAula`] ? "Actualizando..." : "Único por aula (máx. 1)"}
+                      </span>
+                    </label>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Otras configuraciones */}
+            <div className="bg-gray-50 rounded-lg p-4 border border-gray-200">
+              <h5 className="text-sm font-semibold text-gray-700 mb-3 flex items-center gap-2">
+                <Circle className="w-2 h-2 fill-orange-500 text-orange-500" />
+                Otras configuraciones
+              </h5>
+              <div className="space-y-2.5 pl-2">
+                <label className="flex items-center gap-3 text-sm cursor-pointer hover:bg-white p-2 rounded transition">
+                  <input
+                    type="checkbox"
+                    checked={tipo.allowRolDocente}
+                    onChange={(e) => onToggleFlag("allowRolDocente", e.target.checked)}
+                    disabled={loadingFlags[`${tipo.id}-allowRolDocente`]}
+                    className="w-4 h-4 text-orange-600 disabled:opacity-50 disabled:cursor-not-allowed"
+                  />
+                  <GraduationCap className="w-4 h-4 text-orange-600" />
+                  <span className={`flex-1 ${loadingFlags[`${tipo.id}-allowRolDocente`] ? "opacity-50" : ""}`}>
+                    {loadingFlags[`${tipo.id}-allowRolDocente`]
+                      ? "Actualizando..."
+                      : "Permite marcar como DOCENTE/ESTUDIANTE"}
+                  </span>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
+/* ---------- Componente principal ---------- */
 export default function CatalogoPage() {
   const [tipos, setTipos] = useState<Tipo[]>([]);
   const [tipoId, setTipoId] = useState<number | null>(null);
@@ -145,8 +308,8 @@ export default function CatalogoPage() {
 
   const [loading, setLoading] = useState(false);
   const [modal, setModal] = useState<ModalData>(null);
+  const [showConfig, setShowConfig] = useState(false);
 
-  // Estados de loading para acciones específicas
   const [loadingFlags, setLoadingFlags] = useState<Record<string, boolean>>({});
   const [deletingTipo, setDeletingTipo] = useState<number | null>(null);
   const [deletingMarca, setDeletingMarca] = useState<number | null>(null);
@@ -163,6 +326,7 @@ export default function CatalogoPage() {
       setTipos([]);
     }
   }
+
   useEffect(() => {
     loadTipos();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -240,14 +404,15 @@ export default function CatalogoPage() {
     }
   }
 
-  async function handleSaveTipo(data: Partial<Tipo>) {
+  async function handleSaveTipo(nombre: string, icono?: string) {
     setLoading(true);
-    const method = data.id ? "PUT" : "POST";
-    const url = data.id ? `/api/catalogo/tipos/${data.id}` : `/api/catalogo/tipos`;
+    const data = modal?.tipo === "tipo" ? (modal.data as Tipo) : undefined;
+    const method = data?.id ? "PUT" : "POST";
+    const url = data?.id ? `/api/catalogo/tipos/${data.id}` : `/api/catalogo/tipos`;
     const res = await fetch(url, {
       method,
-           headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...data, nombre: clampName(data.nombre ?? "", 20) }),
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...data, nombre: clampName(nombre, 20), icono }),
     });
     setLoading(false);
     if (res.ok) {
@@ -273,15 +438,16 @@ export default function CatalogoPage() {
     }
   }
 
-  async function handleSaveMarca(data: Partial<Marca>) {
+  async function handleSaveMarca(nombre: string) {
     if (!tipoId) return alert("Selecciona un tipo primero.");
     setLoading(true);
-    const method = data.id ? "PUT" : "POST";
-       const url = data.id ? `/api/catalogo/marcas/${data.id}` : `/api/catalogo/marcas`;
+    const data = modal?.tipo === "marca" ? (modal.data as Marca) : undefined;
+    const method = data?.id ? "PUT" : "POST";
+    const url = data?.id ? `/api/catalogo/marcas/${data.id}` : `/api/catalogo/marcas`;
     const res = await fetch(url, {
       method,
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...data, nombre: clampName(data.nombre ?? "", 20), tipoId }),
+      body: JSON.stringify({ ...data, nombre: clampName(nombre, 20), tipoId }),
     });
     setLoading(false);
     if (res.ok) {
@@ -311,17 +477,18 @@ export default function CatalogoPage() {
     }
   }
 
-  async function handleSaveModelo(data: Partial<Modelo>) {
+  async function handleSaveModelo(nombre: string) {
     if (!tipoId || !marcaId) return alert("Selecciona tipo y marca.");
     setLoading(true);
-    const method = data.id ? "PUT" : "POST";
-    const url = data.id ? `/api/catalogo/modelos/${data.id}` : `/api/catalogo/modelos`;
+    const data = modal?.tipo === "modelo" ? (modal.data as Modelo) : undefined;
+    const method = data?.id ? "PUT" : "POST";
+    const url = data?.id ? `/api/catalogo/modelos/${data.id}` : `/api/catalogo/modelos`;
     const res = await fetch(url, {
       method,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         ...data,
-        nombre: clampName(data.nombre ?? "", 50),
+        nombre: clampName(nombre, 50),
         marcaId,
         tipoId,
       }),
@@ -358,154 +525,229 @@ export default function CatalogoPage() {
   }
 
   const currentTipo = tipos.find((t) => t.id === tipoId);
+  const currentMarca = marcas.find((m) => m.id === marcaId);
+  const currentModelo = modelos.find((m) => m.id === selectedModeloId);
+
+  // Verificar si hay configuraciones activas
+  const hasActiveConfig =
+    currentTipo &&
+    (currentTipo.allowLaboratorio ||
+      currentTipo.allowAula ||
+      currentTipo.allowRolDocente ||
+      currentTipo.maxPorLaboratorio === 1 ||
+      currentTipo.maxPorAula === 1);
 
   return (
-    <div className="p-6 space-y-8">
-      <h1 className="text-2xl font-semibold">Gestor de Catálogo</h1>
+    <div className="p-6 space-y-6">
+      {/* Header con breadcrumb y botón de config */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold mb-2">Gestor de Catálogo</h1>
+          {currentTipo && (
+            <div className="flex items-center gap-2 text-sm text-gray-600">
+              <TipoIcon iconName={currentTipo.icono} className="w-4 h-4" />
+              <span className="font-medium">{currentTipo.nombre}</span>
+              {currentMarca && (
+                <>
+                  <ChevronRight className="w-4 h-4" />
+                  <span>{currentMarca.nombre}</span>
+                </>
+              )}
+              {currentModelo && (
+                <>
+                  <ChevronRight className="w-4 h-4" />
+                  <span>{currentModelo.nombre}</span>
+                </>
+              )}
+            </div>
+          )}
+        </div>
 
-      {/* Tipos */}
-      <section className="bg-white rounded-xl shadow p-5">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="flex items-center gap-2 font-medium text-gray-800">
-            <MonitorSpeaker className="w-5 h-5 text-red-600" /> Tipos de equipo
-          </h2>
-          <button onClick={() => setModal({ tipo: "tipo" })} className={btnPrimary}>
-            <Plus className="w-4 h-4" /> Nuevo tipo
+        {currentTipo && (
+          <button
+            onClick={() => setShowConfig(true)}
+            className={`${btnSecondary} relative`}
+            title="Configuración del tipo"
+          >
+            <Settings className="w-4 h-4" />
+            Configuración
+            {hasActiveConfig && (
+              <span className="absolute -top-1 -right-1 w-3 h-3 bg-red-500 rounded-full border-2 border-white" />
+            )}
           </button>
-        </div>
+        )}
+      </div>
 
-        {/* centrado y ancho fijo */}
-        <div className="flex flex-wrap gap-3 justify-center">
-          {tipos.map((t) => (
-            <div
-              key={t.id}
-              className={`${chipItemBase} ${tipoId === t.id ? chipItemActive : chipItemHover} ${W_TIPO_MARCA}`}
-              onClick={() => setTipoId(t.id)}
-            >
-              <span className="font-semibold text-gray-700 truncate min-w-0 flex-1" title={t.nombre}>
-                {t.nombre}
-              </span>
-              <div className="flex justify-end gap-2 w-12 shrink-0">
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setModal({ tipo: "tipo", data: t });
-                  }}
-                  title="Editar"
-                  disabled={deletingTipo === t.id}
-                  className="disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  <Edit className="w-4 h-4 text-gray-500 hover:text-blue-600" />
-                </button>
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleDeleteTipo(t.id);
-                  }}
-                  title="Eliminar"
-                  disabled={deletingTipo === t.id}
-                  className="disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  <Trash2
-                    className={`w-4 h-4 ${
-                      deletingTipo === t.id ? "text-red-300 animate-pulse" : "text-red-500 hover:text-red-700"
-                    }`}
-                  />
-                </button>
-              </div>
-            </div>
-          ))}
-          {tipos.length === 0 && <p className="text-sm text-gray-500">No hay tipos registrados.</p>}
-        </div>
-      </section>
-
-      {/* Marcas y Modelos (ARRIBA) */}
-      {tipoId && (
-        <div className="grid md:grid-cols-2 gap-6">
-          {/* Marcas */}
-          <section className="bg-white rounded-xl shadow p-5">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="font-medium text-gray-800 flex gap-2 items-center">
-                <Laptop className="w-5 h-5 text-red-600" /> Marcas de {currentTipo?.nombre}
-              </h2>
-              <button onClick={() => setModal({ tipo: "marca" })} className={btnPrimary}>
-                <Plus className="w-4 h-4" /> Nueva marca
+      {/* 3 Columnas Kanban */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        {/* Columna 1: Tipos */}
+        <section className="bg-white rounded-xl shadow border border-gray-200">
+          <div className="p-4 border-b border-gray-200 bg-gray-50 rounded-t-xl">
+            <div className="flex items-center justify-between mb-2">
+              <h2 className="font-semibold text-gray-800">Tipos de equipo</h2>
+              <button onClick={() => setModal({ tipo: "tipo" })} className={btnPrimary}>
+                <Plus className="w-4 h-4" />
               </button>
             </div>
+            <p className="text-xs text-gray-500">{tipos.length} tipo(s)</p>
+          </div>
 
-            <ul className="flex flex-wrap gap-2 justify-center">
-              {marcas.map((m) => (
-                <li
-                  key={m.id}
-                  className={`${chipItemBase} ${marcaId === m.id ? chipItemActive : chipItemHover} ${W_TIPO_MARCA}`}
-                  onClick={() => setMarcaId(m.id)}
-                >
-                  <span className="truncate min-w-0 flex-1" title={m.nombre}>
-                    {m.nombre}
-                  </span>
-                  <div className="flex justify-end gap-2 w-12 shrink-0">
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setModal({ tipo: "marca", data: m });
-                      }}
-                      disabled={deletingMarca === m.id}
-                      className="disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      <Edit className="w-4 h-4 text-gray-500 hover:text-blue-600" />
-                    </button>
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleDeleteMarca(m.id);
-                      }}
-                      disabled={deletingMarca === m.id}
-                      className="disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      <Trash2
-                        className={`w-4 h-4 ${
-                          deletingMarca === m.id ? "text-red-300 animate-pulse" : "text-red-500 hover:text-red-700"
-                        }`}
-                      />
-                    </button>
-                  </div>
-                </li>
-              ))}
-              {marcas.length === 0 && <p className="text-sm text-gray-500 px-1">No hay marcas.</p>}
-            </ul>
-          </section>
-
-          {/* Modelos */}
-          <section className="bg-white rounded-xl shadow p-5">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="font-medium text-gray-800 flex gap-2 items-center">
-                <Layers className="w-5 h-5 text-red-600" /> Modelos
-              </h2>
-              <button
-                onClick={() => setModal({ tipo: "modelo" })}
-                className={`${btnPrimary} disabled:opacity-60`}
-                disabled={!marcaId}
+          <div className="p-3 space-y-2 max-h-[600px] overflow-y-auto">
+            {tipos.map((t) => (
+              <div
+                key={t.id}
+                className={`${chipItemBase} ${tipoId === t.id ? chipItemActive : ""}`}
+                onClick={() => setTipoId(t.id)}
               >
-                <Plus className="w-4 h-4" /> Nuevo modelo
+                <div className="flex items-center gap-2 flex-1 min-w-0">
+                  <TipoIcon iconName={t.icono} className="w-5 h-5 text-red-600 shrink-0" />
+                  <span className="font-medium text-gray-700 truncate" title={t.nombre}>
+                    {t.nombre}
+                  </span>
+                </div>
+                <div className="flex gap-2 shrink-0">
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setModal({ tipo: "tipo", data: t });
+                    }}
+                    title="Editar"
+                    disabled={deletingTipo === t.id}
+                    className="disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    <Edit className="w-4 h-4 text-gray-500 hover:text-blue-600" />
+                  </button>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDeleteTipo(t.id);
+                    }}
+                    title="Eliminar"
+                    disabled={deletingTipo === t.id}
+                    className="disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    <Trash2
+                      className={`w-4 h-4 ${
+                        deletingTipo === t.id ? "text-red-300 animate-pulse" : "text-red-500 hover:text-red-700"
+                      }`}
+                    />
+                  </button>
+                </div>
+              </div>
+            ))}
+            {tipos.length === 0 && (
+              <p className="text-sm text-gray-500 text-center py-8">No hay tipos registrados.</p>
+            )}
+          </div>
+        </section>
+
+        {/* Columna 2: Marcas */}
+        <section className="bg-white rounded-xl shadow border border-gray-200">
+          <div className="p-4 border-b border-gray-200 bg-gray-50 rounded-t-xl">
+            <div className="flex items-center justify-between mb-2">
+              <h2 className="font-semibold text-gray-800">Marcas</h2>
+              <button
+                onClick={() => setModal({ tipo: "marca" })}
+                className={btnPrimary}
+                disabled={!tipoId}
+              >
+                <Plus className="w-4 h-4" />
               </button>
             </div>
+            <p className="text-xs text-gray-500">
+              {tipoId ? `${marcas.length} marca(s)` : "Selecciona un tipo"}
+            </p>
+          </div>
 
-            {!marcaId ? (
-              <p className="text-sm text-gray-500">Selecciona una marca para ver sus modelos.</p>
+          <div className="p-3 space-y-2 max-h-[600px] overflow-y-auto">
+            {!tipoId ? (
+              <p className="text-sm text-gray-500 text-center py-8">Selecciona un tipo de equipo</p>
             ) : (
-              <ul className="flex flex-wrap gap-2 justify-center">
-                {modelos.map((m) => (
-                  <li
+              <>
+                {marcas.map((m) => (
+                  <div
                     key={m.id}
-                    className={`${chipItemBase} ${
-                      selectedModeloId === m.id ? chipItemActive : chipItemHover
-                    } ${W_MODELO}`}
-                    onClick={() => setSelectedModeloId(m.id)}
+                    className={`${chipItemBase} ${marcaId === m.id ? chipItemActive : ""}`}
+                    onClick={() => setMarcaId(m.id)}
                   >
-                    <span className="truncate min-w-0 flex-1" title={m.nombre}>
+                    <span className="font-medium text-gray-700 truncate flex-1" title={m.nombre}>
                       {m.nombre}
                     </span>
-                    <div className="flex justify-end gap-2 w-12 shrink-0">
+                    <div className="flex gap-2 shrink-0">
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setModal({ tipo: "marca", data: m });
+                        }}
+                        disabled={deletingMarca === m.id}
+                        className="disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        <Edit className="w-4 h-4 text-gray-500 hover:text-blue-600" />
+                      </button>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDeleteMarca(m.id);
+                        }}
+                        disabled={deletingMarca === m.id}
+                        className="disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        <Trash2
+                          className={`w-4 h-4 ${
+                            deletingMarca === m.id
+                              ? "text-red-300 animate-pulse"
+                              : "text-red-500 hover:text-red-700"
+                          }`}
+                        />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+                {marcas.length === 0 && (
+                  <p className="text-sm text-gray-500 text-center py-8">
+                    No hay marcas para este tipo
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+        </section>
+
+        {/* Columna 3: Modelos */}
+        <section className="bg-white rounded-xl shadow border border-gray-200">
+          <div className="p-4 border-b border-gray-200 bg-gray-50 rounded-t-xl">
+            <div className="flex items-center justify-between mb-2">
+              <h2 className="font-semibold text-gray-800">Modelos</h2>
+              <button
+                onClick={() => setModal({ tipo: "modelo" })}
+                className={btnPrimary}
+                disabled={!marcaId}
+              >
+                <Plus className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-gray-500">
+              {marcaId ? `${modelos.length} modelo(s)` : "Selecciona una marca"}
+            </p>
+          </div>
+
+          <div className="p-3 space-y-2 max-h-[600px] overflow-y-auto">
+            {!marcaId ? (
+              <p className="text-sm text-gray-500 text-center py-8">Selecciona una marca</p>
+            ) : (
+              <>
+                {modelos.map((m) => (
+                  <div
+                    key={m.id}
+                    className={`${chipItemBase} ${
+                      selectedModeloId === m.id ? chipItemActive : ""
+                    }`}
+                    onClick={() => setSelectedModeloId(m.id)}
+                  >
+                    <span className="font-medium text-gray-700 truncate flex-1" title={m.nombre}>
+                      {m.nombre}
+                    </span>
+                    <div className="flex gap-2 shrink-0">
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
@@ -526,161 +768,27 @@ export default function CatalogoPage() {
                       >
                         <Trash2
                           className={`w-4 h-4 ${
-                            deletingModelo === m.id ? "text-red-300 animate-pulse" : "text-red-500 hover:text-red-700"
+                            deletingModelo === m.id
+                              ? "text-red-300 animate-pulse"
+                              : "text-red-500 hover:text-red-700"
                           }`}
                         />
                       </button>
                     </div>
-                  </li>
+                  </div>
                 ))}
-                {modelos.length === 0 && <p className="text-sm text-gray-500 px-1">No hay modelos.</p>}
-              </ul>
-            )}
-          </section>
-        </div>
-      )}
-
-      {/* Configuración (ABAJO en su propio contenedor) */}
-      {currentTipo && (
-        <section className="bg-white rounded-xl shadow p-5">
-          <h2 className="text-lg font-semibold mb-2 text-gray-800 flex items-center gap-2">
-            <MonitorSpeaker className="w-5 h-5 text-gray-600" />
-            Configuración de "{currentTipo.nombre}"
-          </h2>
-          <div className="mt-2 rounded-lg border bg-gradient-to-br from-gray-50 to-gray-100 p-5">
-            <div className="space-y-4">
-              {/* Sección: Ubicaciones permitidas */}
-              <div className="bg-white rounded-lg p-4 shadow-sm border border-gray-200">
-                <h5 className="text-sm font-semibold text-gray-700 mb-3 flex items-center gap-2">
-                  <Circle className="w-2 h-2 fill-blue-500 text-blue-500" />
-                  Ubicaciones permitidas
-                </h5>
-                <div className="mb-3 px-3 py-2 bg-blue-50 border border-blue-200 rounded-lg flex items-start gap-2">
-                  <Info className="w-4 h-4 text-blue-600 mt-0.5 flex-shrink-0" />
-                  <p className="text-xs text-blue-700">
-                    <strong>Nota:</strong> Todos los equipos pueden estar sin ubicación específica por defecto. Solo
-                    marca las ubicaciones donde <em>sí</em> quieres permitir este tipo.
+                {modelos.length === 0 && (
+                  <p className="text-sm text-gray-500 text-center py-8">
+                    No hay modelos para esta marca
                   </p>
-                </div>
-                <div className="space-y-2.5 pl-4">
-                  <label className="flex items-center gap-3 text-sm cursor-pointer hover:bg-gray-50 p-2 rounded transition">
-                    <input
-                      type="checkbox"
-                      checked={currentTipo.allowLaboratorio}
-                      onChange={(e) => toggleFlag("allowLaboratorio", e.target.checked)}
-                      disabled={loadingFlags[`${currentTipo.id}-allowLaboratorio`]}
-                      className="w-4 h-4 text-blue-600 disabled:opacity-50 disabled:cursor-not-allowed"
-                    />
-                    <Microscope className="w-4 h-4 text-blue-600" />
-                    <span
-                      className={`flex-1 ${
-                        loadingFlags[`${currentTipo.id}-allowLaboratorio`] ? "opacity-50" : ""
-                      }`}
-                    >
-                      {loadingFlags[`${currentTipo.id}-allowLaboratorio`] ? "Actualizando..." : "Laboratorio"}
-                    </span>
-                  </label>
-
-                  {/* Subopciones de Laboratorio */}
-                  {currentTipo.allowLaboratorio && (
-                    <div className="ml-7 pl-3 border-l-2 border-blue-200 space-y-2">
-                      <label className="flex items-center gap-3 text-sm cursor-pointer hover:bg-blue-50 p-2 rounded transition">
-                        <input
-                          type="checkbox"
-                          checked={(currentTipo.maxPorLaboratorio ?? null) === 1}
-                          onChange={(e) => setUnicoPorLaboratorio(e.target.checked)}
-                          disabled={loadingFlags[`${currentTipo.id}-maxPorLaboratorio`]}
-                          className="w-4 h-4 text-blue-600 disabled:opacity-50 disabled:cursor-not-allowed"
-                        />
-                        <MapPin className="w-3.5 h-3.5 text-blue-600" />
-                        <span
-                          className={`flex-1 text-xs ${
-                            loadingFlags[`${currentTipo.id}-maxPorLaboratorio`] ? "opacity-50" : ""
-                          }`}
-                        >
-                          {loadingFlags[`${currentTipo.id}-maxPorLaboratorio`]
-                            ? "Actualizando..."
-                            : "Único por laboratorio (máx. 1)"}
-                        </span>
-                      </label>
-                    </div>
-                  )}
-
-                  <label className="flex items-center gap-3 text-sm cursor-pointer hover:bg-gray-50 p-2 rounded transition">
-                    <input
-                      type="checkbox"
-                      checked={currentTipo.allowAula}
-                      onChange={(e) => toggleFlag("allowAula", e.target.checked)}
-                      disabled={loadingFlags[`${currentTipo.id}-allowAula`]}
-                      className="w-4 h-4 text-green-600 disabled:opacity-50 disabled:cursor-not-allowed"
-                    />
-                    <School className="w-4 h-4 text-green-600" />
-                    <span className={`flex-1 ${loadingFlags[`${currentTipo.id}-allowAula`] ? "opacity-50" : ""}`}>
-                      {loadingFlags[`${currentTipo.id}-allowAula`] ? "Actualizando..." : "Aula"}
-                    </span>
-                  </label>
-
-                  {/* Subopciones de Aula */}
-                  {currentTipo.allowAula && (
-                    <div className="ml-7 pl-3 border-l-2 border-green-200 space-y-2">
-                      <label className="flex items-center gap-3 text-sm cursor-pointer hover:bg-green-50 p-2 rounded transition">
-                        <input
-                          type="checkbox"
-                          checked={(currentTipo.maxPorAula ?? null) === 1}
-                          onChange={(e) => setUnicoPorAula(e.target.checked)}
-                          disabled={loadingFlags[`${currentTipo.id}-maxPorAula`]}
-                          className="w-4 h-4 text-green-600 disabled:opacity-50 disabled:cursor-not-allowed"
-                        />
-                        <MapPin className="w-3.5 h-3.5 text-green-600" />
-                        <span
-                          className={`flex-1 text-xs ${
-                            loadingFlags[`${currentTipo.id}-maxPorAula`] ? "opacity-50" : ""
-                          }`}
-                        >
-                          {loadingFlags[`${currentTipo.id}-maxPorAula`]
-                            ? "Actualizando..."
-                            : "Único por aula (máx. 1)"}
-                        </span>
-                      </label>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Sección: Otras configuraciones */}
-              <div className="bg-white rounded-lg p-4 shadow-sm border border-gray-200">
-                <h5 className="text-sm font-semibold text-gray-700 mb-3 flex items-center gap-2">
-                  <Circle className="w-2 h-2 fill-orange-500 text-orange-500" />
-                  Otras configuraciones
-                </h5>
-                <div className="space-y-2.5 pl-4">
-                  <label className="flex items-center gap-3 text-sm cursor-pointer hover:bg-gray-50 p-2 rounded transition">
-                    <input
-                      type="checkbox"
-                      checked={currentTipo.allowRolDocente}
-                      onChange={(e) => toggleFlag("allowRolDocente", e.target.checked)}
-                      disabled={loadingFlags[`${currentTipo.id}-allowRolDocente`]}
-                      className="w-4 h-4 text-orange-600 disabled:opacity-50 disabled:cursor-not-allowed"
-                    />
-                    <GraduationCap className="w-4 h-4 text-orange-600" />
-                    <span
-                      className={`flex-1 ${
-                        loadingFlags[`${currentTipo.id}-allowRolDocente`] ? "opacity-50" : ""
-                      }`}
-                    >
-                      {loadingFlags[`${currentTipo.id}-allowRolDocente`]
-                        ? "Actualizando..."
-                        : "Permite marcar como DOCENTE/ESTUDIANTE"}
-                    </span>
-                  </label>
-                </div>
-              </div>
-            </div>
+                )}
+              </>
+            )}
           </div>
         </section>
-      )}
+      </div>
 
-      {/* MODAL */}
+      {/* Modal de edición */}
       {modal && (
         <ModalEditor
           title={`${modal.data ? "Editar" : "Nuevo"} ${
@@ -688,14 +796,27 @@ export default function CatalogoPage() {
           }`}
           maxLength={modal.tipo === "modelo" ? 50 : 20}
           initialName={(modal.data as any)?.nombre}
+          initialIcono={modal.tipo === "tipo" ? (modal.data as Tipo)?.icono : undefined}
+          showIconSelector={modal.tipo === "tipo"}
           loading={loading}
           onCancel={() => setModal(null)}
-          onSave={(nombre) => {
-            const payload = { ...(modal.data || {}), nombre };
-            if (modal.tipo === "tipo") handleSaveTipo(payload);
-            else if (modal.tipo === "marca") handleSaveMarca(payload);
-            else handleSaveModelo(payload);
+          onSave={(nombre, icono) => {
+            if (modal.tipo === "tipo") handleSaveTipo(nombre, icono);
+            else if (modal.tipo === "marca") handleSaveMarca(nombre);
+            else handleSaveModelo(nombre);
           }}
+        />
+      )}
+
+      {/* Modal de configuración */}
+      {showConfig && currentTipo && (
+        <ConfigModal
+          tipo={currentTipo}
+          loadingFlags={loadingFlags}
+          onClose={() => setShowConfig(false)}
+          onToggleFlag={toggleFlag}
+          onSetUnicoPorLaboratorio={setUnicoPorLaboratorio}
+          onSetUnicoPorAula={setUnicoPorAula}
         />
       )}
     </div>

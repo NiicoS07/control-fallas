@@ -1,6 +1,7 @@
 class Equipment {
   final int id;
   final String tipo;
+  final String iconoTipo; // Icono del tipo de equipo (monitor-speaker, laptop, etc.)
   final String? marca;
   final String? modelo;
   final String? numeroSerie;
@@ -16,6 +17,7 @@ class Equipment {
   Equipment({
     required this.id,
     required this.tipo,
+    required this.iconoTipo,
     this.marca,
     this.modelo,
     this.numeroSerie,
@@ -56,9 +58,16 @@ class Equipment {
       }
     }
 
+    // Extraer icono del tipo
+    String iconoTipo = 'monitor-speaker'; // Default
+    if (json['tipo'] is Map && json['tipo']['icono'] != null) {
+      iconoTipo = json['tipo']['icono'];
+    }
+
     return Equipment(
       id: json['id'],
       tipo: json['tipo'] is Map ? json['tipo']['nombre'] : json['tipo'],
+      iconoTipo: iconoTipo,
       marca: json['marca'] != null
           ? (json['marca'] is Map ? json['marca']['nombre'] : json['marca'])
           : null,

@@ -21,7 +21,7 @@ interface Ticket {
     equipo?: {
       id: number;
       codigoQR?: string | null;
-      tipo?: { nombre: string };
+      tipo?: { nombre: string; icono?: string };
       marca?: { nombre: string };
       modelo?: { nombre: string };
       rol?: string | null;
