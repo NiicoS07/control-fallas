@@ -14,15 +14,17 @@ import {
   AlertTriangle,
   Loader2
 } from "lucide-react";
+import { TipoIcon } from "@/components/ui/TipoIcon";
 
 interface Equipo {
   id: number;
   codigoQR?: string;
   estadoOperativo: "ACTIVO" | "INACTIVO" | "DADO_BAJA";
   estadoTecnico: "OK" | "FALLA_REPORTADA" | "EN_REPARACION" | "REPARADO";
-  tipo: { nombre: string };
+  tipo: { nombre: string; icono: string };
   marca?: { nombre: string };
   modelo?: { nombre: string };
+  rol?: "ESTUDIANTE" | "DOCENTE";
 }
 
 interface ItemEquipo {
@@ -281,7 +283,12 @@ export default function DetalleTicketPage() {
               >
                 <div className="flex items-start justify-between gap-4 mb-3">
                   <div className="flex items-center gap-3 flex-1">
-                    <Monitor className="w-5 h-5 text-gray-600 dark:text-gray-400" />
+                    <div className="relative">
+                      <TipoIcon iconName={item.equipo?.tipo?.icono || "Monitor"} className="w-5 h-5 text-gray-600 dark:text-gray-400" />
+                      {item.equipo?.rol === "DOCENTE" && (
+                        <User className="absolute -bottom-0.5 -right-0.5 w-4 h-4 sm:w-5 sm:h-5 bg-blue-500 text-white rounded-full p-0.5" />
+                      )}
+                    </div>
                     <div>
                       <p className="font-semibold text-gray-900 dark:text-white">
                         {item.equipo?.tipo?.nombre || 'Equipo'}

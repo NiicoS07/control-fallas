@@ -9,7 +9,7 @@ type EstadoTecnico = 'OK' | 'FALLA_REPORTADA' | 'EN_REPARACION' | 'REPARADO';
 interface Equipo {
   id: number;
   codigoQR?: string;
-  tipo: { nombre: string; icono?: string };
+  tipo: { nombre: string; icono: string };
   marca?: { nombre: string };
   modelo?: { nombre: string };
   rol?: 'ESTUDIANTE' | 'DOCENTE';
@@ -194,16 +194,14 @@ function LabMapView({
         type="button"
         onClick={() => onSlotClick && onSlotClick(slot)}
         title={tooltip}
-        className={`${sizeClasses} ${baseClasses} ${buttonClasses} ${bgColor} ${borderColor} ${textColor} shadow-sm ${isSelected && selectionMode ? 'ring-2 ring-orange-300 shadow-lg' : ''}`}
+        className={`${sizeClasses} ${baseClasses} ${buttonClasses} ${bgColor} ${borderColor} ${textColor} shadow-sm ${isSelected && selectionMode ? 'ring-2 ring-orange-300 shadow-lg' : ''} relative`}
       >
-        <div className="relative">
-          <TipoIcon iconName={equipo.tipo?.icono || 'monitor'} className={iconSize} />
-          {equipo.rol === 'DOCENTE' && (
-            <User className="absolute -top-1 -right-1 h-2.5 w-2.5 sm:h-3 sm:w-3 rounded-full bg-blue-500 p-0.5 text-white shadow" />
-          )}
-        </div>
+        <TipoIcon iconName={equipo.tipo.icono || 'monitor'} className={iconSize} />
+        {equipo.rol === 'DOCENTE' && (
+          <User className="absolute -bottom-0.5 -right-0.5 h-4 w-4 sm:h-5 sm:w-5 rounded-full bg-blue-500 p-0.5 text-white shadow" />
+        )}
         {(estadoTecnico === 'FALLA_REPORTADA' || estadoTecnico === 'EN_REPARACION' || estadoOperativo === 'DADO_BAJA') && !isCurrentEquipo && !isSelected && (
-          <AlertTriangle className="absolute -top-1 -right-1 h-3.5 w-3.5 sm:h-4 sm:w-4 rounded-full bg-white p-0.5 text-red-600 shadow" />
+          <AlertTriangle className="absolute top-0.5 right-0.5 h-3 w-3 sm:h-4 sm:w-4 rounded-full bg-white p-0.5 text-red-600 shadow" />
         )}
         {isSelected && selectionMode && (
           <div className="absolute -top-1.5 -right-1.5 flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-full bg-orange-500 text-white shadow-lg">

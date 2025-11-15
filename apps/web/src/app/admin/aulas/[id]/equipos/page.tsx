@@ -13,7 +13,11 @@ import {
   LayoutGrid,
   Lightbulb,
   AlertTriangle,
+  User,
+  QrCode,
 } from "lucide-react";
+import { TipoIcon } from "@/components/ui/TipoIcon";
+import QRCode from "react-qr-code";
 import { AulaBlueprintOverlay } from "../../components/AulaBlueprintOverlay";
 import { Pagination, usePagination } from "@/app/components/Pagination";
 
@@ -24,7 +28,7 @@ type EstadoTecnico = "OK" | "FALLA_REPORTADA" | "EN_REPARACION" | "REPARADO";
 interface Equipo {
   id: number;
   codigoQR?: string;
-  tipo: { nombre: string };
+  tipo: { nombre: string; icono: string };
   marca?: { nombre: string };
   modelo?: { nombre: string };
   rol?: "ESTUDIANTE" | "DOCENTE";
@@ -544,7 +548,9 @@ export default function AsignarEquiposAulaPage() {
                           onDragOver={handleDragOver}
                           onDrop={() => handleDrop(x, y)}
                           className={`relative w-20 h-20 sm:w-24 sm:h-24 flex flex-col items-center justify-center transition-all rounded-lg cursor-pointer hover:shadow-xl hover:scale-110 backdrop-blur-sm ${
-                            slot.equipo
+                            slot.equipo && (slot.equipo.estadoTecnico === "FALLA_REPORTADA" || slot.equipo.estadoTecnico === "EN_REPARACION" || slot.equipo.estadoOperativo === "INACTIVO" || slot.equipo.estadoOperativo === "DADO_BAJA")
+                              ? "bg-red-100 border-2 border-red-400 dark:bg-red-500/20 dark:border-red-400/60"
+                              : slot.equipo
                               ? "bg-purple-50/90 border-2 border-purple-400 dark:bg-purple-500/20 dark:border-purple-400/60"
                               : "bg-purple-50/70 border-2 border-dashed border-purple-300 dark:bg-purple-500/20 dark:border-purple-400/50"
                           }`}
@@ -560,15 +566,21 @@ export default function AsignarEquiposAulaPage() {
                                 setDraggedFromSlot(null);
                               }}
                               onClick={() => abrirModalEquipo(slot.equipo!)}
-                              className="w-full h-full flex flex-col items-center justify-center cursor-move group"
+                              className="w-full h-full flex flex-col items-center justify-center cursor-move group relative"
                             >
-                              <Projector className="w-8 h-8 text-purple-700" />
+                              <TipoIcon iconName={slot.equipo.tipo.icono} className="w-8 h-8 text-purple-700 dark:text-purple-300" />
+                              {slot.equipo.rol === "DOCENTE" && (
+                                <User className="absolute bottom-0.5 right-0.5 w-4 h-4 sm:w-5 sm:h-5 bg-blue-500 text-white rounded-full p-0.5" />
+                              )}
+                              {(slot.equipo.estadoTecnico === "FALLA_REPORTADA" || slot.equipo.estadoTecnico === "EN_REPARACION" || slot.equipo.estadoOperativo === "INACTIVO" || slot.equipo.estadoOperativo === "DADO_BAJA") && (
+                                <AlertTriangle className="absolute top-0.5 right-0.5 w-3 h-3 sm:w-4 sm:h-4 text-red-600 bg-white rounded-full p-0.5" />
+                              )}
                               <button
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   quitarEquipo(x, y);
                                 }}
-                                className="absolute top-0.5 right-0.5 bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs hover:bg-red-600 opacity-0 group-hover:opacity-100 transition z-10"
+                                className="absolute top-0 right-0 bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs hover:bg-red-600 opacity-0 group-hover:opacity-100 transition z-10"
                                 aria-label="Quitar proyector"
                                 type="button"
                               >
@@ -577,7 +589,7 @@ export default function AsignarEquiposAulaPage() {
                             </div>
                           ) : (
                             <div className="flex flex-col items-center justify-center">
-                              <Projector className="w-8 h-8 text-purple-600" />
+                              <Projector className="w-8 h-8 text-purple-600 dark:text-purple-400" />
                             </div>
                           )}
                         </div>
@@ -837,21 +849,27 @@ export default function AsignarEquiposAulaPage() {
               </div>
             </div>
 
-            <div className="p-6 space-y-4">
+            <div className="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
               {loadingModal ? (
                 <div className="flex flex-col items-center justify-center py-12">
                   <RefreshCw className="w-8 h-8 animate-spin text-red-600 mb-3" />
-                  <p className="text-sm text-gray-500">Cargando información actualizada...</p>
+                  <p className="text-sm text-gray-500 dark:text-gray-400">Cargando información actualizada...</p>
                 </div>
               ) : (
                 <>
-                  <div className="flex items-center gap-3 pb-4 border-b">
-                    <div className="w-12 h-12 bg-gray-100 dark:bg-zinc-800 rounded-lg flex items-center justify-center">
-                      <Monitor className="w-6 h-6 text-gray-600" />
+                  <div className="flex items-center gap-3 pb-4 border-b dark:border-zinc-700">
+                    <div className="w-12 h-12 bg-gray-100 dark:bg-zinc-800 rounded-lg flex items-center justify-center relative">
+                      <TipoIcon iconName={equipoSeleccionado.tipo.icono} className="w-6 h-6 text-gray-600 dark:text-gray-300" />
+                      {equipoSeleccionado.rol === "DOCENTE" && (
+                        <User className="absolute bottom-0.5 right-0.5 w-4 h-4 sm:w-5 sm:h-5 bg-blue-500 text-white rounded-full p-0.5" />
+                      )}
+                      {(equipoSeleccionado.estadoTecnico === "FALLA_REPORTADA" || equipoSeleccionado.estadoTecnico === "EN_REPARACION" || equipoSeleccionado.estadoOperativo === "INACTIVO" || equipoSeleccionado.estadoOperativo === "DADO_BAJA") && (
+                        <AlertTriangle className="absolute top-0.5 right-0.5 w-3 h-3 sm:w-4 sm:h-4 text-red-600 bg-white rounded-full p-0.5" />
+                      )}
                     </div>
                     <div>
-                      <p className="text-sm text-gray-500">Código QR</p>
-                      <p className="text-lg font-semibold">
+                      <p className="text-sm text-gray-500 dark:text-gray-400">Código</p>
+                      <p className="text-lg font-semibold dark:text-white">
                         {equipoSeleccionado.codigoQR || `#${equipoSeleccionado.id}`}
                       </p>
                     </div>
@@ -859,34 +877,34 @@ export default function AsignarEquiposAulaPage() {
 
                   <div className="space-y-3">
                     <div>
-                      <p className="text-xs text-gray-500 mb-1">Tipo</p>
-                      <p className="font-medium">{equipoSeleccionado.tipo.nombre}</p>
+                      <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Tipo</p>
+                      <p className="font-medium dark:text-white">{equipoSeleccionado.tipo.nombre}</p>
                     </div>
 
                     {equipoSeleccionado.marca && (
                       <div>
-                        <p className="text-xs text-gray-500 mb-1">Marca</p>
-                        <p className="font-medium">{equipoSeleccionado.marca.nombre}</p>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Marca</p>
+                        <p className="font-medium dark:text-white">{equipoSeleccionado.marca.nombre}</p>
                       </div>
                     )}
 
                     {equipoSeleccionado.modelo && (
                       <div>
-                        <p className="text-xs text-gray-500 mb-1">Modelo</p>
-                        <p className="font-medium">{equipoSeleccionado.modelo.nombre}</p>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Modelo</p>
+                        <p className="font-medium dark:text-white">{equipoSeleccionado.modelo.nombre}</p>
                       </div>
                     )}
 
                     <div>
-                      <p className="text-xs text-gray-500 mb-1">Estado</p>
+                      <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Estado</p>
                       <div className="flex flex-wrap gap-2">
                         <span
                           className={`inline-block px-3 py-1 rounded-full text-sm font-medium ${
                             equipoSeleccionado.estadoOperativo === "ACTIVO"
-                              ? "bg-green-100 text-green-700"
+                              ? "bg-green-100 text-green-700 dark:bg-green-500/20 dark:text-green-300"
                               : equipoSeleccionado.estadoOperativo === "INACTIVO"
-                              ? "bg-blue-100 text-blue-700"
-                              : "bg-gray-100 text-gray-700"
+                              ? "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300"
+                              : "bg-gray-100 text-gray-700 dark:bg-zinc-700 dark:text-zinc-200"
                           }`}
                         >
                           {equipoSeleccionado.estadoOperativo.replace(/_/g, " ")}
@@ -894,12 +912,12 @@ export default function AsignarEquiposAulaPage() {
                         <span
                           className={`inline-block px-3 py-1 rounded-full text-sm font-medium ${
                             equipoSeleccionado.estadoTecnico === "FALLA_REPORTADA"
-                              ? "bg-red-100 text-red-700"
+                              ? "bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-300"
                               : equipoSeleccionado.estadoTecnico === "EN_REPARACION"
-                              ? "bg-yellow-100 text-yellow-700"
+                              ? "bg-yellow-100 text-yellow-700 dark:bg-yellow-500/20 dark:text-yellow-300"
                               : equipoSeleccionado.estadoTecnico === "REPARADO"
-                              ? "bg-teal-100 text-teal-700"
-                              : "bg-green-100 text-green-700"
+                              ? "bg-teal-100 text-teal-700 dark:bg-teal-500/20 dark:text-teal-300"
+                              : "bg-green-100 text-green-700 dark:bg-green-500/20 dark:text-green-300"
                           }`}
                         >
                           {equipoSeleccionado.estadoTecnico.replace(/_/g, " ")}
@@ -907,27 +925,58 @@ export default function AsignarEquiposAulaPage() {
                       </div>
                     </div>
 
-                    <div className="pt-3 border-t">
-                      <p className="text-xs text-gray-500 mb-2">Código QR</p>
+                    {equipoSeleccionado.rol && (
+                      <div>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Rol</p>
+                        <span
+                          className={`inline-block px-3 py-1 rounded-full text-sm font-medium ${
+                            equipoSeleccionado.rol === "DOCENTE"
+                              ? "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300"
+                              : "bg-green-100 text-green-700 dark:bg-green-500/20 dark:text-green-300"
+                          }`}
+                        >
+                          {equipoSeleccionado.rol}
+                        </span>
+                      </div>
+                    )}
+
+                    {equipoSeleccionado.codigoQR && (
+                      <div>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">Código QR</p>
+                        <div className="flex flex-col items-center gap-3 p-4 bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg">
+                          <QRCode
+                            value={equipoSeleccionado.codigoQR}
+                            size={180}
+                            level="M"
+                          />
+                          <p className="font-semibold font-mono text-sm text-gray-700 dark:text-gray-300">
+                            {equipoSeleccionado.codigoQR}
+                          </p>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="pt-3 border-t dark:border-zinc-700">
+                      <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">Estado del QR</p>
                       {equipoSeleccionado.codigoQR ? (
-                        <div className="bg-green-50 border border-green-200 rounded-lg p-3">
+                        <div className="bg-green-50 dark:bg-green-500/10 border border-green-200 dark:border-green-500/30 rounded-lg p-3">
                           <div className="flex items-center gap-2">
-                            <div className="w-8 h-8 bg-green-100 rounded flex items-center justify-center">
-                              <span className="text-green-600 font-bold text-lg">✔</span>
+                            <div className="w-8 h-8 bg-green-100 dark:bg-green-500/20 rounded flex items-center justify-center">
+                              <span className="text-green-600 dark:text-green-400 font-bold text-lg">✓</span>
                             </div>
                             <div>
-                              <p className="text-sm font-medium text-green-800">QR Generado</p>
-                              <p className="text-xs text-green-600 font-mono">
+                              <p className="text-sm font-medium text-green-800 dark:text-green-300">QR Generado</p>
+                              <p className="text-xs text-green-600 dark:text-green-400 font-mono">
                                 {equipoSeleccionado.codigoQR}
                               </p>
                             </div>
                           </div>
                         </div>
                       ) : (
-                        <div className="bg-amber-50 border border-amber-200 rounded-lg p-3">
+                        <div className="bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 rounded-lg p-3">
                           <div className="flex items-center gap-2">
-                            <AlertTriangle className="w-5 h-5 text-amber-600" />
-                            <p className="text-sm text-amber-800">QR no generado</p>
+                            <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400" />
+                            <p className="text-sm text-amber-800 dark:text-amber-300">QR no generado</p>
                           </div>
                         </div>
                       )}
@@ -937,28 +986,29 @@ export default function AsignarEquiposAulaPage() {
               )}
             </div>
 
-            <div className="bg-gray-50 px-6 py-4 flex justify-between gap-3">
+            <div className="bg-gray-50 dark:bg-zinc-800 px-6 py-4 flex flex-col gap-2">
               <div className="flex gap-2">
                 <button
                   onClick={() => router.push(`/admin/equipos/detalle/${equipoSeleccionado.id}`)}
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition font-medium"
+                  className="flex-1 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition font-medium"
                   disabled={loadingModal}
                 >
                   Ver Historial
                 </button>
                 <button
-                  onClick={() => router.push("/admin/equipos/qr")}
-                  className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition font-medium"
-                  disabled={loadingModal}
+                  onClick={() => setModalOpen(false)}
+                  className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition font-medium"
                 >
-                  Ver Códigos QR
+                  Cerrar
                 </button>
               </div>
               <button
-                onClick={() => setModalOpen(false)}
-                className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition font-medium"
+                onClick={() => router.push("/admin/equipos/qr")}
+                className="flex items-center justify-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition font-medium"
+                disabled={loadingModal}
               >
-                Cerrar
+                <QrCode className="w-4 h-4" />
+                Gestionar Códigos QR
               </button>
             </div>
           </div>

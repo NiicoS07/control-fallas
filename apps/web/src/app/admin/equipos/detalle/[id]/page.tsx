@@ -17,12 +17,14 @@ import {
   TrendingUp,
   Package,
   Users,
+  User,
   Calendar,
   RefreshCcw,
   ExternalLink,
 } from "lucide-react";
 import QRCode from "react-qr-code";
 import { Pagination, usePagination } from "@/app/components/Pagination";
+import { TipoIcon } from "@/components/ui/TipoIcon";
 
 type HistorialItem = {
   id: number;
@@ -54,7 +56,7 @@ type Equipo = {
   estadoTecnico: string;
   rol?: string | null;
   descripcion?: string | null;
-  tipo: { id: number; nombre: string };
+  tipo: { id: number; nombre: string; icono: string };
   marca?: { id: number; nombre: string } | null;
   modelo?: { id: number; nombre: string } | null;
   laboratorio?: {
@@ -226,8 +228,11 @@ export default function EquipoDetallePage() {
 
           <div className="flex items-start justify-between gap-4">
             <div className="flex items-center gap-3">
-              <div className="p-3 bg-red-100 dark:bg-red-900/30 rounded-lg">
-                <Monitor className="w-8 h-8 text-red-600 dark:text-red-400" />
+              <div className="p-3 bg-red-100 dark:bg-red-900/30 rounded-lg relative">
+                <TipoIcon iconName={equipo.tipo.icono} className="w-8 h-8 text-red-600 dark:text-red-400" />
+                {equipo.rol === "DOCENTE" && (
+                  <User className="absolute -bottom-0.5 -right-0.5 w-4 h-4 sm:w-5 sm:h-5 bg-blue-500 text-white rounded-full p-0.5" />
+                )}
               </div>
               <div>
                 <h1 className="text-2xl font-bold text-gray-900 dark:text-white">

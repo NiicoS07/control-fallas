@@ -10,6 +10,7 @@ import {
   AlertTriangle,
   Settings,
   QrCode,
+  X,
 } from "lucide-react";
 import { TipoIcon } from "@/components/ui/TipoIcon";
 import QRCode from "react-qr-code";
@@ -231,7 +232,7 @@ export default function VistaAulasPage() {
         >
           <TipoIcon iconName={equipo.tipo.icono} className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6" />
           {equipo.rol === "DOCENTE" && (
-            <User className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 sm:w-3 sm:h-3 bg-blue-500 text-white rounded-full p-0.5" />
+            <User className="absolute -bottom-0.5 -right-0.5 w-4 h-4 sm:w-5 sm:h-5 bg-blue-500 text-white rounded-full p-0.5" />
           )}
           {(equipo.estadoTecnico === "FALLA_REPORTADA" || equipo.estadoTecnico === "EN_REPARACION" || equipo.estadoOperativo === "INACTIVO" || equipo.estadoOperativo === "DADO_BAJA") && (
             <AlertTriangle className="absolute -top-1 -right-1 w-3 h-3 sm:w-4 sm:h-4 text-red-600 bg-white rounded-full p-0.5" />
@@ -415,84 +416,164 @@ export default function VistaAulasPage() {
             />
             <div className="relative z-[1] flex min-h-full items-center justify-center p-4">
               <div
-                className="bg-white p-6 rounded-lg shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto relative"
+                className="bg-white dark:bg-zinc-900 rounded-xl shadow-2xl w-full max-w-md overflow-hidden"
                 role="dialog"
                 aria-modal="true"
+                onClick={(e) => e.stopPropagation()}
               >
-                <button
-                  onClick={() => setSelectedEquipo(null)}
-                  className="absolute top-2 right-2 text-gray-500 hover:text-black"
-                  aria-label="Cerrar"
-                >
-                  ✕
-                </button>
-
-                <h4 className="font-bold text-lg mb-4">Información del Equipo</h4>
-
-                <div className="space-y-3">
-                  <div>
-                    <span className="text-sm text-gray-600">Aula:</span>
-                    <p className="font-semibold">{selectedEquipo.aulaNombre}</p>
-                  </div>
-
-                  <div>
-                    <span className="text-sm text-gray-600">Tipo de equipo:</span>
-                    <p className="font-semibold">{selectedEquipo.equipo.tipo.nombre}</p>
-                  </div>
-
-                  {selectedEquipo.equipo.marca && (
-                    <div>
-                      <span className="text-sm text-gray-600">Marca:</span>
-                      <p className="font-semibold">{selectedEquipo.equipo.marca.nombre}</p>
-                    </div>
-                  )}
-
-                  {selectedEquipo.equipo.modelo && (
-                    <div>
-                      <span className="text-sm text-gray-600">Modelo:</span>
-                      <p className="font-semibold">{selectedEquipo.equipo.modelo.nombre}</p>
-                    </div>
-                  )}
-
-                  {selectedEquipo.equipo.codigoQR && (
-                    <div>
-                      <span className="text-sm text-gray-600 mb-2 block">Código QR:</span>
-                      <div className="flex flex-col items-center gap-3 p-4 bg-white border border-gray-200 rounded-lg">
-                        <QRCode
-                          value={selectedEquipo.equipo.codigoQR}
-                          size={180}
-                          level="M"
-                        />
-                        <p className="font-semibold font-mono text-sm text-gray-700">
-                          {selectedEquipo.equipo.codigoQR}
-                        </p>
-                      </div>
-                    </div>
-                  )}
-
-                  <div>
-                    <span className="text-sm text-gray-600">Estado:</span>
-                    <div className="flex items-center gap-2 mt-1">
-                      <span
-                        className={`w-3 h-3 rounded-full ${getEstadoColor(
-                          selectedEquipo.equipo.estadoTecnico
-                        )}`}
-                      ></span>
-                      <span className="font-semibold">
-                        {getEstadoLabel(selectedEquipo.equipo.estadoOperativo, selectedEquipo.equipo.estadoTecnico)}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div>
-                    <span className="text-sm text-gray-600">Posición:</span>
-                    <p className="font-semibold">
-                      Fila {selectedEquipo.slot.y + 1}, Columna {selectedEquipo.slot.x + 1}
-                    </p>
+                <div className="bg-gradient-to-r from-red-600 to-red-700 p-6 text-white">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-xl font-bold">Información del Equipo</h2>
+                    <button
+                      onClick={() => setSelectedEquipo(null)}
+                      className="text-white hover:bg-white/20 rounded-full p-1 transition"
+                    >
+                      <X className="w-6 h-6" />
+                    </button>
                   </div>
                 </div>
 
-                <div className="mt-6 flex flex-col gap-2">
+                <div className="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+                  <div className="flex items-center gap-3 pb-4 border-b dark:border-zinc-700">
+                    <div className="w-12 h-12 bg-gray-100 dark:bg-zinc-800 rounded-lg flex items-center justify-center relative">
+                      <TipoIcon iconName={selectedEquipo.equipo.tipo.icono} className="w-6 h-6 text-gray-600 dark:text-gray-300" />
+                      {selectedEquipo.equipo.rol === "DOCENTE" && (
+                        <User className="absolute bottom-0.5 right-0.5 w-4 h-4 sm:w-5 sm:h-5 bg-blue-500 text-white rounded-full p-0.5" />
+                      )}
+                      {(selectedEquipo.equipo.estadoTecnico === "FALLA_REPORTADA" || selectedEquipo.equipo.estadoTecnico === "EN_REPARACION" || selectedEquipo.equipo.estadoOperativo === "INACTIVO" || selectedEquipo.equipo.estadoOperativo === "DADO_BAJA") && (
+                        <AlertTriangle className="absolute top-0.5 right-0.5 w-3 h-3 sm:w-4 sm:h-4 text-red-600 bg-white rounded-full p-0.5" />
+                      )}
+                    </div>
+                    <div>
+                      <p className="text-sm text-gray-500 dark:text-gray-400">Código</p>
+                      <p className="text-lg font-semibold dark:text-white">
+                        {selectedEquipo.equipo.codigoQR || `#${selectedEquipo.equipo.id}`}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="space-y-3">
+                    <div>
+                      <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Aula</p>
+                      <p className="font-medium dark:text-white">{selectedEquipo.aulaNombre}</p>
+                    </div>
+
+                    <div>
+                      <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Tipo</p>
+                      <p className="font-medium dark:text-white">{selectedEquipo.equipo.tipo.nombre}</p>
+                    </div>
+
+                    {selectedEquipo.equipo.marca && (
+                      <div>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Marca</p>
+                        <p className="font-medium dark:text-white">{selectedEquipo.equipo.marca.nombre}</p>
+                      </div>
+                    )}
+
+                    {selectedEquipo.equipo.modelo && (
+                      <div>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Modelo</p>
+                        <p className="font-medium dark:text-white">{selectedEquipo.equipo.modelo.nombre}</p>
+                      </div>
+                    )}
+
+                    <div>
+                      <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Estado</p>
+                      <div className="flex flex-wrap gap-2">
+                        <span
+                          className={`inline-block px-3 py-1 rounded-full text-sm font-medium ${
+                            selectedEquipo.equipo.estadoOperativo === "ACTIVO"
+                              ? "bg-green-100 text-green-700 dark:bg-green-500/20 dark:text-green-300"
+                              : selectedEquipo.equipo.estadoOperativo === "INACTIVO"
+                              ? "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300"
+                              : "bg-gray-100 text-gray-700 dark:bg-zinc-700 dark:text-zinc-200"
+                          }`}
+                        >
+                          {selectedEquipo.equipo.estadoOperativo.replace(/_/g, " ")}
+                        </span>
+                        <span
+                          className={`inline-block px-3 py-1 rounded-full text-sm font-medium ${
+                            selectedEquipo.equipo.estadoTecnico === "FALLA_REPORTADA"
+                              ? "bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-300"
+                              : selectedEquipo.equipo.estadoTecnico === "EN_REPARACION"
+                              ? "bg-yellow-100 text-yellow-700 dark:bg-yellow-500/20 dark:text-yellow-300"
+                              : selectedEquipo.equipo.estadoTecnico === "REPARADO"
+                              ? "bg-teal-100 text-teal-700 dark:bg-teal-500/20 dark:text-teal-300"
+                              : "bg-green-100 text-green-700 dark:bg-green-500/20 dark:text-green-300"
+                          }`}
+                        >
+                          {selectedEquipo.equipo.estadoTecnico.replace(/_/g, " ")}
+                        </span>
+                      </div>
+                    </div>
+
+                    {selectedEquipo.equipo.rol && (
+                      <div>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Rol</p>
+                        <span
+                          className={`inline-block px-3 py-1 rounded-full text-sm font-medium ${
+                            selectedEquipo.equipo.rol === "DOCENTE"
+                              ? "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300"
+                              : "bg-green-100 text-green-700 dark:bg-green-500/20 dark:text-green-300"
+                          }`}
+                        >
+                          {selectedEquipo.equipo.rol}
+                        </span>
+                      </div>
+                    )}
+
+                    {selectedEquipo.equipo.codigoQR && (
+                      <div>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">Código QR</p>
+                        <div className="flex flex-col items-center gap-3 p-4 bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg">
+                          <QRCode
+                            value={selectedEquipo.equipo.codigoQR}
+                            size={180}
+                            level="M"
+                          />
+                          <p className="font-semibold font-mono text-sm text-gray-700 dark:text-gray-300">
+                            {selectedEquipo.equipo.codigoQR}
+                          </p>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="pt-3 border-t dark:border-zinc-700">
+                      <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">Estado del QR</p>
+                      {selectedEquipo.equipo.codigoQR ? (
+                        <div className="bg-green-50 dark:bg-green-500/10 border border-green-200 dark:border-green-500/30 rounded-lg p-3">
+                          <div className="flex items-center gap-2">
+                            <div className="w-8 h-8 bg-green-100 dark:bg-green-500/20 rounded flex items-center justify-center">
+                              <span className="text-green-600 dark:text-green-400 font-bold text-lg">✓</span>
+                            </div>
+                            <div>
+                              <p className="text-sm font-medium text-green-800 dark:text-green-300">QR Generado</p>
+                              <p className="text-xs text-green-600 dark:text-green-400 font-mono">
+                                {selectedEquipo.equipo.codigoQR}
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 rounded-lg p-3">
+                          <div className="flex items-center gap-2">
+                            <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400" />
+                            <p className="text-sm text-amber-800 dark:text-amber-300">QR no generado</p>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    <div>
+                      <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Posición</p>
+                      <p className="font-medium dark:text-white">
+                        Fila {selectedEquipo.slot.y + 1}, Columna {selectedEquipo.slot.x + 1}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-gray-50 dark:bg-zinc-800 px-6 py-4 flex flex-col gap-2">
                   <div className="flex gap-2">
                     <Link
                       href={`/admin/equipos/detalle/${selectedEquipo.equipo.id}`}

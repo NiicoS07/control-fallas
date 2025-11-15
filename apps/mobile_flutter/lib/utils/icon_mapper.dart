@@ -66,7 +66,7 @@ class IconMapper {
         return Icons.dns;
 
       case 'database':
-        return Icons.database_outlined;
+        return Icons.storage;
 
       default:
         return Icons.monitor; // Fallback
