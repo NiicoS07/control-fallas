@@ -310,24 +310,54 @@ export default function EstadisticasPage() {
           <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
             Distribución por Estado
           </h3>
-          <ResponsiveContainer width="100%" height={300}>
-            <PieChart>
-              <Pie
-                data={stats.distribucionEstados}
-                dataKey="cantidad"
-                nameKey="estado"
-                cx="50%"
-                cy="50%"
-                outerRadius={100}
-                label={(entry: any) => `${entry.estado}: ${entry.porcentaje}%`}
-              >
-                {stats.distribucionEstados.map((entry, index) => (
-                  <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                ))}
-              </Pie>
-              <Tooltip />
-            </PieChart>
-          </ResponsiveContainer>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
+            {/* Gráfico de Pie */}
+            <div>
+              <ResponsiveContainer width="100%" height={200}>
+                <PieChart>
+                  <Pie
+                    data={stats.distribucionEstados}
+                    dataKey="cantidad"
+                    nameKey="estado"
+                    cx="50%"
+                    cy="50%"
+                    outerRadius={80}
+                    innerRadius={40}
+                  >
+                    {stats.distribucionEstados.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                    ))}
+                  </Pie>
+                  <Tooltip />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+
+            {/* Leyenda personalizada */}
+            <div className="space-y-2">
+              {stats.distribucionEstados.map((entry, index) => (
+                <div key={index} className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 flex-1">
+                    <div
+                      className="w-3 h-3 rounded-full flex-shrink-0"
+                      style={{ backgroundColor: COLORS[index % COLORS.length] }}
+                    />
+                    <span className="text-sm text-gray-700 dark:text-gray-300 truncate">
+                      {entry.estado.replace(/_/g, ' ')}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 flex-shrink-0">
+                    <span className="text-sm font-semibold text-gray-900 dark:text-white">
+                      {entry.cantidad}
+                    </span>
+                    <span className="text-xs text-gray-500 dark:text-gray-400">
+                      ({entry.porcentaje}%)
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
 
         {/* Top Ubicaciones con Fallas */}

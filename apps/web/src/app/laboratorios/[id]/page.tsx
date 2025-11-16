@@ -947,161 +947,96 @@ export default function LaboratorioViewPage() {
                     </div>
                   </div>
 
+                  {/* Botón Ver Detalles */}
+                  <div className="mb-4">
+                    <Link
+                      href={`/tickets/${selectedTicket.id}`}
+                      className="inline-flex items-center gap-2 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition font-medium"
+                    >
+                      <FileText className="w-4 h-4" />
+                      Ver Detalles Completos
+                    </Link>
+                  </div>
+
                   {/* Equipos afectados */}
                   <div>
-                    {(() => {
-                      // Separar equipos en tres grupos
-                      const equiposReparados = selectedTicket.itemsEquipo?.filter((item: any) =>
-                        item.fechaResolucion && (item.estado === 'CERRADO' || item.estado === 'REPARADO')
-                      ) || [];
+                    <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3 flex items-center gap-2">
+                      <Monitor className="w-4 h-4" />
+                      Equipos Afectados ({selectedTicket.itemsEquipo?.length || 0})
+                    </h3>
+                    {selectedTicket.itemsEquipo && selectedTicket.itemsEquipo.length > 0 ? (
+                      <div className="space-y-3">
+                        {selectedTicket.itemsEquipo.map((item: any) => {
+                          const itemEstadoConfig = {
+                            PENDIENTE: { bg: "bg-yellow-50 dark:bg-yellow-500/10", border: "border-yellow-200 dark:border-yellow-500/30", text: "text-yellow-700 dark:text-yellow-300" },
+                            EN_REVISION: { bg: "bg-blue-50 dark:bg-blue-500/10", border: "border-blue-200 dark:border-blue-500/30", text: "text-blue-700 dark:text-blue-300" },
+                            REPARADO: { bg: "bg-green-50 dark:bg-green-500/10", border: "border-green-200 dark:border-green-500/30", text: "text-green-700 dark:text-green-300" },
+                            CERRADO: { bg: "bg-gray-50 dark:bg-zinc-800", border: "border-gray-200 dark:border-zinc-700", text: "text-gray-700 dark:text-zinc-200" },
+                            CANCELADO: { bg: "bg-red-50 dark:bg-red-500/10", border: "border-red-200 dark:border-red-500/30", text: "text-red-700 dark:text-red-300" },
+                          };
+                          const itemConfig = itemEstadoConfig[item.estado as keyof typeof itemEstadoConfig] || itemEstadoConfig.PENDIENTE;
 
-                      const equiposReabiertos = selectedTicket.itemsEquipo?.filter((item: any) =>
-                        item.fechaResolucion && (item.estado === 'PENDIENTE' || item.estado === 'EN_REVISION')
-                      ) || [];
-
-                      const equiposAfectados = selectedTicket.itemsEquipo?.filter((item: any) =>
-                        !item.fechaResolucion && (item.estado === 'PENDIENTE' || item.estado === 'EN_REVISION' || item.estado === 'CANCELADO')
-                      ) || [];
-
-                      const renderEquipo = (item: any, index: number) => {
-                        const itemEstadoConfig = {
-                          PENDIENTE: { bg: "bg-yellow-50 dark:bg-yellow-500/10", border: "border-yellow-200 dark:border-yellow-500/30", text: "text-yellow-700 dark:text-yellow-300" },
-                          EN_REVISION: { bg: "bg-blue-50 dark:bg-blue-500/10", border: "border-blue-200 dark:border-blue-500/30", text: "text-blue-700 dark:text-blue-300" },
-                          REPARADO: { bg: "bg-green-50 dark:bg-green-500/10", border: "border-green-200 dark:border-green-500/30", text: "text-green-700 dark:text-green-300" },
-                          CERRADO: { bg: "bg-gray-50 dark:bg-zinc-800", border: "border-gray-200 dark:border-zinc-700", text: "text-gray-700 dark:text-zinc-200" },
-                          CANCELADO: { bg: "bg-red-50 dark:bg-red-500/10", border: "border-red-200 dark:border-red-500/30", text: "text-red-700 dark:text-red-300" },
-                        };
-                        const itemConfig = itemEstadoConfig[item.estado as keyof typeof itemEstadoConfig] || itemEstadoConfig.PENDIENTE;
-
-                        return (
-                          <div
-                            key={item.id}
-                            className={`border rounded-lg p-4 ${itemConfig.border} ${itemConfig.bg}`}
-                          >
-                            <div className="flex items-start justify-between mb-3">
-                              <button
-                                onClick={() => {
-                                  if (item.equipo) {
-                                    setSelectedTicket(null);
-                                    setSelectedEquipo({ equipo: item.equipo });
-                                  }
-                                }}
-                                className="flex items-center gap-3 text-left hover:opacity-80 transition flex-1"
-                              >
-                                <Monitor className="w-5 h-5 text-gray-600 dark:text-gray-400" />
-                                <div>
-                                  <p className="font-semibold text-gray-900 dark:text-white">
-                                    {item.equipo?.tipo?.nombre || "Equipo"}
-                                    {item.equipo?.codigoQR && (
-                                      <span className="ml-2 text-xs font-mono text-gray-500 dark:text-gray-400">
-                                        {item.equipo.codigoQR}
-                                      </span>
-                                    )}
-                                  </p>
-                                  {(item.equipo?.marca || item.equipo?.modelo) && (
-                                    <p className="text-xs text-gray-600 dark:text-gray-400">
-                                      {item.equipo?.marca?.nombre} {item.equipo?.modelo?.nombre}
+                          return (
+                            <div
+                              key={item.id}
+                              className={`border rounded-lg p-4 ${itemConfig.border} ${itemConfig.bg}`}
+                            >
+                              <div className="flex items-start justify-between mb-3">
+                                <button
+                                  onClick={() => {
+                                    if (item.equipo) {
+                                      setSelectedTicket(null);
+                                      setSelectedEquipo({ equipo: item.equipo });
+                                    }
+                                  }}
+                                  className="flex items-center gap-3 text-left hover:opacity-80 transition flex-1"
+                                >
+                                  <Monitor className="w-5 h-5 text-gray-600 dark:text-gray-400" />
+                                  <div>
+                                    <p className="font-semibold text-gray-900 dark:text-white">
+                                      {item.equipo?.tipo?.nombre || "Equipo"}
+                                      {item.equipo?.codigoQR && (
+                                        <span className="ml-2 text-xs font-mono text-gray-500 dark:text-gray-400">
+                                          {item.equipo.codigoQR}
+                                        </span>
+                                      )}
                                     </p>
-                                  )}
-                                </div>
-                              </button>
-                              <span className={`px-2 py-1 rounded text-xs font-medium ${itemConfig.text} bg-white/50 dark:bg-zinc-800/50`}>
-                                {item.estado.replace(/_/g, " ")}
-                              </span>
-                            </div>
-
-                            {item.tipoFalla && (
-                              <div className="mb-2">
-                                <span className="inline-flex items-center gap-1 px-2 py-1 bg-white/70 dark:bg-zinc-800/70 rounded text-xs font-medium text-gray-700 dark:text-gray-300">
-                                  <AlertTriangle className="w-3 h-3" />
-                                  {item.tipoFalla.nombre}
+                                    {(item.equipo?.marca || item.equipo?.modelo) && (
+                                      <p className="text-xs text-gray-600 dark:text-gray-400">
+                                        {item.equipo?.marca?.nombre} {item.equipo?.modelo?.nombre}
+                                      </p>
+                                    )}
+                                  </div>
+                                </button>
+                                <span className={`px-2 py-1 rounded text-xs font-medium ${itemConfig.text} bg-white/50 dark:bg-zinc-800/50`}>
+                                  {item.estado.replace(/_/g, " ")}
                                 </span>
                               </div>
-                            )}
 
-                            <div className="bg-white/70 dark:bg-zinc-900/70 rounded p-3 text-sm">
-                              <p className="text-gray-700 dark:text-gray-300">
-                                {item.descripcionFalla}
-                              </p>
-                            </div>
+                              {item.tipoFalla && (
+                                <div className="mb-2">
+                                  <span className="inline-flex items-center gap-1 px-2 py-1 bg-white/70 dark:bg-zinc-800/70 rounded text-xs font-medium text-gray-700 dark:text-gray-300">
+                                    <AlertTriangle className="w-3 h-3" />
+                                    {item.tipoFalla.nombre}
+                                  </span>
+                                </div>
+                              )}
 
-                            {item.notasTecnico && (
-                              <div className="mt-3 bg-blue-50/70 dark:bg-blue-500/10 border-l-2 border-blue-400 dark:border-blue-500 pl-3 py-2">
-                                <p className="text-xs font-semibold text-blue-900 dark:text-blue-300 mb-1">
-                                  Notas del Técnico:
-                                </p>
-                                <p className="text-sm text-blue-800 dark:text-blue-200">
-                                  {item.notasTecnico}
+                              <div className="bg-white/70 dark:bg-zinc-900/70 rounded p-3 text-sm">
+                                <p className="text-gray-700 dark:text-gray-300">
+                                  {item.descripcionFalla}
                                 </p>
                               </div>
-                            )}
-
-                            {item.fechaResolucion && (
-                              <div className="mt-2 text-xs text-gray-500 dark:text-gray-400">
-                                Resuelto el {new Date(item.fechaResolucion).toLocaleString("es-ES", {
-                                  day: "2-digit",
-                                  month: "short",
-                                  year: "numeric",
-                                  hour: "2-digit",
-                                  minute: "2-digit",
-                                })}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      };
-
-                      return (
-                        <>
-                          {/* Equipos afectados (primera vez) */}
-                          {equiposAfectados.length > 0 && (
-                            <div className="mb-6">
-                              <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3 flex items-center gap-2">
-                                <Monitor className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                                Equipos Afectados ({equiposAfectados.length})
-                              </h3>
-                              <div className="space-y-3">
-                                {equiposAfectados.map(renderEquipo)}
-                              </div>
                             </div>
-                          )}
-
-                          {/* Equipos reparados */}
-                          {equiposReparados.length > 0 && (
-                            <div className="mb-6">
-                              <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3 flex items-center gap-2">
-                                <CheckCircle className="w-4 h-4 text-green-600 dark:text-green-400" />
-                                Equipos Reparados ({equiposReparados.length})
-                              </h3>
-                              <div className="space-y-3">
-                                {equiposReparados.map(renderEquipo)}
-                              </div>
-                            </div>
-                          )}
-
-                          {/* Equipos reabiertos */}
-                          {equiposReabiertos.length > 0 && (
-                            <div>
-                              <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3 flex items-center gap-2">
-                                <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                                Equipos Reabiertos ({equiposReabiertos.length})
-                              </h3>
-                              <div className="space-y-3">
-                                {equiposReabiertos.map(renderEquipo)}
-                              </div>
-                            </div>
-                          )}
-
-                          {/* Si no hay equipos en ninguna lista */}
-                          {equiposAfectados.length === 0 && equiposReparados.length === 0 && equiposReabiertos.length === 0 && (
-                            <div className="text-center py-8 text-gray-500 dark:text-gray-400">
-                              <Monitor className="w-12 h-12 mx-auto mb-2 opacity-50" />
-                              <p className="text-sm">No hay equipos afectados</p>
-                            </div>
-                          )}
-                        </>
-                      );
-                    })()}
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="text-center py-8 text-gray-500 dark:text-gray-400">
+                        <Monitor className="w-12 h-12 mx-auto mb-2 opacity-50" />
+                        <p className="text-sm">No hay equipos afectados</p>
+                      </div>
+                    )}
                   </div>
 
                   {/* Comentarios */}

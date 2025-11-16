@@ -99,6 +99,7 @@ export async function GET(
       cantidadEquipos: ticket.itemsEquipo.length,
       createdAt: ticket.fechaReporte,
       updatedAt: ticket.updatedAt,
+      fechaCierre: ticket.fechaCierre,
       reportadoPor: ticket.reportadoPorNombre || 'Desconocido',
       itemsEquipo: ticket.itemsEquipo,
       comentarios: ticket.comentarios,
