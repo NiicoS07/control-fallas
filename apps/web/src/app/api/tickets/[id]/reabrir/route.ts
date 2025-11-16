@@ -154,30 +154,22 @@ export async function POST(
       console.warn('No se pudo publicar evento de actualización:', e);
     }
 
-    // Enviar notificación push a técnicos (opcional)
+    // Enviar notificación push a la app móvil (RF029)
     try {
-      const { sendPushNotification } = await import('@/lib/push-notifications');
-
-      // Obtener todos los técnicos
-      const tecnicos = await prisma.usuario.findMany({
-        where: {
-          rol: 'SOPORTE_TECNICO',
-          fcmToken: { not: null },
-        },
-        select: { fcmToken: true },
-      });
-
-      for (const tecnico of tecnicos) {
-        if (tecnico.fcmToken) {
-          await sendPushNotification(
-            tecnico.fcmToken,
-            'Ticket reabierto',
-            `${nombreUsuario} reabrió el ticket: ${ticket.titulo}`
-          );
+      const { sendNotificationToTopic } = await import('@/lib/firebase-admin');
+      await sendNotificationToTopic(
+        'soporte-tickets', // Topic al que están suscritos los técnicos
+        'Ticket Reabierto',
+        `${nombreUsuario} reabrió el ticket: ${ticket.titulo}`,
+        {
+          ticketId: ticketId.toString(),
+          type: 'ticket-reopened',
         }
-      }
+      );
+      console.log('📱 Notificación push enviada para ticket reabierto:', ticketId);
     } catch (e) {
       console.warn('No se pudo enviar notificación push:', e);
+      // No fallar si las notificaciones no están configuradas
     }
 
     return NextResponse.json(

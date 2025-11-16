@@ -75,19 +75,10 @@ export async function GET(req: NextRequest) {
                 tipo: true,
                 marca: true,
                 modelo: true,
-                laboratorio: laboratorioId ? {
-                  where: { id: parseInt(laboratorioId) }
-                } : true,
+                laboratorio: true,
                 aula: true,
               },
             },
-          },
-        },
-        asignadoA: {
-          select: {
-            id: true,
-            nombre: true,
-            email: true,
           },
         },
         comentarios: {
@@ -149,7 +140,7 @@ function generateExcel(tickets: any[]) {
       'Descripción': ticket.descripcion || 'Sin descripción',
       'Equipos Afectados': equipos,
       'Ubicación': ubicacion,
-      'Asignado a': ticket.asignadoA?.nombre || 'Sin asignar',
+      'Asignado a': ticket.asignadoANombre || 'Sin asignar',
       'Fecha Reporte': new Date(ticket.createdAt).toLocaleString('es-CL'),
       'Fecha Actualización': ticket.updatedAt ? new Date(ticket.updatedAt).toLocaleString('es-CL') : 'N/A',
       'Fecha Cierre': ticket.fechaCierre ? new Date(ticket.fechaCierre).toLocaleString('es-CL') : 'N/A',

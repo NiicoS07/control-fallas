@@ -319,7 +319,7 @@ export default function EstadisticasPage() {
                 cx="50%"
                 cy="50%"
                 outerRadius={100}
-                label={({ estado, porcentaje }) => `${estado}: ${porcentaje}%`}
+                label={(entry: any) => `${entry.estado}: ${entry.porcentaje}%`}
               >
                 {stats.distribucionEstados.map((entry, index) => (
                   <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
