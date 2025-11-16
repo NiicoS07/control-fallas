@@ -56,9 +56,33 @@ export async function GET(
       );
     }
 
+    // Obtener la ubicación ORIGINAL del ticket (donde fue reportado)
+    let ubicacionOriginal = 'Sin ubicación';
+    if (ticket.laboratorioId) {
+      const lab = await prisma.laboratorio.findUnique({
+        where: { id: ticket.laboratorioId },
+        select: { nombre: true, numero: true },
+      });
+      if (lab) {
+        // Devolver nombre completo: "Laboratorio 505" o solo nombre si no hay número
+        ubicacionOriginal = lab.numero
+          ? `${lab.nombre} ${lab.numero}`
+          : lab.nombre;
+      }
+    } else if (ticket.aulaId) {
+      const aula = await prisma.aula.findUnique({
+        where: { id: ticket.aulaId },
+        select: { nombre: true, numero: true },
+      });
+      if (aula) {
+        // Devolver nombre completo: "Aula 301" o solo nombre si no hay número
+        ubicacionOriginal = aula.numero
+          ? `${aula.nombre} ${aula.numero}`
+          : aula.nombre;
+      }
+    }
+
     // Formatear datos para el frontend
-    const primerEquipo = ticket.itemsEquipo[0]?.equipo;
-    const ubicacion = primerEquipo?.laboratorio?.nombre || primerEquipo?.aula?.nombre || 'Sin ubicación';
     const tipoEquipo = ticket.itemsEquipo[0]?.equipo?.tipo?.nombre || 'Sin tipo';
     const tipoFalla = ticket.itemsEquipo[0]?.tipoFalla?.nombre || 'Sin categoría';
 
@@ -67,7 +91,7 @@ export async function GET(
       titulo: ticket.titulo,
       descripcion: ticket.descripcion,
       estado: ticket.estado,
-      laboratorio: ubicacion,
+      ubicacion: ubicacionOriginal, // Ubicación original del ticket
       laboratorioId: ticket.laboratorioId,
       aulaId: ticket.aulaId,
       tipoEquipo: tipoEquipo,

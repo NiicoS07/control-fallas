@@ -462,7 +462,7 @@ export default function EquipoDetallePage() {
                       <div className="flex items-start justify-between gap-4 mb-2">
                         <div className="flex-1">
                           <Link
-                            href={`/admin/tickets/${item.ticket.id}`}
+                            href={equipo.laboratorio ? `/laboratorios/${equipo.laboratorio.id}?ticket=${item.ticket.id}` : `/tickets/${item.ticket.id}`}
                             className="font-medium text-gray-900 dark:text-white hover:text-red-600 dark:hover:text-red-400"
                           >
                             #{item.ticket.id} - {item.ticket.titulo}

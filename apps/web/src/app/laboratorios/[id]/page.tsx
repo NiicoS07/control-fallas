@@ -18,6 +18,7 @@ import {
   AlertCircle,
   QrCode,
   X,
+  History,
 } from "lucide-react";
 import { TipoIcon } from "@/components/ui/TipoIcon";
 import QRCode from "react-qr-code";
@@ -61,6 +62,124 @@ interface Laboratorio {
   };
 }
 
+// Componente para mostrar el historial de un equipo
+function EquipoHistorial({ equipoId }: { equipoId: number }) {
+  const [historial, setHistorial] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showHistorial, setShowHistorial] = useState(false);
+
+  useEffect(() => {
+    async function fetchHistorial() {
+      try {
+        const res = await fetch(`/api/equipos/${equipoId}/historial`);
+        if (res.ok) {
+          const data = await res.json();
+          setHistorial(data);
+        }
+      } catch (e) {
+        console.error("Error al cargar historial:", e);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    if (showHistorial) {
+      fetchHistorial();
+    }
+  }, [equipoId, showHistorial]);
+
+  if (!showHistorial) {
+    return (
+      <button
+        onClick={() => setShowHistorial(true)}
+        className="mt-3 inline-flex items-center gap-2 text-xs text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200 transition"
+      >
+        <History className="w-3 h-3" />
+        Ver historial del equipo
+      </button>
+    );
+  }
+
+  if (loading) {
+    return (
+      <div className="mt-3 text-xs text-gray-500 dark:text-gray-400">
+        Cargando historial...
+      </div>
+    );
+  }
+
+  if (historial.length === 0) {
+    return (
+      <div className="mt-3 text-xs text-gray-500 dark:text-gray-400">
+        Sin historial disponible
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-3 bg-purple-50/70 dark:bg-purple-500/10 border border-purple-200 dark:border-purple-500/30 rounded-lg p-3">
+      <div className="flex items-center justify-between mb-2">
+        <p className="text-xs font-semibold text-purple-900 dark:text-purple-300 flex items-center gap-1">
+          <History className="w-3 h-3" />
+          Historial del Equipo ({historial.length})
+        </p>
+        <button
+          onClick={() => setShowHistorial(false)}
+          className="text-purple-600 dark:text-purple-400 hover:text-purple-900 dark:hover:text-purple-200"
+        >
+          <X className="w-3 h-3" />
+        </button>
+      </div>
+      <div className="space-y-2 max-h-48 overflow-y-auto">
+        {historial.map((entry: any) => {
+          const accionConfig: Record<string, { icon: string; color: string }> = {
+            CAMBIO_ESTADO_TECNICO: { icon: "🔧", color: "text-blue-700 dark:text-blue-300" },
+            CAMBIO_ESTADO_OPERATIVO: { icon: "⚡", color: "text-orange-700 dark:text-orange-300" },
+            ASIGNACION: { icon: "👤", color: "text-green-700 dark:text-green-300" },
+            ACTUALIZACION: { icon: "✏️", color: "text-purple-700 dark:text-purple-300" },
+          };
+          const config = accionConfig[entry.accion] || { icon: "📝", color: "text-gray-700 dark:text-gray-300" };
+
+          return (
+            <div
+              key={entry.id}
+              className="text-xs bg-white/50 dark:bg-zinc-900/50 rounded p-2"
+            >
+              <div className="flex items-start gap-2">
+                <span className="text-sm">{config.icon}</span>
+                <div className="flex-1 min-w-0">
+                  <p className={`font-medium ${config.color}`}>
+                    {entry.accion.replace(/_/g, " ")}
+                  </p>
+                  {entry.detalle && (
+                    <p className="text-gray-600 dark:text-gray-400 mt-0.5 break-words">
+                      {entry.detalle}
+                    </p>
+                  )}
+                  {(entry.estadoTecnicoAnterior && entry.estadoTecnicoNuevo) && (
+                    <p className="text-gray-500 dark:text-gray-500 mt-0.5">
+                      {entry.estadoTecnicoAnterior} → {entry.estadoTecnicoNuevo}
+                    </p>
+                  )}
+                  <p className="text-gray-400 dark:text-gray-500 mt-1">
+                    {new Date(entry.fecha).toLocaleString("es-ES", {
+                      day: "2-digit",
+                      month: "short",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                    {entry.responsable && ` • ${entry.responsable}`}
+                  </p>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export default function LaboratorioViewPage() {
   const params = useParams();
   const router = useRouter();
@@ -70,11 +189,29 @@ export default function LaboratorioViewPage() {
   const [loading, setLoading] = useState(true);
   const [selectedEquipo, setSelectedEquipo] = useState<{
     equipo: Equipo;
-    slot: Slot;
+    slot?: Slot;
   } | null>(null);
   const [tickets, setTickets] = useState<any[]>([]);
   const [loadingTickets, setLoadingTickets] = useState(true);
   const [selectedTicket, setSelectedTicket] = useState<any | null>(null);
+
+  // Detectar ticket desde URL query params
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const searchParams = new URLSearchParams(window.location.search);
+    const ticketId = searchParams.get("ticket");
+
+    if (ticketId && tickets.length > 0) {
+      const ticket = tickets.find(t => t.id === Number(ticketId));
+      if (ticket) {
+        setSelectedTicket(ticket);
+        // Limpiar el parámetro de la URL después de abrir el modal
+        const newUrl = window.location.pathname;
+        window.history.replaceState({}, "", newUrl);
+      }
+    }
+  }, [tickets]);
 
   // Funciones de carga de datos
   async function fetchData() {
@@ -659,12 +796,14 @@ export default function LaboratorioViewPage() {
                       )}
                     </div>
 
-                    <div>
-                      <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Posición</p>
-                      <p className="font-medium dark:text-white">
-                        Fila {selectedEquipo.slot.y + 1}, Columna {selectedEquipo.slot.x + 1}
-                      </p>
-                    </div>
+                    {selectedEquipo.slot && (
+                      <div>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Posición</p>
+                        <p className="font-medium dark:text-white">
+                          Fila {selectedEquipo.slot.y + 1}, Columna {selectedEquipo.slot.x + 1}
+                        </p>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -810,12 +949,21 @@ export default function LaboratorioViewPage() {
 
                   {/* Equipos afectados */}
                   <div>
-                    <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3 flex items-center gap-2">
-                      <Monitor className="w-4 h-4" />
-                      Equipos Afectados ({selectedTicket.itemsEquipo?.length || 0})
-                    </h3>
-                    <div className="space-y-3">
-                      {selectedTicket.itemsEquipo?.map((item: any, index: number) => {
+                    {(() => {
+                      // Separar equipos en tres grupos
+                      const equiposReparados = selectedTicket.itemsEquipo?.filter((item: any) =>
+                        item.fechaResolucion && (item.estado === 'CERRADO' || item.estado === 'REPARADO')
+                      ) || [];
+
+                      const equiposReabiertos = selectedTicket.itemsEquipo?.filter((item: any) =>
+                        item.fechaResolucion && (item.estado === 'PENDIENTE' || item.estado === 'EN_REVISION')
+                      ) || [];
+
+                      const equiposAfectados = selectedTicket.itemsEquipo?.filter((item: any) =>
+                        !item.fechaResolucion && (item.estado === 'PENDIENTE' || item.estado === 'EN_REVISION' || item.estado === 'CANCELADO')
+                      ) || [];
+
+                      const renderEquipo = (item: any, index: number) => {
                         const itemEstadoConfig = {
                           PENDIENTE: { bg: "bg-yellow-50 dark:bg-yellow-500/10", border: "border-yellow-200 dark:border-yellow-500/30", text: "text-yellow-700 dark:text-yellow-300" },
                           EN_REVISION: { bg: "bg-blue-50 dark:bg-blue-500/10", border: "border-blue-200 dark:border-blue-500/30", text: "text-blue-700 dark:text-blue-300" },
@@ -831,7 +979,15 @@ export default function LaboratorioViewPage() {
                             className={`border rounded-lg p-4 ${itemConfig.border} ${itemConfig.bg}`}
                           >
                             <div className="flex items-start justify-between mb-3">
-                              <div className="flex items-center gap-3">
+                              <button
+                                onClick={() => {
+                                  if (item.equipo) {
+                                    setSelectedTicket(null);
+                                    setSelectedEquipo({ equipo: item.equipo });
+                                  }
+                                }}
+                                className="flex items-center gap-3 text-left hover:opacity-80 transition flex-1"
+                              >
                                 <Monitor className="w-5 h-5 text-gray-600 dark:text-gray-400" />
                                 <div>
                                   <p className="font-semibold text-gray-900 dark:text-white">
@@ -848,7 +1004,7 @@ export default function LaboratorioViewPage() {
                                     </p>
                                   )}
                                 </div>
-                              </div>
+                              </button>
                               <span className={`px-2 py-1 rounded text-xs font-medium ${itemConfig.text} bg-white/50 dark:bg-zinc-800/50`}>
                                 {item.estado.replace(/_/g, " ")}
                               </span>
@@ -893,8 +1049,59 @@ export default function LaboratorioViewPage() {
                             )}
                           </div>
                         );
-                      })}
-                    </div>
+                      };
+
+                      return (
+                        <>
+                          {/* Equipos afectados (primera vez) */}
+                          {equiposAfectados.length > 0 && (
+                            <div className="mb-6">
+                              <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3 flex items-center gap-2">
+                                <Monitor className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                                Equipos Afectados ({equiposAfectados.length})
+                              </h3>
+                              <div className="space-y-3">
+                                {equiposAfectados.map(renderEquipo)}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Equipos reparados */}
+                          {equiposReparados.length > 0 && (
+                            <div className="mb-6">
+                              <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3 flex items-center gap-2">
+                                <CheckCircle className="w-4 h-4 text-green-600 dark:text-green-400" />
+                                Equipos Reparados ({equiposReparados.length})
+                              </h3>
+                              <div className="space-y-3">
+                                {equiposReparados.map(renderEquipo)}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Equipos reabiertos */}
+                          {equiposReabiertos.length > 0 && (
+                            <div>
+                              <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3 flex items-center gap-2">
+                                <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                                Equipos Reabiertos ({equiposReabiertos.length})
+                              </h3>
+                              <div className="space-y-3">
+                                {equiposReabiertos.map(renderEquipo)}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Si no hay equipos en ninguna lista */}
+                          {equiposAfectados.length === 0 && equiposReparados.length === 0 && equiposReabiertos.length === 0 && (
+                            <div className="text-center py-8 text-gray-500 dark:text-gray-400">
+                              <Monitor className="w-12 h-12 mx-auto mb-2 opacity-50" />
+                              <p className="text-sm">No hay equipos afectados</p>
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()}
                   </div>
 
                   {/* Comentarios */}

@@ -274,7 +274,32 @@ export async function GET(req: NextRequest) {
       orderBy: { fechaReporte: 'desc' },
     });
 
-    return NextResponse.json(tickets, { headers: corsHeaders });
+    // Obtener laboratorios y aulas para enriquecer los datos
+    const labIds = tickets.map(t => t.laboratorioId).filter((id): id is number => id !== null);
+    const aulaIds = tickets.map(t => t.aulaId).filter((id): id is number => id !== null);
+
+    const laboratorios = labIds.length > 0 ? await prisma.laboratorio.findMany({
+      where: { id: { in: labIds } },
+      select: { id: true, nombre: true, numero: true },
+    }) : [];
+
+    const aulas = aulaIds.length > 0 ? await prisma.aula.findMany({
+      where: { id: { in: aulaIds } },
+      select: { id: true, nombre: true, numero: true },
+    }) : [];
+
+    // Mapear laboratorios y aulas a objetos para acceso rápido
+    const labMap = new Map(laboratorios.map(l => [l.id, l]));
+    const aulaMap = new Map(aulas.map(a => [a.id, a]));
+
+    // Enriquecer tickets con datos de laboratorio/aula
+    const enrichedTickets = tickets.map(ticket => ({
+      ...ticket,
+      laboratorio: ticket.laboratorioId ? labMap.get(ticket.laboratorioId) : null,
+      aula: ticket.aulaId ? aulaMap.get(ticket.aulaId) : null,
+    }));
+
+    return NextResponse.json(enrichedTickets, { headers: corsHeaders });
   } catch (error) {
     console.error('Error al obtener tickets:', error);
     return NextResponse.json(

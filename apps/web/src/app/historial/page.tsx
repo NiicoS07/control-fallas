@@ -55,19 +55,33 @@ export default function HistorialPage() {
       const data = await response.json();
 
       // Formatear datos para el frontend
-      const formattedTickets = data.map((ticket: any) => ({
-        id: ticket.id,
-        titulo: ticket.titulo,
-        descripcion: ticket.descripcion,
-        estado: ticket.estado,
-        laboratorio: ticket.laboratorio?.nombre || ticket.aula?.nombre || 'Sin ubicación',
-        laboratorioId: ticket.laboratorioId,
-        tipoEquipo: ticket.itemsEquipo[0]?.equipo?.tipo?.nombre || 'Sin tipo',
-        tipoFalla: ticket.itemsEquipo[0]?.tipoFalla?.nombre || 'Sin categoría',
-        cantidadEquipos: ticket.itemsEquipo.length,
-        createdAt: ticket.fechaReporte,
-        reportadoPor: ticket.reportadoPorNombre || 'Desconocido',
-      }));
+      const formattedTickets = data.map((ticket: any) => {
+        // Obtener ubicación con nombre completo
+        let ubicacion = 'Sin ubicación';
+        if (ticket.laboratorio) {
+          ubicacion = ticket.laboratorio.numero
+            ? `${ticket.laboratorio.nombre} ${ticket.laboratorio.numero}`
+            : ticket.laboratorio.nombre;
+        } else if (ticket.aula) {
+          ubicacion = ticket.aula.numero
+            ? `${ticket.aula.nombre} ${ticket.aula.numero}`
+            : ticket.aula.nombre;
+        }
+
+        return {
+          id: ticket.id,
+          titulo: ticket.titulo,
+          descripcion: ticket.descripcion,
+          estado: ticket.estado,
+          laboratorio: ubicacion,
+          laboratorioId: ticket.laboratorioId,
+          tipoEquipo: ticket.itemsEquipo[0]?.equipo?.tipo?.nombre || 'Sin tipo',
+          tipoFalla: ticket.itemsEquipo[0]?.tipoFalla?.nombre || 'Sin categoría',
+          cantidadEquipos: ticket.itemsEquipo.length,
+          createdAt: ticket.fechaReporte,
+          reportadoPor: ticket.reportadoPorNombre || 'Desconocido',
+        };
+      });
 
       setTickets(formattedTickets);
     } catch (err: any) {
@@ -218,7 +232,7 @@ export default function HistorialPage() {
 
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-2 text-sm text-gray-600 dark:text-gray-400">
                       <div className="flex items-center gap-1">
-                        <span className="font-medium">Laboratorio:</span>
+                        <span className="font-medium">Ubicación:</span>
                         <span>{ticket.laboratorio}</span>
                       </div>
                       <div className="flex items-center gap-1">

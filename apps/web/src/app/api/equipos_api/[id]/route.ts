@@ -408,13 +408,28 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
 
       // Cambio de ubicación (laboratorio)
       if ("laboratorioId" in data && data.laboratorioId !== equipoActual.laboratorioId) {
+        let detalleUbicacion = "Removido de ubicación";
+
+        if (data.laboratorioId !== null) {
+          const laboratorio = await prisma.laboratorio.findUnique({
+            where: { id: data.laboratorioId },
+            select: { nombre: true, numero: true },
+          });
+          if (laboratorio) {
+            // Guardar nombre completo: "Laboratorio 505" o solo nombre si no hay número
+            detalleUbicacion = laboratorio.numero
+              ? `${laboratorio.nombre} ${laboratorio.numero}`
+              : laboratorio.nombre;
+          } else {
+            detalleUbicacion = `Laboratorio ID ${data.laboratorioId}`;
+          }
+        }
+
         await prisma.historialEquipo.create({
           data: {
             equipoId: id,
             accion: data.laboratorioId === null ? "DESASIGNADO" : "ASIGNADO",
-            detalle: data.laboratorioId === null
-              ? "Equipo removido del laboratorio"
-              : `Equipo asignado a laboratorio ID ${data.laboratorioId}`,
+            detalle: detalleUbicacion,
             laboratorioAnteriorId: equipoActual.laboratorioId,
             laboratorioNuevoId: data.laboratorioId,
           },
@@ -423,13 +438,28 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
 
       // Cambio de ubicación (aula)
       if ("aulaId" in data && data.aulaId !== equipoActual.aulaId) {
+        let detalleUbicacion = "Removido de ubicación";
+
+        if (data.aulaId !== null) {
+          const aula = await prisma.aula.findUnique({
+            where: { id: data.aulaId },
+            select: { nombre: true, numero: true },
+          });
+          if (aula) {
+            // Guardar nombre completo: "Aula 301" o solo nombre si no hay número
+            detalleUbicacion = aula.numero
+              ? `${aula.nombre} ${aula.numero}`
+              : aula.nombre;
+          } else {
+            detalleUbicacion = `Aula ID ${data.aulaId}`;
+          }
+        }
+
         await prisma.historialEquipo.create({
           data: {
             equipoId: id,
             accion: data.aulaId === null ? "DESASIGNADO" : "ASIGNADO",
-            detalle: data.aulaId === null
-              ? "Equipo removido del aula"
-              : `Equipo asignado a aula ID ${data.aulaId}`,
+            detalle: detalleUbicacion,
             aulaAnteriorId: equipoActual.aulaId,
             aulaNuevoId: data.aulaId,
           },

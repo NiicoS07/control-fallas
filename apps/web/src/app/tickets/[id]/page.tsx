@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import Link from "next/link";
 import {
   ArrowLeft,
   Calendar,
@@ -41,8 +42,9 @@ interface Ticket {
   titulo: string | null;
   descripcion: string | null;
   estado: string;
-  laboratorio: string;
+  ubicacion: string;
   laboratorioId: number | null;
+  aulaId: number | null;
   tipoEquipo: string;
   tipoFalla: string;
   cantidadEquipos: number;
@@ -221,8 +223,17 @@ export default function DetalleTicketPage() {
           <div className="flex items-start gap-3">
             <MapPin className="w-5 h-5 text-gray-400 mt-0.5" />
             <div>
-              <p className="text-sm font-medium text-gray-500 dark:text-gray-400">Laboratorio</p>
-              <p className="text-gray-900 dark:text-white">{ticket.laboratorio}</p>
+              <p className="text-sm font-medium text-gray-500 dark:text-gray-400">Ubicación</p>
+              {ticket.laboratorioId ? (
+                <Link
+                  href={`/laboratorios/${ticket.laboratorioId}`}
+                  className="text-gray-900 dark:text-white hover:text-red-600 dark:hover:text-red-400 hover:underline transition"
+                >
+                  {ticket.ubicacion}
+                </Link>
+              ) : (
+                <p className="text-gray-900 dark:text-white">{ticket.ubicacion}</p>
+              )}
             </div>
           </div>
 
