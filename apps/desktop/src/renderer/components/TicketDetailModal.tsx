@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
-import { X, Clock, Cpu, Users, MessageSquare, Edit3, XCircle, AlertTriangle, AlertCircle, Send, Check, CheckCheck } from 'lucide-react';
+import { X, Clock, Cpu, Users, MessageSquare, Edit3, XCircle, AlertTriangle, AlertCircle, Send, Check, CheckCheck, RotateCcw } from 'lucide-react';
 import { getApiUrl } from '../config/api';
 
 interface Ticket {
@@ -136,6 +136,12 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
 
+  // Estados para reabrir ticket (RF029)
+  const [reopening, setReopening] = useState(false);
+  const [showReopenConfirm, setShowReopenConfirm] = useState(false);
+  const [reopenError, setReopenError] = useState<string | null>(null);
+  const [reopenMotivo, setReopenMotivo] = useState('');
+
   // Estado local para el ticket que se actualiza con polling
   // Asegurar que los comentarios estén en orden ascendente (más viejos primero)
   const [localTicket, setLocalTicket] = useState<Ticket>(() => ({
@@ -169,6 +175,7 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
 
   const isPending = localTicket.estado?.toUpperCase() === 'PENDIENTE';
   const isClosed = localTicket.estado?.toUpperCase() === 'CERRADO' || localTicket.estado?.toUpperCase() === 'CANCELADO';
+  const isCerrado = localTicket.estado?.toUpperCase() === 'CERRADO'; // Solo CERRADO, no CANCELADO (para reabrir)
 
   // Combinar comentarios del servidor con mensajes optimistas pendientes
   const allComments = [...(localTicket.comentarios || []), ...pendingComments]
@@ -189,6 +196,64 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
       setShowCancelConfirm(false);
     } finally {
       setCancelling(false);
+    }
+  };
+
+  // RF029: Reabrir ticket cerrado
+  const handleReopenTicket = async () => {
+    if (!userToken) {
+      setReopenError('No hay token de autenticación disponible');
+      return;
+    }
+
+    setReopening(true);
+    setReopenError(null);
+
+    try {
+      const response = await fetch(`${API_URL}/api/tickets/${localTicket.id}/reabrir`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${userToken}`,
+        },
+        body: JSON.stringify({
+          motivo: reopenMotivo.trim() || 'El problema persiste',
+        }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || 'Error al reabrir ticket');
+      }
+
+      const result = await response.json();
+      console.log('✅ Ticket reabierto correctamente:', result);
+
+      // Actualizar el ticket local con el estado reabierto
+      setLocalTicket(prev => ({
+        ...prev,
+        estado: 'PENDIENTE',
+        fechaCierre: null,
+      }));
+
+      setShowReopenConfirm(false);
+      setReopenMotivo('');
+
+      // Notificar al padre si hay callback
+      if (onMessageSent) {
+        onMessageSent();
+      }
+
+      // Cerrar el modal después de reabrir
+      setTimeout(() => {
+        onClose();
+      }, 1000);
+    } catch (error: any) {
+      console.error('Error al reabrir ticket:', error);
+      setReopenError(error.message || 'Error al reabrir el ticket');
+      setShowReopenConfirm(false);
+    } finally {
+      setReopening(false);
     }
   };
 
@@ -523,11 +588,17 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
 
         {/* Footer con botones de acción */}
         <div className="sticky bottom-0 border-t border-gray-200 bg-white px-6 py-4">
-          {/* Mensaje de error */}
+          {/* Mensajes de error */}
           {cancelError && (
             <div className="mb-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 flex items-center gap-2">
               <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0" />
               <p className="text-sm font-medium text-red-700">{cancelError}</p>
+            </div>
+          )}
+          {reopenError && (
+            <div className="mb-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 flex items-center gap-2">
+              <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0" />
+              <p className="text-sm font-medium text-red-700">{reopenError}</p>
             </div>
           )}
 
@@ -575,6 +646,54 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
                       >
                         No
                       </button>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {/* Botón Reabrir - RF029 */}
+              {isCerrado && userToken && (
+                <>
+                  {!showReopenConfirm ? (
+                    <button
+                      onClick={() => setShowReopenConfirm(true)}
+                      className="inline-flex items-center gap-2 rounded-xl border border-green-200 bg-green-50 px-4 py-2 text-sm font-semibold text-green-700 transition hover:bg-green-100 focus:outline-none focus:ring-2 focus:ring-green-500/40"
+                    >
+                      <RotateCcw className="h-4 w-4" />
+                      Reabrir Ticket
+                    </button>
+                  ) : (
+                    <div className="flex flex-col gap-2 w-full">
+                      <div className="flex items-center gap-2 rounded-xl border border-green-300 bg-green-50 px-3 py-2">
+                        <AlertTriangle className="h-4 w-4 text-green-600" />
+                        <span className="text-sm font-medium text-green-700">¿Por qué reabrir este ticket?</span>
+                      </div>
+                      <input
+                        type="text"
+                        value={reopenMotivo}
+                        onChange={(e) => setReopenMotivo(e.target.value)}
+                        placeholder="Ej: El problema persiste, mismo error..."
+                        className="w-full rounded-xl border border-gray-300 bg-white px-4 py-2 text-sm focus:border-green-500 focus:outline-none focus:ring-2 focus:ring-green-500/20"
+                      />
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={handleReopenTicket}
+                          disabled={reopening}
+                          className="inline-flex items-center gap-2 rounded-xl bg-green-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-green-500 disabled:opacity-50"
+                        >
+                          {reopening ? 'Reabriendo...' : 'Sí, reabrir'}
+                        </button>
+                        <button
+                          onClick={() => {
+                            setShowReopenConfirm(false);
+                            setReopenMotivo('');
+                          }}
+                          disabled={reopening}
+                          className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"
+                        >
+                          Cancelar
+                        </button>
+                      </div>
                     </div>
                   )}
                 </>

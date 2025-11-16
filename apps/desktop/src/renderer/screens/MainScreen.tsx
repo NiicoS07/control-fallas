@@ -538,6 +538,22 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
           }
           break;
 
+        case 'ticket-reopened':
+          // RF029: Ticket reabierto - marcar equipos como FALLA_REPORTADA nuevamente
+          console.log(`🔄 Ticket reabierto, recargando tickets`);
+          fetchTickets();
+          // Actualizar equipos afectados
+          if (data.equipoIds && Array.isArray(data.equipoIds)) {
+            data.equipoIds.forEach((equipoId: number) => {
+              // Al reabrir, los equipos vuelven a FALLA_REPORTADA
+              updateEquipoInLayout(equipoId, undefined, 'FALLA_REPORTADA');
+            });
+          }
+          if (data.ticketId) {
+            updateTicket(data.ticketId);
+          }
+          break;
+
         case 'ticket-comment':
           // Solo actualizar el ticket específico
           if (data.ticketId) {
