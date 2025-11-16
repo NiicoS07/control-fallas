@@ -46,6 +46,9 @@ export async function GET(
         comentarios: {
           orderBy: { createdAt: 'desc' },
         },
+        reaperturas: {
+          orderBy: { fechaReapertura: 'asc' },
+        },
       },
     });
 
@@ -103,6 +106,7 @@ export async function GET(
       reportadoPor: ticket.reportadoPorNombre || 'Desconocido',
       itemsEquipo: ticket.itemsEquipo,
       comentarios: ticket.comentarios,
+      reaperturas: ticket.reaperturas,
     };
 
     return NextResponse.json(formattedTicket, { headers: corsHeaders });

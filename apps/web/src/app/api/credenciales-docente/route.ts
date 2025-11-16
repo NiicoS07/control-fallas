@@ -4,6 +4,7 @@ import { authOptions } from '@/lib/auth/config';
 import { prisma } from '@/lib/prisma';
 import { RolUsuario } from '@prisma/client';
 import { hashPassword } from '@/lib/auth/password';
+import { registrarAuditoria, obtenerInfoRequest } from '@/lib/audit';
 
 export async function GET(request: NextRequest) {
   try {
@@ -81,6 +82,21 @@ export async function POST(request: NextRequest) {
         activo: true,
         creadoPor: (session.user as any).id,
       },
+    });
+
+    // Registrar auditoría
+    const { ipAddress, userAgent } = obtenerInfoRequest(request);
+    await registrarAuditoria({
+      accion: 'CREAR',
+      entidad: 'CredencialDocente',
+      entidadId: credencial.id,
+      usuarioId: (session.user as any).id,
+      usuarioNombre: session.user?.name || 'Sistema',
+      usuarioTipo: (session.user as any).rol,
+      descripcion: `Credencial docente "${username}" creada`,
+      metadata: { username, descripcion },
+      ipAddress,
+      userAgent,
     });
 
     return NextResponse.json({

@@ -6,6 +6,7 @@ import { RolUsuario } from '@prisma/client';
 import { hashPassword, generateTempPassword } from '@/lib/auth/password';
 import { generateVerificationToken, getTokenExpiration, generateDocenteCode } from '@/lib/auth/tokens';
 import { sendActivationEmail } from '@/lib/email/send';
+import { registrarAuditoria, obtenerInfoRequest } from '@/lib/audit';
 
 export async function GET(request: NextRequest) {
   try {
@@ -123,6 +124,25 @@ export async function POST(request: NextRequest) {
       // No fallar la creación del usuario si falla el email
       // El admin puede reenviar el email más tarde
     }
+
+    // Registrar auditoría
+    const { ipAddress, userAgent } = obtenerInfoRequest(request);
+    await registrarAuditoria({
+      accion: 'CREAR',
+      entidad: 'Usuario',
+      entidadId: usuario.id,
+      usuarioId: (session.user as any).id,
+      usuarioNombre: (session.user as any).name || 'Admin',
+      usuarioTipo: (session.user as any).rol,
+      descripcion: `Usuario ${usuario.nombre} (${usuario.email}) creado con rol ${usuario.rol}`,
+      metadata: {
+        email: usuario.email,
+        rol: usuario.rol,
+        rut: usuario.rut,
+      },
+      ipAddress,
+      userAgent,
+    });
 
     return NextResponse.json({
       success: true,

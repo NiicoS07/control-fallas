@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { registrarAuditoria, obtenerInfoRequest } from '@/lib/audit';
+import { getServerSession } from 'next-auth';
+import { authOptions } from '@/lib/auth/config';
 
 export const dynamic = "force-dynamic";
 
@@ -57,6 +60,7 @@ export async function GET() {
 // ✅ Crear nuevo piso
 export async function POST(req: Request) {
   try {
+    const session = await getServerSession(authOptions);
     const { nombre, tipo, numero } = await req.json();
 
     if (!nombre || !tipo || !numero) {
@@ -95,6 +99,21 @@ export async function POST(req: Request) {
     } catch (e) {
       console.warn('No se pudo publicar evento de creación:', e);
     }
+
+    // Registrar auditoría
+    const { ipAddress, userAgent } = obtenerInfoRequest(req);
+    await registrarAuditoria({
+      accion: 'CREAR',
+      entidad: 'Piso',
+      entidadId: piso.id,
+      usuarioId: (session?.user as any)?.id || null,
+      usuarioNombre: session?.user?.name || 'Sistema',
+      usuarioTipo: (session?.user as any)?.rol || 'ADMIN',
+      descripcion: `Piso "${nombre}" (Tipo: ${tipo}) creado`,
+      metadata: { nombre, tipo, numero },
+      ipAddress,
+      userAgent,
+    });
 
     return NextResponse.json(piso, { status: 201 });
   } catch (error) {

@@ -141,6 +141,7 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
   const [showReopenConfirm, setShowReopenConfirm] = useState(false);
   const [reopenError, setReopenError] = useState<string | null>(null);
   const [reopenMotivo, setReopenMotivo] = useState('');
+  const [selectedEquipos, setSelectedEquipos] = useState<number[]>([]); // IDs de TicketEquipoItem seleccionados
 
   // Estado local para el ticket que se actualiza con polling
   // Asegurar que los comentarios estén en orden ascendente (más viejos primero)
@@ -206,6 +207,11 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
       return;
     }
 
+    if (selectedEquipos.length === 0) {
+      setReopenError('Debe seleccionar al menos un equipo para reabrir');
+      return;
+    }
+
     setReopening(true);
     setReopenError(null);
 
@@ -218,6 +224,7 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
         },
         body: JSON.stringify({
           motivo: reopenMotivo.trim() || 'El problema persiste',
+          equiposSeleccionados: selectedEquipos, // Enviar IDs de TicketEquipoItem seleccionados
         }),
       });
 
@@ -238,6 +245,7 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
 
       setShowReopenConfirm(false);
       setReopenMotivo('');
+      setSelectedEquipos([]);
 
       // Notificar al padre si hay callback
       if (onMessageSent) {
@@ -254,6 +262,24 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
       setShowReopenConfirm(false);
     } finally {
       setReopening(false);
+    }
+  };
+
+  // Función para manejar la selección/deselección de equipos
+  const toggleEquipoSelection = (itemId: number) => {
+    setSelectedEquipos(prev =>
+      prev.includes(itemId)
+        ? prev.filter(id => id !== itemId)
+        : [...prev, itemId]
+    );
+  };
+
+  // Función para seleccionar/deseleccionar todos los equipos
+  const toggleSelectAll = () => {
+    if (selectedEquipos.length === localTicket.itemsEquipo?.length) {
+      setSelectedEquipos([]);
+    } else {
+      setSelectedEquipos(localTicket.itemsEquipo?.map(item => item.id) || []);
     }
   };
 
@@ -656,37 +682,93 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
                 <>
                   {!showReopenConfirm ? (
                     <button
-                      onClick={() => setShowReopenConfirm(true)}
+                      onClick={() => {
+                        setShowReopenConfirm(true);
+                        // Auto-seleccionar todos los equipos por defecto
+                        setSelectedEquipos(localTicket.itemsEquipo?.map(item => item.id) || []);
+                      }}
                       className="inline-flex items-center gap-2 rounded-xl border border-green-200 bg-green-50 px-4 py-2 text-sm font-semibold text-green-700 transition hover:bg-green-100 focus:outline-none focus:ring-2 focus:ring-green-500/40"
                     >
                       <RotateCcw className="h-4 w-4" />
                       Reabrir Ticket
                     </button>
                   ) : (
-                    <div className="flex flex-col gap-2 w-full">
+                    <div className="flex flex-col gap-3 w-full">
                       <div className="flex items-center gap-2 rounded-xl border border-green-300 bg-green-50 px-3 py-2">
                         <AlertTriangle className="h-4 w-4 text-green-600" />
-                        <span className="text-sm font-medium text-green-700">¿Por qué reabrir este ticket?</span>
+                        <span className="text-sm font-medium text-green-700">Selecciona los equipos a reabrir</span>
                       </div>
+
+                      {/* Selección de equipos */}
+                      <div className="rounded-xl border-2 border-green-200 bg-white p-3 max-h-48 overflow-y-auto">
+                        {/* Checkbox para seleccionar todos */}
+                        <label className="flex items-center gap-2 pb-2 mb-2 border-b border-gray-200 cursor-pointer hover:bg-gray-50 px-2 py-1 rounded">
+                          <input
+                            type="checkbox"
+                            checked={selectedEquipos.length === localTicket.itemsEquipo?.length && localTicket.itemsEquipo?.length > 0}
+                            onChange={toggleSelectAll}
+                            className="w-4 h-4 text-green-600 rounded focus:ring-green-500"
+                          />
+                          <span className="text-sm font-semibold text-gray-700">
+                            Seleccionar todos ({localTicket.itemsEquipo?.length || 0})
+                          </span>
+                        </label>
+
+                        {/* Lista de equipos con checkboxes */}
+                        <div className="space-y-1">
+                          {(localTicket.itemsEquipo || []).map((item, idx) => (
+                            <label
+                              key={item.id}
+                              className="flex items-start gap-2 cursor-pointer hover:bg-green-50 px-2 py-2 rounded transition"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={selectedEquipos.includes(item.id)}
+                                onChange={() => toggleEquipoSelection(item.id)}
+                                className="w-4 h-4 text-green-600 rounded focus:ring-green-500 mt-0.5"
+                              />
+                              <div className="flex-1 min-w-0">
+                                <p className="text-sm font-medium text-gray-800 truncate">
+                                  {idx + 1}. {item.equipo?.tipo?.nombre || "Equipo"}
+                                  {item.equipo?.marca && ` - ${item.equipo.marca.nombre}`}
+                                </p>
+                                <p className="text-xs text-gray-500 truncate">
+                                  {item.descripcionFalla || "Sin descripción"}
+                                </p>
+                              </div>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Contador de equipos seleccionados */}
+                      <div className="text-center text-sm text-gray-600">
+                        {selectedEquipos.length} de {localTicket.itemsEquipo?.length || 0} equipos seleccionados
+                      </div>
+
+                      {/* Motivo de reapertura */}
                       <input
                         type="text"
                         value={reopenMotivo}
                         onChange={(e) => setReopenMotivo(e.target.value)}
-                        placeholder="Ej: El problema persiste, mismo error..."
+                        placeholder="Motivo de reapertura (ej: El problema persiste)"
                         className="w-full rounded-xl border border-gray-300 bg-white px-4 py-2 text-sm focus:border-green-500 focus:outline-none focus:ring-2 focus:ring-green-500/20"
                       />
+
+                      {/* Botones de acción */}
                       <div className="flex items-center gap-2">
                         <button
                           onClick={handleReopenTicket}
-                          disabled={reopening}
-                          className="inline-flex items-center gap-2 rounded-xl bg-green-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-green-500 disabled:opacity-50"
+                          disabled={reopening || selectedEquipos.length === 0}
+                          className="inline-flex items-center gap-2 rounded-xl bg-green-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-green-500 disabled:opacity-50 disabled:cursor-not-allowed"
                         >
-                          {reopening ? 'Reabriendo...' : 'Sí, reabrir'}
+                          {reopening ? 'Reabriendo...' : `Reabrir ${selectedEquipos.length} equipo${selectedEquipos.length !== 1 ? 's' : ''}`}
                         </button>
                         <button
                           onClick={() => {
                             setShowReopenConfirm(false);
                             setReopenMotivo('');
+                            setSelectedEquipos([]);
                           }}
                           disabled={reopening}
                           className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"

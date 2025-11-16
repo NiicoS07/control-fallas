@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { registrarAuditoria, obtenerInfoRequest } from '@/lib/audit';
+import { getServerSession } from 'next-auth';
+import { authOptions } from '@/lib/auth/config';
 
 export const dynamic = "force-dynamic";
 
@@ -132,6 +135,22 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
       console.warn('No se pudo publicar evento de actualización:', e);
     }
 
+    // Registrar auditoría
+    const session = await getServerSession(authOptions);
+    const { ipAddress, userAgent } = obtenerInfoRequest(req);
+    await registrarAuditoria({
+      accion: 'ACTUALIZAR',
+      entidad: 'Aula',
+      entidadId: Number(params.id),
+      usuarioId: (session?.user as any)?.id || null,
+      usuarioNombre: session?.user?.name || 'Sistema',
+      usuarioTipo: (session?.user as any)?.rol || 'ADMIN',
+      descripcion: `Aula ID ${params.id} actualizada`,
+      metadata: { cambios: body },
+      ipAddress,
+      userAgent,
+    });
+
     return NextResponse.json(aulaActualizada, {
       headers: { "Cache-Control": "no-store" },
     });
@@ -220,6 +239,22 @@ export async function DELETE(_req: Request, { params }: { params: { id: string }
     } catch (e) {
       console.warn('No se pudo publicar evento de eliminación:', e);
     }
+
+    // Registrar auditoría
+    const session = await getServerSession(authOptions);
+    const { ipAddress, userAgent } = obtenerInfoRequest(_req);
+    await registrarAuditoria({
+      accion: 'ELIMINAR',
+      entidad: 'Aula',
+      entidadId: aulaId,
+      usuarioId: (session?.user as any)?.id || null,
+      usuarioNombre: session?.user?.name || 'Sistema',
+      usuarioTipo: (session?.user as any)?.rol || 'ADMIN',
+      descripcion: `Aula ID ${aulaId} eliminada`,
+      metadata: {},
+      ipAddress,
+      userAgent,
+    });
 
     return NextResponse.json({ message: "Aula eliminada" }, { status: 200 });
   } catch (error) {

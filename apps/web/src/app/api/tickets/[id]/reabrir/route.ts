@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { decode } from 'next-auth/jwt';
+import { registrarAuditoria, obtenerInfoRequest } from '@/lib/audit';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -44,9 +45,10 @@ export async function POST(
 
     const ticketId = parseInt(params.id);
 
-    // Obtener motivo opcional del body
+    // Obtener motivo y equipos seleccionados del body
     const body = await req.json().catch(() => ({}));
     const motivo = typeof body?.motivo === 'string' ? body.motivo.trim() : 'El problema persiste';
+    const equiposSeleccionados = Array.isArray(body?.equiposSeleccionados) ? body.equiposSeleccionados : [];
 
     // Buscar el ticket con sus equipos
     const ticket = await prisma.ticket.findUnique({
@@ -78,18 +80,52 @@ export async function POST(
       );
     }
 
+    // Validar que se hayan seleccionado equipos
+    if (equiposSeleccionados.length === 0) {
+      return NextResponse.json(
+        { error: 'Debe seleccionar al menos un equipo para reabrir' },
+        { status: 400, headers: corsHeaders }
+      );
+    }
+
+    // Validar que los IDs seleccionados pertenezcan a este ticket
+    const itemsDelTicket = ticket.itemsEquipo.map(item => item.id);
+    const itemsValidos = equiposSeleccionados.filter((id: number) => itemsDelTicket.includes(id));
+
+    if (itemsValidos.length === 0) {
+      return NextResponse.json(
+        { error: 'Los equipos seleccionados no pertenecen a este ticket' },
+        { status: 400, headers: corsHeaders }
+      );
+    }
+
     const nombreUsuario = typeof decoded.name === 'string' ? decoded.name :
                          typeof decoded.username === 'string' ? decoded.username :
                          'Usuario';
+
+    const autorId = String(decoded.credencialDocenteId || decoded.id || 'desktop');
+    const autorTipo = decoded.credencialDocenteId ? 'DOCENTE' : 'SOPORTE_TECNICO';
+
+    // Crear registro de reapertura en el historial
+    const reapertura = await prisma.ticketReapertura.create({
+      data: {
+        ticketId,
+        reabiertoPor: autorId,
+        reabiertoPorNombre: nombreUsuario,
+        reabiertoPorTipo: autorTipo,
+        motivo,
+        equiposReabiertos: itemsValidos,
+      },
+    });
 
     // Agregar comentario de reapertura
     await prisma.comentarioTicket.create({
       data: {
         ticketId,
-        autorId: String(decoded.credencialDocenteId || decoded.id || 'desktop'),
+        autorId,
         autorNombre: nombreUsuario,
-        autorTipo: 'PROFESOR',
-        mensaje: `[Reapertura] ${motivo}`,
+        autorTipo,
+        mensaje: `[Reapertura] ${motivo} (${itemsValidos.length} equipo${itemsValidos.length !== 1 ? 's' : ''} reabierto${itemsValidos.length !== 1 ? 's' : ''})`,
       },
     });
 
@@ -102,22 +138,27 @@ export async function POST(
       },
     });
 
-    // Obtener IDs de todos los equipos del ticket
-    const equiposIds = ticket.itemsEquipo.map(item => item.equipoId);
+    // Resetear el estado de los items seleccionados a PENDIENTE
+    await prisma.ticketEquipoItem.updateMany({
+      where: {
+        id: { in: itemsValidos },
+      },
+      data: {
+        estado: 'PENDIENTE',
+        fechaResolucion: null,
+      },
+    });
+
+    // Obtener los equipos seleccionados
+    const itemsSeleccionados = ticket.itemsEquipo.filter(item => itemsValidos.includes(item.id));
+    const equiposIds = itemsSeleccionados.map(item => item.equipoId);
 
     // Marcar equipos como FALLA_REPORTADA nuevamente
-    // Solo actualizar los equipos que están en OK
-    const equiposAActualizar = ticket.itemsEquipo.filter(
-      item => item.equipo?.estadoTecnico === 'OK'
-    );
-
-    if (equiposAActualizar.length > 0) {
+    if (equiposIds.length > 0) {
       // Actualizar equipos a FALLA_REPORTADA
       await prisma.equipo.updateMany({
         where: {
-          id: {
-            in: equiposAActualizar.map(item => item.equipoId),
-          },
+          id: { in: equiposIds },
         },
         data: {
           estadoTecnico: 'FALLA_REPORTADA',
@@ -125,20 +166,20 @@ export async function POST(
       });
 
       // Crear entradas en el historial para los equipos que cambiaron de estado
-      for (const item of equiposAActualizar) {
+      for (const item of itemsSeleccionados) {
         await prisma.historialEquipo.create({
           data: {
             equipoId: item.equipoId,
             accion: 'CAMBIO_ESTADO_TECNICO',
             detalle: `Ticket #${ticketId} reabierto por ${nombreUsuario} - ${motivo}`,
             responsable: nombreUsuario,
-            estadoTecnicoAnterior: 'OK',
+            estadoTecnicoAnterior: item.equipo?.estadoTecnico || 'OK',
             estadoTecnicoNuevo: 'FALLA_REPORTADA',
           },
         });
       }
 
-      console.log(`✅ ${equiposAActualizar.length} equipos marcados como FALLA_REPORTADA al reabrir ticket #${ticketId}`);
+      console.log(`✅ ${equiposIds.length} equipos marcados como FALLA_REPORTADA al reabrir ticket #${ticketId}`);
     }
 
     // Emitir evento de actualización para sincronización en tiempo real (RF034)
@@ -171,6 +212,25 @@ export async function POST(
       console.warn('No se pudo enviar notificación push:', e);
       // No fallar si las notificaciones no están configuradas
     }
+
+    // Registrar auditoría
+    const { ipAddress, userAgent } = obtenerInfoRequest(req);
+    await registrarAuditoria({
+      accion: 'ACTUALIZAR',
+      entidad: 'Ticket',
+      entidadId: ticketId,
+      usuarioId: autorId,
+      usuarioNombre: nombreUsuario,
+      usuarioTipo: autorTipo,
+      descripcion: `Ticket #${ticketId} reabierto - ${itemsValidos.length} equipo${itemsValidos.length !== 1 ? 's' : ''} seleccionado${itemsValidos.length !== 1 ? 's' : ''}`,
+      metadata: {
+        motivo,
+        equiposReabiertos: itemsValidos,
+        reaperturaId: reapertura.id,
+      },
+      ipAddress,
+      userAgent,
+    });
 
     return NextResponse.json(
       {

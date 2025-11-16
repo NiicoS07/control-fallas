@@ -20,7 +20,8 @@ import {
   UserRound,
   Users,
   IdCard,
-  LayoutGrid
+  LayoutGrid,
+  ScrollText
 } from "lucide-react";
 import { useTheme } from "@/contexts/ThemeContext";
 
@@ -352,7 +353,7 @@ export default function Navbar() {
                     id="dropdownAdmin"
                     data-dropdown-toggle="dropdownMenuAdmin"
                     className={`flex items-center gap-1.5 justify-between w-full py-2 px-3 text-white rounded md:p-0 hover:text-gray-200 transition-colors ${
-                      isActive("/admin/usuarios") || isActive("/admin/credenciales") ? "font-semibold" : ""
+                      isActive("/admin/usuarios") || isActive("/admin/credenciales") || isActive("/admin/auditoria") ? "font-semibold" : ""
                     }`}
                   >
                     <Settings className="w-4 h-4" />
@@ -371,6 +372,7 @@ export default function Navbar() {
                           href="/admin/usuarios"
                           className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"
                         >
+                          <Users className="w-4 h-4" />
                           Usuarios (Admin/Soporte)
                         </a>
                       </li>
@@ -379,7 +381,17 @@ export default function Navbar() {
                           href="/admin/credenciales"
                           className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"
                         >
+                          <IdCard className="w-4 h-4" />
                           Credenciales Docente
+                        </a>
+                      </li>
+                      <li>
+                        <a
+                          href="/admin/auditoria"
+                          className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"
+                        >
+                          <ScrollText className="w-4 h-4" />
+                          Auditoría del Sistema
                         </a>
                       </li>
                     </ul>
@@ -621,6 +633,15 @@ export default function Navbar() {
                       >
                         <IdCard className="w-4 h-4" />
                         Credenciales Docente
+                      </a>
+                    </li>
+                    <li>
+                      <a
+                        href="/admin/auditoria"
+                        className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"
+                      >
+                        <ScrollText className="w-4 h-4" />
+                        Auditoría del Sistema
                       </a>
                     </li>
                   </ul>

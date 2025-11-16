@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { registrarAuditoria, obtenerInfoRequest } from '@/lib/audit';
+import { getServerSession } from 'next-auth';
+import { authOptions } from '@/lib/auth/config';
 
 // ✅ Obtener un piso por ID
 export async function GET(
@@ -96,6 +99,22 @@ export async function PUT(
       console.warn('No se pudo publicar evento de actualización:', e);
     }
 
+    // Registrar auditoría
+    const session = await getServerSession(authOptions);
+    const { ipAddress, userAgent } = obtenerInfoRequest(req);
+    await registrarAuditoria({
+      accion: 'ACTUALIZAR',
+      entidad: 'Piso',
+      entidadId: id,
+      usuarioId: (session?.user as any)?.id || null,
+      usuarioNombre: session?.user?.name || 'Sistema',
+      usuarioTipo: (session?.user as any)?.rol || 'ADMIN',
+      descripcion: `Piso ID ${id} actualizado`,
+      metadata: { cambios: body },
+      ipAddress,
+      userAgent,
+    });
+
     return NextResponse.json(piso);
   } catch (error) {
     console.error("Error al actualizar piso:", error);
@@ -129,6 +148,22 @@ export async function DELETE(
     } catch (e) {
       console.warn('No se pudo publicar evento de eliminación:', e);
     }
+
+    // Registrar auditoría
+    const session = await getServerSession(authOptions);
+    const { ipAddress, userAgent } = obtenerInfoRequest(_req);
+    await registrarAuditoria({
+      accion: 'ELIMINAR',
+      entidad: 'Piso',
+      entidadId: id,
+      usuarioId: (session?.user as any)?.id || null,
+      usuarioNombre: session?.user?.name || 'Sistema',
+      usuarioTipo: (session?.user as any)?.rol || 'ADMIN',
+      descripcion: `Piso ID ${id} eliminado`,
+      metadata: {},
+      ipAddress,
+      userAgent,
+    });
 
     return NextResponse.json({ ok: true });
   } catch (error) {

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { EstadoOperativo, EstadoTecnico, RolEquipo } from "@prisma/client";
 import { syncEquipoToFirestore } from "@/lib/firestore-admin";
+import { registrarAuditoria, obtenerInfoRequest } from "@/lib/audit";
 import {
   validarPuedeAsignarUbicacion,
   validarPuedeDarDeBaja,
@@ -486,6 +487,26 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       console.warn('No se pudo publicar evento de actualización:', e);
     }
 
+    // Registrar auditoría
+    const { ipAddress, userAgent } = obtenerInfoRequest(req);
+    const cambios = Object.keys(data).filter(k => k !== 'updatedAt');
+    await registrarAuditoria({
+      accion: 'ACTUALIZAR',
+      entidad: 'Equipo',
+      entidadId: id,
+      usuarioId: null,
+      usuarioNombre: 'Sistema',
+      usuarioTipo: 'ADMIN',
+      descripcion: `Equipo ID ${id} actualizado - Campos modificados: ${cambios.join(', ')}`,
+      metadata: {
+        cambios: data,
+        equipoAnterior: equipoActual,
+        equipoNuevo: out,
+      },
+      ipAddress,
+      userAgent,
+    });
+
     return NextResponse.json(out);
   } catch (e) {
     console.error("Error en PUT /api/equipos_api/[id]:", e);
@@ -499,7 +520,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
 }
 
 // DELETE /api/equipos_api/:id
-export async function DELETE(_: Request, { params }: { params: Promise<{ id: string }> | { id: string } }) {
+export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> | { id: string } }) {
   const resolvedParams = params instanceof Promise ? await params : params;
   const id = toNum(resolvedParams.id);
   if (!id) return NextResponse.json({ error: "id inválido" }, { status: 400 });
@@ -526,6 +547,23 @@ export async function DELETE(_: Request, { params }: { params: Promise<{ id: str
     } catch (e) {
       console.warn('No se pudo publicar evento de actualización:', e);
     }
+
+    // Registrar auditoría
+    const { ipAddress, userAgent } = obtenerInfoRequest(req);
+    await registrarAuditoria({
+      accion: 'ELIMINAR',
+      entidad: 'Equipo',
+      entidadId: id,
+      usuarioId: null,
+      usuarioNombre: 'Sistema',
+      usuarioTipo: 'ADMIN',
+      descripcion: `Equipo ID ${id} eliminado`,
+      metadata: {
+        equipoEliminado: equipo,
+      },
+      ipAddress,
+      userAgent,
+    });
 
     return NextResponse.json({ ok: true });
   } catch {

@@ -47,6 +47,17 @@ interface Comentario {
   createdAt: string;
 }
 
+interface Reapertura {
+  id: number;
+  reabiertoPor?: string;
+  reabiertoPorNombre?: string;
+  reabiertoPorTipo?: string;
+  motivo: string;
+  equiposReabiertos: number[];
+  fechaReapertura: string;
+  createdAt: string;
+}
+
 interface Ticket {
   id: number;
   titulo: string | null;
@@ -64,6 +75,7 @@ interface Ticket {
   reportadoPor: string;
   itemsEquipo?: ItemEquipo[];
   comentarios?: Comentario[];
+  reaperturas?: Reapertura[];
 }
 
 export default function DetalleTicketPage() {
@@ -294,31 +306,30 @@ export default function DetalleTicketPage() {
 
       {/* Historial del Ticket */}
       {(() => {
-        const eventos: Array<{tipo: string; fecha: string; descripcion: string; icono: React.ReactNode}> = [];
+        const eventos: Array<{tipo: string; fecha: string; descripcion: string; detalles?: string; equiposCount?: number; icono: React.ReactNode}> = [];
 
         // Evento: Creación del ticket
         eventos.push({
           tipo: 'Creación',
           fecha: ticket.createdAt,
           descripcion: `Ticket creado por ${ticket.reportadoPor}`,
+          equiposCount: ticket.cantidadEquipos,
           icono: <FileText className="w-4 h-4" />
         });
 
-        // Detectar reaperturas en los comentarios
-        const reaperturas = ticket.comentarios?.filter(c =>
-          c.mensaje.toLowerCase().includes('reabrió') ||
-          c.mensaje.toLowerCase().includes('reabierto') ||
-          c.mensaje.toLowerCase().includes('ticket reabierto')
-        ) || [];
-
-        reaperturas.forEach(reapertura => {
-          eventos.push({
-            tipo: 'Reapertura',
-            fecha: reapertura.createdAt,
-            descripcion: `${reapertura.autorNombre}: ${reapertura.mensaje}`,
-            icono: <RotateCcw className="w-4 h-4" />
+        // Reaperturas del ticket (usando el modelo TicketReapertura)
+        if (ticket.reaperturas && ticket.reaperturas.length > 0) {
+          ticket.reaperturas.forEach((reapertura, index) => {
+            eventos.push({
+              tipo: `Reapertura ${index + 1}`,
+              fecha: reapertura.fechaReapertura,
+              descripcion: `Reabierto por ${reapertura.reabiertoPorNombre || 'Usuario desconocido'}`,
+              detalles: reapertura.motivo,
+              equiposCount: reapertura.equiposReabiertos.length,
+              icono: <RotateCcw className="w-4 h-4" />
+            });
           });
-        });
+        }
 
         // Evento: Cierre del ticket
         if (ticket.fechaCierre) {
@@ -349,7 +360,7 @@ export default function DetalleTicketPage() {
                   {/* Icono del evento */}
                   <div className={`relative flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center ${
                     evento.tipo === 'Creación' ? 'bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' :
-                    evento.tipo === 'Reapertura' ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400' :
+                    evento.tipo.startsWith('Reapertura') ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400' :
                     'bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400'
                   }`}>
                     {evento.icono}
@@ -375,6 +386,16 @@ export default function DetalleTicketPage() {
                       <p className="text-sm text-gray-600 dark:text-gray-400">
                         {evento.descripcion}
                       </p>
+                      {evento.equiposCount && (
+                        <p className="text-xs text-gray-500 dark:text-gray-500 mt-1">
+                          {evento.equiposCount} equipo{evento.equiposCount !== 1 ? 's' : ''} afectado{evento.equiposCount !== 1 ? 's' : ''}
+                        </p>
+                      )}
+                      {evento.detalles && (
+                        <p className="text-sm text-gray-700 dark:text-gray-300 mt-2 pt-2 border-t border-gray-200 dark:border-zinc-600">
+                          <span className="font-medium">Motivo:</span> {evento.detalles}
+                        </p>
+                      )}
                     </div>
                   </div>
                 </div>

@@ -374,6 +374,7 @@ model Ticket {
   // Relaciones
   itemsEquipo           TicketEquipoItem[] // Equipos con sus fallas específicas
   comentarios           ComentarioTicket[]
+  reaperturas           TicketReapertura[] // Historial de reaperturas del ticket
 
   // Auditoría
   createdAt             DateTime           @default(now())
@@ -446,4 +447,69 @@ model ComentarioTicket {
   @@index([ticketId])
   @@index([autorId])
   @@index([createdAt])
+}
+
+// Historial de reaperturas de tickets
+model TicketReapertura {
+  id                    Int       @id @default(autoincrement())
+
+  // Relación con el ticket principal
+  ticketId              Int
+  ticket                Ticket    @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  // Información de quien reabrió
+  reabiertoPor          String?   // ID del usuario (puede ser CredencialDocente o Usuario)
+  reabiertoPorNombre    String?   // Nombre del usuario
+  reabiertoPorTipo      String?   // "DOCENTE" o "SOPORTE_TECNICO"
+
+  // Motivo de reapertura
+  motivo                String    @db.Text
+
+  // Equipos específicos que se reabrieron (IDs de TicketEquipoItem)
+  equiposReabiertos     Int[]     // Array de TicketEquipoItem IDs que fueron reabiertos
+
+  // Fecha de reapertura
+  fechaReapertura       DateTime  @default(now())
+
+  createdAt             DateTime  @default(now())
+
+  @@index([ticketId])
+  @@index([fechaReapertura])
+}
+
+/* ─────────── AUDITORÍA MAESTRA ─────────── */
+// Tabla maestra de auditoría para registrar todas las acciones del sistema
+model AuditLog {
+  id              Int       @id @default(autoincrement())
+
+  // Acción realizada
+  accion          String    // "CREAR", "ACTUALIZAR", "ELIMINAR", "LOGIN", "LOGOUT", "ASIGNAR", etc.
+
+  // Entidad afectada
+  entidad         String    // "Usuario", "Laboratorio", "Equipo", "Ticket", "Aula", "Piso", etc.
+  entidadId       String?   // ID de la entidad afectada (puede ser null para acciones generales)
+
+  // Usuario que realizó la acción
+  usuarioId       String?   // ID del usuario (Usuario o CredencialDocente)
+  usuarioNombre   String?   // Nombre del usuario
+  usuarioTipo     String?   // "ADMIN", "SOPORTE_TECNICO", "DOCENTE"
+
+  // Descripción de la acción
+  descripcion     String    @db.Text
+
+  // Metadata adicional en formato JSON
+  metadata        Json?     // Datos adicionales relevantes
+
+  // Información de sesión
+  ipAddress       String?   // Dirección IP desde donde se realizó la acción
+  userAgent       String?   // Navegador/dispositivo usado
+
+  // Timestamp
+  createdAt       DateTime  @default(now())
+
+  @@index([accion])
+  @@index([entidad])
+  @@index([usuarioId])
+  @@index([createdAt])
+  @@index([entidad, entidadId])
 }

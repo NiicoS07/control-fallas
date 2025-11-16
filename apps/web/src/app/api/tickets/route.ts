@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { decode } from 'next-auth/jwt';
+import { registrarAuditoria, obtenerInfoRequest } from '@/lib/audit';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -189,6 +190,26 @@ export async function POST(req: NextRequest) {
       console.warn('No se pudo enviar notificación push:', e);
       // No fallar si las notificaciones no están configuradas
     }
+
+    // Registrar auditoría
+    const { ipAddress, userAgent } = obtenerInfoRequest(req);
+    await registrarAuditoria({
+      accion: 'CREAR',
+      entidad: 'Ticket',
+      entidadId: ticket.id,
+      usuarioId: credencialId || null,
+      usuarioNombre: reportadoPorNombre,
+      usuarioTipo: 'DOCENTE',
+      descripcion: `Ticket "${tituloTicket}" creado con ${equipos.length} equipo${equipos.length !== 1 ? 's' : ''}`,
+      metadata: {
+        titulo: tituloTicket,
+        laboratorioId: primerEquipo.laboratorioId,
+        aulaId: primerEquipo.aulaId,
+        cantidadEquipos: equipos.length,
+      },
+      ipAddress,
+      userAgent,
+    });
 
     console.log('✅ Ticket creado exitosamente:', ticket.id);
     return NextResponse.json(ticket, { status: 201, headers: corsHeaders });

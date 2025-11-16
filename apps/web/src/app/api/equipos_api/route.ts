@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { EstadoOperativo, EstadoTecnico, RolEquipo } from "@prisma/client";
+import { registrarAuditoria, obtenerInfoRequest } from "@/lib/audit";
 
 // Opcional pero útil cuando hay dudas de runtime
 export const runtime = "nodejs";
@@ -192,6 +193,30 @@ export async function POST(req: Request) {
     } catch (e) {
       console.warn('No se pudo publicar evento de actualización:', e);
     }
+
+    // Registrar auditoría
+    const { ipAddress, userAgent } = obtenerInfoRequest(req);
+    const ubicacion = laboratorioId ? `Laboratorio ID ${laboratorioId}` :
+                     aulaId ? `Aula ID ${aulaId}` : 'Sin ubicación';
+    await registrarAuditoria({
+      accion: 'CREAR',
+      entidad: 'Equipo',
+      entidadId: nuevo.id,
+      usuarioId: null, // No tenemos sesión en este endpoint
+      usuarioNombre: 'Sistema',
+      usuarioTipo: 'ADMIN',
+      descripcion: `Equipo creado - Tipo ID: ${tipoId}, ${ubicacion}, Estado: ${estadoOperativo}/${estadoTecnico}`,
+      metadata: {
+        tipoId,
+        estadoOperativo,
+        estadoTecnico,
+        rol,
+        laboratorioId,
+        aulaId,
+      },
+      ipAddress,
+      userAgent,
+    });
 
     return NextResponse.json(nuevo);
   } catch (e) {

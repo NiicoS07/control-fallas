@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { registrarAuditoria, obtenerInfoRequest } from '@/lib/audit';
+import { getServerSession } from 'next-auth';
+import { authOptions } from '@/lib/auth/config';
 
 export const dynamic = "force-dynamic";
 
@@ -76,6 +79,7 @@ export async function GET() {
 // ✅ POST: crear laboratorio sin piso
 export async function POST(req: Request) {
   try {
+    const session = await getServerSession(authOptions);
     const { nombre, numero } = await req.json();
 
     console.log("Body recibido:", { nombre, numero }); // 👈 agrega esto para verificar
@@ -106,6 +110,21 @@ export async function POST(req: Request) {
     } catch (e) {
       console.warn('No se pudo publicar evento de creación:', e);
     }
+
+    // Registrar auditoría
+    const { ipAddress, userAgent } = obtenerInfoRequest(req);
+    await registrarAuditoria({
+      accion: 'CREAR',
+      entidad: 'Laboratorio',
+      entidadId: nuevoLab.id,
+      usuarioId: (session?.user as any)?.id || null,
+      usuarioNombre: session?.user?.name || 'Sistema',
+      usuarioTipo: (session?.user as any)?.rol || 'ADMIN',
+      descripcion: `Laboratorio "${nombre}" creado`,
+      metadata: { nombre, numero },
+      ipAddress,
+      userAgent,
+    });
 
     return NextResponse.json(nuevoLab, { status: 201 });
   } catch (error: any) {

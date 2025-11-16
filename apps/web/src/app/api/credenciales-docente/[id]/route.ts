@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth/config';
 import { prisma } from '@/lib/prisma';
 import { RolUsuario } from '@prisma/client';
+import { registrarAuditoria, obtenerInfoRequest } from '@/lib/audit';
 
 export async function PATCH(
   request: NextRequest,
@@ -29,6 +30,21 @@ export async function PATCH(
     const credencial = await prisma.credencialDocente.update({
       where: { id },
       data: { activo },
+    });
+
+    // Registrar auditoría
+    const { ipAddress, userAgent } = obtenerInfoRequest(request);
+    await registrarAuditoria({
+      accion: 'ACTUALIZAR',
+      entidad: 'CredencialDocente',
+      entidadId: id,
+      usuarioId: (session.user as any).id,
+      usuarioNombre: session.user?.name || 'Sistema',
+      usuarioTipo: (session.user as any).rol,
+      descripcion: `Credencial docente ID ${id} ${activo ? 'activada' : 'desactivada'}`,
+      metadata: { activo },
+      ipAddress,
+      userAgent,
     });
 
     return NextResponse.json(credencial);
