@@ -1,7 +1,8 @@
-import { resend, EMAIL_FROM } from './client';
+import { transporter, EMAIL_FROM } from './client';
 import { ActivationEmail } from './templates/activation';
 import { ResetPasswordEmail } from './templates/reset-password';
 import { ReactElement } from 'react';
+import { render } from '@react-email/render';
 
 interface SendEmailParams {
   to: string;
@@ -11,19 +12,17 @@ interface SendEmailParams {
 
 export async function sendEmail({ to, subject, react }: SendEmailParams) {
   try {
-    const { data, error } = await resend.emails.send({
+    const html = await render(react);
+
+    const info = await transporter.sendMail({
       from: EMAIL_FROM,
       to,
       subject,
-      react,
+      html,
     });
 
-    if (error) {
-      console.error('Error al enviar email:', error);
-      throw new Error('No se pudo enviar el email');
-    }
-
-    return data;
+    console.log('Email enviado:', info.messageId);
+    return { success: true, messageId: info.messageId };
   } catch (error) {
     console.error('Error al enviar email:', error);
     throw error;
