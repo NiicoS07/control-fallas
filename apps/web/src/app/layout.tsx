@@ -2,6 +2,7 @@ import "./globals.css";
 import "flowbite";
 import LayoutContent from "./components/LayoutContent";
 import SessionProvider from "@/components/providers/SessionProvider";
+import { SessionValidator } from "@/components/SessionValidator";
 
 const themeScript = `
 (function() {
@@ -31,6 +32,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className="bg-slate-50 dark:bg-zinc-900 flex flex-col min-h-dvh transition-colors">
         <SessionProvider>
+          <SessionValidator />
           <LayoutContent>{children}</LayoutContent>
         </SessionProvider>
       </body>

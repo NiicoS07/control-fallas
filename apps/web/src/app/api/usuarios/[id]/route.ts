@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth/config';
 import { prisma } from '@/lib/prisma';
 import { RolUsuario } from '@prisma/client';
+import { invalidateUserSessionCache } from '@/lib/auth/session-cache';
 
 export async function GET(request: NextRequest, { params }: { params: { id: string } }) {
   try {
@@ -69,6 +70,11 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
       },
     });
 
+    // Si se desactivó el usuario, invalidar su cache de sesión
+    if (activo === false) {
+      invalidateUserSessionCache(params.id);
+    }
+
     return NextResponse.json({ success: true, usuario });
   } catch (error) {
     console.error('Error al actualizar usuario:', error);
@@ -95,6 +101,9 @@ export async function DELETE(request: NextRequest, { params }: { params: { id: s
     await prisma.usuario.delete({
       where: { id: params.id },
     });
+
+    // Invalidar cache de sesión del usuario eliminado
+    invalidateUserSessionCache(params.id);
 
     return NextResponse.json({ success: true, message: 'Usuario eliminado' });
   } catch (error) {

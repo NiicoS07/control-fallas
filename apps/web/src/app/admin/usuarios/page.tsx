@@ -67,7 +67,9 @@ export default function UsuariosPage() {
   const [showNewUserModal, setShowNewUserModal] = useState(false);
   const [showNewCredentialModal, setShowNewCredentialModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [showDetailsModal, setShowDetailsModal] = useState(false);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+  const [selectedUser, setSelectedUser] = useState<Usuario | null>(null);
   const [mensaje, setMensaje] = useState<{
     show: boolean;
     tipo: 'error' | 'success' | 'warning';
@@ -99,6 +101,8 @@ export default function UsuariosPage() {
   // Estados de loading
   const [isCreating, setIsCreating] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [loadingUserId, setLoadingUserId] = useState<string | null>(null);
+  const [loadingAction, setLoadingAction] = useState<'toggle' | 'resend' | null>(null);
 
   // Cargar datos
   useEffect(() => {
@@ -305,6 +309,9 @@ export default function UsuariosPage() {
       return;
     }
 
+    setLoadingUserId(id);
+    setLoadingAction('toggle');
+
     const endpoint = isCredencial ? `/api/credenciales-docente/${id}` : `/api/usuarios/${id}`;
 
     try {
@@ -340,6 +347,9 @@ export default function UsuariosPage() {
         titulo: 'Error inesperado',
         texto: 'Por favor, intenta de nuevo',
       });
+    } finally {
+      setLoadingUserId(null);
+      setLoadingAction(null);
     }
   }
 
@@ -398,6 +408,9 @@ export default function UsuariosPage() {
 
   // Reenviar email
   async function handleResendEmail(id: string, email: string) {
+    setLoadingUserId(id);
+    setLoadingAction('resend');
+
     try {
       const res = await fetch('/api/usuarios/resend-activation', {
         method: 'POST',
@@ -428,6 +441,9 @@ export default function UsuariosPage() {
         titulo: 'Error inesperado',
         texto: 'Por favor, intenta de nuevo',
       });
+    } finally {
+      setLoadingUserId(null);
+      setLoadingAction(null);
     }
   }
 
@@ -511,7 +527,14 @@ export default function UsuariosPage() {
         {sortedUsuarios.map((usuario) => {
           const isCurrentUser = session?.user && (session.user as any).id === usuario.id;
             return (
-              <div key={usuario.id} className="bg-white rounded-lg shadow p-4 border border-gray-200">
+              <div
+                key={usuario.id}
+                className="bg-white rounded-lg shadow p-4 border border-gray-200 cursor-pointer hover:shadow-md transition-shadow"
+                onClick={() => {
+                  setSelectedUser(usuario);
+                  setShowDetailsModal(true);
+                }}
+              >
                 <div className="space-y-3">
                   <div className="flex items-start justify-between">
                     <div className="flex-1">
@@ -529,17 +552,6 @@ export default function UsuariosPage() {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2 text-sm">
-                    <div>
-                      <p className="text-gray-500">RUT</p>
-                      <p className="font-medium">{usuario.rut || 'N/A'}</p>
-                    </div>
-                    <div>
-                      <p className="text-gray-500">Teléfono</p>
-                      <p className="font-medium">{usuario.telefono || 'N/A'}</p>
-                    </div>
-                  </div>
-
                   <div className="flex items-center gap-2">
                     <span
                       className={`px-2 py-1 rounded-full text-xs font-medium ${
@@ -548,32 +560,40 @@ export default function UsuariosPage() {
                     >
                       {usuario.activo ? 'Activo' : 'Inactivo'}
                     </span>
-                    <span
-                      className={`px-2 py-1 rounded-full text-xs font-medium ${
-                        usuario.emailVerificado
-                          ? 'bg-blue-100 text-blue-700'
-                          : 'bg-yellow-100 text-yellow-700'
-                      }`}
-                    >
-                      {usuario.emailVerificado ? 'Verificado' : 'Pendiente'}
-                    </span>
+                    {!usuario.emailVerificado && (
+                      <span className="px-2 py-1 rounded-full text-xs font-medium bg-yellow-100 text-yellow-700">
+                        Pendiente
+                      </span>
+                    )}
                   </div>
 
-                  <div className="flex items-center gap-2 pt-2 border-t">
+                  <div
+                    className="flex items-center gap-2 pt-2 border-t"
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     {!usuario.emailVerificado && (
                       <button
                         onClick={() => handleResendEmail(usuario.id, usuario.email)}
-                        className="flex items-center gap-1 text-blue-600 hover:text-blue-700 text-sm"
+                        disabled={loadingUserId === usuario.id && loadingAction === 'resend'}
+                        className={`flex items-center gap-1 text-sm ${
+                          loadingUserId === usuario.id && loadingAction === 'resend'
+                            ? 'text-gray-400 cursor-not-allowed'
+                            : 'text-blue-600 hover:text-blue-700'
+                        }`}
                         title="Reenviar email"
                       >
-                        <MailCheck className="w-4 h-4" />
+                        {loadingUserId === usuario.id && loadingAction === 'resend' ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <MailCheck className="w-4 h-4" />
+                        )}
                       </button>
                     )}
                     <button
                       onClick={() => handleToggleActive(usuario.id, usuario.activo)}
-                      disabled={isCurrentUser}
+                      disabled={isCurrentUser || (loadingUserId === usuario.id && loadingAction === 'toggle')}
                       className={`flex items-center gap-1 text-sm ${
-                        isCurrentUser
+                        isCurrentUser || (loadingUserId === usuario.id && loadingAction === 'toggle')
                           ? 'text-gray-400 cursor-not-allowed'
                           : usuario.activo
                           ? 'text-orange-600 hover:text-orange-700'
@@ -581,7 +601,13 @@ export default function UsuariosPage() {
                       }`}
                       title={usuario.activo ? 'Desactivar' : 'Activar'}
                     >
-                      {usuario.activo ? <PowerOff className="w-4 h-4" /> : <Power className="w-4 h-4" />}
+                      {loadingUserId === usuario.id && loadingAction === 'toggle' ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : usuario.activo ? (
+                        <PowerOff className="w-4 h-4" />
+                      ) : (
+                        <Power className="w-4 h-4" />
+                      )}
                     </button>
                     <button
                       onClick={() => {
@@ -606,40 +632,29 @@ export default function UsuariosPage() {
       </div>
 
       {/* Vista desktop - Tabla */}
-      <div className="hidden md:block">
-        {/* Encabezado con fondo rojo */}
-        <div className="overflow-x-auto rounded-t-xl bg-red-600">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-white">
-                <th className="px-4 py-3 text-left font-semibold">Nombre</th>
-                <th className="px-4 py-3 text-left font-semibold">Email / Usuario</th>
-                <th className="px-4 py-3 text-left font-semibold">RUT / Descripción</th>
-                <th className="px-4 py-3 text-left font-semibold">Rol / Tipo</th>
-                <th className="px-4 py-3 text-left font-semibold">Estado</th>
-                <th className="px-4 py-3 text-center font-semibold">
-                  <button
-                    onClick={() => setSortDesc(!sortDesc)}
-                    className="flex items-center justify-center gap-1 mx-auto hover:bg-red-700 px-2 py-1 rounded"
-                  >
-                    Fecha
-                    <ArrowUpDown className="w-4 h-4" />
-                  </button>
-                </th>
-                <th className="px-4 py-3 text-center font-semibold">Acciones</th>
-              </tr>
-            </thead>
-          </table>
-        </div>
-
-        {/* Cuerpo blanco */}
-        <div className="overflow-x-auto bg-white rounded-b-xl shadow">
-          <table className="w-full text-sm">
-            <tbody className="divide-y divide-gray-200">
+      <div className="hidden md:block overflow-x-auto rounded-xl shadow">
+        <table className="w-full text-sm">
+          <thead className="bg-red-600">
+            <tr className="text-white">
+              <th className="px-4 py-3 text-left font-semibold">Nombre</th>
+              <th className="px-4 py-3 text-left font-semibold">Email</th>
+              <th className="px-4 py-3 text-left font-semibold">Rol</th>
+              <th className="px-4 py-3 text-left font-semibold">Estado</th>
+              <th className="px-4 py-3 text-center font-semibold">Acciones</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-200 bg-white">
               {sortedUsuarios.map((usuario) => {
                   const isCurrentUser = session?.user && (session.user as any).id === usuario.id;
                   return (
-                    <tr key={usuario.id} className="hover:bg-gray-50">
+                    <tr
+                      key={usuario.id}
+                      className="hover:bg-gray-50 cursor-pointer"
+                      onClick={() => {
+                        setSelectedUser(usuario);
+                        setShowDetailsModal(true);
+                      }}
+                    >
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2">
                           {usuario.rol === 'ADMIN' ? (
@@ -655,7 +670,6 @@ export default function UsuariosPage() {
                         </div>
                       </td>
                       <td className="px-4 py-3 text-gray-600">{usuario.email}</td>
-                      <td className="px-4 py-3 text-gray-600">{usuario.rut || 'N/A'}</td>
                       <td className="px-4 py-3">
                         <span
                           className={`px-2 py-1 rounded-full text-xs font-medium ${
@@ -683,25 +697,31 @@ export default function UsuariosPage() {
                           )}
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-center text-gray-600">
-                        {new Date(usuario.createdAt).toLocaleDateString()}
-                      </td>
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-center gap-2">
                           {!usuario.emailVerificado && (
                             <button
                               onClick={() => handleResendEmail(usuario.id, usuario.email)}
-                              className="p-1.5 text-blue-600 hover:bg-blue-50 rounded transition-colors"
+                              disabled={loadingUserId === usuario.id && loadingAction === 'resend'}
+                              className={`p-1.5 rounded transition-colors ${
+                                loadingUserId === usuario.id && loadingAction === 'resend'
+                                  ? 'text-gray-400 cursor-not-allowed'
+                                  : 'text-blue-600 hover:bg-blue-50'
+                              }`}
                               title="Reenviar email"
                             >
-                              <MailCheck className="w-4 h-4" />
+                              {loadingUserId === usuario.id && loadingAction === 'resend' ? (
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                              ) : (
+                                <MailCheck className="w-4 h-4" />
+                              )}
                             </button>
                           )}
                           <button
                             onClick={() => handleToggleActive(usuario.id, usuario.activo)}
-                            disabled={isCurrentUser}
+                            disabled={isCurrentUser || (loadingUserId === usuario.id && loadingAction === 'toggle')}
                             className={`p-1.5 rounded transition-colors ${
-                              isCurrentUser
+                              isCurrentUser || (loadingUserId === usuario.id && loadingAction === 'toggle')
                                 ? 'text-gray-400 cursor-not-allowed'
                                 : usuario.activo
                                 ? 'text-orange-600 hover:bg-orange-50'
@@ -709,7 +729,13 @@ export default function UsuariosPage() {
                             }`}
                             title={usuario.activo ? 'Desactivar' : 'Activar'}
                           >
-                            {usuario.activo ? <PowerOff className="w-4 h-4" /> : <Power className="w-4 h-4" />}
+                            {loadingUserId === usuario.id && loadingAction === 'toggle' ? (
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : usuario.activo ? (
+                              <PowerOff className="w-4 h-4" />
+                            ) : (
+                              <Power className="w-4 h-4" />
+                            )}
                           </button>
                           <button
                             onClick={() => {
@@ -731,9 +757,8 @@ export default function UsuariosPage() {
                     </tr>
                   );
                 })}
-            </tbody>
-          </table>
-        </div>
+          </tbody>
+        </table>
       </div>
 
       {/* Modal: Nuevo Usuario */}
@@ -1013,6 +1038,117 @@ export default function UsuariosPage() {
                   ) : (
                     'Eliminar'
                   )}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Detalles del Usuario */}
+      {showDetailsModal && selectedUser && (
+        <div
+          className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
+          onClick={() => setShowDetailsModal(false)}
+        >
+          <div
+            className="bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-gradient-to-r from-red-600 to-red-700 p-6 text-white">
+              <div className="flex items-center gap-3">
+                {selectedUser.rol === 'ADMIN' ? (
+                  <Shield className="w-8 h-8" />
+                ) : (
+                  <Wrench className="w-8 h-8" />
+                )}
+                <div>
+                  <h2 className="text-2xl font-bold">
+                    {selectedUser.nombre} {selectedUser.apellido}
+                  </h2>
+                  <p className="text-red-100 mt-1">{selectedUser.email}</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="p-6 space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-500 mb-1">Nombre</label>
+                  <p className="text-gray-900 font-medium">{selectedUser.nombre}</p>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-500 mb-1">Apellido</label>
+                  <p className="text-gray-900 font-medium">{selectedUser.apellido || 'N/A'}</p>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-500 mb-1">Email</label>
+                  <p className="text-gray-900 font-medium">{selectedUser.email}</p>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-500 mb-1">RUT</label>
+                  <p className="text-gray-900 font-medium">{selectedUser.rut || 'N/A'}</p>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-500 mb-1">Teléfono</label>
+                  <p className="text-gray-900 font-medium">{selectedUser.telefono || 'N/A'}</p>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-500 mb-1">Rol</label>
+                  <span
+                    className={`inline-block px-3 py-1 rounded-full text-sm font-medium ${
+                      selectedUser.rol === 'ADMIN'
+                        ? 'bg-purple-100 text-purple-700'
+                        : 'bg-blue-100 text-blue-700'
+                    }`}
+                  >
+                    {selectedUser.rol === 'ADMIN' ? 'Administrador' : 'Soporte Técnico'}
+                  </span>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-500 mb-1">Estado</label>
+                  <div className="flex gap-2">
+                    <span
+                      className={`px-3 py-1 rounded-full text-sm font-medium ${
+                        selectedUser.activo ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-700'
+                      }`}
+                    >
+                      {selectedUser.activo ? 'Activo' : 'Inactivo'}
+                    </span>
+                    {!selectedUser.emailVerificado && (
+                      <span className="px-3 py-1 rounded-full text-sm font-medium bg-yellow-100 text-yellow-700">
+                        Email Pendiente
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-500 mb-1">
+                    Fecha de Creación
+                  </label>
+                  <p className="text-gray-900 font-medium">
+                    {new Date(selectedUser.createdAt).toLocaleDateString('es-ES', {
+                      year: 'numeric',
+                      month: 'long',
+                      day: 'numeric',
+                    })}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex gap-3 pt-4 border-t">
+                <button
+                  onClick={() => setShowDetailsModal(false)}
+                  className="flex-1 px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors"
+                >
+                  Cerrar
                 </button>
               </div>
             </div>

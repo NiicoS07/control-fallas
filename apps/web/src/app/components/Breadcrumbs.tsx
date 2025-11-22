@@ -23,6 +23,7 @@ const routeNames: Record<string, string> = {
   "cambiar-contrasena": "Cambiar Contraseña",
   tickets: "Tickets",
   "historial-equipos": "Historial de Equipos con Falla",
+  detalle: "Detalle",
 };
 
 export default function Breadcrumbs() {

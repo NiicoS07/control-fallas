@@ -15,7 +15,8 @@ import {
   AlertTriangle,
   Loader2,
   RotateCcw,
-  FileText
+  FileText,
+  Eye
 } from "lucide-react";
 import { TipoIcon } from "@/components/ui/TipoIcon";
 
@@ -441,6 +442,18 @@ export default function DetalleTicketPage() {
                       )}
                     </div>
                   </div>
+
+                  {/* Botón para ver detalles del equipo */}
+                  {item.equipoId && (
+                    <Link
+                      href={`/admin/equipos/detalle/${item.equipoId}`}
+                      className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg transition-colors"
+                      title="Ver detalles del equipo"
+                    >
+                      <Eye className="w-4 h-4" />
+                      <span className="hidden sm:inline">Ver Detalles</span>
+                    </Link>
+                  )}
                 </div>
 
                 {/* Estados del equipo */}

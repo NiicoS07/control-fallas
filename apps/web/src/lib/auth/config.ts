@@ -3,6 +3,16 @@ import CredentialsProvider from 'next-auth/providers/credentials';
 import { prisma } from '@/lib/prisma';
 import { verifyPassword } from './password';
 import { RolUsuario } from '@prisma/client';
+import './session-cache'; // Inicializar caché global
+
+// Cache simple para validación de usuarios (evitar consultas DB en cada request)
+// Se limpia cada 30 segundos
+const CACHE_DURATION = 30 * 1000; // 30 segundos
+
+// Obtener cache global
+const getUserValidationCache = () => {
+  return (global as any).userValidationCache as Map<string, { isValid: boolean; timestamp: number }>;
+};
 
 export const authOptions: NextAuthOptions = {
   secret: process.env.NEXTAUTH_SECRET,
@@ -94,6 +104,43 @@ export const authOptions: NextAuthOptions = {
         token.rol = (user as any).rol;
         token.email = user.email;
         token.name = user.name;
+      }
+
+      // Validar que el usuario siga existiendo y esté activo (con cache)
+      if (token.id) {
+        const userId = token.id as string;
+        const now = Date.now();
+        const cache = getUserValidationCache();
+        const cached = cache.get(userId);
+
+        // Si hay cache válido, usarlo
+        if (cached && (now - cached.timestamp) < CACHE_DURATION) {
+          if (!cached.isValid) {
+            console.error('❌ Usuario inactivo (cache), invalidando sesión');
+            return null as any;
+          }
+        } else {
+          // Si no hay cache o expiró, consultar DB
+          try {
+            const usuario = await prisma.usuario.findUnique({
+              where: { id: userId },
+              select: { id: true, activo: true, emailVerificado: true },
+            });
+
+            const isValid = usuario && usuario.activo;
+
+            // Actualizar cache
+            cache.set(userId, { isValid: !!isValid, timestamp: now });
+
+            // Si el usuario no existe o está inactivo, invalidar el token
+            if (!isValid) {
+              console.error('❌ Usuario inactivo o eliminado, invalidando sesión');
+              return null as any; // Esto forzará el cierre de sesión
+            }
+          } catch (error) {
+            console.error('Error validando usuario en JWT callback:', error);
+          }
+        }
       }
 
       console.log('🎫 Token final:', { id: token.id, email: token.email, rol: token.rol, sub: token.sub });
