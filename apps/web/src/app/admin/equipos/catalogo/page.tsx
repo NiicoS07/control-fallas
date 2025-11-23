@@ -81,6 +81,19 @@ function ModalEditor({
   const [nombre, setNombre] = useState<string>(clampName(initialName ?? "", maxLength));
   const [icono, setIcono] = useState<string>(initialIcono ?? "monitor-speaker");
 
+  // Actualizar el icono y nombre cuando cambien (cuando se abre el modal)
+  useEffect(() => {
+    if (initialIcono) {
+      setIcono(initialIcono);
+    }
+  }, [initialIcono]);
+
+  useEffect(() => {
+    if (initialName !== undefined) {
+      setNombre(clampName(initialName, maxLength));
+    }
+  }, [initialName, maxLength]);
+
   if (typeof document === "undefined") return null;
 
   return createPortal(
@@ -341,6 +354,7 @@ export default function CatalogoPage() {
   const [deletingTipo, setDeletingTipo] = useState<number | null>(null);
   const [deletingMarca, setDeletingMarca] = useState<number | null>(null);
   const [deletingModelo, setDeletingModelo] = useState<number | null>(null);
+  const [updatingIconTipoId, setUpdatingIconTipoId] = useState<number | null>(null);
 
   /* ---------------- CARGAS ---------------- */
   // Cache de marcas y modelos para navegación instantánea
@@ -502,22 +516,41 @@ export default function CatalogoPage() {
     // Si está editando y cambió el icono, mostrar loading en el icono
     if (data?.id && icono && icono !== data.icono) {
       setLoadingIcon(true);
+      setUpdatingIconTipoId(data.id);
     }
 
-    const res = await fetch(url, {
-      method,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...data, nombre: clampName(nombre, 20), icono }),
-    });
-    setLoading(false);
-    setLoadingIcon(false);
+    try {
+      const res = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...data, nombre: clampName(nombre, 20), icono }),
+      });
 
-    if (res.ok) {
-      setModal(null);
-      loadTipos();
-    } else {
-      const err = await res.json().catch(() => ({}));
-      alert(err.error || "Error al guardar tipo.");
+      if (res.ok) {
+        const savedTipo = await res.json();
+
+        // Actualizar el estado local inmediatamente
+        setTipos(prevTipos => {
+          if (data?.id) {
+            // Editar tipo existente
+            return prevTipos.map(t => t.id === data.id ? { ...t, nombre: clampName(nombre, 20), icono: icono || t.icono } : t);
+          } else {
+            // Nuevo tipo
+            return [...prevTipos, savedTipo];
+          }
+        });
+
+        setModal(null);
+        setLoadingIcon(false);
+        setUpdatingIconTipoId(null);
+      } else {
+        const err = await res.json().catch(() => ({}));
+        alert(err.error || "Error al guardar tipo.");
+        setLoadingIcon(false);
+        setUpdatingIconTipoId(null);
+      }
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -664,7 +697,11 @@ export default function CatalogoPage() {
           <h1 className="text-2xl font-semibold mb-2 dark:text-white">Gestor de Catálogo</h1>
           {currentTipo && (
             <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
-              <TipoIcon iconName={currentTipo.icono} className="w-4 h-4" />
+              {updatingIconTipoId === currentTipo.id ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <TipoIcon iconName={currentTipo.icono} className="w-4 h-4" />
+              )}
               <span className="font-medium">{currentTipo.nombre}</span>
               {currentMarca && (
                 <>
@@ -716,7 +753,11 @@ export default function CatalogoPage() {
                 onClick={() => setTipoId(t.id)}
               >
                 <div className="flex items-center gap-2 flex-1 min-w-0">
-                  <TipoIcon iconName={t.icono} className="w-5 h-5 text-red-600 shrink-0" />
+                  {updatingIconTipoId === t.id ? (
+                    <Loader2 className="w-5 h-5 text-red-600 shrink-0 animate-spin" />
+                  ) : (
+                    <TipoIcon iconName={t.icono} className="w-5 h-5 text-red-600 shrink-0" />
+                  )}
                   <span className="font-medium text-gray-700 dark:text-gray-200 truncate" title={t.nombre}>
                     {t.nombre}
                   </span>
