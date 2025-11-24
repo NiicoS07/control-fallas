@@ -3,12 +3,12 @@ import { prisma } from '@/lib/prisma';
 
 /**
  * GET /api/tickets/recientes
- * Obtiene los tickets más recientes (últimos 10)
+ * Obtiene los tickets más recientes (últimos 20)
  */
 export async function GET() {
   try {
     const tickets = await prisma.ticket.findMany({
-      take: 10,
+      take: 20,
       orderBy: {
         createdAt: 'desc',
       },

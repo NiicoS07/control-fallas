@@ -156,10 +156,11 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // Emitir evento de actualización para sincronización en tiempo real
+    // Emitir eventos de actualización para sincronización en tiempo real
     try {
-      const { publishEvent } = await import('@/lib/realtime/publisher');
-      await publishEvent('equipos-updated', {
+      const { publishTicketEvent } = await import('@/lib/realtime/publisher');
+
+      await publishTicketEvent({
         type: 'ticket-created',
         ticketId: ticket.id,
         titulo: tituloTicket,
@@ -168,7 +169,7 @@ export async function POST(req: NextRequest) {
         aulaId: primerEquipo.aulaId,
         equipoIds: equipos.map((e: any) => e.equipoId)
       });
-      console.log('📢 Evento publicado: ticket-created', ticket.id);
+      console.log('📢 Eventos publicados: tickets-updated y equipos-updated (ticket-created)', ticket.id);
     } catch (e) {
       console.warn('No se pudo publicar evento de actualización:', e);
     }

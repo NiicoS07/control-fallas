@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
+import 'package:google_fonts/google_fonts.dart';
 import '../services/api_service.dart';
 import '../models/ticket_model.dart';
 import '../theme/app_theme.dart';
@@ -46,48 +47,48 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     super.dispose();
   }
 
-  Color _getStatusColor(String estado) {
+  Color _getStatusColor(AppColorPalette palette, String estado) {
     switch (estado) {
       case 'PENDIENTE':
-        return Colors.grey;
+        return palette.mutedForeground;
       case 'EN_REVISION':
-        return Colors.blue;
+        return palette.chart3;
       case 'REPARADO':
-        return Colors.green;
+        return palette.chart2;
       case 'CERRADO':
-        return Colors.grey[800]!;
+        return palette.foreground;
       default:
-        return Colors.grey;
+        return palette.mutedForeground;
     }
   }
 
-  Color _getItemStatusColor(String estado) {
+  Color _getItemStatusColor(AppColorPalette palette, String estado) {
     switch (estado) {
       case 'PENDIENTE':
-        return Colors.amber;
+        return palette.chart4;
       case 'EN_REVISION':
-        return Colors.blue;
+        return palette.chart3;
       case 'REPARADO':
-        return Colors.green;
+        return palette.chart2;
       case 'CERRADO':
-        return Colors.grey[800]!;
+        return palette.foreground;
       default:
-        return Colors.grey;
+        return palette.mutedForeground;
     }
   }
 
-  Color _getPriorityColor(String prioridad) {
+  Color _getPriorityColor(AppColorPalette palette, String prioridad) {
     switch (prioridad) {
       case 'CRITICA':
-        return Colors.red;
+        return palette.destructive;
       case 'ALTA':
-        return Colors.orange;
+        return palette.chart1;
       case 'MEDIA':
-        return Colors.yellow[700]!;
+        return palette.chart4;
       case 'BAJA':
-        return Colors.green;
+        return palette.chart2;
       default:
-        return Colors.grey;
+        return palette.mutedForeground;
     }
   }
 
@@ -238,7 +239,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: palette.secondary,
+        backgroundColor: palette.card,
         title: Text(
           '¿Liberar este ticket?',
           style: TextStyle(color: palette.foreground),
@@ -258,7 +259,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
           ElevatedButton(
             onPressed: () => Navigator.of(context).pop(true),
             style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.orange[700],
+              backgroundColor: palette.chart4,
               foregroundColor: Colors.white,
             ),
             child: Text('Liberar'),
@@ -309,7 +310,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: palette.secondary,
+        backgroundColor: palette.card,
         title: Text(
           '¿Cerrar ticket?',
           style: TextStyle(color: palette.foreground),
@@ -330,7 +331,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
             onPressed: () => Navigator.of(context).pop(true),
             style: ElevatedButton.styleFrom(
               backgroundColor: palette.primary,
-              foregroundColor: palette.background,
+              foregroundColor: palette.primaryForeground,
             ),
             child: Text('Cerrar Ticket'),
           ),
@@ -426,15 +427,15 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
               ),
             )
           : SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(20),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // Header con título y estado
                   Card(
-                    color: palette.secondary,
+                    color: palette.card,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(16),
                       side: BorderSide(
                         color: palette.border,
                         width: 1,
@@ -447,13 +448,13 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                         children: [
                           Text(
                             _ticket.titulo,
-                            style: TextStyle(
+                            style: GoogleFonts.inter(
                               color: palette.foreground,
                               fontSize: 20,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
-                          SizedBox(height: 12),
+                          SizedBox(height: 16),
                           Row(
                             children: [
                               Container(
@@ -462,15 +463,19 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                                   vertical: 6,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: _getStatusColor(_ticket.estado)
-                                      .withOpacity(0.2),
-                                  borderRadius: BorderRadius.circular(6),
+                                  color: _getStatusColor(palette, _ticket.estado)
+                                      .withOpacity(0.1),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: _getStatusColor(palette, _ticket.estado)
+                                        .withOpacity(0.2),
+                                  ),
                                 ),
                                 child: Text(
                                   _ticket.getEstadoDisplay(),
                                   style: TextStyle(
-                                    color: _getStatusColor(_ticket.estado),
-                                    fontSize: 14,
+                                    color: _getStatusColor(palette, _ticket.estado),
+                                    fontSize: 13,
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
@@ -482,26 +487,27 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                                   vertical: 6,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: _getPriorityColor(_ticket.prioridad)
-                                      .withOpacity(0.2),
-                                  borderRadius: BorderRadius.circular(6),
+                                  color: _getPriorityColor(palette, _ticket.prioridad)
+                                      .withOpacity(0.1),
+                                  borderRadius: BorderRadius.circular(8),
                                   border: Border.all(
-                                    color: _getPriorityColor(_ticket.prioridad),
+                                    color: _getPriorityColor(palette, _ticket.prioridad)
+                                        .withOpacity(0.2),
                                     width: 1,
                                   ),
                                 ),
                                 child: Text(
                                   _ticket.getPrioridadDisplay(),
                                   style: TextStyle(
-                                    color: _getPriorityColor(_ticket.prioridad),
-                                    fontSize: 14,
+                                    color: _getPriorityColor(palette, _ticket.prioridad),
+                                    fontSize: 13,
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
                               ),
                             ],
                           ),
-                          SizedBox(height: 12),
+                          SizedBox(height: 16),
                           Row(
                             children: [
                               Icon(
@@ -540,15 +546,15 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                     ),
                   ),
 
-                  SizedBox(height: 16),
+                  SizedBox(height: 20),
 
                   // Descripción general
                   if (_ticket.descripcion != null &&
                       _ticket.descripcion!.isNotEmpty)
                     Card(
-                      color: palette.secondary,
+                      color: palette.card,
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(16),
                         side: BorderSide(
                           color: palette.border,
                           width: 1,
@@ -563,7 +569,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                               'Notas Generales',
                               style: TextStyle(
                                 color: palette.foreground,
-                                fontSize: 18,
+                                fontSize: 16,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
@@ -572,7 +578,8 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                               _ticket.descripcion!,
                               style: TextStyle(
                                 color: palette.mutedForeground,
-                                fontSize: 16,
+                                fontSize: 15,
+                                height: 1.5,
                               ),
                             ),
                           ],
@@ -580,23 +587,16 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                       ),
                     ),
 
-                  SizedBox(height: 16),
+                  SizedBox(height: 20),
 
                   // Banner informativo sobre seguimiento individual
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          Colors.blue[700]!.withOpacity(0.2),
-                          Colors.indigo[700]!.withOpacity(0.2),
-                        ],
-                      ),
+                      color: palette.chart3.withOpacity(0.1),
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
-                        color: Colors.blue.withOpacity(0.3),
+                        color: palette.chart3.withOpacity(0.2),
                         width: 1,
                       ),
                     ),
@@ -604,7 +604,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                       children: [
                         Icon(
                           Icons.qr_code_scanner,
-                          color: Colors.blue[300],
+                          color: palette.chart3,
                           size: 24,
                         ),
                         SizedBox(width: 12),
@@ -627,17 +627,10 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                   Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          Colors.green[700]!.withOpacity(0.2),
-                          Colors.teal[700]!.withOpacity(0.2),
-                        ],
-                      ),
+                      color: palette.chart2.withOpacity(0.1),
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
-                        color: Colors.green.withOpacity(0.3),
+                        color: palette.chart2.withOpacity(0.2),
                         width: 1,
                       ),
                     ),
@@ -645,7 +638,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                       children: [
                         Icon(
                           Icons.check_circle_outline,
-                          color: Colors.green[300],
+                          color: palette.chart2,
                           size: 22,
                         ),
                         SizedBox(width: 12),
@@ -662,14 +655,14 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                     ),
                   ),
 
-                  SizedBox(height: 16),
+                  SizedBox(height: 20),
 
                   // EQUIPOS con seguimiento individual
                   if (_ticket.itemsEquipo.isNotEmpty)
                     Card(
-                      color: palette.secondary,
+                      color: palette.card,
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(16),
                         side: BorderSide(
                           color: palette.border,
                           width: 1,
@@ -684,7 +677,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 Text(
-                                  'Equipos (Seguimiento Individual)',
+                                  'Equipos',
                                   style: TextStyle(
                                     color: palette.foreground,
                                     fontSize: 18,
@@ -703,7 +696,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                                   child: Text(
                                     '${_ticket.itemsEquipo.length}',
                                     style: TextStyle(
-                                      color: palette.background,
+                                      color: palette.primaryForeground,
                                       fontSize: 12,
                                       fontWeight: FontWeight.bold,
                                     ),
@@ -726,15 +719,15 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                       ),
                     ),
 
-                  SizedBox(height: 16),
+                  SizedBox(height: 20),
 
                   // Chat con profesor
                   Card(
-                    color: palette.secondary,
+                    color: palette.card,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(16),
                       side: BorderSide(
-                        color: Colors.blue.withOpacity(0.3),
+                        color: palette.border,
                         width: 1,
                       ),
                     ),
@@ -749,7 +742,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                           _reloadTicket();
                         });
                       },
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(16),
                       child: Padding(
                         padding: const EdgeInsets.all(20),
                         child: Row(
@@ -757,15 +750,13 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                             Container(
                               padding: const EdgeInsets.all(12),
                               decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: [Colors.blue[600]!, Colors.blue[500]!],
-                                ),
+                                color: palette.secondary,
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: Icon(
-                                Icons.chat_bubble,
-                                color: Colors.white,
-                                size: 28,
+                                Icons.chat_bubble_outline,
+                                color: palette.foreground,
+                                size: 24,
                               ),
                             ),
                             SizedBox(width: 16),
@@ -777,7 +768,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                                     'Chat con Profesor',
                                     style: TextStyle(
                                       color: palette.foreground,
-                                      fontSize: 18,
+                                      fontSize: 16,
                                       fontWeight: FontWeight.bold,
                                     ),
                                   ),
@@ -797,7 +788,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                             Icon(
                               Icons.arrow_forward_ios,
                               color: palette.mutedForeground,
-                              size: 20,
+                              size: 16,
                             ),
                           ],
                         ),
@@ -932,7 +923,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     TicketEquipmentItem item,
     int number,
   ) {
-    final statusColor = _getItemStatusColor(item.estado);
+    final statusColor = _getItemStatusColor(palette, item.estado);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 16),

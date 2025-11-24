@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../models/ticket_model.dart';
 import '../services/api_service.dart';
 
 class TicketsProvider with ChangeNotifier {
   final ApiService _apiService = ApiService();
+  Timer? _pollingTimer;
 
   // Cache de tickets
   List<Ticket> _tickets = [];
@@ -11,8 +13,9 @@ class TicketsProvider with ChangeNotifier {
   String? _error;
   DateTime? _lastFetch;
 
-  // Duración del cache (5 minutos)
-  final Duration _cacheDuration = const Duration(minutes: 5);
+  // Configuración de cache y polling
+  final Duration _cacheDuration = const Duration(minutes: 2);
+  final Duration _pollingInterval = const Duration(seconds: 30);
 
   // Getters
   List<Ticket> get tickets => _tickets;
@@ -24,32 +27,105 @@ class TicketsProvider with ChangeNotifier {
     return DateTime.now().difference(_lastFetch!) < _cacheDuration;
   }
 
+  // Constructor para iniciar polling si es necesario
+  TicketsProvider() {
+    // No iniciamos polling automáticamente para evitar consumo innecesario
+    // Se debe llamar a startPolling() cuando la app esté activa
+  }
+
+  @override
+  void dispose() {
+    stopPolling();
+    super.dispose();
+  }
+
+  // Iniciar polling de datos
+  void startPolling() {
+    stopPolling(); // Detener anterior si existe
+    print('🔄 Iniciando polling de tickets...');
+    _pollingTimer = Timer.periodic(_pollingInterval, (_) {
+      loadTickets(forceRefresh: true, silent: true);
+    });
+  }
+
+  // Detener polling
+  void stopPolling() {
+    if (_pollingTimer != null) {
+      print('🛑 Deteniendo polling de tickets');
+      _pollingTimer!.cancel();
+      _pollingTimer = null;
+    }
+  }
+
+  // Getters filtrados
+  List<Ticket> get availableTickets {
+    return _tickets.where((t) => 
+      t.estado == 'PENDIENTE' && t.asignado == null
+    ).toList();
+  }
+
+  List<Ticket> get myTickets {
+    // Filtramos tickets asignados al usuario o que ya están siendo trabajados
+    // Asumimos que la API devuelve los tickets relevantes
+    return _tickets.where((t) => 
+      t.asignado != null || 
+      ['EN_REVISION', 'REPARADO', 'CERRADO'].contains(t.estado)
+    ).toList();
+  }
+
   /// Cargar tickets (usa cache si es válido)
-  Future<void> loadTickets({bool forceRefresh = false}) async {
+  /// [forceRefresh] fuerza la recarga desde el servidor
+  /// [silent] si es true, no muestra indicador de carga (útil para polling)
+  Future<void> loadTickets({bool forceRefresh = false, bool silent = false}) async {
     // Si el cache es válido y no se fuerza refresh, no hacer nada
     if (!forceRefresh && isCacheValid && _tickets.isNotEmpty) {
-      print('📦 Usando cache de tickets (${_tickets.length} tickets)');
       return;
     }
 
-    print('🔄 Cargando tickets desde el servidor...');
-    _isLoading = true;
-    _error = null;
-    notifyListeners();
+    if (!silent) {
+      _isLoading = true;
+      _error = null;
+      notifyListeners();
+    }
 
     try {
       final response = await _apiService.getAssignedTickets();
-      _tickets = response.map((json) => Ticket.fromJson(json)).toList();
-      _lastFetch = DateTime.now();
-      _error = null;
-      print('✅ Tickets cargados: ${_tickets.length}');
+      final newTickets = response.map((json) => Ticket.fromJson(json)).toList();
+      
+      // Verificar si hubo cambios reales antes de notificar
+      if (!_areTicketListsEqual(_tickets, newTickets)) {
+        _tickets = newTickets;
+        _lastFetch = DateTime.now();
+        _error = null;
+        notifyListeners();
+        print('✅ Tickets actualizados: ${_tickets.length}');
+      }
     } catch (e) {
       _error = e.toString();
       print('❌ Error al cargar tickets: $e');
+      // Si falla en modo silencioso, no notificamos error para no interrumpir UI
+      if (!silent) {
+        notifyListeners();
+      }
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      if (!silent) {
+        _isLoading = false;
+        notifyListeners();
+      }
     }
+  }
+
+  // Comparar listas de tickets para evitar rebuilds innecesarios
+  bool _areTicketListsEqual(List<Ticket> list1, List<Ticket> list2) {
+    if (list1.length != list2.length) return false;
+    // Comparación simple por ID y Estado (se puede mejorar)
+    for (int i = 0; i < list1.length; i++) {
+      if (list1[i].id != list2[i].id ||
+          list1[i].estado != list2[i].estado) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /// Refrescar tickets (siempre recarga)
@@ -60,11 +136,11 @@ class TicketsProvider with ChangeNotifier {
   /// Asignar un ticket
   Future<void> asignarTicket(int ticketId) async {
     await _apiService.asignarTicket(ticketId);
-    // Invalidar cache y recargar
+    // Invalidar cache y recargar inmediatamente
     await refreshTickets();
   }
 
-  /// Actualizar un ticket localmente (sin hacer request)
+  /// Actualizar un ticket localmente (optimista)
   void updateTicketLocally(Ticket updatedTicket) {
     final index = _tickets.indexWhere((t) => t.id == updatedTicket.id);
     if (index != -1) {
@@ -73,8 +149,9 @@ class TicketsProvider with ChangeNotifier {
     }
   }
 
-  /// Limpiar cache
+  /// Limpiar cache y detener polling
   void clearCache() {
+    stopPolling();
     _tickets = [];
     _lastFetch = null;
     _error = null;

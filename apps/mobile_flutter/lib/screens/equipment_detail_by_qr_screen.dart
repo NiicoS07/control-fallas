@@ -172,6 +172,7 @@ class _EquipmentDetailScreenByQRState
                                       decoration: BoxDecoration(
                                         color: getEstadoTecnicoColor(
                                           _equipment!.estadoTecnico,
+                                          palette,
                                         ).withOpacity(0.2),
                                         borderRadius: BorderRadius.circular(12),
                                       ),
@@ -179,6 +180,7 @@ class _EquipmentDetailScreenByQRState
                                         getEstadoTecnicoIcon(_equipment!.estadoTecnico),
                                         color: getEstadoTecnicoColor(
                                           _equipment!.estadoTecnico,
+                                          palette,
                                         ),
                                         size: 32,
                                       ),
@@ -202,6 +204,7 @@ class _EquipmentDetailScreenByQRState
                                             style: TextStyle(
                                               color: getEstadoTecnicoColor(
                                                 _equipment!.estadoTecnico,
+                                                palette,
                                               ),
                                               fontSize: 20,
                                               fontWeight: FontWeight.bold,
@@ -236,7 +239,7 @@ class _EquipmentDetailScreenByQRState
                                   children: [
                                     Icon(
                                       getEstadoOperativoIcon(_equipment!.estadoOperativo),
-                                      color: getEstadoOperativoColor(_equipment!.estadoOperativo),
+                                      color: getEstadoOperativoColor(_equipment!.estadoOperativo, palette),
                                       size: 20,
                                     ),
                                     SizedBox(width: 12),
@@ -250,7 +253,7 @@ class _EquipmentDetailScreenByQRState
                                     Text(
                                       _equipment!.getEstadoOperativoDisplay(),
                                       style: TextStyle(
-                                        color: getEstadoOperativoColor(_equipment!.estadoOperativo),
+                                        color: getEstadoOperativoColor(_equipment!.estadoOperativo, palette),
                                         fontSize: 14,
                                         fontWeight: FontWeight.w600,
                                       ),

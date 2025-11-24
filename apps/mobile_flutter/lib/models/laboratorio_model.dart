@@ -101,11 +101,18 @@ class Piso {
   final int id;
   final String nombre;
   final int numero;
+  final String tipo; // 'LABORATORIO' | 'AULA'
+  final List<List<Casilla>> layoutJson;
+  final List<Laboratorio>? laboratorios;
+  // final List<Aula>? aulas; // TODO: Implementar modelo Aula si es necesario
 
   Piso({
     required this.id,
     required this.nombre,
     required this.numero,
+    this.tipo = 'LABORATORIO',
+    this.layoutJson = const [],
+    this.laboratorios,
   });
 
   factory Piso.fromJson(Map<String, dynamic> json) {
@@ -113,6 +120,54 @@ class Piso {
       id: json['id'],
       nombre: json['nombre'] ?? 'Piso ${json['numero']}',
       numero: json['numero'],
+      tipo: json['tipo'] ?? 'LABORATORIO',
+      layoutJson: json['layoutJson'] != null
+          ? (json['layoutJson'] as List)
+              .map((row) => (row as List)
+                  .map((cell) => Casilla.fromJson(cell))
+                  .toList())
+              .toList()
+          : [],
+      laboratorios: json['laboratorios'] != null
+          ? (json['laboratorios'] as List)
+              .map((l) => Laboratorio.fromJson(l))
+              .toList()
+          : null,
+    );
+  }
+}
+
+class Casilla {
+  final String? id;
+  final String? label;
+  final bool bloqueado;
+  final int? labId;
+  final int? salaId;
+  final String? salaNombre;
+  final int? x;
+  final int? y;
+
+  Casilla({
+    this.id,
+    this.label,
+    this.bloqueado = false,
+    this.labId,
+    this.salaId,
+    this.salaNombre,
+    this.x,
+    this.y,
+  });
+
+  factory Casilla.fromJson(Map<String, dynamic> json) {
+    return Casilla(
+      id: json['id']?.toString(),
+      label: json['label'],
+      bloqueado: json['bloqueado'] ?? false,
+      labId: json['labId'],
+      salaId: json['salaId'],
+      salaNombre: json['salaNombre'],
+      x: json['x'],
+      y: json['y'],
     );
   }
 }

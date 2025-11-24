@@ -70,7 +70,12 @@ export default function ListaFallas({ title }: ListaFallasProps = {}) {
     fetchFallas();
   }, []);
 
-  // Escuchar múltiples eventos de tiempo real para actualizar
+  // Escuchar eventos de tiempo real para actualizar
+  useRealtimeSync('tickets-updated', (data) => {
+    console.log('🔔 Fallas Recientes: Evento tickets-updated recibido, recargando...', data);
+    fetchFallas(true);
+  });
+
   useRealtimeSync('equipos-updated', (data) => {
     console.log('🔔 Fallas Recientes: Evento equipos-updated recibido, recargando...', data);
     fetchFallas(true);
@@ -89,7 +94,7 @@ export default function ListaFallas({ title }: ListaFallasProps = {}) {
     paginatedItems: fallasPaginadas,
     itemsPerPage,
     totalItems,
-  } = usePagination(fallas, 5); // 5 items por página
+  } = usePagination(fallas, 10); // 10 items por página
 
   if (loading) {
     return (
@@ -117,7 +122,7 @@ export default function ListaFallas({ title }: ListaFallasProps = {}) {
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       {/* Botón de refresh */}
       <div className="flex items-center justify-between gap-2">
         {title && (
@@ -127,9 +132,9 @@ export default function ListaFallas({ title }: ListaFallasProps = {}) {
           <button
             onClick={handleRefresh}
             disabled={refreshing}
-            className="flex items-center gap-2 px-3 py-1.5 text-sm text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 hover:bg-gray-100 dark:hover:bg-zinc-800 rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex items-center gap-1.5 px-2.5 py-1 text-xs text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 hover:bg-gray-100 dark:hover:bg-zinc-800 rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
             {refreshing ? 'Actualizando...' : 'Actualizar'}
           </button>
         </div>
@@ -140,22 +145,22 @@ export default function ListaFallas({ title }: ListaFallasProps = {}) {
         <li
           key={f.id}
           onClick={() => router.push(`/tickets/${f.id}`)}
-          className="py-2 px-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-zinc-800/80 transition-colors rounded-md"
+          className="py-1.5 px-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-zinc-800/80 transition-colors rounded-md"
         >
           <div className="flex items-start justify-between gap-2">
             <div className="flex-1 min-w-0">
-              <p className="font-medium text-gray-900 dark:text-gray-100 truncate">
+              <p className="font-medium text-sm text-gray-900 dark:text-gray-100 truncate">
                 {f.titulo || `${f.tipoFalla} - ${f.tipoEquipo}`}
               </p>
-              <p className="text-xs text-gray-500 dark:text-gray-400">{f.laboratorio}</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{f.laboratorio}</p>
               {f.cantidadEquipos > 1 && (
                 <p className="text-xs text-gray-400 dark:text-gray-500">
-                  {f.cantidadEquipos} equipos afectados
+                  {f.cantidadEquipos} equipos
                 </p>
               )}
             </div>
             <span
-              className={`text-xs px-2 py-0.5 rounded-full whitespace-nowrap ${
+              className={`text-xs px-1.5 py-0.5 rounded-full whitespace-nowrap ${
                 f.estado === 'PENDIENTE'
                   ? 'bg-gray-100 text-gray-800 dark:bg-zinc-700 dark:text-gray-200'
                   : f.estado === 'EN_REVISION'
@@ -183,7 +188,7 @@ export default function ListaFallas({ title }: ListaFallasProps = {}) {
         onPageChange={setCurrentPage}
         totalItems={totalItems}
         itemsPerPage={itemsPerPage}
-        className="pt-3 border-t border-gray-200 dark:border-zinc-700"
+        className="pt-2 border-t border-gray-200 dark:border-zinc-700"
       />
     </div>
   );

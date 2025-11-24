@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/app_theme.dart';
 
 /// Helper functions for equipment estado colors and icons
 /// Supports the double state system (estadoOperativo + estadoTecnico)
@@ -7,49 +8,27 @@ import 'package:flutter/material.dart';
 // ESTADO TECNICO (Technical Status)
 // ============================================
 
-Color getEstadoTecnicoColor(String estadoTecnico) {
+Color getEstadoTecnicoColor(String estadoTecnico, AppColorPalette palette) {
   switch (estadoTecnico) {
     case 'OK':
-      return Colors.green;
+      return palette.chart2; // Green/Teal
     case 'FALLA_REPORTADA':
-      return Colors.red;
+      return palette.destructive; // Red
     case 'EN_REPARACION':
-      return Colors.amber;
+      return palette.chart4; // Orange
     case 'REPARADO':
-      return Colors.teal;
+      return palette.chart5; // Yellow/Greenish
     default:
-      return Colors.grey;
+      return palette.mutedForeground;
   }
 }
 
-Color getEstadoTecnicoBackgroundColor(String estadoTecnico) {
-  switch (estadoTecnico) {
-    case 'OK':
-      return const Color(0xFFf0fdf4); // green-50
-    case 'FALLA_REPORTADA':
-      return const Color(0xFFfef2f2); // red-50
-    case 'EN_REPARACION':
-      return const Color(0xFFfffbeb); // yellow-50
-    case 'REPARADO':
-      return const Color(0xFFccfbf1); // teal-50
-    default:
-      return const Color(0xFFf3f4f6); // gray-50
-  }
+Color getEstadoTecnicoBackgroundColor(String estadoTecnico, AppColorPalette palette) {
+  return getEstadoTecnicoColor(estadoTecnico, palette).withOpacity(0.1);
 }
 
-Color getEstadoTecnicoBorderColor(String estadoTecnico) {
-  switch (estadoTecnico) {
-    case 'OK':
-      return const Color(0xFF86efac); // green-300
-    case 'FALLA_REPORTADA':
-      return const Color(0xFFfca5a5); // red-300
-    case 'EN_REPARACION':
-      return const Color(0xFFfde047); // yellow-300
-    case 'REPARADO':
-      return const Color(0xFF5eead4); // teal-300
-    default:
-      return const Color(0xFFd1d5db); // gray-300
-  }
+Color getEstadoTecnicoBorderColor(String estadoTecnico, AppColorPalette palette) {
+  return getEstadoTecnicoColor(estadoTecnico, palette).withOpacity(0.3);
 }
 
 IconData getEstadoTecnicoIcon(String estadoTecnico) {
@@ -86,16 +65,16 @@ String getEstadoTecnicoLabel(String estadoTecnico) {
 // ESTADO OPERATIVO (Operational Status)
 // ============================================
 
-Color getEstadoOperativoColor(String estadoOperativo) {
+Color getEstadoOperativoColor(String estadoOperativo, AppColorPalette palette) {
   switch (estadoOperativo) {
     case 'ACTIVO':
-      return Colors.blue;
+      return palette.chart2; // Green/Teal
     case 'INACTIVO':
-      return Colors.grey;
+      return palette.mutedForeground;
     case 'DADO_BAJA':
-      return Colors.grey[800]!;
+      return palette.destructive;
     default:
-      return Colors.grey;
+      return palette.mutedForeground;
   }
 }
 
@@ -130,14 +109,14 @@ String getEstadoOperativoLabel(String estadoOperativo) {
 // ============================================
 
 /// Get the primary status color (technicians care about technical status)
-Color getPrimaryStatusColor(String estadoTecnico, String estadoOperativo) {
+Color getPrimaryStatusColor(String estadoTecnico, String estadoOperativo, AppColorPalette palette) {
   // If equipment is out of service, show that prominently
   if (estadoOperativo == 'DADO_BAJA') {
-    return getEstadoOperativoColor(estadoOperativo);
+    return getEstadoOperativoColor(estadoOperativo, palette);
   }
 
   // Otherwise, show technical status
-  return getEstadoTecnicoColor(estadoTecnico);
+  return getEstadoTecnicoColor(estadoTecnico, palette);
 }
 
 /// Get the primary status icon (technicians care about technical status)

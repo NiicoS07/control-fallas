@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 @immutable
 class AppColorPalette extends ThemeExtension<AppColorPalette> {
@@ -125,26 +126,17 @@ class AppColorPalette extends ThemeExtension<AppColorPalette> {
       card: Color.lerp(card, other.card, t)!,
       cardForeground: Color.lerp(cardForeground, other.cardForeground, t)!,
       popover: Color.lerp(popover, other.popover, t)!,
-      popoverForeground:
-          Color.lerp(popoverForeground, other.popoverForeground, t)!,
+      popoverForeground: Color.lerp(popoverForeground, other.popoverForeground, t)!,
       primary: Color.lerp(primary, other.primary, t)!,
-      primaryForeground:
-          Color.lerp(primaryForeground, other.primaryForeground, t)!,
+      primaryForeground: Color.lerp(primaryForeground, other.primaryForeground, t)!,
       secondary: Color.lerp(secondary, other.secondary, t)!,
-      secondaryForeground:
-          Color.lerp(secondaryForeground, other.secondaryForeground, t)!,
+      secondaryForeground: Color.lerp(secondaryForeground, other.secondaryForeground, t)!,
       muted: Color.lerp(muted, other.muted, t)!,
-      mutedForeground:
-          Color.lerp(mutedForeground, other.mutedForeground, t)!,
+      mutedForeground: Color.lerp(mutedForeground, other.mutedForeground, t)!,
       accent: Color.lerp(accent, other.accent, t)!,
-      accentForeground:
-          Color.lerp(accentForeground, other.accentForeground, t)!,
+      accentForeground: Color.lerp(accentForeground, other.accentForeground, t)!,
       destructive: Color.lerp(destructive, other.destructive, t)!,
-      destructiveForeground: Color.lerp(
-        destructiveForeground,
-        other.destructiveForeground,
-        t,
-      )!,
+      destructiveForeground: Color.lerp(destructiveForeground, other.destructiveForeground, t)!,
       border: Color.lerp(border, other.border, t)!,
       input: Color.lerp(input, other.input, t)!,
       ring: Color.lerp(ring, other.ring, t)!,
@@ -158,117 +150,145 @@ class AppColorPalette extends ThemeExtension<AppColorPalette> {
 }
 
 class AppTheme {
-  static ThemeData get lightTheme {
-    const palette = AppColorPalette(
-      background: Color(0xFFFFFFFF),
-      foreground: Color(0xFF0A0A0A),
-      card: Color(0xFFFFFFFF),
-      cardForeground: Color(0xFF0A0A0A),
-      popover: Color(0xFFFFFFFF),
-      popoverForeground: Color(0xFF0A0A0A),
-      primary: Color(0xFF171717),
-      primaryForeground: Color(0xFFFAFAFA),
-      secondary: Color(0xFFF5F5F5),
-      secondaryForeground: Color(0xFF171717),
-      muted: Color(0xFFF5F5F5),
-      mutedForeground: Color(0xFF737373),
-      accent: Color(0xFFF5F5F5),
-      accentForeground: Color(0xFF171717),
-      destructive: Color(0xFFEF4444),
-      destructiveForeground: Color(0xFFFAFAFA),
-      border: Color(0xFFE5E5E5),
-      input: Color(0xFFE5E5E5),
-      ring: Color(0xFF0A0A0A),
-      chart1: Color(0xFFE76E50),
-      chart2: Color(0xFF2A9D90),
-      chart3: Color(0xFF274754),
-      chart4: Color(0xFFE8C468),
-      chart5: Color(0xFFF4A462),
-    );
+  // Zinc / Slate inspired palette
+  static const lightPalette = AppColorPalette(
+    background: Color(0xFFFFFFFF),
+    foreground: Color(0xFF09090B), // Zinc 950
+    card: Color(0xFFFFFFFF),
+    cardForeground: Color(0xFF09090B),
+    popover: Color(0xFFFFFFFF),
+    popoverForeground: Color(0xFF09090B),
+    primary: Color(0xFF18181B), // Zinc 900
+    primaryForeground: Color(0xFFFAFAFA), // Zinc 50
+    secondary: Color(0xFFF4F4F5), // Zinc 100
+    secondaryForeground: Color(0xFF18181B),
+    muted: Color(0xFFF4F4F5), // Zinc 100
+    mutedForeground: Color(0xFF71717A), // Zinc 500
+    accent: Color(0xFFF4F4F5), // Zinc 100
+    accentForeground: Color(0xFF18181B),
+    destructive: Color(0xFFEF4444), // Red 500
+    destructiveForeground: Color(0xFFFAFAFA),
+    border: Color(0xFFE4E4E7), // Zinc 200
+    input: Color(0xFFE4E4E7),
+    ring: Color(0xFF18181B),
+    chart1: Color(0xFFE76E50),
+    chart2: Color(0xFF2A9D8F),
+    chart3: Color(0xFF264653),
+    chart4: Color(0xFFF4A261),
+    chart5: Color(0xFFE9C46A),
+  );
 
-    return _baseTheme(palette, Brightness.light);
-  }
+  static const darkPalette = AppColorPalette(
+    background: Color(0xFF09090B), // Zinc 950
+    foreground: Color(0xFFFAFAFA), // Zinc 50
+    card: Color(0xFF09090B),
+    cardForeground: Color(0xFFFAFAFA),
+    popover: Color(0xFF09090B),
+    popoverForeground: Color(0xFFFAFAFA),
+    primary: Color(0xFFFAFAFA), // Zinc 50
+    primaryForeground: Color(0xFF18181B), // Zinc 900
+    secondary: Color(0xFF27272A), // Zinc 800
+    secondaryForeground: Color(0xFFFAFAFA),
+    muted: Color(0xFF27272A), // Zinc 800
+    mutedForeground: Color(0xFFA1A1AA), // Zinc 400
+    accent: Color(0xFF27272A), // Zinc 800
+    accentForeground: Color(0xFFFAFAFA),
+    destructive: Color(0xFF7F1D1D), // Red 900
+    destructiveForeground: Color(0xFFFAFAFA),
+    border: Color(0xFF27272A), // Zinc 800
+    input: Color(0xFF27272A),
+    ring: Color(0xFFD4D4D8), // Zinc 300
+    chart1: Color(0xFF2662D9),
+    chart2: Color(0xFF2EB886),
+    chart3: Color(0xFFE23670),
+    chart4: Color(0xFFE88C30),
+    chart5: Color(0xFF2AF598),
+  );
 
-  static ThemeData get darkTheme {
-    const palette = AppColorPalette(
-      background: Color(0xFF0A0A0A),
-      foreground: Color(0xFFFAFAFA),
-      card: Color(0xFF0A0A0A),
-      cardForeground: Color(0xFFFAFAFA),
-      popover: Color(0xFF0A0A0A),
-      popoverForeground: Color(0xFFFAFAFA),
-      primary: Color(0xFFFAFAFA),
-      primaryForeground: Color(0xFF171717),
-      secondary: Color(0xFF262626),
-      secondaryForeground: Color(0xFFFAFAFA),
-      muted: Color(0xFF262626),
-      mutedForeground: Color(0xFFA3A3A3),
-      accent: Color(0xFF262626),
-      accentForeground: Color(0xFFFAFAFA),
-      destructive: Color(0xFF7F1D1D),
-      destructiveForeground: Color(0xFFFAFAFA),
-      border: Color(0xFF262626),
-      input: Color(0xFF262626),
-      ring: Color(0xFFD4D4D4),
-      chart1: Color(0xFF2662D9),
-      chart2: Color(0xFF2EB88A),
-      chart3: Color(0xFFE88C30),
-      chart4: Color(0xFFAF57DB),
-      chart5: Color(0xFFE23670),
-    );
+  static ThemeData get lightTheme => getTheme(false);
+  static ThemeData get darkTheme => getTheme(true);
 
-    return _baseTheme(palette, Brightness.dark);
-  }
-
-  static ThemeData _baseTheme(AppColorPalette palette, Brightness brightness) {
-    final colorScheme = ColorScheme(
-      brightness: brightness,
-      primary: palette.primary,
-      onPrimary: palette.primaryForeground,
-      secondary: palette.secondary,
-      onSecondary: palette.secondaryForeground,
-      error: palette.destructive,
-      onError: palette.destructiveForeground,
-      background: palette.background,
-      onBackground: palette.foreground,
-      surface: palette.card,
-      onSurface: palette.cardForeground,
+  static ThemeData getTheme(bool isDark) {
+    final palette = isDark ? darkPalette : lightPalette;
+    
+    // Modern Typography using Google Fonts (Inter)
+    final baseTextTheme = GoogleFonts.interTextTheme(
+      isDark ? ThemeData.dark().textTheme : ThemeData.light().textTheme,
     );
 
     return ThemeData(
       useMaterial3: true,
-      brightness: brightness,
-      scaffoldBackgroundColor: palette.background,
-      colorScheme: colorScheme,
-      appBarTheme: AppBarTheme(
-        elevation: 0,
-        backgroundColor: Colors.transparent,
-        foregroundColor: palette.foreground,
-        centerTitle: false,
-        iconTheme: IconThemeData(color: palette.foreground),
-        titleTextStyle: TextStyle(
-          color: palette.foreground,
-          fontWeight: FontWeight.w600,
-          fontSize: 20,
-        ),
+      brightness: isDark ? Brightness.dark : Brightness.light,
+      colorScheme: ColorScheme(
+        brightness: isDark ? Brightness.dark : Brightness.light,
+        primary: palette.primary,
+        onPrimary: palette.primaryForeground,
+        secondary: palette.secondary,
+        onSecondary: palette.secondaryForeground,
+        error: palette.destructive,
+        onError: palette.destructiveForeground,
+        background: palette.background,
+        onBackground: palette.foreground,
+        surface: palette.card,
+        onSurface: palette.cardForeground,
+        outline: palette.border,
       ),
+      scaffoldBackgroundColor: palette.background,
       cardTheme: CardThemeData(
         color: palette.card,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: BorderSide(color: palette.border),
+          borderRadius: BorderRadius.circular(16), // More rounded
+          side: BorderSide(color: palette.border, width: 1),
+        ),
+        margin: EdgeInsets.zero,
+      ),
+      appBarTheme: AppBarTheme(
+        backgroundColor: palette.background,
+        foregroundColor: palette.foreground,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        centerTitle: false,
+        titleTextStyle: GoogleFonts.inter(
+          fontSize: 20,
+          fontWeight: FontWeight.w600,
+          color: palette.foreground,
+          letterSpacing: -0.5,
+        ),
+        iconTheme: IconThemeData(color: palette.foreground),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: palette.primary,
+          foregroundColor: palette.primaryForeground,
+          elevation: 0,
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          textStyle: GoogleFonts.inter(
+            fontWeight: FontWeight.w600,
+            fontSize: 14,
+          ),
         ),
       ),
-      dividerColor: palette.border,
-      listTileTheme: ListTileThemeData(
-        tileColor: palette.secondary,
-        iconColor: palette.foreground,
-        textColor: palette.foreground,
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: palette.foreground,
+          side: BorderSide(color: palette.border),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          textStyle: GoogleFonts.inter(
+            fontWeight: FontWeight.w600,
+            fontSize: 14,
+          ),
+        ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: palette.secondary,
+        fillColor: palette.secondary.withOpacity(0.5),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
           borderSide: BorderSide(color: palette.border),
@@ -276,16 +296,6 @@ class AppTheme {
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
           borderSide: BorderSide(color: palette.primary),
-        ),
-      ),
-      elevatedButtonTheme: ElevatedButtonThemeData(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: palette.primary,
-          foregroundColor: palette.primaryForeground,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(

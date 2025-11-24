@@ -300,6 +300,24 @@ class ApiService {
     }
   }
 
+  // Obtener todos los pisos
+  Future<List<dynamic>> getFloors() async {
+    try {
+      final response = await http.get(
+        Uri.parse('$baseUrl/pisos'),
+        headers: await _getHeaders(),
+      );
+
+      if (response.statusCode == 200) {
+        return jsonDecode(response.body);
+      } else {
+        throw Exception('Error al obtener pisos: ${response.statusCode}');
+      }
+    } catch (e) {
+      throw Exception('Error al obtener pisos: $e');
+    }
+  }
+
   // Actualizar estado de equipo
   Future<Map<String, dynamic>> updateEquipmentStatus(
     int equipoId,

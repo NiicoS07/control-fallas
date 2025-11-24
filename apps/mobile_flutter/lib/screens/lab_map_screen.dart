@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
 import '../services/api_service.dart';
 import '../models/laboratorio_model.dart';
@@ -6,10 +7,11 @@ import '../models/equipment_model.dart';
 import '../theme/app_theme.dart';
 import '../utils/estado_helpers.dart';
 import '../utils/icon_mapper.dart';
+import 'equipment_detail_screen.dart';
 
 class LabMapScreen extends StatefulWidget {
   final int laboratorioId;
-  final int? highlightEquipoId; // Para resaltar el equipo escaneado
+  final int? highlightEquipoId;
 
   const LabMapScreen({
     Key? key,
@@ -26,7 +28,6 @@ class _LabMapScreenState extends State<LabMapScreen> {
   Laboratorio? _laboratorio;
   bool _isLoading = true;
   String? _error;
-  Equipment? _selectedEquipo;
 
   @override
   void initState() {
@@ -54,244 +55,11 @@ class _LabMapScreenState extends State<LabMapScreen> {
     }
   }
 
-  // Using estado_helpers.dart for all color/status methods
-
-  Widget _buildSlot(Slot slot, AppColorPalette palette) {
-    final isHighlighted = widget.highlightEquipoId != null &&
-        slot.equipoId == widget.highlightEquipoId;
-
-    const double cellSize = 60.0;
-
-    // Bloqueado
-    if (slot.type == SlotType.bloqueado) {
-      return Container(
-        width: cellSize,
-        height: cellSize,
-        decoration: BoxDecoration(
-          color: palette.mutedForeground.withOpacity(0.3),
-          border: Border.all(color: const Color(0xFF475569), width: 1.5),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Center(
-          child: Text(
-            slot.label ?? 'X',
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.bold,
-              color: palette.secondary,
-            ),
-            textAlign: TextAlign.center,
-          ),
-        ),
-      );
-    }
-
-    // Pasillo
-    if (slot.type == SlotType.pasillo) {
-      return Container(
-        width: cellSize,
-        height: cellSize,
-        decoration: BoxDecoration(
-          color: palette.background.withOpacity(0.5),
-          border: Border.all(color: palette.border, width: 0.5),
-          borderRadius: BorderRadius.circular(4),
-        ),
-      );
-    }
-
-    // Proyector sin equipo
-    if (slot.type == SlotType.proyector && slot.equipo == null) {
-      return Container(
-        width: cellSize,
-        height: cellSize,
-        decoration: BoxDecoration(
-          color: const Color(0xFF7c3aed).withOpacity(0.1),
-          border: Border.all(
-            color: const Color(0xFF7c3aed),
-            width: 2,
-          ),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Icon(
-          Icons.video_label,
-          color: Color(0xFF7c3aed),
-          size: 30,
-        ),
-      );
-    }
-
-    // Slot vacío
-    if (slot.equipo == null) {
-      final isEmpty = slot.type == SlotType.vacio;
-      return Container(
-        width: cellSize,
-        height: cellSize,
-        decoration: BoxDecoration(
-          color: isEmpty
-              ? palette.background.withOpacity(0.3)
-              : palette.border.withOpacity(0.2),
-          border: Border.all(
-            color: const Color(0xFF475569),
-            width: isEmpty ? 0.5 : 1.5,
-            style: isEmpty ? BorderStyle.solid : BorderStyle.solid,
-          ),
-          borderRadius: BorderRadius.circular(isEmpty ? 4 : 10),
-        ),
-        child: (slot.type == SlotType.docente || slot.type == SlotType.estudiante)
-            ? Icon(
-                Icons.monitor_outlined,
-                color: palette.mutedForeground.withOpacity(0.5),
-                size: 26,
-              )
-            : null,
-      );
-    }
-
-    // Slot con equipo
-    final equipo = slot.equipo!;
-
-    // Use estadoTecnico for visual representation (technicians care about repair status)
-    final estadoBg = getEstadoTecnicoBackgroundColor(equipo.estadoTecnico);
-    final estadoBorder = getEstadoTecnicoBorderColor(equipo.estadoTecnico);
-    final estadoColor = getEstadoTecnicoColor(equipo.estadoTecnico);
-
-    // Apply gray-out effect if equipment is DADO_BAJA
-    final opacity = getEquipmentOpacity(equipo.estadoOperativo);
-    final isGrayedOut = isEquipmentGrayedOut(equipo.estadoOperativo);
-
-    // Usar el icono dinámico del tipo de equipo
-    final icon = IconMapper.getIconForTipo(equipo.iconoTipo);
-    final isDocente = equipo.rol == 'DOCENTE';
-
-    return GestureDetector(
-      onTap: () {
-        setState(() {
-          _selectedEquipo = equipo;
-        });
-      },
-      child: Opacity(
-        opacity: opacity,
-        child: Container(
-          width: cellSize,
-          height: cellSize,
-          decoration: BoxDecoration(
-            color: isGrayedOut ? Colors.grey[300] : estadoBg,
-            border: Border.all(
-              color: isHighlighted
-                  ? palette.primary
-                  : (isGrayedOut ? Colors.grey[600]! : estadoBorder),
-              width: isHighlighted ? 3 : 2.5,
-            ),
-            borderRadius: BorderRadius.circular(10),
-            boxShadow: isHighlighted
-                ? [
-                    BoxShadow(
-                      color: palette.primary.withOpacity(0.6),
-                      blurRadius: 12,
-                      spreadRadius: 2,
-                    ),
-                  ]
-                : [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.15),
-                      blurRadius: 4,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
-          ),
-          child: Stack(
-            children: [
-              Center(
-                child: Icon(
-                  icon,
-                  color: isGrayedOut ? Colors.grey[700] : estadoColor,
-                  size: 32,
-                ),
-              ),
-              // Badge de docente (pequeño icono en esquina)
-              if (isDocente && !isGrayedOut)
-                Positioned(
-                  bottom: 2,
-                  right: 2,
-                  child: Container(
-                    padding: const EdgeInsets.all(2),
-                    decoration: BoxDecoration(
-                      color: Colors.blue,
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.2),
-                          blurRadius: 2,
-                        ),
-                      ],
-                    ),
-                    child: Icon(
-                      Icons.person,
-                      color: Colors.white,
-                      size: 12,
-                    ),
-                  ),
-                ),
-              // Show warning icon for equipment with technical issues
-              if (equipo.estadoTecnico != 'OK')
-                Positioned(
-                  top: 2,
-                  right: 2,
-                  child: Container(
-                    padding: const EdgeInsets.all(3),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.2),
-                          blurRadius: 2,
-                        ),
-                      ],
-                    ),
-                    child: Icon(
-                      getEstadoTecnicoIcon(equipo.estadoTecnico),
-                      color: estadoColor,
-                      size: 14,
-                    ),
-                  ),
-                ),
-              // Show block icon if equipment is DADO_BAJA
-              if (isGrayedOut)
-                Positioned(
-                  bottom: 2,
-                  left: 2,
-                  child: Icon(
-                    Icons.block,
-                    color: Colors.grey[700],
-                    size: 14,
-                  ),
-                ),
-              if (isHighlighted)
-                Positioned(
-                  bottom: 4,
-                  right: 4,
-                  child: Container(
-                    width: 10,
-                    height: 10,
-                    decoration: BoxDecoration(
-                      color: palette.primary,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white, width: 1.5),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
     final textTheme = Theme.of(context).textTheme;
+
     return Scaffold(
       backgroundColor: palette.background,
       appBar: AppBar(
@@ -308,6 +76,13 @@ class _LabMapScreenState extends State<LabMapScreen> {
           icon: Icon(Icons.arrow_back, color: palette.foreground),
           onPressed: () => Navigator.of(context).pop(),
         ),
+        actions: [
+          IconButton(
+            icon: Icon(Icons.refresh, color: palette.foreground),
+            onPressed: _loadLaboratorio,
+            tooltip: 'Recargar',
+          ),
+        ],
       ),
       body: _isLoading
           ? Center(
@@ -326,15 +101,15 @@ class _LabMapScreenState extends State<LabMapScreen> {
                         color: palette.destructive,
                         size: 60,
                       ),
-                      SizedBox(height: 16),
+                      const SizedBox(height: 16),
                       Text(
-                        'Error al cargar mapa',
+                        'Error al cargar el laboratorio',
                         style: textTheme.titleMedium?.copyWith(
                           color: palette.destructive,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
-                      SizedBox(height: 8),
+                      const SizedBox(height: 8),
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 24),
                         child: Text(
@@ -345,10 +120,10 @@ class _LabMapScreenState extends State<LabMapScreen> {
                           textAlign: TextAlign.center,
                         ),
                       ),
-                      SizedBox(height: 24),
+                      const SizedBox(height: 24),
                       FilledButton.icon(
                         onPressed: _loadLaboratorio,
-                        icon: Icon(Icons.refresh),
+                        icon: const Icon(Icons.refresh),
                         label: const Text('Reintentar'),
                         style: FilledButton.styleFrom(
                           backgroundColor: palette.primary,
@@ -358,340 +133,66 @@ class _LabMapScreenState extends State<LabMapScreen> {
                     ],
                   ),
                 )
-              : _laboratorio == null
-                  ? Center(
-                      child: Text(
-                        'Laboratorio no encontrado',
-                        style: TextStyle(
-                          color: palette.mutedForeground,
-                          fontSize: 18,
+              : Column(
+                  children: [
+                    // Info Card
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: palette.card,
+                        border: Border(
+                          bottom: BorderSide(color: palette.border),
                         ),
                       ),
-                    )
-                  : Stack(
-                      children: [
-                        SingleChildScrollView(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
                             children: [
-                              // Info del laboratorio
-                              Card(
-                                color: palette.secondary,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                  side: BorderSide(
-                                    color: palette.border,
-                                    width: 1,
-                                  ),
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(16),
-                                  child: Row(
-                                    children: [
-                                      Icon(
-                                        Icons.map,
-                                        color: palette.primary,
-                                        size: 32,
-                                      ),
-                                      SizedBox(width: 12),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              _laboratorio!.nombre,
-                                              style: TextStyle(
-                                                color: palette.foreground,
-                                                fontSize: 18,
-                                                fontWeight: FontWeight.bold,
-                                              ),
-                                            ),
-                                            if (_laboratorio!.piso != null)
-                                              Text(
-                                                'Piso ${_laboratorio!.piso!.numero}',
-                                                style: TextStyle(
-                                                  color: palette.mutedForeground,
-                                                  fontSize: 14,
-                                                ),
-                                              ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
+                              Icon(Icons.computer, color: palette.primary, size: 20),
+                              const SizedBox(width: 8),
+                              Text(
+                                'Distribución de Equipos',
+                                style: textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                  color: palette.foreground,
                                 ),
                               ),
-                              SizedBox(height: 16),
-
-                              // Leyenda
-                              Card(
-                                color: palette.secondary,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                  side: BorderSide(
-                                    color: palette.border,
-                                    width: 1,
-                                  ),
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(16),
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'Leyenda (Estado Técnico)',
-                                        style: TextStyle(
-                                          color: palette.foreground,
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                      SizedBox(height: 12),
-                                      Wrap(
-                                        spacing: 16,
-                                        runSpacing: 8,
-                                        children: [
-                                          _buildLegendItem(palette,
-                                              'OK', getEstadoTecnicoColor('OK')),
-                                          _buildLegendItem(palette,
-                                              'Falla', getEstadoTecnicoColor('FALLA_REPORTADA')),
-                                          _buildLegendItem(palette,
-                                              'Reparando', getEstadoTecnicoColor('EN_REPARACION')),
-                                          _buildLegendItem(palette,
-                                              'Reparado', getEstadoTecnicoColor('REPARADO')),
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              SizedBox(height: 16),
-
-                              // Mapa del laboratorio
-                              Card(
-                                color: palette.secondary,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                  side: BorderSide(
-                                    color: palette.border,
-                                    width: 1,
-                                  ),
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(16),
-                                  child: SizedBox(
-                                    height: 400,
-                                    child: InteractiveViewer(
-                                      boundaryMargin: const EdgeInsets.all(100),
-                                      minScale: 0.3,
-                                      maxScale: 4.0,
-                                      constrained: false,
-                                      child: _buildLayoutGrid(palette),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              SizedBox(height: 80),
                             ],
                           ),
-                        ),
-
-                        // Modal de detalles del equipo
-                        if (_selectedEquipo != null)
-                          Positioned.fill(
-                            child: GestureDetector(
-                              onTap: () {
-                                setState(() {
-                                  _selectedEquipo = null;
-                                });
-                              },
-                              child: Container(
-                                color: Colors.black.withOpacity(0.5),
-                                child: Center(
-                                  child: GestureDetector(
-                                    onTap: () {}, // Prevenir cierre al tocar modal
-                                    child: Card(
-                                      margin: const EdgeInsets.all(24),
-                                      color: palette.secondary,
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(16),
-                                      ),
-                                      child: Padding(
-                                        padding: const EdgeInsets.all(20),
-                                        child: Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Row(
-                                              children: [
-                                                Container(
-                                                  padding: const EdgeInsets.all(12),
-                                                  decoration: BoxDecoration(
-                                                    color: getEstadoTecnicoColor(
-                                                            _selectedEquipo!.estadoTecnico)
-                                                        .withOpacity(0.2),
-                                                    borderRadius:
-                                                        BorderRadius.circular(12),
-                                                  ),
-                                                  child: Icon(
-                                                    Icons.computer,
-                                                    color: getEstadoTecnicoColor(
-                                                        _selectedEquipo!.estadoTecnico),
-                                                    size: 32,
-                                                  ),
-                                                ),
-                                                SizedBox(width: 16),
-                                                Expanded(
-                                                  child: Column(
-                                                    crossAxisAlignment:
-                                                        CrossAxisAlignment.start,
-                                                    children: [
-                                                      Text(
-                                                        'Estado Técnico',
-                                                        style: TextStyle(
-                                                          color: palette.mutedForeground,
-                                                          fontSize: 14,
-                                                        ),
-                                                      ),
-                                                      Text(
-                                                        _selectedEquipo!.getEstadoTecnicoDisplay(),
-                                                        style: TextStyle(
-                                                          color: getEstadoTecnicoColor(
-                                                              _selectedEquipo!.estadoTecnico),
-                                                          fontSize: 20,
-                                                          fontWeight:
-                                                              FontWeight.bold,
-                                                        ),
-                                                      ),
-                                                      SizedBox(height: 4),
-                                                      Text(
-                                                        'Op: ${_selectedEquipo!.getEstadoOperativoDisplay()}',
-                                                        style: TextStyle(
-                                                          color: getEstadoOperativoColor(
-                                                              _selectedEquipo!.estadoOperativo),
-                                                          fontSize: 12,
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                ),
-                                                IconButton(
-                                                  icon: Icon(
-                                                    Icons.close,
-                                                    color: palette.mutedForeground,
-                                                  ),
-                                                  onPressed: () {
-                                                    setState(() {
-                                                      _selectedEquipo = null;
-                                                    });
-                                                  },
-                                                ),
-                                              ],
-                                            ),
-                                            SizedBox(height: 16),
-                                            Divider(
-                                                color: palette.border),
-                                            SizedBox(height: 16),
-                                            _buildInfoRow(palette, 'Tipo',
-                                                _selectedEquipo!.tipo, Icons.category),
-                                            if (_selectedEquipo!.marca != null)
-                                              _buildInfoRow(palette, 'Marca',
-                                                  _selectedEquipo!.marca!, Icons.business),
-                                            if (_selectedEquipo!.modelo != null)
-                                              _buildInfoRow(palette, 
-                                                  'Modelo',
-                                                  _selectedEquipo!.modelo!,
-                                                  Icons.inventory),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Toque un equipo para ver detalles o reportar fallas.',
+                            style: textTheme.bodySmall?.copyWith(
+                              color: palette.mutedForeground,
                             ),
                           ),
-                      ],
+                        ],
+                      ),
                     ),
-    );
-  }
 
-  Widget _buildLegendItem(
-    AppColorPalette palette,
-    String label,
-    Color color,
-  ) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 12,
-          height: 12,
-          decoration: BoxDecoration(
-            color: color,
-            shape: BoxShape.circle,
-          ),
-        ),
-        SizedBox(width: 6),
-        Text(
-          label,
-          style: TextStyle(
-            color: palette.mutedForeground,
-            fontSize: 12,
-          ),
-        ),
-      ],
-    );
-  }
+                    // Map Area
+                    Expanded(
+                      child: InteractiveViewer(
+                        boundaryMargin: const EdgeInsets.all(double.infinity),
+                        minScale: 0.5,
+                        maxScale: 3.0,
+                        child: Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(32.0),
+                            child: _buildLayoutGrid(palette),
+                          ),
+                        ),
+                      ),
+                    ),
 
-  Widget _buildInfoRow(
-    AppColorPalette palette,
-    String label,
-    String value,
-    IconData icon,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        children: [
-          Icon(
-            icon,
-            color: palette.mutedForeground,
-            size: 20,
-          ),
-          SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: TextStyle(
-                    color: palette.mutedForeground,
-                    fontSize: 12,
-                  ),
+                    // Legend
+                    _buildLegend(palette),
+                  ],
                 ),
-                SizedBox(height: 2),
-                Text(
-                  value,
-                  style: TextStyle(
-                    color: palette.foreground,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
     );
   }
-
-  // Removed _getEstadoDisplay - now using helpers from estado_helpers.dart
 
   Widget _buildLayoutGrid(AppColorPalette palette) {
     if (_laboratorio == null || _laboratorio!.layoutJson.isEmpty) {
@@ -706,13 +207,13 @@ class _LabMapScreenState extends State<LabMapScreen> {
       );
     }
 
-    // Aplanar todas las filas en una lista de slots
+    // Flatten slots
     final allSlots = <Slot>[];
     for (var row in _laboratorio!.layoutJson) {
       allSlots.addAll(row);
     }
 
-    // Encontrar dimensiones del grid
+    // Find dimensions
     int maxX = 0;
     int maxY = 0;
     for (var slot in allSlots) {
@@ -720,9 +221,8 @@ class _LabMapScreenState extends State<LabMapScreen> {
       if (slot.y > maxY) maxY = slot.y;
     }
 
-    // Tamaño de cada celda
     const double cellSize = 60.0;
-    const double cellSpacing = 4.0;
+    const double cellSpacing = 8.0;
 
     final width = (maxX + 1) * (cellSize + cellSpacing);
     final height = (maxY + 1) * (cellSize + cellSpacing);
@@ -739,6 +239,354 @@ class _LabMapScreenState extends State<LabMapScreen> {
           );
         }).toList(),
       ),
+    );
+  }
+
+  Widget _buildSlot(Slot slot, AppColorPalette palette) {
+    final isHighlighted = widget.highlightEquipoId != null &&
+        slot.equipoId == widget.highlightEquipoId;
+
+    const double cellSize = 60.0;
+
+    // Blocked/Empty/Pasillo
+    if (slot.type == SlotType.bloqueado) {
+      return Container(
+        width: cellSize,
+        height: cellSize,
+        decoration: BoxDecoration(
+          color: palette.muted.withOpacity(0.3),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: palette.border.withOpacity(0.5)),
+        ),
+        child: Center(
+          child: Icon(Icons.block, size: 16, color: palette.mutedForeground.withOpacity(0.5)),
+        ),
+      );
+    }
+
+    if (slot.type == SlotType.pasillo || slot.type == SlotType.vacio) {
+      return SizedBox(width: cellSize, height: cellSize);
+    }
+
+    // Equipment / Student / Teacher
+    final hasEquipment = slot.equipo != null;
+    final isTeacher = slot.type == SlotType.docente;
+
+    Color slotColor = palette.card;
+    Color borderColor = palette.border;
+    Color iconColor = palette.mutedForeground;
+    IconData icon = isTeacher ? Icons.person_outline : Icons.desktop_windows;
+
+    if (hasEquipment) {
+      final equipo = slot.equipo!;
+      // Use helper for color based on status
+      final statusColor = getPrimaryStatusColor(
+        equipo.estadoTecnico,
+        equipo.estadoOperativo,
+        palette,
+      );
+      
+      borderColor = statusColor;
+      iconColor = statusColor;
+      
+      // Background tint based on status
+      slotColor = statusColor.withOpacity(0.1);
+      
+      // Icon from mapper
+      icon = IconMapper.getIconForTipo(equipo.iconoTipo);
+    } else if (isTeacher) {
+      slotColor = palette.primary.withOpacity(0.1);
+      borderColor = palette.primary;
+      iconColor = palette.primary;
+    }
+
+    return GestureDetector(
+      onTap: hasEquipment ? () => _showEquipmentDetails(slot.equipo!) : null,
+      child: Container(
+        width: cellSize,
+        height: cellSize,
+        decoration: BoxDecoration(
+          color: slotColor,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: isHighlighted ? palette.primary : borderColor,
+            width: isHighlighted ? 3 : 1.5,
+          ),
+          boxShadow: isHighlighted
+              ? [
+                  BoxShadow(
+                    color: palette.primary.withOpacity(0.3),
+                    blurRadius: 8,
+                    spreadRadius: 2,
+                  )
+                ]
+              : null,
+        ),
+        child: Stack(
+          children: [
+            Center(
+              child: Icon(
+                icon,
+                color: iconColor,
+                size: 28,
+              ),
+            ),
+            if (slot.label != null)
+              Positioned(
+                bottom: 2,
+                left: 0,
+                right: 0,
+                child: Text(
+                  slot.label!,
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                    color: palette.foreground,
+                  ),
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            // Status indicator dot
+            if (hasEquipment)
+              Positioned(
+                top: 4,
+                right: 4,
+                child: Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: getPrimaryStatusColor(
+                      slot.equipo!.estadoTecnico,
+                      slot.equipo!.estadoOperativo,
+                      palette,
+                    ),
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showEquipmentDetails(Equipment equipment) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (context) {
+        final palette = context.palette;
+        final textTheme = Theme.of(context).textTheme;
+        
+        return Container(
+          decoration: BoxDecoration(
+            color: palette.background,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            border: Border.all(color: palette.border),
+          ),
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: palette.mutedForeground.withOpacity(0.3),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 24),
+              
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: palette.secondary,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      IconMapper.getIconForTipo(equipment.iconoTipo),
+                      color: palette.primary,
+                      size: 32,
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          equipment.tipo,
+                          style: textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.bold,
+                            color: palette.foreground,
+                          ),
+                        ),
+                        if (equipment.marca != null)
+                          Text(
+                            '${equipment.marca} ${equipment.modelo ?? ''}',
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: palette.mutedForeground,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              
+              const SizedBox(height: 24),
+              
+              // Status Cards
+              Row(
+                children: [
+                  Expanded(
+                    child: _buildStatusCard(
+                      palette,
+                      'Estado Técnico',
+                      equipment.getEstadoTecnicoDisplay(),
+                      getEstadoTecnicoColor(equipment.estadoTecnico, palette),
+                      getEstadoTecnicoIcon(equipment.estadoTecnico),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _buildStatusCard(
+                      palette,
+                      'Operativo',
+                      equipment.getEstadoOperativoDisplay(),
+                      getEstadoOperativoColor(equipment.estadoOperativo, palette),
+                      getEstadoOperativoIcon(equipment.estadoOperativo),
+                    ),
+                  ),
+                ],
+              ),
+              
+              const SizedBox(height: 24),
+              
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: () {
+                    Navigator.pop(context); // Close modal
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => EquipmentDetailScreen(equipoId: equipment.id),
+                      ),
+                    ).then((_) => _loadLaboratorio()); // Reload on return
+                  },
+                  icon: const Icon(Icons.info_outline),
+                  label: const Text('Ver Detalles Completos'),
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                  ),
+                ),
+              ),
+              
+              const SizedBox(height: 16),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildStatusCard(
+    AppColorPalette palette,
+    String title,
+    String status,
+    Color color,
+    IconData icon,
+  ) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withOpacity(0.3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 16, color: color),
+              const SizedBox(width: 8),
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: palette.mutedForeground,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            status,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.bold,
+              color: color,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLegend(AppColorPalette palette) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: palette.card,
+        border: Border(top: BorderSide(color: palette.border)),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceAround,
+        children: [
+          _buildLegendItem(palette, 'OK', palette.chart2),
+          _buildLegendItem(palette, 'Falla', palette.destructive),
+          _buildLegendItem(palette, 'Reparación', palette.chart4),
+          _buildLegendItem(palette, 'Docente', palette.primary),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLegendItem(AppColorPalette palette, String label, Color color) {
+    return Row(
+      children: [
+        Container(
+          width: 12,
+          height: 12,
+          decoration: BoxDecoration(
+            color: color,
+            shape: BoxShape.circle,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          label,
+          style: TextStyle(
+            color: palette.mutedForeground,
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      ],
     );
   }
 }

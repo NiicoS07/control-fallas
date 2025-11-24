@@ -5,6 +5,18 @@
  */
 
 /**
+ * Publica un evento relacionado con tickets en múltiples canales
+ * Esto asegura que tanto la lista de tickets como el mapa de equipos se actualicen
+ */
+export async function publishTicketEvent(data: any): Promise<void> {
+  // Publicar en canal específico de tickets
+  await publishEvent('tickets-updated', data);
+
+  // También publicar en canal de equipos para actualizar el mapa
+  await publishEvent('equipos-updated', data);
+}
+
+/**
  * Publica un evento de actualización
  *
  * En desarrollo (broadcast):
