@@ -34,15 +34,20 @@ export default function ListaFallas({ title }: ListaFallasProps = {}) {
   async function fetchFallas(isRefresh = false) {
     try {
       if (isRefresh) {
+        console.log('🔄 ListaFallas: Recargando tickets (refresh=true)...');
         setRefreshing(true);
       } else {
+        console.log('🔄 ListaFallas: Cargando tickets iniciales...');
         setLoading(true);
       }
       setError(null);
 
       // Agregar timestamp para evitar caché del navegador
       const timestamp = new Date().getTime();
-      const response = await fetch(`/api/tickets/recientes?t=${timestamp}`, {
+      const url = `/api/tickets/recientes?t=${timestamp}`;
+      console.log('🌐 ListaFallas: Fetching desde:', url);
+
+      const response = await fetch(url, {
         cache: 'no-store',
         headers: {
           'Cache-Control': 'no-cache, no-store, must-revalidate',
@@ -55,9 +60,10 @@ export default function ListaFallas({ title }: ListaFallasProps = {}) {
         throw new Error('Error al cargar las fallas');
       }
       const data = await response.json();
+      console.log('✅ ListaFallas: Tickets recibidos:', data.length);
       setFallas(data);
     } catch (err: any) {
-      console.error('Error al cargar fallas recientes:', err);
+      console.error('❌ Error al cargar fallas recientes:', err);
       setError(err.message || 'Error al cargar las fallas');
     } finally {
       setLoading(false);

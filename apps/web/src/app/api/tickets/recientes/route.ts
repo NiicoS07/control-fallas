@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 
+// Forzar que esta ruta siempre se ejecute dinámicamente (sin caché)
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 /**
  * GET /api/tickets/recientes
  * Obtiene los tickets más recientes (últimos 20)
@@ -65,12 +69,26 @@ export async function GET() {
       };
     });
 
-    return NextResponse.json(ticketsFormateados);
+    // Retornar con headers de no-cache
+    return NextResponse.json(ticketsFormateados, {
+      headers: {
+        'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+        'Pragma': 'no-cache',
+        'Expires': '0',
+      },
+    });
   } catch (error) {
     console.error('Error al obtener tickets recientes:', error);
     return NextResponse.json(
       { error: 'Error al cargar las fallas recientes' },
-      { status: 500 }
+      {
+        status: 500,
+        headers: {
+          'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+          'Pragma': 'no-cache',
+          'Expires': '0',
+        },
+      }
     );
   }
 }
