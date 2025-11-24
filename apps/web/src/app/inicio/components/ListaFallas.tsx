@@ -147,44 +147,63 @@ export default function ListaFallas({ title }: ListaFallasProps = {}) {
       </div>
 
       <ul className="divide-y divide-gray-200 dark:divide-zinc-700 text-sm">
-        {fallasPaginadas.map((f) => (
-        <li
-          key={f.id}
-          onClick={() => router.push(`/tickets/${f.id}`)}
-          className="py-1.5 px-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-zinc-800/80 transition-colors rounded-md"
-        >
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex-1 min-w-0">
-              <p className="font-medium text-sm text-gray-900 dark:text-gray-100 truncate">
-                {f.titulo || `${f.tipoFalla} - ${f.tipoEquipo}`}
-              </p>
-              <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{f.laboratorio}</p>
-              {f.cantidadEquipos > 1 && (
-                <p className="text-xs text-gray-400 dark:text-gray-500">
-                  {f.cantidadEquipos} equipos
-                </p>
-              )}
-            </div>
-            <span
-              className={`text-xs px-1.5 py-0.5 rounded-full whitespace-nowrap ${
-                f.estado === 'PENDIENTE'
-                  ? 'bg-gray-100 text-gray-800 dark:bg-zinc-700 dark:text-gray-200'
-                  : f.estado === 'EN_REVISION'
-                  ? 'bg-blue-100 text-blue-800 dark:bg-blue-500/20 dark:text-blue-200'
-                  : f.estado === 'REPARADO'
-                  ? 'bg-green-100 text-green-800 dark:bg-green-500/20 dark:text-green-200'
-                  : f.estado === 'CERRADO'
-                  ? 'bg-green-100 text-green-800 dark:bg-green-500/20 dark:text-green-200'
-                  : f.estado === 'CANCELADO'
-                  ? 'bg-red-100 text-red-800 dark:bg-red-500/20 dark:text-red-200'
-                  : 'bg-gray-100 text-gray-800 dark:bg-zinc-700 dark:text-gray-200'
-              }`}
+        {fallasPaginadas.map((f) => {
+          const esReporteGrupo = f.cantidadEquipos > 1;
+
+          return (
+            <li
+              key={f.id}
+              onClick={() => router.push(`/tickets/${f.id}`)}
+              className="py-1.5 px-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-zinc-800/80 transition-colors rounded-md"
             >
-              {f.estado}
-            </span>
-          </div>
-        </li>
-      ))}
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex-1 min-w-0">
+                  {esReporteGrupo ? (
+                    // Reporte de grupo: Título personalizado, Laboratorio, Cantidad
+                    <>
+                      <p className="font-medium text-sm text-gray-900 dark:text-gray-100 truncate">
+                        {f.titulo || `Fallas en ${f.laboratorio}`}
+                      </p>
+                      <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
+                        {f.laboratorio}
+                      </p>
+                      <p className="text-xs text-gray-400 dark:text-gray-500">
+                        {f.cantidadEquipos} equipos
+                      </p>
+                    </>
+                  ) : (
+                    // Reporte individual: Título auto-generado, Tipo de falla
+                    <>
+                      <p className="font-medium text-sm text-gray-900 dark:text-gray-100 truncate">
+                        {f.titulo || `${f.tipoFalla} - ${f.tipoEquipo}`}
+                      </p>
+                      <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
+                        {f.tipoFalla}
+                      </p>
+                    </>
+                  )}
+                </div>
+                <span
+                  className={`text-xs px-1.5 py-0.5 rounded-full whitespace-nowrap ${
+                    f.estado === 'PENDIENTE'
+                      ? 'bg-gray-100 text-gray-800 dark:bg-zinc-700 dark:text-gray-200'
+                      : f.estado === 'EN_REVISION'
+                      ? 'bg-blue-100 text-blue-800 dark:bg-blue-500/20 dark:text-blue-200'
+                      : f.estado === 'REPARADO'
+                      ? 'bg-green-100 text-green-800 dark:bg-green-500/20 dark:text-green-200'
+                      : f.estado === 'CERRADO'
+                      ? 'bg-green-100 text-green-800 dark:bg-green-500/20 dark:text-green-200'
+                      : f.estado === 'CANCELADO'
+                      ? 'bg-red-100 text-red-800 dark:bg-red-500/20 dark:text-red-200'
+                      : 'bg-gray-100 text-gray-800 dark:bg-zinc-700 dark:text-gray-200'
+                  }`}
+                >
+                  {f.estado}
+                </span>
+              </div>
+            </li>
+          );
+        })}
       </ul>
 
       {/* Paginación */}
