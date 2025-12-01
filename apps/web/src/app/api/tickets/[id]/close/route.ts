@@ -68,6 +68,15 @@ export async function POST(
       );
     }
 
+    // Verificar que el usuario actual sea el técnico asignado al ticket
+    const userId = typeof decoded.id === 'string' ? parseInt(decoded.id) : decoded.id;
+    if (ticket.asignadoA && ticket.asignadoA !== userId) {
+      return NextResponse.json(
+        { error: 'Solo el técnico asignado puede cerrar este ticket' },
+        { status: 403, headers: corsHeaders }
+      );
+    }
+
     // Si hay comentario, guardarlo antes de cerrar
     if (comentario) {
       const autorId = typeof decoded.credencialDocenteId === 'string' ? decoded.credencialDocenteId :

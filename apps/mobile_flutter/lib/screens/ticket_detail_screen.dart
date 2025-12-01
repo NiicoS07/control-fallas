@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -25,6 +26,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
   late Ticket _ticket;
   bool _isLoading = false;
   Map<int, TextEditingController> _notesControllers = {};
+  Timer? _pollingTimer;
 
   @override
   void initState() {
@@ -36,10 +38,19 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
         _notesControllers[item.id] = TextEditingController(text: item.notasTecnico ?? '');
       }
     }
+
+    // Iniciar polling automático cada 5 segundos para actualizar el ticket
+    _pollingTimer = Timer.periodic(const Duration(seconds: 5), (timer) {
+      if (mounted) {
+        _reloadTicket();
+      }
+    });
   }
 
   @override
   void dispose() {
+    // Cancelar polling timer
+    _pollingTimer?.cancel();
     // Liberar controladores
     for (var controller in _notesControllers.values) {
       controller.dispose();
@@ -304,9 +315,167 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     }
   }
 
+  // Liberar ticket para que otro técnico pueda tomarlo
+  Future<void> _unassignTicket() async {
+    final palette = context.palette;
+
+    // Verificar que el técnico actual sea el asignado al ticket
+    try {
+      final currentUser = await _apiService.getCurrentUser();
+      final currentUserId = currentUser['id'];
+
+      // Si el ticket no está asignado o está asignado a otro técnico
+      if (_ticket.asignado == null || _ticket.asignado!.id != currentUserId) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('No puedes liberar un ticket que no está asignado a ti'),
+              backgroundColor: Colors.orange,
+            ),
+          );
+        }
+        return;
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error al verificar asignación: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+      return;
+    }
+
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: palette.card,
+        title: Row(
+          children: [
+            Icon(Icons.lock_open, color: Colors.orange),
+            SizedBox(width: 8),
+            Text(
+              '¿Liberar ticket?',
+              style: TextStyle(color: palette.foreground),
+            ),
+          ],
+        ),
+        content: Text(
+          'Al liberar este ticket, otro técnico podrá tomarlo y trabajar en él. ¿Estás seguro?',
+          style: TextStyle(color: palette.mutedForeground),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(
+              'Cancelar',
+              style: TextStyle(color: palette.mutedForeground),
+            ),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.orange,
+              foregroundColor: Colors.white,
+            ),
+            child: Text('Liberar Ticket'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm == true) {
+      setState(() {
+        _isLoading = true;
+      });
+
+      try {
+        await _apiService.unassignTicket(_ticket.id);
+
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Ticket liberado exitosamente'),
+              backgroundColor: Colors.green,
+            ),
+          );
+          // Recargar el ticket para reflejar el cambio
+          await _reloadTicket();
+        }
+      } catch (e) {
+        setState(() {
+          _isLoading = false;
+        });
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Error al liberar ticket: $e'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+      }
+    }
+  }
+
   // Cerrar ticket (solo cuando todos los items están REPARADO)
   Future<void> _closeTicket() async {
     final palette = context.palette;
+
+    // Verificar que el técnico actual sea el asignado al ticket
+    try {
+      final currentUser = await _apiService.getCurrentUser();
+      final currentUserId = currentUser['id'];
+
+      // Si el ticket tiene un técnico asignado y no es el usuario actual
+      if (_ticket.asignado != null && _ticket.asignado!.id != currentUserId) {
+        if (mounted) {
+          showDialog(
+            context: context,
+            builder: (context) => AlertDialog(
+              backgroundColor: palette.card,
+              title: Row(
+                children: [
+                  Icon(Icons.lock, color: Colors.orange),
+                  SizedBox(width: 8),
+                  Text(
+                    'Ticket asignado',
+                    style: TextStyle(color: palette.foreground),
+                  ),
+                ],
+              ),
+              content: Text(
+                'Este ticket está asignado a ${_ticket.asignado!.nombre} ${_ticket.asignado!.apellido}. Solo ese técnico puede cerrar el ticket.\n\nSi necesitas trabajar en este ticket, solicita que lo liberen primero.',
+                style: TextStyle(color: palette.mutedForeground),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: Text(
+                    'Entendido',
+                    style: TextStyle(color: palette.primary),
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
+        return;
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error al verificar asignación: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+      return;
+    }
+
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -1103,8 +1272,8 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                     SizedBox(
                       width: double.infinity,
                       child: OutlinedButton.icon(
-                        onPressed: _liberarTicket,
-                        icon: Icon(Icons.person_remove),
+                        onPressed: _unassignTicket,
+                        icon: Icon(Icons.lock_open),
                         label: Text('Liberar Ticket'),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: Colors.orange[700],
