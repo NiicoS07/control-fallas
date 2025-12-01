@@ -142,6 +142,7 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
   const [reopenError, setReopenError] = useState<string | null>(null);
   const [reopenMotivo, setReopenMotivo] = useState('');
   const [selectedEquipos, setSelectedEquipos] = useState<number[]>([]); // IDs de TicketEquipoItem seleccionados
+  const [equipoFallas, setEquipoFallas] = useState<Record<number, { descripcion: string; tipoFallaId?: number }>>({});
 
   // Estado local para el ticket que se actualiza con polling
   // Asegurar que los comentarios estén en orden ascendente (más viejos primero)
@@ -216,6 +217,12 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
     setReopenError(null);
 
     try {
+      // Preparar datos de equipos con sus nuevas descripciones de falla
+      const equiposData = selectedEquipos.map(itemId => ({
+        itemId,
+        nuevaDescripcion: equipoFallas[itemId]?.descripcion || undefined
+      }));
+
       const response = await fetch(`${API_URL}/api/tickets/${localTicket.id}/reabrir`, {
         method: 'POST',
         headers: {
@@ -224,7 +231,8 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
         },
         body: JSON.stringify({
           motivo: reopenMotivo.trim() || 'El problema persiste',
-          equiposSeleccionados: selectedEquipos, // Enviar IDs de TicketEquipoItem seleccionados
+          equiposSeleccionados: selectedEquipos, // IDs de TicketEquipoItem seleccionados (mantener para compatibilidad)
+          equiposData, // Nuevos datos con descripciones de falla
         }),
       });
 
@@ -267,19 +275,50 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
 
   // Función para manejar la selección/deselección de equipos
   const toggleEquipoSelection = (itemId: number) => {
-    setSelectedEquipos(prev =>
-      prev.includes(itemId)
-        ? prev.filter(id => id !== itemId)
-        : [...prev, itemId]
-    );
+    setSelectedEquipos(prev => {
+      if (prev.includes(itemId)) {
+        // Deseleccionar: remover del array y del objeto de fallas
+        setEquipoFallas(prevFallas => {
+          const newFallas = {...prevFallas};
+          delete newFallas[itemId];
+          return newFallas;
+        });
+        return prev.filter(id => id !== itemId);
+      } else {
+        // Seleccionar: agregar al array e inicializar su falla
+        const item = localTicket.itemsEquipo?.find(i => i.id === itemId);
+        if (item) {
+          setEquipoFallas(prevFallas => ({
+            ...prevFallas,
+            [itemId]: {
+              descripcion: item.descripcionFalla || '',
+              tipoFallaId: undefined,
+            }
+          }));
+        }
+        return [...prev, itemId];
+      }
+    });
   };
 
   // Función para seleccionar/deseleccionar todos los equipos
   const toggleSelectAll = () => {
     if (selectedEquipos.length === localTicket.itemsEquipo?.length) {
       setSelectedEquipos([]);
+      setEquipoFallas({});
     } else {
-      setSelectedEquipos(localTicket.itemsEquipo?.map(item => item.id) || []);
+      const allIds = localTicket.itemsEquipo?.map(item => item.id) || [];
+      setSelectedEquipos(allIds);
+
+      // Inicializar fallas para todos los equipos
+      const fallas: Record<number, { descripcion: string; tipoFallaId?: number }> = {};
+      localTicket.itemsEquipo?.forEach(item => {
+        fallas[item.id] = {
+          descripcion: item.descripcionFalla || '',
+          tipoFallaId: undefined,
+        };
+      });
+      setEquipoFallas(fallas);
     }
   };
 
@@ -684,8 +723,18 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
                     <button
                       onClick={() => {
                         setShowReopenConfirm(true);
-                        // Auto-seleccionar todos los equipos por defecto
-                        setSelectedEquipos(localTicket.itemsEquipo?.map(item => item.id) || []);
+                        // Auto-seleccionar todos los equipos por defecto e inicializar sus fallas
+                        const allIds = localTicket.itemsEquipo?.map(item => item.id) || [];
+                        setSelectedEquipos(allIds);
+
+                        const fallas: Record<number, { descripcion: string; tipoFallaId?: number }> = {};
+                        localTicket.itemsEquipo?.forEach(item => {
+                          fallas[item.id] = {
+                            descripcion: item.descripcionFalla || '',
+                            tipoFallaId: undefined,
+                          };
+                        });
+                        setEquipoFallas(fallas);
                       }}
                       className="inline-flex items-center gap-2 rounded-xl border border-green-200 bg-green-50 px-4 py-2 text-sm font-semibold text-green-700 transition hover:bg-green-100 focus:outline-none focus:ring-2 focus:ring-green-500/40"
                     >
@@ -700,7 +749,7 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
                       </div>
 
                       {/* Selección de equipos */}
-                      <div className="rounded-xl border-2 border-green-200 bg-white p-3 max-h-48 overflow-y-auto">
+                      <div className="rounded-xl border-2 border-green-200 bg-white p-3 max-h-96 overflow-y-auto">
                         {/* Checkbox para seleccionar todos */}
                         <label className="flex items-center gap-2 pb-2 mb-2 border-b border-gray-200 cursor-pointer hover:bg-gray-50 px-2 py-1 rounded">
                           <input
@@ -714,30 +763,75 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
                           </span>
                         </label>
 
-                        {/* Lista de equipos con checkboxes */}
-                        <div className="space-y-1">
-                          {(localTicket.itemsEquipo || []).map((item, idx) => (
-                            <label
-                              key={item.id}
-                              className="flex items-start gap-2 cursor-pointer hover:bg-green-50 px-2 py-2 rounded transition"
-                            >
-                              <input
-                                type="checkbox"
-                                checked={selectedEquipos.includes(item.id)}
-                                onChange={() => toggleEquipoSelection(item.id)}
-                                className="w-4 h-4 text-green-600 rounded focus:ring-green-500 mt-0.5"
-                              />
-                              <div className="flex-1 min-w-0">
-                                <p className="text-sm font-medium text-gray-800 truncate">
-                                  {idx + 1}. {item.equipo?.tipo?.nombre || "Equipo"}
-                                  {item.equipo?.marca && ` - ${item.equipo.marca.nombre}`}
-                                </p>
-                                <p className="text-xs text-gray-500 truncate">
-                                  {item.descripcionFalla || "Sin descripción"}
-                                </p>
+                        {/* Lista de equipos con checkboxes y campos editables */}
+                        <div className="space-y-2">
+                          {(localTicket.itemsEquipo || []).map((item, idx) => {
+                            const isSelected = selectedEquipos.includes(item.id);
+                            return (
+                              <div
+                                key={item.id}
+                                className={`rounded-lg border-2 transition ${
+                                  isSelected
+                                    ? 'border-green-400 bg-green-50'
+                                    : 'border-gray-200 bg-gray-50'
+                                }`}
+                              >
+                                {/* Header con checkbox y nombre del equipo */}
+                                <label className="flex items-start gap-2 cursor-pointer px-3 py-2">
+                                  <input
+                                    type="checkbox"
+                                    checked={isSelected}
+                                    onChange={() => toggleEquipoSelection(item.id)}
+                                    className="w-4 h-4 text-green-600 rounded focus:ring-green-500 mt-0.5"
+                                  />
+                                  <div className="flex-1 min-w-0">
+                                    <p className="text-sm font-semibold text-gray-800">
+                                      {idx + 1}. {item.equipo?.tipo?.nombre || "Equipo"}
+                                      {item.equipo?.marca && ` - ${item.equipo.marca.nombre}`}
+                                    </p>
+                                    {!isSelected && (
+                                      <p className="text-xs text-gray-500 mt-0.5">
+                                        Falla actual: {item.descripcionFalla || "Sin descripción"}
+                                      </p>
+                                    )}
+                                  </div>
+                                </label>
+
+                                {/* Editor de falla (solo si está seleccionado) */}
+                                {isSelected && (
+                                  <div className="px-3 pb-3 space-y-2">
+                                    <div className="text-xs font-semibold text-gray-600 uppercase tracking-wide">
+                                      Falla actual:
+                                    </div>
+                                    <div className="bg-white border border-gray-200 rounded px-2 py-1.5 text-xs text-gray-600">
+                                      {item.descripcionFalla || "Sin descripción"}
+                                    </div>
+                                    <div className="text-xs font-semibold text-green-700 uppercase tracking-wide mt-2">
+                                      Nueva descripción de falla:
+                                    </div>
+                                    <textarea
+                                      value={equipoFallas[item.id]?.descripcion || ''}
+                                      onChange={(e) => {
+                                        setEquipoFallas(prev => ({
+                                          ...prev,
+                                          [item.id]: {
+                                            ...prev[item.id],
+                                            descripcion: e.target.value
+                                          }
+                                        }));
+                                      }}
+                                      placeholder="Describe la nueva falla o modifica la existente..."
+                                      rows={2}
+                                      className="w-full text-xs border border-green-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent resize-none"
+                                    />
+                                    <p className="text-xs text-gray-500 italic">
+                                      Puedes modificar la descripción o dejarla igual si persiste el mismo problema
+                                    </p>
+                                  </div>
+                                )}
                               </div>
-                            </label>
-                          ))}
+                            );
+                          })}
                         </div>
                       </div>
 
@@ -769,6 +863,7 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
                             setShowReopenConfirm(false);
                             setReopenMotivo('');
                             setSelectedEquipos([]);
+                            setEquipoFallas({});
                           }}
                           disabled={reopening}
                           className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"

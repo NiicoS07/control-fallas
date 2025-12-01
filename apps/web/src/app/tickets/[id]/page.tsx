@@ -307,7 +307,15 @@ export default function DetalleTicketPage() {
 
       {/* Historial del Ticket */}
       {(() => {
-        const eventos: Array<{tipo: string; fecha: string; descripcion: string; detalles?: string; equiposCount?: number; icono: React.ReactNode}> = [];
+        const eventos: Array<{
+          tipo: string;
+          fecha: string;
+          descripcion: string;
+          detalles?: string;
+          equiposCount?: number;
+          equiposIds?: number[];
+          icono: React.ReactNode;
+        }> = [];
 
         // Evento: Creación del ticket
         eventos.push({
@@ -327,6 +335,7 @@ export default function DetalleTicketPage() {
               descripcion: `Reabierto por ${reapertura.reabiertoPorNombre || 'Usuario desconocido'}`,
               detalles: reapertura.motivo,
               equiposCount: reapertura.equiposReabiertos.length,
+              equiposIds: reapertura.equiposReabiertos,
               icono: <RotateCcw className="w-4 h-4" />
             });
           });
@@ -345,10 +354,19 @@ export default function DetalleTicketPage() {
         // Ordenar eventos por fecha
         eventos.sort((a, b) => new Date(a.fecha).getTime() - new Date(b.fecha).getTime());
 
-        return eventos.length > 1 ? (
+        // Siempre mostrar historial si hay más de solo la creación O si hay reaperturas
+        const mostrarHistorial = eventos.length > 1 || (ticket.reaperturas && ticket.reaperturas.length > 0);
+
+        return mostrarHistorial ? (
           <div className="bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg shadow-sm p-6 mb-6">
-            <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
+            <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
+              <Clock className="w-5 h-5 text-gray-500" />
               Historial del Ticket
+              {ticket.reaperturas && ticket.reaperturas.length > 0 && (
+                <span className="ml-2 px-2 py-1 text-xs font-medium bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 rounded-full">
+                  {ticket.reaperturas.length} reapertura{ticket.reaperturas.length !== 1 ? 's' : ''}
+                </span>
+              )}
             </h2>
             <div className="relative space-y-4">
               {eventos.map((evento, index) => (
@@ -369,33 +387,76 @@ export default function DetalleTicketPage() {
 
                   {/* Contenido del evento */}
                   <div className="flex-1 pb-4">
-                    <div className="bg-gray-50 dark:bg-zinc-700/50 rounded-lg p-3 border border-gray-200 dark:border-zinc-700">
-                      <div className="flex items-start justify-between gap-2 mb-1">
-                        <h3 className="font-medium text-gray-900 dark:text-white">
+                    <div className={`rounded-lg p-4 border ${
+                      evento.tipo.startsWith('Reapertura')
+                        ? 'bg-amber-50 dark:bg-amber-900/10 border-amber-200 dark:border-amber-900/40'
+                        : 'bg-gray-50 dark:bg-zinc-700/50 border-gray-200 dark:border-zinc-700'
+                    }`}>
+                      <div className="flex items-start justify-between gap-2 mb-2">
+                        <h3 className="font-semibold text-gray-900 dark:text-white">
                           {evento.tipo}
                         </h3>
-                        <span className="text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                        <span className="text-xs font-medium text-gray-600 dark:text-gray-400 whitespace-nowrap bg-white dark:bg-zinc-800 px-2 py-1 rounded border border-gray-200 dark:border-zinc-600">
                           {new Date(evento.fecha).toLocaleString('es-CL', {
                             day: '2-digit',
                             month: 'short',
                             year: 'numeric',
                             hour: '2-digit',
-                            minute: '2-digit'
+                            minute: '2-digit',
+                            hour12: true
                           })}
                         </span>
                       </div>
-                      <p className="text-sm text-gray-600 dark:text-gray-400">
+                      <p className="text-sm text-gray-700 dark:text-gray-300 font-medium">
                         {evento.descripcion}
                       </p>
-                      {evento.equiposCount && (
-                        <p className="text-xs text-gray-500 dark:text-gray-500 mt-1">
-                          {evento.equiposCount} equipo{evento.equiposCount !== 1 ? 's' : ''} afectado{evento.equiposCount !== 1 ? 's' : ''}
-                        </p>
+                      {evento.equiposCount !== undefined && (
+                        <div className="mt-2 flex items-center gap-2">
+                          <Monitor className="w-4 h-4 text-gray-500" />
+                          <p className="text-xs text-gray-600 dark:text-gray-400 font-medium">
+                            {evento.equiposCount} equipo{evento.equiposCount !== 1 ? 's' : ''} afectado{evento.equiposCount !== 1 ? 's' : ''}
+                          </p>
+                        </div>
                       )}
                       {evento.detalles && (
-                        <p className="text-sm text-gray-700 dark:text-gray-300 mt-2 pt-2 border-t border-gray-200 dark:border-zinc-600">
-                          <span className="font-medium">Motivo:</span> {evento.detalles}
-                        </p>
+                        <div className="mt-3 pt-3 border-t border-gray-200 dark:border-zinc-600">
+                          <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1">
+                            Motivo de reapertura:
+                          </p>
+                          <p className="text-sm text-gray-700 dark:text-gray-300">
+                            {evento.detalles}
+                          </p>
+                        </div>
+                      )}
+                      {/* Mostrar qué equipos fueron reabiertos */}
+                      {evento.equiposIds && evento.equiposIds.length > 0 && ticket.itemsEquipo && (
+                        <div className="mt-3 pt-3 border-t border-amber-200 dark:border-amber-900/40">
+                          <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2">
+                            Equipos reabiertos:
+                          </p>
+                          <div className="space-y-1">
+                            {evento.equiposIds.map((itemId) => {
+                              const item = ticket.itemsEquipo?.find(i => i.id === itemId);
+                              if (!item) return null;
+                              return (
+                                <div key={itemId} className="flex items-center gap-2 text-xs bg-white dark:bg-zinc-800 border border-amber-200 dark:border-amber-900/40 rounded px-2 py-1.5">
+                                  <Monitor className="w-3 h-3 text-amber-600 dark:text-amber-400" />
+                                  <span className="font-medium text-gray-700 dark:text-gray-300">
+                                    {item.equipo?.tipo?.nombre || 'Equipo'}
+                                  </span>
+                                  {item.equipo?.codigoQR && (
+                                    <span className="font-mono text-gray-500 dark:text-gray-400">
+                                      ({item.equipo.codigoQR})
+                                    </span>
+                                  )}
+                                  <span className="ml-auto text-gray-500 dark:text-gray-400">
+                                    {item.tipoFalla?.nombre || 'Sin categoría'}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
                       )}
                     </div>
                   </div>

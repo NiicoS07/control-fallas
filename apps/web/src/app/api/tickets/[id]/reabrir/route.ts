@@ -45,10 +45,11 @@ export async function POST(
 
     const ticketId = parseInt(params.id);
 
-    // Obtener motivo y equipos seleccionados del body
+    // Obtener motivo, equipos seleccionados y datos de equipos del body
     const body = await req.json().catch(() => ({}));
     const motivo = typeof body?.motivo === 'string' ? body.motivo.trim() : 'El problema persiste';
     const equiposSeleccionados = Array.isArray(body?.equiposSeleccionados) ? body.equiposSeleccionados : [];
+    const equiposData = Array.isArray(body?.equiposData) ? body.equiposData : [];
 
     // Buscar el ticket con sus equipos
     const ticket = await prisma.ticket.findUnique({
@@ -148,6 +149,25 @@ export async function POST(
         fechaResolucion: null,
       },
     });
+
+    // Actualizar descripciones de falla si se proporcionaron nuevas descripciones
+    if (equiposData.length > 0) {
+      for (const equipoData of equiposData) {
+        const itemId = equipoData.itemId;
+        const nuevaDescripcion = equipoData.nuevaDescripcion;
+
+        // Solo actualizar si se proporcionó una nueva descripción y no está vacía
+        if (itemId && nuevaDescripcion && nuevaDescripcion.trim() !== '' && itemsValidos.includes(itemId)) {
+          await prisma.ticketEquipoItem.update({
+            where: { id: itemId },
+            data: {
+              descripcionFalla: nuevaDescripcion.trim(),
+            },
+          });
+          console.log(`✏️ Descripción de falla actualizada para item #${itemId}`);
+        }
+      }
+    }
 
     // Obtener los equipos seleccionados
     const itemsSeleccionados = ticket.itemsEquipo.filter(item => itemsValidos.includes(item.id));

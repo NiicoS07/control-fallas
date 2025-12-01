@@ -589,6 +589,216 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
 
                   SizedBox(height: 20),
 
+                  // Historial de Reaperturas
+                  if (_ticket.reaperturas.isNotEmpty)
+                    Card(
+                      color: palette.card,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        side: BorderSide(
+                          color: palette.border,
+                          width: 1,
+                        ),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.history,
+                                  color: Colors.orange[700],
+                                  size: 20,
+                                ),
+                                SizedBox(width: 8),
+                                Text(
+                                  'Historial de Reaperturas',
+                                  style: TextStyle(
+                                    color: palette.foreground,
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                SizedBox(width: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.orange[100],
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Text(
+                                    '${_ticket.reaperturas.length}',
+                                    style: TextStyle(
+                                      color: Colors.orange[900],
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            SizedBox(height: 16),
+                            // Lista de reaperturas
+                            ListView.separated(
+                              shrinkWrap: true,
+                              physics: NeverScrollableScrollPhysics(),
+                              itemCount: _ticket.reaperturas.length,
+                              separatorBuilder: (context, index) => SizedBox(height: 12),
+                              itemBuilder: (context, index) {
+                                final reapertura = _ticket.reaperturas[index];
+                                return Container(
+                                  padding: const EdgeInsets.all(14),
+                                  decoration: BoxDecoration(
+                                    color: Colors.orange[50],
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: Colors.orange[200]!,
+                                      width: 1.5,
+                                    ),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      // Header con número y fecha
+                                      Row(
+                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              Container(
+                                                padding: const EdgeInsets.symmetric(
+                                                  horizontal: 10,
+                                                  vertical: 4,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: Colors.orange[700],
+                                                  borderRadius: BorderRadius.circular(6),
+                                                ),
+                                                child: Text(
+                                                  'Reapertura #${index + 1}',
+                                                  style: TextStyle(
+                                                    color: Colors.white,
+                                                    fontSize: 11,
+                                                    fontWeight: FontWeight.bold,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          Row(
+                                            children: [
+                                              Icon(
+                                                Icons.access_time,
+                                                size: 14,
+                                                color: Colors.orange[800],
+                                              ),
+                                              SizedBox(width: 4),
+                                              Text(
+                                                '${reapertura.fechaReapertura.day}/${reapertura.fechaReapertura.month}/${reapertura.fechaReapertura.year} ${reapertura.fechaReapertura.hour}:${reapertura.fechaReapertura.minute.toString().padLeft(2, '0')}',
+                                                style: TextStyle(
+                                                  color: Colors.orange[800],
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                      SizedBox(height: 10),
+                                      // Reabierto por
+                                      Row(
+                                        children: [
+                                          Icon(
+                                            Icons.person,
+                                            size: 16,
+                                            color: Colors.orange[700],
+                                          ),
+                                          SizedBox(width: 6),
+                                          Text(
+                                            'Reabierto por: ${reapertura.reabiertoPorNombre ?? 'Desconocido'}',
+                                            style: TextStyle(
+                                              color: palette.foreground,
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      SizedBox(height: 8),
+                                      // Motivo
+                                      Container(
+                                        width: double.infinity,
+                                        padding: const EdgeInsets.all(10),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white,
+                                          borderRadius: BorderRadius.circular(8),
+                                          border: Border.all(
+                                            color: Colors.orange[200]!,
+                                          ),
+                                        ),
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              'MOTIVO:',
+                                              style: TextStyle(
+                                                color: Colors.orange[700],
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.bold,
+                                                letterSpacing: 0.5,
+                                              ),
+                                            ),
+                                            SizedBox(height: 4),
+                                            Text(
+                                              reapertura.motivo,
+                                              style: TextStyle(
+                                                color: palette.foreground,
+                                                fontSize: 13,
+                                                height: 1.4,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      SizedBox(height: 8),
+                                      // Equipos afectados
+                                      Row(
+                                        children: [
+                                          Icon(
+                                            Icons.devices,
+                                            size: 16,
+                                            color: Colors.orange[700],
+                                          ),
+                                          SizedBox(width: 6),
+                                          Text(
+                                            '${reapertura.equiposReabiertos.length} equipo${reapertura.equiposReabiertos.length != 1 ? 's' : ''} reabierto${reapertura.equiposReabiertos.length != 1 ? 's' : ''}',
+                                            style: TextStyle(
+                                              color: palette.mutedForeground,
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+
+                  if (_ticket.reaperturas.isNotEmpty)
+                    SizedBox(height: 20),
+
                   // Banner informativo sobre seguimiento individual
                   Container(
                     padding: const EdgeInsets.all(16),

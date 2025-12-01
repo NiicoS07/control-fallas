@@ -11,6 +11,8 @@ class Ticket {
   final int? laboratorioId;
   final int? aulaId;
   final List<TicketComment> comentarios;
+  final List<TicketReapertura> reaperturas;
+  final DateTime? fechaCierre;
 
   Ticket({
     required this.id,
@@ -25,6 +27,8 @@ class Ticket {
     this.laboratorioId,
     this.aulaId,
     this.comentarios = const [],
+    this.reaperturas = const [],
+    this.fechaCierre,
   });
 
   factory Ticket.fromJson(Map<String, dynamic> json) {
@@ -53,6 +57,12 @@ class Ticket {
       comentarios: (json['comentarios'] as List?)
           ?.map((comment) => TicketComment.fromJson(comment))
           .toList() ?? [],
+      reaperturas: (json['reaperturas'] as List?)
+          ?.map((reapertura) => TicketReapertura.fromJson(reapertura))
+          .toList() ?? [],
+      fechaCierre: json['fechaCierre'] != null
+          ? DateTime.parse(json['fechaCierre'])
+          : null,
     );
   }
 
@@ -294,4 +304,40 @@ class TicketComment {
 
   bool get esProfesor => autorTipo == 'PROFESOR' || autorTipo == 'DOCENTE';
   bool get esSoporte => autorTipo == 'SOPORTE_TECNICO';
+}
+
+class TicketReapertura {
+  final int id;
+  final String? reabiertoPor;
+  final String? reabiertoPorNombre;
+  final String? reabiertoPorTipo;
+  final String motivo;
+  final List<int> equiposReabiertos;
+  final DateTime fechaReapertura;
+
+  TicketReapertura({
+    required this.id,
+    this.reabiertoPor,
+    this.reabiertoPorNombre,
+    this.reabiertoPorTipo,
+    required this.motivo,
+    required this.equiposReabiertos,
+    required this.fechaReapertura,
+  });
+
+  factory TicketReapertura.fromJson(Map<String, dynamic> json) {
+    return TicketReapertura(
+      id: json['id'],
+      reabiertoPor: json['reabiertoPor'],
+      reabiertoPorNombre: json['reabiertoPorNombre'],
+      reabiertoPorTipo: json['reabiertoPorTipo'],
+      motivo: json['motivo'] ?? '',
+      equiposReabiertos: (json['equiposReabiertos'] as List?)
+          ?.map((e) => e as int)
+          .toList() ?? [],
+      fechaReapertura: json['fechaReapertura'] != null
+          ? DateTime.parse(json['fechaReapertura'])
+          : DateTime.now(),
+    );
+  }
 }
