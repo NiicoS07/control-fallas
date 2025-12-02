@@ -27,11 +27,17 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
   bool _isLoading = false;
   Map<int, TextEditingController> _notesControllers = {};
   Timer? _pollingTimer;
+  int? _currentUserId;
+  bool _isOwner = false;
 
   @override
   void initState() {
     super.initState();
     _ticket = widget.ticket;
+
+    // Cargar usuario actual y verificar si es propietario
+    _loadCurrentUser();
+
     // Inicializar controladores para cada equipo EN_REVISION
     for (var item in _ticket.itemsEquipo) {
       if (item.estado == 'EN_REVISION') {
@@ -39,12 +45,45 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
       }
     }
 
-    // Iniciar polling automático cada 5 segundos para actualizar el ticket
+    // Iniciar polling automático cada 5 segundos para actualizar el ticket (en segundo plano)
     _pollingTimer = Timer.periodic(const Duration(seconds: 5), (timer) {
       if (mounted) {
-        _reloadTicket();
+        _reloadTicket(showLoading: false); // Polling silencioso sin spinner
       }
     });
+  }
+
+  // Cargar usuario actual y verificar si es propietario del ticket
+  Future<void> _loadCurrentUser() async {
+    try {
+      final currentUser = await _apiService.getCurrentUser();
+      final userId = currentUser['id'];
+
+      print('');
+      print('═══════════════════════════════════════════════════════');
+      print('🔍 DEBUG - Verificación de Propiedad del Ticket');
+      print('═══════════════════════════════════════════════════════');
+      print('📋 Ticket ID: ${_ticket.id}');
+      print('👤 Usuario actual ID: $userId (tipo: ${userId.runtimeType})');
+      print('👤 Usuario actual nombre: ${currentUser['nombre']}');
+      print('-----------------------------------------------------------');
+      print('🎯 Ticket asignado a ID: ${_ticket.asignado?.id} (tipo: ${_ticket.asignado?.id.runtimeType})');
+      print('🎯 Ticket asignado a nombre: ${_ticket.asignado?.nombre}');
+      print('═══════════════════════════════════════════════════════');
+
+      setState(() {
+        _currentUserId = userId is int ? userId : int.tryParse(userId.toString());
+        _isOwner = _ticket.asignado != null && _currentUserId == _ticket.asignado!.id;
+
+        print('✅ _currentUserId parseado: $_currentUserId');
+        print('✅ Comparación: $_currentUserId == ${_ticket.asignado?.id}');
+        print('✅ _isOwner = $_isOwner');
+        print('═══════════════════════════════════════════════════════');
+        print('');
+      });
+    } catch (e) {
+      print('❌ Error al cargar usuario actual: $e');
+    }
   }
 
   @override
@@ -104,10 +143,12 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
   }
 
   // Recargar ticket desde el servidor
-  Future<void> _reloadTicket() async {
-    setState(() {
-      _isLoading = true;
-    });
+  Future<void> _reloadTicket({bool showLoading = true}) async {
+    if (showLoading) {
+      setState(() {
+        _isLoading = true;
+      });
+    }
 
     try {
       final tickets = await _apiService.getAssignedTickets();
@@ -119,7 +160,11 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
       if (updatedTicket != null && mounted) {
         setState(() {
           _ticket = Ticket.fromJson(updatedTicket);
-          _isLoading = false;
+          // Recalcular si es propietario cuando se actualiza el ticket
+          _isOwner = _ticket.asignado != null && _currentUserId == _ticket.asignado!.id;
+          if (showLoading) {
+            _isLoading = false;
+          }
         });
 
         // Actualizar controladores de notas
@@ -128,12 +173,21 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
             _notesControllers[item.id] = TextEditingController(text: item.notasTecnico ?? '');
           }
         }
+      } else {
+        if (showLoading && mounted) {
+          setState(() {
+            _isLoading = false;
+          });
+        }
       }
     } catch (e) {
-      setState(() {
-        _isLoading = false;
-      });
-      if (mounted) {
+      if (showLoading && mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+      // Solo mostrar error si es una recarga manual (con spinner)
+      if (showLoading && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Error al recargar ticket: $e'),
@@ -392,17 +446,22 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
       });
 
       try {
-        await _apiService.unassignTicket(_ticket.id);
+        await _apiService.liberarTicket(_ticket.id);
 
         if (mounted) {
+          // Recargar el ticket para reflejar el cambio (sin mostrar loading extra)
+          await _reloadTicket(showLoading: false);
+
+          setState(() {
+            _isLoading = false;
+          });
+
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text('Ticket liberado exitosamente'),
               backgroundColor: Colors.green,
             ),
           );
-          // Recargar el ticket para reflejar el cambio
-          await _reloadTicket();
         }
       } catch (e) {
         setState(() {
@@ -425,51 +484,37 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     final palette = context.palette;
 
     // Verificar que el técnico actual sea el asignado al ticket
-    try {
-      final currentUser = await _apiService.getCurrentUser();
-      final currentUserId = currentUser['id'];
-
-      // Si el ticket tiene un técnico asignado y no es el usuario actual
-      if (_ticket.asignado != null && _ticket.asignado!.id != currentUserId) {
-        if (mounted) {
-          showDialog(
-            context: context,
-            builder: (context) => AlertDialog(
-              backgroundColor: palette.card,
-              title: Row(
-                children: [
-                  Icon(Icons.lock, color: Colors.orange),
-                  SizedBox(width: 8),
-                  Text(
-                    'Ticket asignado',
-                    style: TextStyle(color: palette.foreground),
-                  ),
-                ],
-              ),
-              content: Text(
-                'Este ticket está asignado a ${_ticket.asignado!.nombre} ${_ticket.asignado!.apellido}. Solo ese técnico puede cerrar el ticket.\n\nSi necesitas trabajar en este ticket, solicita que lo liberen primero.',
-                style: TextStyle(color: palette.mutedForeground),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: Text(
-                    'Entendido',
-                    style: TextStyle(color: palette.primary),
-                  ),
+    if (!_isOwner) {
+      if (mounted) {
+        showDialog(
+          context: context,
+          builder: (context) => AlertDialog(
+            backgroundColor: palette.card,
+            title: Row(
+              children: [
+                Icon(Icons.lock, color: Colors.orange),
+                SizedBox(width: 8),
+                Text(
+                  'Ticket asignado',
+                  style: TextStyle(color: palette.foreground),
                 ),
               ],
             ),
-          );
-        }
-        return;
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error al verificar asignación: $e'),
-            backgroundColor: Colors.red,
+            content: Text(
+              _ticket.asignado != null
+                  ? 'Este ticket está asignado a ${_ticket.asignado!.nombre}. Solo ese técnico puede cerrar el ticket.\n\nSi necesitas trabajar en este ticket, solicita que lo liberen primero.'
+                  : 'No puedes cerrar este ticket porque no está asignado a ti.',
+              style: TextStyle(color: palette.mutedForeground),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: Text(
+                  'Entendido',
+                  style: TextStyle(color: palette.primary),
+                ),
+              ),
+            ],
           ),
         );
       }
@@ -716,6 +761,54 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                   ),
 
                   SizedBox(height: 20),
+
+                  // Banner informativo si NO es propietario
+                  if (!_isOwner && _ticket.asignado != null)
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      margin: const EdgeInsets.only(bottom: 20),
+                      decoration: BoxDecoration(
+                        color: Colors.blue.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: Colors.blue.withOpacity(0.3),
+                          width: 1.5,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.info_outline,
+                            color: Colors.blue,
+                            size: 24,
+                          ),
+                          SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Vista de Solo Lectura',
+                                  style: TextStyle(
+                                    color: Colors.blue[900],
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                SizedBox(height: 4),
+                                Text(
+                                  'Este ticket está asignado a ${_ticket.asignado!.nombre}. Solo puedes ver el estado, no realizar acciones.',
+                                  style: TextStyle(
+                                    color: Colors.blue[800],
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
 
                   // Descripción general
                   if (_ticket.descripcion != null &&
@@ -1100,27 +1193,28 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
 
                   SizedBox(height: 20),
 
-                  // Chat con profesor
-                  Card(
-                    color: palette.card,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      side: BorderSide(
-                        color: palette.border,
-                        width: 1,
+                  // Chat con profesor (solo para propietario)
+                  if (_isOwner)
+                    Card(
+                      color: palette.card,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        side: BorderSide(
+                          color: palette.border,
+                          width: 1,
+                        ),
                       ),
-                    ),
-                    child: InkWell(
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => TicketChatScreen(ticket: _ticket),
-                          ),
-                        ).then((_) {
-                          // Recargar ticket al volver del chat
-                          _reloadTicket();
-                        });
-                      },
+                      child: InkWell(
+                        onTap: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => TicketChatScreen(ticket: _ticket),
+                            ),
+                          ).then((_) {
+                            // Recargar ticket al volver del chat
+                            _reloadTicket();
+                          });
+                        },
                       borderRadius: BorderRadius.circular(16),
                       child: Padding(
                         padding: const EdgeInsets.all(20),
@@ -1245,8 +1339,8 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
 
                   SizedBox(height: 16),
 
-                  // Botón cerrar ticket (solo si todos están REPARADO)
-                  if (allItemsResolved && _ticket.estado != 'CERRADO')
+                  // Botón cerrar ticket (solo si soy propietario y todos están REPARADO)
+                  if (_isOwner && allItemsResolved && _ticket.estado != 'CERRADO')
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton.icon(
@@ -1266,8 +1360,8 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                       ),
                     ),
 
-                  // Botón liberar ticket (si está asignado a mí y no está cerrado)
-                  if (_ticket.asignado != null && _ticket.estado != 'CERRADO' && _ticket.estado != 'CANCELADO') ...[
+                  // Botón liberar ticket (solo si soy propietario y no está cerrado)
+                  if (_isOwner && _ticket.estado != 'CERRADO' && _ticket.estado != 'CANCELADO') ...[
                     SizedBox(height: 12),
                     SizedBox(
                       width: double.infinity,
@@ -1483,8 +1577,8 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
 
                 SizedBox(height: 12),
 
-                // Acciones según el estado del item
-                if (item.estado == 'PENDIENTE') ...[
+                // Acciones según el estado del item (solo para propietario)
+                if (_isOwner && item.estado == 'PENDIENTE') ...[
                   // Botón escanear QR
                   SizedBox(
                     width: double.infinity,
@@ -1504,7 +1598,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                       ),
                     ),
                   ),
-                ] else if (item.estado == 'EN_REVISION') ...[
+                ] else if (_isOwner && item.estado == 'EN_REVISION') ...[
                   // Campo de notas y botón marcar resuelto
                   Container(
                     padding: const EdgeInsets.all(12),

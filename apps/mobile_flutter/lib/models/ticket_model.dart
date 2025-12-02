@@ -43,9 +43,11 @@ class Ticket {
           : DateTime.now(),
       asignado: json['asignadoA'] != null
           ? User(
-              id: 0,
+              id: json['asignadoA'] is int
+                  ? json['asignadoA']
+                  : int.parse(json['asignadoA'].toString()),
               nombre: json['asignadoANombre'] ?? 'Sin asignar',
-              apellido: '',
+              apellido: '', // No hay apellido en el schema, solo nombre completo
             )
           : null,
       reportadoPorNombre: json['reportadoPorNombre'],
@@ -110,9 +112,9 @@ class User {
 
   factory User.fromJson(Map<String, dynamic> json) {
     return User(
-      id: json['id'],
-      nombre: json['nombre'],
-      apellido: json['apellido'],
+      id: json['id'] is int ? json['id'] : int.parse(json['id'].toString()),
+      nombre: json['nombre'] ?? '',
+      apellido: json['apellido'] ?? '',
     );
   }
 

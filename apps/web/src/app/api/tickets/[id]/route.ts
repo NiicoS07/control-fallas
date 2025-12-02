@@ -104,6 +104,8 @@ export async function GET(
       updatedAt: ticket.updatedAt,
       fechaCierre: ticket.fechaCierre,
       reportadoPor: ticket.reportadoPorNombre || 'Desconocido',
+      asignadoA: ticket.asignadoA,
+      asignadoANombre: ticket.asignadoANombre,
       itemsEquipo: ticket.itemsEquipo,
       comentarios: ticket.comentarios,
       reaperturas: ticket.reaperturas,
