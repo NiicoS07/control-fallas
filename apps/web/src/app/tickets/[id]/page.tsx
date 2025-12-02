@@ -481,10 +481,10 @@ export default function DetalleTicketPage() {
               >
                 <div className="flex items-start justify-between gap-4 mb-3">
                   <div className="flex items-center gap-3 flex-1">
-                    <div className="relative">
+                    <div className="relative w-5 h-5">
                       <TipoIcon iconName={item.equipo?.tipo?.icono || "Monitor"} className="w-5 h-5 text-gray-600 dark:text-gray-400" />
                       {item.equipo?.rol === "DOCENTE" && (
-                        <User className="absolute -bottom-0.5 -right-0.5 w-4 h-4 sm:w-5 sm:h-5 bg-blue-500 text-white rounded-full p-0.5" />
+                        <User className="absolute bottom-0 right-0 w-3 h-3 bg-blue-500 text-white rounded-full p-0.5" />
                       )}
                     </div>
                     <div>

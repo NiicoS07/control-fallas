@@ -19,6 +19,7 @@ import {
   QrCode,
   X,
   History,
+  RotateCcw,
 } from "lucide-react";
 import { TipoIcon } from "@/components/ui/TipoIcon";
 import QRCode from "react-qr-code";
@@ -1038,6 +1039,166 @@ export default function LaboratorioViewPage() {
                       </div>
                     )}
                   </div>
+
+                  {/* Historial del Ticket con Reaperturas */}
+                  {(() => {
+                    const eventos: Array<{
+                      tipo: string;
+                      fecha: string;
+                      descripcion: string;
+                      detalles?: string;
+                      equiposIds?: number[];
+                      equiposCount?: number;
+                      icono: React.ReactNode;
+                    }> = [];
+
+                    // Evento de creación
+                    eventos.push({
+                      tipo: "Creación",
+                      fecha: selectedTicket.fechaReporte,
+                      descripcion: `Ticket creado por ${selectedTicket.reportadoPorNombre || "Usuario desconocido"}`,
+                      equiposCount: selectedTicket.itemsEquipo?.length || 0,
+                      icono: <FileText className="w-4 h-4" />
+                    });
+
+                    // Reaperturas del ticket
+                    if (selectedTicket.reaperturas && selectedTicket.reaperturas.length > 0) {
+                      selectedTicket.reaperturas.forEach((reapertura: any, index: number) => {
+                        eventos.push({
+                          tipo: `Reapertura ${index + 1}`,
+                          fecha: reapertura.fechaReapertura,
+                          descripcion: `Reabierto por ${reapertura.reabiertoPorNombre || "Usuario desconocido"}`,
+                          detalles: reapertura.motivo,
+                          equiposIds: reapertura.equiposReabiertos || [],
+                          icono: <RotateCcw className="w-4 h-4" />
+                        });
+                      });
+                    }
+
+                    // Cierre del ticket
+                    if (selectedTicket.fechaCierre) {
+                      eventos.push({
+                        tipo: "Cierre",
+                        fecha: selectedTicket.fechaCierre,
+                        descripcion: "Ticket cerrado",
+                        icono: <CheckCircle className="w-4 h-4" />
+                      });
+                    }
+
+                    // Ordenar eventos por fecha
+                    eventos.sort((a, b) => new Date(a.fecha).getTime() - new Date(b.fecha).getTime());
+
+                    const mostrarHistorial = eventos.length > 1 || (selectedTicket.reaperturas && selectedTicket.reaperturas.length > 0);
+
+                    return mostrarHistorial ? (
+                      <div className="mb-6">
+                        <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4 flex items-center gap-2">
+                          <Clock className="w-4 h-4" />
+                          Historial del Ticket
+                          {selectedTicket.reaperturas && selectedTicket.reaperturas.length > 0 && (
+                            <span className="px-2 py-0.5 text-xs font-medium bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 rounded-full">
+                              {selectedTicket.reaperturas.length} reapertura{selectedTicket.reaperturas.length !== 1 ? "s" : ""}
+                            </span>
+                          )}
+                        </h3>
+                        <div className="relative space-y-3">
+                          {eventos.map((evento, index) => (
+                            <div key={index} className="relative flex gap-3">
+                              {/* Línea vertical */}
+                              {index < eventos.length - 1 && (
+                                <div className="absolute left-3 top-7 bottom-0 w-0.5 bg-gray-200 dark:bg-zinc-700" />
+                              )}
+
+                              {/* Icono del evento */}
+                              <div className={`relative flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-xs ${
+                                evento.tipo === "Creación" ? "bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400" :
+                                evento.tipo.startsWith("Reapertura") ? "bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400" :
+                                "bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400"
+                              }`}>
+                                {evento.icono}
+                              </div>
+
+                              {/* Contenido del evento */}
+                              <div className="flex-1 pb-3">
+                                <div className={`rounded-lg p-3 border text-sm ${
+                                  evento.tipo.startsWith("Reapertura")
+                                    ? "bg-amber-50 dark:bg-amber-900/10 border-amber-200 dark:border-amber-900/40"
+                                    : "bg-gray-50 dark:bg-zinc-800 border-gray-200 dark:border-zinc-700"
+                                }`}>
+                                  <div className="flex items-start justify-between gap-2 mb-1">
+                                    <h4 className="font-semibold text-gray-900 dark:text-white text-xs">
+                                      {evento.tipo}
+                                    </h4>
+                                    <span className="text-xs text-gray-600 dark:text-gray-400 whitespace-nowrap">
+                                      {new Date(evento.fecha).toLocaleString("es-ES", {
+                                        day: "2-digit",
+                                        month: "short",
+                                        hour: "2-digit",
+                                        minute: "2-digit",
+                                      })}
+                                    </span>
+                                  </div>
+                                  <p className="text-xs text-gray-700 dark:text-gray-300 font-medium">
+                                    {evento.descripcion}
+                                  </p>
+                                  {evento.equiposCount !== undefined && (
+                                    <div className="mt-1.5 flex items-center gap-1.5">
+                                      <Monitor className="w-3 h-3 text-gray-500" />
+                                      <p className="text-xs text-gray-600 dark:text-gray-400">
+                                        {evento.equiposCount} equipo{evento.equiposCount !== 1 ? "s" : ""} afectado{evento.equiposCount !== 1 ? "s" : ""}
+                                      </p>
+                                    </div>
+                                  )}
+                                  {evento.detalles && (
+                                    <div className="mt-2 pt-2 border-t border-gray-200 dark:border-zinc-700">
+                                      <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1">
+                                        Motivo:
+                                      </p>
+                                      <p className="text-xs text-gray-700 dark:text-gray-300">
+                                        {evento.detalles}
+                                      </p>
+                                    </div>
+                                  )}
+                                  {/* Equipos reabiertos */}
+                                  {evento.equiposIds && evento.equiposIds.length > 0 && selectedTicket.itemsEquipo && (
+                                    <div className="mt-2 pt-2 border-t border-amber-200 dark:border-amber-900/40">
+                                      <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5">
+                                        Equipos reabiertos:
+                                      </p>
+                                      <div className="space-y-1">
+                                        {evento.equiposIds.map((itemId) => {
+                                          const item = selectedTicket.itemsEquipo?.find((i: any) => i.id === itemId);
+                                          if (!item) return null;
+                                          return (
+                                            <div key={itemId} className="flex items-center gap-2 text-xs bg-white dark:bg-zinc-900 border border-amber-200 dark:border-amber-900/40 rounded px-2 py-1">
+                                              <Monitor className="w-3 h-3 text-amber-600 dark:text-amber-400 flex-shrink-0" />
+                                              <span className="font-medium text-gray-700 dark:text-gray-300 truncate">
+                                                {item.equipo?.tipo?.nombre || "Equipo"}
+                                              </span>
+                                              {item.equipo?.codigoQR && (
+                                                <span className="font-mono text-gray-500 dark:text-gray-400 text-xs truncate">
+                                                  ({item.equipo.codigoQR})
+                                                </span>
+                                              )}
+                                              {item.descripcionFalla && (
+                                                <span className="ml-auto text-gray-500 dark:text-gray-400 text-xs truncate max-w-[120px]" title={item.descripcionFalla}>
+                                                  {item.descripcionFalla}
+                                                </span>
+                                              )}
+                                            </div>
+                                          );
+                                        })}
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ) : null;
+                  })()}
 
                   {/* Comentarios */}
                   {selectedTicket.comentarios && selectedTicket.comentarios.length > 0 && (
