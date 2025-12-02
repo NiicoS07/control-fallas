@@ -69,8 +69,12 @@ export async function POST(
     }
 
     // Verificar que el usuario actual sea el técnico asignado al ticket
-    const userId = typeof decoded.id === 'string' ? parseInt(decoded.id) : decoded.id;
-    if (ticket.asignadoA && ticket.asignadoA !== userId) {
+    // Convertir ambos a string para comparación (soporta tanto IDs numéricos como CUIDs)
+    const userId = String(decoded.id);
+    const asignadoA = ticket.asignadoA ? String(ticket.asignadoA) : null;
+
+    if (asignadoA && asignadoA !== userId) {
+      console.log(`❌ Permiso denegado: userId=${userId}, asignadoA=${asignadoA}`);
       return NextResponse.json(
         { error: 'Solo el técnico asignado puede cerrar este ticket' },
         { status: 403, headers: corsHeaders }
