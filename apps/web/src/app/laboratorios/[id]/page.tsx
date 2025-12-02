@@ -959,88 +959,7 @@ export default function LaboratorioViewPage() {
                     </Link>
                   </div>
 
-                  {/* Equipos afectados */}
-                  <div>
-                    <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3 flex items-center gap-2">
-                      <Monitor className="w-4 h-4" />
-                      Equipos Afectados ({selectedTicket.itemsEquipo?.length || 0})
-                    </h3>
-                    {selectedTicket.itemsEquipo && selectedTicket.itemsEquipo.length > 0 ? (
-                      <div className="space-y-3">
-                        {selectedTicket.itemsEquipo.map((item: any) => {
-                          const itemEstadoConfig = {
-                            PENDIENTE: { bg: "bg-yellow-50 dark:bg-yellow-500/10", border: "border-yellow-200 dark:border-yellow-500/30", text: "text-yellow-700 dark:text-yellow-300" },
-                            EN_REVISION: { bg: "bg-blue-50 dark:bg-blue-500/10", border: "border-blue-200 dark:border-blue-500/30", text: "text-blue-700 dark:text-blue-300" },
-                            REPARADO: { bg: "bg-green-50 dark:bg-green-500/10", border: "border-green-200 dark:border-green-500/30", text: "text-green-700 dark:text-green-300" },
-                            CERRADO: { bg: "bg-gray-50 dark:bg-zinc-800", border: "border-gray-200 dark:border-zinc-700", text: "text-gray-700 dark:text-zinc-200" },
-                            CANCELADO: { bg: "bg-red-50 dark:bg-red-500/10", border: "border-red-200 dark:border-red-500/30", text: "text-red-700 dark:text-red-300" },
-                          };
-                          const itemConfig = itemEstadoConfig[item.estado as keyof typeof itemEstadoConfig] || itemEstadoConfig.PENDIENTE;
-
-                          return (
-                            <div
-                              key={item.id}
-                              className={`border rounded-lg p-4 ${itemConfig.border} ${itemConfig.bg}`}
-                            >
-                              <div className="flex items-start justify-between mb-3">
-                                <button
-                                  onClick={() => {
-                                    if (item.equipo) {
-                                      setSelectedTicket(null);
-                                      setSelectedEquipo({ equipo: item.equipo });
-                                    }
-                                  }}
-                                  className="flex items-center gap-3 text-left hover:opacity-80 transition flex-1"
-                                >
-                                  <Monitor className="w-5 h-5 text-gray-600 dark:text-gray-400" />
-                                  <div>
-                                    <p className="font-semibold text-gray-900 dark:text-white">
-                                      {item.equipo?.tipo?.nombre || "Equipo"}
-                                      {item.equipo?.codigoQR && (
-                                        <span className="ml-2 text-xs font-mono text-gray-500 dark:text-gray-400">
-                                          {item.equipo.codigoQR}
-                                        </span>
-                                      )}
-                                    </p>
-                                    {(item.equipo?.marca || item.equipo?.modelo) && (
-                                      <p className="text-xs text-gray-600 dark:text-gray-400">
-                                        {item.equipo?.marca?.nombre} {item.equipo?.modelo?.nombre}
-                                      </p>
-                                    )}
-                                  </div>
-                                </button>
-                                <span className={`px-2 py-1 rounded text-xs font-medium ${itemConfig.text} bg-white/50 dark:bg-zinc-800/50`}>
-                                  {item.estado.replace(/_/g, " ")}
-                                </span>
-                              </div>
-
-                              {item.tipoFalla && (
-                                <div className="mb-2">
-                                  <span className="inline-flex items-center gap-1 px-2 py-1 bg-white/70 dark:bg-zinc-800/70 rounded text-xs font-medium text-gray-700 dark:text-gray-300">
-                                    <AlertTriangle className="w-3 h-3" />
-                                    {item.tipoFalla.nombre}
-                                  </span>
-                                </div>
-                              )}
-
-                              <div className="bg-white/70 dark:bg-zinc-900/70 rounded p-3 text-sm">
-                                <p className="text-gray-700 dark:text-gray-300">
-                                  {item.descripcionFalla}
-                                </p>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    ) : (
-                      <div className="text-center py-8 text-gray-500 dark:text-gray-400">
-                        <Monitor className="w-12 h-12 mx-auto mb-2 opacity-50" />
-                        <p className="text-sm">No hay equipos afectados</p>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Historial del Ticket con Reaperturas */}
+                  {/* Historial del Ticket con Reaperturas y Equipos */}
                   {(() => {
                     const eventos: Array<{
                       tipo: string;
@@ -1052,12 +971,21 @@ export default function LaboratorioViewPage() {
                       icono: React.ReactNode;
                     }> = [];
 
-                    // Evento de creación
+                    // Obtener IDs de equipos de la creación (todos los equipos que no están en reaperturas)
+                    const equiposReabiertosIds = new Set(
+                      selectedTicket.reaperturas?.flatMap((r: any) => r.equiposReabiertos || []) || []
+                    );
+                    const equiposCreacionIds = selectedTicket.itemsEquipo
+                      ?.filter((item: any) => !equiposReabiertosIds.has(item.id))
+                      .map((item: any) => item.id) || [];
+
+                    // Evento de creación con equipos
                     eventos.push({
                       tipo: "Creación",
                       fecha: selectedTicket.fechaReporte,
                       descripcion: `Ticket creado por ${selectedTicket.reportadoPorNombre || "Usuario desconocido"}`,
                       equiposCount: selectedTicket.itemsEquipo?.length || 0,
+                      equiposIds: selectedTicket.itemsEquipo?.map((item: any) => item.id) || [],
                       icono: <FileText className="w-4 h-4" />
                     });
 
@@ -1088,9 +1016,8 @@ export default function LaboratorioViewPage() {
                     // Ordenar eventos por fecha
                     eventos.sort((a, b) => new Date(a.fecha).getTime() - new Date(b.fecha).getTime());
 
-                    const mostrarHistorial = eventos.length > 1 || (selectedTicket.reaperturas && selectedTicket.reaperturas.length > 0);
-
-                    return mostrarHistorial ? (
+                    // Siempre mostrar el historial
+                    return (
                       <div className="mb-6">
                         <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4 flex items-center gap-2">
                           <Clock className="w-4 h-4" />
@@ -1159,33 +1086,71 @@ export default function LaboratorioViewPage() {
                                       </p>
                                     </div>
                                   )}
-                                  {/* Equipos reabiertos */}
+                                  {/* Equipos del evento */}
                                   {evento.equiposIds && evento.equiposIds.length > 0 && selectedTicket.itemsEquipo && (
-                                    <div className="mt-2 pt-2 border-t border-amber-200 dark:border-amber-900/40">
-                                      <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5">
-                                        Equipos reabiertos:
+                                    <div className={`mt-2 pt-2 ${
+                                      evento.tipo.startsWith("Reapertura")
+                                        ? "border-t border-amber-200 dark:border-amber-900/40"
+                                        : "border-t border-gray-200 dark:border-zinc-700"
+                                    }`}>
+                                      <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2">
+                                        {evento.tipo.startsWith("Reapertura") ? "Equipos reabiertos:" : "Equipos afectados:"}
                                       </p>
-                                      <div className="space-y-1">
+                                      <div className="space-y-2">
                                         {evento.equiposIds.map((itemId) => {
                                           const item = selectedTicket.itemsEquipo?.find((i: any) => i.id === itemId);
                                           if (!item) return null;
+
+                                          const itemEstadoConfig: any = {
+                                            PENDIENTE: { bg: "bg-yellow-50 dark:bg-yellow-500/10", border: "border-yellow-200 dark:border-yellow-500/30", text: "text-yellow-700 dark:text-yellow-300" },
+                                            EN_REVISION: { bg: "bg-blue-50 dark:bg-blue-500/10", border: "border-blue-200 dark:border-blue-500/30", text: "text-blue-700 dark:text-blue-300" },
+                                            REPARADO: { bg: "bg-green-50 dark:bg-green-500/10", border: "border-green-200 dark:border-green-500/30", text: "text-green-700 dark:text-green-300" },
+                                          };
+                                          const itemConfig = itemEstadoConfig[item.estado] || itemEstadoConfig.PENDIENTE;
+
                                           return (
-                                            <div key={itemId} className="flex items-center gap-2 text-xs bg-white dark:bg-zinc-900 border border-amber-200 dark:border-amber-900/40 rounded px-2 py-1">
-                                              <Monitor className="w-3 h-3 text-amber-600 dark:text-amber-400 flex-shrink-0" />
-                                              <span className="font-medium text-gray-700 dark:text-gray-300 truncate">
-                                                {item.equipo?.tipo?.nombre || "Equipo"}
-                                              </span>
-                                              {item.equipo?.codigoQR && (
-                                                <span className="font-mono text-gray-500 dark:text-gray-400 text-xs truncate">
-                                                  ({item.equipo.codigoQR})
-                                                </span>
-                                              )}
-                                              {item.descripcionFalla && (
-                                                <span className="ml-auto text-gray-500 dark:text-gray-400 text-xs truncate max-w-[120px]" title={item.descripcionFalla}>
-                                                  {item.descripcionFalla}
-                                                </span>
-                                              )}
-                                            </div>
+                                            <button
+                                              key={itemId}
+                                              onClick={() => {
+                                                if (item.equipo) {
+                                                  setSelectedTicket(null);
+                                                  setSelectedEquipo({ equipo: item.equipo });
+                                                }
+                                              }}
+                                              className={`w-full text-left border rounded-lg p-2.5 ${itemConfig.border} ${itemConfig.bg} hover:opacity-80 transition`}
+                                            >
+                                              <div className="flex items-start gap-2 mb-1.5">
+                                                <Monitor className="w-3.5 h-3.5 text-gray-600 dark:text-gray-400 flex-shrink-0 mt-0.5" />
+                                                <div className="flex-1 min-w-0">
+                                                  <div className="flex items-center justify-between gap-2 mb-0.5">
+                                                    <span className="font-semibold text-xs text-gray-900 dark:text-white truncate">
+                                                      {item.equipo?.tipo?.nombre || "Equipo"}
+                                                    </span>
+                                                    <span className={`px-1.5 py-0.5 rounded text-xs font-medium ${itemConfig.text} whitespace-nowrap`}>
+                                                      {item.estado.replace(/_/g, " ")}
+                                                    </span>
+                                                  </div>
+                                                  {item.equipo?.codigoQR && (
+                                                    <p className="text-xs font-mono text-gray-500 dark:text-gray-400 mb-1">
+                                                      {item.equipo.codigoQR}
+                                                    </p>
+                                                  )}
+                                                  {item.tipoFalla && (
+                                                    <div className="flex items-center gap-1 mb-1">
+                                                      <AlertTriangle className="w-2.5 h-2.5 text-gray-500" />
+                                                      <span className="text-xs text-gray-600 dark:text-gray-400">
+                                                        {item.tipoFalla.nombre}
+                                                      </span>
+                                                    </div>
+                                                  )}
+                                                  {item.descripcionFalla && (
+                                                    <p className="text-xs text-gray-600 dark:text-gray-400 line-clamp-2">
+                                                      {item.descripcionFalla}
+                                                    </p>
+                                                  )}
+                                                </div>
+                                              </div>
+                                            </button>
                                           );
                                         })}
                                       </div>
@@ -1197,7 +1162,7 @@ export default function LaboratorioViewPage() {
                           ))}
                         </div>
                       </div>
-                    ) : null;
+                    );
                   })()}
 
                   {/* Comentarios */}

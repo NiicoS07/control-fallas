@@ -323,6 +323,7 @@ export default function DetalleTicketPage() {
           fecha: ticket.createdAt,
           descripcion: `Ticket creado por ${ticket.reportadoPor}`,
           equiposCount: ticket.cantidadEquipos,
+          equiposIds: ticket.itemsEquipo?.map(i => i.id),
           icono: <FileText className="w-4 h-4" />
         });
 
@@ -354,10 +355,8 @@ export default function DetalleTicketPage() {
         // Ordenar eventos por fecha
         eventos.sort((a, b) => new Date(a.fecha).getTime() - new Date(b.fecha).getTime());
 
-        // Siempre mostrar historial si hay más de solo la creación O si hay reaperturas
-        const mostrarHistorial = eventos.length > 1 || (ticket.reaperturas && ticket.reaperturas.length > 0);
-
-        return mostrarHistorial ? (
+        // Siempre mostrar el historial del ticket
+        return (
           <div className="bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg shadow-sm p-6 mb-6">
             <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
               <Clock className="w-5 h-5 text-gray-500" />
@@ -428,31 +427,84 @@ export default function DetalleTicketPage() {
                           </p>
                         </div>
                       )}
-                      {/* Mostrar qué equipos fueron reabiertos */}
+                      {/* Equipos del evento */}
                       {evento.equiposIds && evento.equiposIds.length > 0 && ticket.itemsEquipo && (
-                        <div className="mt-3 pt-3 border-t border-amber-200 dark:border-amber-900/40">
+                        <div className="mt-2 pt-2 border-t">
                           <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2">
-                            Equipos reabiertos:
+                            {evento.tipo.startsWith('Reapertura') ? 'Equipos reabiertos:' : 'Equipos afectados:'}
                           </p>
-                          <div className="space-y-1">
+                          <div className="space-y-2">
                             {evento.equiposIds.map((itemId) => {
                               const item = ticket.itemsEquipo?.find(i => i.id === itemId);
                               if (!item) return null;
                               return (
-                                <div key={itemId} className="flex items-center gap-2 text-xs bg-white dark:bg-zinc-800 border border-amber-200 dark:border-amber-900/40 rounded px-2 py-1.5">
-                                  <Monitor className="w-3 h-3 text-amber-600 dark:text-amber-400" />
-                                  <span className="font-medium text-gray-700 dark:text-gray-300">
-                                    {item.equipo?.tipo?.nombre || 'Equipo'}
-                                  </span>
-                                  {item.equipo?.codigoQR && (
-                                    <span className="font-mono text-gray-500 dark:text-gray-400">
-                                      ({item.equipo.codigoQR})
-                                    </span>
+                                <Link
+                                  key={itemId}
+                                  href={`/admin/equipos/detalle/${item.equipoId}`}
+                                  className="w-full block border border-gray-200 dark:border-zinc-700 rounded-lg p-2.5 hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"
+                                >
+                                  <div className="flex items-start justify-between gap-2 mb-2">
+                                    <div className="flex items-center gap-2 flex-1">
+                                      <div className="relative w-5 h-5 flex-shrink-0">
+                                        <TipoIcon iconName={item.equipo?.tipo?.icono || "Monitor"} className="w-5 h-5 text-gray-600 dark:text-gray-400" />
+                                        {item.equipo?.rol === "DOCENTE" && (
+                                          <User className="absolute bottom-0 right-0 w-3 h-3 bg-blue-500 text-white rounded-full p-0.5" />
+                                        )}
+                                      </div>
+                                      <div className="flex-1 min-w-0">
+                                        <p className="font-semibold text-sm text-gray-900 dark:text-white truncate">
+                                          {item.equipo?.tipo?.nombre || 'Equipo'}
+                                        </p>
+                                        {item.equipo?.codigoQR && (
+                                          <p className="text-xs font-mono text-gray-500 dark:text-gray-400">
+                                            {item.equipo.codigoQR}
+                                          </p>
+                                        )}
+                                      </div>
+                                    </div>
+                                    <Eye className="w-4 h-4 text-gray-400 dark:text-gray-500 flex-shrink-0" />
+                                  </div>
+
+                                  {/* Estados del equipo */}
+                                  {item.equipo && (
+                                    <div className="flex flex-wrap gap-1.5 mb-2">
+                                      <span className={`px-1.5 py-0.5 rounded text-xs font-medium ${
+                                        item.equipo.estadoOperativo === 'ACTIVO' ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' :
+                                        item.equipo.estadoOperativo === 'INACTIVO' ? 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400' :
+                                        item.equipo.estadoOperativo === 'DADO_BAJA' ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400' :
+                                        'bg-gray-100 text-gray-700 dark:bg-zinc-700 dark:text-gray-300'
+                                      }`}>
+                                        Op: {item.equipo.estadoOperativo.replace(/_/g, ' ')}
+                                      </span>
+                                      <span className={`px-1.5 py-0.5 rounded text-xs font-medium ${
+                                        item.equipo.estadoTecnico === 'OK' ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' :
+                                        item.equipo.estadoTecnico === 'FALLA_REPORTADA' ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400' :
+                                        item.equipo.estadoTecnico === 'EN_REPARACION' ? 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400' :
+                                        item.equipo.estadoTecnico === 'REPARADO' ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400' :
+                                        'bg-gray-100 text-gray-700 dark:bg-zinc-700 dark:text-gray-300'
+                                      }`}>
+                                        Tec: {item.equipo.estadoTecnico.replace(/_/g, ' ')}
+                                      </span>
+                                    </div>
                                   )}
-                                  <span className="ml-auto text-gray-500 dark:text-gray-400">
-                                    {item.tipoFalla?.nombre || 'Sin categoría'}
-                                  </span>
-                                </div>
+
+                                  {/* Tipo de falla */}
+                                  {item.tipoFalla && (
+                                    <div className="mb-2">
+                                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-gray-100 dark:bg-zinc-700 rounded text-xs font-medium text-gray-700 dark:text-gray-300">
+                                        <AlertTriangle className="w-3 h-3" />
+                                        {item.tipoFalla.nombre}
+                                      </span>
+                                    </div>
+                                  )}
+
+                                  {/* Descripción de la falla */}
+                                  {item.descripcionFalla && (
+                                    <div className="bg-gray-50 dark:bg-zinc-900/50 rounded p-2 text-xs text-gray-700 dark:text-gray-300">
+                                      {item.descripcionFalla}
+                                    </div>
+                                  )}
+                                </Link>
                               );
                             })}
                           </div>
@@ -464,95 +516,8 @@ export default function DetalleTicketPage() {
               ))}
             </div>
           </div>
-        ) : null;
+        );
       })()}
-
-      {/* Equipos afectados */}
-      {ticket.itemsEquipo && ticket.itemsEquipo.length > 0 && (
-        <div className="bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg shadow-sm p-6">
-          <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
-            Equipos Afectados ({ticket.itemsEquipo.length})
-          </h2>
-          <div className="space-y-3">
-            {ticket.itemsEquipo.map((item) => (
-              <div
-                key={item.id}
-                className="border border-gray-200 dark:border-zinc-700 rounded-lg p-4 hover:bg-gray-50 dark:hover:bg-zinc-700/50 transition-colors"
-              >
-                <div className="flex items-start justify-between gap-4 mb-3">
-                  <div className="flex items-center gap-3 flex-1">
-                    <div className="relative w-5 h-5">
-                      <TipoIcon iconName={item.equipo?.tipo?.icono || "Monitor"} className="w-5 h-5 text-gray-600 dark:text-gray-400" />
-                      {item.equipo?.rol === "DOCENTE" && (
-                        <User className="absolute bottom-0 right-0 w-3 h-3 bg-blue-500 text-white rounded-full p-0.5" />
-                      )}
-                    </div>
-                    <div>
-                      <p className="font-semibold text-gray-900 dark:text-white">
-                        {item.equipo?.tipo?.nombre || 'Equipo'}
-                        {item.equipo?.codigoQR && (
-                          <span className="ml-2 text-xs font-mono text-gray-500 dark:text-gray-400">
-                            {item.equipo.codigoQR}
-                          </span>
-                        )}
-                      </p>
-                      {(item.equipo?.marca || item.equipo?.modelo) && (
-                        <p className="text-xs text-gray-600 dark:text-gray-400">
-                          {item.equipo?.marca?.nombre} {item.equipo?.modelo?.nombre}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Botón para ver detalles del equipo */}
-                  {item.equipoId && (
-                    <Link
-                      href={`/admin/equipos/detalle/${item.equipoId}`}
-                      className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg transition-colors"
-                      title="Ver detalles del equipo"
-                    >
-                      <Eye className="w-4 h-4" />
-                      <span className="hidden sm:inline">Ver Detalles</span>
-                    </Link>
-                  )}
-                </div>
-
-                {/* Estados del equipo */}
-                {item.equipo && (
-                  <div className="flex flex-wrap gap-2 mb-3">
-                    <span className={`px-2 py-1 rounded text-xs font-medium ${getEstadoOperativoBadge(item.equipo.estadoOperativo)}`}>
-                      Operativo: {item.equipo.estadoOperativo.replace(/_/g, ' ')}
-                    </span>
-                    <span className={`px-2 py-1 rounded text-xs font-medium ${getEstadoTecnicoBadge(item.equipo.estadoTecnico)}`}>
-                      Técnico: {item.equipo.estadoTecnico.replace(/_/g, ' ')}
-                    </span>
-                    {item.equipo.estadoOperativo === 'DADO_BAJA' && (
-                      <span className="px-2 py-1 rounded text-xs font-medium bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-200 border border-red-200 dark:border-red-800">
-                        No se puede reparar (dado de baja)
-                      </span>
-                    )}
-                  </div>
-                )}
-
-                {/* Descripción de la falla */}
-                {item.tipoFalla && (
-                  <div className="mb-2">
-                    <span className="inline-flex items-center gap-1 px-2 py-1 bg-gray-100 dark:bg-zinc-700 rounded text-xs font-medium text-gray-700 dark:text-gray-300">
-                      <AlertTriangle className="w-3 h-3" />
-                      {item.tipoFalla.nombre}
-                    </span>
-                  </div>
-                )}
-                <div className="bg-gray-50 dark:bg-zinc-900/50 rounded p-3 text-sm">
-                  <p className="text-gray-700 dark:text-gray-300">
-                    {item.descripcionFalla}
-                  </p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
     </div>
   );
 }
