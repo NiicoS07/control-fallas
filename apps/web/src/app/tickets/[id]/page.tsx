@@ -467,8 +467,12 @@ export default function DetalleTicketPage() {
 
                                   {/* Estados del equipo */}
                                   {item.equipo && (
-                                    <div className="flex flex-wrap gap-1.5 mb-2">
-                                      <span className={`px-1.5 py-0.5 rounded text-xs font-medium ${
+                                    <div className="mb-2">
+                                      <p className="text-xs text-gray-600 dark:text-gray-400 mb-1.5 font-medium">
+                                        Estado actual del equipo:
+                                      </p>
+                                      <div className="flex flex-wrap gap-1.5">
+                                        <span className={`px-1.5 py-0.5 rounded text-xs font-medium ${
                                         item.equipo.estadoOperativo === 'ACTIVO' ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' :
                                         item.equipo.estadoOperativo === 'INACTIVO' ? 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400' :
                                         item.equipo.estadoOperativo === 'DADO_BAJA' ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400' :
@@ -485,6 +489,7 @@ export default function DetalleTicketPage() {
                                       }`}>
                                         Tec: {item.equipo.estadoTecnico.replace(/_/g, ' ')}
                                       </span>
+                                      </div>
                                     </div>
                                   )}
 

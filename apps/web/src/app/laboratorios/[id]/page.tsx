@@ -20,6 +20,7 @@ import {
   X,
   History,
   RotateCcw,
+  Eye,
 } from "lucide-react";
 import { TipoIcon } from "@/components/ui/TipoIcon";
 import QRCode from "react-qr-code";
@@ -1119,37 +1120,72 @@ export default function LaboratorioViewPage() {
                                               }}
                                               className={`w-full text-left border rounded-lg p-2.5 ${itemConfig.border} ${itemConfig.bg} hover:opacity-80 transition`}
                                             >
-                                              <div className="flex items-start gap-2 mb-1.5">
-                                                <Monitor className="w-3.5 h-3.5 text-gray-600 dark:text-gray-400 flex-shrink-0 mt-0.5" />
-                                                <div className="flex-1 min-w-0">
-                                                  <div className="flex items-center justify-between gap-2 mb-0.5">
-                                                    <span className="font-semibold text-xs text-gray-900 dark:text-white truncate">
+                                              <div className="flex items-start justify-between gap-2 mb-2">
+                                                <div className="flex items-center gap-2 flex-1">
+                                                  <div className="relative w-5 h-5 flex-shrink-0">
+                                                    <TipoIcon iconName={item.equipo?.tipo?.icono || "Monitor"} className="w-5 h-5 text-gray-600 dark:text-gray-400" />
+                                                    {item.equipo?.rol === "DOCENTE" && (
+                                                      <User className="absolute bottom-0 right-0 w-3 h-3 bg-blue-500 text-white rounded-full p-0.5" />
+                                                    )}
+                                                  </div>
+                                                  <div className="flex-1 min-w-0">
+                                                    <p className="font-semibold text-sm text-gray-900 dark:text-white truncate">
                                                       {item.equipo?.tipo?.nombre || "Equipo"}
+                                                    </p>
+                                                    {item.equipo?.codigoQR && (
+                                                      <p className="text-xs font-mono text-gray-500 dark:text-gray-400">
+                                                        {item.equipo.codigoQR}
+                                                      </p>
+                                                    )}
+                                                  </div>
+                                                </div>
+                                                <Eye className="w-4 h-4 text-gray-400 dark:text-gray-500 flex-shrink-0" />
+                                              </div>
+
+                                              {/* Estados del equipo */}
+                                              {item.equipo && (
+                                                <div className="mb-2">
+                                                  <p className="text-xs text-gray-600 dark:text-gray-400 mb-1.5 font-medium">
+                                                    Estado actual del equipo:
+                                                  </p>
+                                                  <div className="flex flex-wrap gap-1.5">
+                                                    <span className={`px-1.5 py-0.5 rounded text-xs font-medium ${
+                                                      item.equipo.estadoOperativo === 'ACTIVO' ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' :
+                                                      item.equipo.estadoOperativo === 'INACTIVO' ? 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400' :
+                                                      item.equipo.estadoOperativo === 'DADO_BAJA' ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400' :
+                                                      'bg-gray-100 text-gray-700 dark:bg-zinc-700 dark:text-gray-300'
+                                                    }`}>
+                                                      Op: {item.equipo.estadoOperativo.replace(/_/g, ' ')}
                                                     </span>
-                                                    <span className={`px-1.5 py-0.5 rounded text-xs font-medium ${itemConfig.text} whitespace-nowrap`}>
-                                                      {item.estado.replace(/_/g, " ")}
+                                                    <span className={`px-1.5 py-0.5 rounded text-xs font-medium ${
+                                                      item.equipo.estadoTecnico === 'OK' ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' :
+                                                      item.equipo.estadoTecnico === 'FALLA_REPORTADA' ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400' :
+                                                      item.equipo.estadoTecnico === 'EN_REPARACION' ? 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400' :
+                                                      item.equipo.estadoTecnico === 'REPARADO' ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400' :
+                                                      'bg-gray-100 text-gray-700 dark:bg-zinc-700 dark:text-gray-300'
+                                                    }`}>
+                                                      Tec: {item.equipo.estadoTecnico.replace(/_/g, ' ')}
                                                     </span>
                                                   </div>
-                                                  {item.equipo?.codigoQR && (
-                                                    <p className="text-xs font-mono text-gray-500 dark:text-gray-400 mb-1">
-                                                      {item.equipo.codigoQR}
-                                                    </p>
-                                                  )}
-                                                  {item.tipoFalla && (
-                                                    <div className="flex items-center gap-1 mb-1">
-                                                      <AlertTriangle className="w-2.5 h-2.5 text-gray-500" />
-                                                      <span className="text-xs text-gray-600 dark:text-gray-400">
-                                                        {item.tipoFalla.nombre}
-                                                      </span>
-                                                    </div>
-                                                  )}
-                                                  {item.descripcionFalla && (
-                                                    <p className="text-xs text-gray-600 dark:text-gray-400 line-clamp-2">
-                                                      {item.descripcionFalla}
-                                                    </p>
-                                                  )}
                                                 </div>
-                                              </div>
+                                              )}
+
+                                              {/* Tipo de falla */}
+                                              {item.tipoFalla && (
+                                                <div className="mb-2">
+                                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-gray-100 dark:bg-zinc-700 rounded text-xs font-medium text-gray-700 dark:text-gray-300">
+                                                    <AlertTriangle className="w-3 h-3" />
+                                                    {item.tipoFalla.nombre}
+                                                  </span>
+                                                </div>
+                                              )}
+
+                                              {/* Descripción de la falla */}
+                                              {item.descripcionFalla && (
+                                                <div className="bg-gray-50 dark:bg-zinc-900/50 rounded p-2 text-xs text-gray-700 dark:text-gray-300">
+                                                  {item.descripcionFalla}
+                                                </div>
+                                              )}
                                             </button>
                                           );
                                         })}
