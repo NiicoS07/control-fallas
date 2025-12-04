@@ -36,6 +36,7 @@ interface ItemEquipo {
   equipoId: number;
   equipo?: Equipo;
   descripcionFalla: string;
+  descripcionFallaOriginal?: string;
   tipoFalla?: { nombre: string };
   estado: string;
 }
@@ -504,9 +505,9 @@ export default function DetalleTicketPage() {
                                   )}
 
                                   {/* Descripción de la falla */}
-                                  {item.descripcionFalla && (
+                                  {(evento.tipo.startsWith('Reapertura') ? item.descripcionFalla : (item.descripcionFallaOriginal || item.descripcionFalla)) && (
                                     <div className="bg-gray-50 dark:bg-zinc-900/50 rounded p-2 text-xs text-gray-700 dark:text-gray-300">
-                                      {item.descripcionFalla}
+                                      {evento.tipo.startsWith('Reapertura') ? item.descripcionFalla : (item.descripcionFallaOriginal || item.descripcionFalla)}
                                     </div>
                                   )}
                                 </Link>

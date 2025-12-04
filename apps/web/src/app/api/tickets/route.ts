@@ -108,11 +108,15 @@ export async function POST(req: NextRequest) {
         aulaId: primerEquipo.aulaId,
         // Crear items de equipos
         itemsEquipo: {
-          create: equipos.map((item: any) => ({
-            equipoId: item.equipoId,
-            tipoFallaId: item.tipoFallaId || null,
-            descripcionFalla: item.descripcion || 'Sin descripción',
-          })),
+          create: equipos.map((item: any) => {
+            const descripcion = item.descripcion || 'Sin descripción';
+            return {
+              equipoId: item.equipoId,
+              tipoFallaId: item.tipoFallaId || null,
+              descripcionFalla: descripcion,
+              descripcionFallaOriginal: descripcion, // Preservar descripción original
+            };
+          }),
         },
       },
       include: {

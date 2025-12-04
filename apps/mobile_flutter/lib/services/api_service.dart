@@ -179,7 +179,7 @@ class ApiService {
 
   // Actualizar estado de un ticket
   Future<Map<String, dynamic>> updateTicketStatus(
-    int ticketId,
+    String ticketId,
     String newStatus,
   ) async {
     try {
@@ -202,7 +202,7 @@ class ApiService {
 
   // Agregar comentario a un ticket
   Future<Map<String, dynamic>> addComment(
-    int ticketId,
+    String ticketId,
     String mensaje,
   ) async {
     try {
@@ -224,7 +224,7 @@ class ApiService {
   }
 
   // Asignar ticket a un técnico (tomar ticket)
-  Future<Map<String, dynamic>> asignarTicket(int ticketId) async {
+  Future<Map<String, dynamic>> asignarTicket(String ticketId) async {
     try {
       final response = await http.patch(
         Uri.parse('$baseUrl/tickets/$ticketId/asignar'),
@@ -243,7 +243,7 @@ class ApiService {
   }
 
   // Liberar ticket (quitar asignación)
-  Future<Map<String, dynamic>> liberarTicket(int ticketId) async {
+  Future<Map<String, dynamic>> liberarTicket(String ticketId) async {
     try {
       final response = await http.patch(
         Uri.parse('$baseUrl/tickets/$ticketId/liberar'),
@@ -262,22 +262,43 @@ class ApiService {
   }
 
   // Cerrar ticket con comentario opcional
-  Future<Map<String, dynamic>> closeTicket(int ticketId, {String? comentario}) async {
+  Future<Map<String, dynamic>> closeTicket(String ticketId, {String? comentario}) async {
     try {
+      final url = '$baseUrl/tickets/$ticketId/close';
+      final headers = await _getHeaders();
+      final bodyData = {
+        if (comentario != null && comentario.isNotEmpty) 'comentario': comentario,
+      };
+
+      print('🌐 Llamando a closeTicket:');
+      print('  URL: $url');
+      print('  Ticket ID: $ticketId');
+      print('  Headers: $headers');
+      print('  Body: ${jsonEncode(bodyData)}');
+
       final response = await http.post(
-        Uri.parse('$baseUrl/tickets/$ticketId/close'),
-        headers: await _getHeaders(),
-        body: jsonEncode({
-          if (comentario != null && comentario.isNotEmpty) 'comentario': comentario,
-        }),
+        Uri.parse(url),
+        headers: headers,
+        body: jsonEncode(bodyData),
       );
+
+      print('📡 Response Status: ${response.statusCode}');
+      print('📡 Response Body: ${response.body}');
 
       if (response.statusCode == 200) {
         return jsonDecode(response.body);
       } else {
-        throw Exception('Error al cerrar ticket: ${response.statusCode}');
+        String errorMsg = 'Error al cerrar ticket: ${response.statusCode}';
+        try {
+          final errorData = jsonDecode(response.body);
+          errorMsg = errorData['error'] ?? errorData['message'] ?? errorMsg;
+        } catch (e) {
+          errorMsg = 'Error ${response.statusCode}: ${response.body}';
+        }
+        throw Exception(errorMsg);
       }
     } catch (e) {
+      print('❌ Error en closeTicket: $e');
       throw Exception('Error al cerrar ticket: $e');
     }
   }
@@ -360,7 +381,7 @@ class ApiService {
 
   // Comenzar reparación (escanear QR y actualizar estados)
   Future<Map<String, dynamic>> startRepair(
-    int ticketId,
+    String ticketId,
     String qrCode,
   ) async {
     try {

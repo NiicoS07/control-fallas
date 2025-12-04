@@ -15,9 +15,39 @@ class TicketsListTab extends StatelessWidget {
     required this.showHistory,
   }) : super(key: key);
 
-  Future<void> _tomarTicket(BuildContext context, int ticketId) async {
+  Future<void> _tomarTicket(BuildContext context, String ticketId) async {
     final ticketsProvider = Provider.of<TicketsProvider>(context, listen: false);
     final palette = context.palette;
+
+    // Mostrar confirmación primero
+    final confirmar = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(
+          '¿Tomar este ticket?',
+          style: GoogleFonts.inter(fontWeight: FontWeight.bold),
+        ),
+        content: Text(
+          'Se te asignará este ticket y serás responsable de resolverlo.',
+          style: GoogleFonts.inter(),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text('Cancelar', style: TextStyle(color: palette.mutedForeground)),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: palette.chart2,
+            ),
+            child: const Text('Tomar'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmar != true) return;
 
     try {
       showDialog(
@@ -332,7 +362,8 @@ class TicketsListTab extends StatelessWidget {
                         icon: const Icon(Icons.add, size: 16),
                         label: const Text('Tomar'),
                         style: FilledButton.styleFrom(
-                          backgroundColor: palette.primary,
+                          backgroundColor: palette.chart2,
+                          foregroundColor: Colors.white,
                           padding: const EdgeInsets.symmetric(horizontal: 16),
                         ),
                       ),

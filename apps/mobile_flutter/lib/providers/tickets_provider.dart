@@ -134,7 +134,7 @@ class TicketsProvider with ChangeNotifier {
   }
 
   /// Asignar un ticket
-  Future<void> asignarTicket(int ticketId) async {
+  Future<void> asignarTicket(String ticketId) async {
     await _apiService.asignarTicket(ticketId);
     // Invalidar cache y recargar inmediatamente
     await refreshTickets();

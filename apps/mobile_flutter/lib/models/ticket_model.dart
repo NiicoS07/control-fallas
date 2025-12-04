@@ -1,5 +1,5 @@
 class Ticket {
-  final int id;
+  final String id;
   final String titulo;
   final String? descripcion;
   final String estado;
@@ -33,7 +33,7 @@ class Ticket {
 
   factory Ticket.fromJson(Map<String, dynamic> json) {
     return Ticket(
-      id: json['id'],
+      id: json['id'].toString(),
       titulo: json['titulo'] ?? 'Sin título',
       descripcion: json['descripcion'],
       estado: json['estado'] ?? 'PENDIENTE',
@@ -43,9 +43,7 @@ class Ticket {
           : DateTime.now(),
       asignado: json['asignadoA'] != null
           ? User(
-              id: json['asignadoA'] is int
-                  ? json['asignadoA']
-                  : int.parse(json['asignadoA'].toString()),
+              id: json['asignadoA'].toString(),
               nombre: json['asignadoANombre'] ?? 'Sin asignar',
               apellido: '', // No hay apellido en el schema, solo nombre completo
             )
@@ -100,7 +98,7 @@ class Ticket {
 }
 
 class User {
-  final int id;
+  final String id;
   final String nombre;
   final String apellido;
 
@@ -112,7 +110,7 @@ class User {
 
   factory User.fromJson(Map<String, dynamic> json) {
     return User(
-      id: json['id'] is int ? json['id'] : int.parse(json['id'].toString()),
+      id: json['id'].toString(),
       nombre: json['nombre'] ?? '',
       apellido: json['apellido'] ?? '',
     );

@@ -1,7 +1,7 @@
 datasource db {
   provider  = "postgresql"
   url       = env("DATABASE_URL")
-  
+
 }
 
 generator client {
@@ -405,7 +405,9 @@ model TicketEquipoItem {
   tipoFalla         TipoFalla?    @relation(fields: [tipoFallaId], references: [id])
 
   // Descripción específica de la falla de este equipo
-  descripcionFalla  String        @db.Text
+  descripcionFalla         String   @db.Text
+  // Descripción original que nunca se modifica (para mostrar en la creación del timeline)
+  descripcionFallaOriginal String?  @db.Text
 
   // Estado individual del item (independiente del ticket principal)
   estado            EstadoTicket  @default(PENDIENTE)

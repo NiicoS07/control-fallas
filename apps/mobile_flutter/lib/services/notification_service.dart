@@ -19,7 +19,7 @@ class NotificationService {
   bool _initialized = false;
   GlobalKey<NavigatorState>? _navigatorKey;
   RemoteMessage? _pendingMessage; // Mensaje pendiente de procesar
-  int? _currentActiveTicketId; // ID del ticket actualmente en vista
+  String? _currentActiveTicketId; // ID del ticket actualmente en vista
 
   /// Inicializar notificaciones
   Future<void> initialize(GlobalKey<NavigatorState> navigatorKey) async {
@@ -106,13 +106,10 @@ class NotificationService {
     print('📬 MessageId: ${message.messageId}');
 
     // Verificar si es un mensaje del ticket actualmente en vista
-    final String? ticketIdStr = message.data['ticketId'];
-    if (ticketIdStr != null) {
-      final int? ticketId = int.tryParse(ticketIdStr);
-      if (ticketId != null && ticketId == _currentActiveTicketId) {
-        print('🚫 Notificación suprimida: el usuario está viendo este ticket ($ticketId)');
-        return; // No mostrar notificación si el usuario está en ese chat
-      }
+    final String? ticketId = message.data['ticketId'];
+    if (ticketId != null && ticketId == _currentActiveTicketId) {
+      print('🚫 Notificación suprimida: el usuario está viendo este ticket ($ticketId)');
+      return; // No mostrar notificación si el usuario está en ese chat
     }
 
     RemoteNotification? notification = message.notification;
@@ -198,7 +195,7 @@ class NotificationService {
   }
 
   /// Establecer el ticket actualmente en vista (para no mostrar notificaciones de ese ticket)
-  void setActiveTicket(int ticketId) {
+  void setActiveTicket(String ticketId) {
     _currentActiveTicketId = ticketId;
     print('📌 Ticket activo establecido: $ticketId');
   }
@@ -216,14 +213,13 @@ class NotificationService {
     final context = _navigatorKey!.currentContext!;
     final String? type = data['type'];
     final String? screen = data['screen'];
-    final String? ticketIdStr = data['ticketId'];
+    final String? ticketId = data['ticketId'];
 
-    if (ticketIdStr == null) {
+    if (ticketId == null) {
       print('⚠️ No hay ticketId en la notificación');
       return;
     }
 
-    final int ticketId = int.tryParse(ticketIdStr) ?? 0;
     print('➡️ Navegando a ticket ID: $ticketId, screen: $screen, type: $type');
 
     try {
@@ -231,7 +227,7 @@ class NotificationService {
       final api = ApiService();
       final tickets = await api.getAssignedTickets();
       final ticket = tickets.firstWhere(
-        (t) => t['id'] == ticketId,
+        (t) => t['id'].toString() == ticketId,
         orElse: () => null,
       );
 

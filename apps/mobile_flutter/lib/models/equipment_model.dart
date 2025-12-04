@@ -192,7 +192,7 @@ class PisoInfo {
 }
 
 class TicketHistory {
-  final int id;
+  final String id;
   final String titulo;
   final String estado;
   final DateTime fechaCreacion;
@@ -212,7 +212,7 @@ class TicketHistory {
 
   factory TicketHistory.fromJson(Map<String, dynamic> json) {
     return TicketHistory(
-      id: json['id'],
+      id: json['id'].toString(),
       titulo: json['titulo'],
       estado: json['estado'],
       fechaCreacion: DateTime.parse(json['fechaReporte'] ?? json['fechaCreacion']),

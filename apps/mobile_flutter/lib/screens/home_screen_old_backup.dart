@@ -65,7 +65,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Future<void> _tomarTicket(int ticketId) async {
+  Future<void> _tomarTicket(String ticketId) async {
     try {
       // Mostrar loading
       showDialog(

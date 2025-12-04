@@ -27,7 +27,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
   bool _isLoading = false;
   Map<int, TextEditingController> _notesControllers = {};
   Timer? _pollingTimer;
-  int? _currentUserId;
+  String? _currentUserId;
   bool _isOwner = false;
 
   @override
@@ -72,10 +72,10 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
       print('═══════════════════════════════════════════════════════');
 
       setState(() {
-        _currentUserId = userId is int ? userId : int.tryParse(userId.toString());
+        _currentUserId = userId.toString();
         _isOwner = _ticket.asignado != null && _currentUserId == _ticket.asignado!.id;
 
-        print('✅ _currentUserId parseado: $_currentUserId');
+        print('✅ _currentUserId: $_currentUserId');
         print('✅ Comparación: $_currentUserId == ${_ticket.asignado?.id}');
         print('✅ _isOwner = $_isOwner');
         print('═══════════════════════════════════════════════════════');
@@ -151,13 +151,24 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     }
 
     try {
+      print('🔄 Recargando ticket desde servidor...');
       final tickets = await _apiService.getAssignedTickets();
       final updatedTicket = tickets.firstWhere(
-        (t) => t['id'] == _ticket.id,
+        (t) => t['id'].toString() == _ticket.id.toString(),
         orElse: () => null,
       );
 
       if (updatedTicket != null && mounted) {
+        print('📦 Ticket encontrado en respuesta del servidor');
+        print('📦 JSON COMPLETO del ticket:');
+        print('  - id: ${updatedTicket['id']}');
+        print('  - titulo: ${updatedTicket['titulo']}');
+        print('  - estado: ${updatedTicket['estado']}');
+        print('  - asignadoA: ${updatedTicket['asignadoA']}');
+        print('  - asignadoANombre: ${updatedTicket['asignadoANombre']}');
+        print('  - reportadoPor: ${updatedTicket['reportadoPor']}');
+        print('  - itemsEquipo: ${updatedTicket['itemsEquipo']}');
+
         setState(() {
           _ticket = Ticket.fromJson(updatedTicket);
           // Recalcular si es propietario cuando se actualiza el ticket
@@ -167,6 +178,11 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
           }
         });
 
+        print('✅ Ticket actualizado. Total de items: ${_ticket.itemsEquipo.length}');
+        for (var item in _ticket.itemsEquipo) {
+          print('  📋 Item ${item.id}: estado="${item.estado}" (tipo: ${item.equipo?.tipo ?? "sin tipo"})');
+        }
+
         // Actualizar controladores de notas
         for (var item in _ticket.itemsEquipo) {
           if (item.estado == 'EN_REVISION' && !_notesControllers.containsKey(item.id)) {
@@ -174,6 +190,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
           }
         }
       } else {
+        print('⚠️ Ticket no encontrado en la respuesta del servidor');
         if (showLoading && mounted) {
           setState(() {
             _isLoading = false;
@@ -212,7 +229,9 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
       });
 
       try {
+        print('🔧 Iniciando reparación para item ID: ${item.id}, estado actual: ${item.estado}');
         final response = await _apiService.startItemRepair(item.id, result);
+        print('✅ Respuesta de startItemRepair: $response');
 
         // Si ya estaba en reparación, solo mostrar mensaje
         if (response['alreadyInRepair'] == true) {
@@ -236,9 +255,16 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
           }
         }
 
-        // Recargar ticket
+        // Recargar ticket con un pequeño delay para asegurar que el servidor actualizó
+        await Future.delayed(const Duration(milliseconds: 500));
         await _reloadTicket();
+
+        print('📋 Ticket recargado. Estados de items:');
+        for (var i in _ticket.itemsEquipo) {
+          print('  - Item ${i.id}: ${i.estado}');
+        }
       } catch (e) {
+        print('❌ Error al escanear QR: $e');
         setState(() {
           _isLoading = false;
         });
@@ -262,11 +288,14 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     });
 
     try {
+      print('✅ Marcando item ${item.id} como resuelto, estado actual: ${item.estado}');
       final notas = _notesControllers[item.id]?.text.trim();
       final response = await _apiService.markItemResolved(
         item.id,
         notasTecnico: notas,
       );
+
+      print('✅ Respuesta de markItemResolved: $response');
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -281,9 +310,16 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
         );
       }
 
-      // Recargar ticket
+      // Recargar ticket con un pequeño delay
+      await Future.delayed(const Duration(milliseconds: 500));
       await _reloadTicket();
+
+      print('📋 Ticket recargado después de marcar resuelto. Estados de items:');
+      for (var i in _ticket.itemsEquipo) {
+        print('  - Item ${i.id}: ${i.estado}');
+      }
     } catch (e) {
+      print('❌ Error al marcar como resuelto: $e');
       setState(() {
         _isLoading = false;
       });
@@ -559,6 +595,18 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
       });
 
       try {
+        // Refrescar ticket antes de cerrar para asegurar datos actualizados
+        print('🔄 Refrescando ticket antes de cerrar...');
+        await _reloadTicket(showLoading: false);
+
+        print('🎯 Intentando cerrar ticket con ID: ${_ticket.id}');
+        print('🎯 Tipo de ID: ${_ticket.id.runtimeType}');
+        print('🎯 Es propietario: $_isOwner');
+        print('🎯 Usuario actual: $_currentUserId');
+        print('🎯 Asignado a: ${_ticket.asignado?.id}');
+        print('🎯 Estado del ticket: ${_ticket.estado}');
+        print('🎯 Estados de items: ${_ticket.itemsEquipo.map((i) => "${i.id}:${i.estado}").join(", ")}');
+
         await _apiService.closeTicket(_ticket.id);
 
         if (mounted) {
@@ -1688,7 +1736,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                       ),
                     ),
                   ),
-                ] else if (item.estado == 'REPARADO') ...[
+                ] else if (item.estado == 'REPARADO' || item.estado == 'CERRADO') ...[
                   // Mostrar check verde y notas si existen
                   Container(
                     padding: const EdgeInsets.all(12),
@@ -1710,7 +1758,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                         SizedBox(width: 12),
                         Expanded(
                           child: Text(
-                            'Equipo Reparado',
+                            item.estado == 'CERRADO' ? 'Equipo Cerrado' : 'Equipo Reparado',
                             style: TextStyle(
                               color: Colors.green,
                               fontSize: 16,
@@ -1742,7 +1790,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Notas:',
+                            'Notas del Técnico:',
                             style: TextStyle(
                               color: palette.mutedForeground,
                               fontSize: 12,
@@ -1761,6 +1809,38 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                       ),
                     ),
                   ],
+                ] else ...[
+                  // Estado desconocido - mostrar info de debug
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.orange.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: Colors.orange.withOpacity(0.3),
+                        width: 1,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.help_outline,
+                          color: Colors.orange,
+                          size: 20,
+                        ),
+                        SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Estado: ${item.estado}',
+                            style: TextStyle(
+                              color: Colors.orange,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
               ],
             ),

@@ -26,6 +26,8 @@ class _MapTabState extends State<MapTab> {
   }
 
   Future<void> _loadPisos() async {
+    if (!mounted) return;
+
     setState(() {
       _isLoading = true;
       _error = null;
@@ -33,11 +35,15 @@ class _MapTabState extends State<MapTab> {
 
     try {
       final response = await _apiService.getFloors();
+      if (!mounted) return;
+
       setState(() {
         _pisos = response.map((json) => Piso.fromJson(json)).toList();
         _isLoading = false;
       });
     } catch (e) {
+      if (!mounted) return;
+
       setState(() {
         _error = e.toString();
         _isLoading = false;
