@@ -158,20 +158,14 @@ export async function POST(
 
         // Solo actualizar si se proporcionó una nueva descripción y no está vacía
         if (itemId && nuevaDescripcion && nuevaDescripcion.trim() !== '' && itemsValidos.includes(itemId)) {
-          // Obtener el item actual para preservar la descripción original
-          const itemActual = ticket.itemsEquipo.find(item => item.id === itemId);
-          if (itemActual) {
-            const descripcionOriginal = itemActual.descripcionFalla || '';
-            const descripcionActualizada = `${descripcionOriginal} --- REABIERTO: ${nuevaDescripcion.trim()}`;
-
-            await prisma.ticketEquipoItem.update({
-              where: { id: itemId },
-              data: {
-                descripcionFalla: descripcionActualizada,
-              },
-            });
-            console.log(`✏️ Descripción de falla actualizada para item #${itemId} (preservando original)`);
-          }
+          // Simplemente reemplazar la descripción con la nueva (sin concatenar)
+          await prisma.ticketEquipoItem.update({
+            where: { id: itemId },
+            data: {
+              descripcionFalla: nuevaDescripcion.trim(),
+            },
+          });
+          console.log(`✏️ Descripción de falla reemplazada para item #${itemId}`);
         }
       }
     }

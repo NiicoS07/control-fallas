@@ -69,14 +69,20 @@ interface Ticket {
   createdAt?: string;
   updatedAt?: string;
   asignadoANombre?: string | null;
+  reaperturas?: number;
   itemsEquipo?: Array<{
     id: number;
     equipoId: number;
     descripcionFalla?: string | null;
     estado?: string;
+    tipoFalla?: {
+      id: number;
+      nombre: string;
+    };
     equipo?: {
       id: number;
       codigoQR?: string | null;
+      identificador?: string | null;
       tipo?: { nombre: string; icono?: string };
       marca?: { nombre: string };
       modelo?: { nombre: string };

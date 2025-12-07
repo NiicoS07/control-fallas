@@ -13,14 +13,17 @@ interface Ticket {
   createdAt?: string;
   updatedAt?: string;
   asignadoANombre?: string | null;
+  reaperturas?: number;
   itemsEquipo?: Array<{
     id: number;
     equipoId: number;
     descripcionFalla?: string | null;
+    tipoFalla?: { id: number; nombre: string } | null;
     estado?: string;
     equipo?: {
       id: number;
       codigoQR?: string | null;
+      identificador?: string | null;
       tipo?: { nombre: string; icono?: string };
       marca?: { nombre: string };
       modelo?: { nombre: string };
@@ -140,9 +143,11 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
   const [reopening, setReopening] = useState(false);
   const [showReopenConfirm, setShowReopenConfirm] = useState(false);
   const [reopenError, setReopenError] = useState<string | null>(null);
+  const [chatOpen, setChatOpen] = useState(false); // Chat cerrado por defecto
   const [reopenMotivo, setReopenMotivo] = useState('');
   const [selectedEquipos, setSelectedEquipos] = useState<number[]>([]); // IDs de TicketEquipoItem seleccionados
   const [equipoFallas, setEquipoFallas] = useState<Record<number, { descripcion: string; tipoFallaId?: number }>>({});
+  const [expandedEquipo, setExpandedEquipo] = useState<number | null>(null); // Para controlar qué card está expandido
 
   // Estado local para el ticket que se actualiza con polling
   // Asegurar que los comentarios estén en orden ascendente (más viejos primero)
@@ -285,13 +290,13 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
         });
         return prev.filter(id => id !== itemId);
       } else {
-        // Seleccionar: agregar al array e inicializar su falla
+        // Seleccionar: agregar al array con descripción vacía (debe llenarla obligatoriamente)
         const item = localTicket.itemsEquipo?.find(i => i.id === itemId);
         if (item) {
           setEquipoFallas(prevFallas => ({
             ...prevFallas,
             [itemId]: {
-              descripcion: item.descripcionFalla || '',
+              descripcion: '', // Campo vacío - debe llenarse obligatoriamente
               tipoFallaId: undefined,
             }
           }));
@@ -310,11 +315,11 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
       const allIds = localTicket.itemsEquipo?.map(item => item.id) || [];
       setSelectedEquipos(allIds);
 
-      // Inicializar fallas para todos los equipos
+      // Inicializar fallas para todos los equipos con descripción vacía (obligatorio llenar)
       const fallas: Record<number, { descripcion: string; tipoFallaId?: number }> = {};
       localTicket.itemsEquipo?.forEach(item => {
         fallas[item.id] = {
-          descripcion: item.descripcionFalla || '',
+          descripcion: '', // Campo vacío - debe llenarse obligatoriamente
           tipoFallaId: undefined,
         };
       });
@@ -440,219 +445,618 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-      <div className="relative mx-4 w-full max-w-3xl max-h-[90vh] overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl">
-        {/* Header */}
-        <div className="sticky top-0 z-10 border-b border-gray-200 bg-gradient-to-r from-white via-white to-gray-50 px-6 py-4">
-          <div className="flex items-start justify-between gap-4">
-            <div className="flex-1">
-              <div className="flex items-center gap-3">
-                <h2 className="text-xl font-bold text-gray-900">{localTicket.titulo}</h2>
-                <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold ${meta.badge}`}>
-                  <span className={`h-2 w-2 rounded-full ${meta.dot}`} />
-                  {meta.label}
-                </span>
+    <>
+      <style>{`
+        @keyframes slideInLeft {
+          from {
+            transform: translate(calc(-50% + 10rem), -50%);
+            opacity: 0;
+          }
+          to {
+            transform: translate(calc(-50% - 31rem), -50%);
+            opacity: 1;
+          }
+        }
+        @keyframes slideOutRight {
+          from {
+            transform: translate(calc(-50% - 31rem), -50%);
+            opacity: 1;
+          }
+          to {
+            transform: translate(calc(-50% + 10rem), -50%);
+            opacity: 0;
+          }
+        }
+      `}</style>
+
+      {/* Modal de Reapertura - Overlay separado */}
+      {showReopenConfirm && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 backdrop-blur-sm">
+          <div className="relative mx-4 w-full max-w-2xl max-h-[90vh] flex flex-col rounded-xl bg-white shadow-2xl overflow-hidden">
+            {/* Header */}
+            <div className="flex items-center justify-between p-4 sm:p-6 bg-gradient-to-r from-green-600 to-green-500 rounded-t-xl">
+              <div>
+                <h2 className="text-lg sm:text-xl font-bold text-white">Reabrir Ticket</h2>
+                <p className="text-sm text-green-100">
+                  {localTicket.titulo} - #{localTicket.id}
+                </p>
               </div>
-              <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-gray-500">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="font-mono text-xs font-semibold text-gray-600">#{localTicket.id}</span>
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Clock className="h-4 w-4" />
-                  {formatRelativeTime(lastUpdate)}
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Cpu className="h-4 w-4 text-red-500" />
-                  {localTicket.itemsEquipo?.length ?? 0} equipos
-                </span>
-                {localTicket.asignadoANombre && (
-                  <span className="inline-flex items-center gap-1.5">
-                    <Users className="h-4 w-4" />
-                    {localTicket.asignadoANombre}
-                  </span>
+              <button
+                onClick={() => {
+                  setShowReopenConfirm(false);
+                  setReopenMotivo('');
+                  setSelectedEquipos([]);
+                  setEquipoFallas({});
+                  setExpandedEquipo(null);
+                }}
+                className="text-white/80 hover:text-white transition"
+              >
+                <X className="h-6 w-6" />
+              </button>
+            </div>
+
+            {/* Formulario de Reapertura */}
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+              <div className="flex flex-col gap-3 w-full">
+                <div className="flex items-center gap-2 rounded-xl border border-green-300 bg-green-50 px-3 py-2">
+                  <AlertTriangle className="h-4 w-4 text-green-600" />
+                  <span className="text-sm font-medium text-green-700">Selecciona los equipos a reabrir</span>
+                </div>
+
+                {/* Selección de equipos */}
+                <div className="rounded-xl border-2 border-green-200 bg-white p-2 max-h-96 overflow-y-auto">
+                  {/* Checkbox para seleccionar todos */}
+                  <label className="flex items-center gap-2 pb-2 mb-2 border-b border-gray-200 cursor-pointer hover:bg-gray-50 px-2 py-1 rounded">
+                    <input
+                      type="checkbox"
+                      checked={selectedEquipos.length === localTicket.itemsEquipo?.length && localTicket.itemsEquipo?.length > 0}
+                      onChange={toggleSelectAll}
+                      className="w-4 h-4 text-green-600 rounded focus:ring-green-500"
+                    />
+                    <span className="text-sm font-semibold text-gray-700">
+                      Seleccionar todos ({localTicket.itemsEquipo?.length || 0})
+                    </span>
+                  </label>
+
+                  {/* Cards de equipos expandibles */}
+                  <div className="space-y-2">
+                    {(localTicket.itemsEquipo || []).map((item, idx) => {
+                      const isSelected = selectedEquipos.includes(item.id);
+                      const isExpanded = expandedEquipo === item.id;
+                      const hasDescription = equipoFallas[item.id]?.descripcion?.trim();
+
+                      return (
+                        <div
+                          key={item.id}
+                          className={`relative rounded-xl border-2 transition-all ${
+                            isSelected
+                              ? 'border-green-400 bg-gradient-to-br from-green-50 to-green-100/50 shadow-md'
+                              : 'border-gray-200 bg-white hover:border-gray-300'
+                          }`}
+                        >
+                          {/* Badge de número */}
+                          <div className="absolute -top-2 -left-2 flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-green-500 to-green-600 text-xs font-bold text-white shadow-lg border-2 border-white z-10">
+                            {idx + 1}
+                          </div>
+
+                          {/* Warning badge si falta descripción */}
+                          {isSelected && !hasDescription && (
+                            <div className="absolute -top-2 -right-2 flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-orange-500 to-orange-600 text-white shadow-lg border-2 border-white z-10">
+                              <AlertTriangle className="h-3.5 w-3.5" />
+                            </div>
+                          )}
+
+                          {/* Header del card */}
+                          <div className="flex items-center gap-3 p-3">
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              onChange={() => {
+                                toggleEquipoSelection(item.id);
+                                if (!isSelected) {
+                                  setExpandedEquipo(item.id);
+                                }
+                              }}
+                              className="w-4 h-4 text-green-600 rounded focus:ring-green-500 cursor-pointer"
+                            />
+
+                            <div className={`flex h-9 w-9 items-center justify-center rounded-lg transition-colors ${
+                              isSelected
+                                ? 'bg-gradient-to-br from-green-600 to-green-700 text-white'
+                                : 'bg-gradient-to-br from-gray-100 to-gray-200 text-gray-600'
+                            }`}>
+                              <Cpu className="h-5 w-5" />
+                            </div>
+
+                            <button
+                              onClick={() => {
+                                if (isSelected) {
+                                  setExpandedEquipo(isExpanded ? null : item.id);
+                                }
+                              }}
+                              disabled={!isSelected}
+                              className="flex-1 flex items-center justify-between gap-2 text-left group"
+                            >
+                              <div>
+                                <p className="text-sm font-bold text-gray-900">
+                                  {item.equipo?.tipo?.nombre || "Equipo"}
+                                </p>
+                                {item.equipo?.identificador && (
+                                  <p className="text-xs text-gray-500 font-mono">
+                                    ID: {item.equipo.identificador}
+                                  </p>
+                                )}
+                              </div>
+
+                              {isSelected && (
+                                <svg
+                                  className={`h-5 w-5 text-green-600 transition-transform ${isExpanded ? 'rotate-180' : ''}`}
+                                  fill="none"
+                                  viewBox="0 0 24 24"
+                                  stroke="currentColor"
+                                  strokeWidth={2.5}
+                                >
+                                  <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                                </svg>
+                              )}
+                            </button>
+                          </div>
+
+                          {/* Contenido expandible */}
+                          {isSelected && isExpanded && (
+                            <div className="px-3 pb-3 space-y-2 border-t border-green-200/60">
+                              {/* Info del equipo */}
+                              <div className="mt-2 p-2 bg-white/70 rounded-lg space-y-1.5">
+                                {item.equipo?.marca && (
+                                  <div className="flex items-center gap-2 text-xs">
+                                    <span className="font-semibold text-gray-600">Marca:</span>
+                                    <span className="text-gray-700">{item.equipo.marca.nombre} {item.equipo.modelo?.nombre || ''}</span>
+                                  </div>
+                                )}
+                                {item.tipoFalla && (
+                                  <div className="flex items-center gap-2 text-xs">
+                                    <span className="font-semibold text-gray-600">Tipo:</span>
+                                    <span className="inline-flex items-center gap-1 rounded-md bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700 border border-blue-200">
+                                      {item.tipoFalla.nombre}
+                                    </span>
+                                  </div>
+                                )}
+                              </div>
+
+                              {/* Falla original */}
+                              <div>
+                                <p className="text-[10px] font-bold text-gray-600 uppercase tracking-wide mb-1">
+                                  Falla original:
+                                </p>
+                                <div className="bg-white border border-gray-200 rounded-lg px-3 py-2 text-xs text-gray-700">
+                                  {(item as any).descripcionFallaOriginal || item.descripcionFalla || "Sin descripción"}
+                                </div>
+                              </div>
+
+                              {/* Nueva falla */}
+                              <div>
+                                <p className="text-[10px] font-bold text-green-700 uppercase tracking-wide mb-1 flex items-center gap-1">
+                                  Nueva falla:
+                                  <span className="text-red-500">*</span>
+                                </p>
+                                <textarea
+                                  value={equipoFallas[item.id]?.descripcion || ''}
+                                  onChange={(e) => {
+                                    setEquipoFallas(prev => ({
+                                      ...prev,
+                                      [item.id]: {
+                                        ...prev[item.id],
+                                        descripcion: e.target.value
+                                      }
+                                    }));
+                                  }}
+                                  placeholder="Describe la nueva falla reportada..."
+                                  rows={3}
+                                  className="w-full text-sm border-2 border-green-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 resize-none"
+                                />
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Contador de equipos seleccionados */}
+                <div className="text-center text-sm text-gray-600">
+                  {selectedEquipos.length} de {localTicket.itemsEquipo?.length || 0} equipos seleccionados
+                </div>
+
+                {/* Motivo de reapertura */}
+                <input
+                  type="text"
+                  value={reopenMotivo}
+                  onChange={(e) => setReopenMotivo(e.target.value)}
+                  placeholder="Motivo de reapertura (ej: El problema persiste)"
+                  className="w-full rounded-xl border border-gray-300 bg-white px-4 py-2 text-sm focus:border-green-500 focus:outline-none focus:ring-2 focus:ring-green-500/20"
+                />
+
+                {/* Mensaje de validación */}
+                {(selectedEquipos.length === 0 ||
+                  !reopenMotivo.trim() ||
+                  selectedEquipos.some(itemId => !equipoFallas[itemId]?.descripcion?.trim())) && (
+                  <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-700">
+                    <p className="font-semibold mb-1">⚠️ Completa todos los campos obligatorios:</p>
+                    <ul className="list-disc list-inside space-y-0.5">
+                      {selectedEquipos.length === 0 && <li>Selecciona al menos un equipo</li>}
+                      {!reopenMotivo.trim() && <li>Ingresa el motivo de reapertura</li>}
+                      {selectedEquipos.some(itemId => !equipoFallas[itemId]?.descripcion?.trim()) && (
+                        <li>Describe la nueva falla de cada equipo seleccionado</li>
+                      )}
+                    </ul>
+                  </div>
                 )}
+
+                {/* Mensaje de error */}
+                {reopenError && (
+                  <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 flex items-center gap-2">
+                    <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0" />
+                    <p className="text-sm font-medium text-red-700">{reopenError}</p>
+                  </div>
+                )}
+
+                {/* Botones de acción */}
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={handleReopenTicket}
+                    disabled={
+                      reopening ||
+                      selectedEquipos.length === 0 ||
+                      !reopenMotivo.trim() ||
+                      selectedEquipos.some(itemId => !equipoFallas[itemId]?.descripcion?.trim())
+                    }
+                    className="inline-flex items-center gap-2 rounded-xl bg-green-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-green-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {reopening ? 'Reabriendo...' : `Reabrir ${selectedEquipos.length} equipo${selectedEquipos.length !== 1 ? 's' : ''}`}
+                  </button>
+                  <button
+                    onClick={() => {
+                      setShowReopenConfirm(false);
+                      setReopenMotivo('');
+                      setSelectedEquipos([]);
+                      setEquipoFallas({});
+                      setExpandedEquipo(null);
+                    }}
+                    disabled={reopening}
+                    className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"
+                  >
+                    Cancelar
+                  </button>
+                </div>
               </div>
             </div>
-            <button
-              onClick={onClose}
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 transition hover:bg-gray-100 hover:text-gray-600"
-            >
-              <X className="h-5 w-5" />
-            </button>
           </div>
         </div>
+      )}
 
-        {/* Content */}
-        <div className="overflow-y-auto max-h-[calc(90vh-200px)] px-6 py-4 space-y-4">
-          {/* Descripción General */}
-          {localTicket.descripcion?.trim() && (
-            <div className="rounded-xl border border-blue-200 bg-blue-50 p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-blue-700 mb-2">
-                Notas generales
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+        {/* Botón Tab para abrir/cerrar - Separado del contenedor del chat pero se mueve con él */}
+        <button
+          onClick={() => setChatOpen(!chatOpen)}
+          className="fixed top-1/2 -translate-y-1/2 bg-red-600 hover:bg-red-700 text-white px-2.5 py-5 rounded-l-xl shadow-xl flex flex-col items-center gap-1.5 transition-all duration-400 ease-out"
+          style={{
+            zIndex: 60,
+            left: chatOpen
+              ? 'calc(50% - 41rem - 2.5rem)'
+              : 'calc(50% - 20.5rem - 3rem)'
+          }}
+          title={chatOpen ? "Cerrar Chat" : "Abrir Chat con Soporte"}
+        >
+          <MessageSquare className="h-5 w-5" />
+          <svg
+            className={`h-4 w-4 transition-transform duration-300 ${chatOpen ? 'rotate-180' : ''}`}
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2.5}
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+          </svg>
+          {allComments && allComments.length > 0 && (
+            <span
+              className="absolute -top-1 -right-1 h-5 w-5 rounded-full bg-red-500 text-white text-[10px] flex items-center justify-center font-bold shadow-lg border-2 border-white"
+              style={{ zIndex: 70 }}
+            >
+              {allComments.length}
+            </span>
+          )}
+        </button>
+
+        {/* Contenedor del Chat - Se mueve independientemente pero sincronizado */}
+        <div
+          className="fixed top-1/2 -translate-y-1/2 transition-all duration-400 ease-out"
+          style={{
+            left: chatOpen ? 'calc(50% - 41rem)' : 'calc(50% - 20.5rem)',
+            zIndex: 40
+          }}
+        >
+          {/* Panel Lateral de Chat */}
+          <div
+            className={`h-[55vh] w-80 bg-white shadow-2xl flex flex-col rounded-xl overflow-hidden transition-opacity duration-400 ${
+              chatOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'
+            }`}
+          >
+
+        {/* Header del Chat */}
+        <div className="bg-gradient-to-r from-red-600 to-red-500 px-4 py-3 flex items-center justify-between shrink-0 rounded-t-xl">
+          <div className="flex items-center gap-3">
+            <MessageSquare className="h-5 w-5 text-white" />
+            <div>
+              <p className="text-sm font-semibold text-white">
+                Chat con Soporte
               </p>
-              <p className="text-sm leading-relaxed text-blue-900">
-                {localTicket.descripcion}
+              <p className="text-xs text-red-100">
+                {allComments && allComments.length > 0
+                  ? `${allComments.length} mensaje${allComments.length === 1 ? '' : 's'}`
+                  : 'Sin mensajes aún'}
               </p>
+            </div>
+          </div>
+          <button
+            onClick={() => setChatOpen(false)}
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-white/80 transition hover:bg-white/20"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {/* Área de mensajes */}
+        <div
+          ref={chatContainerRef}
+          className="flex-1 overflow-y-auto p-4 space-y-3 bg-gray-50"
+        >
+          {allComments && allComments.length > 0 ? (
+            allComments.map((comentario) => {
+              const esProfesor = comentario.autorTipo === 'PROFESOR' || comentario.autorTipo === 'DOCENTE';
+
+              return (
+                <div
+                  key={comentario.id}
+                  className={`flex ${esProfesor ? 'justify-end' : 'justify-start'}`}
+                >
+                  <div className={`max-w-[75%] ${esProfesor ? 'items-end' : 'items-start'} flex flex-col gap-1`}>
+                    {/* Nombre del autor */}
+                    <span className="text-xs font-semibold text-gray-600">
+                      {comentario.autorNombre || 'Usuario'}
+                    </span>
+
+                    {/* Burbuja del mensaje */}
+                    <div
+                      className={`rounded-2xl px-4 py-2.5 ${
+                        esProfesor
+                          ? 'bg-gradient-to-br from-red-500 to-red-600 text-white rounded-br-sm'
+                          : 'bg-gray-100 text-gray-800 border border-gray-200 rounded-bl-sm'
+                      }`}
+                    >
+                      <p className="text-sm leading-relaxed break-words">
+                        {comentario.mensaje}
+                      </p>
+                    </div>
+
+                    {/* Timestamp con indicadores de estado */}
+                    <div className="flex items-center gap-1 text-xs text-gray-500">
+                      <span>{formatRelativeTime(comentario.createdAt)}</span>
+                      {esProfesor && (
+                        <>
+                          {comentario.status === 'sending' ? (
+                            <Clock className="h-3 w-3 text-gray-400" />
+                          ) : comentario.status === 'sent' ? (
+                            <CheckCheck className="h-3.5 w-3.5 text-gray-400" />
+                          ) : (
+                            <CheckCheck className="h-3.5 w-3.5 text-gray-400" />
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          ) : (
+            <div className="h-full flex items-center justify-center">
+              <div className="text-center text-gray-400">
+                <MessageSquare className="h-12 w-12 mx-auto mb-2 opacity-50" />
+                <p className="text-sm font-medium">Sin mensajes aún</p>
+                <p className="text-xs mt-1">Inicia la conversación</p>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Input para enviar mensaje - Fijo al final */}
+        <div className="border-t border-gray-200 bg-white p-3 shrink-0">
+          {errorMensaje && (
+            <div className="mb-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 flex items-center gap-2">
+              <AlertCircle className="h-4 w-4 text-red-600 flex-shrink-0" />
+              <p className="text-xs font-medium text-red-700">{errorMensaje}</p>
             </div>
           )}
 
-          {/* Equipos */}
-          <div>
-            <h3 className="mb-3 text-sm font-bold text-gray-800">
-              Equipos con Seguimiento Individual
-            </h3>
-            <div className="space-y-2">
-              {(localTicket.itemsEquipo || []).map((item, idx) => {
-                const itemMeta = getTicketStatusMeta(item.estado || 'PENDIENTE');
-                return (
-                  <div
-                    key={item.id}
-                    className="flex flex-col gap-2 rounded-xl border-2 border-gray-200 bg-white px-4 py-3 shadow-sm hover:border-red-300 transition-colors"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-3">
-                        <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-red-500 to-red-600 flex items-center justify-center text-white font-bold text-sm">
-                          {idx + 1}
-                        </div>
-                        <div>
-                          <p className="text-sm font-bold text-gray-800">
-                            {item.equipo?.tipo?.nombre || "Equipo"}
-                          </p>
-                          {item.equipo?.marca && (
-                            <p className="text-xs text-gray-500">
-                              {item.equipo.marca.nombre} {item.equipo.modelo?.nombre || ''}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                      <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${itemMeta.badge}`}>
-                        <span className={`h-2 w-2 rounded-full ${itemMeta.dot}`} />
-                        {itemMeta.label}
-                      </span>
-                    </div>
-                    <div className="pl-11">
-                      <p className="text-sm text-gray-700 leading-relaxed">
-                        {item.descripcionFalla || "Sin descripción de la falla"}
-                      </p>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+          <form onSubmit={handleEnviarMensaje} className="flex flex-col gap-2">
+            <input
+              type="text"
+              value={mensajeNuevo}
+              onChange={(e) => setMensajeNuevo(e.target.value)}
+              placeholder="Escribe tu mensaje..."
+              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-500/20"
+            />
+            <button
+              type="submit"
+              disabled={!mensajeNuevo.trim()}
+              className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-500 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <Send className="h-4 w-4" />
+              Enviar
+            </button>
+          </form>
+        </div>
           </div>
+        </div>
 
-          {/* Chat Bidireccional - RF012 */}
-          <div className="rounded-xl border-2 border-blue-200 bg-gradient-to-br from-blue-50 to-white overflow-hidden">
-            {/* Header del Chat */}
-            <div className="bg-gradient-to-r from-blue-600 to-blue-500 px-4 py-3 flex items-center gap-3">
-              <MessageSquare className="h-5 w-5 text-white" />
-              <div className="flex-1">
-                <p className="text-sm font-semibold text-white">
-                  Chat con Soporte Técnico
-                </p>
-                <p className="text-xs text-blue-100">
-                  {allComments && allComments.length > 0
-                    ? `${allComments.length} mensaje${allComments.length === 1 ? '' : 's'}`
-                    : 'Sin mensajes aún'}
-                </p>
+      <div className="relative mx-4 w-full max-w-2xl max-h-[90vh] flex flex-col rounded-xl bg-white shadow-2xl z-50 overflow-hidden">
+        {/* Header */}
+        <div className="flex items-center justify-between p-4 sm:p-6 bg-gradient-to-r from-red-600 to-red-500 rounded-t-xl">
+          <div>
+            <h2 className="text-lg sm:text-xl font-bold text-white">{localTicket.titulo}</h2>
+            <p className="text-sm text-red-100">
+              #{localTicket.id} · {meta.label}
+            </p>
+          </div>
+          <button
+            onClick={onClose}
+            className="text-white/80 hover:text-white transition"
+          >
+            <X className="h-6 w-6" />
+          </button>
+        </div>
+
+        {/* Main Content */}
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+          <div className="space-y-6">
+            {/* Información del Ticket */}
+            <div>
+              <h3 className="text-sm font-semibold text-gray-700 mb-3">Información del Ticket</h3>
+              <div className="bg-gray-50 rounded-lg p-4 space-y-2 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-gray-600">Estado:</span>
+                  <span className={`font-semibold ${meta.badge.includes('green') ? 'text-green-700' : meta.badge.includes('yellow') ? 'text-yellow-700' : meta.badge.includes('blue') ? 'text-blue-700' : 'text-red-700'}`}>
+                    {meta.label}
+                  </span>
+                </div>
+                {localTicket.createdAt && (
+                  <div className="flex justify-between">
+                    <span className="text-gray-600">Fecha de creación:</span>
+                    <span className="font-semibold text-gray-900">
+                      {new Date(localTicket.createdAt).toLocaleDateString('es-ES', {
+                        day: '2-digit',
+                        month: '2-digit',
+                        year: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit'
+                      })}
+                    </span>
+                  </div>
+                )}
+                <div className="flex justify-between">
+                  <span className="text-gray-600">Equipos:</span>
+                  <span className="font-semibold text-gray-900">{localTicket.itemsEquipo?.length ?? 0}</span>
+                </div>
+                {localTicket.asignadoANombre && (
+                  <div className="flex justify-between">
+                    <span className="text-gray-600">Asignado a:</span>
+                    <span className="font-semibold text-gray-900">{localTicket.asignadoANombre}</span>
+                  </div>
+                )}
+                {localTicket.reaperturas !== undefined && localTicket.reaperturas > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-gray-600">Reaperturas:</span>
+                    <span className="font-semibold text-orange-600">{localTicket.reaperturas}</span>
+                  </div>
+                )}
+                <div className="flex justify-between">
+                  <span className="text-gray-600">Actualizado:</span>
+                  <span className="font-semibold text-gray-900">{formatRelativeTime(lastUpdate)}</span>
+                </div>
               </div>
             </div>
 
-            {/* Área de mensajes */}
-            <div
-              ref={chatContainerRef}
-              className="h-64 overflow-y-auto p-4 space-y-3 bg-white"
-            >
-              {allComments && allComments.length > 0 ? (
-                allComments.map((comentario) => {
-                  const esProfesor = comentario.autorTipo === 'PROFESOR' || comentario.autorTipo === 'DOCENTE';
+            {/* Descripción General */}
+            {localTicket.descripcion?.trim() && (
+              <div>
+                <h3 className="text-sm font-semibold text-gray-700 mb-2">Notas Generales</h3>
+                <p className="text-sm text-gray-600 bg-gray-50 rounded-lg p-4">
+                  {localTicket.descripcion}
+                </p>
+              </div>
+            )}
 
+            {/* Equipos */}
+            <div>
+              <h3 className="text-sm font-semibold text-gray-700 mb-3">Equipos Reportados</h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {(localTicket.itemsEquipo || []).map((item, idx) => {
+                  const itemMeta = getTicketStatusMeta(item.estado || 'PENDIENTE');
                   return (
                     <div
-                      key={comentario.id}
-                      className={`flex ${esProfesor ? 'justify-end' : 'justify-start'}`}
+                      key={item.id}
+                      className="relative bg-gradient-to-br from-white to-gray-50 border border-gray-200 rounded-xl p-4 hover:shadow-md transition-all hover:border-gray-300 group"
                     >
-                      <div className={`max-w-[75%] ${esProfesor ? 'items-end' : 'items-start'} flex flex-col gap-1`}>
-                        {/* Nombre del autor */}
-                        <span className={`text-xs font-semibold ${esProfesor ? 'text-blue-700' : 'text-gray-600'}`}>
-                          {comentario.autorNombre || 'Usuario'}
-                        </span>
+                      {/* Badge de número */}
+                      <div className="absolute -top-2 -left-2 flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-red-500 to-red-600 text-xs font-bold text-white shadow-lg border-2 border-white">
+                        {idx + 1}
+                      </div>
 
-                        {/* Burbuja del mensaje */}
-                        <div
-                          className={`rounded-2xl px-4 py-2.5 ${
-                            esProfesor
-                              ? 'bg-gradient-to-br from-blue-500 to-blue-600 text-white rounded-br-sm'
-                              : 'bg-gray-100 text-gray-800 border border-gray-200 rounded-bl-sm'
-                          }`}
-                        >
-                          <p className="text-sm leading-relaxed break-words">
-                            {comentario.mensaje}
-                          </p>
+                      {/* Badge de estado */}
+                      <div className="absolute -top-2 -right-2">
+                        <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold shadow-md ${itemMeta.badge}`}>
+                          <span className={`h-1.5 w-1.5 rounded-full ${itemMeta.dot}`} />
+                          {itemMeta.label}
+                        </span>
+                      </div>
+
+                      {/* Contenido del card */}
+                      <div className="mt-3">
+                        {/* Icono y nombre del equipo */}
+                        <div className="flex items-start gap-3 mb-3">
+                          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-gradient-to-br from-red-100 to-red-50 text-red-600 group-hover:from-red-200 group-hover:to-red-100 transition-colors">
+                            <Cpu className="h-5 w-5" />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-bold text-gray-900 truncate">
+                              {item.equipo?.tipo?.nombre || "Equipo"}
+                            </p>
+                            {item.equipo?.identificador && (
+                              <p className="text-xs text-gray-500 font-mono mt-0.5">
+                                ID: {item.equipo.identificador}
+                              </p>
+                            )}
+                          </div>
                         </div>
 
-                        {/* Timestamp con indicadores de estado */}
-                        <div className={`flex items-center gap-1 text-xs ${esProfesor ? 'text-blue-600' : 'text-gray-500'}`}>
-                          <span>{formatRelativeTime(comentario.createdAt)}</span>
-                          {esProfesor && (
-                            <>
-                              {comentario.status === 'sending' ? (
-                                <Clock className="h-3 w-3 text-gray-400" />
-                              ) : comentario.status === 'sent' ? (
-                                <CheckCheck className="h-3.5 w-3.5 text-gray-400" />
-                              ) : (
-                                <CheckCheck className="h-3.5 w-3.5 text-blue-500" />
-                              )}
-                            </>
+                        {/* Información adicional */}
+                        <div className="space-y-2">
+                          {item.equipo?.marca && (
+                            <div className="flex items-center gap-2 text-xs text-gray-600">
+                              <span className="font-medium">Marca:</span>
+                              <span>{item.equipo.marca.nombre} {item.equipo.modelo?.nombre || ''}</span>
+                            </div>
                           )}
+                          {item.tipoFalla && (
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-medium text-gray-600">Tipo:</span>
+                              <span className="inline-flex items-center gap-1 rounded-md bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700 border border-blue-200">
+                                {item.tipoFalla.nombre}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Descripción de la falla */}
+                        <div className="mt-3 pt-3 border-t border-gray-200">
+                          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">
+                            Descripción:
+                          </p>
+                          <p className="text-sm text-gray-700 leading-relaxed">
+                            {item.descripcionFalla || "Sin descripción de la falla"}
+                          </p>
                         </div>
                       </div>
                     </div>
                   );
-                })
-              ) : (
-                <div className="h-full flex items-center justify-center">
-                  <div className="text-center text-gray-400">
-                    <MessageSquare className="h-12 w-12 mx-auto mb-2 opacity-50" />
-                    <p className="text-sm font-medium">Sin mensajes aún</p>
-                    <p className="text-xs mt-1">Inicia la conversación con soporte técnico</p>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Input para enviar mensaje */}
-            <div className="border-t-2 border-blue-100 bg-gray-50 p-3">
-              {errorMensaje && (
-                <div className="mb-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 flex items-center gap-2">
-                  <AlertCircle className="h-4 w-4 text-red-600 flex-shrink-0" />
-                  <p className="text-xs font-medium text-red-700">{errorMensaje}</p>
-                </div>
-              )}
-
-              <form onSubmit={handleEnviarMensaje} className="flex gap-2">
-                <input
-                  type="text"
-                  value={mensajeNuevo}
-                  onChange={(e) => setMensajeNuevo(e.target.value)}
-                  placeholder="Escribe tu mensaje..."
-                  className="flex-1 rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                />
-                <button
-                  type="submit"
-                  disabled={!mensajeNuevo.trim()}
-                  className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  <Send className="h-4 w-4" />
-                  Enviar
-                </button>
-              </form>
+                })}
+              </div>
             </div>
           </div>
         </div>
 
         {/* Footer con botones de acción */}
-        <div className="sticky bottom-0 border-t border-gray-200 bg-white px-6 py-4">
+        <div className="border-t border-gray-200 bg-white p-4 sm:p-6">
           {/* Mensajes de error */}
           {cancelError && (
             <div className="mb-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 flex items-center gap-2">
@@ -669,8 +1073,8 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
 
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              {/* Botón Editar - RF017 */}
-              {!isClosed && onEdit && (
+              {/* Botón Editar - RF017 - Solo disponible cuando el ticket está PENDIENTE (no ha sido tomado por soporte) */}
+              {isPending && onEdit && (
                 <button
                   onClick={() => onEdit(localTicket.id)}
                   className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-sm font-semibold text-blue-700 transition hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
@@ -718,163 +1122,30 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
 
               {/* Botón Reabrir - RF029 */}
               {isCerrado && userToken && (
-                <>
-                  {!showReopenConfirm ? (
-                    <button
-                      onClick={() => {
-                        setShowReopenConfirm(true);
-                        // Auto-seleccionar todos los equipos por defecto e inicializar sus fallas
-                        const allIds = localTicket.itemsEquipo?.map(item => item.id) || [];
-                        setSelectedEquipos(allIds);
+                <button
+                  onClick={() => {
+                    setShowReopenConfirm(true);
+                    // Auto-seleccionar todos los equipos por defecto e inicializar sus fallas
+                    const allIds = localTicket.itemsEquipo?.map(item => item.id) || [];
+                    setSelectedEquipos(allIds);
 
-                        const fallas: Record<number, { descripcion: string; tipoFallaId?: number }> = {};
-                        localTicket.itemsEquipo?.forEach(item => {
-                          fallas[item.id] = {
-                            descripcion: item.descripcionFalla || '',
-                            tipoFallaId: undefined,
-                          };
-                        });
-                        setEquipoFallas(fallas);
-                      }}
-                      className="inline-flex items-center gap-2 rounded-xl border border-green-200 bg-green-50 px-4 py-2 text-sm font-semibold text-green-700 transition hover:bg-green-100 focus:outline-none focus:ring-2 focus:ring-green-500/40"
-                    >
-                      <RotateCcw className="h-4 w-4" />
-                      Reabrir Ticket
-                    </button>
-                  ) : (
-                    <div className="flex flex-col gap-3 w-full">
-                      <div className="flex items-center gap-2 rounded-xl border border-green-300 bg-green-50 px-3 py-2">
-                        <AlertTriangle className="h-4 w-4 text-green-600" />
-                        <span className="text-sm font-medium text-green-700">Selecciona los equipos a reabrir</span>
-                      </div>
-
-                      {/* Selección de equipos */}
-                      <div className="rounded-xl border-2 border-green-200 bg-white p-3 max-h-96 overflow-y-auto">
-                        {/* Checkbox para seleccionar todos */}
-                        <label className="flex items-center gap-2 pb-2 mb-2 border-b border-gray-200 cursor-pointer hover:bg-gray-50 px-2 py-1 rounded">
-                          <input
-                            type="checkbox"
-                            checked={selectedEquipos.length === localTicket.itemsEquipo?.length && localTicket.itemsEquipo?.length > 0}
-                            onChange={toggleSelectAll}
-                            className="w-4 h-4 text-green-600 rounded focus:ring-green-500"
-                          />
-                          <span className="text-sm font-semibold text-gray-700">
-                            Seleccionar todos ({localTicket.itemsEquipo?.length || 0})
-                          </span>
-                        </label>
-
-                        {/* Lista de equipos con checkboxes y campos editables */}
-                        <div className="space-y-2">
-                          {(localTicket.itemsEquipo || []).map((item, idx) => {
-                            const isSelected = selectedEquipos.includes(item.id);
-                            return (
-                              <div
-                                key={item.id}
-                                className={`rounded-lg border-2 transition ${
-                                  isSelected
-                                    ? 'border-green-400 bg-green-50'
-                                    : 'border-gray-200 bg-gray-50'
-                                }`}
-                              >
-                                {/* Header con checkbox y nombre del equipo */}
-                                <label className="flex items-start gap-2 cursor-pointer px-3 py-2">
-                                  <input
-                                    type="checkbox"
-                                    checked={isSelected}
-                                    onChange={() => toggleEquipoSelection(item.id)}
-                                    className="w-4 h-4 text-green-600 rounded focus:ring-green-500 mt-0.5"
-                                  />
-                                  <div className="flex-1 min-w-0">
-                                    <p className="text-sm font-semibold text-gray-800">
-                                      {idx + 1}. {item.equipo?.tipo?.nombre || "Equipo"}
-                                      {item.equipo?.marca && ` - ${item.equipo.marca.nombre}`}
-                                    </p>
-                                    {!isSelected && (
-                                      <p className="text-xs text-gray-500 mt-0.5">
-                                        Falla actual: {item.descripcionFalla || "Sin descripción"}
-                                      </p>
-                                    )}
-                                  </div>
-                                </label>
-
-                                {/* Editor de falla (solo si está seleccionado) */}
-                                {isSelected && (
-                                  <div className="px-3 pb-3 space-y-2">
-                                    <div className="text-xs font-semibold text-gray-600 uppercase tracking-wide">
-                                      Falla actual:
-                                    </div>
-                                    <div className="bg-white border border-gray-200 rounded px-2 py-1.5 text-xs text-gray-600">
-                                      {item.descripcionFalla || "Sin descripción"}
-                                    </div>
-                                    <div className="text-xs font-semibold text-green-700 uppercase tracking-wide mt-2">
-                                      Nueva descripción de falla:
-                                    </div>
-                                    <textarea
-                                      value={equipoFallas[item.id]?.descripcion || ''}
-                                      onChange={(e) => {
-                                        setEquipoFallas(prev => ({
-                                          ...prev,
-                                          [item.id]: {
-                                            ...prev[item.id],
-                                            descripcion: e.target.value
-                                          }
-                                        }));
-                                      }}
-                                      placeholder="Describe la nueva falla o modifica la existente..."
-                                      rows={2}
-                                      className="w-full text-xs border border-green-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent resize-none"
-                                    />
-                                    <p className="text-xs text-gray-500 italic">
-                                      Puedes modificar la descripción o dejarla igual si persiste el mismo problema
-                                    </p>
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      {/* Contador de equipos seleccionados */}
-                      <div className="text-center text-sm text-gray-600">
-                        {selectedEquipos.length} de {localTicket.itemsEquipo?.length || 0} equipos seleccionados
-                      </div>
-
-                      {/* Motivo de reapertura */}
-                      <input
-                        type="text"
-                        value={reopenMotivo}
-                        onChange={(e) => setReopenMotivo(e.target.value)}
-                        placeholder="Motivo de reapertura (ej: El problema persiste)"
-                        className="w-full rounded-xl border border-gray-300 bg-white px-4 py-2 text-sm focus:border-green-500 focus:outline-none focus:ring-2 focus:ring-green-500/20"
-                      />
-
-                      {/* Botones de acción */}
-                      <div className="flex items-center gap-2">
-                        <button
-                          onClick={handleReopenTicket}
-                          disabled={reopening || selectedEquipos.length === 0}
-                          className="inline-flex items-center gap-2 rounded-xl bg-green-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-green-500 disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                          {reopening ? 'Reabriendo...' : `Reabrir ${selectedEquipos.length} equipo${selectedEquipos.length !== 1 ? 's' : ''}`}
-                        </button>
-                        <button
-                          onClick={() => {
-                            setShowReopenConfirm(false);
-                            setReopenMotivo('');
-                            setSelectedEquipos([]);
-                            setEquipoFallas({});
-                          }}
-                          disabled={reopening}
-                          className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"
-                        >
-                          Cancelar
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </>
+                    const fallas: Record<number, { descripcion: string; tipoFallaId?: number }> = {};
+                    localTicket.itemsEquipo?.forEach(item => {
+                      fallas[item.id] = {
+                        descripcion: '', // Campo vacío - debe llenarse obligatoriamente
+                        tipoFallaId: undefined,
+                      };
+                    });
+                    setEquipoFallas(fallas);
+                  }}
+                  className="inline-flex items-center gap-2 rounded-xl border border-green-200 bg-green-50 px-4 py-2 text-sm font-semibold text-green-700 transition hover:bg-green-100 focus:outline-none focus:ring-2 focus:ring-green-500/40"
+                >
+                  <RotateCcw className="h-4 w-4" />
+                  Reabrir Ticket
+                </button>
               )}
+
+              {/* NOTA: El formulario de reapertura ahora está en un modal separado (líneas 472-685) que se muestra cuando showReopenConfirm es true */}
             </div>
 
             <button
@@ -887,6 +1158,7 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
         </div>
       </div>
     </div>
+  </>
   );
 }
 
