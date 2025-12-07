@@ -121,12 +121,9 @@ export async function POST(
       }
     }
 
-    // Guardar las notas técnicas actuales antes de reabrir (para el historial)
-    for (const item of ticket.itemsEquipo) {
-      if (itemsValidos.includes(item.id) && item.notasTecnico) {
-        notasTecnicasAnterioresMap[item.id.toString()] = item.notasTecnico;
-      }
-    }
+    // NO guardar notas técnicas aquí, se guardarán DESPUÉS cuando el técnico repare
+    // Las notas se actualizarán en el endpoint /api/tickets/items/[id] cuando se marca como resuelto
+    // Esto permite que cada reapertura muestre las notas del ciclo de reparación correspondiente
 
     // Crear registro de reapertura en el historial con las descripciones y notas técnicas anteriores
     const reapertura = await prisma.ticketReapertura.create({
@@ -138,7 +135,7 @@ export async function POST(
         motivo,
         equiposReabiertos: itemsValidos,
         descripcionesFallas: Object.keys(descripcionesFallasMap).length > 0 ? descripcionesFallasMap : undefined,
-        notasTecnicasAnteriores: Object.keys(notasTecnicasAnterioresMap).length > 0 ? notasTecnicasAnterioresMap : undefined,
+        // notasTecnicasAnteriores se llenará después cuando el técnico marque como reparado
       },
     });
 

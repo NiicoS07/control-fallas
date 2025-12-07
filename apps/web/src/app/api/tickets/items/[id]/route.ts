@@ -258,6 +258,32 @@ export async function PATCH(
         console.log(`✅ Todos los items del ticket #${item.ticketId} están REPARADOS`);
       }
 
+      // Actualizar la reapertura más reciente con las notas técnicas de ESTE ciclo
+      // Esto permite que cada evento del timeline muestre sus propias notas
+      if (notasTecnico) {
+        const reaperturaMasReciente = await prisma.ticketReapertura.findFirst({
+          where: { ticketId: item.ticketId },
+          orderBy: { fechaReapertura: 'desc' },
+        });
+
+        if (reaperturaMasReciente) {
+          // Obtener el mapa actual de notas técnicas o crear uno nuevo
+          const notasMap = (reaperturaMasReciente.notasTecnicasAnteriores as Record<string, string>) || {};
+
+          // Actualizar solo si este item fue reabierto en esta reapertura
+          if (reaperturaMasReciente.equiposReabiertos.includes(itemId)) {
+            notasMap[itemId.toString()] = notasTecnico;
+
+            await prisma.ticketReapertura.update({
+              where: { id: reaperturaMasReciente.id },
+              data: { notasTecnicasAnteriores: notasMap },
+            });
+
+            console.log(`📝 Notas técnicas guardadas en reapertura #${reaperturaMasReciente.id} para item #${itemId}`);
+          }
+        }
+      }
+
       // Emitir evento de actualización
       try {
         const { publishEvent } = await import('@/lib/realtime/publisher');
