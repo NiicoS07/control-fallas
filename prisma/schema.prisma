@@ -474,6 +474,10 @@ model TicketReapertura {
   // Formato: { "itemId": "descripción de la nueva falla" }
   descripcionesFallas   Json?     // Mapa de itemId -> descripción de falla
 
+  // Notas técnicas de la reparación anterior (antes de reabrir)
+  // Formato: { "itemId": "notas del técnico de la reparación anterior" }
+  notasTecnicasAnteriores Json?   // Mapa de itemId -> notas técnicas de la reparación previa
+
   // Fecha de reapertura
   fechaReapertura       DateTime  @default(now())
 

@@ -109,6 +109,8 @@ export async function POST(
 
     // Preparar el mapa de descripciones de fallas para el historial
     const descripcionesFallasMap: Record<string, string> = {};
+    const notasTecnicasAnterioresMap: Record<string, string> = {};
+
     if (equiposData.length > 0) {
       for (const equipoData of equiposData) {
         const itemId = equipoData.itemId;
@@ -119,7 +121,14 @@ export async function POST(
       }
     }
 
-    // Crear registro de reapertura en el historial con las descripciones
+    // Guardar las notas técnicas actuales antes de reabrir (para el historial)
+    for (const item of ticket.itemsEquipo) {
+      if (itemsValidos.includes(item.id) && item.notasTecnico) {
+        notasTecnicasAnterioresMap[item.id.toString()] = item.notasTecnico;
+      }
+    }
+
+    // Crear registro de reapertura en el historial con las descripciones y notas técnicas anteriores
     const reapertura = await prisma.ticketReapertura.create({
       data: {
         ticketId,
@@ -129,6 +138,7 @@ export async function POST(
         motivo,
         equiposReabiertos: itemsValidos,
         descripcionesFallas: Object.keys(descripcionesFallasMap).length > 0 ? descripcionesFallasMap : undefined,
+        notasTecnicasAnteriores: Object.keys(notasTecnicasAnterioresMap).length > 0 ? notasTecnicasAnterioresMap : undefined,
       },
     });
 
@@ -152,7 +162,7 @@ export async function POST(
       },
     });
 
-    // Resetear el estado de los items seleccionados a PENDIENTE
+    // Resetear el estado de los items seleccionados a PENDIENTE y limpiar notas técnicas
     await prisma.ticketEquipoItem.updateMany({
       where: {
         id: { in: itemsValidos },
@@ -160,6 +170,7 @@ export async function POST(
       data: {
         estado: 'PENDIENTE',
         fechaResolucion: null,
+        notasTecnico: null, // Limpiar notas técnicas para la nueva reparación
       },
     });
 

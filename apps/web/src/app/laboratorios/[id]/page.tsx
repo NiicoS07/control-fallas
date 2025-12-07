@@ -1185,17 +1185,49 @@ export default function LaboratorioViewPage() {
                                               {/* Descripción de la falla */}
                                               {(() => {
                                                 let descripcion = '';
+                                                let esHistoricoIncompleto = false;
+
                                                 if (evento.tipo.startsWith('Reapertura') && evento.reapertura) {
                                                   // Para reaperturas, usar la descripción guardada en el historial
-                                                  descripcion = evento.reapertura.descripcionesFallas?.[item.id.toString()] || item.descripcionFalla;
+                                                  if (evento.reapertura.descripcionesFallas?.[item.id.toString()]) {
+                                                    descripcion = evento.reapertura.descripcionesFallas[item.id.toString()];
+                                                  } else {
+                                                    // Reapertura antigua sin campo descripcionesFallas
+                                                    descripcion = '(Descripción no guardada en historial - reapertura anterior al sistema de historial)';
+                                                    esHistoricoIncompleto = true;
+                                                  }
                                                 } else {
                                                   // Para creación, usar la descripción original
                                                   descripcion = item.descripcionFallaOriginal || item.descripcionFalla;
                                                 }
 
                                                 return descripcion ? (
-                                                  <div className="bg-gray-50 dark:bg-zinc-900/50 rounded p-2 text-xs text-gray-700 dark:text-gray-300">
+                                                  <div className={`bg-gray-50 dark:bg-zinc-900/50 rounded p-2 text-xs ${esHistoricoIncompleto ? 'text-gray-400 dark:text-gray-500 italic' : 'text-gray-700 dark:text-gray-300'}`}>
                                                     {descripcion}
+                                                  </div>
+                                                ) : null;
+                                              })()}
+
+                                              {/* Notas del técnico */}
+                                              {(() => {
+                                                let notasTecnico = '';
+
+                                                if (evento.tipo.startsWith('Reapertura') && evento.reapertura) {
+                                                  // Para reaperturas, mostrar las notas de la reparación anterior
+                                                  notasTecnico = evento.reapertura.notasTecnicasAnteriores?.[item.id.toString()] || '';
+                                                } else {
+                                                  // Para creación, mostrar las notas actuales (si existen)
+                                                  notasTecnico = (item as any).notasTecnico || '';
+                                                }
+
+                                                return notasTecnico ? (
+                                                  <div className="mt-2 bg-blue-50 dark:bg-blue-900/20 border-l-2 border-blue-400 dark:border-blue-500 rounded p-2">
+                                                    <p className="text-xs font-semibold text-blue-700 dark:text-blue-400 mb-1">
+                                                      Nota del técnico:
+                                                    </p>
+                                                    <p className="text-xs text-blue-900 dark:text-blue-200">
+                                                      {notasTecnico}
+                                                    </p>
                                                   </div>
                                                 ) : null;
                                               })()}
