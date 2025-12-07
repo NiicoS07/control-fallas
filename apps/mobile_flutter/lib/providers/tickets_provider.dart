@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
+import 'package:firebase_database/firebase_database.dart';
 import '../models/ticket_model.dart';
 import '../services/api_service.dart';
 
 class TicketsProvider with ChangeNotifier {
   final ApiService _apiService = ApiService();
   Timer? _pollingTimer;
+  StreamSubscription<DatabaseEvent>? _firebaseSubscription;
 
   // Cache de tickets
   List<Ticket> _tickets = [];
@@ -31,12 +33,46 @@ class TicketsProvider with ChangeNotifier {
   TicketsProvider() {
     // No iniciamos polling automáticamente para evitar consumo innecesario
     // Se debe llamar a startPolling() cuando la app esté activa
+    _setupFirebaseListener();
   }
 
   @override
   void dispose() {
     stopPolling();
+    _firebaseSubscription?.cancel();
     super.dispose();
+  }
+
+  // Configurar listener de Firebase para eventos en tiempo real
+  void _setupFirebaseListener() {
+    try {
+      final database = FirebaseDatabase.instance;
+      final ref = database.ref('equipos-updated');
+
+      _firebaseSubscription = ref.onValue.listen((event) {
+        final data = event.snapshot.value as Map<dynamic, dynamic>?;
+        if (data != null) {
+          final type = data['type'];
+
+          print('🔥 Firebase evento recibido: $type');
+
+          // Eventos que requieren actualización de tickets
+          if (type == 'ticket-released' ||
+              type == 'ticket-assigned' ||
+              type == 'ticket-updated' ||
+              type == 'ticket-reopened') {
+            print('🔄 Actualizando tickets por evento: $type');
+            // Recargar tickets silenciosamente
+            loadTickets(forceRefresh: true, silent: true);
+          }
+        }
+      });
+
+      print('✅ Firebase listener configurado para tickets');
+    } catch (e) {
+      print('⚠️ Error al configurar Firebase listener: $e');
+      // Continuar sin tiempo real si Firebase no está disponible
+    }
   }
 
   // Iniciar polling de datos

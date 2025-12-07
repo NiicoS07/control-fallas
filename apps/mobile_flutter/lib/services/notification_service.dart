@@ -214,13 +214,14 @@ class NotificationService {
     final String? type = data['type'];
     final String? screen = data['screen'];
     final String? ticketId = data['ticketId'];
+    final String? ticketEstado = data['ticketEstado'];
 
     if (ticketId == null) {
       print('⚠️ No hay ticketId en la notificación');
       return;
     }
 
-    print('➡️ Navegando a ticket ID: $ticketId, screen: $screen, type: $type');
+    print('➡️ Navegando a ticket ID: $ticketId, screen: $screen, type: $type, estado: $ticketEstado');
 
     try {
       // Primero obtener los datos del ticket desde la API
@@ -238,17 +239,48 @@ class NotificationService {
 
       final ticketObj = Ticket.fromJson(ticket);
 
-      // Navegar según el tipo de notificación
+      // Determinar si el ticket está asignado al usuario actual
+      final currentUser = await api.getCurrentUser();
+      final currentUserId = currentUser['id'].toString();
+      final isAssignedToMe = ticketObj.asignado?.id == currentUserId;
+
+      // Navegar según el tipo de notificación y estado del ticket
       if (screen == 'ticket-chat' || type == 'new-comment') {
-        // Navegar al chat del ticket
+        // Navegar al chat del ticket (solo si está asignado al usuario)
+        if (isAssignedToMe) {
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => TicketChatScreen(ticket: ticketObj),
+            ),
+          );
+          print('✅ Navegación al chat del ticket completada');
+        } else {
+          // Si no está asignado, ir al detalle normal
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => TicketDetailScreen(ticket: ticketObj),
+            ),
+          );
+          print('✅ Navegación a detalles del ticket (no asignado) completada');
+        }
+      } else if (type == 'new-ticket' || (ticketEstado == 'PENDIENTE' && ticketObj.asignado == null)) {
+        // Ticket nuevo o disponible → navegar a detalle del ticket disponible
         Navigator.of(context).push(
           MaterialPageRoute(
-            builder: (_) => TicketChatScreen(ticket: ticketObj),
+            builder: (_) => TicketDetailScreen(ticket: ticketObj),
           ),
         );
-        print('✅ Navegación al chat del ticket completada');
-      } else if (screen == 'ticket-detail' || type == 'ticket-assigned') {
-        // Navegar a los detalles del ticket
+        print('✅ Navegación a detalle de ticket disponible completada');
+      } else if (type == 'ticket-assigned' || type == 'ticket-reopened' || isAssignedToMe) {
+        // Ticket asignado/reabierto o asignado al usuario → navegar al detalle con chat
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => TicketDetailScreen(ticket: ticketObj),
+          ),
+        );
+        print('✅ Navegación a detalles del ticket asignado completada');
+      } else {
+        // Default: navegar al detalle normal
         Navigator.of(context).push(
           MaterialPageRoute(
             builder: (_) => TicketDetailScreen(ticket: ticketObj),

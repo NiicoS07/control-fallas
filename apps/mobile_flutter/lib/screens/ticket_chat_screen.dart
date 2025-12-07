@@ -361,7 +361,7 @@ class _TicketChatScreenState extends State<TicketChatScreen> with WidgetsBinding
               ),
             ),
 
-          // Input de mensaje (solo si el ticket está asignado a mí)
+          // Input de mensaje (solo si el ticket está asignado a mí y NO está cerrado)
           Container(
             decoration: BoxDecoration(
               color: palette.secondary,
@@ -370,7 +370,7 @@ class _TicketChatScreenState extends State<TicketChatScreen> with WidgetsBinding
               ),
             ),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: widget.ticket.asignado != null
+            child: widget.ticket.asignado != null && widget.ticket.estado != 'CERRADO'
                 ? Row(
               children: [
                 Expanded(
@@ -434,7 +434,9 @@ class _TicketChatScreenState extends State<TicketChatScreen> with WidgetsBinding
               child: Padding(
                 padding: const EdgeInsets.all(16.0),
                 child: Text(
-                  'Debes tomar este ticket para poder enviar mensajes',
+                  widget.ticket.estado == 'CERRADO'
+                      ? 'Este ticket está cerrado. No se pueden enviar más mensajes.'
+                      : 'Debes tomar este ticket para poder enviar mensajes',
                   style: TextStyle(
                     color: palette.mutedForeground,
                     fontSize: 14,

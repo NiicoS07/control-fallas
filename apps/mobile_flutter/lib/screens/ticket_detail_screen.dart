@@ -529,6 +529,118 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     }
   }
 
+  // Tomar ticket (asignar al técnico actual)
+  Future<void> _tomarTicket() async {
+    final palette = context.palette;
+
+    // Mostrar confirmación
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: palette.card,
+        title: Row(
+          children: [
+            Icon(Icons.add_task, color: palette.chart2),
+            SizedBox(width: 8),
+            Text(
+              '¿Tomar este ticket?',
+              style: TextStyle(color: palette.foreground),
+            ),
+          ],
+        ),
+        content: Text(
+          'Se te asignará este ticket y serás responsable de resolverlo.',
+          style: TextStyle(color: palette.mutedForeground),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(
+              'Cancelar',
+              style: TextStyle(color: palette.mutedForeground),
+            ),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: palette.chart2,
+              foregroundColor: Colors.white,
+            ),
+            child: Text('Tomar Ticket'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    setState(() {
+      _isLoading = true;
+    });
+
+    try {
+      await _apiService.asignarTicket(_ticket.id.toString());
+
+      if (mounted) {
+        // Obtener el ticket actualizado
+        final tickets = await _apiService.getAssignedTickets();
+        final updatedTicket = tickets.firstWhere(
+          (t) => t['id'].toString() == _ticket.id.toString(),
+          orElse: () => null,
+        );
+
+        if (updatedTicket != null) {
+          final ticket = Ticket.fromJson(updatedTicket);
+
+          // Apagar el loading antes de navegar
+          setState(() {
+            _isLoading = false;
+          });
+
+          // Cerrar la pantalla actual (volver a la lista)
+          Navigator.of(context).pop();
+
+          // Navegar a la nueva pantalla con el ticket asignado
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => TicketDetailScreen(ticket: ticket),
+            ),
+          );
+
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Ticket asignado exitosamente'),
+              backgroundColor: palette.chart2,
+            ),
+          );
+        } else {
+          // Si no se encontró el ticket actualizado
+          setState(() {
+            _isLoading = false;
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Error: No se pudo obtener el ticket actualizado'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      setState(() {
+        _isLoading = false;
+      });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error al tomar ticket: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
   // Cerrar ticket (solo cuando todos los items están REPARADO)
   Future<void> _closeTicket() async {
     final palette = context.palette;
@@ -1401,6 +1513,27 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
 
                   SizedBox(height: 16),
 
+                  // Botón "Tomar Ticket" (solo si el ticket está PENDIENTE y no tiene asignado)
+                  if (_ticket.estado == 'PENDIENTE' && _ticket.asignado == null)
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: _tomarTicket,
+                        icon: Icon(Icons.add_task),
+                        label: Text('Tomar Ticket'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: palette.chart2,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 16,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    ),
+
                   // Botón cerrar ticket (solo si soy propietario y todos están REPARADO)
                   if (_isOwner && allItemsResolved && _ticket.estado != 'CERRADO')
                     SizedBox(
@@ -1422,8 +1555,8 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                       ),
                     ),
 
-                  // Botón liberar ticket (solo si soy propietario y no está cerrado)
-                  if (_isOwner && _ticket.estado != 'CERRADO' && _ticket.estado != 'CANCELADO') ...[
+                  // Botón liberar ticket (solo si soy propietario, no está cerrado, y NO todos los equipos están reparados)
+                  if (_isOwner && _ticket.estado != 'CERRADO' && _ticket.estado != 'CANCELADO' && !allItemsResolved) ...[
                     SizedBox(height: 12),
                     SizedBox(
                       width: double.infinity,

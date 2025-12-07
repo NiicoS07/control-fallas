@@ -224,6 +224,7 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
   const [ticketsUpdatedAt, setTicketsUpdatedAt] = useState<number | null>(null);
   const [selectedTicketId, setSelectedTicketId] = useState<number | null>(null);
   const [showTicketModal, setShowTicketModal] = useState(false);
+  const [shouldOpenChat, setShouldOpenChat] = useState(false); // Controlar si debe abrir el chat automáticamente
   const [showEditModal, setShowEditModal] = useState(false);
 
   const userRef = useRef(user);
@@ -502,7 +503,27 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
       // Actualización granular basada en el tipo de evento
       switch (data.type) {
         case 'item-repair-started':
+          // Cuando se inicia la reparación, el equipo pasa a EN_REPARACION
+          if (data.equipoId) {
+            updateEquipoInLayout(data.equipoId, undefined, 'EN_REPARACION');
+          }
+          // Actualizar el ticket relacionado
+          if (data.ticketId) {
+            updateTicket(data.ticketId);
+          }
+          break;
+
         case 'item-resolved':
+          // Cuando se resuelve, el equipo pasa a REPARADO
+          if (data.equipoId) {
+            updateEquipoInLayout(data.equipoId, undefined, 'REPARADO');
+          }
+          // Actualizar el ticket relacionado
+          if (data.ticketId) {
+            updateTicket(data.ticketId);
+          }
+          break;
+
         case 'equipo-updated':
           // Actualizar solo el equipo específico sin hacer fetch
           if (data.equipoId) {
@@ -578,9 +599,17 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
           break;
 
         case 'ticket-updated':
-          // Solo actualizar el ticket específico
+        case 'ticket-assigned':
+        case 'ticket-released':
+          // Solo actualizar el ticket específico o recargar todos si se liberó
           if (data.ticketId) {
-            updateTicket(data.ticketId);
+            if (data.type === 'ticket-released') {
+              // Recargar todos los tickets cuando se libera uno para actualizar listas
+              console.log('🔓 Ticket liberado, recargando lista completa');
+              fetchTickets();
+            } else {
+              updateTicket(data.ticketId);
+            }
           }
           break;
 
@@ -625,12 +654,10 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
         // Seleccionar el ticket y abrir el modal
         setSelectedTicketId(ticketId);
         setShowTicketModal(true);
+        setShouldOpenChat(!!openChat); // Establecer si debe abrir el chat
 
         // Limpiar la referencia
         pendingNotificationRef.current = null;
-
-        // Si debe abrir el chat, ya se mostrará automáticamente porque el ticket tiene el modal abierto
-        // El usuario verá el chat directamente en el TicketDetailModal
       } else {
         console.warn(`⚠️ Ticket ${ticketId} no encontrado en la lista actual`);
         // No limpiar la referencia aún, tal vez se cargue después
@@ -1306,6 +1333,12 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
           onEdit={handleEditTicket}
           onMessageSent={handleMessageSent}
           userToken={user.token}
+          openChat={shouldOpenChat}
+          onChatOpened={() => {
+            // Limpiar notificaciones de este ticket cuando se abre el chat
+            setNotifications(prev => prev.filter(n => n.ticketId !== selectedTicket.id));
+            setShouldOpenChat(false); // Resetear el flag
+          }}
         />
       )}
 

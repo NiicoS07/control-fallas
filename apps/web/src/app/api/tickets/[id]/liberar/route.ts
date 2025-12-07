@@ -80,6 +80,21 @@ export async function PATCH(
       );
     }
 
+    // Verificar que no todos los equipos estén REPARADO
+    const itemsEquipo = await prisma.ticketEquipoItem.findMany({
+      where: { ticketId: ticketId },
+    });
+
+    const allItemsResolved = itemsEquipo.length > 0 &&
+      itemsEquipo.every((item) => item.estado === 'REPARADO');
+
+    if (allItemsResolved) {
+      return NextResponse.json(
+        { error: 'No se puede liberar un ticket con todos los equipos reparados. Debes cerrar el ticket.' },
+        { status: 400, headers: corsHeaders }
+      );
+    }
+
     // Liberar el ticket
     const ticketActualizado = await prisma.ticket.update({
       where: { id: ticketId },

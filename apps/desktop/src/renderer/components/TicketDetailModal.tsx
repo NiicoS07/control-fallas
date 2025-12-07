@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { X, Clock, Cpu, Users, MessageSquare, Edit3, XCircle, AlertTriangle, AlertCircle, Send, Check, CheckCheck, RotateCcw } from 'lucide-react';
 import { getApiUrl } from '../config/api';
+import { getRealtimeClient } from '../lib/realtime';
 
 interface Ticket {
   id: number;
@@ -47,6 +48,8 @@ interface TicketDetailModalProps {
   onEdit?: (ticketId: number) => void;
   onMessageSent?: () => void; // Callback para actualizar el ticket después de enviar mensaje
   userToken?: string;
+  openChat?: boolean; // Nueva prop para abrir el chat automáticamente
+  onChatOpened?: () => void; // Callback para limpiar notificaciones cuando se abre el chat
 }
 
 const TICKET_STATUS_META: Record<
@@ -133,7 +136,7 @@ function formatRelativeTime(input?: string | number | Date | null) {
     : `En ${years} año${yearSuffix}`;
 }
 
-function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, userToken }: TicketDetailModalProps) {
+function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, userToken, openChat = false, onChatOpened }: TicketDetailModalProps) {
   const API_URL = getApiUrl();
   const [cancelling, setCancelling] = useState(false);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
@@ -143,7 +146,7 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
   const [reopening, setReopening] = useState(false);
   const [showReopenConfirm, setShowReopenConfirm] = useState(false);
   const [reopenError, setReopenError] = useState<string | null>(null);
-  const [chatOpen, setChatOpen] = useState(false); // Chat cerrado por defecto
+  const [chatOpen, setChatOpen] = useState(openChat); // Usar prop para abrir el chat
   const [reopenMotivo, setReopenMotivo] = useState('');
   const [selectedEquipos, setSelectedEquipos] = useState<number[]>([]); // IDs de TicketEquipoItem seleccionados
   const [equipoFallas, setEquipoFallas] = useState<Record<number, { descripcion: string; tipoFallaId?: number }>>({});
@@ -359,7 +362,52 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
     previousCommentsLengthRef.current = allComments.length;
   }, [allComments]);
 
-  // Polling para actualizar el ticket cada 3 segundos
+  // Notificar cuando se abre el chat para limpiar notificaciones
+  useEffect(() => {
+    if (chatOpen && onChatOpened) {
+      onChatOpened();
+    }
+  }, [chatOpen, onChatOpened]);
+
+  // Realtime: Escuchar eventos de comentarios nuevos
+  useEffect(() => {
+    const realtimeClient = getRealtimeClient();
+
+    const unsubscribe = realtimeClient.subscribe("equipos-updated", (data: any) => {
+      if (!data || !data.type) return;
+
+      // Solo procesar eventos de comentarios para este ticket
+      if (data.type === 'ticket-comment' && data.ticketId === localTicket.id) {
+        console.log('💬 [Chat Realtime] Nuevo comentario recibido:', data);
+
+        // Recargar el ticket completo para obtener el comentario actualizado
+        fetch(`${API_URL}/api/tickets?ticketId=${localTicket.id}`, {
+          headers: userToken ? { 'Authorization': `Bearer ${userToken}` } : {},
+        })
+          .then(res => res.json())
+          .then(tickets => {
+            if (tickets && tickets.length > 0) {
+              setLocalTicket(prevTicket => ({
+                ...tickets[0],
+                comentarios: tickets[0].comentarios ? [...tickets[0].comentarios].sort((a, b) =>
+                  new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+                ) : []
+              }));
+
+              // Limpiar mensajes pendientes que ya fueron enviados
+              setPendingComments([]);
+            }
+          })
+          .catch(error => console.error('Error al recargar comentarios:', error));
+      }
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, [localTicket.id, API_URL, userToken]);
+
+  // Polling de respaldo para actualizar el ticket cada 5 segundos (solo si no hay realtime)
   useEffect(() => {
     const interval = setInterval(async () => {
       try {
@@ -370,14 +418,19 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
         if (response.ok) {
           const tickets = await response.json();
           if (tickets && tickets.length > 0) {
-            setLocalTicket(tickets[0]);
+            setLocalTicket(prevTicket => ({
+              ...tickets[0],
+              comentarios: tickets[0].comentarios ? [...tickets[0].comentarios].sort((a, b) =>
+                new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+              ) : []
+            }));
           }
         }
       } catch (error) {
         console.error('Error al actualizar ticket:', error);
         // Silenciar errores de polling para no interrumpir la UX
       }
-    }, 3000); // Actualizar cada 3 segundos
+    }, 5000); // Actualizar cada 5 segundos (aumentado de 3s)
 
     return () => clearInterval(interval);
   }, [localTicket.id, API_URL, userToken]);
@@ -878,23 +931,31 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
             </div>
           )}
 
-          <form onSubmit={handleEnviarMensaje} className="flex flex-col gap-2">
-            <input
-              type="text"
-              value={mensajeNuevo}
-              onChange={(e) => setMensajeNuevo(e.target.value)}
-              placeholder="Escribe tu mensaje..."
-              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-500/20"
-            />
-            <button
-              type="submit"
-              disabled={!mensajeNuevo.trim()}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-500 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <Send className="h-4 w-4" />
-              Enviar
-            </button>
-          </form>
+          {!isClosed ? (
+            <form onSubmit={handleEnviarMensaje} className="flex flex-col gap-2">
+              <input
+                type="text"
+                value={mensajeNuevo}
+                onChange={(e) => setMensajeNuevo(e.target.value)}
+                placeholder="Escribe tu mensaje..."
+                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-500/20"
+              />
+              <button
+                type="submit"
+                disabled={!mensajeNuevo.trim()}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-500 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <Send className="h-4 w-4" />
+                Enviar
+              </button>
+            </form>
+          ) : (
+            <div className="text-center py-3">
+              <p className="text-sm text-gray-500 italic">
+                Este ticket está cerrado. No se pueden enviar más mensajes.
+              </p>
+            </div>
+          )}
         </div>
           </div>
         </div>

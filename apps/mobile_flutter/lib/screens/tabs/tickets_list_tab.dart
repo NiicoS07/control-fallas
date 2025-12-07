@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../providers/tickets_provider.dart';
 import '../../models/ticket_model.dart';
 import '../../theme/app_theme.dart';
+import '../../services/api_service.dart';
 import '../ticket_detail_screen.dart';
 
 class TicketsListTab extends StatelessWidget {
@@ -18,6 +19,7 @@ class TicketsListTab extends StatelessWidget {
   Future<void> _tomarTicket(BuildContext context, String ticketId) async {
     final ticketsProvider = Provider.of<TicketsProvider>(context, listen: false);
     final palette = context.palette;
+    final apiService = ApiService();
 
     // Mostrar confirmación primero
     final confirmar = await showDialog<bool>(
@@ -66,17 +68,36 @@ class TicketsListTab extends StatelessWidget {
 
       if (context.mounted) {
         Navigator.of(context).pop(); // Cerrar loading
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Ticket asignado exitosamente',
-              style: GoogleFonts.inter(),
-            ),
-            backgroundColor: palette.chart2,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          ),
+
+        // Obtener el ticket actualizado desde la API
+        final tickets = await apiService.getAssignedTickets();
+        final ticketData = tickets.firstWhere(
+          (t) => t['id'].toString() == ticketId,
+          orElse: () => null,
         );
+
+        if (ticketData != null) {
+          final ticket = Ticket.fromJson(ticketData);
+
+          // Navegar automáticamente a TicketDetailScreen
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => TicketDetailScreen(ticket: ticket),
+            ),
+          );
+
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Ticket asignado exitosamente',
+                style: GoogleFonts.inter(),
+              ),
+              backgroundColor: palette.chart2,
+              behavior: SnackBarBehavior.floating,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+          );
+        }
       }
     } catch (e) {
       if (context.mounted) {

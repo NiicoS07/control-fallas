@@ -72,6 +72,13 @@ class RealtimeClient {
     this.useFirebase = initializeFirebase();
     this.broadcastChannels = new Map();
     this.firestoreUnsubscribers = new Map();
+
+    // Log visible para saber qué sistema se está usando
+    if (this.useFirebase) {
+      console.log('🔥 DESKTOP: Usando Firebase para tiempo real');
+    } else {
+      console.log('📡 DESKTOP: Usando BroadcastChannel para tiempo real (solo funciona en el mismo navegador)');
+    }
   }
 
   /**
