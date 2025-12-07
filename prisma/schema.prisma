@@ -470,6 +470,10 @@ model TicketReapertura {
   // Equipos específicos que se reabrieron (IDs de TicketEquipoItem)
   equiposReabiertos     Int[]     // Array de TicketEquipoItem IDs que fueron reabiertos
 
+  // Descripciones de falla específicas para cada equipo en esta reapertura
+  // Formato: { "itemId": "descripción de la nueva falla" }
+  descripcionesFallas   Json?     // Mapa de itemId -> descripción de falla
+
   // Fecha de reapertura
   fechaReapertura       DateTime  @default(now())
 

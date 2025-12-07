@@ -56,6 +56,7 @@ interface Reapertura {
   reabiertoPorTipo?: string;
   motivo: string;
   equiposReabiertos: number[];
+  descripcionesFallas?: Record<string, string>;
   fechaReapertura: string;
   createdAt: string;
 }
@@ -315,6 +316,7 @@ export default function DetalleTicketPage() {
           detalles?: string;
           equiposCount?: number;
           equiposIds?: number[];
+          reapertura?: Reapertura;
           icono: React.ReactNode;
         }> = [];
 
@@ -338,6 +340,7 @@ export default function DetalleTicketPage() {
               detalles: reapertura.motivo,
               equiposCount: reapertura.equiposReabiertos.length,
               equiposIds: reapertura.equiposReabiertos,
+              reapertura: reapertura,
               icono: <RotateCcw className="w-4 h-4" />
             });
           });
@@ -505,11 +508,22 @@ export default function DetalleTicketPage() {
                                   )}
 
                                   {/* Descripción de la falla */}
-                                  {(evento.tipo.startsWith('Reapertura') ? item.descripcionFalla : (item.descripcionFallaOriginal || item.descripcionFalla)) && (
-                                    <div className="bg-gray-50 dark:bg-zinc-900/50 rounded p-2 text-xs text-gray-700 dark:text-gray-300">
-                                      {evento.tipo.startsWith('Reapertura') ? item.descripcionFalla : (item.descripcionFallaOriginal || item.descripcionFalla)}
-                                    </div>
-                                  )}
+                                  {(() => {
+                                    let descripcion = '';
+                                    if (evento.tipo.startsWith('Reapertura') && evento.reapertura) {
+                                      // Para reaperturas, usar la descripción guardada en el historial
+                                      descripcion = evento.reapertura.descripcionesFallas?.[item.id.toString()] || item.descripcionFalla;
+                                    } else {
+                                      // Para creación, usar la descripción original
+                                      descripcion = item.descripcionFallaOriginal || item.descripcionFalla;
+                                    }
+
+                                    return descripcion ? (
+                                      <div className="bg-gray-50 dark:bg-zinc-900/50 rounded p-2 text-xs text-gray-700 dark:text-gray-300">
+                                        {descripcion}
+                                      </div>
+                                    ) : null;
+                                  })()}
                                 </Link>
                               );
                             })}

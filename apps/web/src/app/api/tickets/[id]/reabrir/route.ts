@@ -107,7 +107,19 @@ export async function POST(
     const autorId = String(decoded.credencialDocenteId || decoded.id || 'desktop');
     const autorTipo = decoded.credencialDocenteId ? 'DOCENTE' : 'SOPORTE_TECNICO';
 
-    // Crear registro de reapertura en el historial
+    // Preparar el mapa de descripciones de fallas para el historial
+    const descripcionesFallasMap: Record<string, string> = {};
+    if (equiposData.length > 0) {
+      for (const equipoData of equiposData) {
+        const itemId = equipoData.itemId;
+        const nuevaDescripcion = equipoData.nuevaDescripcion;
+        if (itemId && nuevaDescripcion && nuevaDescripcion.trim() !== '' && itemsValidos.includes(itemId)) {
+          descripcionesFallasMap[itemId.toString()] = nuevaDescripcion.trim();
+        }
+      }
+    }
+
+    // Crear registro de reapertura en el historial con las descripciones
     const reapertura = await prisma.ticketReapertura.create({
       data: {
         ticketId,
@@ -116,6 +128,7 @@ export async function POST(
         reabiertoPorTipo: autorTipo,
         motivo,
         equiposReabiertos: itemsValidos,
+        descripcionesFallas: Object.keys(descripcionesFallasMap).length > 0 ? descripcionesFallasMap : undefined,
       },
     });
 
