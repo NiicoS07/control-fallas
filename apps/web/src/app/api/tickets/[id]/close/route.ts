@@ -81,6 +81,27 @@ export async function POST(
       );
     }
 
+    // VALIDACIÓN CRÍTICA: Verificar que TODOS los equipos estén REPARADO
+    const allItemsResolved = ticket.itemsEquipo.length > 0 &&
+      ticket.itemsEquipo.every((item) => item.estado === 'REPARADO');
+
+    if (!allItemsResolved) {
+      const itemsPendientes = ticket.itemsEquipo.filter(item => item.estado !== 'REPARADO');
+      console.log(`❌ No se puede cerrar: ${itemsPendientes.length} equipos sin reparar`);
+
+      return NextResponse.json(
+        {
+          error: 'No se puede cerrar el ticket. Todos los equipos deben estar reparados.',
+          equiposPendientes: itemsPendientes.length,
+          estadosActuales: ticket.itemsEquipo.map(item => ({
+            equipoId: item.equipoId,
+            estado: item.estado
+          }))
+        },
+        { status: 400, headers: corsHeaders }
+      );
+    }
+
     // Si hay comentario, guardarlo antes de cerrar
     if (comentario) {
       const autorId = typeof decoded.credencialDocenteId === 'string' ? decoded.credencialDocenteId :

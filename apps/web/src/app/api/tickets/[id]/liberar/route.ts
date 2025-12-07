@@ -95,6 +95,20 @@ export async function PATCH(
       );
     }
 
+    // VALIDACIÓN: No permitir liberar si hay equipos EN_REVISION (en reparación activa)
+    const itemsEnReparacion = itemsEquipo.filter((item) => item.estado === 'EN_REVISION');
+
+    if (itemsEnReparacion.length > 0) {
+      return NextResponse.json(
+        {
+          error: `No se puede liberar el ticket. Hay ${itemsEnReparacion.length} equipo(s) en reparación activa. Debes terminarlos o marcarlos como pendientes.`,
+          equiposEnReparacion: itemsEnReparacion.length,
+          equiposIds: itemsEnReparacion.map((item) => item.equipoId)
+        },
+        { status: 400, headers: corsHeaders }
+      );
+    }
+
     // Liberar el ticket
     const ticketActualizado = await prisma.ticket.update({
       where: { id: ticketId },

@@ -72,14 +72,50 @@ export async function PATCH(
       );
     }
 
-    // Verificar que el ticket no esté ya asignado a otro técnico
+    // VALIDACIÓN: Verificar que el ticket no esté ya asignado a otro técnico (evitar race condition)
     if (ticket.asignadoA && ticket.asignadoA !== tecnicoId) {
+      console.log(`⚠️ Race condition detectada: Ticket ${ticketId} ya asignado a ${ticket.asignadoANombre}`);
       return NextResponse.json(
         {
-          error: 'Este ticket ya está asignado a otro técnico',
-          asignadoANombre: ticket.asignadoANombre
+          error: 'Este ticket ya está asignado a otro técnico. Intenta con otro ticket disponible.',
+          asignadoA: ticket.asignadoANombre,
+          ticketId: ticketId
         },
-        { status: 400, headers: corsHeaders }
+        { status: 409, headers: corsHeaders } // 409 Conflict
+      );
+    }
+
+    // Si ya está asignado al mismo técnico, no hacer nada (idempotencia)
+    if (ticket.asignadoA === tecnicoId) {
+      console.log(`ℹ️ Ticket ${ticketId} ya estaba asignado a ${tecnicoNombre}, operación idempotente`);
+      const ticketExistente = await prisma.ticket.findUnique({
+        where: { id: ticketId },
+        include: {
+          itemsEquipo: {
+            include: {
+              equipo: {
+                include: {
+                  tipo: true,
+                  marca: true,
+                  modelo: true,
+                },
+              },
+              tipoFalla: true,
+            },
+          },
+          comentarios: {
+            orderBy: { createdAt: 'desc' },
+          },
+        },
+      });
+
+      return NextResponse.json(
+        {
+          message: 'El ticket ya estaba asignado a ti',
+          ticket: ticketExistente,
+          alreadyAssigned: true
+        },
+        { headers: corsHeaders }
       );
     }
 

@@ -78,6 +78,18 @@ export async function PATCH(
       );
     }
 
+    // VALIDACIÓN: No permitir cancelar si el ticket ya está asignado a un técnico
+    if (ticket.asignadoA) {
+      return NextResponse.json(
+        {
+          error: 'No se puede cancelar un ticket que ya está asignado a un técnico. Contacta al técnico o espera a que libere el ticket.',
+          asignadoA: ticket.asignadoANombre,
+          ticketId: ticketId
+        },
+        { status: 400, headers: corsHeaders }
+      );
+    }
+
     // Opcional: Verificar que el usuario sea el que reportó el ticket
     // (Comentado por ahora, puedes descomentarlo si quieres esta validación)
     /*

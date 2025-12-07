@@ -150,14 +150,19 @@ export async function POST(
       },
     });
 
-    // Reabrir el ticket (vuelve a PENDIENTE)
+    // MEJORA: Reabrir el ticket manteniendo la asignación del técnico anterior
+    // Esto permite que el mismo técnico pueda continuar con el ticket si lo desea
+    // Si no quiere, puede liberarlo
     const ticketReabierto = await prisma.ticket.update({
       where: { id: ticketId },
       data: {
         estado: 'PENDIENTE',
         fechaCierre: null, // Quitar fecha de cierre
+        // NO tocamos asignadoA ni asignadoANombre - se mantiene la asignación
       },
     });
+
+    console.log(`ℹ️ Ticket reabierto manteniendo asignación a: ${ticket.asignadoANombre || 'sin asignar'}`);
 
     // Resetear el estado de los items seleccionados a PENDIENTE y limpiar notas técnicas
     await prisma.ticketEquipoItem.updateMany({

@@ -71,6 +71,32 @@ export async function PATCH(
       );
     }
 
+    // VALIDACIÓN CRÍTICA: Verificar que el técnico actual sea el asignado al ticket
+    const userId = String(decoded.id);
+    const asignadoA = item.ticket.asignadoA ? String(item.ticket.asignadoA) : null;
+
+    if (!asignadoA) {
+      return NextResponse.json(
+        {
+          error: 'Este ticket no está asignado a ningún técnico. Debes tomar el ticket primero.',
+          ticketId: item.ticketId
+        },
+        { status: 403, headers: corsHeaders }
+      );
+    }
+
+    if (asignadoA !== userId) {
+      console.log(`❌ Permiso denegado: userId=${userId}, asignadoA=${asignadoA}`);
+      return NextResponse.json(
+        {
+          error: 'Solo el técnico asignado a este ticket puede reparar sus equipos',
+          asignadoA: item.ticket.asignadoANombre,
+          ticketId: item.ticketId
+        },
+        { status: 403, headers: corsHeaders }
+      );
+    }
+
     const nombreUsuario = typeof decoded.name === 'string' ? decoded.name :
                          typeof decoded.username === 'string' ? decoded.username :
                          'técnico';
@@ -143,12 +169,14 @@ export async function PATCH(
         });
       }
 
-      // Actualizar el ticket a EN_REVISION si está PENDIENTE
+      // VALIDACIÓN DE CONSISTENCIA: Actualizar estado del ticket según items
+      // Si está PENDIENTE y se inicia reparación → EN_REVISION
       if (item.ticket.estado === 'PENDIENTE') {
         await prisma.ticket.update({
           where: { id: item.ticketId },
           data: { estado: 'EN_REVISION' },
         });
+        console.log(`🔄 Ticket #${item.ticketId}: PENDIENTE → EN_REVISION (consistencia de estados)`);
       }
 
       // Emitir evento de actualización
@@ -240,7 +268,7 @@ export async function PATCH(
         });
       }
 
-      // Verificar si todos los items del ticket están REPARADOS
+      // VALIDACIÓN DE CONSISTENCIA: Verificar y actualizar estado del ticket según items
       const todosLosItems = await prisma.ticketEquipoItem.findMany({
         where: { ticketId: item.ticketId },
       });
@@ -249,13 +277,25 @@ export async function PATCH(
         (i) => i.estado === 'REPARADO'
       );
 
-      // Si todos están reparados, actualizar el ticket a REPARADO
+      const algunoEnRevision = todosLosItems.some(
+        (i) => i.estado === 'EN_REVISION'
+      );
+
+      // Actualizar estado del ticket para mantener consistencia
       if (todosReparados) {
+        // Todos reparados → REPARADO
         await prisma.ticket.update({
           where: { id: item.ticketId },
           data: { estado: 'REPARADO' },
         });
-        console.log(`✅ Todos los items del ticket #${item.ticketId} están REPARADOS`);
+        console.log(`✅ Ticket #${item.ticketId}: → REPARADO (todos los items reparados - consistencia)`);
+      } else if (algunoEnRevision && item.ticket.estado === 'PENDIENTE') {
+        // Alguno en revisión y ticket aún PENDIENTE → EN_REVISION
+        await prisma.ticket.update({
+          where: { id: item.ticketId },
+          data: { estado: 'EN_REVISION' },
+        });
+        console.log(`🔄 Ticket #${item.ticketId}: PENDIENTE → EN_REVISION (hay items en revisión - consistencia)`);
       }
 
       // Actualizar la reapertura más reciente con las notas técnicas de ESTE ciclo
