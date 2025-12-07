@@ -192,13 +192,21 @@ export async function PATCH(
       }
 
       // Actualizar el item a REPARADO con notas del técnico
+      // Si es la primera vez que se repara (notasTecnicoOriginal es null), guardar también en original
+      const updateData: any = {
+        estado: 'REPARADO',
+        notasTecnico: notasTecnico || null,
+        fechaResolucion: new Date(),
+      };
+
+      // Si no existe notasTecnicoOriginal, guardar la nota actual como original
+      if (!item.notasTecnicoOriginal && notasTecnico) {
+        updateData.notasTecnicoOriginal = notasTecnico;
+      }
+
       const itemActualizado = await prisma.ticketEquipoItem.update({
         where: { id: itemId },
-        data: {
-          estado: 'REPARADO',
-          notasTecnico: notasTecnico || null,
-          fechaResolucion: new Date(),
-        },
+        data: updateData,
         include: {
           equipo: {
             include: {

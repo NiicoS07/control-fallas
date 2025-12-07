@@ -283,13 +283,27 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
 
   // Marcar item como resuelto
   Future<void> _markItemResolved(TicketEquipmentItem item) async {
+    // Validar que existan notas técnicas
+    final notas = _notesControllers[item.id]?.text.trim();
+    if (notas == null || notas.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Debes escribir una nota técnica antes de marcar como resuelto'),
+            backgroundColor: Colors.orange,
+            duration: Duration(seconds: 3),
+          ),
+        );
+      }
+      return;
+    }
+
     setState(() {
       _isLoading = true;
     });
 
     try {
       print('✅ Marcando item ${item.id} como resuelto, estado actual: ${item.estado}');
-      final notas = _notesControllers[item.id]?.text.trim();
       final response = await _apiService.markItemResolved(
         item.id,
         notasTecnico: notas,

@@ -413,7 +413,9 @@ model TicketEquipoItem {
   estado            EstadoTicket  @default(PENDIENTE)
 
   // Notas del técnico para este item
-  notasTecnico      String?       @db.Text
+  notasTecnico              String?  @db.Text
+  // Notas originales que nunca se modifican (para mostrar en la creación del timeline)
+  notasTecnicoOriginal      String?  @db.Text
 
   // Fechas
   fechaResolucion   DateTime?

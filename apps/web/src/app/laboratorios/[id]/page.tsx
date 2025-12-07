@@ -1216,8 +1216,8 @@ export default function LaboratorioViewPage() {
                                                   // Para reaperturas, mostrar las notas de la reparación anterior
                                                   notasTecnico = evento.reapertura.notasTecnicasAnteriores?.[item.id.toString()] || '';
                                                 } else {
-                                                  // Para creación, mostrar las notas actuales (si existen)
-                                                  notasTecnico = (item as any).notasTecnico || '';
+                                                  // Para creación, mostrar las notas ORIGINALES (no las actuales)
+                                                  notasTecnico = (item as any).notasTecnicoOriginal || (item as any).notasTecnico || '';
                                                 }
 
                                                 return notasTecnico ? (

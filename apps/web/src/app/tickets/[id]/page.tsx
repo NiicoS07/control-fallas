@@ -543,8 +543,8 @@ export default function DetalleTicketPage() {
                                       // Para reaperturas, mostrar las notas de la reparación anterior
                                       notasTecnico = evento.reapertura.notasTecnicasAnteriores?.[item.id.toString()] || '';
                                     } else {
-                                      // Para creación, mostrar las notas actuales (si existen)
-                                      notasTecnico = item.notasTecnico || '';
+                                      // Para creación, mostrar las notas ORIGINALES (no las actuales)
+                                      notasTecnico = (item as any).notasTecnicoOriginal || item.notasTecnico || '';
                                     }
 
                                     return notasTecnico ? (
