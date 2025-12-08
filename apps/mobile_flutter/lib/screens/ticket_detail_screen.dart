@@ -783,8 +783,10 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     final allItemsResolved = _ticket.itemsEquipo.isNotEmpty &&
         _ticket.itemsEquipo.every((item) => item.estado == 'REPARADO');
 
-    // Verificar si hay equipos en reparación activa
+    // Verificar si hay equipos en reparación activa o ya reparados
     final hasItemsInRepair = _ticket.itemsEquipo.any((item) => item.estado == 'EN_REVISION');
+    final hasItemsRepaired = _ticket.itemsEquipo.any((item) => item.estado == 'REPARADO');
+    final hasAnyWorkDone = hasItemsInRepair || hasItemsRepaired;
 
     return Scaffold(
       backgroundColor: palette.background,
@@ -1558,8 +1560,8 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                       ),
                     ),
 
-                  // Botón liberar ticket (solo si soy propietario, no está cerrado, NO todos reparados, y NO hay equipos en reparación)
-                  if (_isOwner && _ticket.estado != 'CERRADO' && _ticket.estado != 'CANCELADO' && !allItemsResolved && !hasItemsInRepair) ...[
+                  // Botón liberar ticket (solo si soy propietario, no está cerrado, NO todos reparados, y NO hay trabajo realizado)
+                  if (_isOwner && _ticket.estado != 'CERRADO' && _ticket.estado != 'CANCELADO' && !allItemsResolved && !hasAnyWorkDone) ...[
                     SizedBox(height: 12),
                     SizedBox(
                       width: double.infinity,

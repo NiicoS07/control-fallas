@@ -6,6 +6,16 @@ import { authOptions } from '@/lib/auth/config';
 
 export const dynamic = "force-dynamic";
 
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, PATCH, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+};
+
+export async function OPTIONS() {
+  return NextResponse.json({}, { headers: corsHeaders });
+}
+
 export async function GET() {
   try {
     const labs = await prisma.laboratorio.findMany({
@@ -65,13 +75,14 @@ export async function GET() {
     return NextResponse.json(labsHidratados, {
       headers: {
         "Cache-Control": "no-store",
+        ...corsHeaders,
       },
     });
   } catch (error) {
     console.error("Error al obtener laboratorios:", error);
     return NextResponse.json(
       { error: "Error al obtener laboratorios" },
-      { status: 500 }
+      { status: 500, headers: corsHeaders }
     );
   }
 }
@@ -126,12 +137,12 @@ export async function POST(req: Request) {
       userAgent,
     });
 
-    return NextResponse.json(nuevoLab, { status: 201 });
+    return NextResponse.json(nuevoLab, { status: 201, headers: corsHeaders });
   } catch (error: any) {
     console.error("Error al crear laboratorio:", error);
     return NextResponse.json(
       { error: error.message || "Error al crear laboratorio" },
-      { status: 500 }
+      { status: 500, headers: corsHeaders }
     );
   }
 }

@@ -6,6 +6,16 @@ import { authOptions } from '@/lib/auth/config';
 
 export const dynamic = "force-dynamic";
 
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, PATCH, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+};
+
+export async function OPTIONS() {
+  return NextResponse.json({}, { headers: corsHeaders });
+}
+
 // ✅ GET /api/laboratorios/[id]  → obtener un laboratorio por id (SIN caché)
 export async function GET(
   _req: Request,
@@ -23,7 +33,7 @@ export async function GET(
     });
 
     if (!laboratorio) {
-      return NextResponse.json({ error: "Laboratorio no encontrado" }, { status: 404 });
+      return NextResponse.json({ error: "Laboratorio no encontrado" }, { status: 404, headers: corsHeaders });
     }
 
     // Hidratar layoutJson con información de equipos actualizados
@@ -65,11 +75,11 @@ export async function GET(
     }
 
     return NextResponse.json(laboratorio, {
-      headers: { "Cache-Control": "no-store" },
+      headers: { "Cache-Control": "no-store", ...corsHeaders },
     });
   } catch (error) {
     console.error("Error al obtener laboratorio:", error);
-    return NextResponse.json({ error: "Error al obtener laboratorio" }, { status: 500 });
+    return NextResponse.json({ error: "Error al obtener laboratorio" }, { status: 500, headers: corsHeaders });
   }
 }
 
@@ -99,7 +109,7 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
       if (!pisoExiste) {
         return NextResponse.json(
           { error: `El piso ${pisoId} no existe` },
-          { status: 400 }
+          { status: 400, headers: corsHeaders }
         );
       }
       // asignar piso
@@ -154,13 +164,13 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
     });
 
     return NextResponse.json(labActualizado, {
-      headers: { "Cache-Control": "no-store" },
+      headers: { "Cache-Control": "no-store", ...corsHeaders },
     });
   } catch (error) {
     console.error("Error al actualizar laboratorio:", error);
     return NextResponse.json(
       { error: "Error al actualizar laboratorio" },
-      { status: 500 }
+      { status: 500, headers: corsHeaders }
     );
   }
 }
@@ -180,7 +190,7 @@ export async function DELETE(_req: Request, { params }: { params: { id: string }
         {
           error: `No se puede eliminar el laboratorio porque tiene ${equiposAsignados} ${equiposAsignados === 1 ? 'equipo asignado' : 'equipos asignados'}. Por favor, reasigna o elimina los equipos primero.`
         },
-        { status: 400 }
+        { status: 400, headers: corsHeaders }
       );
     }
 
@@ -193,7 +203,7 @@ export async function DELETE(_req: Request, { params }: { params: { id: string }
     if (!lab) {
       return NextResponse.json(
         { error: "Laboratorio no encontrado" },
-        { status: 404 }
+        { status: 404, headers: corsHeaders }
       );
     }
 
@@ -258,12 +268,12 @@ export async function DELETE(_req: Request, { params }: { params: { id: string }
       userAgent,
     });
 
-    return NextResponse.json({ message: "Laboratorio eliminado" }, { status: 200 });
+    return NextResponse.json({ message: "Laboratorio eliminado" }, { status: 200, headers: corsHeaders });
   } catch (error) {
     console.error("Error al eliminar laboratorio:", error);
     return NextResponse.json(
       { error: "Error al eliminar laboratorio" },
-      { status: 500 }
+      { status: 500, headers: corsHeaders }
     );
   }
 }

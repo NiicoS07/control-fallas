@@ -46,7 +46,7 @@ export async function PATCH(
 
     // Obtener datos del body
     const body = await req.json();
-    const { titulo, descripcion, itemsEquipo } = body;
+    const { titulo, descripcion, itemsEquipo, equiposAAgregar, itemsARemover } = body;
 
     // Buscar el ticket
     const ticket = await prisma.ticket.findUnique({
@@ -110,14 +110,125 @@ export async function PATCH(
       }
     }
 
+    // NUEVO: Eliminar items de equipo (revertir a OK)
+    if (itemsARemover && Array.isArray(itemsARemover) && itemsARemover.length > 0) {
+      console.log(`🗑️ Removiendo ${itemsARemover.length} equipos del ticket #${ticketId}`);
+
+      // Obtener los items que se van a remover para revertir el estado de los equipos
+      const itemsParaRemover = await prisma.ticketEquipoItem.findMany({
+        where: {
+          id: { in: itemsARemover },
+          ticketId: ticketId, // Verificar que pertenezcan a este ticket
+        },
+        include: {
+          equipo: true,
+        },
+      });
+
+      // Revertir equipos a estado OK
+      for (const item of itemsParaRemover) {
+        await prisma.equipo.update({
+          where: { id: item.equipoId },
+          data: { estadoTecnico: 'OK' },
+        });
+
+        // Crear entrada en el historial del equipo
+        await prisma.historialEquipo.create({
+          data: {
+            equipoId: item.equipoId,
+            accion: 'CAMBIO_ESTADO_TECNICO',
+            detalle: `Equipo removido del ticket #${ticketId} por ${nombreUsuario} - Revertido a OK`,
+            responsable: nombreUsuario,
+            estadoTecnicoAnterior: item.equipo?.estadoTecnico || 'FALLA_REPORTADA',
+            estadoTecnicoNuevo: 'OK',
+          },
+        });
+
+        console.log(`✅ Equipo #${item.equipoId} revertido a OK`);
+      }
+
+      // Eliminar los items del ticket
+      await prisma.ticketEquipoItem.deleteMany({
+        where: {
+          id: { in: itemsARemover },
+          ticketId: ticketId,
+        },
+      });
+
+      console.log(`✅ ${itemsParaRemover.length} items removidos del ticket`);
+    }
+
+    // NUEVO: Agregar nuevos equipos al ticket (marcar como FALLA_REPORTADA)
+    if (equiposAAgregar && Array.isArray(equiposAAgregar) && equiposAAgregar.length > 0) {
+      console.log(`➕ Agregando ${equiposAAgregar.length} equipos al ticket #${ticketId}`);
+
+      for (const equipoData of equiposAAgregar) {
+        // Validar que el equipo exista y esté en estado OK
+        const equipo = await prisma.equipo.findUnique({
+          where: { id: equipoData.equipoId },
+        });
+
+        if (!equipo) {
+          console.warn(`⚠️ Equipo #${equipoData.equipoId} no encontrado, omitiendo...`);
+          continue;
+        }
+
+        if (equipo.estadoTecnico !== 'OK') {
+          console.warn(`⚠️ Equipo #${equipoData.equipoId} no está en estado OK (estado: ${equipo.estadoTecnico}), omitiendo...`);
+          continue;
+        }
+
+        // Crear el item en el ticket
+        await prisma.ticketEquipoItem.create({
+          data: {
+            ticketId: ticketId,
+            equipoId: equipoData.equipoId,
+            tipoFallaId: equipoData.tipoFallaId || null,
+            descripcionFalla: equipoData.descripcionFalla || '',
+            estado: 'PENDIENTE',
+          },
+        });
+
+        // Actualizar el equipo a FALLA_REPORTADA
+        await prisma.equipo.update({
+          where: { id: equipoData.equipoId },
+          data: { estadoTecnico: 'FALLA_REPORTADA' },
+        });
+
+        // Crear entrada en el historial del equipo
+        await prisma.historialEquipo.create({
+          data: {
+            equipoId: equipoData.equipoId,
+            accion: 'CAMBIO_ESTADO_TECNICO',
+            detalle: `Equipo agregado al ticket #${ticketId} por ${nombreUsuario}`,
+            responsable: nombreUsuario,
+            estadoTecnicoAnterior: 'OK',
+            estadoTecnicoNuevo: 'FALLA_REPORTADA',
+          },
+        });
+
+        console.log(`✅ Equipo #${equipoData.equipoId} agregado al ticket y marcado como FALLA_REPORTADA`);
+      }
+    }
+
     // Agregar comentario de edición
+    let mensajeEdicion = `[Edición] Ticket actualizado por ${nombreUsuario}`;
+
+    if (itemsARemover && itemsARemover.length > 0) {
+      mensajeEdicion += ` - ${itemsARemover.length} equipo(s) removido(s)`;
+    }
+
+    if (equiposAAgregar && equiposAAgregar.length > 0) {
+      mensajeEdicion += ` - ${equiposAAgregar.length} equipo(s) agregado(s)`;
+    }
+
     await prisma.comentarioTicket.create({
       data: {
         ticketId,
         autorId: String(decoded.credencialDocenteId || decoded.id || 'desktop'),
         autorNombre: nombreUsuario,
         autorTipo: 'PROFESOR',
-        mensaje: `[Edición] Ticket actualizado por ${nombreUsuario}`,
+        mensaje: mensajeEdicion,
       },
     });
 

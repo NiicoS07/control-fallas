@@ -80,30 +80,52 @@ export async function PATCH(
       );
     }
 
-    // Verificar que no todos los equipos estén REPARADO
+    // VALIDACIÓN COMPLETA: No permitir liberar si hay equipos con trabajo realizado
     const itemsEquipo = await prisma.ticketEquipoItem.findMany({
       where: { ticketId: ticketId },
     });
 
+    // Verificar si todos están REPARADO
     const allItemsResolved = itemsEquipo.length > 0 &&
       itemsEquipo.every((item) => item.estado === 'REPARADO');
 
     if (allItemsResolved) {
+      console.log(`❌ No se puede liberar: todos los equipos están REPARADO`);
       return NextResponse.json(
         { error: 'No se puede liberar un ticket con todos los equipos reparados. Debes cerrar el ticket.' },
         { status: 400, headers: corsHeaders }
       );
     }
 
-    // VALIDACIÓN: No permitir liberar si hay equipos EN_REVISION (en reparación activa)
-    const itemsEnReparacion = itemsEquipo.filter((item) => item.estado === 'EN_REVISION');
+    // Verificar si hay equipos EN_REVISION o REPARADO (cualquier trabajo en progreso o completado)
+    const itemsConTrabajo = itemsEquipo.filter((item) =>
+      item.estado === 'EN_REVISION' || item.estado === 'REPARADO'
+    );
 
-    if (itemsEnReparacion.length > 0) {
+    if (itemsConTrabajo.length > 0) {
+      const itemsEnRevision = itemsConTrabajo.filter(item => item.estado === 'EN_REVISION');
+      const itemsReparados = itemsConTrabajo.filter(item => item.estado === 'REPARADO');
+
+      let detalleError = 'No se puede liberar el ticket. ';
+      const detalles = [];
+
+      if (itemsEnRevision.length > 0) {
+        detalles.push(`${itemsEnRevision.length} equipo(s) en reparación activa`);
+      }
+      if (itemsReparados.length > 0) {
+        detalles.push(`${itemsReparados.length} equipo(s) ya reparado(s)`);
+      }
+
+      detalleError += detalles.join(' y ') + '. Debes terminar el trabajo completo o cerrar el ticket.';
+
+      console.log(`❌ No se puede liberar: ${detalles.join(', ')}`);
+
       return NextResponse.json(
         {
-          error: `No se puede liberar el ticket. Hay ${itemsEnReparacion.length} equipo(s) en reparación activa. Debes terminarlos o marcarlos como pendientes.`,
-          equiposEnReparacion: itemsEnReparacion.length,
-          equiposIds: itemsEnReparacion.map((item) => item.equipoId)
+          error: detalleError,
+          equiposEnRevision: itemsEnRevision.length,
+          equiposReparados: itemsReparados.length,
+          equiposIds: itemsConTrabajo.map((item) => item.equipoId)
         },
         { status: 400, headers: corsHeaders }
       );

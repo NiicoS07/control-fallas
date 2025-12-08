@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { X, AlertCircle, Save } from 'lucide-react';
+import { X, AlertCircle, Save, Plus, Trash2 } from 'lucide-react';
 import { getApiUrl } from '../config/api';
+import SelectEquipoMapModal from './SelectEquipoMapModal';
 
 interface TipoFalla {
   id: number;
@@ -44,6 +45,7 @@ interface ItemEquipoEdit {
   equipoId: number;
   tipoFallaId: number | null;
   descripcionFalla: string;
+  isNew?: boolean; // Para identificar equipos recién agregados
 }
 
 function EditTicketModal({ ticket, onClose, onSuccess, userToken }: EditTicketModalProps) {
@@ -64,6 +66,11 @@ function EditTicketModal({ ticket, onClose, onSuccess, userToken }: EditTicketMo
       descripcionFalla: item.descripcionFalla || '',
     }));
   });
+
+  // State for map modal
+  const [showMapModal, setShowMapModal] = useState(false);
+  const [removedItemIds, setRemovedItemIds] = useState<number[]>([]);
+  const [equiposPendingData, setEquiposPendingData] = useState<Map<number, any>>(new Map());
 
   // Cargar tipos de falla
   useEffect(() => {
@@ -92,6 +99,49 @@ function EditTicketModal({ ticket, onClose, onSuccess, userToken }: EditTicketMo
     });
   };
 
+  // Add equipment to ticket from map selection
+  const handleSelectEquipoFromMap = async (equipoId: number) => {
+    // Fetch equipment data
+    try {
+      const headers: HeadersInit = {};
+      if (userToken) {
+        headers['Authorization'] = `Bearer ${userToken}`;
+      }
+
+      const response = await fetch(`${API_URL}/api/equipos/${equipoId}`, { headers });
+      if (response.ok) {
+        const equipoData = await response.json();
+
+        const newItem: ItemEquipoEdit = {
+          id: Date.now(), // Temporary ID for new items
+          equipoId: equipoId,
+          tipoFallaId: null,
+          descripcionFalla: '',
+          isNew: true,
+        };
+
+        setItemsEquipo(prev => [...prev, newItem]);
+
+        // Store equipment data for display
+        setEquiposPendingData(prev => new Map(prev).set(equipoId, equipoData));
+      }
+    } catch (err) {
+      console.error('Error al cargar equipo:', err);
+    }
+  };
+
+  // Remove equipment from ticket
+  const handleRemoveEquipo = (index: number) => {
+    const item = itemsEquipo[index];
+
+    if (!item.isNew) {
+      // Track removed items to send to backend
+      setRemovedItemIds(prev => [...prev, item.id]);
+    }
+
+    setItemsEquipo(prev => prev.filter((_, i) => i !== index));
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -113,6 +163,10 @@ function EditTicketModal({ ticket, onClose, onSuccess, userToken }: EditTicketMo
         headers['Authorization'] = `Bearer ${userToken}`;
       }
 
+      // Separate new items and existing items
+      const existingItems = itemsEquipo.filter(item => !item.isNew);
+      const newItems = itemsEquipo.filter(item => item.isNew);
+
       // Endpoint para editar ticket
       const response = await fetch(`${API_URL}/api/tickets/${ticket.id}/editar`, {
         method: 'PATCH',
@@ -120,11 +174,19 @@ function EditTicketModal({ ticket, onClose, onSuccess, userToken }: EditTicketMo
         body: JSON.stringify({
           titulo: titulo.trim() || undefined,
           descripcion: descripcionGeneral.trim() || undefined,
-          itemsEquipo: itemsEquipo.map(item => ({
+          itemsEquipo: existingItems.map(item => ({
             id: item.id,
             tipoFallaId: item.tipoFallaId,
             descripcionFalla: item.descripcionFalla.trim(),
           })),
+          // Send new equipment to be added
+          equiposAAgregar: newItems.map(item => ({
+            equipoId: item.equipoId,
+            tipoFallaId: item.tipoFallaId,
+            descripcionFalla: item.descripcionFalla.trim(),
+          })),
+          // Send IDs of removed equipment
+          itemsARemover: removedItemIds,
         }),
       });
 
@@ -209,33 +271,81 @@ function EditTicketModal({ ticket, onClose, onSuccess, userToken }: EditTicketMo
 
             {/* Equipos individuales */}
             <div>
-              <h3 className="text-sm font-semibold text-gray-700 mb-3">
-                Equipos Reportados ({itemsEquipo.length})
-              </h3>
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-sm font-semibold text-gray-700">
+                  Equipos Reportados ({itemsEquipo.length})
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setShowMapModal(true)}
+                  disabled={submitting}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Agregar Equipo desde Mapa
+                </button>
+              </div>
+
               <div className="space-y-3">
                 {itemsEquipo.map((item, index) => {
-                  const equipoData = ticket.itemsEquipo?.[index];
-                  const equipoNombre = equipoData?.equipo?.tipo?.nombre || 'Equipo';
-                  const equipoMarca = equipoData?.equipo?.marca?.nombre;
-                  const equipoModelo = equipoData?.equipo?.modelo?.nombre;
+                  // For new items, get data from equiposPendingData
+                  // For existing items, use ticket.itemsEquipo
+                  let equipoNombre = 'Equipo';
+                  let equipoMarca = '';
+                  let equipoModelo = '';
+
+                  if (item.isNew) {
+                    // This is a newly added equipment
+                    const pendingData = equiposPendingData.get(item.equipoId);
+                    if (pendingData) {
+                      equipoNombre = pendingData.tipo?.nombre || 'Nuevo Equipo';
+                      equipoMarca = pendingData.marca?.nombre || '';
+                      equipoModelo = pendingData.modelo?.nombre || '';
+                    } else {
+                      equipoNombre = 'Nuevo Equipo';
+                    }
+                  } else {
+                    const equipoData = ticket.itemsEquipo?.find(e => e.id === item.id);
+                    equipoNombre = equipoData?.equipo?.tipo?.nombre || 'Equipo';
+                    equipoMarca = equipoData?.equipo?.marca?.nombre || '';
+                    equipoModelo = equipoData?.equipo?.modelo?.nombre || '';
+                  }
 
                   return (
                     <div
                       key={item.id}
-                      className="rounded-xl border-2 border-gray-200 bg-gray-50 px-4 py-3"
+                      className="rounded-xl border-2 border-gray-200 bg-gray-50 px-4 py-3 relative"
                     >
-                      <div className="flex items-center gap-3 mb-3">
-                        <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-blue-500 to-blue-600 flex items-center justify-center text-white font-bold text-sm">
-                          {index + 1}
-                        </div>
-                        <div>
-                          <p className="text-sm font-bold text-gray-800">{equipoNombre}</p>
-                          {equipoMarca && (
-                            <p className="text-xs text-gray-500">
-                              {equipoMarca} {equipoModelo || ''}
+                      <div className="flex items-center justify-between gap-3 mb-3">
+                        <div className="flex items-center gap-3">
+                          <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-blue-500 to-blue-600 flex items-center justify-center text-white font-bold text-sm">
+                            {index + 1}
+                          </div>
+                          <div>
+                            <p className="text-sm font-bold text-gray-800">
+                              {equipoNombre}
+                              {item.isNew && (
+                                <span className="ml-2 text-[0.65rem] px-2 py-0.5 rounded-full bg-green-100 text-green-700 font-medium">
+                                  NUEVO
+                                </span>
+                              )}
                             </p>
-                          )}
+                            {equipoMarca && (
+                              <p className="text-xs text-gray-500">
+                                {equipoMarca} {equipoModelo || ''}
+                              </p>
+                            )}
+                          </div>
                         </div>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveEquipo(index)}
+                          disabled={submitting}
+                          className="flex-shrink-0 p-1.5 rounded-lg text-red-600 hover:bg-red-100 transition disabled:opacity-50 disabled:cursor-not-allowed"
+                          title="Quitar equipo"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
                       </div>
 
                       {/* Tipo de falla */}
@@ -305,6 +415,16 @@ function EditTicketModal({ ticket, onClose, onSuccess, userToken }: EditTicketMo
           </div>
         </form>
       </div>
+
+      {/* Map Modal for selecting equipment */}
+      {showMapModal && (
+        <SelectEquipoMapModal
+          onClose={() => setShowMapModal(false)}
+          onSelectEquipo={handleSelectEquipoFromMap}
+          excludeEquipoIds={itemsEquipo.map(item => item.equipoId)}
+          userToken={userToken}
+        />
+      )}
     </div>
   );
 }

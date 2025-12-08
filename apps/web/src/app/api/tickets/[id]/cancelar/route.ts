@@ -67,24 +67,28 @@ export async function PATCH(
       );
     }
 
-    // RF016: Solo se puede cancelar si está en estado PENDIENTE
-    if (ticket.estado !== 'PENDIENTE') {
+    // VALIDACIÓN REFORZADA: No permitir cancelar si el ticket ya está asignado a un técnico
+    // (Verificar PRIMERO antes del estado, porque es más restrictivo)
+    if (ticket.asignadoA) {
+      console.log(`❌ Intento de cancelar ticket asignado a ${ticket.asignadoANombre}`);
       return NextResponse.json(
         {
-          error: 'Solo se pueden cancelar tickets en estado PENDIENTE',
+          error: 'No se puede cancelar un ticket que ya está asignado a un técnico. El técnico debe liberar el ticket primero.',
+          asignadoA: ticket.asignadoANombre,
+          ticketId: ticketId,
           estadoActual: ticket.estado
         },
         { status: 400, headers: corsHeaders }
       );
     }
 
-    // VALIDACIÓN: No permitir cancelar si el ticket ya está asignado a un técnico
-    if (ticket.asignadoA) {
+    // RF016: Solo se puede cancelar si está en estado PENDIENTE (sin asignar)
+    if (ticket.estado !== 'PENDIENTE') {
+      console.log(`❌ Intento de cancelar ticket en estado ${ticket.estado}`);
       return NextResponse.json(
         {
-          error: 'No se puede cancelar un ticket que ya está asignado a un técnico. Contacta al técnico o espera a que libere el ticket.',
-          asignadoA: ticket.asignadoANombre,
-          ticketId: ticketId
+          error: `Solo se pueden cancelar tickets en estado PENDIENTE sin asignar. Estado actual: ${ticket.estado}`,
+          estadoActual: ticket.estado
         },
         { status: 400, headers: corsHeaders }
       );
@@ -132,14 +136,14 @@ export async function PATCH(
     // Obtener IDs de todos los equipos del ticket
     const equiposIds = ticket.itemsEquipo.map(item => item.equipoId);
 
-    // Revertir equipos que están en FALLA_REPORTADA a OK
-    // (Los equipos en otros estados se mantienen sin cambios)
+    // CORRECCIÓN: Revertir TODOS los equipos del ticket a OK
+    // Incluye: FALLA_REPORTADA, EN_REPARACION y REPARADO
     const equiposARevertir = ticket.itemsEquipo.filter(
-      item => item.equipo?.estadoTecnico === 'FALLA_REPORTADA'
+      item => ['FALLA_REPORTADA', 'EN_REPARACION', 'REPARADO'].includes(item.equipo?.estadoTecnico || '')
     );
 
     if (equiposARevertir.length > 0) {
-      // Actualizar solo los equipos FALLA_REPORTADA a OK
+      // Actualizar TODOS los equipos afectados a OK
       await prisma.equipo.updateMany({
         where: {
           id: {
@@ -153,21 +157,22 @@ export async function PATCH(
 
       // Crear entradas en el historial para los equipos que cambiaron de estado
       for (const item of equiposARevertir) {
+        const estadoAnterior = item.equipo?.estadoTecnico || 'DESCONOCIDO';
         await prisma.historialEquipo.create({
           data: {
             equipoId: item.equipoId,
             accion: 'CAMBIO_ESTADO_TECNICO',
-            detalle: `Ticket #${ticketId} cancelado por ${nombreUsuario} - Equipo reactivado`,
+            detalle: `Ticket #${ticketId} cancelado por ${nombreUsuario} - Equipo revertido a OK`,
             responsable: nombreUsuario,
-            estadoTecnicoAnterior: 'FALLA_REPORTADA',
+            estadoTecnicoAnterior: estadoAnterior,
             estadoTecnicoNuevo: 'OK',
           },
         });
       }
 
-      console.log(`✅ ${equiposARevertir.length} equipos revertidos a OK al cancelar ticket #${ticketId}`);
+      console.log(`✅ ${equiposARevertir.length} equipos revertidos a OK al cancelar ticket #${ticketId} (desde estados: FALLA_REPORTADA, EN_REPARACION, REPARADO)`);
     } else {
-      console.log(`ℹ️ No hay equipos en estado FALLA_REPORTADA en el ticket #${ticketId}`);
+      console.log(`ℹ️ No hay equipos con estados de falla en el ticket #${ticketId}`);
     }
 
     // Emitir evento de actualización para sincronización en tiempo real (RF034)
