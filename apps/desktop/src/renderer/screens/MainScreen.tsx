@@ -623,6 +623,14 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
           }
           break;
 
+        case 'messages-read':
+          // Mensajes marcados como leídos - solo actualizar el ticket específico
+          // No necesitamos hacer nada aquí porque el TicketDetailModal ya maneja esto
+          if (data.ticketId) {
+            console.log(`✅ Mensajes del ticket ${data.ticketId} marcados como leídos por ${data.readBy}`);
+          }
+          break;
+
         case 'ticket-updated':
         case 'ticket-assigned':
         case 'ticket-released':
