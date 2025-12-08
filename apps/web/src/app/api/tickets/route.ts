@@ -278,115 +278,41 @@ export async function GET(req: NextRequest) {
       ];
     }
 
-    // Optimización: Si se pide un ticket específico, usar findUnique con menos includes
-    if (ticketId && Object.keys(where).length === 1) {
-      const ticket = await prisma.ticket.findUnique({
-        where: { id: parseInt(ticketId) },
-        include: {
-          itemsEquipo: {
-            include: {
-              equipo: {
-                select: {
-                  id: true,
-                  codigoQR: true,
-                  estadoTecnico: true,
-                  tipo: { select: { id: true, nombre: true, icono: true } },
-                  marca: { select: { id: true, nombre: true } },
-                  modelo: { select: { id: true, nombre: true } },
-                },
-              },
-              tipoFalla: { select: { id: true, nombre: true } },
-            },
-          },
-          comentarios: {
-            orderBy: { createdAt: 'asc' },
-            select: {
-              id: true,
-              autorNombre: true,
-              autorTipo: true,
-              mensaje: true,
-              createdAt: true,
-              status: true,
-            },
-          },
-        },
-      });
-
-      if (!ticket) {
-        return NextResponse.json({ error: 'Ticket no encontrado' }, { status: 404, headers: corsHeaders });
-      }
-
-      // Solo obtener laboratorio/aula si existe
-      let laboratorio = null;
-      let aula = null;
-
-      if (ticket.laboratorioId) {
-        laboratorio = await prisma.laboratorio.findUnique({
-          where: { id: ticket.laboratorioId },
-          select: { id: true, nombre: true, numero: true },
-        });
-      }
-
-      if (ticket.aulaId) {
-        aula = await prisma.aula.findUnique({
-          where: { id: ticket.aulaId },
-          select: { id: true, nombre: true, numero: true },
-        });
-      }
-
-      // Devolver como array para mantener compatibilidad con código existente
-      return NextResponse.json([{ ...ticket, laboratorio, aula }], { headers: corsHeaders });
-    }
-
-    // Para múltiples tickets, usar query más ligero
     const tickets = await prisma.ticket.findMany({
       where,
       include: {
         itemsEquipo: {
           include: {
             equipo: {
-              select: {
-                id: true,
-                codigoQR: true,
-                estadoTecnico: true,
-                tipo: { select: { id: true, nombre: true, icono: true } },
-                marca: { select: { id: true, nombre: true } },
-                modelo: { select: { id: true, nombre: true } },
+              include: {
+                tipo: true,
+                marca: true,
+                modelo: true,
               },
             },
-            tipoFalla: { select: { id: true, nombre: true } },
+            tipoFalla: true,
           },
         },
         comentarios: {
-          orderBy: { createdAt: 'asc' },
-          select: {
-            id: true,
-            autorNombre: true,
-            autorTipo: true,
-            mensaje: true,
-            createdAt: true,
-            status: true,
-          },
+          orderBy: { createdAt: 'asc' }, // Ascendente: más antiguos primero, recientes al final
         },
       },
       orderBy: { fechaReporte: 'desc' },
-      take: 100, // Limitar a 100 tickets para evitar sobrecarga
     });
 
-    // Obtener laboratorios y aulas en una sola query si hay muchos tickets
-    const labIds = [...new Set(tickets.map(t => t.laboratorioId).filter((id): id is number => id !== null))];
-    const aulaIds = [...new Set(tickets.map(t => t.aulaId).filter((id): id is number => id !== null))];
+    // Obtener laboratorios y aulas para enriquecer los datos
+    const labIds = tickets.map(t => t.laboratorioId).filter((id): id is number => id !== null);
+    const aulaIds = tickets.map(t => t.aulaId).filter((id): id is number => id !== null);
 
-    const [laboratorios, aulas] = await Promise.all([
-      labIds.length > 0 ? prisma.laboratorio.findMany({
-        where: { id: { in: labIds } },
-        select: { id: true, nombre: true, numero: true },
-      }) : Promise.resolve([]),
-      aulaIds.length > 0 ? prisma.aula.findMany({
-        where: { id: { in: aulaIds } },
-        select: { id: true, nombre: true, numero: true },
-      }) : Promise.resolve([]),
-    ]);
+    const laboratorios = labIds.length > 0 ? await prisma.laboratorio.findMany({
+      where: { id: { in: labIds } },
+      select: { id: true, nombre: true, numero: true },
+    }) : [];
+
+    const aulas = aulaIds.length > 0 ? await prisma.aula.findMany({
+      where: { id: { in: aulaIds } },
+      select: { id: true, nombre: true, numero: true },
+    }) : [];
 
     // Mapear laboratorios y aulas a objetos para acceso rápido
     const labMap = new Map(laboratorios.map(l => [l.id, l]));
