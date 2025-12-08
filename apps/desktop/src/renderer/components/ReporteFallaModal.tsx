@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, AlertCircle, Send } from 'lucide-react';
+import { X, AlertCircle, Send, Cpu, Edit3 } from 'lucide-react';
 import { getApiUrl } from '../config/api';
 import { getRealtimeClient } from '../lib/realtime';
 
@@ -35,6 +35,7 @@ interface ReporteFallaModalProps {
   onClose: () => void;
   onSuccess: () => void;
   userToken?: string;
+  tiposFallaCache?: TipoFalla[];
 }
 
 interface EquipoFalla {
@@ -43,12 +44,15 @@ interface EquipoFalla {
   descripcion: string;
 }
 
-function ReporteFallaModal({ slot, slots, onClose, onSuccess, userToken }: ReporteFallaModalProps) {
+function ReporteFallaModal({ slot, slots, onClose, onSuccess, userToken, tiposFallaCache = [] }: ReporteFallaModalProps) {
   const API_URL = getApiUrl();
-  const [tiposFalla, setTiposFalla] = useState<TipoFalla[]>([]);
-  const [loadingTipos, setLoadingTipos] = useState(true);
+  const [tiposFalla, setTiposFalla] = useState<TipoFalla[]>(tiposFallaCache);
+  const [loadingTipos, setLoadingTipos] = useState(tiposFallaCache.length === 0);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Estado para modal de edición de equipo individual (modo múltiple)
+  const [editingEquipoIndex, setEditingEquipoIndex] = useState<number | null>(null);
 
   // Determinar si es modo múltiple
   const isMultiple = !!slots && slots.length > 0;
@@ -71,9 +75,15 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, userToken }: Repor
 
   const equipo = slot?.equipo;
 
-  // Cargar tipos de falla
+  // Cargar tipos de falla solo si no hay caché
   useEffect(() => {
     async function fetchTiposFalla() {
+      // Si ya tenemos datos en caché, no cargar de nuevo
+      if (tiposFallaCache.length > 0) {
+        setLoadingTipos(false);
+        return;
+      }
+
       try {
         const response = await fetch(`${API_URL}/api/tipos-falla`);
         if (response.ok) {
@@ -88,7 +98,7 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, userToken }: Repor
     }
 
     fetchTiposFalla();
-  }, []);
+  }, [API_URL, tiposFallaCache]);
 
   const updateEquipoFalla = (index: number, field: keyof EquipoFalla, value: any) => {
     setEquiposFallas(prev => {
@@ -103,13 +113,6 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, userToken }: Repor
     setError(null);
 
     if (isMultiple) {
-      // Validar que al menos un equipo tenga descripción
-      const hasDescripcion = equiposFallas.some(ef => ef.descripcion.trim());
-      if (!hasDescripcion) {
-        setError('Debes ingresar al menos una descripción de falla');
-        return;
-      }
-
       setSubmitting(true);
 
       try {
@@ -125,9 +128,9 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, userToken }: Repor
           method: 'POST',
           headers,
           body: JSON.stringify({
-            equipos: equiposFallas.filter(ef => ef.descripcion.trim()),
-            titulo: tituloTicket.trim() || undefined,
-            descripcionGeneral: descripcionGeneral.trim() || undefined,
+            equipos: equiposFallas,
+            titulo: tituloTicket.trim(),
+            descripcionGeneral: descripcionGeneral.trim(),
           }),
         });
 
@@ -160,12 +163,7 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, userToken }: Repor
         setSubmitting(false);
       }
     } else {
-      // Modo individual (compatibilidad)
-      if (!descripcion.trim()) {
-        setError('Debes ingresar una descripción de la falla');
-        return;
-      }
-
+      // Modo individual
       setSubmitting(true);
 
       try {
@@ -239,7 +237,7 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, userToken }: Repor
             </div>
             <div>
               <h2 className="text-lg sm:text-xl font-bold text-gray-900">
-                {isMultiple ? `Reportar Fallas Individuales` : 'Reportar Falla'}
+                {isMultiple ? `Reportar Fallas` : 'Reportar Falla'}
               </h2>
               {isMultiple ? (
                 <p className="text-xs sm:text-sm text-gray-600">
@@ -285,11 +283,11 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, userToken }: Repor
                 </div>
               </div>
 
-              {/* Información general del ticket (opcional) */}
+              {/* Información general del ticket (obligatoria) */}
               <div className="bg-gray-50 rounded-lg p-3 sm:p-4 space-y-3 border border-gray-200">
                 <div className="flex items-center gap-2">
                   <h3 className="text-sm font-semibold text-gray-700">
-                    Información General (opcional)
+                    Información General *
                   </h3>
                   <span className="text-[0.65rem] px-2 py-0.5 rounded-full bg-gray-200 text-gray-600 font-medium">
                     Grupal
@@ -297,31 +295,33 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, userToken }: Repor
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-gray-700 mb-1">
-                    Título del grupo
+                    Título del grupo *
                   </label>
                   <input
                     type="text"
                     value={tituloTicket}
                     onChange={(e) => setTituloTicket(e.target.value)}
-                    placeholder="Ej: Sesión del 8 de Enero - Laboratorio 503"
+                    placeholder="Ej: Sesión de la fecha de hoy - Laboratorio 503"
+                    required
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-gray-700 mb-1">
-                    Notas generales
+                    Notas generales *
                   </label>
                   <textarea
                     value={descripcionGeneral}
                     onChange={(e) => setDescripcionGeneral(e.target.value)}
                     placeholder="Contexto adicional sobre esta sesión o grupo de fallas..."
                     rows={2}
+                    required
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm resize-none"
                   />
                 </div>
               </div>
 
-              {/* Lista de equipos con énfasis en independencia */}
+              {/* Lista de equipos con cards */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-semibold text-gray-900">
@@ -331,68 +331,84 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, userToken }: Repor
                     {equiposData.length} {equiposData.length === 1 ? 'equipo' : 'equipos'}
                   </span>
                 </div>
-                <div className="space-y-3 max-h-96 overflow-y-auto pr-2">
-                  {equiposData.map((s, index) => (
-                    <div key={s.equipo!.id} className="bg-white rounded-xl p-3 border-2 border-gray-200 shadow-sm hover:border-red-300 transition-colors">
-                      {/* Header del equipo con badge */}
-                      <div className="flex items-start justify-between mb-3">
-                        <div className="flex items-center gap-2">
-                          <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-red-500 to-red-600 flex items-center justify-center text-white font-bold text-xs">
-                            {index + 1}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[500px] overflow-y-auto pr-2 pt-4 pb-2 pl-4">
+                  {equiposData.map((s, index) => {
+                    const tipoFalla = tiposFalla.find(t => t.id === equiposFallas[index]?.tipoFallaId);
+                    const isComplete = equiposFallas[index]?.tipoFallaId && equiposFallas[index]?.descripcion?.trim();
+
+                    return (
+                      <div
+                        key={s.equipo!.id}
+                        onClick={() => setEditingEquipoIndex(index)}
+                        className={`relative bg-gradient-to-br from-white to-gray-50 border-2 rounded-xl p-4 transition-all cursor-pointer group ${
+                          isComplete
+                            ? 'border-green-300 hover:border-green-400 hover:shadow-md'
+                            : 'border-gray-200 hover:border-red-400 hover:shadow-md'
+                        }`}
+                      >
+                        {/* Badge de número */}
+                        <div className="absolute -top-4 -left-4 flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-red-500 to-red-600 text-xs font-bold text-white shadow-lg border-2 border-white">
+                          {index + 1}
+                        </div>
+
+                        {/* Contenido del card */}
+                        <div className="mt-3">
+                          {/* Icono y nombre del equipo */}
+                          <div className="flex items-start gap-3 mb-3">
+                            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-gradient-to-br from-red-100 to-red-50 text-red-600 group-hover:from-red-200 group-hover:to-red-100 transition-colors">
+                              <Cpu className="h-5 w-5" />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <p className="text-sm font-bold text-gray-900 truncate">
+                                {s.equipo!.tipo.nombre}
+                              </p>
+                              <p className="text-xs text-gray-500 mt-0.5">
+                                📍 Pos ({s.x + 1}, {s.y + 1})
+                              </p>
+                            </div>
                           </div>
-                          <div className="text-xs">
-                            <p className="font-bold text-gray-900">{s.equipo!.tipo.nombre}</p>
-                            <p className="text-gray-600">
-                              {s.equipo!.marca?.nombre} {s.equipo!.modelo?.nombre}
-                            </p>
+
+                          {/* Información adicional */}
+                          <div className="space-y-2">
+                            {s.equipo!.marca && (
+                              <div className="flex items-center gap-2 text-xs text-gray-600">
+                                <span className="font-medium">Marca:</span>
+                                <span>{s.equipo!.marca.nombre} {s.equipo!.modelo?.nombre || ''}</span>
+                              </div>
+                            )}
+                            {tipoFalla && (
+                              <div className="flex items-center gap-2">
+                                <span className="text-xs font-medium text-gray-600">Tipo:</span>
+                                <span className="inline-flex items-center gap-1 rounded-md bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700 border border-blue-200">
+                                  {tipoFalla.nombre}
+                                </span>
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Descripción de la falla */}
+                          <div className="mt-3 pt-3 border-t border-gray-200">
+                            <div className="flex items-center justify-between mb-1">
+                              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">
+                                Descripción:
+                              </p>
+                              <Edit3 className="h-3 w-3 text-gray-400 group-hover:text-red-500 transition-colors" />
+                            </div>
+                            {equiposFallas[index]?.descripcion ? (
+                              <p className="text-sm text-gray-700 leading-relaxed line-clamp-2">
+                                {equiposFallas[index].descripcion}
+                              </p>
+                            ) : (
+                              <p className="text-sm text-gray-400 italic">
+                                Haz clic para agregar descripción
+                              </p>
+                            )}
                           </div>
                         </div>
-                        <span className="text-[0.65rem] px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 font-medium border border-blue-200">
-                          Seguimiento individual
-                        </span>
                       </div>
-
-                      <div className="text-[0.65rem] text-gray-500 mb-2 flex items-center gap-1">
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-gray-100 rounded">
-                          📍 Posición ({s.x + 1}, {s.y + 1})
-                        </span>
-                      </div>
-
-                      {/* Tipo de falla */}
-                      {loadingTipos ? (
-                        <div className="text-center py-2">
-                          <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-red-600 mx-auto" />
-                        </div>
-                      ) : (
-                        <select
-                          value={equiposFallas[index]?.tipoFallaId || ''}
-                          onChange={(e) => updateEquipoFalla(index, 'tipoFallaId', e.target.value ? parseInt(e.target.value) : null)}
-                          className="w-full px-2 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent text-xs mb-2 bg-white"
-                        >
-                          <option value="">-- Tipo de falla (opcional) --</option>
-                          {tiposFalla.map((tipo) => (
-                            <option key={tipo.id} value={tipo.id}>
-                              {tipo.nombre}
-                            </option>
-                          ))}
-                        </select>
-                      )}
-
-                      {/* Descripción con mejor diseño */}
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-700 mb-1">
-                          Descripción de la falla <span className="text-red-600">*</span>
-                        </label>
-                        <textarea
-                          value={equiposFallas[index]?.descripcion || ''}
-                          onChange={(e) => updateEquipoFalla(index, 'descripcion', e.target.value)}
-                          placeholder="Describe detalladamente la falla de este equipo..."
-                          rows={2}
-                          className="w-full px-2 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent text-xs resize-none"
-                        />
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
 
                 {/* Footer informativo */}
@@ -431,7 +447,7 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, userToken }: Repor
               {/* Tipo de falla */}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Tipo de Falla (opcional)
+                  Tipo de Falla <span className="text-red-600">*</span>
                 </label>
                 {loadingTipos ? (
                   <div className="text-center py-3">
@@ -441,9 +457,10 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, userToken }: Repor
                   <select
                     value={tipoFallaId || ''}
                     onChange={(e) => setTipoFallaId(e.target.value ? parseInt(e.target.value) : null)}
+                    required
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent text-sm"
                   >
-                    <option value="">-- Selecciona un tipo --</option>
+                    <option value="">-- Selecciona un tipo de falla --</option>
                     {tiposFalla.map((tipo) => (
                       <option key={tipo.id} value={tipo.id}>
                         {tipo.nombre}
@@ -496,8 +513,13 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, userToken }: Repor
               disabled={
                 submitting ||
                 (isMultiple
-                  ? !equiposFallas.some(ef => ef.descripcion.trim())
-                  : !descripcion.trim())
+                  ? // Modo grupal: validar título, descripción general y todos los equipos
+                    !tituloTicket.trim() ||
+                    !descripcionGeneral.trim() ||
+                    equiposFallas.some(ef => !ef.tipoFallaId || !ef.descripcion.trim())
+                  : // Modo individual: validar tipo de falla y descripción
+                    !tipoFallaId ||
+                    !descripcion.trim())
               }
               className="flex-1 px-4 py-2.5 bg-red-600 text-white rounded-lg font-medium hover:bg-red-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 text-sm sm:text-base"
             >
@@ -516,6 +538,87 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, userToken }: Repor
           </div>
         </form>
       </div>
+
+      {/* Modal de edición de equipo individual (modo múltiple) */}
+      {editingEquipoIndex !== null && isMultiple && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 backdrop-blur-sm">
+          <div className="relative mx-4 w-full max-w-lg rounded-2xl border border-gray-200 bg-white shadow-2xl">
+            {/* Header */}
+            <div className="border-b border-gray-200 bg-gradient-to-r from-red-600 to-red-500 px-6 py-4 rounded-t-2xl">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-lg font-bold text-white">Editar Equipo #{editingEquipoIndex + 1}</h3>
+                  <p className="text-sm text-red-100 mt-1">
+                    {equiposData[editingEquipoIndex]?.equipo?.tipo.nombre || 'Equipo'}
+                  </p>
+                </div>
+                <button
+                  onClick={() => setEditingEquipoIndex(null)}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg text-white/80 transition hover:bg-white/20 hover:text-white"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Content */}
+            <div className="px-6 py-5 space-y-4">
+              {/* Tipo de falla */}
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                  Tipo de Falla *
+                </label>
+                {loadingTipos ? (
+                  <div className="text-center py-3">
+                    <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-red-600 mx-auto" />
+                  </div>
+                ) : (
+                  <select
+                    value={equiposFallas[editingEquipoIndex]?.tipoFallaId || ''}
+                    onChange={(e) => updateEquipoFalla(editingEquipoIndex, 'tipoFallaId', e.target.value ? parseInt(e.target.value) : null)}
+                    required
+                    className="w-full rounded-xl border border-gray-300 px-4 py-2.5 text-sm focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-500/20"
+                  >
+                    <option value="">-- Selecciona un tipo de falla --</option>
+                    {tiposFalla.map((tipo) => (
+                      <option key={tipo.id} value={tipo.id}>
+                        {tipo.nombre}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              {/* Descripción de la falla */}
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                  Descripción de la Falla *
+                </label>
+                <textarea
+                  value={equiposFallas[editingEquipoIndex]?.descripcion || ''}
+                  onChange={(e) => updateEquipoFalla(editingEquipoIndex, 'descripcion', e.target.value)}
+                  placeholder="Describe detalladamente la falla de este equipo..."
+                  rows={4}
+                  required
+                  className="w-full rounded-xl border border-gray-300 px-4 py-2.5 text-sm focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-500/20 resize-none"
+                />
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="border-t border-gray-200 bg-gray-50 px-6 py-4 rounded-b-2xl">
+              <div className="flex items-center justify-end gap-3">
+                <button
+                  onClick={() => setEditingEquipoIndex(null)}
+                  className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"
+                >
+                  Cerrar
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

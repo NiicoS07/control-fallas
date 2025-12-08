@@ -37,6 +37,7 @@ interface LabMapViewProps {
   currentEquipoId?: number;
   selectedEquipos?: number[];
   selectionMode?: boolean;
+  selectedEquipoIds?: number[]; // Para mostrar equipos seleccionados en modo selección múltiple
 }
 
 function LabMapView({
@@ -45,6 +46,7 @@ function LabMapView({
   currentEquipoId,
   selectedEquipos = [],
   selectionMode = false,
+  selectedEquipoIds = [],
 }: LabMapViewProps) {
   if (!layout || layout.length === 0) {
     return (
@@ -89,6 +91,7 @@ function LabMapView({
   function renderSlot(slot: Slot) {
     const isCurrentEquipo = currentEquipoId && slot.equipoId === currentEquipoId;
     const isSelected = slot.equipoId && selectedEquipos.includes(slot.equipoId);
+    const isSelectedForAdd = slot.equipoId && selectedEquipoIds.includes(slot.equipoId);
 
     if (slot.type === 'BLOQUEADO') {
       return (
@@ -188,23 +191,30 @@ function LabMapView({
       textColor = 'text-white';
     }
 
+    // Resaltar equipos seleccionados para agregar
+    if (isSelectedForAdd) {
+      bgColor = 'bg-gradient-to-br from-blue-500 to-blue-400';
+      borderColor = 'border-blue-400';
+      textColor = 'text-white';
+    }
+
     return (
       <button
         key={slot.id}
         type="button"
         onClick={() => onSlotClick && onSlotClick(slot)}
         title={tooltip}
-        className={`${sizeClasses} ${baseClasses} ${buttonClasses} ${bgColor} ${borderColor} ${textColor} shadow-sm ${isSelected && selectionMode ? 'ring-2 ring-orange-300 shadow-lg' : ''} relative`}
+        className={`${sizeClasses} ${baseClasses} ${buttonClasses} ${bgColor} ${borderColor} ${textColor} shadow-sm ${(isSelected && selectionMode) || isSelectedForAdd ? 'ring-2 ring-blue-300 shadow-lg' : ''} relative`}
       >
         <TipoIcon iconName={equipo.tipo.icono || 'monitor'} className={iconSize} />
         {equipo.rol === 'DOCENTE' && (
           <User className="absolute -bottom-0.5 -right-0.5 h-4 w-4 sm:h-5 sm:w-5 rounded-full bg-blue-500 p-0.5 text-white shadow" />
         )}
-        {(estadoTecnico === 'FALLA_REPORTADA' || estadoTecnico === 'EN_REPARACION' || estadoOperativo === 'DADO_BAJA') && !isCurrentEquipo && !isSelected && (
+        {(estadoTecnico === 'FALLA_REPORTADA' || estadoTecnico === 'EN_REPARACION' || estadoOperativo === 'DADO_BAJA') && !isCurrentEquipo && !isSelected && !isSelectedForAdd && (
           <AlertTriangle className="absolute top-0.5 right-0.5 h-3 w-3 sm:h-4 sm:w-4 rounded-full bg-white p-0.5 text-red-600 shadow" />
         )}
-        {isSelected && selectionMode && (
-          <div className="absolute -top-1.5 -right-1.5 flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-full bg-orange-500 text-white shadow-lg">
+        {((isSelected && selectionMode) || isSelectedForAdd) && (
+          <div className="absolute -top-1.5 -right-1.5 flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-full bg-blue-500 text-white shadow-lg">
             <Check className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
           </div>
         )}

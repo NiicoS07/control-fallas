@@ -4,7 +4,7 @@ import { decode } from 'next-auth/jwt';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Allow-Methods': 'POST, PATCH, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, Authorization',
 };
 
@@ -194,6 +194,132 @@ export async function POST(
     console.error('Error al crear comentario:', error);
     return NextResponse.json(
       { error: 'Error al crear el comentario' },
+      { status: 500, headers: corsHeaders }
+    );
+  }
+}
+
+export async function PATCH(
+  req: NextRequest,
+  { params }: { params: { id: string } }
+) {
+  try {
+    const ticketId = parseInt(params.id);
+
+    if (Number.isNaN(ticketId)) {
+      return NextResponse.json(
+        { error: 'ID de ticket invalido' },
+        { status: 400, headers: corsHeaders }
+      );
+    }
+
+    const authHeader = req.headers.get('authorization');
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return NextResponse.json(
+        { error: 'Token de autenticacion requerido' },
+        { status: 401, headers: corsHeaders }
+      );
+    }
+
+    const token = authHeader.substring(7);
+
+    const decoded = await decode({
+      token: token,
+      secret: process.env.NEXTAUTH_SECRET!,
+    });
+
+    if (!decoded) {
+      return NextResponse.json(
+        { error: 'Token invalido o expirado' },
+        { status: 401, headers: corsHeaders }
+      );
+    }
+
+    // Determinar si es técnico o docente
+    const esCredencialDocente = !!decoded.credencialDocenteId;
+    const esTecnico = !esCredencialDocente && decoded.rol === 'SOPORTE_TECNICO';
+
+    if (!esCredencialDocente && !esTecnico) {
+      return NextResponse.json(
+        { error: 'No tienes permisos para marcar mensajes como leidos' },
+        { status: 403, headers: corsHeaders }
+      );
+    }
+
+    // Obtener el ticket para validar permisos
+    const ticket = await prisma.ticket.findUnique({
+      where: { id: ticketId },
+    });
+
+    if (!ticket) {
+      return NextResponse.json(
+        { error: 'Ticket no encontrado' },
+        { status: 404, headers: corsHeaders }
+      );
+    }
+
+    // Validar permisos específicos
+    if (esCredencialDocente) {
+      const autorId = typeof decoded.credencialDocenteId === 'string' ? decoded.credencialDocenteId :
+                String(decoded.credencialDocenteId || '');
+      if (ticket.reportadoPor !== autorId) {
+        return NextResponse.json(
+          { error: 'Solo el profesor que reportó el ticket puede marcar mensajes como leidos' },
+          { status: 403, headers: corsHeaders }
+        );
+      }
+    } else if (esTecnico) {
+      const autorId = typeof decoded.id === 'string' ? decoded.id : String(decoded.id || '');
+      if (!ticket.asignadoA || ticket.asignadoA !== autorId) {
+        return NextResponse.json(
+          { error: 'Solo el técnico asignado puede marcar mensajes como leidos' },
+          { status: 403, headers: corsHeaders }
+        );
+      }
+    }
+
+    // Determinar qué mensajes marcar como leídos
+    // El usuario marca como leídos los mensajes que NO son suyos
+    const tipoUsuario = esCredencialDocente ? 'DOCENTE' : 'SOPORTE_TECNICO';
+    const tiposAMarcar = tipoUsuario === 'DOCENTE'
+      ? ['SOPORTE_TECNICO']
+      : ['DOCENTE', 'PROFESOR'];
+
+    // Marcar como leídos todos los mensajes del otro tipo de usuario que aún no están leídos
+    const result = await prisma.comentarioTicket.updateMany({
+      where: {
+        ticketId,
+        autorTipo: { in: tiposAMarcar },
+        status: { not: 'read' },
+      },
+      data: {
+        status: 'read',
+      },
+    });
+
+    console.log(`✅ Marcados ${result.count} mensajes como leídos en ticket ${ticketId}`);
+
+    // Publicar evento de tiempo real para que el otro usuario vea el cambio
+    try {
+      const { publishEvent } = await import('@/lib/realtime/publisher');
+      await publishEvent('equipos-updated', {
+        type: 'messages-read',
+        ticketId,
+        readBy: tipoUsuario,
+        count: result.count,
+      });
+    } catch (error) {
+      console.warn('No se pudo notificar el cambio de estado de lectura:', error);
+    }
+
+    return NextResponse.json(
+      { success: true, markedAsRead: result.count },
+      { status: 200, headers: corsHeaders }
+    );
+  } catch (error) {
+    console.error('Error al marcar mensajes como leídos:', error);
+    return NextResponse.json(
+      { error: 'Error al marcar mensajes como leídos' },
       { status: 500, headers: corsHeaders }
     );
   }

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, AlertCircle, Save, Plus, Trash2 } from 'lucide-react';
+import { X, AlertCircle, Save, Plus, Trash2, AlertTriangle, Cpu, Edit3 } from 'lucide-react';
 import { getApiUrl } from '../config/api';
 import SelectEquipoMapModal from './SelectEquipoMapModal';
 
@@ -37,7 +37,10 @@ interface EditTicketModalProps {
   ticket: Ticket;
   onClose: () => void;
   onSuccess: () => void;
+  onCancel?: (ticketId: number) => Promise<void>;
   userToken?: string;
+  laboratorioId?: number;
+  tiposFallaCache?: TipoFalla[];
 }
 
 interface ItemEquipoEdit {
@@ -48,12 +51,17 @@ interface ItemEquipoEdit {
   isNew?: boolean; // Para identificar equipos recién agregados
 }
 
-function EditTicketModal({ ticket, onClose, onSuccess, userToken }: EditTicketModalProps) {
+function EditTicketModal({ ticket, onClose, onSuccess, onCancel, userToken, laboratorioId, tiposFallaCache = [] }: EditTicketModalProps) {
   const API_URL = getApiUrl();
-  const [tiposFalla, setTiposFalla] = useState<TipoFalla[]>([]);
-  const [loadingTipos, setLoadingTipos] = useState(true);
+  const [tiposFalla, setTiposFalla] = useState<TipoFalla[]>(tiposFallaCache);
+  const [loadingTipos, setLoadingTipos] = useState(tiposFallaCache.length === 0);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showCancelConfirm, setShowCancelConfirm] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+
+  // Estado para modal de edición de equipo individual
+  const [editingEquipoIndex, setEditingEquipoIndex] = useState<number | null>(null);
 
   // Form state
   const [titulo, setTitulo] = useState(ticket.titulo || '');
@@ -72,9 +80,15 @@ function EditTicketModal({ ticket, onClose, onSuccess, userToken }: EditTicketMo
   const [removedItemIds, setRemovedItemIds] = useState<number[]>([]);
   const [equiposPendingData, setEquiposPendingData] = useState<Map<number, any>>(new Map());
 
-  // Cargar tipos de falla
+  // Cargar tipos de falla solo si no hay caché
   useEffect(() => {
     async function fetchTiposFalla() {
+      // Si ya tenemos datos en caché, no cargar de nuevo
+      if (tiposFallaCache.length > 0) {
+        setLoadingTipos(false);
+        return;
+      }
+
       try {
         const response = await fetch(`${API_URL}/api/tipos-falla`);
         if (response.ok) {
@@ -89,7 +103,7 @@ function EditTicketModal({ ticket, onClose, onSuccess, userToken }: EditTicketMo
     }
 
     fetchTiposFalla();
-  }, [API_URL]);
+  }, [API_URL, tiposFallaCache]);
 
   const updateItemEquipo = (index: number, field: keyof ItemEquipoEdit, value: any) => {
     setItemsEquipo(prev => {
@@ -99,7 +113,7 @@ function EditTicketModal({ ticket, onClose, onSuccess, userToken }: EditTicketMo
     });
   };
 
-  // Add equipment to ticket from map selection
+  // Add equipment to ticket from map selection (single)
   const handleSelectEquipoFromMap = async (equipoId: number) => {
     // Fetch equipment data
     try {
@@ -130,9 +144,67 @@ function EditTicketModal({ ticket, onClose, onSuccess, userToken }: EditTicketMo
     }
   };
 
+  // Add multiple equipments to ticket from map selection
+  const handleSelectMultipleEquipos = async (equipoIds: number[]) => {
+    // Primero agregar los items inmediatamente sin datos (para que aparezcan al instante)
+    const newItems: ItemEquipoEdit[] = equipoIds.map((equipoId) => ({
+      id: Date.now() + equipoId, // Temporary ID for new items
+      equipoId: equipoId,
+      tipoFallaId: null,
+      descripcionFalla: '',
+      isNew: true,
+    }));
+
+    setItemsEquipo(prev => [...prev, ...newItems]);
+
+    // Luego cargar los datos de los equipos en segundo plano
+    try {
+      const headers: HeadersInit = {};
+      if (userToken) {
+        headers['Authorization'] = `Bearer ${userToken}`;
+      }
+
+      // Cargar datos de todos los equipos seleccionados en paralelo
+      const equiposDataPromises = equipoIds.map(async (equipoId) => {
+        try {
+          const response = await fetch(`${API_URL}/api/equipos/${equipoId}`, { headers });
+          if (response.ok) {
+            const equipoData = await response.json();
+            return { equipoId, equipoData };
+          }
+        } catch (err) {
+          console.error(`Error al cargar equipo ${equipoId}:`, err);
+        }
+        return null;
+      });
+
+      const results = await Promise.all(equiposDataPromises);
+      const validResults = results.filter(r => r !== null);
+
+      // Store equipment data for display
+      setEquiposPendingData(prev => {
+        const newMap = new Map(prev);
+        validResults.forEach(result => {
+          if (result) {
+            newMap.set(result.equipoId, result.equipoData);
+          }
+        });
+        return newMap;
+      });
+    } catch (err) {
+      console.error('Error al cargar equipos:', err);
+    }
+  };
+
   // Remove equipment from ticket
   const handleRemoveEquipo = (index: number) => {
     const item = itemsEquipo[index];
+
+    // Si es el último equipo, mostrar modal de confirmación para cancelar ticket
+    if (itemsEquipo.length === 1) {
+      setShowCancelConfirm(true);
+      return;
+    }
 
     if (!item.isNew) {
       // Track removed items to send to backend
@@ -142,16 +214,39 @@ function EditTicketModal({ ticket, onClose, onSuccess, userToken }: EditTicketMo
     setItemsEquipo(prev => prev.filter((_, i) => i !== index));
   };
 
+  // Cancelar el ticket cuando se intenta eliminar el último equipo
+  const handleCancelTicket = async () => {
+    if (!onCancel) return;
+
+    setCancelling(true);
+    try {
+      await onCancel(ticket.id);
+      onClose();
+    } catch (err) {
+      console.error('Error al cancelar ticket:', err);
+      setError('Error al cancelar el ticket');
+    } finally {
+      setCancelling(false);
+      setShowCancelConfirm(false);
+    }
+  };
+
+  // Validar si el formulario está completo
+  const isFormValid = () => {
+    // Descripción general es obligatoria
+    const tieneDescripcionGeneral = descripcionGeneral.trim();
+
+    // Todos los equipos deben tener tipo de falla y descripción
+    const todosEquiposCompletos = itemsEquipo.every(item =>
+      item.tipoFallaId && item.descripcionFalla.trim()
+    );
+
+    return tieneDescripcionGeneral && todosEquiposCompletos;
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-
-    // Validar que haya al menos un título o descripción
-    if (!titulo.trim() && !descripcionGeneral.trim()) {
-      setError('Debes ingresar un título o descripción general');
-      return;
-    }
-
     setSubmitting(true);
 
     try {
@@ -257,13 +352,14 @@ function EditTicketModal({ ticket, onClose, onSuccess, userToken }: EditTicketMo
             {/* Descripción general */}
             <div>
               <label className="block text-sm font-semibold text-gray-700 mb-2">
-                Descripción General (Opcional)
+                Descripción General *
               </label>
               <textarea
                 value={descripcionGeneral}
                 onChange={(e) => setDescripcionGeneral(e.target.value)}
                 disabled={submitting}
                 rows={3}
+                required
                 className="w-full rounded-xl border border-gray-300 px-4 py-2.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:bg-gray-100 disabled:cursor-not-allowed resize-none"
                 placeholder="Notas adicionales sobre el ticket..."
               />
@@ -286,104 +382,130 @@ function EditTicketModal({ ticket, onClose, onSuccess, userToken }: EditTicketMo
                 </button>
               </div>
 
-              <div className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4 pb-2 pl-4 pr-2">
                 {itemsEquipo.map((item, index) => {
                   // For new items, get data from equiposPendingData
                   // For existing items, use ticket.itemsEquipo
                   let equipoNombre = 'Equipo';
                   let equipoMarca = '';
                   let equipoModelo = '';
+                  let equipoIdentificador = '';
 
                   if (item.isNew) {
                     // This is a newly added equipment
                     const pendingData = equiposPendingData.get(item.equipoId);
                     if (pendingData) {
-                      equipoNombre = pendingData.tipo?.nombre || 'Nuevo Equipo';
+                      equipoNombre = pendingData.tipo?.nombre || 'Cargando...';
                       equipoMarca = pendingData.marca?.nombre || '';
                       equipoModelo = pendingData.modelo?.nombre || '';
+                      equipoIdentificador = pendingData.identificador || '';
                     } else {
-                      equipoNombre = 'Nuevo Equipo';
+                      equipoNombre = 'Cargando...';
                     }
                   } else {
                     const equipoData = ticket.itemsEquipo?.find(e => e.id === item.id);
                     equipoNombre = equipoData?.equipo?.tipo?.nombre || 'Equipo';
                     equipoMarca = equipoData?.equipo?.marca?.nombre || '';
                     equipoModelo = equipoData?.equipo?.modelo?.nombre || '';
+                    equipoIdentificador = (equipoData?.equipo as any)?.identificador || '';
                   }
+
+                  const tipoFalla = tiposFalla.find(t => t.id === item.tipoFallaId);
+                  const isComplete = item.tipoFallaId && item.descripcionFalla.trim();
 
                   return (
                     <div
                       key={item.id}
-                      className="rounded-xl border-2 border-gray-200 bg-gray-50 px-4 py-3 relative"
+                      onClick={() => setEditingEquipoIndex(index)}
+                      className={`relative bg-gradient-to-br from-white to-gray-50 border-2 rounded-xl p-4 transition-all cursor-pointer group ${
+                        isComplete
+                          ? 'border-green-300 hover:border-green-400 hover:shadow-md'
+                          : 'border-gray-200 hover:border-blue-400 hover:shadow-md'
+                      }`}
                     >
-                      <div className="flex items-center justify-between gap-3 mb-3">
-                        <div className="flex items-center gap-3">
-                          <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-blue-500 to-blue-600 flex items-center justify-center text-white font-bold text-sm">
-                            {index + 1}
+                      {/* Badge de número */}
+                      <div className="absolute -top-4 -left-4 flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-blue-600 text-xs font-bold text-white shadow-lg border-2 border-white">
+                        {index + 1}
+                      </div>
+
+                      {/* Badge NUEVO */}
+                      {item.isNew && (
+                        <div className="absolute -top-3 -right-3">
+                          <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold shadow-md bg-green-100 text-green-700 border border-green-200">
+                            NUEVO
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Botón eliminar */}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleRemoveEquipo(index);
+                        }}
+                        disabled={submitting}
+                        className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity p-1.5 rounded-lg text-red-600 hover:bg-red-100 disabled:opacity-50 disabled:cursor-not-allowed"
+                        title="Quitar equipo"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+
+                      {/* Contenido del card */}
+                      <div className="mt-3">
+                        {/* Icono y nombre del equipo */}
+                        <div className="flex items-start gap-3 mb-3">
+                          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-gradient-to-br from-blue-100 to-blue-50 text-blue-600 group-hover:from-blue-200 group-hover:to-blue-100 transition-colors">
+                            <Cpu className="h-5 w-5" />
                           </div>
-                          <div>
-                            <p className="text-sm font-bold text-gray-800">
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-bold text-gray-900 truncate">
                               {equipoNombre}
-                              {item.isNew && (
-                                <span className="ml-2 text-[0.65rem] px-2 py-0.5 rounded-full bg-green-100 text-green-700 font-medium">
-                                  NUEVO
-                                </span>
-                              )}
                             </p>
-                            {equipoMarca && (
-                              <p className="text-xs text-gray-500">
-                                {equipoMarca} {equipoModelo || ''}
+                            {equipoIdentificador && (
+                              <p className="text-xs text-gray-500 font-mono mt-0.5">
+                                ID: {equipoIdentificador}
                               </p>
                             )}
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveEquipo(index)}
-                          disabled={submitting}
-                          className="flex-shrink-0 p-1.5 rounded-lg text-red-600 hover:bg-red-100 transition disabled:opacity-50 disabled:cursor-not-allowed"
-                          title="Quitar equipo"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
 
-                      {/* Tipo de falla */}
-                      <div className="mb-3">
-                        <label className="block text-xs font-semibold text-gray-700 mb-1.5">
-                          Tipo de Falla
-                        </label>
-                        <select
-                          value={item.tipoFallaId || ''}
-                          onChange={(e) =>
-                            updateItemEquipo(index, 'tipoFallaId', e.target.value ? parseInt(e.target.value) : null)
-                          }
-                          disabled={submitting || loadingTipos}
-                          className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:bg-gray-100 disabled:cursor-not-allowed"
-                        >
-                          <option value="">Sin categoría específica</option>
-                          {tiposFalla.map((tipo) => (
-                            <option key={tipo.id} value={tipo.id}>
-                              {tipo.nombre}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
+                        {/* Información adicional */}
+                        <div className="space-y-2">
+                          {equipoMarca && (
+                            <div className="flex items-center gap-2 text-xs text-gray-600">
+                              <span className="font-medium">Marca:</span>
+                              <span>{equipoMarca} {equipoModelo || ''}</span>
+                            </div>
+                          )}
+                          {tipoFalla && (
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-medium text-gray-600">Tipo:</span>
+                              <span className="inline-flex items-center gap-1 rounded-md bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700 border border-blue-200">
+                                {tipoFalla.nombre}
+                              </span>
+                            </div>
+                          )}
+                        </div>
 
-                      {/* Descripción de la falla */}
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-700 mb-1.5">
-                          Descripción de la Falla *
-                        </label>
-                        <textarea
-                          value={item.descripcionFalla}
-                          onChange={(e) => updateItemEquipo(index, 'descripcionFalla', e.target.value)}
-                          disabled={submitting}
-                          rows={2}
-                          required
-                          className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:bg-gray-100 disabled:cursor-not-allowed resize-none"
-                          placeholder="Describe qué está fallando en este equipo..."
-                        />
+                        {/* Descripción de la falla */}
+                        <div className="mt-3 pt-3 border-t border-gray-200">
+                          <div className="flex items-center justify-between mb-1">
+                            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">
+                              Descripción:
+                            </p>
+                            <Edit3 className="h-3 w-3 text-gray-400 group-hover:text-blue-500 transition-colors" />
+                          </div>
+                          {item.descripcionFalla ? (
+                            <p className="text-sm text-gray-700 leading-relaxed line-clamp-2">
+                              {item.descripcionFalla}
+                            </p>
+                          ) : (
+                            <p className="text-sm text-gray-400 italic">
+                              Haz clic para agregar descripción
+                            </p>
+                          )}
+                        </div>
                       </div>
                     </div>
                   );
@@ -405,7 +527,7 @@ function EditTicketModal({ ticket, onClose, onSuccess, userToken }: EditTicketMo
               </button>
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || !isFormValid()}
                 className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Save className="h-4 w-4" />
@@ -421,9 +543,152 @@ function EditTicketModal({ ticket, onClose, onSuccess, userToken }: EditTicketMo
         <SelectEquipoMapModal
           onClose={() => setShowMapModal(false)}
           onSelectEquipo={handleSelectEquipoFromMap}
+          onSelectMultipleEquipos={handleSelectMultipleEquipos}
           excludeEquipoIds={itemsEquipo.map(item => item.equipoId)}
           userToken={userToken}
+          laboratorioId={laboratorioId}
+          multipleSelection={true}
         />
+      )}
+
+      {/* Modal de edición de equipo individual */}
+      {editingEquipoIndex !== null && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 backdrop-blur-sm">
+          <div className="relative mx-4 w-full max-w-lg rounded-2xl border border-gray-200 bg-white shadow-2xl">
+            {/* Header */}
+            <div className="border-b border-gray-200 bg-gradient-to-r from-blue-600 to-blue-500 px-6 py-4 rounded-t-2xl">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-lg font-bold text-white">Editar Equipo #{editingEquipoIndex + 1}</h3>
+                  <p className="text-sm text-blue-100 mt-1">
+                    {(() => {
+                      const item = itemsEquipo[editingEquipoIndex];
+                      if (item.isNew) {
+                        const pendingData = equiposPendingData.get(item.equipoId);
+                        return pendingData?.tipo?.nombre || 'Cargando...';
+                      } else {
+                        const equipoData = ticket.itemsEquipo?.find(e => e.id === item.id);
+                        return equipoData?.equipo?.tipo?.nombre || 'Equipo';
+                      }
+                    })()}
+                  </p>
+                </div>
+                <button
+                  onClick={() => setEditingEquipoIndex(null)}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg text-white/80 transition hover:bg-white/20 hover:text-white"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Content */}
+            <div className="px-6 py-5 space-y-4">
+              {/* Tipo de falla */}
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                  Tipo de Falla *
+                </label>
+                <select
+                  value={itemsEquipo[editingEquipoIndex].tipoFallaId || ''}
+                  onChange={(e) =>
+                    updateItemEquipo(editingEquipoIndex, 'tipoFallaId', e.target.value ? parseInt(e.target.value) : null)
+                  }
+                  disabled={loadingTipos}
+                  className="w-full rounded-xl border border-gray-300 px-4 py-2.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:bg-gray-100 disabled:cursor-not-allowed"
+                >
+                  <option value="">-- Selecciona un tipo de falla --</option>
+                  {tiposFalla.map((tipo) => (
+                    <option key={tipo.id} value={tipo.id}>
+                      {tipo.nombre}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Descripción de la falla */}
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                  Descripción de la Falla *
+                </label>
+                <textarea
+                  value={itemsEquipo[editingEquipoIndex].descripcionFalla}
+                  onChange={(e) => updateItemEquipo(editingEquipoIndex, 'descripcionFalla', e.target.value)}
+                  rows={4}
+                  required
+                  className="w-full rounded-xl border border-gray-300 px-4 py-2.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 resize-none"
+                  placeholder="Describe qué está fallando en este equipo..."
+                />
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="border-t border-gray-200 bg-gray-50 px-6 py-4 rounded-b-2xl">
+              <div className="flex items-center justify-end gap-3">
+                <button
+                  onClick={() => setEditingEquipoIndex(null)}
+                  className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"
+                >
+                  Cerrar
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de confirmación para cancelar ticket */}
+      {showCancelConfirm && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 backdrop-blur-sm">
+          <div className="relative mx-4 w-full max-w-md rounded-2xl border border-gray-200 bg-white shadow-2xl">
+            {/* Header */}
+            <div className="border-b border-gray-200 bg-gradient-to-r from-orange-600 to-orange-500 px-6 py-4 rounded-t-2xl">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-white/20">
+                  <AlertTriangle className="h-6 w-6 text-white" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold text-white">Último Equipo del Ticket</h3>
+                  <p className="text-sm text-orange-100">Se requiere confirmación</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Content */}
+            <div className="px-6 py-5">
+              <p className="text-sm text-gray-700 leading-relaxed">
+                Este es el <span className="font-bold">último equipo</span> del ticket.
+              </p>
+              <p className="text-sm text-gray-700 leading-relaxed mt-2">
+                Si lo eliminas, el ticket quedará sin equipos.
+              </p>
+              <p className="text-sm font-semibold text-gray-900 mt-4">
+                ¿Deseas cancelar el ticket completo?
+              </p>
+            </div>
+
+            {/* Footer */}
+            <div className="border-t border-gray-200 bg-gray-50 px-6 py-4 rounded-b-2xl">
+              <div className="flex items-center justify-end gap-3">
+                <button
+                  onClick={() => setShowCancelConfirm(false)}
+                  disabled={cancelling}
+                  className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  No, mantener ticket
+                </button>
+                <button
+                  onClick={handleCancelTicket}
+                  disabled={cancelling}
+                  className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <AlertTriangle className="h-4 w-4" />
+                  {cancelling ? 'Cancelando...' : 'Sí, cancelar ticket'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

@@ -227,6 +227,9 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
   const [shouldOpenChat, setShouldOpenChat] = useState(false); // Controlar si debe abrir el chat automáticamente
   const [showEditModal, setShowEditModal] = useState(false);
 
+  // Cache para tipos de falla
+  const [tiposFallaCache, setTiposFallaCache] = useState<any[]>([]);
+
   const userRef = useRef(user);
   const apiUrlRef = useRef(API_URL);
   const ticketsRef = useRef<Ticket[]>([]);
@@ -241,6 +244,23 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
     userRef.current = user;
     apiUrlRef.current = API_URL;
   }, [user, API_URL]);
+
+  // Cargar tipos de falla al montar el componente (caché)
+  useEffect(() => {
+    async function fetchTiposFalla() {
+      try {
+        const response = await fetch(`${API_URL}/api/tipos-falla`);
+        if (response.ok) {
+          const data = await response.json();
+          setTiposFallaCache(data);
+        }
+      } catch (err) {
+        console.error('Error al cargar tipos de falla en caché:', err);
+      }
+    }
+
+    fetchTiposFalla();
+  }, [API_URL]);
 
   const fetchLaboratorio = useCallback(async () => {
     setLoadingLab(true);
@@ -469,6 +489,11 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
     // Abrir el modal inmediatamente (el polling ya mantiene los datos actualizados)
     setSelectedTicketId(notification.ticketId);
     setShowTicketModal(true);
+
+    // Si es una notificación de mensaje, indicar que debe abrir el chat automáticamente
+    if (notification.openChat) {
+      setShouldOpenChat(true);
+    }
   }, []);
 
   // Marcar notificación como leída
@@ -1173,21 +1198,21 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
 
                   <div className="space-y-3 flex flex-col h-[calc(100vh-220px)]">
                     <div className="rounded-2xl border border-gray-200 bg-white/95 shadow-md flex flex-col flex-1 min-h-0">
-                      <div className="flex items-center justify-between gap-3 border-b border-gray-100 px-4 py-3">
-                        <div>
-                          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.25em] text-gray-500">
-                            <MessageSquare className="h-4 w-4 text-red-500" />
-                            Mis tickets
+                      <div className="flex items-center justify-between gap-2 border-b border-gray-100 px-3 py-3">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-gray-500">
+                            <MessageSquare className="h-4 w-4 text-red-500 flex-shrink-0" />
+                            <span className="truncate">Mis tickets</span>
                           </div>
-                          <p className="mt-1 text-xs text-gray-400">Actualizado: {ticketsUpdatedLabel}</p>
+                          <p className="mt-1 text-xs text-gray-400 truncate">Actualizado: {ticketsUpdatedLabel}</p>
                         </div>
                         <button
                           onClick={fetchTickets}
                           disabled={refreshingTickets}
-                          className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-600 transition hover:border-red-300 hover:text-red-600 focus:outline-none focus:ring-2 focus:ring-red-500/30 focus:ring-offset-2 focus:ring-offset-white disabled:cursor-not-allowed disabled:opacity-60"
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-600 transition hover:border-red-300 hover:text-red-600 focus:outline-none focus:ring-2 focus:ring-red-500/30 focus:ring-offset-2 focus:ring-offset-white disabled:cursor-not-allowed disabled:opacity-60 flex-shrink-0"
                         >
-                          <RefreshCw className={`h-4 w-4 ${refreshingTickets ? "animate-spin text-red-500" : ""}`} />
-                          {refreshingTickets ? "Actualizando" : "Actualizar"}
+                          <RefreshCw className={`h-3.5 w-3.5 ${refreshingTickets ? "animate-spin text-red-500" : ""}`} />
+                          <span className="hidden sm:inline">{refreshingTickets ? "Actualizando" : "Actualizar"}</span>
                         </button>
                       </div>
 
@@ -1263,31 +1288,31 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
                                     className="group w-full text-left rounded-xl border border-gray-200 bg-gray-50/70 px-3 py-2 transition hover:border-red-300 hover:bg-red-50/60 hover:shadow-md"
                                   >
                                     <div className="flex items-start justify-between gap-2">
-                                      <div>
-                                        <p className="text-sm font-semibold text-gray-800 group-hover:text-red-700 transition">
+                                      <div className="min-w-0 flex-1">
+                                        <p className="text-sm font-semibold text-gray-800 group-hover:text-red-700 transition truncate">
                                           {ticket.titulo}
                                         </p>
-                                        <p className="text-xs text-gray-500">
+                                        <p className="text-xs text-gray-500 whitespace-nowrap">
                                           {formatRelativeTime(lastUpdate)}
                                         </p>
                                       </div>
                                       <span
-                                        className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-[0.7rem] font-semibold ${meta.badge}`}
+                                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.65rem] font-semibold ${meta.badge} flex-shrink-0`}
                                       >
-                                        <span className={`h-2 w-2 rounded-full ${meta.dot}`} />
-                                        {meta.label}
+                                        <span className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} />
+                                        <span className="hidden sm:inline">{meta.label}</span>
                                       </span>
                                     </div>
 
-                                    <div className="mt-3 flex flex-wrap items-center gap-3 text-[0.7rem] text-gray-500">
-                                      <span className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white/80 px-2.5 py-1 font-medium text-gray-600">
-                                        <Cpu className="h-3 w-3 text-red-500" />
-                                        {ticket.itemsEquipo?.length ?? 0} equipos
+                                    <div className="mt-2 flex flex-wrap items-center gap-2 text-[0.65rem] text-gray-500">
+                                      <span className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white/80 px-2 py-0.5 font-medium text-gray-600">
+                                        <Cpu className="h-3 w-3 text-red-500 flex-shrink-0" />
+                                        <span className="whitespace-nowrap">{ticket.itemsEquipo?.length ?? 0} equipos</span>
                                       </span>
                                       {ticket.asignadoANombre && (
-                                        <span className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white/80 px-2.5 py-1 font-medium text-gray-600">
-                                          <Users className="h-3 w-3 text-gray-500" />
-                                          {ticket.asignadoANombre}
+                                        <span className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white/80 px-2 py-0.5 font-medium text-gray-600 max-w-[120px]">
+                                          <Users className="h-3 w-3 text-gray-500 flex-shrink-0" />
+                                          <span className="truncate">{ticket.asignadoANombre}</span>
                                         </span>
                                       )}
                                     </div>
@@ -1313,6 +1338,7 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
           onClose={handleCloseModal}
           onSuccess={handleReporteSuccess}
           userToken={user.token}
+          tiposFallaCache={tiposFallaCache}
         />
       )}
 
@@ -1322,6 +1348,7 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
           onClose={handleCloseModal}
           onSuccess={handleReporteSuccess}
           userToken={user.token}
+          tiposFallaCache={tiposFallaCache}
         />
       )}
 
@@ -1347,7 +1374,10 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
           ticket={selectedTicket}
           onClose={handleCloseEditModal}
           onSuccess={handleEditSuccess}
+          onCancel={handleCancelTicket}
           userToken={user.token}
+          laboratorioId={laboratorio?.id}
+          tiposFallaCache={tiposFallaCache}
         />
       )}
     </div>

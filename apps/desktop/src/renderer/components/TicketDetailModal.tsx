@@ -362,21 +362,46 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
     previousCommentsLengthRef.current = allComments.length;
   }, [allComments]);
 
-  // Notificar cuando se abre el chat para limpiar notificaciones
+  // Notificar cuando se abre el chat para limpiar notificaciones y marcar mensajes como leídos
   useEffect(() => {
-    if (chatOpen && onChatOpened) {
-      onChatOpened();
-    }
-  }, [chatOpen, onChatOpened]);
+    if (chatOpen) {
+      if (onChatOpened) {
+        onChatOpened();
+      }
 
-  // Realtime: Escuchar eventos de comentarios nuevos
+      // Marcar mensajes como leídos cuando se abre el chat
+      if (userToken) {
+        (async () => {
+          try {
+            const response = await fetch(`${API_URL}/api/tickets/${localTicket.id}/comentarios`, {
+              method: 'PATCH',
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${userToken}`,
+              },
+            });
+
+            if (response.ok) {
+              const result = await response.json();
+              console.log(`✅ Marcados ${result.markedAsRead} mensajes como leídos`);
+            }
+          } catch (error) {
+            console.error('Error al marcar mensajes como leídos:', error);
+            // Silenciar errores para no interrumpir la UX
+          }
+        })();
+      }
+    }
+  }, [chatOpen, onChatOpened, userToken, localTicket.id, API_URL]);
+
+  // Realtime: Escuchar eventos de comentarios nuevos y mensajes leídos
   useEffect(() => {
     const realtimeClient = getRealtimeClient();
 
     const unsubscribe = realtimeClient.subscribe("equipos-updated", (data: any) => {
       if (!data || !data.type) return;
 
-      // Solo procesar eventos de comentarios para este ticket
+      // Evento de comentario nuevo
       if (data.type === 'ticket-comment' && data.ticketId === localTicket.id) {
         console.log('💬 [Chat Realtime] Nuevo comentario recibido:', data);
 
@@ -399,6 +424,35 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
             }
           })
           .catch(error => console.error('Error al recargar comentarios:', error));
+      }
+
+      // Evento de mensajes marcados como leídos
+      if (data.type === 'messages-read' && data.ticketId === localTicket.id) {
+        console.log('✅ [Chat Realtime] Mensajes marcados como leídos:', data);
+
+        // Actualizar el estado de los mensajes en el ticket local
+        setLocalTicket(prevTicket => ({
+          ...prevTicket,
+          comentarios: prevTicket.comentarios?.map(comentario => {
+            // Si el comentario es del tipo DOCENTE y fue marcado como leído por DOCENTE, ignorar
+            // Si el comentario es del tipo SOPORTE_TECNICO y fue marcado como leído por SOPORTE_TECNICO, ignorar
+            const esPropio = (
+              (comentario.autorTipo === 'DOCENTE' || comentario.autorTipo === 'PROFESOR') && data.readBy === 'DOCENTE'
+            ) || (
+              comentario.autorTipo === 'SOPORTE_TECNICO' && data.readBy === 'SOPORTE_TECNICO'
+            );
+
+            if (esPropio) {
+              return comentario; // No cambiar mis propios mensajes
+            }
+
+            // Marcar como leído los mensajes del otro usuario
+            return {
+              ...comentario,
+              status: 'read' as const,
+            };
+          }) || []
+        }));
       }
     });
 
@@ -899,8 +953,8 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
                         <>
                           {comentario.status === 'sending' ? (
                             <Clock className="h-3 w-3 text-gray-400" />
-                          ) : comentario.status === 'sent' ? (
-                            <CheckCheck className="h-3.5 w-3.5 text-gray-400" />
+                          ) : comentario.status === 'read' ? (
+                            <CheckCheck className="h-3.5 w-3.5 text-blue-500" />
                           ) : (
                             <CheckCheck className="h-3.5 w-3.5 text-gray-400" />
                           )}
