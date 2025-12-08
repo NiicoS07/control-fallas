@@ -299,17 +299,19 @@ export async function PATCH(
 
     console.log(`✅ Marcados ${result.count} mensajes como leídos en ticket ${ticketId}`);
 
-    // Publicar evento de tiempo real para que el otro usuario vea el cambio
-    try {
-      const { publishEvent } = await import('@/lib/realtime/publisher');
-      await publishEvent('equipos-updated', {
-        type: 'messages-read',
-        ticketId,
-        readBy: tipoUsuario,
-        count: result.count,
-      });
-    } catch (error) {
-      console.warn('No se pudo notificar el cambio de estado de lectura:', error);
+    // Publicar evento de tiempo real SOLO si se marcó al menos 1 mensaje
+    if (result.count > 0) {
+      try {
+        const { publishEvent } = await import('@/lib/realtime/publisher');
+        await publishEvent('equipos-updated', {
+          type: 'messages-read',
+          ticketId,
+          readBy: tipoUsuario,
+          count: result.count,
+        });
+      } catch (error) {
+        console.warn('No se pudo notificar el cambio de estado de lectura:', error);
+      }
     }
 
     return NextResponse.json(

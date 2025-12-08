@@ -176,6 +176,9 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
     status: 'sending';
   }>>([]);
 
+  // Ref para evitar marcar como leídos múltiples veces
+  const hasMarkedAsReadRef = useRef(false);
+
   const meta = getTicketStatusMeta(localTicket.estado);
   const lastUpdate =
     localTicket.fechaActualizacion ||
@@ -362,18 +365,22 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
     previousCommentsLengthRef.current = allComments.length;
   }, [allComments]);
 
-  // Notificar cuando se abre el chat para limpiar notificaciones y marcar mensajes como leídos
+  // Notificar cuando se abre el chat para limpiar notificaciones
   useEffect(() => {
     if (chatOpen) {
       if (onChatOpened) {
         onChatOpened();
       }
 
-      // Marcar mensajes como leídos cuando se abre el chat
-      if (userToken) {
+      // TODO: Reactivar feature de mensajes leídos después de optimizar polling
+      // Deshabilitado temporalmente para evitar sobrecarga de requests
+      /*
+      if (userToken && !hasMarkedAsReadRef.current) {
+        hasMarkedAsReadRef.current = true;
+
         (async () => {
           try {
-            const response = await fetch(`${API_URL}/api/tickets/${localTicket.id}/comentarios`, {
+            const response = await fetch(`${API_URL}/api/tickets/${ticket.id}/comentarios`, {
               method: 'PATCH',
               headers: {
                 'Content-Type': 'application/json',
@@ -387,12 +394,17 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
             }
           } catch (error) {
             console.error('Error al marcar mensajes como leídos:', error);
-            // Silenciar errores para no interrumpir la UX
           }
         })();
       }
+      */
     }
-  }, [chatOpen, onChatOpened, userToken, localTicket.id, API_URL]);
+
+    // Resetear la bandera cuando se cierra el chat
+    if (!chatOpen) {
+      hasMarkedAsReadRef.current = false;
+    }
+  }, [chatOpen, onChatOpened]);
 
   // Realtime: Escuchar eventos de comentarios nuevos y mensajes leídos
   useEffect(() => {
@@ -461,7 +473,7 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
     };
   }, [localTicket.id, API_URL, userToken]);
 
-  // Polling de respaldo para actualizar el ticket cada 5 segundos (solo si no hay realtime)
+  // Polling de respaldo para actualizar el ticket cada 15 segundos (reducido para disminuir carga)
   useEffect(() => {
     const interval = setInterval(async () => {
       try {
@@ -484,7 +496,7 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
         console.error('Error al actualizar ticket:', error);
         // Silenciar errores de polling para no interrumpir la UX
       }
-    }, 5000); // Actualizar cada 5 segundos (aumentado de 3s)
+    }, 15000); // Actualizar cada 15 segundos (reducido de 5s para disminuir carga en Vercel)
 
     return () => clearInterval(interval);
   }, [localTicket.id, API_URL, userToken]);
