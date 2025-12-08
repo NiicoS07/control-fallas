@@ -286,7 +286,8 @@ export async function GET(req: NextRequest) {
             equipo: {
               select: {
                 id: true,
-                nombre: true,
+                codigoQR: true,
+                descripcion: true,
                 estadoOperativo: true,
                 estadoTecnico: true,
                 tipo: { select: { id: true, nombre: true } },
