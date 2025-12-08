@@ -9,23 +9,21 @@ export const dynamic = "force-dynamic";
 // ✅ Obtener todos los pisos
 export async function GET() {
   try {
-    // Optimización: Cargar pisos sin equipos para reducir carga de DB
     const pisos = await prisma.piso.findMany({
-      select: {
-        id: true,
-        nombre: true,
-        numero: true,
-        tipo: true,
-        createdAt: true,
+      include: {
         laboratorios: {
           select: {
             id: true,
             nombre: true,
             numero: true,
             layoutJson: true,
-            _count: {
-              select: { equipos: true }
-            }
+            equipos: {
+              select: {
+                id: true,
+                estadoOperativo: true,
+                estadoTecnico: true,
+              },
+            },
           },
         },
         aulas: {
@@ -34,9 +32,13 @@ export async function GET() {
             nombre: true,
             numero: true,
             layoutJson: true,
-            _count: {
-              select: { equipos: true }
-            }
+            equipos: {
+              select: {
+                id: true,
+                estadoOperativo: true,
+                estadoTecnico: true,
+              },
+            },
           },
         },
       },
