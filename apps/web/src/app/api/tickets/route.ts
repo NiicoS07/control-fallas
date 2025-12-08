@@ -301,10 +301,12 @@ export async function GET(req: NextRequest) {
         comentarios: {
           select: {
             id: true,
-            contenido: true,
-            esInterno: true,
-            creadoPor: true,
-            creadoPorNombre: true,
+            mensaje: true,
+            autorId: true,
+            autorNombre: true,
+            autorTipo: true,
+            leido: true,
+            status: true,
             createdAt: true,
           },
           orderBy: { createdAt: 'asc' },
