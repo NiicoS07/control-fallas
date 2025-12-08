@@ -126,6 +126,7 @@ export default function MapaPisos() {
 
   useEffect(() => {
     let mounted = true;
+    let fetchTimeout: NodeJS.Timeout | null = null;
 
     async function fetchPisos() {
       try {
@@ -151,11 +152,19 @@ export default function MapaPisos() {
       }
     }
 
+    // Debounce para evitar múltiples fetches simultáneos
+    function debouncedFetch() {
+      if (fetchTimeout) clearTimeout(fetchTimeout);
+      fetchTimeout = setTimeout(() => {
+        fetchPisos();
+      }, 300); // 300ms de debounce
+    }
+
     fetchPisos();
 
-    // Refetch al volver el foco
+    // Refetch al volver el foco (con debounce)
     const onVis = () => {
-      if (document.visibilityState === "visible") fetchPisos();
+      if (document.visibilityState === "visible") debouncedFetch();
     };
     document.addEventListener("visibilitychange", onVis);
 
@@ -163,7 +172,7 @@ export default function MapaPisos() {
     const client = getRealtimeClient();
     console.log("📡 Listeners activos en MapaPisos");
 
-    // Escuchar cambios en labs
+    // Escuchar cambios en labs (con debounce)
     const unsubLabs = client.subscribe("labs", (data: any) => {
       if (
         data?.type === "rooms-updated" ||
@@ -173,11 +182,11 @@ export default function MapaPisos() {
         data?.type === "lab-deleted"
       ) {
         console.log("🔔 Evento labs recibido en MapaPisos:", data);
-        fetchPisos();
+        debouncedFetch();
       }
     });
 
-    // Escuchar cambios en aulas
+    // Escuchar cambios en aulas (con debounce)
     const unsubAulas = client.subscribe("aulas", (data: any) => {
       if (
         data?.type === "rooms-updated" ||
@@ -187,24 +196,25 @@ export default function MapaPisos() {
         data?.type === "aula-deleted"
       ) {
         console.log("🔔 Evento aulas recibido en MapaPisos:", data);
-        fetchPisos();
+        debouncedFetch();
       }
     });
 
-    // Escuchar cambios en pisos
+    // Escuchar cambios en pisos (con debounce)
     const unsubPisos = client.subscribe("pisos-updated", (data: any) => {
       console.log("🔔 Evento pisos-updated recibido en MapaPisos:", data);
-      fetchPisos();
+      debouncedFetch();
     });
 
-    // Escuchar cambios en equipos
+    // Escuchar cambios en equipos (con debounce)
     const unsubEquipos = client.subscribe("equipos-updated", () => {
       console.log("🔔 Evento equipos-updated recibido en MapaPisos");
-      fetchPisos();
+      debouncedFetch();
     });
 
     return () => {
       mounted = false;
+      if (fetchTimeout) clearTimeout(fetchTimeout);
       document.removeEventListener("visibilitychange", onVis);
       unsubLabs();
       unsubAulas();

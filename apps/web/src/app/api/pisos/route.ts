@@ -9,21 +9,23 @@ export const dynamic = "force-dynamic";
 // ✅ Obtener todos los pisos
 export async function GET() {
   try {
+    // Optimización: Cargar pisos sin equipos para reducir carga de DB
     const pisos = await prisma.piso.findMany({
-      include: {
+      select: {
+        id: true,
+        nombre: true,
+        numero: true,
+        tipo: true,
+        createdAt: true,
         laboratorios: {
           select: {
             id: true,
             nombre: true,
             numero: true,
             layoutJson: true,
-            equipos: {
-              select: {
-                id: true,
-                estadoOperativo: true,
-                estadoTecnico: true,
-              },
-            },
+            _count: {
+              select: { equipos: true }
+            }
           },
         },
         aulas: {
@@ -32,13 +34,9 @@ export async function GET() {
             nombre: true,
             numero: true,
             layoutJson: true,
-            equipos: {
-              select: {
-                id: true,
-                estadoOperativo: true,
-                estadoTecnico: true,
-              },
-            },
+            _count: {
+              select: { equipos: true }
+            }
           },
         },
       },
@@ -46,7 +44,7 @@ export async function GET() {
     });
 
     return NextResponse.json(pisos, {
-      headers: { "Cache-Control": "no-store" },
+      headers: { "Cache-Control": "public, s-maxage=30, stale-while-revalidate=60" },
     });
   } catch (error) {
     console.error("Error al obtener pisos:", error);

@@ -284,17 +284,29 @@ export async function GET(req: NextRequest) {
         itemsEquipo: {
           include: {
             equipo: {
-              include: {
-                tipo: true,
-                marca: true,
-                modelo: true,
+              select: {
+                id: true,
+                nombre: true,
+                estadoOperativo: true,
+                estadoTecnico: true,
+                tipo: { select: { id: true, nombre: true } },
+                marca: { select: { id: true, nombre: true } },
+                modelo: { select: { id: true, nombre: true } },
               },
             },
-            tipoFalla: true,
+            tipoFalla: { select: { id: true, nombre: true, descripcion: true } },
           },
         },
         comentarios: {
-          orderBy: { createdAt: 'asc' }, // Ascendente: más antiguos primero, recientes al final
+          select: {
+            id: true,
+            contenido: true,
+            esInterno: true,
+            creadoPor: true,
+            creadoPorNombre: true,
+            createdAt: true,
+          },
+          orderBy: { createdAt: 'asc' },
         },
       },
       orderBy: { fechaReporte: 'desc' },
