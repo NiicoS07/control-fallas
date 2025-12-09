@@ -1,13 +1,15 @@
 datasource db {
-  provider  = "postgresql"
-  url       = env("DATABASE_URL")
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
 }
 
 generator client {
   provider = "prisma-client-js"
 }
 
-/* ─────────── ENUMS ─────────── */
+/**
+ * ─────────── ENUMS ───────────
+ */
 enum TipoPisoEnum {
   LABORATORIO
   AULA
@@ -15,17 +17,17 @@ enum TipoPisoEnum {
 
 // Estados operativos (disponibilidad física del equipo)
 enum EstadoOperativo {
-  ACTIVO      // En uso o disponible para usar
-  INACTIVO    // En bodega, mantenimiento preventivo, sin asignar
-  DADO_BAJA   // Descartado, vendido, robado, irreparable
+  ACTIVO // En uso o disponible para usar
+  INACTIVO // En bodega, mantenimiento preventivo, sin asignar
+  DADO_BAJA // Descartado, vendido, robado, irreparable
 }
 
 // Estados técnicos (condición de funcionamiento)
 enum EstadoTecnico {
-  OK                // Funcionando correctamente
-  FALLA_REPORTADA   // Ticket abierto, falla reportada
-  EN_REPARACION     // Técnico trabajando en la reparación
-  REPARADO          // Reparado, esperando cierre de ticket
+  OK // Funcionando correctamente
+  FALLA_REPORTADA // Ticket abierto, falla reportada
+  EN_REPARACION // Técnico trabajando en la reparación
+  REPARADO // Reparado, esperando cierre de ticket
 }
 
 enum RolEquipo {
@@ -38,39 +40,43 @@ enum RolUsuario {
   SOPORTE_TECNICO
 }
 
-/* ─────────── MODELOS BASE ─────────── */
-/* ─────────── USUARIOS Y AUTENTICACIÓN ─────────── */
+/**
+ * ─────────── MODELOS BASE ───────────
+ */
+/**
+ * ─────────── USUARIOS Y AUTENTICACIÓN ───────────
+ */
 model Usuario {
-  id                String          @id @default(cuid())
-  email             String          @unique
-  passwordHash      String
-  rol               RolUsuario
-  nombre            String
-  apellido          String?
-  rut               String          @unique
-  telefono          String
+  id           String     @id @default(cuid())
+  email        String     @unique
+  passwordHash String
+  rol          RolUsuario
+  nombre       String
+  apellido     String?
+  rut          String     @unique
+  telefono     String
 
   // Control de activación de cuenta
-  emailVerificado   Boolean         @default(false)
-  tokenVerificacion String?         @unique
+  emailVerificado   Boolean   @default(false)
+  tokenVerificacion String?   @unique
   tokenExpiracion   DateTime?
 
   // Control de acceso
-  activo            Boolean         @default(true)
-  ultimoAcceso      DateTime?
+  activo       Boolean   @default(true)
+  ultimoAcceso DateTime?
 
   // Auditoría
-  creadoPor         String?
-  createdAt         DateTime        @default(now())
-  updatedAt         DateTime        @updatedAt
+  creadoPor String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   // Tokens de reseteo de contraseña
-  tokenResetPass    String?         @unique
-  tokenResetExpira  DateTime?
+  tokenResetPass   String?   @unique
+  tokenResetExpira DateTime?
 
   // NextAuth
-  accounts          Account[]
-  sessions          Session[]
+  accounts Account[]
+  sessions Session[]
 
   @@index([email])
   @@index([rol])
@@ -107,19 +113,19 @@ model Session {
 
 // Credenciales para docentes (login en app escritorio)
 model CredencialDocente {
-  id                String    @id @default(cuid())
-  username          String    @unique
-  passwordHash      String
-  activo            Boolean   @default(true)
-  descripcion       String?   // Ej: "Laboratorio 401", "Sala de profesores"
+  id           String  @id @default(cuid())
+  username     String  @unique
+  passwordHash String
+  activo       Boolean @default(true)
+  descripcion  String? // Ej: "Laboratorio 401", "Sala de profesores"
 
   // Relación con equipos asignados
-  equiposAsignados  Equipo[]  @relation("CredencialEquipo")
+  equiposAsignados Equipo[] @relation("CredencialEquipo")
 
   // Auditoría
-  creadoPor         String?
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  creadoPor String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([username])
   @@index([activo])
@@ -127,107 +133,116 @@ model CredencialDocente {
 
 // Infraestructura
 model Piso {
-  id            Int             @id @default(autoincrement())
-  numero        Int
-  tipo          TipoPisoEnum
-  nombre        String
-  laboratorios  Laboratorio[]
-  aulas         Aula[]
-  layoutJson    Json?
-  createdAt     DateTime        @default(now())
-  updatedAt     DateTime        @updatedAt
+  id           Int           @id @default(autoincrement())
+  numero       Int
+  tipo         TipoPisoEnum
+  nombre       String
+  laboratorios Laboratorio[]
+  aulas        Aula[]
+  layoutJson   Json?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
 }
 
 model Laboratorio {
-  id            Int             @id @default(autoincrement())
-  nombre        String
-  numero        String?
-  pisoId        Int?
-  piso          Piso?           @relation(fields: [pisoId], references: [id])
-  equipos       Equipo[]
-  layoutJson    Json?
-  createdAt     DateTime        @default(now())
-  updatedAt     DateTime        @updatedAt
+  id         Int      @id @default(autoincrement())
+  nombre     String
+  numero     String?
+  pisoId     Int?
+  piso       Piso?    @relation(fields: [pisoId], references: [id])
+  equipos    Equipo[]
+  layoutJson Json?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 }
 
 model Aula {
-  id            Int             @id @default(autoincrement())
-  nombre        String
-  numero        String?
-  pisoId        Int?
-  piso          Piso?           @relation(fields: [pisoId], references: [id])
-  equipos       Equipo[]
-  layoutJson    Json?
-  createdAt     DateTime        @default(now())
-  updatedAt     DateTime        @updatedAt
+  id         Int      @id @default(autoincrement())
+  nombre     String
+  numero     String?
+  pisoId     Int?
+  piso       Piso?    @relation(fields: [pisoId], references: [id])
+  equipos    Equipo[]
+  layoutJson Json?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 }
 
-/* ─────────── CATÁLOGOS NORMALIZADOS ─────────── */
-/** Catálogo maestro de tipos de equipo (reemplaza el enum que tenías) */
+/**
+ * ─────────── CATÁLOGOS NORMALIZADOS ───────────
+ */
+/**
+ * Catálogo maestro de tipos de equipo (reemplaza el enum que tenías)
+ */
 model TipoEquipo {
-  id                Int          @id @default(autoincrement())
-  nombre            String       @unique        // "PC", "LAPTOP", "ALL_IN_ONE", "MAC", "TABLET", "PROYECTOR", etc.
-  slug              String?      @unique        // opcional para URLs/identificadores
-  icono             String       @default("monitor-speaker") // Icono de lucide-react para el tipo
-  allowLaboratorio  Boolean      @default(true)
-  allowAula         Boolean      @default(false)
-  allowSinUbicacion Boolean      @default(true)
-  allowRolDocente   Boolean      @default(false)
+  id                Int     @id @default(autoincrement())
+  nombre            String  @unique // "PC", "LAPTOP", "ALL_IN_ONE", "MAC", "TABLET", "PROYECTOR", etc.
+  slug              String? @unique // opcional para URLs/identificadores
+  icono             String  @default("monitor-speaker") // Icono de lucide-react para el tipo
+  allowLaboratorio  Boolean @default(true)
+  allowAula         Boolean @default(false)
+  allowSinUbicacion Boolean @default(true)
+  allowRolDocente   Boolean @default(false)
 
   // 🔹 NUEVO: cupos por ubicación (null = sin límite; 1 = único)
   maxPorLaboratorio Int?
   maxPorAula        Int?
 
-
   // Relaciones
-  modelos           Modelo[]
-  equipos           Equipo[]
-  marcaTipos        MarcaTipo[]
+  modelos    Modelo[]
+  equipos    Equipo[]
+  marcaTipos MarcaTipo[]
 
-  createdAt         DateTime     @default(now())
-  updatedAt         DateTime     @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 model Marca {
-  id          Int           @id @default(autoincrement())
-  nombre      String        @unique
-  modelos     Modelo[]
-  equipos     Equipo[]
-  tipos       MarcaTipo[]   // relación Marca <-> TipoEquipo
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
-}
-
-/** M:N entre Marca y TipoEquipo, permite autorizar marcas por tipo aunque aún no existan modelos */
-model MarcaTipo {
   id        Int         @id @default(autoincrement())
-  marcaId   Int
-  tipoId    Int
-  marca     Marca       @relation(fields: [marcaId], references: [id])
-  tipo      TipoEquipo  @relation(fields: [tipoId], references: [id])
-
-  @@unique([marcaId, tipoId])
-
-  createdAt DateTime    @default(now())
-}
-
-/** Modelos ligados a una marca y a un tipo concreto */
-model Modelo {
-  id        Int         @id @default(autoincrement())
-  nombre    String
-  marcaId   Int
-  tipoId    Int
-  marca     Marca       @relation(fields: [marcaId], references: [id])
-  tipo      TipoEquipo  @relation(fields: [tipoId], references: [id])
+  nombre    String      @unique
+  modelos   Modelo[]
   equipos   Equipo[]
-
-  @@unique([nombre, marcaId, tipoId])
-
+  tipos     MarcaTipo[] // relación Marca <-> TipoEquipo
   createdAt DateTime    @default(now())
   updatedAt DateTime    @updatedAt
 }
 
-/** Agrupador de altas masivas */
+/**
+ * M:N entre Marca y TipoEquipo, permite autorizar marcas por tipo aunque aún no existan modelos
+ */
+model MarcaTipo {
+  id      Int        @id @default(autoincrement())
+  marcaId Int
+  tipoId  Int
+  marca   Marca      @relation(fields: [marcaId], references: [id])
+  tipo    TipoEquipo @relation(fields: [tipoId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@unique([marcaId, tipoId])
+}
+
+/**
+ * Modelos ligados a una marca y a un tipo concreto
+ */
+model Modelo {
+  id      Int        @id @default(autoincrement())
+  nombre  String
+  marcaId Int
+  tipoId  Int
+  marca   Marca      @relation(fields: [marcaId], references: [id])
+  tipo    TipoEquipo @relation(fields: [tipoId], references: [id])
+  equipos Equipo[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([nombre, marcaId, tipoId])
+}
+
+/**
+ * Agrupador de altas masivas
+ */
 model LoteRegistro {
   id        Int      @id @default(autoincrement())
   etiqueta  String   @unique
@@ -235,48 +250,50 @@ model LoteRegistro {
   createdAt DateTime @default(now())
 }
 
-/* ─────────── EQUIPOS ─────────── */
+/**
+ * ─────────── EQUIPOS ───────────
+ */
 model Equipo {
-  id             Int             @id @default(autoincrement())
-  codigoQR       String?         @unique
-  qrImpreso      Boolean         @default(false)
+  id             Int        @id @default(autoincrement())
+  codigoQR       String?    @unique
+  qrImpreso      Boolean    @default(false)
   qrImpresoFecha DateTime?
   tipoId         Int
-  tipo           TipoEquipo      @relation(fields: [tipoId], references: [id])
+  tipo           TipoEquipo @relation(fields: [tipoId], references: [id])
   rol            RolEquipo?
   marcaId        Int?
-  marca          Marca?          @relation(fields: [marcaId], references: [id])
+  marca          Marca?     @relation(fields: [marcaId], references: [id])
   modeloId       Int?
-  modelo         Modelo?         @relation(fields: [modeloId], references: [id])
+  modelo         Modelo?    @relation(fields: [modeloId], references: [id])
 
   // Estados separados (disponibilidad y condición técnica)
   estadoOperativo EstadoOperativo @default(ACTIVO)
   estadoTecnico   EstadoTecnico   @default(OK)
 
-  descripcion    String?
+  descripcion String?
 
   // ✅ Ubicación (solo puede tener UNA ubicación a la vez)
-  laboratorioId  Int?
-  laboratorio    Laboratorio?    @relation(fields: [laboratorioId], references: [id])
-  aulaId         Int?
-  aula           Aula?           @relation(fields: [aulaId], references: [id])
+  laboratorioId Int?
+  laboratorio   Laboratorio? @relation(fields: [laboratorioId], references: [id])
+  aulaId        Int?
+  aula          Aula?        @relation(fields: [aulaId], references: [id])
 
   // Relación con credencial docente (para equipos de docentes)
-  credencialDocenteId  String?
-  credencialDocente    CredencialDocente?  @relation("CredencialEquipo", fields: [credencialDocenteId], references: [id])
+  credencialDocenteId String?
+  credencialDocente   CredencialDocente? @relation("CredencialEquipo", fields: [credencialDocenteId], references: [id])
 
   // ✅ NUEVO: Información de baja
-  motivoBaja     String?         // "Obsoleto", "Robado", "Irreparable", "Vendido"
-  fechaBaja      DateTime?
-  dadoDeBajaPor  String?         // ID del usuario que dio de baja
+  motivoBaja    String? // "Obsoleto", "Robado", "Irreparable", "Vendido"
+  fechaBaja     DateTime?
+  dadoDeBajaPor String? // ID del usuario que dio de baja
 
-  historial      HistorialEquipo[]
-  ticketItems    TicketEquipoItem[] // Items de tickets donde aparece este equipo
-  loteId         Int?
-  lote           LoteRegistro?   @relation(fields: [loteId], references: [id])
+  historial   HistorialEquipo[]
+  ticketItems TicketEquipoItem[] // Items de tickets donde aparece este equipo
+  loteId      Int?
+  lote        LoteRegistro?      @relation(fields: [loteId], references: [id])
 
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([tipoId])
   @@index([marcaId])
@@ -289,23 +306,25 @@ model Equipo {
   @@index([estadoTecnico])
 }
 
-/* ─────────── HISTORIAL Y TRAZABILIDAD ─────────── */
+/**
+ * ─────────── HISTORIAL Y TRAZABILIDAD ───────────
+ */
 model HistorialEquipo {
-  id              Int           @id @default(autoincrement())
-  equipoId        Int
-  equipo          Equipo        @relation(fields: [equipoId], references: [id])
-  fecha           DateTime      @default(now())
-  accion          String        // "ASIGNADO", "DESASIGNADO", "CAMBIO_ESTADO_OPERATIVO", "CAMBIO_ESTADO_TECNICO", "CREADO", "DADO_BAJA"
-  detalle         String?
-  responsable     String?
+  id          Int      @id @default(autoincrement())
+  equipoId    Int
+  equipo      Equipo   @relation(fields: [equipoId], references: [id])
+  fecha       DateTime @default(now())
+  accion      String // "ASIGNADO", "DESASIGNADO", "CAMBIO_ESTADO_OPERATIVO", "CAMBIO_ESTADO_TECNICO", "CREADO", "DADO_BAJA"
+  detalle     String?
+  responsable String?
 
   // Ubicación anterior
-  laboratorioAnteriorId  Int?
-  aulaAnteriorId         Int?
+  laboratorioAnteriorId Int?
+  aulaAnteriorId        Int?
 
   // Ubicación nueva
-  laboratorioNuevoId     Int?
-  aulaNuevoId            Int?
+  laboratorioNuevoId Int?
+  aulaNuevoId        Int?
 
   // Estados separados (para tracking de cambios)
   estadoOperativoAnterior EstadoOperativo?
@@ -317,7 +336,9 @@ model HistorialEquipo {
   @@index([fecha])
 }
 
-/* ─────────── SISTEMA DE TICKETS/REPORTES ─────────── */
+/**
+ * ─────────── SISTEMA DE TICKETS/REPORTES ───────────
+ */
 enum EstadoTicket {
   PENDIENTE
   EN_REVISION
@@ -329,55 +350,55 @@ enum EstadoTicket {
 // Catálogo de tipos de falla predefinidos
 model TipoFalla {
   id          Int                @id @default(autoincrement())
-  nombre      String             @unique  // "Hardware", "Software", "Red", "Mouse", "Teclado", etc.
+  nombre      String             @unique // "Hardware", "Software", "Red", "Mouse", "Teclado", etc.
   descripcion String?
   activo      Boolean            @default(true)
   items       TicketEquipoItem[] // Items que usan este tipo de falla
 
-  createdAt   DateTime           @default(now())
-  updatedAt   DateTime           @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([activo])
 }
 
 // Ticket/Reporte de falla (Ticket principal por laboratorio/aula)
 model Ticket {
-  id                    Int                @id @default(autoincrement())
+  id Int @id @default(autoincrement())
 
   // Título del ticket (ej: "Fallas en Laboratorio 503")
-  titulo                String
+  titulo String
 
   // Descripción general del ticket
-  descripcion           String?            @db.Text
+  descripcion String? @db.Text
 
   // Estado del ticket general
-  estado                EstadoTicket       @default(PENDIENTE)
+  estado EstadoTicket @default(PENDIENTE)
 
   // Información de quién reportó (credencial docente)
-  reportadoPor          String?            // ID de CredencialDocente
-  reportadoPorNombre    String?            // Nombre del docente/laboratorio
+  reportadoPor       String? // ID de CredencialDocente
+  reportadoPorNombre String? // Nombre del docente/laboratorio
 
   // Información de ubicación (se registra automáticamente)
-  laboratorioId         Int?
-  aulaId                Int?
+  laboratorioId Int?
+  aulaId        Int?
 
   // Asignación de soporte técnico
-  asignadoA             String?            // ID de Usuario (soporte técnico)
-  asignadoANombre       String?
+  asignadoA       String? // ID de Usuario (soporte técnico)
+  asignadoANombre String?
 
   // Fechas importantes
-  fechaReporte          DateTime           @default(now())
-  fechaActualizacion    DateTime           @updatedAt
-  fechaCierre           DateTime?
+  fechaReporte       DateTime  @default(now())
+  fechaActualizacion DateTime  @updatedAt
+  fechaCierre        DateTime?
 
   // Relaciones
-  itemsEquipo           TicketEquipoItem[] // Equipos con sus fallas específicas
-  comentarios           ComentarioTicket[]
-  reaperturas           TicketReapertura[] // Historial de reaperturas del ticket
+  itemsEquipo TicketEquipoItem[] // Equipos con sus fallas específicas
+  comentarios ComentarioTicket[]
+  reaperturas TicketReapertura[] // Historial de reaperturas del ticket
 
   // Auditoría
-  createdAt             DateTime           @default(now())
-  updatedAt             DateTime           @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([estado])
   @@index([reportadoPor])
@@ -389,38 +410,38 @@ model Ticket {
 
 // Item de equipo dentro de un ticket (como una tarjeta de Trello)
 model TicketEquipoItem {
-  id                Int           @id @default(autoincrement())
+  id Int @id @default(autoincrement())
 
   // Relación con el ticket principal
-  ticketId          Int
-  ticket            Ticket        @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  ticketId Int
+  ticket   Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
 
   // Relación con el equipo
-  equipoId          Int
-  equipo            Equipo        @relation(fields: [equipoId], references: [id])
+  equipoId Int
+  equipo   Equipo @relation(fields: [equipoId], references: [id])
 
   // Tipo de falla específica para este equipo
-  tipoFallaId       Int?
-  tipoFalla         TipoFalla?    @relation(fields: [tipoFallaId], references: [id])
+  tipoFallaId Int?
+  tipoFalla   TipoFalla? @relation(fields: [tipoFallaId], references: [id])
 
   // Descripción específica de la falla de este equipo
-  descripcionFalla         String   @db.Text
+  descripcionFalla         String  @db.Text
   // Descripción original que nunca se modifica (para mostrar en la creación del timeline)
-  descripcionFallaOriginal String?  @db.Text
+  descripcionFallaOriginal String? @db.Text
 
   // Estado individual del item (independiente del ticket principal)
-  estado            EstadoTicket  @default(PENDIENTE)
+  estado EstadoTicket @default(PENDIENTE)
 
   // Notas del técnico para este item
-  notasTecnico              String?  @db.Text
+  notasTecnico         String? @db.Text
   // Notas originales que nunca se modifican (para mostrar en la creación del timeline)
-  notasTecnicoOriginal      String?  @db.Text
+  notasTecnicoOriginal String? @db.Text
 
   // Fechas
-  fechaResolucion   DateTime?
+  fechaResolucion DateTime?
 
-  createdAt         DateTime      @default(now())
-  updatedAt         DateTime      @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([ticketId])
   @@index([equipoId])
@@ -429,24 +450,24 @@ model TicketEquipoItem {
 
 // Comentarios del ticket (comunicación bidireccional)
 model ComentarioTicket {
-  id              Int       @id @default(autoincrement())
-  ticketId        Int
-  ticket          Ticket    @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  id       Int    @id @default(autoincrement())
+  ticketId Int
+  ticket   Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
 
   // Autor del comentario
-  autorId         String    // ID del usuario (CredencialDocente o Usuario)
-  autorNombre     String    // Nombre para mostrar
-  autorTipo       String    // "DOCENTE" o "SOPORTE_TECNICO"
+  autorId     String // ID del usuario (CredencialDocente o Usuario)
+  autorNombre String // Nombre para mostrar
+  autorTipo   String // "DOCENTE" o "SOPORTE_TECNICO"
 
   // Contenido
-  mensaje         String    @db.Text
+  mensaje String @db.Text
 
   // Metadatos
-  leido           Boolean   @default(false)
-  status          String    @default("sent") // "sending", "sent", "read"
+  leido  Boolean @default(false)
+  status String  @default("sent") // "sending", "sent", "read"
 
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([ticketId])
   @@index([autorId])
@@ -455,69 +476,71 @@ model ComentarioTicket {
 
 // Historial de reaperturas de tickets
 model TicketReapertura {
-  id                    Int       @id @default(autoincrement())
+  id Int @id @default(autoincrement())
 
   // Relación con el ticket principal
-  ticketId              Int
-  ticket                Ticket    @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  ticketId Int
+  ticket   Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
 
   // Información de quien reabrió
-  reabiertoPor          String?   // ID del usuario (puede ser CredencialDocente o Usuario)
-  reabiertoPorNombre    String?   // Nombre del usuario
-  reabiertoPorTipo      String?   // "DOCENTE" o "SOPORTE_TECNICO"
+  reabiertoPor       String? // ID del usuario (puede ser CredencialDocente o Usuario)
+  reabiertoPorNombre String? // Nombre del usuario
+  reabiertoPorTipo   String? // "DOCENTE" o "SOPORTE_TECNICO"
 
   // Motivo de reapertura
-  motivo                String    @db.Text
+  motivo String @db.Text
 
   // Equipos específicos que se reabrieron (IDs de TicketEquipoItem)
-  equiposReabiertos     Int[]     // Array de TicketEquipoItem IDs que fueron reabiertos
+  equiposReabiertos Int[] // Array de TicketEquipoItem IDs que fueron reabiertos
 
   // Descripciones de falla específicas para cada equipo en esta reapertura
   // Formato: { "itemId": "descripción de la nueva falla" }
-  descripcionesFallas   Json?     // Mapa de itemId -> descripción de falla
+  descripcionesFallas Json? // Mapa de itemId -> descripción de falla
 
   // Notas técnicas de la reparación anterior (antes de reabrir)
   // Formato: { "itemId": "notas del técnico de la reparación anterior" }
-  notasTecnicasAnteriores Json?   // Mapa de itemId -> notas técnicas de la reparación previa
+  notasTecnicasAnteriores Json? // Mapa de itemId -> notas técnicas de la reparación previa
 
   // Fecha de reapertura
-  fechaReapertura       DateTime  @default(now())
+  fechaReapertura DateTime @default(now())
 
-  createdAt             DateTime  @default(now())
+  createdAt DateTime @default(now())
 
   @@index([ticketId])
   @@index([fechaReapertura])
 }
 
-/* ─────────── AUDITORÍA MAESTRA ─────────── */
+/**
+ * ─────────── AUDITORÍA MAESTRA ───────────
+ */
 // Tabla maestra de auditoría para registrar todas las acciones del sistema
 model AuditLog {
-  id              Int       @id @default(autoincrement())
+  id Int @id @default(autoincrement())
 
   // Acción realizada
-  accion          String    // "CREAR", "ACTUALIZAR", "ELIMINAR", "LOGIN", "LOGOUT", "ASIGNAR", etc.
+  accion String // "CREAR", "ACTUALIZAR", "ELIMINAR", "LOGIN", "LOGOUT", "ASIGNAR", etc.
 
   // Entidad afectada
-  entidad         String    // "Usuario", "Laboratorio", "Equipo", "Ticket", "Aula", "Piso", etc.
-  entidadId       String?   // ID de la entidad afectada (puede ser null para acciones generales)
+  entidad   String // "Usuario", "Laboratorio", "Equipo", "Ticket", "Aula", "Piso", etc.
+  entidadId String? // ID de la entidad afectada (puede ser null para acciones generales)
 
   // Usuario que realizó la acción
-  usuarioId       String?   // ID del usuario (Usuario o CredencialDocente)
-  usuarioNombre   String?   // Nombre del usuario
-  usuarioTipo     String?   // "ADMIN", "SOPORTE_TECNICO", "DOCENTE"
+  usuarioId     String? // ID del usuario (Usuario o CredencialDocente)
+  usuarioNombre String? // Nombre del usuario
+  usuarioTipo   String? // "ADMIN", "SOPORTE_TECNICO", "DOCENTE"
 
   // Descripción de la acción
-  descripcion     String    @db.Text
+  descripcion String @db.Text
 
   // Metadata adicional en formato JSON
-  metadata        Json?     // Datos adicionales relevantes
+  metadata Json? // Datos adicionales relevantes
 
   // Información de sesión
-  ipAddress       String?   // Dirección IP desde donde se realizó la acción
-  userAgent       String?   // Navegador/dispositivo usado
+  ipAddress String? // Dirección IP desde donde se realizó la acción
+  userAgent String? // Navegador/dispositivo usado
 
   // Timestamp
-  createdAt       DateTime  @default(now())
+  createdAt DateTime @default(now())
 
   @@index([accion])
   @@index([entidad])

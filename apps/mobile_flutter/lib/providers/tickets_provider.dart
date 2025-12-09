@@ -47,28 +47,33 @@ class TicketsProvider with ChangeNotifier {
   void _setupFirebaseListener() {
     try {
       final database = FirebaseDatabase.instance;
-      final ref = database.ref('equipos-updated');
+      final ref = database.ref('tickets-updated');
 
       _firebaseSubscription = ref.onValue.listen((event) {
         final data = event.snapshot.value as Map<dynamic, dynamic>?;
         if (data != null) {
           final type = data['type'];
 
-          print('🔥 Firebase evento recibido: $type');
+          print('🔥 Firebase evento recibido en tickets: $type');
 
-          // Eventos que requieren actualización de tickets
-          if (type == 'ticket-released' ||
-              type == 'ticket-assigned' ||
+          // Cualquier evento relacionado con tickets debe actualizar
+          if (type == 'ticket-created' ||
               type == 'ticket-updated' ||
-              type == 'ticket-reopened') {
+              type == 'ticket-assigned' ||
+              type == 'ticket-released' ||
+              type == 'ticket-reopened' ||
+              type == 'ticket-closed' ||
+              type == 'ticket-repair-started' ||
+              type == 'ticket-repaired' ||
+              type == 'ticket-cancelled') {
             print('🔄 Actualizando tickets por evento: $type');
-            // Recargar tickets silenciosamente
+            // Recargar tickets silenciosamente sin mostrar loading
             loadTickets(forceRefresh: true, silent: true);
           }
         }
       });
 
-      print('✅ Firebase listener configurado para tickets');
+      print('✅ Firebase listener configurado para tickets-updated');
     } catch (e) {
       print('⚠️ Error al configurar Firebase listener: $e');
       // Continuar sin tiempo real si Firebase no está disponible
@@ -154,13 +159,27 @@ class TicketsProvider with ChangeNotifier {
   // Comparar listas de tickets para evitar rebuilds innecesarios
   bool _areTicketListsEqual(List<Ticket> list1, List<Ticket> list2) {
     if (list1.length != list2.length) return false;
-    // Comparación simple por ID y Estado (se puede mejorar)
-    for (int i = 0; i < list1.length; i++) {
-      if (list1[i].id != list2[i].id ||
-          list1[i].estado != list2[i].estado) {
+
+    // Crear mapa de tickets por ID para comparación eficiente
+    final map1 = {for (var t in list1) t.id: t};
+    final map2 = {for (var t in list2) t.id: t};
+
+    // Verificar si hay tickets diferentes
+    for (var id in map1.keys) {
+      final t1 = map1[id];
+      final t2 = map2[id];
+
+      if (t2 == null) return false; // Ticket eliminado
+
+      // Comparar campos críticos que afectan la UI
+      if (t1!.estado != t2.estado ||
+          t1.asignado != t2.asignado ||
+          t1.fechaInicio != t2.fechaInicio ||
+          t1.fechaCierre != t2.fechaCierre) {
         return false;
       }
     }
+
     return true;
   }
 

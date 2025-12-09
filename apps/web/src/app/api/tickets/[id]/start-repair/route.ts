@@ -128,15 +128,18 @@ export async function POST(
       },
     });
 
-    // Emitir evento de actualización para sincronización en tiempo real
+    // Emitir eventos de actualización para sincronización en tiempo real
     try {
-      const { publishEvent } = await import('@/lib/realtime/publisher');
-      await publishEvent('equipos-updated', {
-        type: 'repair-started',
+      const { publishTicketEvent } = await import('@/lib/realtime/publisher');
+
+      // Evento para actualizar tickets en todas las apps
+      await publishTicketEvent({
+        type: 'ticket-repair-started',
         ticketId: ticket.id,
         equipoId: equipoItem.equipoId,
       });
-      console.log('📢 Evento publicado: repair-started', equipoItem.equipoId);
+
+      console.log('📢 Eventos publicados: ticket-repair-started para ticket', ticket.id);
     } catch (e) {
       console.warn('No se pudo publicar evento de actualización:', e);
     }

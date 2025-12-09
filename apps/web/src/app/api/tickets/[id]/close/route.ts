@@ -177,15 +177,18 @@ export async function POST(
       console.log(`ℹ️ No hay equipos en estado REPARADO en el ticket #${ticketId}`);
     }
 
-    // Emitir evento de actualización para sincronización en tiempo real
+    // Emitir eventos de actualización para sincronización en tiempo real
     try {
-      const { publishEvent } = await import('@/lib/realtime/publisher');
-      await publishEvent('equipos-updated', {
+      const { publishTicketEvent } = await import('@/lib/realtime/publisher');
+
+      // Evento para actualizar tickets en todas las apps
+      await publishTicketEvent({
         type: 'ticket-closed',
         ticketId,
         equipoIds: equiposIds,
       });
-      console.log('📢 Evento publicado: ticket-closed', ticketId);
+
+      console.log('📢 Eventos publicados: ticket-closed para ticket', ticketId);
     } catch (e) {
       console.warn('No se pudo publicar evento de actualización:', e);
     }
