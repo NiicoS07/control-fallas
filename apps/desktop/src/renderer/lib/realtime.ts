@@ -7,7 +7,7 @@
  */
 
 import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
-import { getFirestore, collection, onSnapshot, type Firestore, type Unsubscribe } from 'firebase/firestore';
+import { getFirestore, collection, onSnapshot, query, where, orderBy, limit, type Firestore, type Unsubscribe } from 'firebase/firestore';
 
 // Tipo de función de callback para eventos
 type EventCallback = (data: any) => void;
@@ -102,16 +102,26 @@ class RealtimeClient {
     }
 
     try {
-      const eventsRef = collection(firestore, 'events');
+      // Solo escuchar eventos de los últimos 10 minutos para evitar leer cientos de eventos viejos
+      const tenMinutesAgo = Date.now() - (10 * 60 * 1000);
 
-      const unsubscribe = onSnapshot(eventsRef, (snapshot) => {
+      const eventsRef = collection(firestore, 'events');
+      const eventsQuery = query(
+        eventsRef,
+        where('timestampMs', '>', tenMinutesAgo),
+        where('channel', '==', channel),
+        orderBy('timestampMs', 'desc'),
+        limit(50) // Máximo 50 eventos por canal
+      );
+
+      console.log(`🔍 Desktop: Escuchando eventos de ${channel} (últimos 10 min)`);
+
+      const unsubscribe = onSnapshot(eventsQuery, (snapshot) => {
         snapshot.docChanges().forEach((change) => {
           if (change.type === 'added') {
             const eventData = change.doc.data();
-            if (eventData.channel === channel) {
-              console.log(`🔔 Desktop (Firebase): Evento recibido en ${channel}`, eventData.data);
-              callback(eventData.data);
-            }
+            console.log(`🔔 Desktop (Firebase): Evento recibido en ${channel}`, eventData.data);
+            callback(eventData.data);
           }
         });
       }, (error) => {
