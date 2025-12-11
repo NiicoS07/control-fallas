@@ -43,7 +43,11 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() {
       _currentIndex = index;
     });
-    _pageController.jumpToPage(index);
+    _pageController.animateToPage(
+      index,
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeInOut,
+    );
   }
 
   String _getAppBarTitle() {
@@ -53,8 +57,10 @@ class _HomeScreenState extends State<HomeScreen> {
       case 1:
         return 'Mis Tickets';
       case 2:
-        return 'Mapa de Laboratorios';
+        return 'Otros Tickets';
       case 3:
+        return 'Mapa de Laboratorios';
+      case 4:
         return 'Mi Perfil';
       default:
         return 'Control de Fallas';
@@ -80,7 +86,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
         actions: [
-          if (_currentIndex == 0 || _currentIndex == 1)
+          if (_currentIndex == 0 || _currentIndex == 1 || _currentIndex == 2)
             Consumer<TicketsProvider>(
               builder: (context, ticketsProvider, _) {
                 return IconButton(
@@ -101,8 +107,9 @@ class _HomeScreenState extends State<HomeScreen> {
         },
         physics: const NeverScrollableScrollPhysics(),
         children: const [
-          TicketsListTab(showHistory: false),
-          TicketsListTab(showHistory: true),
+          TicketsListTab(mode: TicketListMode.available),
+          TicketsListTab(mode: TicketListMode.myTickets),
+          TicketsListTab(mode: TicketListMode.othersTickets),
           MapTab(),
           ProfileTab(),
         ],
@@ -125,12 +132,17 @@ class _HomeScreenState extends State<HomeScreen> {
             NavigationDestination(
               icon: Icon(Icons.assignment_outlined, color: palette.mutedForeground),
               selectedIcon: Icon(Icons.assignment, color: palette.foreground),
-              label: 'Tickets',
+              label: 'Disponibles',
             ),
             NavigationDestination(
               icon: Icon(Icons.history_outlined, color: palette.mutedForeground),
               selectedIcon: Icon(Icons.history, color: palette.foreground),
-              label: 'Historial',
+              label: 'Mis Tickets',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.people_outline, color: palette.mutedForeground),
+              selectedIcon: Icon(Icons.people, color: palette.foreground),
+              label: 'Otros',
             ),
             NavigationDestination(
               icon: Icon(Icons.map_outlined, color: palette.mutedForeground),

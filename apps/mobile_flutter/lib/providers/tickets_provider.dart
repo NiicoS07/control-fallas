@@ -54,8 +54,6 @@ class TicketsProvider with ChangeNotifier {
         if (data != null) {
           final type = data['type'];
 
-          print('🔥 Firebase evento recibido en tickets: $type');
-
           // Cualquier evento relacionado con tickets debe actualizar
           if (type == 'ticket-created' ||
               type == 'ticket-updated' ||
@@ -66,16 +64,12 @@ class TicketsProvider with ChangeNotifier {
               type == 'ticket-repair-started' ||
               type == 'ticket-repaired' ||
               type == 'ticket-cancelled') {
-            print('🔄 Actualizando tickets por evento: $type');
             // Recargar tickets silenciosamente sin mostrar loading
             loadTickets(forceRefresh: true, silent: true);
           }
         }
       });
-
-      print('✅ Firebase listener configurado para tickets-updated');
     } catch (e) {
-      print('⚠️ Error al configurar Firebase listener: $e');
       // Continuar sin tiempo real si Firebase no está disponible
     }
   }
@@ -83,7 +77,6 @@ class TicketsProvider with ChangeNotifier {
   // Iniciar polling de datos
   void startPolling() {
     stopPolling(); // Detener anterior si existe
-    print('🔄 Iniciando polling de tickets...');
     _pollingTimer = Timer.periodic(_pollingInterval, (_) {
       loadTickets(forceRefresh: true, silent: true);
     });
@@ -92,7 +85,6 @@ class TicketsProvider with ChangeNotifier {
   // Detener polling
   void stopPolling() {
     if (_pollingTimer != null) {
-      print('🛑 Deteniendo polling de tickets');
       _pollingTimer!.cancel();
       _pollingTimer = null;
     }
@@ -139,11 +131,9 @@ class TicketsProvider with ChangeNotifier {
         _lastFetch = DateTime.now();
         _error = null;
         notifyListeners();
-        print('✅ Tickets actualizados: ${_tickets.length}');
       }
     } catch (e) {
       _error = e.toString();
-      print('❌ Error al cargar tickets: $e');
       // Si falla en modo silencioso, no notificamos error para no interrumpir UI
       if (!silent) {
         notifyListeners();
@@ -174,7 +164,7 @@ class TicketsProvider with ChangeNotifier {
       // Comparar campos críticos que afectan la UI
       if (t1!.estado != t2.estado ||
           t1.asignado != t2.asignado ||
-          t1.fechaInicio != t2.fechaInicio ||
+          t1.fechaCreacion != t2.fechaCreacion ||
           t1.fechaCierre != t2.fechaCierre) {
         return false;
       }

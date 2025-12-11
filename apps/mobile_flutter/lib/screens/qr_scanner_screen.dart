@@ -42,16 +42,21 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
     // Limpiar el código (quitar espacios y saltos de línea)
     String qrCode = code.trim();
 
-    print('🔍 QR detectado: "$code"');
-    print('🔍 QR limpio: "$qrCode"');
-
     if (qrCode.isEmpty) {
       // No es un código válido
       if (mounted) {
         showDialog(
           context: context,
+          barrierColor: Colors.black.withOpacity(0.6),
           builder: (context) => AlertDialog(
-            backgroundColor: palette.secondary,
+            backgroundColor: palette.card,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+              side: BorderSide(
+                color: palette.border,
+                width: 1,
+              ),
+            ),
             title: Text(
               'Código vacío',
               style: TextStyle(color: palette.foreground),
@@ -92,8 +97,16 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
     if (mounted) {
       final shouldNavigate = await showDialog<bool>(
         context: context,
+        barrierColor: Colors.black.withOpacity(0.6),
         builder: (context) => AlertDialog(
-          backgroundColor: palette.secondary,
+          backgroundColor: palette.card,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(
+              color: palette.border,
+              width: 1,
+            ),
+          ),
           title: Row(
             children: [
               Icon(

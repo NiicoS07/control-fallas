@@ -179,42 +179,40 @@ class AppTheme {
   );
 
   static const darkPalette = AppColorPalette(
-    background: Color(0xFF09090B), // Zinc 950
-    foreground: Color(0xFFFAFAFA), // Zinc 50
-    card: Color(0xFF09090B),
+    background: Color(0xFF18181B), // #18181B zinc-900 (igual que web)
+    foreground: Color(0xFFFAFAFA), // #FAFAFA (igual que web)
+    card: Color(0xFF18181B), // #18181B zinc-900 (igual que web)
     cardForeground: Color(0xFFFAFAFA),
-    popover: Color(0xFF09090B),
+    popover: Color(0xFF18181B), // #18181B zinc-900 (igual que web)
     popoverForeground: Color(0xFFFAFAFA),
-    primary: Color(0xFFFAFAFA), // Zinc 50
-    primaryForeground: Color(0xFF18181B), // Zinc 900
-    secondary: Color(0xFF27272A), // Zinc 800
+    primary: Color(0xFFFAFAFA), // #FAFAFA (igual que web)
+    primaryForeground: Color(0xFF161616), // #161616 (igual que web)
+    secondary: Color(0xFF262626), // #262626 (igual que web)
     secondaryForeground: Color(0xFFFAFAFA),
-    muted: Color(0xFF27272A), // Zinc 800
-    mutedForeground: Color(0xFFA1A1AA), // Zinc 400
-    accent: Color(0xFF27272A), // Zinc 800
+    muted: Color(0xFF262626), // #262626 (igual que web)
+    mutedForeground: Color(0xFFA3A3A3), // #A3A3A3 (igual que web)
+    accent: Color(0xFF262626), // #262626 (igual que web)
     accentForeground: Color(0xFFFAFAFA),
-    destructive: Color(0xFF7F1D1D), // Red 900
+    destructive: Color(0xFFC42C3D), // #C42C3D (igual que web)
     destructiveForeground: Color(0xFFFAFAFA),
-    border: Color(0xFF27272A), // Zinc 800
-    input: Color(0xFF27272A),
-    ring: Color(0xFFD4D4D8), // Zinc 300
-    chart1: Color(0xFF2662D9),
-    chart2: Color(0xFF2EB886),
-    chart3: Color(0xFFE23670),
-    chart4: Color(0xFFE88C30),
-    chart5: Color(0xFF2AF598),
+    border: Color(0xFF262626), // #262626 (igual que web)
+    input: Color(0xFF1B1B1F), // #1B1B1F (igual que web)
+    ring: Color(0xFFD4D4D4), // #D4D4D4 (igual que web)
+    chart1: Color(0xFF2662D9), // 220 70% 50% (igual que web)
+    chart2: Color(0xFF2EB886), // 160 60% 45% (igual que web)
+    chart3: Color(0xFFE88C30), // 30 80% 55% (igual que web)
+    chart4: Color(0xFFAD5AC7), // 280 65% 60% (igual que web)
+    chart5: Color(0xFFE84D73), // 340 75% 55% (igual que web)
   );
 
-  static ThemeData get lightTheme => getTheme(false);
-  static ThemeData get darkTheme => getTheme(true);
+  static ThemeData get lightTheme => getTheme(false, 48.0);
+  static ThemeData get darkTheme => getTheme(true, 48.0);
 
-  static ThemeData getTheme(bool isDark) {
+  static ThemeData getLightTheme(double minButtonHeight) => getTheme(false, minButtonHeight);
+  static ThemeData getDarkTheme(double minButtonHeight) => getTheme(true, minButtonHeight);
+
+  static ThemeData getTheme(bool isDark, double minButtonHeight) {
     final palette = isDark ? darkPalette : lightPalette;
-    
-    // Modern Typography using Google Fonts (Inter)
-    final baseTextTheme = GoogleFonts.interTextTheme(
-      isDark ? ThemeData.dark().textTheme : ThemeData.light().textTheme,
-    );
 
     return ThemeData(
       useMaterial3: true,
@@ -262,6 +260,7 @@ class AppTheme {
           backgroundColor: palette.primary,
           foregroundColor: palette.primaryForeground,
           elevation: 0,
+          minimumSize: Size.fromHeight(minButtonHeight),
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
@@ -276,6 +275,7 @@ class AppTheme {
         style: OutlinedButton.styleFrom(
           foregroundColor: palette.foreground,
           side: BorderSide(color: palette.border),
+          minimumSize: Size.fromHeight(minButtonHeight),
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
@@ -302,10 +302,18 @@ class AppTheme {
         style: FilledButton.styleFrom(
           backgroundColor: palette.secondary,
           foregroundColor: palette.secondaryForeground,
+          minimumSize: Size.fromHeight(minButtonHeight),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
           ),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: palette.foreground,
+          minimumSize: Size.fromHeight(minButtonHeight),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         ),
       ),
       extensions: <ThemeExtension<dynamic>>[palette],

@@ -680,13 +680,15 @@ class _EquipmentDetailScreenByQRState
   Color _getTicketStatusColor(AppColorPalette palette, String estado) {
     switch (estado) {
       case 'PENDIENTE':
-        return palette.border;
-      case 'EN_PROGRESO':
-        return palette.chart3;
+        return Colors.amber.shade600; // Ámbar/amarillo - alerta, pendiente
+      case 'EN_REVISION':
+        return Colors.blue.shade600; // Azul - en revisión
       case 'RESUELTO':
-        return palette.chart2;
+        return Colors.green.shade600; // Verde - completado/reparado
       case 'CERRADO':
-        return palette.mutedForeground;
+        return Colors.grey.shade600; // Gris - finalizado
+      case 'CANCELADO':
+        return Colors.grey.shade500; // Gris claro - cancelado
       default:
         return palette.mutedForeground;
     }

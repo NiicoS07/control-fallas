@@ -56,6 +56,9 @@ dependencies:
   # Beautiful UI components
   google_fonts: ^6.2.1
 
+  # Persistent storage for preferences
+  shared_preferences: ^2.3.5
+
   # Firebase Cloud Messaging for push notifications
   firebase_core: ^3.10.0
   firebase_messaging: ^15.1.5

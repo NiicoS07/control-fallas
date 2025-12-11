@@ -5,6 +5,8 @@ import 'package:google_fonts/google_fonts.dart';
 import '../services/api_service.dart';
 import '../models/ticket_model.dart';
 import '../theme/app_theme.dart';
+import '../utils/message_helper.dart';
+import '../widgets/animated_widgets.dart';
 import 'qr_scanner_screen.dart';
 import 'lab_map_screen.dart';
 import 'ticket_chat_screen.dart';
@@ -59,30 +61,12 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
       final currentUser = await _apiService.getCurrentUser();
       final userId = currentUser['id'];
 
-      print('');
-      print('═══════════════════════════════════════════════════════');
-      print('🔍 DEBUG - Verificación de Propiedad del Ticket');
-      print('═══════════════════════════════════════════════════════');
-      print('📋 Ticket ID: ${_ticket.id}');
-      print('👤 Usuario actual ID: $userId (tipo: ${userId.runtimeType})');
-      print('👤 Usuario actual nombre: ${currentUser['nombre']}');
-      print('-----------------------------------------------------------');
-      print('🎯 Ticket asignado a ID: ${_ticket.asignado?.id} (tipo: ${_ticket.asignado?.id.runtimeType})');
-      print('🎯 Ticket asignado a nombre: ${_ticket.asignado?.nombre}');
-      print('═══════════════════════════════════════════════════════');
-
       setState(() {
         _currentUserId = userId.toString();
         _isOwner = _ticket.asignado != null && _currentUserId == _ticket.asignado!.id;
-
-        print('✅ _currentUserId: $_currentUserId');
-        print('✅ Comparación: $_currentUserId == ${_ticket.asignado?.id}');
-        print('✅ _isOwner = $_isOwner');
-        print('═══════════════════════════════════════════════════════');
-        print('');
       });
     } catch (e) {
-      print('❌ Error al cargar usuario actual: $e');
+      // Error al cargar usuario actual
     }
   }
 
@@ -100,13 +84,15 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
   Color _getStatusColor(AppColorPalette palette, String estado) {
     switch (estado) {
       case 'PENDIENTE':
-        return palette.mutedForeground;
+        return Colors.amber.shade600; // Ámbar - pendiente
       case 'EN_REVISION':
-        return palette.chart3;
-      case 'REPARADO':
-        return palette.chart2;
+        return Colors.blue.shade600; // Azul - en revisión
+      case 'RESUELTO':
+        return Colors.green.shade600; // Verde - resuelto
       case 'CERRADO':
-        return palette.foreground;
+        return Colors.grey.shade600; // Gris - cerrado
+      case 'CANCELADO':
+        return Colors.grey.shade500; // Gris claro - cancelado
       default:
         return palette.mutedForeground;
     }
@@ -115,28 +101,13 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
   Color _getItemStatusColor(AppColorPalette palette, String estado) {
     switch (estado) {
       case 'PENDIENTE':
-        return palette.chart4;
+        return Colors.amber.shade600; // Ámbar - pendiente
       case 'EN_REVISION':
-        return palette.chart3;
+        return Colors.blue.shade600; // Azul - en revisión
       case 'REPARADO':
-        return palette.chart2;
+        return Colors.green.shade600; // Verde - reparado
       case 'CERRADO':
-        return palette.foreground;
-      default:
-        return palette.mutedForeground;
-    }
-  }
-
-  Color _getPriorityColor(AppColorPalette palette, String prioridad) {
-    switch (prioridad) {
-      case 'CRITICA':
-        return palette.destructive;
-      case 'ALTA':
-        return palette.chart1;
-      case 'MEDIA':
-        return palette.chart4;
-      case 'BAJA':
-        return palette.chart2;
+        return Colors.grey.shade600; // Gris - cerrado
       default:
         return palette.mutedForeground;
     }
@@ -151,7 +122,6 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     }
 
     try {
-      print('🔄 Recargando ticket desde servidor...');
       final tickets = await _apiService.getAssignedTickets();
       final updatedTicket = tickets.firstWhere(
         (t) => t['id'].toString() == _ticket.id.toString(),
@@ -159,16 +129,6 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
       );
 
       if (updatedTicket != null && mounted) {
-        print('📦 Ticket encontrado en respuesta del servidor');
-        print('📦 JSON COMPLETO del ticket:');
-        print('  - id: ${updatedTicket['id']}');
-        print('  - titulo: ${updatedTicket['titulo']}');
-        print('  - estado: ${updatedTicket['estado']}');
-        print('  - asignadoA: ${updatedTicket['asignadoA']}');
-        print('  - asignadoANombre: ${updatedTicket['asignadoANombre']}');
-        print('  - reportadoPor: ${updatedTicket['reportadoPor']}');
-        print('  - itemsEquipo: ${updatedTicket['itemsEquipo']}');
-
         setState(() {
           _ticket = Ticket.fromJson(updatedTicket);
           // Recalcular si es propietario cuando se actualiza el ticket
@@ -178,11 +138,6 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
           }
         });
 
-        print('✅ Ticket actualizado. Total de items: ${_ticket.itemsEquipo.length}');
-        for (var item in _ticket.itemsEquipo) {
-          print('  📋 Item ${item.id}: estado="${item.estado}" (tipo: ${item.equipo?.tipo ?? "sin tipo"})');
-        }
-
         // Actualizar controladores de notas
         for (var item in _ticket.itemsEquipo) {
           if (item.estado == 'EN_REVISION' && !_notesControllers.containsKey(item.id)) {
@@ -190,7 +145,6 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
           }
         }
       } else {
-        print('⚠️ Ticket no encontrado en la respuesta del servidor');
         if (showLoading && mounted) {
           setState(() {
             _isLoading = false;
@@ -205,11 +159,10 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
       }
       // Solo mostrar error si es una recarga manual (con spinner)
       if (showLoading && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error al recargar ticket: $e'),
-            backgroundColor: Colors.red,
-          ),
+        MessageHelper.showErrorFromException(
+          context,
+          e,
+          onRetry: () => _reloadTicket(),
         );
       }
     }
@@ -229,28 +182,21 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
       });
 
       try {
-        print('🔧 Iniciando reparación para item ID: ${item.id}, estado actual: ${item.estado}');
         final response = await _apiService.startItemRepair(item.id, result);
-        print('✅ Respuesta de startItemRepair: $response');
 
         // Si ya estaba en reparación, solo mostrar mensaje
         if (response['alreadyInRepair'] == true) {
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Este equipo ya está en reparación'),
-                backgroundColor: Colors.orange,
-                duration: Duration(seconds: 2),
-              ),
+            MessageHelper.showWarning(
+              context,
+              'Este equipo ya está en reparación',
             );
           }
         } else {
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Reparación iniciada. Equipo marcado en reparación.'),
-                backgroundColor: Colors.green,
-              ),
+            MessageHelper.showSuccess(
+              context,
+              'Reparación iniciada. Equipo marcado en reparación.',
             );
           }
         }
@@ -258,23 +204,15 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
         // Recargar ticket con un pequeño delay para asegurar que el servidor actualizó
         await Future.delayed(const Duration(milliseconds: 500));
         await _reloadTicket();
-
-        print('📋 Ticket recargado. Estados de items:');
-        for (var i in _ticket.itemsEquipo) {
-          print('  - Item ${i.id}: ${i.estado}');
-        }
       } catch (e) {
-        print('❌ Error al escanear QR: $e');
         setState(() {
           _isLoading = false;
         });
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Error: $e'),
-              backgroundColor: Colors.red,
-              duration: const Duration(seconds: 4),
-            ),
+          MessageHelper.showErrorFromException(
+            context,
+            e,
+            onRetry: () => _scanQRForItem(item),
           );
         }
       }
@@ -287,12 +225,9 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     final notas = _notesControllers[item.id]?.text.trim();
     if (notas == null || notas.isEmpty) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Debes escribir una nota técnica antes de marcar como resuelto'),
-            backgroundColor: Colors.orange,
-            duration: Duration(seconds: 3),
-          ),
+        MessageHelper.showWarning(
+          context,
+          'Debes escribir una nota técnica antes de marcar como resuelto',
         );
       }
       return;
@@ -303,46 +238,32 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     });
 
     try {
-      print('✅ Marcando item ${item.id} como resuelto, estado actual: ${item.estado}');
       final response = await _apiService.markItemResolved(
         item.id,
         notasTecnico: notas,
       );
 
-      print('✅ Respuesta de markItemResolved: $response');
-
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              response['allItemsResolved'] == true
-                  ? 'Equipo resuelto. ¡Todos los equipos están reparados!'
-                  : 'Equipo marcado como resuelto',
-            ),
-            backgroundColor: Colors.green,
-          ),
+        MessageHelper.showSuccess(
+          context,
+          response['allItemsResolved'] == true
+              ? '¡Todos los equipos están reparados!'
+              : 'Equipo marcado como resuelto',
         );
       }
 
       // Recargar ticket con un pequeño delay
       await Future.delayed(const Duration(milliseconds: 500));
       await _reloadTicket();
-
-      print('📋 Ticket recargado después de marcar resuelto. Estados de items:');
-      for (var i in _ticket.itemsEquipo) {
-        print('  - Item ${i.id}: ${i.estado}');
-      }
     } catch (e) {
-      print('❌ Error al marcar como resuelto: $e');
       setState(() {
         _isLoading = false;
       });
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error: $e'),
-            backgroundColor: Colors.red,
-          ),
+        MessageHelper.showErrorFromException(
+          context,
+          e,
+          onRetry: () => _markItemResolved(item),
         );
       }
     }
@@ -353,8 +274,16 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     final palette = context.palette;
     final confirm = await showDialog<bool>(
       context: context,
+      barrierColor: Colors.black.withOpacity(0.6),
       builder: (context) => AlertDialog(
         backgroundColor: palette.card,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(
+            color: palette.border,
+            width: 1,
+          ),
+        ),
         title: Text(
           '¿Liberar este ticket?',
           style: TextStyle(color: palette.foreground),
@@ -364,20 +293,28 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
           style: TextStyle(color: palette.mutedForeground),
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(
-              'Cancelar',
-              style: TextStyle(color: palette.mutedForeground),
+          AnimatedScaleButton(
+            onTap: () => Navigator.of(context).pop(false),
+            child: TextButton(
+              onPressed: null,
+              child: Text(
+                'Cancelar',
+                style: TextStyle(color: palette.mutedForeground),
+              ),
             ),
           ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: palette.chart4,
-              foregroundColor: Colors.white,
+          AnimatedScaleButton(
+            onTap: () => Navigator.of(context).pop(true),
+            child: ElevatedButton(
+              onPressed: null,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: palette.chart4,
+                foregroundColor: Colors.white,
+                disabledBackgroundColor: palette.chart4,
+                disabledForegroundColor: Colors.white,
+              ),
+              child: Text('Liberar'),
             ),
-            child: Text('Liberar'),
           ),
         ],
       ),
@@ -392,11 +329,9 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
         await _apiService.liberarTicket(_ticket.id);
 
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Ticket liberado exitosamente'),
-              backgroundColor: Colors.orange,
-            ),
+          MessageHelper.showSuccess(
+            context,
+            'Ticket liberado exitosamente',
           );
 
           // Volver a la pantalla anterior
@@ -408,11 +343,9 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
             _isLoading = false;
           });
 
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Error: ${e.toString().replaceAll('Exception: ', '')}'),
-              backgroundColor: Colors.red,
-            ),
+          MessageHelper.showErrorFromException(
+            context,
+            e,
           );
         }
       }
@@ -431,22 +364,19 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
       // Si el ticket no está asignado o está asignado a otro técnico
       if (_ticket.asignado == null || _ticket.asignado!.id != currentUserId) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('No puedes liberar un ticket que no está asignado a ti'),
-              backgroundColor: Colors.orange,
-            ),
+          MessageHelper.showError(
+            context,
+            'Acceso denegado',
+            'No puedes liberar un ticket que no está asignado a ti',
           );
         }
         return;
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error al verificar asignación: $e'),
-            backgroundColor: Colors.red,
-          ),
+        MessageHelper.showErrorFromException(
+          context,
+          e,
         );
       }
       return;
@@ -454,8 +384,16 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
 
     final confirm = await showDialog<bool>(
       context: context,
+      barrierColor: Colors.black.withOpacity(0.6),
       builder: (context) => AlertDialog(
         backgroundColor: palette.card,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(
+            color: palette.border,
+            width: 1,
+          ),
+        ),
         title: Row(
           children: [
             Icon(Icons.lock_open, color: Colors.orange),
@@ -471,20 +409,28 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
           style: TextStyle(color: palette.mutedForeground),
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(
-              'Cancelar',
-              style: TextStyle(color: palette.mutedForeground),
+          AnimatedScaleButton(
+            onTap: () => Navigator.of(context).pop(false),
+            child: TextButton(
+              onPressed: null,
+              child: Text(
+                'Cancelar',
+                style: TextStyle(color: palette.mutedForeground),
+              ),
             ),
           ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.orange,
-              foregroundColor: Colors.white,
+          AnimatedScaleButton(
+            onTap: () => Navigator.of(context).pop(true),
+            child: ElevatedButton(
+              onPressed: null,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.orange,
+                foregroundColor: Colors.white,
+                disabledBackgroundColor: Colors.orange,
+                disabledForegroundColor: Colors.white,
+              ),
+              child: Text('Liberar Ticket'),
             ),
-            child: Text('Liberar Ticket'),
           ),
         ],
       ),
@@ -506,11 +452,9 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
             _isLoading = false;
           });
 
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Ticket liberado exitosamente'),
-              backgroundColor: Colors.green,
-            ),
+          MessageHelper.showSuccess(
+            context,
+            'Ticket liberado exitosamente',
           );
         }
       } catch (e) {
@@ -518,11 +462,9 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
           _isLoading = false;
         });
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Error al liberar ticket: $e'),
-              backgroundColor: Colors.red,
-            ),
+          MessageHelper.showErrorFromException(
+            context,
+            e,
           );
         }
       }
@@ -536,8 +478,16 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     // Mostrar confirmación
     final confirm = await showDialog<bool>(
       context: context,
+      barrierColor: Colors.black.withOpacity(0.6),
       builder: (context) => AlertDialog(
         backgroundColor: palette.card,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(
+            color: palette.border,
+            width: 1,
+          ),
+        ),
         title: Row(
           children: [
             Icon(Icons.add_task, color: palette.chart2),
@@ -553,20 +503,28 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
           style: TextStyle(color: palette.mutedForeground),
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(
-              'Cancelar',
-              style: TextStyle(color: palette.mutedForeground),
+          AnimatedScaleButton(
+            onTap: () => Navigator.of(context).pop(false),
+            child: TextButton(
+              onPressed: null,
+              child: Text(
+                'Cancelar',
+                style: TextStyle(color: palette.mutedForeground),
+              ),
             ),
           ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: palette.chart2,
-              foregroundColor: Colors.white,
+          AnimatedScaleButton(
+            onTap: () => Navigator.of(context).pop(true),
+            child: ElevatedButton(
+              onPressed: null,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: palette.chart2,
+                foregroundColor: Colors.white,
+                disabledBackgroundColor: palette.chart2,
+                disabledForegroundColor: Colors.white,
+              ),
+              child: Text('Tomar Ticket'),
             ),
-            child: Text('Tomar Ticket'),
           ),
         ],
       ),
@@ -607,22 +565,19 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
             ),
           );
 
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Ticket asignado exitosamente'),
-              backgroundColor: palette.chart2,
-            ),
+          MessageHelper.showSuccess(
+            context,
+            'Ticket asignado exitosamente',
           );
         } else {
           // Si no se encontró el ticket actualizado
           setState(() {
             _isLoading = false;
           });
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Error: No se pudo obtener el ticket actualizado'),
-              backgroundColor: Colors.red,
-            ),
+          MessageHelper.showError(
+            context,
+            'Error',
+            'No se pudo obtener el ticket actualizado',
           );
         }
       }
@@ -631,11 +586,10 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
         _isLoading = false;
       });
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error al tomar ticket: $e'),
-            backgroundColor: Colors.red,
-          ),
+        MessageHelper.showErrorFromException(
+          context,
+          e,
+          onRetry: _tomarTicket,
         );
       }
     }
@@ -650,8 +604,16 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
       if (mounted) {
         showDialog(
           context: context,
+          barrierColor: Colors.black.withOpacity(0.6),
           builder: (context) => AlertDialog(
             backgroundColor: palette.card,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+              side: BorderSide(
+                color: palette.border,
+                width: 1,
+              ),
+            ),
             title: Row(
               children: [
                 Icon(Icons.lock, color: Colors.orange),
@@ -685,8 +647,16 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
 
     final confirm = await showDialog<bool>(
       context: context,
+      barrierColor: Colors.black.withOpacity(0.6),
       builder: (context) => AlertDialog(
         backgroundColor: palette.card,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(
+            color: palette.border,
+            width: 1,
+          ),
+        ),
         title: Text(
           '¿Cerrar ticket?',
           style: TextStyle(color: palette.foreground),
@@ -696,20 +666,28 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
           style: TextStyle(color: palette.mutedForeground),
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(
-              'Cancelar',
-              style: TextStyle(color: palette.mutedForeground),
+          AnimatedScaleButton(
+            onTap: () => Navigator.of(context).pop(false),
+            child: TextButton(
+              onPressed: null,
+              child: Text(
+                'Cancelar',
+                style: TextStyle(color: palette.mutedForeground),
+              ),
             ),
           ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: palette.primary,
-              foregroundColor: palette.primaryForeground,
+          AnimatedScaleButton(
+            onTap: () => Navigator.of(context).pop(true),
+            child: ElevatedButton(
+              onPressed: null,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: palette.primary,
+                foregroundColor: palette.primaryForeground,
+                disabledBackgroundColor: palette.primary,
+                disabledForegroundColor: palette.primaryForeground,
+              ),
+              child: Text('Cerrar Ticket'),
             ),
-            child: Text('Cerrar Ticket'),
           ),
         ],
       ),
@@ -722,25 +700,14 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
 
       try {
         // Refrescar ticket antes de cerrar para asegurar datos actualizados
-        print('🔄 Refrescando ticket antes de cerrar...');
         await _reloadTicket(showLoading: false);
-
-        print('🎯 Intentando cerrar ticket con ID: ${_ticket.id}');
-        print('🎯 Tipo de ID: ${_ticket.id.runtimeType}');
-        print('🎯 Es propietario: $_isOwner');
-        print('🎯 Usuario actual: $_currentUserId');
-        print('🎯 Asignado a: ${_ticket.asignado?.id}');
-        print('🎯 Estado del ticket: ${_ticket.estado}');
-        print('🎯 Estados de items: ${_ticket.itemsEquipo.map((i) => "${i.id}:${i.estado}").join(", ")}');
 
         await _apiService.closeTicket(_ticket.id);
 
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Ticket cerrado exitosamente'),
-              backgroundColor: Colors.green,
-            ),
+          MessageHelper.showSuccess(
+            context,
+            'Ticket cerrado exitosamente',
           );
           // Volver a la pantalla anterior
           Navigator.of(context).pop();
@@ -750,11 +717,10 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
           _isLoading = false;
         });
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Error al cerrar ticket: $e'),
-              backgroundColor: Colors.red,
-            ),
+          MessageHelper.showErrorFromException(
+            context,
+            e,
+            onRetry: _closeTicket,
           );
         }
       }
@@ -794,7 +760,9 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
         backgroundColor: palette.background,
         surfaceTintColor: Colors.transparent,
         title: Text(
-          'Detalles del Ticket',
+          _ticket.estado == 'PENDIENTE' && _ticket.asignado == null
+              ? 'Detalles del Ticket Disponible'
+              : 'Detalles del Ticket',
           style: textTheme.titleLarge?.copyWith(
             fontWeight: FontWeight.bold,
             color: palette.foreground,
@@ -820,132 +788,206 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
               ),
             )
           : SingleChildScrollView(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Header con título y estado
-                  Card(
-                    color: palette.card,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      side: BorderSide(
-                        color: palette.border,
-                        width: 1,
-                      ),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(20),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _ticket.titulo,
-                            style: GoogleFonts.inter(
-                              color: palette.foreground,
-                              fontSize: 20,
-                              fontWeight: FontWeight.bold,
-                            ),
+                  // Header compacto con título y estado
+                  Hero(
+                    tag: 'ticket-${_ticket.id}',
+                    flightShuttleBuilder: (flightContext, animation, flightDirection, fromHeroContext, toHeroContext) {
+                      return Material(
+                        type: MaterialType.transparency,
+                        child: SingleChildScrollView(
+                          physics: const NeverScrollableScrollPhysics(),
+                          child: toHeroContext.widget,
+                        ),
+                      );
+                    },
+                    child: Material(
+                      color: Colors.transparent,
+                      child: Card(
+                        color: palette.card,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          side: BorderSide(
+                            color: palette.border,
+                            width: 1,
                           ),
-                          SizedBox(height: 16),
-                          Row(
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 6,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: _getStatusColor(palette, _ticket.estado)
-                                      .withOpacity(0.1),
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(
-                                    color: _getStatusColor(palette, _ticket.estado)
-                                        .withOpacity(0.2),
+                              // Título con badge de estado inline
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      _ticket.titulo,
+                                      style: GoogleFonts.inter(
+                                        color: palette.foreground,
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.bold,
+                                        height: 1.3,
+                                      ),
+                                    ),
                                   ),
-                                ),
-                                child: Text(
-                                  _ticket.getEstadoDisplay(),
-                                  style: TextStyle(
-                                    color: _getStatusColor(palette, _ticket.estado),
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
+                                  SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: _getStatusColor(palette, _ticket.estado),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      _ticket.getEstadoDisplay(),
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
                                   ),
-                                ),
+                                ],
                               ),
-                              SizedBox(width: 12),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 6,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: _getPriorityColor(palette, _ticket.prioridad)
-                                      .withOpacity(0.1),
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(
-                                    color: _getPriorityColor(palette, _ticket.prioridad)
-                                        .withOpacity(0.2),
-                                    width: 1,
+                              SizedBox(height: 12),
+                              // Chips de información clave
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  _buildInfoChip(
+                                    icon: Icons.access_time,
+                                    label: '${_ticket.fechaCreacion.day}/${_ticket.fechaCreacion.month}/${_ticket.fechaCreacion.year}',
+                                    palette: palette,
                                   ),
-                                ),
-                                child: Text(
-                                  _ticket.getPrioridadDisplay(),
-                                  style: TextStyle(
-                                    color: _getPriorityColor(palette, _ticket.prioridad),
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.bold,
+                                  if (_ticket.reportadoPorNombre != null)
+                                    _buildInfoChip(
+                                      icon: Icons.person_outline,
+                                      label: _ticket.reportadoPorNombre!,
+                                      palette: palette,
+                                    ),
+                                  _buildInfoChip(
+                                    icon: Icons.devices,
+                                    label: '${_ticket.itemsEquipo.length} equipo${_ticket.itemsEquipo.length != 1 ? 's' : ''}',
+                                    palette: palette,
                                   ),
-                                ),
+                                ],
                               ),
                             ],
                           ),
-                          SizedBox(height: 16),
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.access_time,
-                                size: 16,
-                                color: palette.mutedForeground,
-                              ),
-                              SizedBox(width: 6),
-                              Text(
-                                '${_ticket.fechaCreacion.day}/${_ticket.fechaCreacion.month}/${_ticket.fechaCreacion.year}',
-                                style: TextStyle(
-                                  color: palette.mutedForeground,
-                                  fontSize: 14,
-                                ),
-                              ),
-                              if (_ticket.reportadoPorNombre != null) ...[
-                                SizedBox(width: 16),
-                                Icon(
-                                  Icons.person,
-                                  size: 16,
-                                  color: palette.mutedForeground,
-                                ),
-                                SizedBox(width: 6),
-                                Text(
-                                  _ticket.reportadoPorNombre!,
-                                  style: TextStyle(
-                                    color: palette.mutedForeground,
-                                    fontSize: 14,
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
 
-                  SizedBox(height: 20),
+                  SizedBox(height: 16),
+
+                  // Resumen visual de progreso (solo si el ticket ya está tomado)
+                  if (_ticket.itemsEquipo.isNotEmpty && _ticket.asignado != null)
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [
+                            palette.primary.withOpacity(0.1),
+                            palette.chart2.withOpacity(0.1),
+                          ],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: palette.primary.withOpacity(0.2),
+                          width: 1,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          // Indicador circular de progreso
+                          SizedBox(
+                            width: 60,
+                            height: 60,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                CircularProgressIndicator(
+                                  value: _ticket.itemsEquipo.isEmpty
+                                      ? 0
+                                      : _ticket.itemsEquipo.where((i) => i.estado == 'REPARADO').length /
+                                          _ticket.itemsEquipo.length,
+                                  strokeWidth: 6,
+                                  backgroundColor: palette.border,
+                                  valueColor: AlwaysStoppedAnimation(
+                                    allItemsResolved ? Colors.green.shade600 : palette.primary,
+                                  ),
+                                ),
+                                Center(
+                                  child: Text(
+                                    '${_ticket.itemsEquipo.where((i) => i.estado == 'REPARADO').length}/${_ticket.itemsEquipo.length}',
+                                    style: TextStyle(
+                                      color: palette.foreground,
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          SizedBox(width: 16),
+                          // Información de progreso
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  allItemsResolved
+                                      ? '¡Todos los equipos reparados!'
+                                      : 'Progreso de reparación',
+                                  style: TextStyle(
+                                    color: palette.foreground,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                SizedBox(height: 4),
+                                Text(
+                                  allItemsResolved
+                                      ? 'Puedes cerrar el ticket'
+                                      : '${_ticket.itemsEquipo.where((i) => i.estado == 'EN_REVISION').length} en revisión, ${_ticket.itemsEquipo.where((i) => i.estado == 'PENDIENTE').length} pendientes',
+                                  style: TextStyle(
+                                    color: palette.mutedForeground,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (allItemsResolved)
+                            Icon(
+                              Icons.check_circle,
+                              color: Colors.green.shade600,
+                              size: 32,
+                            ),
+                        ],
+                      ),
+                    ),
+
+                  if (_ticket.itemsEquipo.isNotEmpty && _ticket.asignado != null)
+                    SizedBox(height: 16),
 
                   // Banner informativo si NO es propietario
                   if (!_isOwner && _ticket.asignado != null)
                     Container(
-                      padding: const EdgeInsets.all(16),
-                      margin: const EdgeInsets.only(bottom: 20),
+                      padding: const EdgeInsets.all(14),
+                      margin: const EdgeInsets.only(bottom: 16),
                       decoration: BoxDecoration(
                         color: Colors.blue.withOpacity(0.1),
                         borderRadius: BorderRadius.circular(12),
@@ -1002,7 +1044,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                         ),
                       ),
                       child: Padding(
-                        padding: const EdgeInsets.all(20),
+                        padding: const EdgeInsets.all(16),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -1010,16 +1052,16 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                               'Notas Generales',
                               style: TextStyle(
                                 color: palette.foreground,
-                                fontSize: 16,
+                                fontSize: 15,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
-                            SizedBox(height: 12),
+                            SizedBox(height: 10),
                             Text(
                               _ticket.descripcion!,
                               style: TextStyle(
                                 color: palette.mutedForeground,
-                                fontSize: 15,
+                                fontSize: 14,
                                 height: 1.5,
                               ),
                             ),
@@ -1028,7 +1070,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                       ),
                     ),
 
-                  SizedBox(height: 20),
+                  SizedBox(height: 16),
 
                   // Historial de Reaperturas
                   if (_ticket.reaperturas.isNotEmpty)
@@ -1042,7 +1084,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                         ),
                       ),
                       child: Padding(
-                        padding: const EdgeInsets.all(20),
+                        padding: const EdgeInsets.all(16),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -1238,75 +1280,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                     ),
 
                   if (_ticket.reaperturas.isNotEmpty)
-                    SizedBox(height: 20),
-
-                  // Banner informativo sobre seguimiento individual
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: palette.chart3.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: palette.chart3.withOpacity(0.2),
-                        width: 1,
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.qr_code_scanner,
-                          color: palette.chart3,
-                          size: 24,
-                        ),
-                        SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            'Cada equipo tiene seguimiento independiente. Escanea el QR de cada uno para iniciar la reparación.',
-                            style: TextStyle(
-                              color: palette.foreground,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  SizedBox(height: 12),
-
-                  // Banner informativo sobre estado ACTIVO
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: palette.chart2.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: palette.chart2.withOpacity(0.2),
-                        width: 1,
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.check_circle_outline,
-                          color: palette.chart2,
-                          size: 22,
-                        ),
-                        SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            'Los equipos se marcarán como ACTIVO cuando cierres el ticket completo.',
-                            style: TextStyle(
-                              color: palette.foreground,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  SizedBox(height: 20),
+                    SizedBox(height: 16),
 
                   // EQUIPOS con seguimiento individual
                   if (_ticket.itemsEquipo.isNotEmpty)
@@ -1320,7 +1294,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                         ),
                       ),
                       child: Padding(
-                        padding: const EdgeInsets.all(20),
+                        padding: const EdgeInsets.all(16),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -1331,7 +1305,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                                   'Equipos',
                                   style: TextStyle(
                                     color: palette.foreground,
-                                    fontSize: 18,
+                                    fontSize: 16,
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
@@ -1389,10 +1363,8 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                             MaterialPageRoute(
                               builder: (_) => TicketChatScreen(ticket: _ticket),
                             ),
-                          ).then((_) {
-                            // Recargar ticket al volver del chat
-                            _reloadTicket();
-                          });
+                          );
+                          // No es necesario recargar: el polling ya mantiene actualizado el ticket
                         },
                       borderRadius: BorderRadius.circular(16),
                       child: Padding(
@@ -1522,18 +1494,23 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                   if (_ticket.estado == 'PENDIENTE' && _ticket.asignado == null)
                     SizedBox(
                       width: double.infinity,
-                      child: ElevatedButton.icon(
-                        onPressed: _tomarTicket,
-                        icon: Icon(Icons.add_task),
-                        label: Text('Tomar Ticket'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: palette.chart2,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(
-                            vertical: 16,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+                      child: AnimatedScaleButton(
+                        onTap: _tomarTicket,
+                        child: ElevatedButton.icon(
+                          onPressed: null,
+                          icon: Icon(Icons.add_task),
+                          label: Text('Tomar Ticket'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: palette.chart2,
+                            foregroundColor: Colors.white,
+                            disabledBackgroundColor: palette.chart2,
+                            disabledForegroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 14,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
                           ),
                         ),
                       ),
@@ -1543,18 +1520,23 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                   if (_isOwner && allItemsResolved && _ticket.estado != 'CERRADO')
                     SizedBox(
                       width: double.infinity,
-                      child: ElevatedButton.icon(
-                        onPressed: _closeTicket,
-                        icon: Icon(Icons.check_circle),
-                        label: Text('Cerrar Ticket'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.green,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(
-                            vertical: 16,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+                      child: AnimatedScaleButton(
+                        onTap: _closeTicket,
+                        child: ElevatedButton.icon(
+                          onPressed: null,
+                          icon: Icon(Icons.check_circle),
+                          label: Text('Cerrar Ticket'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.green,
+                            foregroundColor: Colors.white,
+                            disabledBackgroundColor: Colors.green,
+                            disabledForegroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 14,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
                           ),
                         ),
                       ),
@@ -1565,18 +1547,22 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                     SizedBox(height: 12),
                     SizedBox(
                       width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: _unassignTicket,
-                        icon: Icon(Icons.lock_open),
-                        label: Text('Liberar Ticket'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.orange[700],
-                          side: BorderSide(color: Colors.orange[700]!),
-                          padding: const EdgeInsets.symmetric(
-                            vertical: 16,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+                      child: AnimatedScaleButton(
+                        onTap: _unassignTicket,
+                        child: OutlinedButton.icon(
+                          onPressed: null,
+                          icon: Icon(Icons.lock_open),
+                          label: Text('Liberar Ticket'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.orange[700],
+                            disabledForegroundColor: Colors.orange[700],
+                            side: BorderSide(color: Colors.orange[700]!),
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 14,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
                           ),
                         ),
                       ),
@@ -1590,6 +1576,37 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     );
   }
 
+  // Helper para chips de información en el header
+  Widget _buildInfoChip({
+    required IconData icon,
+    required String label,
+    required AppColorPalette palette,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: palette.secondary,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: palette.border, width: 1),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: palette.mutedForeground),
+          SizedBox(width: 4),
+          Text(
+            label,
+            style: TextStyle(
+              color: palette.foreground,
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   // Widget para cada item de equipo con su estado y acciones
   Widget _buildEquipmentItemCard(
     AppColorPalette palette,
@@ -1599,57 +1616,61 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     final statusColor = _getItemStatusColor(palette, item.estado);
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 16),
+      margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        color: palette.background,
+        color: palette.card,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: statusColor.withOpacity(0.3),
-          width: 2,
+          color: palette.border,
+          width: 1,
         ),
+        boxShadow: [
+          BoxShadow(
+            color: statusColor.withOpacity(0.1),
+            blurRadius: 8,
+            offset: Offset(0, 2),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header del equipo
+          // Header del equipo - más compacto
           Container(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: statusColor.withOpacity(0.1),
+              gradient: LinearGradient(
+                colors: [
+                  statusColor.withOpacity(0.15),
+                  statusColor.withOpacity(0.05),
+                ],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
               borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(10),
-                topRight: Radius.circular(10),
+                topLeft: Radius.circular(11),
+                topRight: Radius.circular(11),
               ),
             ),
             child: Row(
               children: [
-                // Número
+                // Badge de número con icono
                 Container(
-                  width: 32,
-                  height: 32,
+                  width: 36,
+                  height: 36,
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        palette.primary,
-                        Colors.deepOrange[700]!,
-                      ],
-                    ),
+                    color: statusColor,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Center(
-                    child: Text(
-                      '$number',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
-                      ),
+                    child: Icon(
+                      Icons.computer,
+                      color: Colors.white,
+                      size: 20,
                     ),
                   ),
                 ),
-                SizedBox(width: 12),
+                SizedBox(width: 10),
                 // Info del equipo
                 Expanded(
                   child: Column(
@@ -1659,60 +1680,41 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                         item.equipo?.tipo ?? 'Equipo #${item.equipoId}',
                         style: TextStyle(
                           color: palette.foreground,
-                          fontSize: 16,
+                          fontSize: 14,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
-                      if (item.equipo?.marca != null ||
-                          item.equipo?.modelo != null)
+                      if (item.equipo?.marca != null || item.equipo?.modelo != null)
                         Text(
-                          [
-                            item.equipo?.marca,
-                            item.equipo?.modelo
-                          ].where((e) => e != null).join(' - '),
+                          [item.equipo?.marca, item.equipo?.modelo]
+                              .where((e) => e != null)
+                              .join(' • '),
                           style: TextStyle(
                             color: palette.mutedForeground,
-                            fontSize: 13,
+                            fontSize: 11,
                           ),
                         ),
                     ],
                   ),
                 ),
-                // Badge de estado
+                SizedBox(width: 12),
+                // Badge de estado más pequeño
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
+                    horizontal: 8,
+                    vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    color: statusColor.withOpacity(0.2),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: statusColor,
-                      width: 1.5,
-                    ),
+                    color: statusColor,
+                    borderRadius: BorderRadius.circular(6),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 8,
-                        height: 8,
-                        decoration: BoxDecoration(
-                          color: statusColor,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      SizedBox(width: 6),
-                      Text(
-                        item.getEstadoDisplay(),
-                        style: TextStyle(
-                          color: statusColor,
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
+                  child: Text(
+                    item.getEstadoDisplay(),
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
               ],
@@ -1721,7 +1723,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
 
           // Contenido del equipo
           Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1729,7 +1731,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                 if (item.descripcionFalla != null &&
                     item.descripcionFalla!.isNotEmpty)
                   Container(
-                    padding: const EdgeInsets.all(12),
+                    padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
                       color: Colors.red.withOpacity(0.1),
                       borderRadius: BorderRadius.circular(8),
@@ -1775,25 +1777,30 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                     ),
                   ),
 
-                SizedBox(height: 12),
+                SizedBox(height: 10),
 
                 // Acciones según el estado del item (solo para propietario)
                 if (_isOwner && item.estado == 'PENDIENTE') ...[
                   // Botón escanear QR
                   SizedBox(
                     width: double.infinity,
-                    child: ElevatedButton.icon(
-                      onPressed: () => _scanQRForItem(item),
-                      icon: Icon(Icons.qr_code_scanner),
-                      label: Text('Escanear QR para Comenzar'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: palette.primary,
-                        foregroundColor: palette.background,
-                        padding: const EdgeInsets.symmetric(
-                          vertical: 14,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
+                    child: AnimatedScaleButton(
+                      onTap: () => _scanQRForItem(item),
+                      child: ElevatedButton.icon(
+                        onPressed: null,
+                        icon: Icon(Icons.qr_code_scanner, size: 18),
+                        label: Text('Escanear QR'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: palette.primary,
+                          foregroundColor: Colors.white,
+                          disabledBackgroundColor: palette.primary,
+                          disabledForegroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 12,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
                         ),
                       ),
                     ),
@@ -1869,21 +1876,26 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                       ],
                     ),
                   ),
-                  SizedBox(height: 12),
+                  SizedBox(height: 10),
                   SizedBox(
                     width: double.infinity,
-                    child: ElevatedButton.icon(
-                      onPressed: () => _markItemResolved(item),
-                      icon: Icon(Icons.check_circle),
-                      label: Text('Marcar como Resuelto'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.green,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(
-                          vertical: 14,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
+                    child: AnimatedScaleButton(
+                      onTap: () => _markItemResolved(item),
+                      child: ElevatedButton.icon(
+                        onPressed: null,
+                        icon: Icon(Icons.check_circle, size: 18),
+                        label: Text('Marcar Resuelto'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.green.shade600,
+                          foregroundColor: Colors.white,
+                          disabledBackgroundColor: Colors.green.shade600,
+                          disabledForegroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 12,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
                         ),
                       ),
                     ),

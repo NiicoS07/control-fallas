@@ -3,9 +3,9 @@ import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/tickets_provider.dart';
-import '../../providers/theme_provider.dart';
 import '../../theme/app_theme.dart';
 import '../login_screen.dart';
+import '../settings_screen.dart';
 
 class ProfileTab extends StatelessWidget {
   const ProfileTab({Key? key}) : super(key: key);
@@ -108,47 +108,73 @@ class ProfileTab extends StatelessWidget {
             // Settings Section
             _buildSectionHeader(context, 'Configuración'),
             const SizedBox(height: 16),
-            
-            // Theme Toggle
-            Consumer<ThemeProvider>(
-              builder: (context, themeProvider, _) {
-                return Card(
-                  color: palette.card,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    side: BorderSide(color: palette.border),
-                  ),
-                  child: SwitchListTile(
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-                    title: Text(
-                      'Modo Oscuro',
-                      style: TextStyle(
-                        color: palette.foreground,
-                        fontWeight: FontWeight.w500,
-                      ),
+
+            // Settings Button
+            Card(
+              color: palette.card,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: BorderSide(color: palette.border),
+              ),
+              child: InkWell(
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const SettingsScreen(),
                     ),
-                    secondary: Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: palette.secondary,
-                        borderRadius: BorderRadius.circular(10),
+                  );
+                },
+                borderRadius: BorderRadius.circular(16),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: palette.secondary,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Icon(
+                          Icons.settings,
+                          color: palette.foreground,
+                          size: 20,
+                        ),
                       ),
-                      child: Icon(
-                        themeProvider.isDarkMode ? Icons.dark_mode : Icons.light_mode,
-                        color: palette.foreground,
-                        size: 20,
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Preferencias',
+                              style: TextStyle(
+                                color: palette.foreground,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 16,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Tema, accesibilidad y más',
+                              style: TextStyle(
+                                color: palette.mutedForeground,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    value: themeProvider.isDarkMode,
-                    onChanged: (value) {
-                      themeProvider.toggleTheme();
-                    },
-                    activeColor: palette.primary,
-                    activeTrackColor: palette.primary.withOpacity(0.5),
+                      Icon(
+                        Icons.arrow_forward_ios,
+                        color: palette.mutedForeground,
+                        size: 16,
+                      ),
+                    ],
                   ),
-                );
-              },
+                ),
+              ),
             ),
             
             const SizedBox(height: 32),
@@ -161,8 +187,8 @@ class ProfileTab extends StatelessWidget {
                 icon: const Icon(Icons.logout, size: 20),
                 label: const Text('Cerrar Sesión'),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: palette.destructive,
-                  foregroundColor: palette.destructiveForeground,
+                  backgroundColor: const Color(0xFFB91C1C),
+                  foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(vertical: 18),
                   elevation: 0,
                   shape: RoundedRectangleBorder(

@@ -226,12 +226,14 @@ class TicketHistory {
     switch (estado) {
       case 'PENDIENTE':
         return 'Pendiente';
-      case 'EN_PROGRESO':
-        return 'En Progreso';
+      case 'EN_REVISION':
+        return 'En Revisión';
       case 'RESUELTO':
         return 'Resuelto';
       case 'CERRADO':
         return 'Cerrado';
+      case 'CANCELADO':
+        return 'Cancelado';
       default:
         return estado;
     }

@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/auth_provider.dart';
+import '../providers/theme_provider.dart';
 import '../theme/app_theme.dart';
+import '../utils/message_helper.dart';
 import 'home_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -41,11 +43,9 @@ class _LoginScreenState extends State<LoginScreen> {
         MaterialPageRoute(builder: (_) => const HomeScreen()),
       );
     } else if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(authProvider.error ?? 'Error al iniciar sesion'),
-          backgroundColor: palette.destructive,
-        ),
+      MessageHelper.showErrorFromException(
+        context,
+        authProvider.error ?? 'Error al iniciar sesión',
       );
     }
   }
@@ -64,10 +64,18 @@ class _LoginScreenState extends State<LoginScreen> {
     return InputDecoration(
       labelText: label,
       labelStyle: TextStyle(color: palette.mutedForeground),
-      prefixIcon: Icon(icon, color: palette.mutedForeground),
+      prefixIcon: Padding(
+        padding: const EdgeInsets.only(left: 12, right: 8),
+        child: Icon(icon, color: palette.mutedForeground, size: 20),
+      ),
+      prefixIconConstraints: const BoxConstraints(
+        minWidth: 40,
+        minHeight: 48,
+      ),
       suffixIcon: suffixIcon,
       filled: true,
       fillColor: palette.secondary,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
       border: baseBorder,
       enabledBorder: baseBorder,
       focusedBorder: baseBorder.copyWith(
@@ -87,20 +95,22 @@ class _LoginScreenState extends State<LoginScreen> {
     return Scaffold(
       backgroundColor: palette.background,
       body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: Form(
-              key: _formKey,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Icon(
-                    Icons.build_circle,
-                    size: 80,
-                    color: palette.primary,
-                  ),
+        child: Stack(
+          children: [
+            Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Icon(
+                        Icons.build_circle,
+                        size: 80,
+                        color: palette.primary,
+                      ),
                   const SizedBox(height: 24),
                   Text(
                     'Control de Fallas',
@@ -112,7 +122,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Sistema de Soporte Tecnico',
+                    'Sistema de Soporte Técnico',
                     style: textTheme.bodyLarge?.copyWith(
                       color: palette.mutedForeground,
                     ),
@@ -125,7 +135,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     style: TextStyle(color: palette.foreground),
                     decoration: _buildInputDecoration(
                       palette: palette,
-                      label: 'Correo electronico',
+                      label: 'Correo electrónico',
                       icon: Icons.email_outlined,
                     ),
                     validator: (value) {
@@ -145,7 +155,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     style: TextStyle(color: palette.foreground),
                     decoration: _buildInputDecoration(
                       palette: palette,
-                      label: 'Contrasena',
+                      label: 'Contraseña',
                       icon: Icons.lock_outline,
                       suffixIcon: IconButton(
                         icon: Icon(
@@ -163,10 +173,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     validator: (value) {
                       if (value == null || value.isEmpty) {
-                        return 'Por favor ingresa tu contrasena';
-                      }
-                      if (value.length < 6) {
-                        return 'La contrasena debe tener al menos 6 caracteres';
+                        return 'Por favor ingresa tu contraseña';
                       }
                       return null;
                     },
@@ -176,23 +183,26 @@ class _LoginScreenState extends State<LoginScreen> {
                     builder: (context, authProvider, child) {
                       return ElevatedButton(
                         onPressed:
-                            authProvider.isLoading ? null : _handleLogin,
+                            authProvider.isLoading ? () {} : _handleLogin,
                         style: ElevatedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 16),
+                          backgroundColor: authProvider.isLoading
+                              ? palette.primary
+                              : null,
                         ),
                         child: authProvider.isLoading
                             ? SizedBox(
                                 height: 20,
                                 width: 20,
                                 child: CircularProgressIndicator(
-                                  strokeWidth: 2,
+                                  strokeWidth: 2.5,
                                   valueColor: AlwaysStoppedAnimation<Color>(
                                     palette.primaryForeground,
                                   ),
                                 ),
                               )
                             : const Text(
-                                'Iniciar Sesion',
+                                'Iniciar Sesión',
                                 style: TextStyle(
                                   fontSize: 16,
                                   fontWeight: FontWeight.bold,
@@ -201,10 +211,45 @@ class _LoginScreenState extends State<LoginScreen> {
                       );
                     },
                   ),
-                ],
+                    ],
+                  ),
+                ),
               ),
             ),
-          ),
+            // Toggle de tema en la esquina superior derecha
+            Positioned(
+              top: 16,
+              right: 16,
+              child: Consumer<ThemeProvider>(
+                builder: (context, themeProvider, _) {
+                  return Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      onTap: () {
+                        themeProvider.toggleTheme();
+                      },
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: palette.secondary,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: palette.border),
+                        ),
+                        child: Icon(
+                          themeProvider.isDarkMode
+                              ? Icons.light_mode
+                              : Icons.dark_mode,
+                          color: palette.foreground,
+                          size: 20,
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
         ),
       ),
     );

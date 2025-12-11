@@ -2,7 +2,7 @@
 const nextConfig = {
   experimental: {
     turbo: {
-      // desactiva transformaciones raras de CSS con Turbopack
+      
       rules: {},
     },
   },

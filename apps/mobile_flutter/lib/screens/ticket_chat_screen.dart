@@ -81,7 +81,6 @@ class _TicketChatScreenState extends State<TicketChatScreen> with WidgetsBinding
         }
       });
     } catch (e) {
-      print('Error al configurar Firebase listener: $e');
       // Continuar sin tiempo real si Firebase no está disponible
     }
   }
@@ -191,7 +190,7 @@ class _TicketChatScreenState extends State<TicketChatScreen> with WidgetsBinding
         });
       }
     } catch (e) {
-      print('Error al recargar ticket: $e');
+      // Error al recargar ticket
     }
   }
 

@@ -68,7 +68,6 @@ class ApiService {
         // Guardar información del usuario
         if (data['user'] != null) {
           await saveUserInfo(data['user']);
-          print('✅ Usuario guardado: ${data['user']}');
         }
 
         return data;
@@ -92,7 +91,6 @@ class ApiService {
       // Obtener información del usuario guardada durante el login
       final userInfo = await getUserInfo();
       if (userInfo != null) {
-        print('✅ getCurrentUser: ID del usuario = ${userInfo['id']}');
         return userInfo;
       }
 
@@ -148,15 +146,10 @@ class ApiService {
       final encodedQR = Uri.encodeComponent(qrCode);
       final url = '$baseUrl/equipos_api/qr/$encodedQR';
 
-      print('🌐 Llamando a: $url');
-
       final response = await http.get(
         Uri.parse(url),
         headers: await _getHeaders(),
       );
-
-      print('📡 Status code: ${response.statusCode}');
-      print('📡 Response body: ${response.body.substring(0, response.body.length > 200 ? 200 : response.body.length)}');
 
       if (response.statusCode == 200) {
         return jsonDecode(response.body);
@@ -270,20 +263,11 @@ class ApiService {
         if (comentario != null && comentario.isNotEmpty) 'comentario': comentario,
       };
 
-      print('🌐 Llamando a closeTicket:');
-      print('  URL: $url');
-      print('  Ticket ID: $ticketId');
-      print('  Headers: $headers');
-      print('  Body: ${jsonEncode(bodyData)}');
-
       final response = await http.post(
         Uri.parse(url),
         headers: headers,
         body: jsonEncode(bodyData),
       );
-
-      print('📡 Response Status: ${response.statusCode}');
-      print('📡 Response Body: ${response.body}');
 
       if (response.statusCode == 200) {
         return jsonDecode(response.body);
@@ -298,7 +282,6 @@ class ApiService {
         throw Exception(errorMsg);
       }
     } catch (e) {
-      print('❌ Error en closeTicket: $e');
       throw Exception('Error al cerrar ticket: $e');
     }
   }
@@ -346,20 +329,12 @@ class ApiService {
   ) async {
     try {
       final url = '$baseUrl/equipos_api/$equipoId/status';
-      final token = await getToken();
-
-      print('🌐 Llamando a updateEquipmentStatus: $url');
-      print('📦 Estado nuevo: $newStatus');
-      print('🔑 Token existe: ${token != null}, length: ${token?.length}');
 
       final response = await http.patch(
         Uri.parse(url),
         headers: await _getHeaders(),
         body: jsonEncode({'estado': newStatus}),
       );
-
-      print('📡 Status code: ${response.statusCode}');
-      print('📡 Response body: ${response.body}');
 
       if (response.statusCode == 200) {
         return jsonDecode(response.body);
@@ -374,7 +349,6 @@ class ApiService {
         throw Exception(errorMsg);
       }
     } catch (e) {
-      print('❌ Error en updateEquipmentStatus: $e');
       throw Exception('Error al actualizar estado del equipo: $e');
     }
   }
@@ -386,17 +360,12 @@ class ApiService {
   ) async {
     try {
       final url = '$baseUrl/tickets/$ticketId/start-repair';
-      print('🌐 Llamando a startRepair: $url');
-      print('📦 QR Code: $qrCode');
 
       final response = await http.post(
         Uri.parse(url),
         headers: await _getHeaders(),
         body: jsonEncode({'qrCode': qrCode}),
       );
-
-      print('📡 Status code: ${response.statusCode}');
-      print('📡 Response body: ${response.body}');
 
       if (response.statusCode == 200) {
         return jsonDecode(response.body);
@@ -411,7 +380,6 @@ class ApiService {
         throw Exception(errorMsg);
       }
     } catch (e) {
-      print('❌ Error en startRepair: $e');
       throw Exception('Error al iniciar reparación: $e');
     }
   }
@@ -425,8 +393,6 @@ class ApiService {
   ) async {
     try {
       final url = '$baseUrl/tickets/items/$itemId';
-      print('🌐 Llamando a startItemRepair: $url');
-      print('📦 Item ID: $itemId, QR Code: $qrCode');
 
       final response = await http.patch(
         Uri.parse(url),
@@ -436,9 +402,6 @@ class ApiService {
           'qrCode': qrCode,
         }),
       );
-
-      print('📡 Status code: ${response.statusCode}');
-      print('📡 Response body: ${response.body}');
 
       if (response.statusCode == 200) {
         return jsonDecode(response.body);
@@ -453,7 +416,6 @@ class ApiService {
         throw Exception(errorMsg);
       }
     } catch (e) {
-      print('❌ Error en startItemRepair: $e');
       throw Exception('Error al iniciar reparación del equipo: $e');
     }
   }
@@ -465,8 +427,6 @@ class ApiService {
   }) async {
     try {
       final url = '$baseUrl/tickets/items/$itemId';
-      print('🌐 Llamando a markItemResolved: $url');
-      print('📦 Item ID: $itemId');
 
       final response = await http.patch(
         Uri.parse(url),
@@ -477,9 +437,6 @@ class ApiService {
             'notasTecnico': notasTecnico,
         }),
       );
-
-      print('📡 Status code: ${response.statusCode}');
-      print('📡 Response body: ${response.body}');
 
       if (response.statusCode == 200) {
         return jsonDecode(response.body);
@@ -494,7 +451,6 @@ class ApiService {
         throw Exception(errorMsg);
       }
     } catch (e) {
-      print('❌ Error en markItemResolved: $e');
       throw Exception('Error al marcar equipo como resuelto: $e');
     }
   }

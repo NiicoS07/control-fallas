@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import '../providers/theme_provider.dart';
+import '../providers/accessibility_provider.dart';
 import '../theme/app_theme.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -10,110 +12,497 @@ class SettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Theme.of(context).extension<AppColorPalette>()!;
-    final themeProvider = context.watch<ThemeProvider>();
-    final isDarkMode = themeProvider.isDarkMode;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Configuración'),
+        elevation: 0,
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // Header
               Text(
                 'Personalización',
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
+                style: GoogleFonts.inter(
+                  fontSize: 28,
+                  fontWeight: FontWeight.bold,
+                  color: palette.foreground,
+                ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
               Text(
-                'Ajusta la aplicación para que se sienta igual que la versión web.',
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: palette.mutedForeground,
-                    ),
-              ),
-              const SizedBox(height: 24),
-              Container(
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  color: palette.secondary,
-                  borderRadius: BorderRadius.circular(28),
-                  border: Border.all(color: palette.border),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: palette.primary.withOpacity(0.08),
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          child: Icon(
-                            isDarkMode ? Icons.nightlight_round : Icons.wb_sunny,
-                            color: palette.primary,
-                          ),
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Tema de la app',
-                                style: Theme.of(context).textTheme.titleMedium,
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                isDarkMode
-                                    ? 'Actualmente usando el modo oscuro.'
-                                    : 'Actualmente usando el modo claro.',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .bodySmall
-                                    ?.copyWith(color: palette.mutedForeground),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 20),
-                    FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: palette.primary,
-                        foregroundColor: palette.primaryForeground,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 14,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                      ),
-                      onPressed: () => themeProvider.toggleTheme(),
-                      icon: Icon(
-                        isDarkMode ? Icons.light_mode : Icons.dark_mode,
-                      ),
-                      label: Text(
-                        isDarkMode
-                            ? 'Cambiar a tema claro'
-                            : 'Cambiar a tema oscuro',
-                      ),
-                    ),
-                  ],
+                'Ajusta la aplicación a tus necesidades',
+                style: GoogleFonts.inter(
+                  fontSize: 16,
+                  color: palette.mutedForeground,
                 ),
               ),
+              const SizedBox(height: 32),
+
+              // Tema
+              _buildSectionTitle(context, 'Apariencia', Icons.palette_outlined),
+              const SizedBox(height: 12),
+              _buildThemeCard(context),
+              const SizedBox(height: 32),
+
+              // Accesibilidad
+              _buildSectionTitle(context, 'Accesibilidad', Icons.accessibility_new),
+              const SizedBox(height: 12),
+              _buildTextSizeCard(context),
+              const SizedBox(height: 12),
+              _buildButtonSizeCard(context),
+              const SizedBox(height: 32),
+
+              // Botón para restablecer
+              _buildResetButton(context),
             ],
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildSectionTitle(BuildContext context, String title, IconData icon) {
+    final palette = context.palette;
+    return Row(
+      children: [
+        Icon(icon, size: 20, color: palette.primary),
+        const SizedBox(width: 8),
+        Text(
+          title,
+          style: GoogleFonts.inter(
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+            color: palette.foreground,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildThemeCard(BuildContext context) {
+    final palette = context.palette;
+
+    return Consumer<ThemeProvider>(
+      builder: (context, themeProvider, _) {
+        final isDarkMode = themeProvider.isDarkMode;
+
+        return Container(
+          decoration: BoxDecoration(
+            color: palette.card,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: palette.border),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: palette.primary.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        isDarkMode ? Icons.dark_mode : Icons.light_mode,
+                        color: palette.primary,
+                        size: 24,
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Modo de tema',
+                            style: GoogleFonts.inter(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              color: palette.foreground,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            isDarkMode ? 'Modo oscuro activo' : 'Modo claro activo',
+                            style: GoogleFonts.inter(
+                              fontSize: 13,
+                              color: palette.mutedForeground,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: () => themeProvider.toggleTheme(),
+                    icon: Icon(
+                      isDarkMode ? Icons.light_mode : Icons.dark_mode,
+                      size: 18,
+                    ),
+                    label: Text(
+                      isDarkMode ? 'Cambiar a claro' : 'Cambiar a oscuro',
+                    ),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: palette.primary,
+                      foregroundColor: palette.primaryForeground,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildTextSizeCard(BuildContext context) {
+    final palette = context.palette;
+
+    return Consumer<AccessibilityProvider>(
+      builder: (context, accessibilityProvider, _) {
+        return Container(
+          decoration: BoxDecoration(
+            color: palette.card,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: palette.border),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: palette.chart1.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        Icons.text_fields,
+                        color: palette.chart1,
+                        size: 24,
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Tamaño de texto',
+                            style: GoogleFonts.inter(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              color: palette.foreground,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Actual: ${accessibilityProvider.textSize.label}',
+                            style: GoogleFonts.inter(
+                              fontSize: 13,
+                              color: palette.mutedForeground,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: TextSize.values.map((size) {
+                    final isSelected = accessibilityProvider.textSize == size;
+                    return ChoiceChip(
+                      label: Text(
+                        size.label,
+                        textAlign: TextAlign.center,
+                      ),
+                      selected: isSelected,
+                      onSelected: (selected) {
+                        if (selected) {
+                          accessibilityProvider.setTextSize(size);
+                        }
+                      },
+                      showCheckmark: false,
+                      selectedColor: palette.primary,
+                      backgroundColor: palette.secondary,
+                      labelStyle: GoogleFonts.inter(
+                        color: isSelected
+                            ? palette.primaryForeground
+                            : palette.foreground,
+                        fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                        fontSize: 13,
+                        height: 1.2,
+                      ),
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                      padding: const EdgeInsets.all(0),
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      visualDensity: VisualDensity.compact,
+                      side: BorderSide(
+                        color: isSelected ? palette.primary : palette.border,
+                      ),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 16),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: palette.chart1.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: palette.chart1.withOpacity(0.3)),
+                  ),
+                  child: Center(
+                    child: Text(
+                      'Texto de ejemplo',
+                      style: GoogleFonts.inter(
+                        fontSize: 14 * accessibilityProvider.textScale,
+                        color: palette.chart1,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildButtonSizeCard(BuildContext context) {
+    final palette = context.palette;
+
+    return Consumer<AccessibilityProvider>(
+      builder: (context, accessibilityProvider, _) {
+        return Container(
+          decoration: BoxDecoration(
+            color: palette.card,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: palette.border),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: palette.chart2.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        Icons.touch_app,
+                        color: palette.chart2,
+                        size: 24,
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Tamaño de botones',
+                            style: GoogleFonts.inter(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              color: palette.foreground,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Actual: ${accessibilityProvider.buttonSize.label}',
+                            style: GoogleFonts.inter(
+                              fontSize: 13,
+                              color: palette.mutedForeground,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: ButtonSize.values.map((size) {
+                    final isSelected = accessibilityProvider.buttonSize == size;
+                    return ChoiceChip(
+                      label: Text(
+                        size.label,
+                        textAlign: TextAlign.center,
+                      ),
+                      selected: isSelected,
+                      onSelected: (selected) {
+                        if (selected) {
+                          accessibilityProvider.setButtonSize(size);
+                        }
+                      },
+                      showCheckmark: false,
+                      selectedColor: palette.primary,
+                      backgroundColor: palette.secondary,
+                      labelStyle: GoogleFonts.inter(
+                        color: isSelected
+                            ? palette.primaryForeground
+                            : palette.foreground,
+                        fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                        fontSize: 13,
+                        height: 1.2,
+                      ),
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                      padding: const EdgeInsets.all(0),
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      visualDensity: VisualDensity.compact,
+                      side: BorderSide(
+                        color: isSelected ? palette.primary : palette.border,
+                      ),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  height: accessibilityProvider.minButtonHeight,
+                  child: FilledButton.icon(
+                    onPressed: () {},
+                    icon: Icon(Icons.touch_app, size: 18),
+                    label: Text(
+                      'Botón de ejemplo',
+                      style: GoogleFonts.inter(fontWeight: FontWeight.w600),
+                    ),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: palette.chart2,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildResetButton(BuildContext context) {
+    final palette = context.palette;
+
+    return Consumer<AccessibilityProvider>(
+      builder: (context, accessibilityProvider, _) {
+        return SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: () async {
+              // Mostrar confirmación
+              final confirm = await showDialog<bool>(
+                context: context,
+                barrierColor: Colors.black.withOpacity(0.6),
+                builder: (context) => AlertDialog(
+                  backgroundColor: palette.card,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20),
+                    side: BorderSide(
+                      color: palette.border,
+                      width: 1,
+                    ),
+                  ),
+                  title: Text(
+                    '¿Restablecer configuración?',
+                    style: GoogleFonts.inter(
+                      fontWeight: FontWeight.bold,
+                      color: palette.foreground,
+                    ),
+                  ),
+                  content: Text(
+                    'Se restaurarán todos los ajustes a sus valores predeterminados.',
+                    style: GoogleFonts.inter(
+                      color: palette.mutedForeground,
+                    ),
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.of(context).pop(false),
+                      child: Text(
+                        'Cancelar',
+                        style: TextStyle(color: palette.mutedForeground),
+                      ),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.of(context).pop(true),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: palette.primary,
+                        foregroundColor: palette.primaryForeground,
+                      ),
+                      child: const Text('Restablecer'),
+                    ),
+                  ],
+                ),
+              );
+
+              if (confirm == true) {
+                await accessibilityProvider.resetToDefaults();
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        'Configuración restablecida',
+                        style: GoogleFonts.inter(color: Colors.white),
+                      ),
+                      backgroundColor: palette.chart2,
+                      behavior: SnackBarBehavior.floating,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  );
+                }
+              }
+            },
+            icon: const Icon(Icons.restore, size: 18),
+            label: const Text('Restablecer valores predeterminados'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: palette.foreground,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              side: BorderSide(color: palette.border),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

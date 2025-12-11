@@ -1,75 +1,86 @@
 import 'package:flutter/material.dart';
 
-/// Mapea los nombres de iconos de Lucide React a Flutter Icons
+/// Mapea los nombres de iconos de Lucide React a Flutter Material Icons
 /// Mantiene sincronía con apps/web/src/lib/iconos-tipos.ts
+/// Total: 23 tipos de iconos disponibles
 class IconMapper {
   static IconData getIconForTipo(String? iconKey) {
     if (iconKey == null || iconKey.isEmpty) {
-      return Icons.monitor; // Default
+      return Icons.computer; // Default
     }
 
     switch (iconKey) {
       case 'monitor-speaker':
+        return Icons.desktop_windows; // Monitor con bocinas
+
       case 'monitor':
-        return Icons.monitor;
+        return Icons.monitor; // Monitor simple
 
       case 'laptop':
-        return Icons.laptop;
+        return Icons.laptop_chromebook; // Laptop
 
       case 'microscope':
-        return Icons.science; // Flutter no tiene microscopio directo
+        return Icons.biotech; // Microscopio (biotech es mejor que science)
 
       case 'printer':
-        return Icons.print;
+        return Icons.print; // Impresora
 
       case 'presentation':
+        return Icons.co_present; // Presentación
+
       case 'projector':
-        return Icons.present_to_all;
+        return Icons.present_to_all; // Proyector
 
       case 'tablet':
-        return Icons.tablet;
+        return Icons.tablet_android; // Tablet
 
       case 'smartphone':
-        return Icons.smartphone;
+        return Icons.phone_android; // Teléfono
 
       case 'keyboard':
-        return Icons.keyboard;
+        return Icons.keyboard; // Teclado
 
       case 'mouse':
-        return Icons.mouse;
+        return Icons.mouse; // Mouse
 
       case 'webcam':
+        return Icons.videocam; // Cámara web
+
       case 'camera':
-        return Icons.videocam;
+        return Icons.photo_camera; // Cámara
 
       case 'headphones':
-        return Icons.headphones;
+        return Icons.headphones; // Audífonos
 
       case 'speaker':
-        return Icons.speaker;
+        return Icons.volume_up; // Bocina/Altavoz
 
       case 'cpu':
-        return Icons.memory;
+        return Icons.developer_board; // CPU/Procesador
 
       case 'hard-drive':
-        return Icons.storage;
+        return Icons.storage; // Disco duro
 
       case 'router':
+        return Icons.router; // Router
+
       case 'wifi':
-        return Icons.router;
+        return Icons.wifi; // WiFi
 
       case 'cable':
+        return Icons.cable; // Cable
+
       case 'plug':
-        return Icons.cable;
+        return Icons.power; // Enchufe/Conector
 
       case 'server':
-        return Icons.dns;
+        return Icons.dns; // Servidor
 
       case 'database':
-        return Icons.storage;
+        return Icons.storage; // Base de datos
 
       default:
-        return Icons.monitor; // Fallback
+        return Icons.computer; // Fallback
     }
   }
 
