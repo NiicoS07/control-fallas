@@ -219,8 +219,7 @@ export async function PATCH(
         );
       }
 
-      // Actualizar el item a REPARADO con notas del técnico
-      // Si es la primera vez que se repara (notasTecnicoOriginal es null), guardar también en original
+      // 🚀 OPTIMIZACIÓN: Preparar datos y ejecutar en PARALELO
       const updateData: any = {
         estado: 'REPARADO',
         notasTecnico: notasTecnico || null,
@@ -232,122 +231,135 @@ export async function PATCH(
         updateData.notasTecnicoOriginal = notasTecnico;
       }
 
-      const itemActualizado = await prisma.ticketEquipoItem.update({
-        where: { id: itemId },
-        data: updateData,
-        include: {
-          equipo: {
-            include: {
-              tipo: true,
-              marca: true,
-              modelo: true,
-            },
-          },
-          tipoFalla: true,
-        },
-      });
-
-      // Actualizar el equipo físico a REPARADO (estado transitorio)
       const estadoEquipoActual = item.equipo?.estadoTecnico;
-      if (estadoEquipoActual !== 'REPARADO') {
-        await prisma.equipo.update({
-          where: { id: item.equipoId },
-          data: { estadoTecnico: 'REPARADO' },
-        });
 
-        // Crear entrada en el historial del equipo
-        await prisma.historialEquipo.create({
-          data: {
-            equipoId: item.equipoId,
-            accion: 'CAMBIO_ESTADO_TECNICO',
-            detalle: `Equipo marcado como reparado por ${nombreUsuario} - Ticket #${item.ticketId}, Item #${itemId}`,
-            responsable: nombreUsuario,
-            estadoTecnicoAnterior: estadoEquipoActual || 'EN_REPARACION',
-            estadoTecnicoNuevo: 'REPARADO',
+      // Preparar operaciones paralelas
+      const operaciones: Promise<any>[] = [
+        // 1. Actualizar item (SELECT optimizado - solo campos necesarios)
+        prisma.ticketEquipoItem.update({
+          where: { id: itemId },
+          data: updateData,
+          select: {
+            id: true,
+            ticketId: true,
+            equipoId: true,
+            estado: true,
+            notasTecnico: true,
+            fechaResolucion: true,
+            equipo: {
+              select: {
+                id: true,
+                codigoQR: true,
+                tipo: { select: { id: true, nombre: true } },
+                marca: { select: { id: true, nombre: true } },
+                modelo: { select: { id: true, nombre: true } },
+              }
+            },
+            tipoFalla: { select: { id: true, nombre: true } }
           },
-        });
+        }),
+      ];
+
+      // 2 y 3. Actualizar equipo + historial (solo si es necesario)
+      if (estadoEquipoActual !== 'REPARADO') {
+        operaciones.push(
+          prisma.equipo.update({
+            where: { id: item.equipoId },
+            data: { estadoTecnico: 'REPARADO' },
+            select: { id: true, estadoTecnico: true },
+          })
+        );
+
+        operaciones.push(
+          prisma.historialEquipo.create({
+            data: {
+              equipoId: item.equipoId,
+              accion: 'CAMBIO_ESTADO_TECNICO',
+              detalle: `Equipo marcado como reparado por ${nombreUsuario} - Ticket #${item.ticketId}, Item #${itemId}`,
+              responsable: nombreUsuario,
+              estadoTecnicoAnterior: estadoEquipoActual || 'EN_REPARACION',
+              estadoTecnicoNuevo: 'REPARADO',
+            },
+            select: { id: true },
+          })
+        );
       }
 
-      // VALIDACIÓN DE CONSISTENCIA: Verificar y actualizar estado del ticket según items
-      const todosLosItems = await prisma.ticketEquipoItem.findMany({
-        where: { ticketId: item.ticketId },
-      });
+      // Ejecutar TODO en paralelo
+      const [itemActualizado] = await Promise.all(operaciones);
 
-      const todosReparados = todosLosItems.every(
-        (i) => i.estado === 'REPARADO'
-      );
-
-      const algunoEnRevision = todosLosItems.some(
-        (i) => i.estado === 'EN_REVISION'
-      );
-
-      // Actualizar estado del ticket para mantener consistencia
-      if (todosReparados) {
-        // Todos reparados → REPARADO
-        await prisma.ticket.update({
-          where: { id: item.ticketId },
-          data: { estado: 'REPARADO' },
-        });
-        console.log(`✅ Ticket #${item.ticketId}: → REPARADO (todos los items reparados - consistencia)`);
-      } else if (algunoEnRevision && item.ticket.estado === 'PENDIENTE') {
-        // Alguno en revisión y ticket aún PENDIENTE → EN_REVISION
-        await prisma.ticket.update({
-          where: { id: item.ticketId },
-          data: { estado: 'EN_REVISION' },
-        });
-        console.log(`🔄 Ticket #${item.ticketId}: PENDIENTE → EN_REVISION (hay items en revisión - consistencia)`);
-      }
-
-      // Actualizar la reapertura más reciente con las notas técnicas de ESTE ciclo
-      // Esto permite que cada evento del timeline muestre sus propias notas
-      if (notasTecnico) {
-        const reaperturaMasReciente = await prisma.ticketReapertura.findFirst({
-          where: { ticketId: item.ticketId },
-          orderBy: { fechaReapertura: 'desc' },
-        });
-
-        if (reaperturaMasReciente) {
-          // Obtener el mapa actual de notas técnicas o crear uno nuevo
-          const notasMap = (reaperturaMasReciente.notasTecnicasAnteriores as Record<string, string>) || {};
-
-          // Actualizar solo si este item fue reabierto en esta reapertura
-          if (reaperturaMasReciente.equiposReabiertos.includes(itemId)) {
-            notasMap[itemId.toString()] = notasTecnico;
-
-            await prisma.ticketReapertura.update({
-              where: { id: reaperturaMasReciente.id },
-              data: { notasTecnicasAnteriores: notasMap },
-            });
-
-            console.log(`📝 Notas técnicas guardadas en reapertura #${reaperturaMasReciente.id} para item #${itemId}`);
-          }
-        }
-      }
-
-      // Emitir evento de actualización
-      try {
-        const { publishEvent } = await import('@/lib/realtime/publisher');
-        await publishEvent('equipos-updated', {
-          type: 'item-resolved',
-          ticketId: item.ticketId,
-          itemId,
-          equipoId: item.equipoId,
-          allItemsResolved: todosReparados,
-        });
-        console.log('📢 Evento publicado: item-resolved', itemId);
-      } catch (e) {
-        console.warn('No se pudo publicar evento:', e);
-      }
-
-      return NextResponse.json(
+      // 🚀 RESPONDER INMEDIATAMENTE (no esperar validaciones ni eventos)
+      const response = NextResponse.json(
         {
           success: true,
           message: 'Item marcado como resuelto',
           item: itemActualizado,
-          allItemsResolved: todosReparados,
         },
         { headers: corsHeaders }
       );
+
+      // 🚀 FIRE-AND-FORGET: Validaciones + Eventos en background
+      (async () => {
+        try {
+          // Verificar consistencia de estados del ticket
+          const todosLosItems = await prisma.ticketEquipoItem.findMany({
+            where: { ticketId: item.ticketId },
+            select: { id: true, estado: true }
+          });
+
+          const todosReparados = todosLosItems.every(i => i.estado === 'REPARADO');
+          const algunoEnRevision = todosLosItems.some(i => i.estado === 'EN_REVISION');
+
+          // Actualizar estado del ticket si es necesario
+          if (todosReparados) {
+            await prisma.ticket.update({
+              where: { id: item.ticketId },
+              data: { estado: 'REPARADO' },
+            });
+            console.log(`✅ Ticket #${item.ticketId}: → REPARADO (todos reparados)`);
+          } else if (algunoEnRevision && item.ticket.estado === 'PENDIENTE') {
+            await prisma.ticket.update({
+              where: { id: item.ticketId },
+              data: { estado: 'EN_REVISION' },
+            });
+            console.log(`🔄 Ticket #${item.ticketId}: PENDIENTE → EN_REVISION`);
+          }
+
+          // Actualizar reapertura con notas (si existe)
+          if (notasTecnico) {
+            const reapertura = await prisma.ticketReapertura.findFirst({
+              where: { ticketId: item.ticketId },
+              orderBy: { fechaReapertura: 'desc' },
+            });
+
+            if (reapertura && reapertura.equiposReabiertos.includes(itemId)) {
+              const notasMap = (reapertura.notasTecnicasAnteriores as Record<string, string>) || {};
+              notasMap[itemId.toString()] = notasTecnico;
+
+              await prisma.ticketReapertura.update({
+                where: { id: reapertura.id },
+                data: { notasTecnicasAnteriores: notasMap },
+              });
+              console.log(`📝 Notas guardadas en reapertura #${reapertura.id} para item #${itemId}`);
+            }
+          }
+
+          // Publicar eventos
+          const { publishEvent } = await import('@/lib/realtime/publisher');
+          await publishEvent('equipos-updated', {
+            type: 'item-resolved',
+            ticketId: item.ticketId,
+            itemId,
+            equipoId: item.equipoId,
+            allItemsResolved: todosReparados,
+          });
+          console.log('📢 Evento publicado: item-resolved', itemId);
+        } catch (e) {
+          console.error('❌ Error en operaciones background (item-resolved):', e);
+        }
+      })();
+
+      return response;
     }
 
     return NextResponse.json(
