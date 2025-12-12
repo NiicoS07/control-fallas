@@ -8,7 +8,11 @@ export const dynamic = "force-dynamic";
 
 // ✅ Obtener todos los pisos
 export async function GET() {
+  const startTime = Date.now();
+
   try {
+    console.log('⏱️ [api/pisos] Iniciando query...');
+
     const pisos = await prisma.piso.findMany({
       include: {
         laboratorios: {
@@ -45,15 +49,26 @@ export async function GET() {
       orderBy: { numero: "asc" },
     });
 
+    console.log(`✅ [api/pisos] Query exitosa: ${Date.now() - startTime}ms, ${pisos.length} pisos`);
+
     return NextResponse.json(pisos, {
       headers: { "Cache-Control": "public, s-maxage=30, stale-while-revalidate=60" },
     });
-  } catch (error) {
-    console.error("Error al obtener pisos:", error);
-    return NextResponse.json(
-      { error: "Error al obtener pisos" },
-      { status: 500 }
-    );
+  } catch (error: any) {
+    const elapsed = Date.now() - startTime;
+    console.error(`❌ [api/pisos] Error después de ${elapsed}ms:`, error);
+    console.error(`❌ [api/pisos] Error name: ${error?.name}, message: ${error?.message}`);
+    console.error(`❌ [api/pisos] Stack: ${error?.stack}`);
+
+    // Retornar array vacío en caso de error para no romper el frontend
+    return NextResponse.json([], {
+      status: 200, // ⚠️ Cambio crítico: 200 en lugar de 500 para no romper el frontend
+      headers: {
+        "Cache-Control": "no-store",
+        "X-Error": "true",
+        "X-Error-Message": error?.message || "Error desconocido"
+      },
+    });
   }
 }
 
