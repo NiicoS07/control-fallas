@@ -270,87 +270,6 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
   }
 
   // Liberar ticket (quitar asignación)
-  Future<void> _liberarTicket() async {
-    final palette = context.palette;
-    final confirm = await showDialog<bool>(
-      context: context,
-      barrierColor: Colors.black.withOpacity(0.6),
-      builder: (context) => AlertDialog(
-        backgroundColor: palette.card,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: BorderSide(
-            color: palette.border,
-            width: 1,
-          ),
-        ),
-        title: Text(
-          '¿Liberar este ticket?',
-          style: TextStyle(color: palette.foreground),
-        ),
-        content: Text(
-          'El ticket volverá a estado PENDIENTE y estará disponible para que otro técnico lo tome.',
-          style: TextStyle(color: palette.mutedForeground),
-        ),
-        actions: [
-          AnimatedScaleButton(
-            onTap: () => Navigator.of(context).pop(false),
-            child: TextButton(
-              onPressed: null,
-              child: Text(
-                'Cancelar',
-                style: TextStyle(color: palette.mutedForeground),
-              ),
-            ),
-          ),
-          AnimatedScaleButton(
-            onTap: () => Navigator.of(context).pop(true),
-            child: ElevatedButton(
-              onPressed: null,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: palette.chart4,
-                foregroundColor: Colors.white,
-                disabledBackgroundColor: palette.chart4,
-                disabledForegroundColor: Colors.white,
-              ),
-              child: Text('Liberar'),
-            ),
-          ),
-        ],
-      ),
-    );
-
-    if (confirm == true) {
-      setState(() {
-        _isLoading = true;
-      });
-
-      try {
-        await _apiService.liberarTicket(_ticket.id);
-
-        if (mounted) {
-          MessageHelper.showSuccess(
-            context,
-            'Ticket liberado exitosamente',
-          );
-
-          // Volver a la pantalla anterior
-          Navigator.of(context).pop();
-        }
-      } catch (e) {
-        if (mounted) {
-          setState(() {
-            _isLoading = false;
-          });
-
-          MessageHelper.showErrorFromException(
-            context,
-            e,
-          );
-        }
-      }
-    }
-  }
 
   // Liberar ticket para que otro técnico pueda tomarlo
   Future<void> _unassignTicket() async {
@@ -782,9 +701,10 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
       ),
       body: _isLoading
           ? Center(
-              child: SpinKitFadingCircle(
+              child: SpinKitRing(
                 color: palette.primary,
                 size: 50.0,
+                lineWidth: 3,
               ),
             )
           : SingleChildScrollView(
@@ -1792,9 +1712,9 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                         label: Text('Escanear QR'),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: palette.primary,
-                          foregroundColor: Colors.white,
+                          foregroundColor: palette.primaryForeground,
                           disabledBackgroundColor: palette.primary,
-                          disabledForegroundColor: Colors.white,
+                          disabledForegroundColor: palette.primaryForeground,
                           padding: const EdgeInsets.symmetric(
                             vertical: 12,
                           ),

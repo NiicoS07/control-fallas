@@ -240,7 +240,6 @@ class _TicketChatScreenState extends State<TicketChatScreen> with WidgetsBinding
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final textTheme = Theme.of(context).textTheme;
 
     return Scaffold(
       backgroundColor: palette.background,

@@ -172,62 +172,11 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
           ),
 
           // Overlay con guía visual
-          SafeArea(
-            child: Column(
-              children: [
-                // Top overlay
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(24),
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        palette.background.withOpacity(0.9),
-                        palette.background.withOpacity(0.0),
-                      ],
-                    ),
-                  ),
-                  child: Column(
-                    children: [
-                      Text(
-                        'Escanear Código QR',
-                        style: TextStyle(
-                          color: palette.foreground,
-                          fontSize: 24,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      SizedBox(height: 8),
-                      Text(
-                        'Apunta la cámara al código QR del equipo',
-                        style: TextStyle(
-                          color: palette.mutedForeground,
-                          fontSize: 14,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                      SizedBox(height: 8),
-                      Text(
-                        _isProcessing ? 'PROCESANDO...' : 'BUSCANDO...',
-                        style: TextStyle(
-                          color: _isProcessing
-                              ? palette.primary
-                              : palette.mutedForeground,
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                // Spacer
-                const Expanded(child: SizedBox()),
-
-                // Scan area with corners
-                SizedBox(
+          Stack(
+            children: [
+              // Marco de escaneo centrado
+              Center(
+                child: SizedBox(
                   width: 250,
                   height: 250,
                   child: Stack(
@@ -242,11 +191,11 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
                           decoration: BoxDecoration(
                             border: Border(
                               top: BorderSide(
-                                color: palette.primary,
+                                color: Colors.white,
                                 width: 4,
                               ),
                               left: BorderSide(
-                                color: palette.primary,
+                                color: Colors.white,
                                 width: 4,
                               ),
                             ),
@@ -263,11 +212,11 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
                           decoration: BoxDecoration(
                             border: Border(
                               top: BorderSide(
-                                color: palette.primary,
+                                color: Colors.white,
                                 width: 4,
                               ),
                               right: BorderSide(
-                                color: palette.primary,
+                                color: Colors.white,
                                 width: 4,
                               ),
                             ),
@@ -284,11 +233,11 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
                           decoration: BoxDecoration(
                             border: Border(
                               bottom: BorderSide(
-                                color: palette.primary,
+                                color: Colors.white,
                                 width: 4,
                               ),
                               left: BorderSide(
-                                color: palette.primary,
+                                color: Colors.white,
                                 width: 4,
                               ),
                             ),
@@ -305,11 +254,11 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
                           decoration: BoxDecoration(
                             border: Border(
                               bottom: BorderSide(
-                                color: palette.primary,
+                                color: Colors.white,
                                 width: 4,
                               ),
                               right: BorderSide(
-                                color: palette.primary,
+                                color: Colors.white,
                                 width: 4,
                               ),
                             ),
@@ -319,100 +268,143 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
                     ],
                   ),
                 ),
+              ),
 
-                // Spacer
-                const Expanded(child: SizedBox()),
-
-                // Bottom overlay
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(24),
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        palette.background.withOpacity(0.0),
-                        palette.background.withOpacity(0.9),
-                      ],
+              // Overlays
+              SafeArea(
+                child: Column(
+                  children: [
+                    // Top overlay - muy compacto
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.black.withOpacity(0.7),
+                            Colors.black.withOpacity(0.0),
+                          ],
+                        ),
+                      ),
+                      child: Column(
+                        children: [
+                          Text(
+                            'Escanear Código QR',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          SizedBox(height: 4),
+                          Text(
+                            'Apunta la cámara al código QR del equipo',
+                            style: TextStyle(
+                              color: Colors.white.withOpacity(0.9),
+                              fontSize: 12,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  child: Column(
-                    children: [
-                      if (_isProcessing)
-                        Padding(
-                          padding: EdgeInsets.only(bottom: 16),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
+
+                    const Spacer(),
+
+                    // Bottom overlay - más compacto
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.black.withOpacity(0.0),
+                            Colors.black.withOpacity(0.7),
+                          ],
+                        ),
+                      ),
+                      child: Column(
+                        children: [
+                          if (_isProcessing)
+                            Padding(
+                              padding: EdgeInsets.only(bottom: 16),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      valueColor: AlwaysStoppedAnimation<Color>(
+                                        Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                  SizedBox(width: 12),
+                                  Text(
+                                    'Procesando...',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                             children: [
-                              SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  valueColor: AlwaysStoppedAnimation<Color>(
-                                    palette.primary,
+                              // Flash toggle
+                              IconButton(
+                                onPressed: () {
+                                  cameraController.toggleTorch();
+                                },
+                                icon: Icon(
+                                  Icons.flash_on,
+                                  color: Colors.white,
+                                  size: 32,
+                                ),
+                              ),
+                              // Cancel button
+                              ElevatedButton.icon(
+                                onPressed: () => Navigator.of(context).pop(),
+                                icon: Icon(Icons.close),
+                                label: Text('Cancelar'),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: Colors.white,
+                                  foregroundColor: Colors.black,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 24,
+                                    vertical: 12,
                                   ),
                                 ),
                               ),
-                              SizedBox(width: 12),
-                              Text(
-                                'Procesando...',
-                                style: TextStyle(
-                                  color: palette.foreground,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
+                              // Camera flip
+                              IconButton(
+                                onPressed: () {
+                                  cameraController.switchCamera();
+                                },
+                                icon: Icon(
+                                  Icons.flip_camera_android,
+                                  color: Colors.white,
+                                  size: 32,
                                 ),
                               ),
                             ],
                           ),
-                        ),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                        children: [
-                          // Flash toggle
-                          IconButton(
-                            onPressed: () {
-                              cameraController.toggleTorch();
-                            },
-                            icon: Icon(
-                              Icons.flash_on,
-                              color: palette.primary,
-                              size: 28,
-                            ),
-                          ),
-                          // Cancel button
-                          ElevatedButton.icon(
-                            onPressed: () => Navigator.of(context).pop(),
-                            icon: Icon(Icons.close),
-                            label: Text('Cancelar'),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: palette.secondary,
-                              foregroundColor: palette.foreground,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 24,
-                                vertical: 12,
-                              ),
-                            ),
-                          ),
-                          // Camera flip
-                          IconButton(
-                            onPressed: () {
-                              cameraController.switchCamera();
-                            },
-                            icon: Icon(
-                              Icons.flip_camera_android,
-                              color: palette.primary,
-                              size: 28,
-                            ),
-                          ),
                         ],
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ],
       ),

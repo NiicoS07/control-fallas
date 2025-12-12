@@ -854,7 +854,7 @@ class _TicketsListTabState extends State<TicketsListTab> {
                         ),
                       ),
                     )
-                  else if (ticket.asignado?.nombre?.isNotEmpty == true)
+                  else if (ticket.asignado?.nombre.isNotEmpty == true)
                     Row(
                       children: [
                         Container(
@@ -867,7 +867,7 @@ class _TicketsListTabState extends State<TicketsListTab> {
                           ),
                           child: Center(
                             child: Text(
-                              (ticket.asignado?.nombre?.isNotEmpty == true)
+                              (ticket.asignado?.nombre.isNotEmpty == true)
                                 ? ticket.asignado!.nombre.substring(0, 1).toUpperCase()
                                 : '?',
                               style: TextStyle(
@@ -994,7 +994,7 @@ class _TicketsListTabState extends State<TicketsListTab> {
                             color: palette.mutedForeground,
                           ),
                         ),
-                        if (ticket.asignado?.nombre?.isNotEmpty == true) ...[
+                        if (ticket.asignado?.nombre.isNotEmpty == true) ...[
                           const SizedBox(width: 12),
                           Icon(
                             Icons.person,
