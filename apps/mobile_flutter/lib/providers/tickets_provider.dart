@@ -3,9 +3,11 @@ import 'package:flutter/foundation.dart';
 import 'package:firebase_database/firebase_database.dart';
 import '../models/ticket_model.dart';
 import '../services/api_service.dart';
+import '../services/notification_service.dart';
 
 class TicketsProvider with ChangeNotifier {
   final ApiService _apiService = ApiService();
+  final NotificationService _notificationService = NotificationService();
   Timer? _pollingTimer;
   StreamSubscription<DatabaseEvent>? _firebaseSubscription;
 
@@ -34,13 +36,23 @@ class TicketsProvider with ChangeNotifier {
     // No iniciamos polling automáticamente para evitar consumo innecesario
     // Se debe llamar a startPolling() cuando la app esté activa
     _setupFirebaseListener();
+    _setupNotificationListener();
   }
 
   @override
   void dispose() {
     stopPolling();
     _firebaseSubscription?.cancel();
+    _notificationService.clearOnNewTicketCallback();
     super.dispose();
+  }
+
+  // Configurar listener de notificaciones para nuevos tickets
+  void _setupNotificationListener() {
+    _notificationService.setOnNewTicketCallback(() {
+      // Cuando llega una notificación de nuevo ticket, recargar silenciosamente
+      loadTickets(forceRefresh: true, silent: true);
+    });
   }
 
   // Configurar listener de Firebase para eventos en tiempo real

@@ -274,20 +274,10 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
               SafeArea(
                 child: Column(
                   children: [
-                    // Top overlay - muy compacto
+                    // Top text - sin gradiente
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Colors.black.withOpacity(0.7),
-                            Colors.black.withOpacity(0.0),
-                          ],
-                        ),
-                      ),
                       child: Column(
                         children: [
                           Text(
@@ -296,6 +286,12 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
                               color: Colors.white,
                               fontSize: 20,
                               fontWeight: FontWeight.bold,
+                              shadows: [
+                                Shadow(
+                                  color: Colors.black.withOpacity(0.8),
+                                  blurRadius: 8,
+                                ),
+                              ],
                             ),
                           ),
                           SizedBox(height: 4),
@@ -304,6 +300,12 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
                             style: TextStyle(
                               color: Colors.white.withOpacity(0.9),
                               fontSize: 12,
+                              shadows: [
+                                Shadow(
+                                  color: Colors.black.withOpacity(0.8),
+                                  blurRadius: 8,
+                                ),
+                              ],
                             ),
                             textAlign: TextAlign.center,
                           ),

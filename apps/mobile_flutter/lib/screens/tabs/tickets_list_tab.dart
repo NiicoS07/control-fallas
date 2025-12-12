@@ -183,20 +183,35 @@ class _TicketsListTabState extends State<TicketsListTab> {
 
       await ticketsProvider.asignarTicket(ticketId);
 
-      if (context.mounted) {
-        Navigator.of(context).pop(); // Cerrar loading
+      if (!context.mounted) return;
 
-        // Obtener el ticket actualizado desde la API
-        final tickets = await apiService.getAssignedTickets();
-        final ticketData = tickets.firstWhere(
+      // Obtener el ticket actualizado desde la API
+      final tickets = await apiService.getAssignedTickets();
+
+      // Buscar el ticket
+      Map<String, dynamic>? ticketData;
+      try {
+        ticketData = tickets.firstWhere(
           (t) => t['id'].toString() == ticketId,
-          orElse: () => null,
         );
+      } catch (e) {
+        // No se encontró el ticket
+        ticketData = null;
+      }
 
-        if (ticketData != null) {
-          final ticket = Ticket.fromJson(ticketData);
+      if (!context.mounted) return;
 
-          // Navegar automáticamente a TicketDetailScreen
+      // Cerrar loading siempre
+      Navigator.of(context).pop();
+
+      if (ticketData != null) {
+        final ticket = Ticket.fromJson(ticketData);
+
+        // Refrescar lista de tickets
+        ticketsProvider.refreshTickets();
+
+        // Navegar automáticamente a TicketDetailScreen
+        if (context.mounted) {
           Navigator.of(context).push(
             MaterialPageRoute(
               builder: (_) => TicketDetailScreen(ticket: ticket),
@@ -206,6 +221,15 @@ class _TicketsListTabState extends State<TicketsListTab> {
           MessageHelper.showSuccess(
             context,
             'Ticket asignado exitosamente',
+          );
+        }
+      } else {
+        // Si no se encontró el ticket actualizado
+        if (context.mounted) {
+          MessageHelper.showError(
+            context,
+            'Error',
+            'No se pudo obtener el ticket actualizado. Por favor, revisa "Mis Tickets".',
           );
         }
       }
@@ -838,18 +862,24 @@ class _TicketsListTabState extends State<TicketsListTab> {
 
                   if (ticket.estado == 'PENDIENTE' && ticket.asignado == null && widget.mode == TicketListMode.available)
                     AnimatedScaleButton(
-                      onTap: () => _tomarTicket(context, ticket.id),
+                      onTap: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => TicketDetailScreen(ticket: ticket),
+                          ),
+                        );
+                      },
                       child: FilledButton.icon(
-                        onPressed: null, // El onPressed se maneja por AnimatedScaleButton
-                        icon: const Icon(Icons.add, size: 16),
-                        label: const Text('Tomar'),
+                        onPressed: null,
+                        icon: const Icon(Icons.visibility, size: 16),
+                        label: const Text('Ver ticket'),
                         style: FilledButton.styleFrom(
-                          backgroundColor: palette.chart2,
+                          backgroundColor: Colors.green.shade400,
                           foregroundColor: Colors.white,
                           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                           minimumSize: const Size(0, 36),
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          disabledBackgroundColor: palette.chart2, // Mantener color cuando disabled
+                          disabledBackgroundColor: Colors.green.shade400,
                           disabledForegroundColor: Colors.white,
                         ),
                       ),

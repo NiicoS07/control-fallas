@@ -2,11 +2,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
 import '../services/api_service.dart';
 import '../models/ticket_model.dart';
 import '../theme/app_theme.dart';
 import '../utils/message_helper.dart';
 import '../widgets/animated_widgets.dart';
+import '../providers/tickets_provider.dart';
 import 'qr_scanner_screen.dart';
 import 'lab_map_screen.dart';
 import 'ticket_chat_screen.dart';
@@ -469,6 +471,10 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
         if (updatedTicket != null) {
           final ticket = Ticket.fromJson(updatedTicket);
 
+          // Refrescar lista de tickets
+          final ticketsProvider = Provider.of<TicketsProvider>(context, listen: false);
+          ticketsProvider.refreshTickets();
+
           // Apagar el loading antes de navegar
           setState(() {
             _isLoading = false;
@@ -624,6 +630,10 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
         await _apiService.closeTicket(_ticket.id);
 
         if (mounted) {
+          // Refrescar lista de tickets
+          final ticketsProvider = Provider.of<TicketsProvider>(context, listen: false);
+          ticketsProvider.refreshTickets();
+
           MessageHelper.showSuccess(
             context,
             'Ticket cerrado exitosamente',

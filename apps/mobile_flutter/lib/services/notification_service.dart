@@ -2,9 +2,11 @@ import 'dart:convert';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_spinkit/flutter_spinkit.dart';
 import '../screens/ticket_chat_screen.dart';
 import '../screens/ticket_detail_screen.dart';
 import '../models/ticket_model.dart';
+import '../theme/app_theme.dart';
 import 'api_service.dart';
 
 class NotificationService {
@@ -20,6 +22,9 @@ class NotificationService {
   GlobalKey<NavigatorState>? _navigatorKey;
   RemoteMessage? _pendingMessage; // Mensaje pendiente de procesar
   String? _currentActiveTicketId; // ID del ticket actualmente en vista
+
+  // Callback para cuando llega un nuevo ticket
+  void Function()? _onNewTicketCallback;
 
   /// Inicializar notificaciones
   Future<void> initialize(GlobalKey<NavigatorState> navigatorKey) async {
@@ -109,6 +114,12 @@ class NotificationService {
         message.data,
       );
     }
+
+    // Disparar callback si es un nuevo ticket
+    final String? type = message.data['type'];
+    if (type == 'new-ticket' && _onNewTicketCallback != null) {
+      _onNewTicketCallback!();
+    }
   }
 
   /// Mostrar notificación local
@@ -153,6 +164,12 @@ class NotificationService {
       return;
     }
 
+    // Disparar callback si es un nuevo ticket
+    final String? type = message.data['type'];
+    if (type == 'new-ticket' && _onNewTicketCallback != null) {
+      _onNewTicketCallback!();
+    }
+
     // Navegar según el tipo de notificación
     _navigateToScreen(message.data);
   }
@@ -180,17 +197,41 @@ class NotificationService {
     _currentActiveTicketId = null;
   }
 
+  /// Registrar callback para cuando llega un nuevo ticket
+  void setOnNewTicketCallback(void Function() callback) {
+    _onNewTicketCallback = callback;
+  }
+
+  /// Limpiar callback de nuevo ticket
+  void clearOnNewTicketCallback() {
+    _onNewTicketCallback = null;
+  }
+
   /// Navegar a la pantalla correspondiente según los datos de la notificación
   void _navigateToScreen(Map<String, dynamic> data) async {
     if (_navigatorKey?.currentContext == null) return;
 
     final context = _navigatorKey!.currentContext!;
+    final palette = context.palette;
     final String? type = data['type'];
     final String? screen = data['screen'];
     final String? ticketId = data['ticketId'];
     final String? ticketEstado = data['ticketEstado'];
 
     if (ticketId == null) return;
+
+    // Mostrar spinner de carga
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => Center(
+        child: SpinKitRing(
+          color: palette.primary,
+          size: 50.0,
+          lineWidth: 3,
+        ),
+      ),
+    );
 
     try {
       // Primero obtener los datos del ticket desde la API
@@ -201,7 +242,13 @@ class NotificationService {
         orElse: () => null,
       );
 
-      if (ticket == null) return;
+      if (ticket == null) {
+        // Cerrar loading y salir
+        if (context.mounted) {
+          Navigator.of(context).pop();
+        }
+        return;
+      }
 
       final ticketObj = Ticket.fromJson(ticket);
 
@@ -209,6 +256,11 @@ class NotificationService {
       final currentUser = await api.getCurrentUser();
       final currentUserId = currentUser['id'].toString();
       final isAssignedToMe = ticketObj.asignado?.id == currentUserId;
+
+      // Cerrar el loading
+      if (context.mounted) {
+        Navigator.of(context).pop();
+      }
 
       // Navegar según el tipo de notificación y estado del ticket
       if (screen == 'ticket-chat' || type == 'new-comment') {
@@ -250,7 +302,11 @@ class NotificationService {
         );
       }
     } catch (e) {
-      // Error al navegar desde notificación
+      // Cerrar loading en caso de error
+      if (context.mounted) {
+        Navigator.of(context).pop();
+      }
+      // Error al navegar desde notificación (silencioso)
     }
   }
 
