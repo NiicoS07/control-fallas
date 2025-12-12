@@ -8,7 +8,7 @@
 'use client';
 
 import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
-import { getFirestore, collection, onSnapshot, query, orderBy, limit, type Firestore, type Unsubscribe } from 'firebase/firestore';
+import { getFirestore, collection, onSnapshot, query, orderBy, limit, where, type Firestore, type Unsubscribe } from 'firebase/firestore';
 
 // Tipo de función de callback para eventos
 type EventCallback = (data: any) => void;
@@ -103,8 +103,15 @@ class RealtimeWebClient {
 
     try {
       const eventsRef = collection(firestore, 'events');
-      // Ordenar por timestamp y limitar para evitar procesar eventos antiguos
-      const q = query(eventsRef, orderBy('timestamp', 'desc'), limit(20));
+      // Solo escuchar eventos de los últimos 2 minutos (optimizado para velocidad)
+      const twoMinutesAgo = Date.now() - (2 * 60 * 1000);
+      const q = query(
+        eventsRef,
+        where('channel', '==', channel),
+        where('timestampMs', '>', twoMinutesAgo),
+        orderBy('timestampMs', 'desc'),
+        limit(10)
+      );
 
       let isFirstSnapshot = true;
       const subscriptionTime = Date.now();

@@ -91,19 +91,19 @@ export function createFirebaseProvider(): FirebaseProvider {
 
       console.log(`🔥 [Firebase] Suscribiéndose al canal: ${channelName}`);
 
-      // Solo escuchar eventos de los últimos 10 minutos para evitar leer cientos de eventos viejos
-      const tenMinutesAgo = Date.now() - (10 * 60 * 1000);
+      // Solo escuchar eventos de los últimos 2 minutos (optimizado para velocidad)
+      const twoMinutesAgo = Date.now() - (2 * 60 * 1000);
 
       // Escuchar la colección 'events' en Firestore filtrada por canal y tiempo
       const q = query(
         collection(db, "events"),
-        where("timestampMs", ">", tenMinutesAgo),
         where("channel", "==", channelName),
+        where("timestampMs", ">", twoMinutesAgo),
         orderBy("timestampMs", "desc"),
-        limit(50) // Máximo 50 eventos por canal
+        limit(10) // Reducido a 10 eventos para mayor velocidad
       );
 
-      console.log(`🔍 Web: Escuchando eventos de ${channelName} (últimos 10 min)`);
+      console.log(`🔍 Web: Escuchando eventos de ${channelName} (últimos 2 min)`);
 
       const unsubscribe = onSnapshot(
         q,
