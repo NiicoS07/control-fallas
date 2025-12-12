@@ -129,9 +129,13 @@ export default function MapaPisos() {
     let fetchTimeout: NodeJS.Timeout | null = null;
 
     async function fetchPisos() {
+      console.log("🔍 MapaPisos: Iniciando fetch de pisos...");
       try {
-        const res = await fetch("/api/pisos", { cache: "no-store" });
+        const url = `/api/pisos?t=${Date.now()}`;
+        console.log("🌐 MapaPisos: Fetching desde:", url);
+        const res = await fetch(url, { cache: "no-store" });
         const data = await res.json();
+        console.log("✅ MapaPisos: Pisos recibidos:", data.length);
         if (!mounted) return;
 
         // Limpieza de legacy
@@ -154,10 +158,15 @@ export default function MapaPisos() {
 
     // Debounce para evitar múltiples fetches simultáneos
     function debouncedFetch() {
-      if (fetchTimeout) clearTimeout(fetchTimeout);
+      if (fetchTimeout) {
+        clearTimeout(fetchTimeout);
+        console.log("⏱️ MapaPisos: Debounce cancelado, reiniciando timer");
+      }
       fetchTimeout = setTimeout(() => {
+        console.log("⚡ MapaPisos: Debounce completado, ejecutando fetchPisos");
         fetchPisos();
-      }, 300); // 300ms de debounce
+      }, 500); // 500ms de debounce (reducido para evitar demasiados triggers)
+      console.log("⏳ MapaPisos: Debounce iniciado (500ms)");
     }
 
     fetchPisos();

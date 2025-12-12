@@ -105,19 +105,45 @@ export function createFirebaseProvider(): FirebaseProvider {
 
       console.log(`🔍 Web: Escuchando eventos de ${channelName} (últimos 2 min)`);
 
+      // Conjunto para evitar procesar el mismo evento dos veces
+      const processedEventIds = new Set<string>();
+      let isFirstSnapshot = true;
+      const subscriptionTime = Date.now();
+
       const unsubscribe = onSnapshot(
         q,
         (snapshot) => {
-          // Solo procesar cambios nuevos (no la carga inicial)
           snapshot.docChanges().forEach((change) => {
             if (change.type === "added") {
               const eventData = change.doc.data();
+              const eventId = change.doc.id;
+
+              // Evitar duplicados
+              if (processedEventIds.has(eventId)) {
+                return;
+              }
+
+              // En el primer snapshot, ignorar eventos anteriores
+              if (isFirstSnapshot) {
+                const eventTime = eventData.timestampMs || Date.now();
+                if (eventTime < subscriptionTime) {
+                  processedEventIds.add(eventId);
+                  return;
+                }
+              }
+
+              processedEventIds.add(eventId);
               console.log(`🔥 [Firebase] Evento recibido en canal ${channelName}:`, eventData.data);
 
               // Llamar al callback con los datos del evento
               callback(eventData.data);
             }
           });
+
+          // Después del primer snapshot, procesar todos los eventos nuevos
+          if (isFirstSnapshot) {
+            isFirstSnapshot = false;
+          }
         },
         (error) => {
           console.error(`❌ Error al escuchar canal ${channelName} en Firestore:`, error);
