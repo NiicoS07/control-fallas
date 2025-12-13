@@ -74,8 +74,10 @@ class _TicketChatScreenState extends State<TicketChatScreen> with WidgetsBinding
           final ticketId = data['ticketId'];
 
           // Si es un evento relacionado con este ticket, recargar comentarios
-          if (ticketId == widget.ticket.id &&
+          // Convertir ambos a String para asegurar la comparación
+          if (ticketId?.toString() == widget.ticket.id.toString() &&
               (type == 'ticket-comment' || type == 'ticket-updated')) {
+            print('💬 [Flutter Chat] Evento recibido: $type para ticket ${widget.ticket.id}');
             _reloadTicket();
           }
         }
@@ -119,6 +121,8 @@ class _TicketChatScreenState extends State<TicketChatScreen> with WidgetsBinding
     final mensaje = _messageController.text.trim();
     if (mensaje.isEmpty || _isSending) return;
 
+    print('📤 [Flutter Chat] Enviando mensaje...');
+
     // Limpiar input inmediatamente
     _messageController.clear();
 
@@ -144,7 +148,10 @@ class _TicketChatScreenState extends State<TicketChatScreen> with WidgetsBinding
 
     // Enviar mensaje al servidor en background
     try {
+      final startTime = DateTime.now();
       final response = await _apiService.addComment(widget.ticket.id, mensaje);
+      final sendDuration = DateTime.now().difference(startTime).inMilliseconds;
+      print('✅ [Flutter Chat] Mensaje enviado en ${sendDuration}ms');
 
       // Reemplazar mensaje optimista con el del servidor
       setState(() {
@@ -156,6 +163,7 @@ class _TicketChatScreenState extends State<TicketChatScreen> with WidgetsBinding
         }
       });
     } catch (e) {
+      print('❌ [Flutter Chat] Error al enviar mensaje: $e');
       // Marcar mensaje como fallido
       setState(() {
         final index = _comentarios.indexWhere((c) => c.id == optimisticMessage.id);
@@ -170,14 +178,37 @@ class _TicketChatScreenState extends State<TicketChatScreen> with WidgetsBinding
 
   Future<void> _reloadTicket() async {
     try {
+      print('🔄 [Flutter Chat] Recargando ticket ${widget.ticket.id}...');
+      final startTime = DateTime.now();
+
       final tickets = await _apiService.getAssignedTickets();
-      final updatedTicket = tickets.firstWhere(
-        (t) => t['id'] == widget.ticket.id,
-        orElse: () => null,
-      );
+
+      final fetchDuration = DateTime.now().difference(startTime).inMilliseconds;
+      print('⏱️ [Flutter Chat] Fetch completado en ${fetchDuration}ms');
+      print('📋 [Flutter Chat] Total tickets recibidos: ${tickets.length}');
+
+      // Buscar el ticket - comparar como int en ambos lados
+      Map<String, dynamic>? updatedTicket;
+      try {
+        updatedTicket = tickets.firstWhere(
+          (t) {
+            final ticketId = t['id'];
+            final match = ticketId.toString() == widget.ticket.id.toString();
+            if (match) {
+              print('✓ [Flutter Chat] Ticket encontrado: id=${ticketId}');
+            }
+            return match;
+          },
+        );
+      } catch (e) {
+        print('❌ [Flutter Chat] Ticket ${widget.ticket.id} no encontrado en la respuesta del API');
+        print('📋 [Flutter Chat] IDs disponibles: ${tickets.map((t) => t['id']).toList()}');
+        updatedTicket = null;
+      }
 
       if (updatedTicket != null && mounted) {
         final ticket = Ticket.fromJson(updatedTicket);
+        print('✅ [Flutter Chat] Ticket actualizado, comentarios: ${ticket.comentarios.length}');
         setState(() {
           _comentarios = ticket.comentarios;
         });
@@ -190,7 +221,7 @@ class _TicketChatScreenState extends State<TicketChatScreen> with WidgetsBinding
         });
       }
     } catch (e) {
-      // Error al recargar ticket
+      print('❌ [Flutter Chat] Error al recargar ticket: $e');
     }
   }
 

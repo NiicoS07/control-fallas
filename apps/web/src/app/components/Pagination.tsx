@@ -46,7 +46,8 @@ export function Pagination({
     if (totalPages > 0 && currentPage >= totalPages) {
       onPageChange(totalPages - 1);
     }
-  }, [totalPages, currentPage, onPageChange]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [totalPages, currentPage]); // Intencionalmente omitimos onPageChange para evitar loops infinitos
 
   // No mostrar paginación si solo hay una página o menos
   if (totalPages <= 1) {

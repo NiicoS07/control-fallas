@@ -173,11 +173,14 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
     createdAt: string;
     autorNombre: string;
     autorTipo: string;
-    status: 'sending';
+    status: 'sending' | 'sent';
   }>>([]);
 
   // Ref para evitar marcar como leídos múltiples veces
   const hasMarkedAsReadRef = useRef(false);
+
+  // Ref para controlar fetch inicial desde notificación
+  const hasInitialFetchRef = useRef(false);
 
   const meta = getTicketStatusMeta(localTicket.estado);
   const lastUpdate =
@@ -406,6 +409,40 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
     }
   }, [chatOpen, onChatOpened]);
 
+  // Fetch inicial cuando se abre desde notificación
+  useEffect(() => {
+    if (openChat && !hasInitialFetchRef.current && userToken) {
+      hasInitialFetchRef.current = true;
+      console.log('🔔 [Chat] Abriendo desde notificación, haciendo fetch inicial...');
+
+      (async () => {
+        try {
+          const response = await fetch(`${API_URL}/api/tickets?ticketId=${localTicket.id}`, {
+            headers: { 'Authorization': `Bearer ${userToken}` },
+          });
+
+          if (response.ok) {
+            const tickets = await response.json();
+            if (tickets && tickets.length > 0) {
+              console.log('✅ [Chat] Fetch inicial completado, comentarios:', tickets[0].comentarios?.length);
+              setLocalTicket(prevTicket => ({
+                ...tickets[0],
+                comentarios: tickets[0].comentarios ? [...tickets[0].comentarios].sort((a, b) =>
+                  new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+                ) : []
+              }));
+
+              // Limpiar mensajes optimistas pendientes
+              setPendingComments([]);
+            }
+          }
+        } catch (error) {
+          console.error('❌ [Chat] Error en fetch inicial:', error);
+        }
+      })();
+    }
+  }, [openChat, userToken, API_URL, localTicket.id]);
+
   // Realtime: Escuchar eventos de comentarios nuevos y mensajes leídos
   useEffect(() => {
     const realtimeClient = getRealtimeClient();
@@ -416,14 +453,20 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
       // Evento de comentario nuevo
       if (data.type === 'ticket-comment' && data.ticketId === localTicket.id) {
         console.log('💬 [Chat Realtime] Nuevo comentario recibido:', data);
+        const fetchStartTime = Date.now();
 
         // Recargar el ticket completo para obtener el comentario actualizado
         fetch(`${API_URL}/api/tickets?ticketId=${localTicket.id}`, {
           headers: userToken ? { 'Authorization': `Bearer ${userToken}` } : {},
         })
-          .then(res => res.json())
+          .then(res => {
+            const fetchDuration = Date.now() - fetchStartTime;
+            console.log(`⏱️ [Chat Realtime] Fetch completado en ${fetchDuration}ms`);
+            return res.json();
+          })
           .then(tickets => {
             if (tickets && tickets.length > 0) {
+              console.log('✅ [Chat Realtime] Ticket actualizado, comentarios:', tickets[0].comentarios?.length);
               setLocalTicket(prevTicket => ({
                 ...tickets[0],
                 comentarios: tickets[0].comentarios ? [...tickets[0].comentarios].sort((a, b) =>
@@ -432,10 +475,11 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
               }));
 
               // Limpiar mensajes pendientes que ya fueron enviados
+              console.log('🧹 [Chat Realtime] Limpiando mensajes optimistas pendientes');
               setPendingComments([]);
             }
           })
-          .catch(error => console.error('Error al recargar comentarios:', error));
+          .catch(error => console.error('❌ [Chat Realtime] Error al recargar comentarios:', error));
       }
 
       // Evento de mensajes marcados como leídos
@@ -544,8 +588,11 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
 
         const comentarioReal = await response.json();
 
-        // Remover mensaje optimista - el polling traerá el mensaje real del servidor
-        setPendingComments(prev => prev.filter(c => c.id !== tempId));
+        // Marcar mensaje optimista como enviado (no eliminarlo)
+        // Se mantendrá visible hasta que llegue el mensaje real del servidor vía Firebase o polling
+        setPendingComments(prev => prev.map(c =>
+          c.id === tempId ? { ...c, status: 'sent' as const } : c
+        ));
 
         console.log('✅ Mensaje enviado correctamente');
 

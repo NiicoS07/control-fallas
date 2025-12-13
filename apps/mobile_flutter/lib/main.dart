@@ -10,6 +10,7 @@ import 'providers/accessibility_provider.dart';
 import 'screens/login_screen.dart';
 import 'screens/home_screen.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/scheduler.dart';
 import 'theme/app_theme.dart';
 import 'services/notification_service.dart';
 
@@ -47,6 +48,11 @@ void main() async {
     DeviceOrientation.portraitUp,
     DeviceOrientation.portraitDown,
   ]);
+
+  // Habilitar modo edge-to-edge para mejor rendimiento visual
+  SystemChrome.setEnabledSystemUIMode(
+    SystemUiMode.edgeToEdge,
+  );
 
   runApp(const MyApp());
 }
