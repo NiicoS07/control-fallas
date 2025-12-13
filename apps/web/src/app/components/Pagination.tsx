@@ -58,7 +58,7 @@ export function Pagination({
   const endItem = Math.min((currentPage + 1) * itemsPerPage, totalItems);
 
   return (
-    <div className={`flex items-center justify-between gap-4 ${className}`}>
+    <div className={`flex flex-wrap items-center justify-between gap-3 ${className}`}>
       {/* Información de items */}
       <span className="text-sm text-gray-600 dark:text-gray-400">
         Mostrando <span className="font-medium">{startItem}</span> a{" "}
@@ -67,7 +67,7 @@ export function Pagination({
       </span>
 
       {/* Controles de navegación */}
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 shrink-0">
         <button
           onClick={() => onPageChange(Math.max(0, currentPage - 1))}
           disabled={currentPage === 0}

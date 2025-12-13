@@ -116,6 +116,7 @@ class _TicketsListTabState extends State<TicketsListTab> {
     }).toList();
   }
 
+  // ignore: unused_element
   Future<void> _tomarTicket(BuildContext context, String ticketId) async {
     final ticketsProvider = Provider.of<TicketsProvider>(context, listen: false);
     final palette = context.palette;

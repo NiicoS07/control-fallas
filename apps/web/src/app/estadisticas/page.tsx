@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   BarChart3,
   TrendingUp,
@@ -8,7 +8,6 @@ import {
   CheckCircle,
   Clock,
   Loader2,
-  Download,
   FileSpreadsheet,
   FileText,
 } from "lucide-react";
@@ -27,7 +26,6 @@ import {
   ResponsiveContainer,
   Cell,
 } from "recharts";
-import { useSession } from "next-auth/react";
 
 interface EstadisticasData {
   totalTickets: number;
@@ -58,12 +56,100 @@ interface EstadisticasData {
 
 const COLORS = ['#ef4444', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6'];
 
+type ModalVariant = "default" | "danger" | "success";
+
+function Modal({
+  open,
+  title,
+  description,
+  variant = "default",
+  confirmText = "Entendido",
+  cancelText,
+  confirmDisabled = false,
+  onClose,
+  onConfirm,
+}: {
+  open: boolean;
+  title: string;
+  description?: ReactNode;
+  variant?: ModalVariant;
+  confirmText?: string;
+  cancelText?: string;
+  confirmDisabled?: boolean;
+  onClose: () => void;
+  onConfirm?: () => void;
+}) {
+  if (!open) return null;
+
+  const variantStyles =
+    variant === "danger"
+      ? "text-gray-900 bg-white dark:text-gray-50 dark:bg-zinc-950"
+      : variant === "success"
+      ? "text-gray-900 bg-white dark:text-gray-50 dark:bg-zinc-950"
+      : "text-gray-900 bg-white dark:text-gray-50 dark:bg-zinc-950";
+
+  const buttonStyles =
+    variant === "danger"
+      ? "bg-red-600 hover:bg-red-700 focus:ring-2 focus:ring-red-400/50 dark:bg-red-700 dark:hover:bg-red-800"
+      : variant === "success"
+      ? "bg-green-600 hover:bg-green-700 focus:ring-2 focus:ring-green-400/50 dark:bg-green-700 dark:hover:bg-green-800"
+      : "bg-gray-900 hover:bg-black focus:ring-2 focus:ring-gray-400/50 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200";
+
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" role="dialog" aria-modal="true">
+      <div className={`w-full max-w-md rounded-xl border shadow-lg ${variantStyles}`}>
+        <div className="px-5 py-4 border-b border-black/5">
+          <h3 className="text-lg font-semibold">{title}</h3>
+        </div>
+        {description && <div className="px-5 py-4 text-sm leading-relaxed">{description}</div>}
+        <div className="flex justify-end px-5 py-4 border-t border-black/5 gap-2">
+          {cancelText && (
+            <button
+              onClick={onClose}
+              className="inline-flex items-center justify-center rounded-lg px-4 py-2 text-sm font-semibold text-gray-700 dark:text-gray-100 border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-gray-50 dark:hover:bg-zinc-800 transition"
+            >
+              {cancelText}
+            </button>
+          )}
+          <button
+            onClick={() => {
+              if (onConfirm) onConfirm();
+              else onClose();
+            }}
+            disabled={confirmDisabled}
+            className={`inline-flex items-center justify-center rounded-lg px-4 py-2 text-sm font-semibold text-white transition disabled:opacity-60 disabled:cursor-not-allowed ${buttonStyles}`}
+          >
+            {confirmText}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function EstadisticasPage() {
-  const { data: session } = useSession();
   const [stats, setStats] = useState<EstadisticasData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [modal, setModal] = useState<{
+    open: boolean;
+    title: string;
+    description?: string | ReactNode;
+    variant?: ModalVariant;
+  }>({ open: false, title: "" });
+  const [laboratorios, setLaboratorios] = useState<Array<{ id: number; nombre: string }>>([]);
+  const [filtrosExport, setFiltrosExport] = useState<{
+    fechaInicio: string;
+    fechaFin: string;
+    laboratorioId: string;
+  }>({ fechaInicio: "", fechaFin: "", laboratorioId: "" });
+  const [previewCount, setPreviewCount] = useState<number | null>(null);
+  const [loadingPreview, setLoadingPreview] = useState(false);
+  const [exportModal, setExportModal] = useState<{ open: boolean; formato: 'excel' | 'pdf' | null }>({
+    open: false,
+    formato: null,
+  });
 
   useEffect(() => {
     async function fetchEstadisticas() {
@@ -92,13 +178,81 @@ export default function EstadisticasPage() {
     fetchEstadisticas();
   }, []);
 
+  useEffect(() => {
+    const cargarLaboratorios = async () => {
+      try {
+        const res = await fetch("/api/laboratorios", { cache: "no-store" });
+        if (!res.ok) throw new Error(String(res.status));
+        const data = await res.json();
+        setLaboratorios(data);
+      } catch (e) {
+        console.error("Error cargando laboratorios para exportación:", e);
+        setLaboratorios([]);
+      }
+    };
+    cargarLaboratorios();
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    const fetchPreview = async () => {
+      if (!exportModal.open) return;
+
+      // Validar rango antes de consultar
+      if (filtrosExport.fechaInicio && filtrosExport.fechaFin && filtrosExport.fechaInicio > filtrosExport.fechaFin) {
+        setPreviewCount(null);
+        return;
+      }
+
+      setLoadingPreview(true);
+      try {
+        const params = new URLSearchParams({ preview: 'true' });
+        if (filtrosExport.fechaInicio) params.append('fechaInicio', filtrosExport.fechaInicio);
+        if (filtrosExport.fechaFin) params.append('fechaFin', filtrosExport.fechaFin);
+        if (filtrosExport.laboratorioId) params.append('laboratorioId', filtrosExport.laboratorioId);
+
+        const res = await fetch(`/api/reportes/tickets/export?${params.toString()}`, { signal: controller.signal });
+        if (!res.ok) throw new Error(String(res.status));
+        const data = await res.json();
+        setPreviewCount(data.total ?? null);
+      } catch (e) {
+        if ((e as any).name !== 'AbortError') {
+          console.error('Error obteniendo preview de exportación:', e);
+          setPreviewCount(null);
+        }
+      } finally {
+        setLoadingPreview(false);
+      }
+    };
+
+    fetchPreview();
+    return () => controller.abort();
+  }, [exportModal.open, filtrosExport]);
+
   const handleExport = async (formato: 'excel' | 'pdf') => {
     setExporting(true);
+    setModal((m) => ({ ...m, open: false }));
+
+    // Validaciones de rango
+    if (filtrosExport.fechaInicio && filtrosExport.fechaFin && filtrosExport.fechaInicio > filtrosExport.fechaFin) {
+      setModal({
+        open: true,
+        title: "Rango de fechas inválido",
+        description: "La fecha de inicio no puede ser mayor a la fecha fin.",
+        variant: "danger",
+      });
+      setExporting(false);
+      return;
+    }
 
     try {
-      const response = await fetch(`/api/reportes/tickets/export?formato=${formato}`, {
-        headers: session?.user ? {} : {},
-      });
+      const params = new URLSearchParams({ formato });
+      if (filtrosExport.fechaInicio) params.append("fechaInicio", filtrosExport.fechaInicio);
+      if (filtrosExport.fechaFin) params.append("fechaFin", filtrosExport.fechaFin);
+      if (filtrosExport.laboratorioId) params.append("laboratorioId", filtrosExport.laboratorioId);
+
+      const response = await fetch(`/api/reportes/tickets/export?${params.toString()}`);
 
       if (!response.ok) {
         const errorData = await response.json();
@@ -115,9 +269,21 @@ export default function EstadisticasPage() {
       a.click();
       window.URL.revokeObjectURL(url);
       document.body.removeChild(a);
+
+      setModal({
+          open: true,
+          title: `Exportación ${formato === 'excel' ? 'Excel' : 'PDF'} lista`,
+          description: "La descarga se inició. Revisa tu carpeta de descargas si no se abre automáticamente.",
+          variant: "success",
+        });
     } catch (error: any) {
       console.error('Error al exportar:', error);
-      alert(`Error al exportar: ${error.message}`);
+      setModal({
+        open: true,
+        title: "Error al exportar",
+        description: error?.message || "Ocurrió un problema al generar el archivo. Inténtalo nuevamente.",
+        variant: "danger",
+      });
     } finally {
       setExporting(false);
     }
@@ -144,8 +310,8 @@ export default function EstadisticasPage() {
 
   return (
     <div className="max-w-7xl mx-auto p-6">
-      {/* Header con botones de exportación */}
-      <div className="mb-6 flex items-center justify-between">
+      {/* Header + botones de exportación */}
+      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">
             Estadísticas del Sistema
@@ -153,28 +319,130 @@ export default function EstadisticasPage() {
           <p className="text-gray-600 dark:text-gray-400">
             Vista general del estado de tickets y equipos
           </p>
-        </div>
+          </div>
 
-        {/* Botones de exportación - RF038 */}
         <div className="flex items-center gap-3">
           <button
-            onClick={() => handleExport('excel')}
+            onClick={() => setExportModal({ open: true, formato: 'excel' })}
             disabled={exporting}
-            className="inline-flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-4 py-2.5 text-sm font-semibold text-green-700 transition hover:bg-green-100 focus:outline-none focus:ring-2 focus:ring-green-500/30 disabled:cursor-not-allowed disabled:opacity-60 dark:border-green-900/40 dark:bg-green-900/20 dark:text-green-400 dark:hover:bg-green-900/30"
+            className="inline-flex items-center gap-2 rounded-lg border border-green-200 bg-green-100 px-4 py-2.5 text-sm font-semibold text-green-800 transition hover:bg-green-200 focus:outline-none focus:ring-2 focus:ring-green-500/30 disabled:cursor-not-allowed disabled:opacity-60 dark:border-green-900/40 dark:bg-green-900/30 dark:text-green-200 dark:hover:bg-green-900/40"
           >
             <FileSpreadsheet className="h-5 w-5" />
             Exportar Excel
           </button>
           <button
-            onClick={() => handleExport('pdf')}
+            onClick={() => setExportModal({ open: true, formato: 'pdf' })}
             disabled={exporting}
-            className="inline-flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-4 py-2.5 text-sm font-semibold text-blue-700 transition hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-blue-500/30 disabled:cursor-not-allowed disabled:opacity-60 dark:border-blue-900/40 dark:bg-blue-900/20 dark:text-blue-400 dark:hover:bg-blue-900/30"
+            className="inline-flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-700 transition hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-red-500/30 disabled:cursor-not-allowed disabled:opacity-60 dark:border-red-900/40 dark:bg-red-900/20 dark:text-red-300 dark:hover:bg-red-900/30"
           >
             <FileText className="h-5 w-5" />
             Exportar PDF
           </button>
         </div>
       </div>
+
+      {/* Modal de filtros para exportar */}
+      <Modal
+        open={exportModal.open}
+        title={`Exportar ${exportModal.formato === 'excel' ? 'Excel' : 'PDF'}`}
+        variant={exportModal.formato === 'excel' ? 'success' : 'danger'}
+        description={
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="sm:col-span-2 flex items-center justify-between rounded-lg border border-gray-200 dark:border-zinc-700 bg-gray-50 dark:bg-zinc-900 px-3 py-2">
+              <div className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-200">
+                {loadingPreview ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Calculando tickets...
+                  </>
+                ) : (
+                  <>
+                    <span className="font-semibold">{previewCount ?? 0}</span>
+                    <span>tickets coinciden con los filtros</span>
+                  </>
+                )}
+              </div>
+              {previewCount === 0 && !loadingPreview && (
+                <span className="text-xs text-red-600 dark:text-red-300">No hay resultados</span>
+              )}
+            </div>
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-semibold text-gray-600 dark:text-gray-400">Desde</label>
+              <input
+                type="date"
+                value={filtrosExport.fechaInicio}
+                onChange={(e) => setFiltrosExport((f) => ({ ...f, fechaInicio: e.target.value }))}
+                className="rounded-lg border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 text-sm text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-red-500/40"
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-semibold text-gray-600 dark:text-gray-400">Hasta</label>
+              <input
+                type="date"
+                value={filtrosExport.fechaFin}
+                onChange={(e) => setFiltrosExport((f) => ({ ...f, fechaFin: e.target.value }))}
+                className="rounded-lg border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 text-sm text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-red-500/40"
+              />
+            </div>
+            <div className="flex flex-col gap-1 sm:col-span-2">
+              <label className="text-xs font-semibold text-gray-600 dark:text-gray-400">Laboratorio</label>
+              <select
+                value={filtrosExport.laboratorioId}
+                onChange={(e) => setFiltrosExport((f) => ({ ...f, laboratorioId: e.target.value }))}
+                className="rounded-lg border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 text-sm text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-red-500/40"
+              >
+                <option value="">Todos</option>
+                {laboratorios.map((lab) => (
+                  <option key={lab.id} value={lab.id}>
+                    {lab.nombre}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex items-center justify-between sm:col-span-2">
+              <button
+                type="button"
+                onClick={() => setFiltrosExport({ fechaInicio: '', fechaFin: '', laboratorioId: '' })}
+                className="text-xs font-semibold text-red-700 dark:text-red-300 hover:underline"
+              >
+                Limpiar filtros
+              </button>
+              {exporting && (
+                <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Generando...
+                </div>
+              )}
+            </div>
+          </div>
+        }
+        confirmText={`Exportar ${exportModal.formato === 'excel' ? 'Excel' : 'PDF'}`}
+        cancelText="Cancelar"
+        onClose={() => {
+          setExportModal({ open: false, formato: null });
+          setPreviewCount(null);
+        }}
+        onConfirm={() => {
+          if (!exportModal.formato) return;
+          setExportModal({ open: false, formato: null });
+          handleExport(exportModal.formato);
+        }}
+        confirmDisabled={
+          loadingPreview ||
+          exporting ||
+          previewCount === null ||
+          previewCount === 0 ||
+          (filtrosExport.fechaInicio && filtrosExport.fechaFin && filtrosExport.fechaInicio > filtrosExport.fechaFin)
+        }
+      />
+
+      <Modal
+        open={modal.open}
+        title={modal.title}
+        description={modal.description}
+        variant={modal.variant}
+        onClose={() => setModal((m) => ({ ...m, open: false }))}
+      />
 
       {/* Tarjetas de estadísticas principales */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">

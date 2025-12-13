@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { decode } from 'next-auth/jwt';
+import { decode, getToken } from 'next-auth/jwt';
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
 
@@ -17,20 +17,13 @@ export async function OPTIONS() {
 // GET /api/reportes/tickets/export - Exportar historial de tickets a Excel o PDF (RF038)
 export async function GET(req: NextRequest) {
   try {
-    // Verificar token JWT
+    // Verificar token JWT (vía header Bearer o cookie de NextAuth)
     const authHeader = req.headers.get('authorization');
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return NextResponse.json(
-        { error: 'Token de autenticación requerido' },
-        { status: 401, headers: corsHeaders }
-      );
-    }
+    const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.substring(7) : null;
 
-    const token = authHeader.substring(7);
-    const decoded = await decode({
-      token: token,
-      secret: process.env.NEXTAUTH_SECRET!,
-    });
+    const decoded = bearerToken
+      ? await decode({ token: bearerToken, secret: process.env.NEXTAUTH_SECRET! })
+      : await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
 
     if (!decoded) {
       return NextResponse.json(
@@ -46,6 +39,7 @@ export async function GET(req: NextRequest) {
     const fechaInicio = searchParams.get('fechaInicio'); // Fecha inicio (opcional)
     const fechaFin = searchParams.get('fechaFin'); // Fecha fin (opcional)
     const laboratorioId = searchParams.get('laboratorioId'); // Filtrar por laboratorio (opcional)
+    const preview = searchParams.get('preview') === 'true';
 
     // Construir filtros
     const where: any = {};
@@ -57,10 +51,16 @@ export async function GET(req: NextRequest) {
     if (fechaInicio || fechaFin) {
       where.createdAt = {};
       if (fechaInicio) {
-        where.createdAt.gte = new Date(fechaInicio);
+        const startDate = new Date(fechaInicio);
+        // cubrir todo el día de inicio
+        startDate.setUTCHours(0, 0, 0, 0);
+        where.createdAt.gte = startDate;
       }
       if (fechaFin) {
-        where.createdAt.lte = new Date(fechaFin);
+        const endDate = new Date(fechaFin);
+        // cubrir todo el día de fin
+        endDate.setUTCHours(23, 59, 59, 999);
+        where.createdAt.lte = endDate;
       }
     }
 
@@ -85,7 +85,7 @@ export async function GET(req: NextRequest) {
           orderBy: { createdAt: 'asc' },
         },
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: { createdAt: 'asc' }, // ordenar de más antiguos a más recientes
     });
 
     // Filtrar tickets por laboratorioId si se especificó
@@ -96,6 +96,10 @@ export async function GET(req: NextRequest) {
           )
         )
       : tickets;
+
+    if (preview) {
+      return NextResponse.json({ total: ticketsFiltrados.length }, { headers: corsHeaders });
+    }
 
     if (formato === 'excel') {
       // Generar Excel
@@ -189,20 +193,23 @@ function generatePDF(tickets: any[]) {
   const margin = 15;
   let y = margin;
 
+  // Color principal (navbar): Tailwind red-700 => rgb(185, 28, 28)
+  const primaryRed = { r: 185, g: 28, b: 28 };
+
   // Título
   doc.setFontSize(18);
   doc.setFont('helvetica', 'bold');
   doc.text('Reporte de Tickets', pageWidth / 2, y, { align: 'center' });
-  y += 10;
+  y += 12;
 
   doc.setFontSize(10);
   doc.setFont('helvetica', 'normal');
   doc.text(`Generado: ${new Date().toLocaleString('es-CL')}`, pageWidth / 2, y, { align: 'center' });
-  y += 10;
+  y += 12;
 
   doc.setFontSize(9);
   doc.text(`Total de tickets: ${tickets.length}`, pageWidth / 2, y, { align: 'center' });
-  y += 10;
+  y += 12;
 
   // Tickets
   tickets.forEach((ticket, index) => {
@@ -213,14 +220,14 @@ function generatePDF(tickets: any[]) {
     }
 
     // Ticket header
-    doc.setFillColor(239, 68, 68); // bg-red-500
+    doc.setFillColor(primaryRed.r, primaryRed.g, primaryRed.b);
     doc.rect(margin, y, pageWidth - 2 * margin, 8, 'F');
 
     doc.setTextColor(255, 255, 255);
     doc.setFont('helvetica', 'bold');
     doc.text(`Ticket #${ticket.id} - ${ticket.titulo}`, margin + 2, y + 5);
 
-    y += 10;
+    y += 14; // más espacio entre el header rojo y el contenido
     doc.setTextColor(0, 0, 0);
     doc.setFont('helvetica', 'normal');
 
@@ -239,6 +246,7 @@ function generatePDF(tickets: any[]) {
       const descripcionLines = doc.splitTextToSize(ticket.descripcion, pageWidth - 2 * margin - 30);
       doc.text(descripcionLines, margin + 30, y);
       y += descripcionLines.length * 5;
+      y += 2; // pequeño espacio extra tras descripción
     }
 
     // Equipos
@@ -254,6 +262,7 @@ function generatePDF(tickets: any[]) {
       const equipoLines = doc.splitTextToSize(equipoText, pageWidth - 2 * margin - 20);
       doc.text(equipoLines, margin + 20, y);
       y += equipoLines.length * 5;
+      y += 1; // espacio entre equipos
     });
 
     // Fechas

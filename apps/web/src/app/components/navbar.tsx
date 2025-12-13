@@ -21,7 +21,8 @@ import {
   Users,
   IdCard,
   LayoutGrid,
-  ScrollText
+  ScrollText,
+  Search
 } from "lucide-react";
 import { useTheme } from "@/contexts/ThemeContext";
 
@@ -49,7 +50,7 @@ export default function Navbar() {
   };
 
   const isMonitoreoActive = () => {
-    return pathname?.startsWith("/historial") || pathname?.startsWith("/estadisticas") || pathname?.startsWith("/admin/historial-equipos");
+    return pathname?.startsWith("/historial") || pathname?.startsWith("/estadisticas") || pathname?.startsWith("/admin/historial-equipos") || pathname?.startsWith("/admin/buscador-equipos");
   };
 
   return (
@@ -213,7 +214,7 @@ export default function Navbar() {
                         className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"
                       >
                         <History className="w-4 h-4" />
-                        Historial
+                        Historial de Tickets
                       </a>
                     </li>
                     <li>
@@ -227,11 +228,20 @@ export default function Navbar() {
                     </li>
                     <li>
                       <a
+                        href="/admin/buscador-equipos"
+                        className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"
+                      >
+                        <Search className="w-4 h-4" />
+                        Buscador de Equipos
+                      </a>
+                    </li>
+                    <li>
+                      <a
                         href="/admin/historial-equipos"
                         className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"
                       >
                         <Monitor className="w-4 h-4" />
-                        Historial de Equipos con Falla
+                        Historial de Equipos con Fallas
                       </a>
                     </li>
                   </ul>
@@ -468,7 +478,7 @@ export default function Navbar() {
                       className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"
                     >
                       <History className="w-4 h-4" />
-                      Historial
+                      Historial de Tickets
                     </a>
                   </li>
                   <li>
@@ -482,11 +492,20 @@ export default function Navbar() {
                   </li>
                   <li>
                     <a
+                      href="/admin/buscador-equipos"
+                      className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"
+                    >
+                      <Search className="w-4 h-4" />
+                      Buscador de Equipos
+                    </a>
+                  </li>
+                  <li>
+                    <a
                       href="/admin/historial-equipos"
                       className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"
                     >
                       <Monitor className="w-4 h-4" />
-                      Historial de Equipos con Falla
+                      Historial de Equipos con Fallas
                     </a>
                   </li>
                 </ul>
