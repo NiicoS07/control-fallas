@@ -116,13 +116,13 @@ export default function BuscadorEquiposPage() {
         {/* Header */}
         <div className="mb-6">
           <div className="flex items-center gap-3 mb-2">
-            <div className="p-2 bg-red-100 dark:bg-red-900/30 rounded-lg">
-              <Monitor className="w-6 h-6 text-red-600 dark:text-red-400" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
+              <div className="p-2 bg-red-100 dark:bg-red-900/30 rounded-lg">
+                <Monitor className="w-6 h-6 text-red-600 dark:text-red-400" />
+              </div>
+              <div>
+                <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
                 Buscador de Equipos
-              </h1>
+                </h1>
               <p className="text-sm text-gray-600 dark:text-gray-400">
                 Busca y consulta todos los equipos del sistema
               </p>
@@ -331,7 +331,7 @@ export default function BuscadorEquiposPage() {
                         Ubicación
                       </th>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                        Estado
+                        Estado Actual
                       </th>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                         Última Actividad

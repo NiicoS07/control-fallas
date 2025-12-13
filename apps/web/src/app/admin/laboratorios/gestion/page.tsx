@@ -235,7 +235,7 @@ export default function GestionLaboratoriosPage() {
     paginatedItems: labsPaginados,
     itemsPerPage,
     totalItems,
-  } = usePagination(labsOrdenados, 15); // 15 items por página
+  } = usePagination(labsOrdenados, 10); // 10 items por página
 
   if (loading) return <LoadingSpinner message="Cargando laboratorios..." />;
 

@@ -45,15 +45,18 @@ export default function AuditoriaPage() {
   // Paginación
   const [paginaActual, setPaginaActual] = useState(1);
   const [totalPaginas, setTotalPaginas] = useState(1);
-  const itemsPorPagina = 50;
+  const itemsPorPagina = 15;
+  const [logsCache, setLogsCache] = useState<Record<number, AuditLog[]>>({});
 
-  const fetchLogs = async () => {
+  const fetchLogs = async (page: number, { prefetch = false } = {}) => {
     try {
-      setLoading(true);
-      setError(null);
+      if (!prefetch) {
+        setLoading(true);
+        setError(null);
+      }
 
       const params = new URLSearchParams({
-        pagina: paginaActual.toString(),
+        pagina: page.toString(),
         limite: itemsPorPagina.toString(),
       });
 
@@ -70,18 +73,50 @@ export default function AuditoriaPage() {
       }
 
       const data = await response.json();
-      setLogs(data.logs);
+      setLogsCache((prev) => ({ ...prev, [page]: data.logs }));
       setTotalPaginas(data.totalPaginas);
+
+      if (!prefetch) {
+        setLogs(data.logs);
+      }
+
+      // Prefetch siguientes dos páginas si existen y no están en cache
+      const siguientes = [page + 1, page + 2].filter((p) => p <= data.totalPaginas && !logsCache[p]);
+      if (siguientes.length) {
+        siguientes.forEach((p) => fetchLogs(p, { prefetch: true }));
+      }
     } catch (err: any) {
       console.error("Error al cargar auditoría:", err);
       setError(err.message || "Error al cargar los registros");
     } finally {
-      setLoading(false);
+      if (!prefetch) {
+        setLoading(false);
+      }
     }
   };
 
+  // Limpiar cache al cambiar filtros
   useEffect(() => {
-    fetchLogs();
+    setLogsCache({});
+    setLogs([]);
+    setTotalPaginas(1);
+  }, [filtroAccion, filtroEntidad, filtroUsuario, filtroFechaInicio, filtroFechaFin]);
+
+  useEffect(() => {
+    if (logsCache[paginaActual]) {
+      setLogs(logsCache[paginaActual]);
+      // Aun así prefetch siguientes páginas con el total conocido
+      const total = totalPaginas;
+      if (total) {
+        const siguientes = [paginaActual + 1, paginaActual + 2].filter((p) => p <= total && !logsCache[p]);
+        if (siguientes.length) {
+          siguientes.forEach((p) => fetchLogs(p, { prefetch: true }));
+        }
+      }
+      return;
+    }
+    fetchLogs(paginaActual);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paginaActual, filtroAccion, filtroEntidad, filtroUsuario, filtroFechaInicio, filtroFechaFin]);
 
   const handleLimpiarFiltros = () => {
@@ -114,10 +149,10 @@ export default function AuditoriaPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-zinc-900 pt-20 pb-12">
+    <div className="min-h-screen bg-gray-50 dark:bg-zinc-900 pt-6 pb-6">
       <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Header */}
-        <div className="mb-8">
+        <div className="mb-4">
           <div className="flex items-center gap-3 mb-2">
             <div className="p-3 bg-red-100 dark:bg-red-900/30 rounded-xl">
               <ScrollText className="w-8 h-8 text-red-600 dark:text-red-400" />
@@ -232,7 +267,7 @@ export default function AuditoriaPage() {
             </button>
 
             <button
-              onClick={fetchLogs}
+              onClick={() => fetchLogs(paginaActual)}
               className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-red-600 rounded-lg hover:bg-red-700 transition-colors"
             >
               <Search className="w-4 h-4" />

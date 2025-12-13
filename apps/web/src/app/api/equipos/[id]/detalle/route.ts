@@ -20,32 +20,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> | { id: string } }
 ) {
   try {
-    // Verificar autenticación (NextAuth session o JWT token)
-    const session = await getServerSession();
-    const authHeader = req.headers.get('authorization');
-
-    let authenticated = false;
-
-    if (session?.user) {
-      authenticated = true;
-    } else if (authHeader?.startsWith('Bearer ')) {
-      const token = authHeader.substring(7);
-      const decoded = await decode({
-        token: token,
-        secret: process.env.NEXTAUTH_SECRET!,
-      });
-
-      if (decoded) {
-        authenticated = true;
-      }
-    }
-
-    if (!authenticated) {
-      return NextResponse.json(
-        { error: 'No autorizado' },
-        { status: 401, headers: corsHeaders }
-      );
-    }
+    // Pública: permitir acceso sin sesión para lectura de detalle
 
     const resolvedParams = params instanceof Promise ? await params : params;
     const equipoId = parseInt(resolvedParams.id);
@@ -126,34 +101,48 @@ export async function GET(
       );
     }
 
+    // Extraer historial y tickets del equipo
+    const historial = equipo.historial;
+    const ticketItems = equipo.ticketItems;
+
     // Calcular estadísticas
     const estadisticas = {
-      totalHistorial: equipo.historial.length,
-      totalTickets: equipo.ticketItems.length,
-      ticketsAbiertos: equipo.ticketItems.filter(
+      totalHistorial: historial.length,
+      totalTickets: ticketItems.length,
+      ticketsAbiertos: ticketItems.filter(
         (item) =>
           item.ticket.estado !== 'CERRADO' &&
           item.ticket.estado !== 'CANCELADO'
       ).length,
-      ticketsCerrados: equipo.ticketItems.filter(
+      ticketsCerrados: ticketItems.filter(
         (item) => item.ticket.estado === 'CERRADO'
       ).length,
+      ticketsReparados: ticketItems.filter(
+        (item) => item.ticket.estado === 'REPARADO'
+      ).length,
       // Contar cambios de estado por tipo
-      cambiosEstado: equipo.historial.filter(
+      cambiosEstado: historial.filter(
         (h) => h.accion === 'CAMBIO_ESTADO' || h.accion === 'CAMBIO_ESTADO_TECNICO' || h.accion === 'CAMBIO_ESTADO_OPERATIVO'
       ).length,
-      reparaciones: equipo.historial.filter(
+      reparaciones: historial.filter(
         (h) =>
           h.accion === 'REPARACION' ||
           (h.estadoTecnicoNuevo === 'OK' && h.estadoTecnicoAnterior === 'EN_REPARACION')
       ).length,
-      fallasReportadas: equipo.historial.filter(
+      fallasReportadas: historial.filter(
         (h) => h.estadoTecnicoNuevo === 'FALLA_REPORTADA'
       ).length,
+      ultimaAccion: historial[0]?.accion,
+      ultimaFecha: historial[0]?.fecha,
     };
 
+    // Devolver en el formato que espera el frontend (con historial y ticketItems dentro de equipo)
     return NextResponse.json({
-      equipo,
+      equipo: {
+        ...equipo,
+        historial,
+        ticketItems,
+      },
       estadisticas,
     }, { headers: corsHeaders });
   } catch (error) {

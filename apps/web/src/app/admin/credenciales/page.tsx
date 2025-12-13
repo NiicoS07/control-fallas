@@ -460,57 +460,65 @@ export default function CredencialesDocentePage() {
           <div className="overflow-x-auto bg-white rounded-b-xl shadow">
             <table className="w-full text-sm">
               <tbody className="divide-y divide-gray-200">
-                {sortedCredenciales.map((credencial) => (
-                  <tr key={credencial.id} className="hover:bg-gray-50">
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-2">
-                        <Key className="w-5 h-5 text-green-600 flex-shrink-0" />
-                        <p className="font-medium text-gray-900">{credencial.username}</p>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-gray-600">
-                      {credencial.descripcion || 'Sin descripción'}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`px-2 py-1 rounded-full text-xs font-medium ${
-                          credencial.activo
-                            ? 'bg-green-100 text-green-700'
-                            : 'bg-gray-100 text-gray-700'
-                        }`}
-                      >
-                        {credencial.activo ? 'Activo' : 'Inactivo'}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-center">
-                      <span className="px-2 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-700">
-                        {credencial._count?.equiposAsignados || 0}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-center text-gray-600">
-                      {new Date(credencial.createdAt).toLocaleDateString()}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center justify-center gap-2">
-                        <button
-                          onClick={() => handleToggleActive(credencial.id, credencial.activo)}
-                          className={`p-1.5 rounded transition-colors ${
-                            credencial.activo
-                              ? 'text-orange-600 hover:bg-orange-50'
-                              : 'text-green-600 hover:bg-green-50'
-                          }`}
-                          title={credencial.activo ? 'Desactivar' : 'Activar'}
-                        >
-                          {credencial.activo ? (
-                            <PowerOff className="w-4 h-4" />
-                          ) : (
-                            <Power className="w-4 h-4" />
-                          )}
-                        </button>
-                      </div>
+                {sortedCredenciales.length === 0 ? (
+                  <tr>
+                    <td className="px-4 py-6 text-center text-gray-500" colSpan={6}>
+                      No hay credenciales registradas.
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  sortedCredenciales.map((credencial) => (
+                    <tr key={credencial.id} className="hover:bg-gray-50">
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2">
+                          <Key className="w-5 h-5 text-green-600 flex-shrink-0" />
+                          <p className="font-medium text-gray-900">{credencial.username}</p>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-gray-600">
+                        {credencial.descripcion || 'Sin descripción'}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`px-2 py-1 rounded-full text-xs font-medium ${
+                            credencial.activo
+                              ? 'bg-green-100 text-green-700'
+                              : 'bg-gray-100 text-gray-700'
+                          }`}
+                        >
+                          {credencial.activo ? 'Activo' : 'Inactivo'}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-center">
+                        <span className="px-2 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-700">
+                          {credencial._count?.equiposAsignados || 0}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-center text-gray-600">
+                        {new Date(credencial.createdAt).toLocaleDateString()}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center justify-center gap-2">
+                          <button
+                            onClick={() => handleToggleActive(credencial.id, credencial.activo)}
+                            className={`p-1.5 rounded transition-colors ${
+                              credencial.activo
+                                ? 'text-orange-600 hover:bg-orange-50'
+                                : 'text-green-600 hover:bg-green-50'
+                            }`}
+                            title={credencial.activo ? 'Desactivar' : 'Activar'}
+                          >
+                            {credencial.activo ? (
+                              <PowerOff className="w-4 h-4" />
+                            ) : (
+                              <Power className="w-4 h-4" />
+                            )}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>

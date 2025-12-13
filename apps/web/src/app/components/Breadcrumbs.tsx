@@ -24,6 +24,8 @@ const routeNames: Record<string, string> = {
   tickets: "Tickets",
   "historial-equipos": "Historial de Equipos con Falla",
   detalle: "Detalle",
+  "buscador-equipos": "Buscador de Equipos",
+  auditoria: "Auditoría",
 };
 
 export default function Breadcrumbs() {

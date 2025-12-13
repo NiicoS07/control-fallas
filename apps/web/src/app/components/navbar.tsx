@@ -50,7 +50,7 @@ export default function Navbar() {
   };
 
   const isMonitoreoActive = () => {
-    return pathname?.startsWith("/historial") || pathname?.startsWith("/estadisticas") || pathname?.startsWith("/admin/historial-equipos") || pathname?.startsWith("/admin/buscador-equipos");
+    return pathname?.startsWith("/historial") || pathname?.startsWith("/estadisticas") || pathname?.startsWith("/buscador-equipos");
   };
 
   return (
@@ -228,7 +228,7 @@ export default function Navbar() {
                     </li>
                     <li>
                       <a
-                        href="/admin/buscador-equipos"
+                        href="/buscador-equipos"
                         className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"
                       >
                         <Search className="w-4 h-4" />
@@ -237,7 +237,7 @@ export default function Navbar() {
                     </li>
                     <li>
                       <a
-                        href="/admin/historial-equipos"
+                        href="/historial-equipos"
                         className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"
                       >
                         <Monitor className="w-4 h-4" />
@@ -492,7 +492,7 @@ export default function Navbar() {
                   </li>
                   <li>
                     <a
-                      href="/admin/buscador-equipos"
+                      href="/buscador-equipos"
                       className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"
                     >
                       <Search className="w-4 h-4" />
@@ -501,7 +501,7 @@ export default function Navbar() {
                   </li>
                   <li>
                     <a
-                      href="/admin/historial-equipos"
+                      href="/historial-equipos"
                       className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"
                     >
                       <Monitor className="w-4 h-4" />
