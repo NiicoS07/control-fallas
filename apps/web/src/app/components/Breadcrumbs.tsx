@@ -28,6 +28,7 @@ const routeNames: Record<string, string> = {
   auditoria: "Auditoría",
   qr: "QR",
   catalogo: "Catálogo",
+  baja: "Baja de Equipos",
 };
 
 export default function Breadcrumbs() {

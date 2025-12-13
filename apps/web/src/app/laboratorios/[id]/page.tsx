@@ -21,6 +21,7 @@ import {
   History,
   RotateCcw,
   Eye,
+  FileDown,
 } from "lucide-react";
 import { TipoIcon } from "@/components/ui/TipoIcon";
 import QRCode from "react-qr-code";
@@ -196,6 +197,8 @@ export default function LaboratorioViewPage() {
   const [tickets, setTickets] = useState<any[]>([]);
   const [loadingTickets, setLoadingTickets] = useState(true);
   const [selectedTicket, setSelectedTicket] = useState<any | null>(null);
+  const [generatingPdf, setGeneratingPdf] = useState(false);
+  const [pdfStatus, setPdfStatus] = useState<{ type: "success" | "error" | "info" | ""; message: string }>({ type: "", message: "" });
 
   // Detectar ticket desde URL query params
   useEffect(() => {
@@ -239,6 +242,51 @@ export default function LaboratorioViewPage() {
       console.error("Error al obtener tickets:", e);
     } finally {
       setLoadingTickets(false);
+    }
+  }
+
+  async function descargarQrPdf() {
+    if (!laboratorio?.layoutJson) return;
+    const equiposIds = laboratorio.layoutJson
+      .flat()
+      .map((s) => s.equipo)
+      .filter((eq): eq is Equipo => !!eq && !!eq.codigoQR)
+      .map((eq) => eq.id);
+
+    if (equiposIds.length === 0) {
+      setPdfStatus({ type: "info", message: "No hay equipos con QR en este laboratorio." });
+      return;
+    }
+
+    setGeneratingPdf(true);
+    setPdfStatus({ type: "", message: "" });
+    try {
+      const res = await fetch("/api/equipos_api/generar-qr-pdf", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ equipoIds: equiposIds }),
+      });
+
+      if (!res.ok) {
+        throw new Error("Error al generar PDF");
+      }
+
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `qr-lab-${labId}-${Date.now()}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+
+      setPdfStatus({ type: "success", message: `PDF generado con ${equiposIds.length} equipo(s).` });
+    } catch (e) {
+      console.error("Error generando PDF de QR:", e);
+      setPdfStatus({ type: "error", message: "No se pudo generar el PDF de QR." });
+    } finally {
+      setGeneratingPdf(false);
     }
   }
 
@@ -478,13 +526,23 @@ export default function LaboratorioViewPage() {
             <div className="bg-white rounded-xl shadow p-4 md:p-6">
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-lg font-semibold">Layout del Laboratorio</h2>
-                <Link
-                  href={`/admin/laboratorios/${labId}/equipos`}
-                  className="flex items-center gap-1 text-blue-600 hover:text-blue-700 font-medium text-sm"
-                >
-                  <Settings className="w-4 h-4" />
-                  Asignar equipos
-                </Link>
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={descargarQrPdf}
+                    disabled={generatingPdf}
+                    className="flex items-center gap-2 px-3 py-2 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 transition disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    <FileDown className="w-4 h-4" />
+                    {generatingPdf ? "Generando..." : "PDF de QR"}
+                  </button>
+                  <Link
+                    href={`/admin/laboratorios/${labId}/equipos`}
+                    className="flex items-center gap-1 text-blue-600 hover:text-blue-700 font-medium text-sm"
+                  >
+                    <Settings className="w-4 h-4" />
+                    Asignar equipos
+                  </Link>
+                </div>
               </div>
 
               {!laboratorio.layoutJson || laboratorio.layoutJson.length === 0 ? (
@@ -538,6 +596,19 @@ export default function LaboratorioViewPage() {
                       </span>
                     </div>
                   </div>
+                  {pdfStatus.message && (
+                    <div
+                      className={`mt-3 text-sm ${
+                        pdfStatus.type === "success"
+                          ? "text-green-700"
+                          : pdfStatus.type === "error"
+                          ? "text-red-700"
+                          : "text-gray-600"
+                      }`}
+                    >
+                      {pdfStatus.message}
+                    </div>
+                  )}
                 </>
               )}
             </div>

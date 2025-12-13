@@ -16,6 +16,7 @@ import {
   LayoutGrid,
   AlertTriangle,
   QrCode,
+  Trash2,
 } from "lucide-react";
 import { Pagination, usePagination } from "@/app/components/Pagination";
 import { TipoIcon } from "@/components/ui/TipoIcon";
@@ -163,6 +164,17 @@ export default function AsignarEquiposPage() {
   const [equipoSeleccionado, setEquipoSeleccionado] = useState<Equipo | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [loadingModal, setLoadingModal] = useState(false);
+  const [bloqueoTickets, setBloqueoTickets] = useState<{ activo: boolean; mensaje: string; cantidad: number }>({
+    activo: false,
+    mensaje: "",
+    cantidad: 0,
+  });
+  const [autoAssignOpen, setAutoAssignOpen] = useState(false);
+  const [selectedAutoEquipos, setSelectedAutoEquipos] = useState<number[]>([]);
+  const [autoAssigning, setAutoAssigning] = useState(false);
+  const [removeAllModal, setRemoveAllModal] = useState(false);
+  const [removeAllChecks, setRemoveAllChecks] = useState({ confirmUso: false, confirmEstado: false });
+  const [removingAll, setRemovingAll] = useState(false);
 
   // Credenciales docente
   const [credenciales, setCredenciales] = useState<Array<{ id: string; username: string; activo: boolean }>>([]);
@@ -197,6 +209,21 @@ export default function AsignarEquiposPage() {
     } finally {
       setLoadingModal(false);
     }
+  }
+
+  function toggleSelectAutoEquipo(id: number) {
+    setSelectedAutoEquipos((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  }
+
+  function resetAutoAssignSelection() {
+    setSelectedAutoEquipos([]);
+  }
+
+  function resetRemoveAllModal() {
+    setRemoveAllChecks({ confirmUso: false, confirmEstado: false });
+    setRemoveAllModal(false);
   }
 
   async function asignarCredencial(equipoId: number, credencialId: string | null) {
@@ -255,6 +282,28 @@ export default function AsignarEquiposPage() {
       setGrid(gridWithEquipos);
       setLaboratorio({ ...labData, layoutJson: gridWithEquipos });
 
+      // Verificar tickets abiertos/en curso en el laboratorio
+      try {
+        const ticketsRes = await fetch(`/api/tickets?laboratorioId=${labId}`, { cache: "no-store" });
+        if (ticketsRes.ok) {
+          const tickets = await ticketsRes.json();
+          const abiertos = (tickets || []).filter(
+            (t: any) => t.estado !== "CERRADO" && t.estado !== "CANCELADO"
+          );
+          if (abiertos.length > 0) {
+            setBloqueoTickets({
+              activo: true,
+              mensaje: `No se pueden mover equipos porque hay ${abiertos.length} ticket(s) abiertos o en revisión en este laboratorio.`,
+              cantidad: abiertos.length,
+            });
+          } else {
+            setBloqueoTickets({ activo: false, mensaje: "", cantidad: 0 });
+          }
+        }
+      } catch (e) {
+        console.error("Error al verificar tickets abiertos:", e);
+      }
+
       // Fetch equipos disponibles según filtros (por defecto: ACTIVO e INACTIVO, todos los estados técnicos)
       // Pasar el grid actualizado para evitar usar el estado antiguo
       await fetchEquiposDisponibles(gridWithEquipos);
@@ -298,16 +347,189 @@ export default function AsignarEquiposPage() {
     }
   }
 
+  function slotDisponibleParaTipo(slot: Slot, equipo: Equipo) {
+    if (slot.equipoId || slot.type === "PASILLO" || slot.type === "BLOQUEADO") return false;
+    const nombreTipo = equipo.tipo?.nombre?.toLowerCase?.() || "";
+    if (slot.type === "PROYECTOR") return nombreTipo.includes("proyector");
+    if (slot.type === "DOCENTE") return equipo.rol === "DOCENTE";
+    if (slot.type === "ESTUDIANTE") return equipo.rol !== "DOCENTE";
+    return false;
+  }
+
+  async function asignarEquiposAutomaticamente() {
+    if (bloqueoTickets.activo) {
+      toast.info(bloqueoTickets.mensaje || "No se pueden mover equipos mientras haya tickets abiertos en este laboratorio.");
+      return;
+    }
+    if (selectedAutoEquipos.length === 0) {
+      toast.info("Selecciona al menos un equipo disponible.");
+      return;
+    }
+    setAutoAssigning(true);
+    try {
+      const equiposSeleccionados = equiposDisponibles.filter((eq) => selectedAutoEquipos.includes(eq.id));
+      const newGrid = grid.map((row) => row.map((s) => ({ ...s })));
+      const asignados: Equipo[] = [];
+      const noAsignados: Equipo[] = [];
+
+      for (const equipo of equiposSeleccionados) {
+        const targetType = equipo.tipo?.nombre?.toLowerCase?.().includes("proyector")
+          ? "PROYECTOR"
+          : equipo.rol === "DOCENTE"
+          ? "DOCENTE"
+          : "ESTUDIANTE";
+
+        let placed = false;
+        for (let y = 0; y < newGrid.length && !placed; y++) {
+          for (let x = 0; x < newGrid[y].length && !placed; x++) {
+            const slot = newGrid[y][x];
+            if (slot.type !== targetType) continue;
+            if (!slotDisponibleParaTipo(slot, equipo)) continue;
+            const estadoOperativo: EstadoOperativo = equipo.estadoOperativo === "DADO_BAJA" ? "DADO_BAJA" : "ACTIVO";
+            slot.equipoId = equipo.id;
+            slot.equipo = { ...equipo, estadoOperativo, laboratorioId: labId };
+            placed = true;
+            asignados.push(equipo);
+          }
+        }
+        if (!placed) {
+          noAsignados.push(equipo);
+        }
+      }
+
+      if (asignados.length === 0) {
+        toast.error("No hay espacios disponibles para los equipos seleccionados.");
+        return;
+      }
+
+      setGrid(newGrid);
+      setEquiposDisponibles((prev) => prev.filter((eq) => !selectedAutoEquipos.includes(eq.id)));
+      setTiposDisponibles((prev) => {
+        const remaining = equiposDisponibles.filter((eq) => !selectedAutoEquipos.includes(eq.id));
+        return Array.from(new Set(remaining.map((eq) => eq.tipo.nombre))).sort() as string[];
+      });
+      setLaboratorio((prev) => (prev ? { ...prev, layoutJson: newGrid } : prev));
+      resetAutoAssignSelection();
+      setAutoAssignOpen(false);
+
+      // Persistir
+      const updateLab = fetch(`/api/laboratorios/${labId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ layoutJson: newGrid }),
+      });
+      const updateEquipos = asignados.map((eq) =>
+        fetch(`/api/equipos_api/${eq.id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            laboratorioId: labId,
+            estadoOperativo: eq.estadoOperativo === "DADO_BAJA" ? "DADO_BAJA" : "ACTIVO",
+          }),
+        })
+      );
+      await Promise.all([updateLab, ...updateEquipos]);
+
+      toast.success(`Equipos asignados automáticamente: ${asignados.length}`);
+      if (noAsignados.length > 0) {
+        toast.message(`Sin espacio para ${noAsignados.length} equipo(s)`, {
+          description: "Verifica slots libres o tipos compatibles.",
+        });
+      }
+    } catch (error) {
+      console.error("Error asignando automáticamente:", error);
+      toast.error("No se pudieron asignar los equipos automáticamente.");
+    } finally {
+      setAutoAssigning(false);
+    }
+  }
+
+  async function quitarTodosLosEquipos() {
+    if (bloqueoTickets.activo) {
+      toast.info(bloqueoTickets.mensaje || "No se pueden mover equipos mientras haya tickets abiertos en este laboratorio.");
+      return;
+    }
+    setRemovingAll(true);
+    try {
+      const equiposEnSlots = grid
+        .flat()
+        .filter((s) => s.equipo && s.equipoId)
+        .map((s) => s.equipo!) as Equipo[];
+
+      if (equiposEnSlots.length === 0) {
+        toast.info("No hay equipos asignados en este laboratorio.");
+        setRemovingAll(false);
+        resetRemoveAllModal();
+        return;
+      }
+
+      const updatedGrid = grid.map((row) =>
+        row.map((s) => (s.equipoId ? { ...s, equipoId: undefined, equipo: undefined } : s))
+      );
+
+      const equiposActualizados = equiposEnSlots.map((eq) => ({
+        ...eq,
+        estadoOperativo: eq.estadoOperativo === "ACTIVO" ? "INACTIVO" : eq.estadoOperativo,
+        laboratorioId: undefined,
+      }));
+
+      // Actualizar UI
+      setGrid(updatedGrid);
+      setLaboratorio((prev) => (prev ? { ...prev, layoutJson: updatedGrid } : prev));
+      setEquiposDisponibles((prev) => {
+        const prevIds = new Set(prev.map((p) => p.id));
+        const nuevos = equiposActualizados.filter((eq) => !prevIds.has(eq.id));
+        const merged = [...prev, ...nuevos];
+        setTiposDisponibles(Array.from(new Set(merged.map((eq) => eq.tipo.nombre))).sort() as string[]);
+        return merged;
+      });
+
+      // Persistir
+      const updateLab = fetch(`/api/laboratorios/${labId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ layoutJson: updatedGrid }),
+      });
+      const updateEquipos = equiposActualizados.map((eq) =>
+        fetch(`/api/equipos_api/${eq.id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            laboratorioId: null,
+            estadoOperativo: eq.estadoOperativo,
+          }),
+        })
+      );
+      await Promise.all([updateLab, ...updateEquipos]);
+
+      toast.success(`Equipos removidos: ${equiposActualizados.length}`);
+      resetRemoveAllModal();
+    } catch (error) {
+      console.error("Error al quitar todos los equipos:", error);
+      toast.error("No se pudieron quitar los equipos.");
+    } finally {
+      setRemovingAll(false);
+    }
+  }
+
   // Ya no necesitamos refetch cuando cambian filtros porque filtramos localmente
 
 
   // ------------------- Drag and Drop -------------------
   function handleDragStartEquipo(equipo: Equipo) {
+    if (bloqueoTickets.activo) {
+      toast.info(bloqueoTickets.mensaje || "No se pueden mover equipos mientras haya tickets abiertos en este laboratorio.");
+      return;
+    }
     setDraggedEquipo(equipo);
     setDraggedFromSlot(null);
   }
 
   function handleDragStartFromSlot(equipo: Equipo, x: number, y: number) {
+    if (bloqueoTickets.activo) {
+      toast.info(bloqueoTickets.mensaje || "No se pueden mover equipos mientras haya tickets abiertos en este laboratorio.");
+      return;
+    }
     setDraggedEquipo(equipo);
     setDraggedFromSlot({ x, y });
   }
@@ -318,6 +540,10 @@ export default function AsignarEquiposPage() {
 
   // ------------------- Touch handlers for mobile -------------------
   function handleTouchStartEquipo(e: React.TouchEvent, equipo: Equipo) {
+    if (bloqueoTickets.activo) {
+      toast.info(bloqueoTickets.mensaje || "No se pueden mover equipos mientras haya tickets abiertos en este laboratorio.");
+      return;
+    }
     e.preventDefault();
     const touch = e.touches[0];
     const target = e.currentTarget as HTMLElement;
@@ -334,6 +560,10 @@ export default function AsignarEquiposPage() {
   }
 
   function handleTouchStartFromSlot(e: React.TouchEvent, equipo: Equipo, x: number, y: number) {
+    if (bloqueoTickets.activo) {
+      toast.info(bloqueoTickets.mensaje || "No se pueden mover equipos mientras haya tickets abiertos en este laboratorio.");
+      return;
+    }
     e.preventDefault();
     e.stopPropagation();
     const touch = e.touches[0];
@@ -363,6 +593,12 @@ export default function AsignarEquiposPage() {
       return;
     }
 
+    if (bloqueoTickets.activo) {
+      toast.info(bloqueoTickets.mensaje || "No se pueden mover equipos mientras haya tickets abiertos en este laboratorio.");
+      resetDragState();
+      return;
+    }
+
     handleDrop(x, y);
     resetDragState();
   }
@@ -384,6 +620,12 @@ export default function AsignarEquiposPage() {
   function handleDropToAvailableZone(e: React.DragEvent) {
     e.preventDefault();
     setIsOverDropZone(false);
+
+    if (bloqueoTickets.activo) {
+      toast.info(bloqueoTickets.mensaje || "No se pueden mover equipos mientras haya tickets abiertos en este laboratorio.");
+      resetDragState();
+      return;
+    }
 
     // Solo permitir si el equipo viene de un slot (tiene draggedFromSlot)
     if (!draggedEquipo || !draggedFromSlot) {
@@ -476,6 +718,11 @@ export default function AsignarEquiposPage() {
   }
 
   async function handleDrop(x: number, y: number) {
+    if (bloqueoTickets.activo) {
+      toast.info(bloqueoTickets.mensaje || "No se pueden mover equipos mientras haya tickets abiertos en este laboratorio.");
+      resetDragState();
+      return;
+    }
     if (!draggedEquipo) return;
 
     const slot = grid[y][x];
@@ -638,6 +885,10 @@ export default function AsignarEquiposPage() {
   }
 
   async function quitarEquipo(x: number, y: number) {
+    if (bloqueoTickets.activo) {
+      toast.info(bloqueoTickets.mensaje || "No se pueden mover equipos mientras haya tickets abiertos en este laboratorio.");
+      return;
+    }
     const slot = grid[y][x];
     if (!slot.equipo || !slot.equipoId) return;
 
@@ -831,6 +1082,18 @@ export default function AsignarEquiposPage() {
           <RefreshCw className="w-8 h-8 animate-spin text-red-600" />
           <p className="text-gray-600">Cargando...</p>
         </div>
+
+        {bloqueoTickets.activo && (
+          <div className="mb-4 bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-4 shadow-sm">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-amber-600 mt-0.5" />
+              <div>
+                <p className="text-sm font-semibold">Movimiento bloqueado</p>
+                <p className="text-sm mt-1">{bloqueoTickets.mensaje || "Hay tickets abiertos en este laboratorio. Cierra o mueve los tickets antes de reorganizar los equipos."}</p>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -860,6 +1123,34 @@ export default function AsignarEquiposPage() {
               Editar Layout
             </button>
             <button
+              onClick={() => setAutoAssignOpen(true)}
+              disabled={bloqueoTickets.activo || equiposDisponibles.length === 0}
+              className="inline-flex items-center gap-2 text-sm px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <Users className="w-4 h-4" />
+              Asignar autom&aacute;tico
+            </button>
+            <button
+              onClick={() => {
+                if (bloqueoTickets.activo) {
+                  toast.info(bloqueoTickets.mensaje || "No se pueden mover equipos mientras haya tickets abiertos en este laboratorio.");
+                  return;
+                }
+                setRemoveAllModal(true);
+              }}
+              className="inline-flex items-center gap-2 text-sm px-4 py-2 border border-red-200 text-red-700 rounded-lg hover:bg-red-50 transition"
+            >
+              <Trash2 className="w-4 h-4" />
+              Quitar todos
+            </button>
+            <button
+              onClick={() => router.push(`/laboratorios/${labId}`)}
+              className="inline-flex items-center gap-2 text-sm px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition"
+            >
+              <Monitor className="w-4 h-4" />
+              Ver laboratorio
+            </button>
+            <button
               onClick={() => router.push("/admin/laboratorios/gestion")}
               className="inline-flex items-center gap-2 text-sm px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition"
             >
@@ -868,6 +1159,18 @@ export default function AsignarEquiposPage() {
             </button>
           </div>
         </div>
+
+        {bloqueoTickets.activo && (
+          <div className="mb-6 bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-4 shadow-sm">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-amber-600 mt-0.5" />
+              <div>
+                <p className="text-sm font-semibold">Movimiento bloqueado</p>
+                <p className="text-sm mt-1">{bloqueoTickets.mensaje || "Hay tickets abiertos en este laboratorio. Cierra o mueve los tickets antes de reorganizar los equipos."}</p>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Stats */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
@@ -961,8 +1264,13 @@ export default function AsignarEquiposPage() {
                               >
                                 {slot.equipo ? (
                                   <div
-                                    draggable
+                                    draggable={!bloqueoTickets.activo}
                                     onDragStart={(e) => {
+                                      if (bloqueoTickets.activo) {
+                                        e.preventDefault();
+                                        toast.info(bloqueoTickets.mensaje || "No se pueden mover equipos mientras haya tickets abiertos en este laboratorio.");
+                                        return;
+                                      }
                                       handleDragStartFromSlot(slot.equipo!, x, y);
                                       if (e.currentTarget instanceof HTMLElement) {
                                         e.currentTarget.style.opacity = "0.4";
@@ -991,7 +1299,8 @@ export default function AsignarEquiposPage() {
                                         e.stopPropagation();
                                         quitarEquipo(x, y);
                                       }}
-                                      className="absolute top-0 right-0 bg-red-500 text-white rounded-full w-4 h-4 flex items-center justify-center text-[10px] hover:bg-red-600 opacity-0 group-hover:opacity-100 transition z-10"
+                                      className={`absolute top-0 right-0 bg-red-500 text-white rounded-full w-4 h-4 flex items-center justify-center text-[10px] hover:bg-red-600 opacity-0 group-hover:opacity-100 transition z-10 ${bloqueoTickets.activo ? "opacity-50 pointer-events-none" : ""}`}
+                                      disabled={bloqueoTickets.activo}
                                     >
                                       ×
                                     </button>
@@ -1313,8 +1622,13 @@ export default function AsignarEquiposPage() {
                 paginatedEquipos.map((equipo) => (
                   <div
                     key={equipo.id}
-                    draggable
+                    draggable={!bloqueoTickets.activo}
                     onDragStart={(e) => {
+                      if (bloqueoTickets.activo) {
+                        e.preventDefault();
+                        toast.info(bloqueoTickets.mensaje || "No se pueden mover equipos mientras haya tickets abiertos en este laboratorio.");
+                        return;
+                      }
                       handleDragStartEquipo(equipo);
                       if (e.dataTransfer) {
                         e.dataTransfer.effectAllowed = "move";
@@ -1445,6 +1759,176 @@ export default function AsignarEquiposPage() {
         </div>
 
       </main>
+
+      {/* Modal asignación automática */}
+      {autoAssignOpen && (
+        <div
+          className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
+          onClick={() => {
+            if (!autoAssigning) {
+              setAutoAssignOpen(false);
+              resetAutoAssignSelection();
+            }
+          }}
+        >
+          <div
+            className="bg-white dark:bg-zinc-900 rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 dark:border-zinc-800">
+              <div>
+                <h3 className="text-lg font-semibold text-gray-900 dark:text-white">Asignar equipos automáticamente</h3>
+                <p className="text-sm text-gray-600 dark:text-gray-400">Selecciona equipos disponibles para colocarlos en el layout según su tipo.</p>
+              </div>
+              <button
+                onClick={() => {
+                  if (!autoAssigning) {
+                    setAutoAssignOpen(false);
+                    resetAutoAssignSelection();
+                  }
+                }}
+                className="text-gray-500 hover:text-gray-700 dark:hover:text-gray-200"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+              {equiposDisponibles.length === 0 ? (
+                <p className="text-sm text-gray-600">No hay equipos disponibles para asignar.</p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {equiposDisponibles.map((eq) => {
+                    const checked = selectedAutoEquipos.includes(eq.id);
+                    return (
+                      <label
+                        key={eq.id}
+                        className={`flex items-center gap-3 border rounded-lg p-3 cursor-pointer transition ${checked ? "border-red-500 bg-red-50 dark:bg-red-500/10" : "border-gray-200 dark:border-zinc-700"}`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleSelectAutoEquipo(eq.id)}
+                          className="h-4 w-4 text-red-600 border-gray-300 rounded"
+                        />
+                        <div className="flex flex-col">
+                          <span className="text-sm font-medium text-gray-900 dark:text-white">{eq.tipo?.nombre || "Equipo"}</span>
+                          <span className="text-xs text-gray-600 dark:text-gray-400">{eq.codigoQR || `#${eq.id}`} · {eq.rol || "ESTUDIANTE"}</span>
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="px-6 py-4 border-t border-gray-200 dark:border-zinc-800 flex justify-end gap-2">
+              <button
+                onClick={() => {
+                  if (!autoAssigning) {
+                    setAutoAssignOpen(false);
+                    resetAutoAssignSelection();
+                  }
+                }}
+                className="px-4 py-2 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 transition"
+                disabled={autoAssigning}
+              >
+                Cancelar
+              </button>
+              <button
+                onClick={asignarEquiposAutomaticamente}
+                disabled={autoAssigning || selectedAutoEquipos.length === 0}
+                className="px-4 py-2 text-sm bg-red-600 hover:bg-red-700 text-white rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {autoAssigning ? "Asignando..." : "Asignar seleccionados"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal quitar todos los equipos */}
+      {removeAllModal && (
+        <div
+          className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
+          onClick={() => {
+            if (!removingAll) resetRemoveAllModal();
+          }}
+        >
+          <div
+            className="bg-white dark:bg-zinc-900 rounded-xl shadow-2xl w-full max-w-xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 dark:border-zinc-800">
+              <div>
+                <h3 className="text-lg font-semibold text-gray-900 dark:text-white">Quitar todos los equipos</h3>
+                <p className="text-sm text-gray-600 dark:text-gray-400">
+                  Los equipos se desasignarán y quedarán disponibles. Los que estaban activos pasarán a INACTIVO.
+                </p>
+              </div>
+              <button
+                onClick={() => {
+                  if (!removingAll) resetRemoveAllModal();
+                }}
+                className="text-gray-500 hover:text-gray-700 dark:hover:text-gray-200"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4">
+              <div className="flex items-start gap-3 bg-amber-50 border border-amber-200 text-amber-900 rounded-lg p-3">
+                <AlertTriangle className="w-5 h-5 mt-0.5" />
+                <div className="text-sm">
+                  <p className="font-semibold">¿Seguro que deseas quitar todos?</p>
+                  <p className="mt-1">
+                    Esto desasignará todos los equipos del laboratorio, los moverá a la lista de disponibles y cambiará su estado
+                    operativo a INACTIVO (si estaban ACTIVO).
+                  </p>
+                </div>
+              </div>
+
+              <label className="flex items-start gap-2 text-sm text-gray-800 dark:text-gray-200">
+                <input
+                  type="checkbox"
+                  className="mt-1 h-4 w-4 text-red-600 border-gray-300 rounded"
+                  checked={removeAllChecks.confirmUso}
+                  onChange={(e) => setRemoveAllChecks((prev) => ({ ...prev, confirmUso: e.target.checked }))}
+                />
+                <span>Entiendo que los equipos se desasignarán y pasarán a la lista de disponibles.</span>
+              </label>
+              <label className="flex items-start gap-2 text-sm text-gray-800 dark:text-gray-200">
+                <input
+                  type="checkbox"
+                  className="mt-1 h-4 w-4 text-red-600 border-gray-300 rounded"
+                  checked={removeAllChecks.confirmEstado}
+                  onChange={(e) => setRemoveAllChecks((prev) => ({ ...prev, confirmEstado: e.target.checked }))}
+                />
+                <span>Entiendo que los equipos activos pasarán a estado INACTIVO.</span>
+              </label>
+            </div>
+
+            <div className="px-6 py-4 border-t border-gray-200 dark:border-zinc-800 flex justify-end gap-2">
+              <button
+                onClick={() => {
+                  if (!removingAll) resetRemoveAllModal();
+                }}
+                className="px-4 py-2 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 transition"
+                disabled={removingAll}
+              >
+                Cancelar
+              </button>
+              <button
+                onClick={quitarTodosLosEquipos}
+                disabled={removingAll || !removeAllChecks.confirmUso || !removeAllChecks.confirmEstado}
+                className="px-4 py-2 text-sm bg-red-600 hover:bg-red-700 text-white rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {removingAll ? "Quitando..." : "Quitar todos"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal de información de equipo */}
       {modalOpen && equipoSeleccionado && (

@@ -37,7 +37,7 @@ type EquipoListado = {
   rol?: string | null;
 };
 
-const ESTADOS_OPERATIVOS = ["ACTIVO", "INACTIVO", "DADO_BAJA"] as const;
+const ESTADOS_OPERATIVOS = ["ACTIVO", "INACTIVO"] as const;
 const ESTADOS_TECNICOS = ["OK", "FALLA_REPORTADA", "EN_REPARACION", "REPARADO"] as const;
 
 /* ---------- estilos ---------- */

@@ -35,8 +35,18 @@ export default function PisoLayoutGeneratorPage() {
   const [loading, setLoading] = useState(true);
   const [unsaved, setUnsaved] = useState(false);
   const [paintMode, setPaintMode] = useState(false);
+  const [nameBrushMode, setNameBrushMode] = useState(false);
   const [isMouseDown, setIsMouseDown] = useState(false);
+  const [tieneLabs, setTieneLabs] = useState(false);
   const [modalCelda, setModalCelda] = useState<{ x: number; y: number; label: string } | null>(null);
+  const [confirmModal, setConfirmModal] = useState<{
+    open: boolean;
+    title: string;
+    message: string;
+    confirmText?: string;
+    cancelText?: string;
+  }>({ open: false, title: "", message: "", confirmText: "Confirmar", cancelText: "Cancelar" });
+  const confirmActionRef = useRef<(() => void) | null>(null);
   const [saving, setSaving] = useState(false);
   const [generating, setGenerating] = useState(false);
 
@@ -48,6 +58,12 @@ export default function PisoLayoutGeneratorPage() {
       const res = await fetch(`/api/pisos/${pisoId}`);
       const data = await res.json();
       setPiso(data);
+      const labsCount = Array.isArray(data?.laboratorios) ? data.laboratorios.length : 0;
+      setTieneLabs(labsCount > 0);
+      if (labsCount > 0) {
+        setPaintMode(false);
+        setNameBrushMode(false);
+      }
 
       if (data.layoutJson) {
         setGrid(data.layoutJson);
@@ -101,6 +117,7 @@ export default function PisoLayoutGeneratorPage() {
 
   // ------------------- Funciones -------------------
   function generarNuevoLayout(r: number, c: number) {
+    if (tieneLabs) return;
     const filas = Math.min(r, MAX_FILAS);
     const columnas = Math.min(c, MAX_COLUMNAS);
     const newGrid = Array.from({ length: filas }, (_, y) =>
@@ -117,6 +134,7 @@ export default function PisoLayoutGeneratorPage() {
   }
 
   function toggleBloqueado(x: number, y: number) {
+    if (tieneLabs) return;
     setGrid((prev) =>
       prev.map((fila, fy) =>
         fy === y
@@ -130,6 +148,7 @@ export default function PisoLayoutGeneratorPage() {
   }
 
   function handleLabelChange(x: number, y: number, value: string) {
+    if (tieneLabs) return;
     setGrid((prev) =>
       prev.map((fila, fy) =>
         fy === y
@@ -140,6 +159,30 @@ export default function PisoLayoutGeneratorPage() {
       )
     );
     setUnsaved(true);
+  }
+
+  function openConfirm(options: {
+    title: string;
+    message: string;
+    confirmText?: string;
+    cancelText?: string;
+    onConfirm: () => void;
+  }) {
+    confirmActionRef.current = options.onConfirm;
+    setConfirmModal({
+      open: true,
+      title: options.title,
+      message: options.message,
+      confirmText: options.confirmText ?? "Confirmar",
+      cancelText: options.cancelText ?? "Cancelar",
+    });
+  }
+
+  function handleConfirmAccept() {
+    const action = confirmActionRef.current;
+    setConfirmModal((prev) => ({ ...prev, open: false }));
+    if (action) action();
+    confirmActionRef.current = null;
   }
 
   async function handleSave() {
@@ -207,19 +250,33 @@ export default function PisoLayoutGeneratorPage() {
   }
 
   function navigateSafe(href: string) {
-    if (unsaved && !confirm("Tienes cambios sin guardar. ¿Deseas salir igualmente?")) {
+    if (unsaved) {
+      openConfirm({
+        title: "Cambios sin guardar",
+        message: "Tienes cambios sin guardar. ¿Deseas salir igualmente?",
+        confirmText: "Salir sin guardar",
+        cancelText: "Cancelar",
+        onConfirm: () => router.push(href),
+      });
       return;
     }
     router.push(href);
   }
 
   function handleMouseDown(x: number, y: number) {
-    if (!paintMode) return;
-    setIsMouseDown(true);
-    toggleBloqueado(x, y);
+    if (tieneLabs) return;
+    if (paintMode) {
+      setIsMouseDown(true);
+      toggleBloqueado(x, y);
+      return;
+    }
+    if (nameBrushMode && grid?.[y]?.[x]?.bloqueado) {
+      setModalCelda({ x, y, label: grid[y][x].label || "" });
+    }
   }
 
   function handleMouseEnter(x: number, y: number) {
+    if (tieneLabs) return;
     if (paintMode && isMouseDown) toggleBloqueado(x, y);
   }
 
@@ -256,14 +313,36 @@ export default function PisoLayoutGeneratorPage() {
               Diseña la distribución del piso
             </p>
           </div>
-          <button
-            onClick={() => navigateSafe("/admin/pisos")}
-            className="inline-flex items-center gap-2 text-sm px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            Volver
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={() => navigateSafe("/admin/pisos")}
+              className="inline-flex items-center gap-2 text-sm px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              Volver
+            </button>
+            <button
+              onClick={() => navigateSafe("/admin/laboratorios")}
+              className="inline-flex items-center gap-2 text-sm px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition"
+            >
+              <ArrowLeft className="w-4 h-4 rotate-180" />
+              Laboratorios
+            </button>
+          </div>
         </div>
+        {tieneLabs && (
+          <div className="mb-6 bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-4 shadow-sm">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-amber-600 mt-0.5" />
+              <div>
+                <p className="text-sm font-semibold">Edición bloqueada</p>
+                <p className="text-sm mt-1">
+                  Este piso tiene laboratorios asignados. Para evitar inconsistencias, primero elimina o mueve esos laboratorios antes de modificar el layout.
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Alerta de cambios sin guardar */}
         {unsaved && (
@@ -296,7 +375,10 @@ export default function PisoLayoutGeneratorPage() {
               background: #94a3b8;
             }
           `}</style>
-          <div className="flex flex-col gap-3 items-center min-w-max mx-auto">
+          <div
+            className={`flex flex-col gap-3 items-center min-w-max mx-auto ${tieneLabs ? "opacity-60 pointer-events-none select-none" : ""
+              }`}
+          >
             {grid.map((fila, y) => (
               <div key={y} className="flex gap-2 sm:gap-3">
                 {fila.map((celda, x) => (
@@ -304,9 +386,7 @@ export default function PisoLayoutGeneratorPage() {
                     key={celda.id}
                     onMouseDown={(e) => {
                       e.preventDefault();
-                      if (paintMode) {
-                        toggleBloqueado(x, y);
-                      }
+                      handleMouseDown(x, y);
                     }}
                     onMouseEnter={() => handleMouseEnter(x, y)}
                     onContextMenu={(e) => {
@@ -314,8 +394,9 @@ export default function PisoLayoutGeneratorPage() {
                       toggleBloqueado(x, y);
                     }}
                     onClick={() => {
-                      if (celda.bloqueado && !paintMode) {
+                      if (nameBrushMode && celda.bloqueado) {
                         setModalCelda({ x, y, label: celda.label || "" });
+                        return;
                       }
                     }}
                     className={`
@@ -353,7 +434,7 @@ export default function PisoLayoutGeneratorPage() {
         <div className="flex justify-center">
           <button
             onClick={handleSave}
-            disabled={saving || !unsaved}
+            disabled={saving || !unsaved || tieneLabs}
             className="inline-flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white px-6 py-3 rounded-lg shadow-md disabled:opacity-50 disabled:cursor-not-allowed transition font-medium"
           >
             <Save className={`w-5 h-5 ${saving ? 'animate-pulse' : ''}`} />
@@ -426,7 +507,8 @@ export default function PisoLayoutGeneratorPage() {
                 max={MAX_FILAS}
                 value={rows}
                 onChange={(e) => setRows(Number(e.target.value))}
-                className="border border-gray-300 rounded-lg w-full px-3 py-2 focus:ring-2 focus:ring-red-500 focus:border-red-500"
+                disabled={tieneLabs}
+                className="border border-gray-300 rounded-lg w-full px-3 py-2 focus:ring-2 focus:ring-red-500 focus:border-red-500 disabled:opacity-50 disabled:cursor-not-allowed"
               />
             </div>
             <div>
@@ -440,7 +522,8 @@ export default function PisoLayoutGeneratorPage() {
                 max={MAX_COLUMNAS}
                 value={cols}
                 onChange={(e) => setCols(Number(e.target.value))}
-                className="border border-gray-300 rounded-lg w-full px-3 py-2 focus:ring-2 focus:ring-red-500 focus:border-red-500"
+                disabled={tieneLabs}
+                className="border border-gray-300 rounded-lg w-full px-3 py-2 focus:ring-2 focus:ring-red-500 focus:border-red-500 disabled:opacity-50 disabled:cursor-not-allowed"
               />
             </div>
 
@@ -452,7 +535,7 @@ export default function PisoLayoutGeneratorPage() {
                   setGenerating(false);
                 }, 100);
               }}
-              disabled={generating}
+              disabled={generating || tieneLabs}
               className="w-full inline-flex items-center justify-center gap-2 bg-gray-100 hover:bg-gray-200 py-2.5 rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed font-medium text-gray-700"
             >
               <RefreshCw className={`w-4 h-4 ${generating ? 'animate-spin' : ''}`} />
@@ -481,7 +564,7 @@ export default function PisoLayoutGeneratorPage() {
                       setGenerating(false);
                     }, 100);
                   }}
-                  disabled={generating}
+                  disabled={generating || tieneLabs}
                   className="py-2 rounded-lg bg-gray-100 hover:bg-red-50 hover:text-red-700 text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed transition border border-transparent hover:border-red-200"
                 >
                   {preset.label}
@@ -501,10 +584,20 @@ export default function PisoLayoutGeneratorPage() {
                 <input
                   type="checkbox"
                   checked={paintMode}
-                  onChange={() => setPaintMode(!paintMode)}
+                  onChange={() =>
+                    setPaintMode((prev) => {
+                      const next = !prev;
+                      if (next) {
+                        setNameBrushMode(false);
+                        setIsMouseDown(false);
+                      }
+                      return next;
+                    })
+                  }
+                  disabled={tieneLabs}
                   className="sr-only peer"
                 />
-                <div className="w-11 h-6 bg-gray-300 rounded-full peer peer-checked:bg-red-600 after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full shadow-inner"></div>
+                <div className="w-11 h-6 bg-gray-300 rounded-full peer peer-checked:bg-red-600 after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full shadow-inner peer-disabled:opacity-50"></div>
               </label>
             </div>
 
@@ -518,26 +611,90 @@ export default function PisoLayoutGeneratorPage() {
             </div>
           </div>
 
+          {/* Pincel de nombres */}
+          <div className="pt-4 border-t space-y-3">
+            <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+              <div className="flex items-center gap-2">
+                <Paintbrush className="w-4 h-4 text-gray-700" />
+                <span className="text-sm font-medium text-gray-700">Pincel de nombres</span>
+              </div>
+              <label className="relative inline-flex items-center cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={nameBrushMode}
+                  onChange={() =>
+                    setNameBrushMode((prev) => {
+                      const next = !prev;
+                      if (next) {
+                        setPaintMode(false);
+                        setIsMouseDown(false);
+                      }
+                      return next;
+                    })
+                  }
+                  disabled={tieneLabs}
+                  className="sr-only peer"
+                />
+                <div className="w-11 h-6 bg-gray-300 rounded-full peer peer-checked:bg-red-600 after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full shadow-inner peer-disabled:opacity-50"></div>
+              </label>
+            </div>
+            <p className="text-xs text-gray-600 leading-relaxed">
+              Activa este pincel y haz clic sobre una celda bloqueada para abrir el modal de nombre. Solo se puede nombrar cuando el pincel est&aacute; activo.
+            </p>
+          </div>
+
           {/* Quitar bloqueos */}
           <button
             onClick={() => {
-              if (!confirm("¿Deseas quitar todas las zonas bloqueadas?")) return;
-              setGrid((prev) =>
-                prev.map((fila) =>
-                  fila.map((c) =>
-                    c.bloqueado ? { ...c, bloqueado: false, label: "" } : c
-                  )
-                )
-              );
-              setUnsaved(true);
+              openConfirm({
+                title: "Quitar bloqueos",
+                message: "Se quitarán todas las zonas bloqueadas del layout. ¿Deseas continuar?",
+                confirmText: "Quitar bloqueos",
+                cancelText: "Cancelar",
+                onConfirm: () => {
+                  setGrid((prev) =>
+                    prev.map((fila) =>
+                      fila.map((c) =>
+                        c.bloqueado ? { ...c, bloqueado: false, label: "" } : c
+                      )
+                    )
+                  );
+                  setUnsaved(true);
+                },
+              });
             }}
-            className="w-full inline-flex items-center justify-center gap-2 bg-red-50 hover:bg-red-100 text-red-700 py-2.5 rounded-lg transition font-medium border border-red-200"
+            disabled={tieneLabs}
+            className="w-full inline-flex items-center justify-center gap-2 bg-red-50 hover:bg-red-100 text-red-700 py-2.5 rounded-lg transition font-medium border border-red-200 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Trash2 className="w-4 h-4" />
             Quitar todos los bloqueos
           </button>
         </div>
       </aside>
+
+      {/* Modal de confirmación */}
+      {confirmModal.open && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-xl shadow-xl p-6 w-full max-w-md">
+            <h3 className="text-lg font-semibold text-gray-900 mb-2">{confirmModal.title}</h3>
+            <p className="text-sm text-gray-700 mb-5">{confirmModal.message}</p>
+            <div className="flex justify-end gap-2">
+              <button
+                onClick={() => setConfirmModal((prev) => ({ ...prev, open: false }))}
+                className="px-4 py-2 text-sm border border-gray-300 hover:bg-gray-50 rounded-lg transition"
+              >
+                {confirmModal.cancelText ?? "Cancelar"}
+              </button>
+              <button
+                onClick={handleConfirmAccept}
+                className="px-4 py-2 text-sm bg-red-600 hover:bg-red-700 text-white rounded-lg transition"
+              >
+                {confirmModal.confirmText ?? "Confirmar"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
