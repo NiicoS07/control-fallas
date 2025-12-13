@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 
 interface PaginationProps {
   currentPage: number;
@@ -123,7 +123,9 @@ export function usePagination<T>(items: T[], itemsPerPage: number = 10) {
     (currentPage + 1) * itemsPerPage
   );
 
-  const resetPage = () => setCurrentPage(0);
+  // Usar useCallback para evitar que resetPage se recree en cada render
+  // Esto previene loops infinitos cuando resetPage está en dependencias de useEffect
+  const resetPage = useCallback(() => setCurrentPage(0), []);
 
   return {
     currentPage,

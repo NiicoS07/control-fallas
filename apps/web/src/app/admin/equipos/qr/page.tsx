@@ -15,6 +15,8 @@ type Equipo = {
   estado: string;
   laboratorioId?: number | null;
   aulaId?: number | null;
+  laboratorio?: { id: number; nombre: string } | null;
+  aula?: { id: number; nombre: string } | null;
 };
 
 type Laboratorio = {
@@ -90,7 +92,7 @@ export default function QREquiposPage() {
   // Filtros de ubicación
   const [laboratorios, setLaboratorios] = useState<Laboratorio[]>([]);
   const [aulas, setAulas] = useState<Aula[]>([]);
-  const [tipoUbicacion, setTipoUbicacion] = useState<"" | "laboratorio" | "aula">("");
+  const [tipoUbicacion, setTipoUbicacion] = useState<"" | "laboratorio" | "aula" | "sin_ubicacion">("");
   const [laboratorioSeleccionado, setLaboratorioSeleccionado] = useState<number | null>(null);
   const [aulaSeleccionada, setAulaSeleccionada] = useState<number | null>(null);
 
@@ -178,14 +180,26 @@ export default function QREquiposPage() {
     if (filtro === "pendientes" && e.qrImpreso) return false;
     if (filtro === "impresos" && !e.qrImpreso) return false;
 
-    // Filtro de laboratorio
-    if (laboratorioSeleccionado !== null) {
-      if (e.laboratorioId !== laboratorioSeleccionado) return false;
-    }
+    // Filtro de tipo de ubicación
+    if (tipoUbicacion === "laboratorio") {
+      // Solo mostrar equipos que tengan laboratorio
+      if (!e.laboratorio) return false;
 
-    // Filtro de aula
-    if (aulaSeleccionada !== null) {
-      if (e.aulaId !== aulaSeleccionada) return false;
+      // Si hay un laboratorio específico seleccionado, filtrar por ese
+      if (laboratorioSeleccionado !== null && e.laboratorio.id !== laboratorioSeleccionado) {
+        return false;
+      }
+    } else if (tipoUbicacion === "aula") {
+      // Solo mostrar equipos que tengan aula
+      if (!e.aula) return false;
+
+      // Si hay un aula específica seleccionada, filtrar por esa
+      if (aulaSeleccionada !== null && e.aula.id !== aulaSeleccionada) {
+        return false;
+      }
+    } else if (tipoUbicacion === "sin_ubicacion") {
+      // Solo mostrar equipos sin ubicación
+      if (e.laboratorio || e.aula) return false;
     }
 
     return true;
@@ -359,7 +373,7 @@ export default function QREquiposPage() {
             <label className="block text-sm font-medium text-gray-700 mb-2">
               Tipo de ubicación
             </label>
-            <div className="flex gap-2">
+            <div className="flex gap-2 flex-wrap">
               <button
                 onClick={() => {
                   setTipoUbicacion("");
@@ -368,7 +382,7 @@ export default function QREquiposPage() {
                 }}
                 className={`px-4 py-2 rounded-lg text-sm font-medium transition ${
                   tipoUbicacion === ""
-                    ? "bg-gray-600 text-white"
+                    ? "bg-green-500 text-white"
                     : "bg-gray-100 text-gray-700 hover:bg-gray-200"
                 }`}
               >
@@ -401,6 +415,20 @@ export default function QREquiposPage() {
                 }`}
               >
                 Aulas
+              </button>
+              <button
+                onClick={() => {
+                  setTipoUbicacion("sin_ubicacion");
+                  setLaboratorioSeleccionado(null);
+                  setAulaSeleccionada(null);
+                }}
+                className={`px-4 py-2 rounded-lg text-sm font-medium transition ${
+                  tipoUbicacion === "sin_ubicacion"
+                    ? "bg-gray-600 text-white"
+                    : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                }`}
+              >
+                Sin ubicación
               </button>
             </div>
           </div>
@@ -477,14 +505,6 @@ export default function QREquiposPage() {
                   : equipo.tipo?.nombre ?? "—";
               const isSelected = selectedIds.has(equipo.id);
 
-              // Obtener información de ubicación
-              const laboratorioInfo = equipo.laboratorioId
-                ? laboratorios.find((l) => l.id === equipo.laboratorioId)
-                : null;
-              const aulaInfo = equipo.aulaId
-                ? aulas.find((a) => a.id === equipo.aulaId)
-                : null;
-
               return (
                 <label
                   key={equipo.id}
@@ -544,15 +564,13 @@ export default function QREquiposPage() {
                       <p className="text-xs text-gray-500 font-medium">
                         Ubicación
                       </p>
-                      {laboratorioInfo ? (
+                      {equipo.laboratorio ? (
                         <p className="text-sm text-blue-700 font-medium">
-                          {laboratorioInfo.nombre}
-                          {laboratorioInfo.numero ? ` ${laboratorioInfo.numero}` : ""}
+                          {equipo.laboratorio.nombre}
                         </p>
-                      ) : aulaInfo ? (
+                      ) : equipo.aula ? (
                         <p className="text-sm text-purple-700 font-medium">
-                          {aulaInfo.nombre}
-                          {aulaInfo.numero ? ` ${aulaInfo.numero}` : ""}
+                          {equipo.aula.nombre}
                         </p>
                       ) : (
                         <p className="text-sm text-gray-400">Sin asignar</p>
