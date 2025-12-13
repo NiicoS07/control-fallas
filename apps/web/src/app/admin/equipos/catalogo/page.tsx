@@ -363,7 +363,10 @@ export default function CatalogoPage() {
 
   async function loadTipos() {
     try {
-      const res = await fetch("/api/catalogo/tipos");
+      const res = await fetch("/api/catalogo/tipos", {
+        cache: 'no-store',
+        headers: { 'Cache-Control': 'no-cache' }
+      });
       const arr = await res.json();
       setTipos(arr);
       if (arr.length && !tipoId) setTipoId(arr[0].id);
@@ -378,7 +381,10 @@ export default function CatalogoPage() {
       setInitialLoading(true);
       try {
         // UNA SOLA llamada que devuelve todo
-        const res = await fetch("/api/catalogo/all");
+        const res = await fetch("/api/catalogo/all", {
+          cache: 'no-store',
+          headers: { 'Cache-Control': 'no-cache' }
+        });
         const data = await res.json();
 
         // Configurar tipos
@@ -426,7 +432,10 @@ export default function CatalogoPage() {
     if (marcasCache[tipoId]) {
       setMarcas(marcasCache[tipoId]);
     } else {
-      fetch(`/api/catalogo/marcas?tipoId=${tipoId}`)
+      fetch(`/api/catalogo/marcas?tipoId=${tipoId}`, {
+        cache: 'no-store',
+        headers: { 'Cache-Control': 'no-cache' }
+      })
         .then((r) => r.json())
         .then((data) => {
           setMarcas(data);
@@ -445,7 +454,10 @@ export default function CatalogoPage() {
     if (modelosCache[key]) {
       setModelos(modelosCache[key]);
     } else {
-      fetch(`/api/catalogo/modelos?marcaId=${marcaId}&tipoId=${tipoId}`)
+      fetch(`/api/catalogo/modelos?marcaId=${marcaId}&tipoId=${tipoId}`, {
+        cache: 'no-store',
+        headers: { 'Cache-Control': 'no-cache' }
+      })
         .then((r) => r.json())
         .then((data) => {
           setModelos(data);
@@ -582,7 +594,10 @@ export default function CatalogoPage() {
     setLoading(false);
     if (res.ok) {
       setModal(null);
-      const arr = await fetch(`/api/catalogo/marcas?tipoId=${tipoId}`).then((r) => r.json());
+      const arr = await fetch(`/api/catalogo/marcas?tipoId=${tipoId}`, {
+        cache: 'no-store',
+        headers: { 'Cache-Control': 'no-cache' }
+      }).then((r) => r.json());
       setMarcas(arr);
       // Actualizar cache
       setMarcasCache((prev) => ({ ...prev, [tipoId]: arr }));
@@ -601,7 +616,10 @@ export default function CatalogoPage() {
       if (!res.ok) return alert(out.error || "No se pudo eliminar la marca.");
       if (marcaId === id) setMarcaId(null);
       if (tipoId) {
-        const arr = await fetch(`/api/catalogo/marcas?tipoId=${tipoId}`).then((r) => r.json());
+        const arr = await fetch(`/api/catalogo/marcas?tipoId=${tipoId}`, {
+          cache: 'no-store',
+          headers: { 'Cache-Control': 'no-cache' }
+        }).then((r) => r.json());
         setMarcas(arr);
         // Actualizar cache
         setMarcasCache((prev) => ({ ...prev, [tipoId]: arr }));
@@ -630,7 +648,10 @@ export default function CatalogoPage() {
     setLoading(false);
     if (res.ok) {
       setModal(null);
-      const arr = await fetch(`/api/catalogo/modelos?marcaId=${marcaId}&tipoId=${tipoId}`).then((r) =>
+      const arr = await fetch(`/api/catalogo/modelos?marcaId=${marcaId}&tipoId=${tipoId}`, {
+        cache: 'no-store',
+        headers: { 'Cache-Control': 'no-cache' }
+      }).then((r) =>
         r.json()
       );
       setModelos(arr);
@@ -651,7 +672,10 @@ export default function CatalogoPage() {
       const out = await res.json().catch(() => ({}));
       if (!res.ok) return alert(out.error || "No se pudo eliminar el modelo.");
       if (tipoId && marcaId) {
-        const arr = await fetch(`/api/catalogo/modelos?marcaId=${marcaId}&tipoId=${tipoId}`).then((r) =>
+        const arr = await fetch(`/api/catalogo/modelos?marcaId=${marcaId}&tipoId=${tipoId}`, {
+          cache: 'no-store',
+          headers: { 'Cache-Control': 'no-cache' }
+        }).then((r) =>
           r.json()
         );
         setModelos(arr);
