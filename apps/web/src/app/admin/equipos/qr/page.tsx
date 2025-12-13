@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Download, QrCode, Loader2, CheckCircle2, Clock } from "lucide-react";
+import { Pagination, usePagination } from "@/app/components/Pagination";
 
 type Equipo = {
   id: number;
@@ -91,6 +92,7 @@ export default function QREquiposPage() {
 
   // Filtros de ubicación
   const [laboratorios, setLaboratorios] = useState<Laboratorio[]>([]);
+  const [labsConEquipos, setLabsConEquipos] = useState<Laboratorio[]>([]);
   const [aulas, setAulas] = useState<Aula[]>([]);
   const [tipoUbicacion, setTipoUbicacion] = useState<"" | "laboratorio" | "aula" | "sin_ubicacion">("");
   const [laboratorioSeleccionado, setLaboratorioSeleccionado] = useState<number | null>(null);
@@ -147,10 +149,21 @@ export default function QREquiposPage() {
       if (!res.ok) throw new Error(String(res.status));
       const data = (await res.json()) as Equipo[];
       // Filtrar solo equipos con codigoQR
-      setEquipos(data.filter((e) => e.codigoQR));
+      const conQR = data.filter((e) => e.codigoQR);
+      setEquipos(conQR);
+
+      // Laboratorios con equipos con QR
+      const labsSet = new Map<number, { id: number; nombre: string }>();
+      conQR.forEach((eq) => {
+        if (eq.laboratorio?.id) {
+          labsSet.set(eq.laboratorio.id, { id: eq.laboratorio.id, nombre: eq.laboratorio.nombre });
+        }
+      });
+      setLabsConEquipos(Array.from(labsSet.values()));
     } catch (e) {
       console.error("Error al obtener equipos:", e);
       setEquipos([]);
+      setLabsConEquipos([]);
     } finally {
       setLoading(false);
     }
@@ -205,12 +218,80 @@ export default function QREquiposPage() {
     return true;
   });
 
+  const {
+    currentPage,
+    setCurrentPage,
+    totalPages,
+    paginatedItems: equiposPaginados,
+    itemsPerPage,
+    totalItems,
+  } = usePagination(equiposFiltrados, 15);
+
   const equiposPendientes = equipos.filter((e) => !e.qrImpreso).length;
   const equiposImpresos = equipos.filter((e) => e.qrImpreso).length;
+  const [modalLabOpen, setModalLabOpen] = useState(false);
+  const [laboratorioDescarga, setLaboratorioDescarga] = useState<string>("");
+  const [generatingByLab, setGeneratingByLab] = useState(false);
 
   const showModal = (title: string, description?: React.ReactNode, variant: "default" | "danger" | "success" = "default") => {
     setModalConfig({ title, description, variant });
     setModalOpen(true);
+  };
+
+  const generarPDFPorLaboratorio = async () => {
+    if (!laboratorioDescarga) {
+      showModal("Selecciona un laboratorio", "Elige un laboratorio para descargar sus códigos.", "danger");
+      return;
+    }
+
+    const labId = Number(laboratorioDescarga);
+    const ids = equipos.filter((e) => e.laboratorio?.id === labId && e.codigoQR).map((e) => e.id);
+
+    if (ids.length === 0) {
+      showModal("Sin equipos con QR", "Este laboratorio no tiene equipos con código QR.", "danger");
+      return;
+    }
+
+    setGeneratingByLab(true);
+    try {
+      const res = await fetch("/api/equipos_api/generar-qr-pdf", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ equipoIds: ids }),
+      });
+
+      if (!res.ok) {
+        throw new Error("Error al generar PDF");
+      }
+
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `equipos-qr-lab-${labId}-${Date.now()}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+
+      await new Promise((r) => setTimeout(r, 500));
+      await cargarEquipos();
+      showModal(
+        "PDF generado exitosamente",
+        <>
+          <p className="mb-2">Se generó el PDF con los equipos del laboratorio seleccionado.</p>
+          <p className="text-gray-600">Los equipos han sido marcados como impresos.</p>
+        </>,
+        "success"
+      );
+    } catch (error) {
+      console.error("Error al generar PDF por laboratorio:", error);
+      showModal("Error al generar PDF", "Ocurrió un problema al generar el archivo.", "danger");
+    } finally {
+      setGeneratingByLab(false);
+      setModalLabOpen(false);
+      setLaboratorioDescarga("");
+    }
   };
 
   const generarPDF = async () => {
@@ -301,23 +382,33 @@ export default function QREquiposPage() {
           </p>
         </div>
 
-        <button
-          onClick={generarPDF}
-          disabled={selectedIds.size === 0 || generatingPDF}
-          className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg bg-red-600 hover:bg-red-700 text-white font-medium shadow disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          {generatingPDF ? (
-            <>
-              <Loader2 className="w-4 h-4 animate-spin" />
-              Generando PDF...
-            </>
-          ) : (
-            <>
-              <Download className="w-4 h-4" />
-              Descargar PDF ({selectedIds.size})
-            </>
-          )}
-        </button>
+        <div className="flex flex-col sm:flex-row gap-2">
+          <button
+            onClick={generarPDF}
+            disabled={selectedIds.size === 0 || generatingPDF}
+            className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg bg-red-600 hover:bg-red-700 text-white font-medium shadow disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {generatingPDF ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                Generando PDF...
+              </>
+            ) : (
+              <>
+                <Download className="w-4 h-4" />
+                Descargar PDF ({selectedIds.size})
+              </>
+            )}
+          </button>
+
+          <button
+            onClick={() => setModalLabOpen(true)}
+            className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg border border-gray-300 bg-white text-gray-800 hover:bg-gray-50 font-medium shadow"
+          >
+            <Download className="w-4 h-4" />
+            Descargar Códigos por Espacio
+          </button>
+        </div>
       </div>
 
       <div className="bg-white border rounded-xl p-5 shadow-sm">
@@ -498,7 +589,7 @@ export default function QREquiposPage() {
           </div>
         ) : (
           <div className="space-y-2">
-            {equiposFiltrados.map((equipo) => {
+            {equiposPaginados.map((equipo) => {
               const tipoTxt =
                 typeof equipo.tipo === "string"
                   ? equipo.tipo
@@ -585,6 +676,61 @@ export default function QREquiposPage() {
                 </label>
               );
             })}
+
+            <Pagination
+              currentPage={currentPage}
+              totalPages={totalPages}
+              onPageChange={setCurrentPage}
+              totalItems={totalItems}
+              itemsPerPage={itemsPerPage}
+              className="pt-2 border-t border-gray-200"
+            />
+          </div>
+        )}
+
+        {modalLabOpen && (
+          <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
+            <div className="w-full max-w-md rounded-xl bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-700 shadow-lg">
+              <div className="px-5 py-4 border-b border-gray-200 dark:border-zinc-700">
+                <h3 className="text-lg font-semibold text-gray-900 dark:text-white">Descargar códigos por espacio</h3>
+                <p className="text-sm text-gray-600 dark:text-gray-400">Elige un laboratorio y genera el PDF con todos sus equipos con QR.</p>
+              </div>
+              <div className="px-5 py-4 space-y-3">
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                  Laboratorio
+                </label>
+                <select
+                  value={laboratorioDescarga}
+                  onChange={(e) => setLaboratorioDescarga(e.target.value)}
+                  className="w-full rounded-lg border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 text-sm text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-red-500"
+                >
+                  <option value="">Selecciona un laboratorio</option>
+                  {labsConEquipos.map((lab) => (
+                    <option key={lab.id} value={lab.id}>
+                      {lab.nombre}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="px-5 py-4 flex items-center justify-end gap-2 border-t border-gray-200 dark:border-zinc-700">
+                <button
+                  onClick={() => {
+                    setModalLabOpen(false);
+                    setLaboratorioDescarga("");
+                  }}
+                  className="h-9 px-3 rounded-lg border border-gray-300 dark:border-zinc-700 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-zinc-800"
+                >
+                  Cancelar
+                </button>
+                <button
+                  onClick={generarPDFPorLaboratorio}
+                  disabled={!laboratorioDescarga || generatingByLab}
+                  className="h-9 px-4 rounded-lg bg-red-600 text-white text-sm font-semibold hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {generatingByLab ? "Generando..." : "Descargar"}
+                </button>
+              </div>
+            </div>
           </div>
         )}
       </div>
