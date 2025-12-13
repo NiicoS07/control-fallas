@@ -432,7 +432,11 @@ export default function EstadisticasPage() {
           exporting ||
           previewCount === null ||
           previewCount === 0 ||
-          (filtrosExport.fechaInicio && filtrosExport.fechaFin && filtrosExport.fechaInicio > filtrosExport.fechaFin)
+          Boolean(
+            filtrosExport.fechaInicio &&
+            filtrosExport.fechaFin &&
+            filtrosExport.fechaInicio > filtrosExport.fechaFin
+          )
         }
       />
 
