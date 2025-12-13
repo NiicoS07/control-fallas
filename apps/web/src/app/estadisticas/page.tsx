@@ -52,6 +52,24 @@ interface EstadisticasData {
     cantidad: number;
     porcentaje: number;
   }>;
+  estadisticasSemanales?: Array<{
+    semana: string;
+    total: number;
+    pendientes: number;
+    enRevision: number;
+    reparados: number;
+    cerrados: number;
+    cancelados: number;
+  }>;
+  estadisticasDiarias?: Array<{
+    dia: string;
+    total: number;
+    pendientes: number;
+    enRevision: number;
+    reparados: number;
+    cerrados: number;
+    cancelados: number;
+  }>;
 }
 
 const COLORS = ['#ef4444', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6'];
@@ -150,6 +168,7 @@ export default function EstadisticasPage() {
     open: false,
     formato: null,
   });
+  const [chartMode, setChartMode] = useState<'meses' | 'semanas' | 'dias'>('meses');
 
   useEffect(() => {
     async function fetchEstadisticas() {
@@ -166,7 +185,11 @@ export default function EstadisticasPage() {
         }
 
         const data = await response.json();
-        setStats(data);
+        setStats({
+          ...data,
+          estadisticasSemanales: data.estadisticasSemanales ?? [],
+          estadisticasDiarias: data.estadisticasDiarias ?? [],
+        });
       } catch (err: any) {
         console.error('Error al cargar estadísticas:', err);
         setError(err.message || 'Error al cargar las estadísticas');
@@ -503,75 +526,163 @@ export default function EstadisticasPage() {
         </div>
       </div>
 
-      {/* Gráfica de evolución mensual - RF010 */}
-      <div className="mb-6 bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg shadow-sm p-6">
-        <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
-          Evolución Mensual de Tickets
-        </h3>
-        <ResponsiveContainer width="100%" height={300}>
-          <LineChart data={stats.estadisticasMensuales}>
-            <CartesianGrid strokeDasharray="3 3" className="stroke-gray-200 dark:stroke-zinc-700" />
-            <XAxis dataKey="mes" className="text-xs" />
-            <YAxis className="text-xs" />
-            <Tooltip
-              contentStyle={{
-                backgroundColor: 'rgba(255, 255, 255, 0.95)',
-                border: '1px solid #e5e7eb',
-                borderRadius: '0.5rem',
-              }}
-            />
-            <Legend />
-            <Line type="monotone" dataKey="total" stroke="#3b82f6" strokeWidth={2} name="Total" />
-            <Line type="monotone" dataKey="cerrados" stroke="#10b981" strokeWidth={2} name="Cerrados" />
-            <Line type="monotone" dataKey="pendientes" stroke="#f59e0b" strokeWidth={2} name="Pendientes" />
-          </LineChart>
-        </ResponsiveContainer>
+      {/* Gráfica de evolución - meses / semanas / días */}
+      <div className="mb-6 bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg shadow-sm p-6 overflow-hidden">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
+            {chartMode === 'meses'
+              ? 'Evolución Mensual de Tickets'
+              : chartMode === 'semanas'
+              ? 'Evolución Semanal de Tickets'
+              : 'Evolución Diaria de Tickets'}
+          </h3>
+          <div className="inline-flex rounded-lg border border-gray-200 dark:border-zinc-700 overflow-hidden shrink-0">
+            <button
+              type="button"
+              onClick={() => setChartMode('meses')}
+              className={`px-3 py-1.5 text-xs font-semibold transition ${
+                chartMode === 'meses'
+                  ? 'bg-red-700 text-white'
+                  : 'bg-white text-gray-700 hover:bg-gray-50 dark:bg-zinc-800 dark:text-gray-200 dark:hover:bg-zinc-700'
+              }`}
+            >
+              Meses
+            </button>
+            <button
+              type="button"
+              onClick={() => setChartMode('semanas')}
+              className={`px-3 py-1.5 text-xs font-semibold transition ${
+                chartMode === 'semanas'
+                  ? 'bg-red-700 text-white'
+                  : 'bg-white text-gray-700 hover:bg-gray-50 dark:bg-zinc-800 dark:text-gray-200 dark:hover:bg-zinc-700'
+              }`}
+            >
+              Semanas
+            </button>
+            <button
+              type="button"
+              onClick={() => setChartMode('dias')}
+              className={`px-3 py-1.5 text-xs font-semibold transition ${
+                chartMode === 'dias'
+                  ? 'bg-red-700 text-white'
+                  : 'bg-white text-gray-700 hover:bg-gray-50 dark:bg-zinc-800 dark:text-gray-200 dark:hover:bg-zinc-700'
+              }`}
+            >
+              Días
+            </button>
+          </div>
+        </div>
+
+        {(() => {
+          const chartData =
+            chartMode === 'meses'
+              ? stats.estadisticasMensuales
+              : chartMode === 'semanas'
+              ? stats.estadisticasSemanales
+              : stats.estadisticasDiarias;
+          const hasData = chartData && chartData.length > 0;
+
+          if (!hasData) {
+            return (
+              <div className="text-sm text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-zinc-900 border border-dashed border-gray-200 dark:border-zinc-700 rounded-lg p-4">
+                No hay datos {chartMode === 'meses' ? 'mensuales' : chartMode === 'semanas' ? 'semanales' : 'diarios'} disponibles.
+              </div>
+            );
+          }
+
+          return (
+            <div className="overflow-x-auto">
+              <div className="min-w-[320px]">
+                <ResponsiveContainer width="100%" height={300}>
+                  <LineChart data={chartData}>
+                    <CartesianGrid strokeDasharray="3 3" className="stroke-gray-200 dark:stroke-zinc-700" />
+                    <XAxis dataKey={chartMode === 'meses' ? 'mes' : chartMode === 'semanas' ? 'semana' : 'dia'} className="text-xs" />
+                    <YAxis className="text-xs" />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: 'rgba(255, 255, 255, 0.95)',
+                        border: '1px solid #e5e7eb',
+                        borderRadius: '0.5rem',
+                      }}
+                    />
+                    <Legend />
+                    <Line type="monotone" dataKey="total" stroke="#3b82f6" strokeWidth={2} name="Total" />
+                    <Line type="monotone" dataKey="cerrados" stroke="#10b981" strokeWidth={2} name="Cerrados" />
+                    <Line type="monotone" dataKey="pendientes" stroke="#f59e0b" strokeWidth={2} name="Pendientes" />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       {/* Gráficas por piso y tipo */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
         {/* Tickets por Piso */}
-        <div className="bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg shadow-sm p-6">
+        <div className="bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg shadow-sm p-6 overflow-hidden">
           <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
             Tickets por Piso
           </h3>
-          <ResponsiveContainer width="100%" height={300}>
-            <BarChart data={stats.pisos}>
-              <CartesianGrid strokeDasharray="3 3" className="stroke-gray-200 dark:stroke-zinc-700" />
-              <XAxis dataKey="piso" className="text-xs" />
-              <YAxis className="text-xs" />
-              <Tooltip
+          <div className="overflow-x-auto">
+            <div className="min-w-[320px]">
+              <ResponsiveContainer width="100%" height={300}>
+                <BarChart data={stats.pisos}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#3f3f46" strokeOpacity={0.35} />
+                  <XAxis dataKey="piso" className="text-xs" tick={{ fill: '#d4d4d8' }} />
+                  <YAxis className="text-xs" tick={{ fill: '#d4d4d8' }} />
+                  <Tooltip
+                    cursor={{ fill: 'rgba(63,63,70,0.35)' }}
                 contentStyle={{
-                  backgroundColor: 'rgba(255, 255, 255, 0.95)',
-                  border: '1px solid #e5e7eb',
+                  backgroundColor: 'rgba(24, 24, 27, 0.9)',
+                  border: '1px solid #3f3f46',
                   borderRadius: '0.5rem',
+                  color: '#e5e7eb',
                 }}
               />
-              <Bar dataKey="cantidad" fill="#ef4444" name="Tickets" />
-            </BarChart>
-          </ResponsiveContainer>
+                <Bar
+                  dataKey="cantidad"
+                  fill="#ef4444"
+                  activeBar={{ fill: '#ef4444', opacity: 0.9 }}
+                  name="Tickets"
+                />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
         </div>
 
         {/* Tickets por Tipo de Equipo */}
-        <div className="bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg shadow-sm p-6">
+        <div className="bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg shadow-sm p-6 overflow-hidden">
           <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
-            Top 10 Tipos de Equipo con Fallas
+            Tipos de Equipo con más Fallas
           </h3>
-          <ResponsiveContainer width="100%" height={300}>
-            <BarChart data={stats.tipos}>
-              <CartesianGrid strokeDasharray="3 3" className="stroke-gray-200 dark:stroke-zinc-700" />
-              <XAxis dataKey="tipo" className="text-xs" angle={-45} textAnchor="end" height={100} />
-              <YAxis className="text-xs" />
-              <Tooltip
+          <div className="overflow-x-auto">
+            <div className="min-w-[320px]">
+              <ResponsiveContainer width="100%" height={300}>
+                <BarChart data={stats.tipos}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#3f3f46" strokeOpacity={0.35} />
+                  <XAxis dataKey="tipo" className="text-xs" angle={-45} textAnchor="end" height={100} tick={{ fill: '#d4d4d8' }} />
+                  <YAxis className="text-xs" tick={{ fill: '#d4d4d8' }} />
+                  <Tooltip
+                    cursor={{ fill: 'rgba(63,63,70,0.35)' }}
                 contentStyle={{
-                  backgroundColor: 'rgba(255, 255, 255, 0.95)',
-                  border: '1px solid #e5e7eb',
+                  backgroundColor: 'rgba(24, 24, 27, 0.9)',
+                  border: '1px solid #3f3f46',
                   borderRadius: '0.5rem',
+                  color: '#e5e7eb',
                 }}
               />
-              <Bar dataKey="cantidad" fill="#3b82f6" name="Tickets" />
-            </BarChart>
-          </ResponsiveContainer>
+                <Bar
+                  dataKey="cantidad"
+                  fill="#3b82f6"
+                  activeBar={{ fill: '#3b82f6', opacity: 0.9 }}
+                  name="Tickets"
+                />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -580,7 +691,7 @@ export default function EstadisticasPage() {
         {/* Distribución por Estado */}
         <div className="bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg shadow-sm p-6">
           <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
-            Distribución por Estado
+            Distribución por Estado de Tickets
           </h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
             {/* Gráfico de Pie */}
@@ -633,41 +744,39 @@ export default function EstadisticasPage() {
         </div>
 
         {/* Top Ubicaciones con Fallas */}
-        <div className="bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg shadow-sm p-6">
+        <div className="bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg shadow-sm p-6 overflow-hidden">
           <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
-            Top 10 Ubicaciones con Fallas
+            Ubicaciones con más Fallas
           </h3>
-          <ResponsiveContainer width="100%" height={300}>
-            <BarChart data={stats.ubicaciones} layout="vertical">
-              <CartesianGrid strokeDasharray="3 3" className="stroke-gray-200 dark:stroke-zinc-700" />
-              <XAxis type="number" className="text-xs" />
-              <YAxis dataKey="ubicacion" type="category" className="text-xs" width={120} />
-              <Tooltip
+          <div className="overflow-x-auto">
+            <div className="min-w-[320px]">
+              <ResponsiveContainer width="100%" height={300}>
+                <BarChart data={stats.ubicaciones} layout="vertical">
+                  <CartesianGrid strokeDasharray="3 3" stroke="#3f3f46" strokeOpacity={0.35} />
+                  <XAxis type="number" className="text-xs" tick={{ fill: '#d4d4d8' }} />
+                  <YAxis dataKey="ubicacion" type="category" className="text-xs" width={120} tick={{ fill: '#d4d4d8' }} />
+                  <Tooltip
+                    cursor={{ fill: 'rgba(63,63,70,0.35)' }}
                 contentStyle={{
-                  backgroundColor: 'rgba(255, 255, 255, 0.95)',
-                  border: '1px solid #e5e7eb',
+                  backgroundColor: 'rgba(24, 24, 27, 0.9)',
+                  border: '1px solid #3f3f46',
                   borderRadius: '0.5rem',
+                  color: '#e5e7eb',
                 }}
               />
-              <Bar dataKey="cantidad" fill="#10b981" name="Tickets" />
-            </BarChart>
-          </ResponsiveContainer>
+                <Bar
+                  dataKey="cantidad"
+                  fill="#10b981"
+                  activeBar={{ fill: '#10b981', opacity: 0.9 }}
+                  name="Tickets"
+                />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
         </div>
       </div>
 
-      {/* Tarjeta adicional: Promedio de Resolución */}
-      <div className="bg-gradient-to-br from-purple-50 to-purple-100 dark:from-purple-900/20 dark:to-purple-800/20 border border-purple-200 dark:border-purple-900/40 rounded-lg shadow-sm p-6 text-center">
-        <TrendingUp className="w-12 h-12 text-purple-600 dark:text-purple-400 mx-auto mb-3" />
-        <h3 className="text-sm font-medium text-purple-800 dark:text-purple-300 mb-2">
-          Tiempo Promedio de Resolución
-        </h3>
-        <p className="text-4xl font-bold text-purple-900 dark:text-purple-200">
-          {stats.promedioDiasResolucion}
-          <span className="text-xl font-normal text-purple-700 dark:text-purple-400 ml-2">
-            días
-          </span>
-        </p>
-      </div>
     </div>
   );
 }
