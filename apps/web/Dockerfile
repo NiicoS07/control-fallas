@@ -42,6 +42,9 @@ ENV NEXTAUTH_SECRET=$NEXTAUTH_SECRET
 
 RUN npm run build:web
 
+# Debug: locate standalone output before copying
+RUN find /app/apps/web/.next -type d -name "standalone" 2>/dev/null || echo "standalone not found" && ls /app/apps/web/.next/
+
 # Stage 3: Production runner
 FROM node:20-alpine AS runner
 RUN apk add --no-cache openssl
