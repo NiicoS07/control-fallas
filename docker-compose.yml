@@ -28,6 +28,10 @@ services:
       dockerfile: apps/web/Dockerfile
       args:
         DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+        GMAIL_USER: ${GMAIL_USER}
+        GMAIL_APP_PASSWORD: ${GMAIL_APP_PASSWORD}
+        NEXTAUTH_URL: ${NEXTAUTH_URL}
+        NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
     container_name: cf_next
     restart: unless-stopped
     depends_on:
