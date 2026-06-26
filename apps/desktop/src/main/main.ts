@@ -8,6 +8,10 @@ const store = new Store();
 let mainWindow: BrowserWindow | null = null;
 
 function createWindow() {
+  const iconPath = app.isPackaged
+    ? path.join(process.resourcesPath, 'icon.ico')
+    : path.join(__dirname, '../../public/icon.ico');
+
   mainWindow = new BrowserWindow({
     width: 1200,
     height: 800,
@@ -21,7 +25,9 @@ function createWindow() {
     show: false, // No mostrar hasta que esté listo
     backgroundColor: '#f9fafb', // Mismo color que la web
     titleBarStyle: 'default',
-    // icon: path.join(__dirname, '../../public/icon.png'), // Comentado temporalmente
+    autoHideMenuBar: true,
+    resizable: true,
+    icon: iconPath,
   });
 
   // En desarrollo, cargar desde webpack dev server
@@ -31,16 +37,20 @@ function createWindow() {
   if (isDevelopment) {
     console.log('Modo desarrollo: cargando desde http://localhost:3001');
     mainWindow.loadURL('http://localhost:3001');
-    mainWindow.webContents.openDevTools();
   } else {
     console.log('Modo producción: cargando desde archivo local');
     // En producción, cargar el HTML compilado
     mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'));
   }
 
+  mainWindow.webContents.on('did-fail-load', (_event, errorCode, errorDescription) => {
+    console.error('Fallo al cargar renderer', { errorCode, errorDescription });
+  });
+
   // Mostrar ventana cuando esté lista
   mainWindow.once('ready-to-show', () => {
     mainWindow?.show();
+    mainWindow?.maximize();
   });
 
   mainWindow.on('closed', () => {

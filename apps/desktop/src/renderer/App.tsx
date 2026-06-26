@@ -18,7 +18,10 @@ function App() {
     try {
       const savedUser = await window.electronAPI.store.get('user');
       if (savedUser) {
-        console.log('[App] sesion guardada encontrada:', savedUser.email || savedUser.username || savedUser.id);
+        console.log(
+          '[App] sesion guardada encontrada:',
+          savedUser.email || savedUser.username || savedUser.id
+        );
         setUser(savedUser);
       }
     } catch (error) {

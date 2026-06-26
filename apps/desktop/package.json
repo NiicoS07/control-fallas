@@ -51,6 +51,7 @@
   "build": {
     "appId": "cl.inacap.control-fallas",
     "productName": "Control de Fallas - Profesores",
+    "npmRebuild": false,
     "directories": {
       "output": "release"
     },
