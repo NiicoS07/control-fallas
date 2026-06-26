@@ -26,6 +26,8 @@ services:
     build:
       context: .
       dockerfile: apps/web/Dockerfile
+      args:
+        DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
     container_name: cf_next
     restart: unless-stopped
     depends_on:
