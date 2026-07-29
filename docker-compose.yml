@@ -98,8 +98,8 @@ services:
       - "443:443"
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
-      # Mount SSL certs here when ready:
-      # - ./nginx/certs:/etc/nginx/certs:ro
+      - ./nginx/www:/var/www/certbot
+      - /etc/letsencrypt:/etc/letsencrypt:ro
     networks:
       - internal
 
