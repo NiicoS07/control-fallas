@@ -44,7 +44,7 @@ Esto genera:
 
 La app se conecta a la API de Next.js para autenticar:
 - **Desarrollo**: `http://localhost:3000/api/auth/*`
-- **Producción**: `https://control-fallas.vercel.app/api/auth/*`
+- **Producción**: `https://control-fallas.dev/api/auth/*`
 
 La sesión se guarda localmente usando `electron-store` y persiste hasta que el usuario cierre sesión.
 

@@ -53,7 +53,7 @@ lib/
 ## Configuración
 
 ### Backend API
-La aplicación se conecta al backend en: `https://control-fallas.vercel.app/api`
+La aplicación se conecta al backend en: `https://control-fallas.dev/api`
 
 ### Endpoints utilizados:
 - `POST /auth/login` - Inicio de sesión

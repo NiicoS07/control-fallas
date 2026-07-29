@@ -5,7 +5,7 @@
  *
  * Opciones:
  * 1. Desarrollo local: http://localhost:3000
- * 2. ProducciÃ³n (Vercel): https://control-fallas.vercel.app
+ * 2. ProducciÃ³n: https://control-fallas.dev
  *
  * Para cambiar el servidor, modifica la variable API_BASE_URL o usa
  * una variable de entorno.
@@ -14,8 +14,10 @@
 // URL por defecto segÃºn el entorno
 const DEFAULT_URLS = {
   development: 'http://localhost:3000',
-  production: 'https://control-fallas.vercel.app',
+  production: 'https://control-fallas.dev',
 };
+
+const LEGACY_PRODUCTION_URL = 'https://control-fallas.vercel.app';
 
 /**
  * Obtiene la URL base de la API
@@ -36,6 +38,10 @@ export function getApiUrl(): string {
   try {
     const savedUrl = localStorage.getItem('api_url');
     if (savedUrl) {
+      if (savedUrl === LEGACY_PRODUCTION_URL) {
+        localStorage.setItem('api_url', DEFAULT_URLS.production);
+        return DEFAULT_URLS.production;
+      }
       return savedUrl;
     }
   } catch (e) {
@@ -96,7 +102,5 @@ export async function checkServerHealth(url?: string): Promise<boolean> {
 }
 // Exportar la URL actual (se evalÃºa cada vez que se importa)
 export const API_URL = getApiUrl();
-
-
 
 

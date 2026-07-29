@@ -3,7 +3,7 @@ import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 class ApiService {
-  static const String baseUrl = 'https://control-fallas.vercel.app/api';
+  static const String baseUrl = 'https://control-fallas.dev/api';
   final FlutterSecureStorage _storage = const FlutterSecureStorage();
 
   // Obtener token almacenado

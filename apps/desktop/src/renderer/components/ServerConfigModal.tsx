@@ -14,8 +14,8 @@ const PRESET_SERVERS = [
     description: 'Servidor en tu computadora',
   },
   {
-    name: 'Producción (Vercel)',
-    url: 'https://control-fallas.vercel.app',
+    name: 'Producción',
+    url: 'https://control-fallas.dev',
     description: 'Servidor en la nube',
   },
 ];
