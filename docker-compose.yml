@@ -91,7 +91,7 @@ services:
 
   # ── Prisma migrations ─────────────────────────────────────────────────────
   migrate:
-    image: node:20-alpine
+    image: node:20-bookworm-slim
     working_dir: /app
     volumes:
       - .:/app
@@ -100,6 +100,12 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      ADMIN_NOMBRE: ${ADMIN_NOMBRE}
+      ADMIN_APELLIDO: ${ADMIN_APELLIDO}
+      ADMIN_RUT: ${ADMIN_RUT}
+      ADMIN_TELEFONO: ${ADMIN_TELEFONO}
     networks:
       - internal
     command: ["npm", "exec", "--", "prisma", "migrate", "deploy", "--schema=prisma/schema.prisma"]
