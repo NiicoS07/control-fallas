@@ -1,5 +1,3 @@
-version: "3.9"
-
 services:
   # ── PostgreSQL ─────────────────────────────────────────────────────────────
   postgres:
@@ -90,6 +88,21 @@ services:
       - internal
     expose:
       - "3001"
+
+  # ── Prisma migrations ─────────────────────────────────────────────────────
+  migrate:
+    image: node:20-alpine
+    working_dir: /app
+    volumes:
+      - .:/app
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    networks:
+      - internal
+    command: ["npm", "exec", "--", "prisma", "migrate", "deploy", "--schema=prisma/schema.prisma"]
 
   # ── Nginx ──────────────────────────────────────────────────────────────────
   nginx:
