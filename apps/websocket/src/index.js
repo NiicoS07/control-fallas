@@ -16,10 +16,16 @@ const effectiveAt = process.env.REALTIME_EFFECTIVE_AT || new Date().toISOString(
 const keys = Object.fromEntries((process.env.CF_INTERNAL_EVENT_KEYS || '').split(',').filter(Boolean).map(v => {
   const [id, secret] = v.split(':'); return [id, secret];
 }));
+const dispatchKeyId = Object.keys(keys)[0] || null;
+const dispatchSecret = dispatchKeyId ? keys[dispatchKeyId] : null;
+const dispatchUrl = process.env.CF_INTERNAL_EVENTS_URL || `http://localhost:${port}/internal/events`;
+const dispatchLeaseMs = 15_000;
+const dispatchBatchSize = 25;
 const socketsByPrincipal = new Map();
 let ready = false;
 let currentConfig;
-let metrics = { accepted: 0, rejected: 0, emitted: 0, retries: 0, revocations: 0 };
+let dispatchWarned = false;
+let metrics = { accepted: 0, rejected: 0, emitted: 0, retries: 0, revocations: 0, dispatched: 0, dispatchRetries: 0, dispatchDeadLetter: 0, backlog: {} };
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 const room = (tenantId, scope, resourceId) => resourceId ? `tenant:${tenantId}:${scope}:${resourceId}` : `tenant:${tenantId}:${scope}`;
@@ -107,7 +113,100 @@ async function emitBatch() { if (currentConfig?.mode === 'rest_only' && currentC
   LIMIT 25 FOR UPDATE OF current SKIP LOCKED
 ) UPDATE socket_acceptances s SET status='PROCESSING', attempts=attempts+1, "leaseOwner"=$1, "leaseExpiresAt"=now()+interval '15 seconds' FROM c WHERE s.id=c.id RETURNING s.*`, owner); for (const row of rows) { try { if (hash(row.eventFrameBytes)!==row.eventFrameSha256) throw new Error('FRAME_HASH_MISMATCH'); io.to(row.destinationKey).emit('domain.event', Buffer.from(row.eventFrameBytes)); await prisma.socketAcceptance.updateMany({where:{id:row.id,leaseOwner:owner,status:'PROCESSING'},data:{status:'EMITTED',emittedAt:new Date(),leaseOwner:null,leaseExpiresAt:null}}); metrics.emitted++; } catch(e) { metrics.retries++; await prisma.socketAcceptance.updateMany({where:{id:row.id,leaseOwner:owner},data:{status:'RECEIVED',lastError:String(e.message),leaseOwner:null,leaseExpiresAt:null}}); } } }
 async function revoke() { const owner=randomUUID(); for (const table of ['sessionRevocation','principalRevocation']) { const rows=await prisma[table].findMany({where:{OR:[{status:'PENDING'},{status:'PROCESSING',leaseExpiresAt:{lt:new Date()}}]},take:25}); for(const r of rows){ await prisma[table].update({where:{controlId:r.controlId},data:{status:'PROCESSING',attempts:{increment:1},leaseOwner:owner,leaseExpiresAt:new Date(Date.now()+leaseMs)}}); const key=`${r.tenantId}:${r.principalKind}:${r.principalId}`; for(const socket of socketsByPrincipal.get(key)||[]){ const ackedAt=await new Promise(resolve=>socket.timeout(2000).emit('session.revoked',{schemaVersion:1,controlId:r.controlId,authEpoch:r.authEpoch,reason:r.reason},error=>resolve(error?null:new Date()))); socket.disconnect(true); await prisma.socketRevocationResult.upsert({where:{controlId_sessionId:{controlId:r.controlId,sessionId:socket.data.principal.sessionId}},create:{controlId:r.controlId,sessionId:socket.data.principal.sessionId,ackedAt,disconnectedAt:new Date()},update:{ackedAt,disconnectedAt:new Date()}}); } await prisma[table].update({where:{controlId:r.controlId},data:{status:'PROCESSED',processedAt:new Date(),leaseOwner:null,leaseExpiresAt:null}}); metrics.revocations++; } } }
-async function tick(){ try { await prisma.$queryRaw`SELECT 1`; currentConfig=await prisma.realtimeConfig.upsert({where:{id:'default'},create:{id:'default',configVersion,mode:realtimeMode,effectiveAt:new Date(effectiveAt)},update:{}}); ready=true; await emitBatch(); await revoke(); await prisma.socketNonce.deleteMany({where:{expiresAt:{lt:new Date()}}}); } catch (error) { ready=false; console.error('realtime loop unavailable', error?.code || error?.message || 'UNKNOWN'); } }
+
+// Outbox -> POST /internal/events bridge (ticket 10): claims materialized
+// EventDelivery rows (written by mutation producers, ticket 3) the same way
+// claimNextDeliveries in packages/realtime-server does, then signs and calls
+// this same process's own /internal/events endpoint over HTTP so the ledger
+// (SocketAcceptance, HMAC, nonce replay guard) stays the single trust
+// boundary — no in-process shortcut around it. Lives inside this process
+// (rather than a separate dispatcher) because apps/websocket has no TS/tsx
+// runtime to import packages/realtime-server's compiled helpers, and the
+// existing emitBatch() above already hand-ports its sibling claim query the
+// same way for the same reason.
+function backoffWithJitter(attempts, baseMs, maxMs) { const exp=Math.min(maxMs, baseMs * 2 ** attempts); return Math.floor(exp / 2 + Math.random() * (exp / 2)); }
+async function claimDeliveries(sink, owner, leaseMs2, batchSize) {
+  await prisma.eventDelivery.updateMany({ where:{ status:{in:['PENDING','PROCESSING']}, expiresAt:{lte:new Date()}, sink }, data:{ status:'FAILED', lastError:'DELIVERY_EXPIRED', leaseOwner:null, leaseExpiresAt:null } });
+  return prisma.$queryRawUnsafe(`WITH candidate AS (
+    SELECT ed.id
+    FROM "EventDelivery" ed
+    JOIN "DomainEvent" de ON de."eventId" = ed."eventId"
+    WHERE (ed.status = 'PENDING' OR (ed.status = 'PROCESSING' AND ed."leaseExpiresAt" < now()))
+      AND ed."availableAt" <= now()
+      AND (ed."expiresAt" IS NULL OR ed."expiresAt" > now())
+      AND ed.sink = $1::"DeliverySink"
+      AND NOT EXISTS (
+        SELECT 1 FROM "EventDelivery" ed2 JOIN "DomainEvent" de2 ON de2."eventId" = ed2."eventId"
+        WHERE ed2.sink = ed.sink AND ed2."destinationKey" = ed."destinationKey" AND ed2."orderingKey" = ed."orderingKey"
+          AND ed2.status IN ('PENDING','PROCESSING') AND de2."aggregateVersion" < de."aggregateVersion" AND ed2.id <> ed.id
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM "EventDelivery" ed3
+        WHERE ed3.sink = ed.sink AND ed3."destinationKey" = ed."destinationKey" AND ed3."orderingKey" = ed."orderingKey"
+          AND ed3.status = 'DEAD_LETTER' AND ed3.id <> ed.id
+      )
+    ORDER BY de."aggregateVersion" ASC, ed."createdAt" ASC
+    LIMIT $2
+    FOR UPDATE OF ed SKIP LOCKED
+  )
+  UPDATE "EventDelivery" ed
+  SET status='PROCESSING', "leaseOwner"=$3, "leaseExpiresAt"=now() + ($4::text || ' milliseconds')::interval, attempts = ed.attempts + 1, "updatedAt"=now()
+  FROM candidate WHERE ed.id = candidate.id
+  RETURNING ed.id, ed."eventId", ed."tenantId", ed.sink, ed."destinationKey", ed."orderingKey", ed.attempts;`, sink, batchSize, owner, leaseMs2);
+}
+async function markDeliveryFailed(deliveryId, leaseOwner, error, { maxAttempts = 8, backoffBaseMs = 1_000, backoffMaxMs = 5 * 60_000 } = {}) {
+  const current = await prisma.eventDelivery.findUnique({ where:{ id:deliveryId } });
+  if (!current || current.leaseOwner !== leaseOwner || current.status !== 'PROCESSING') return 'NOT_OWNED';
+  if (current.attempts >= maxAttempts) { await prisma.eventDelivery.updateMany({ where:{id:deliveryId,leaseOwner,status:'PROCESSING'}, data:{status:'DEAD_LETTER',lastError:error,leaseOwner:null,leaseExpiresAt:null} }); return 'DEAD_LETTER'; }
+  const delayMs = backoffWithJitter(current.attempts, backoffBaseMs, backoffMaxMs);
+  await prisma.eventDelivery.updateMany({ where:{id:deliveryId,leaseOwner,status:'PROCESSING'}, data:{status:'PENDING',lastError:error,leaseOwner:null,leaseExpiresAt:null,availableAt:new Date(Date.now()+delayMs)} });
+  return 'RETRY_SCHEDULED';
+}
+async function dispatchOutbox(sink) {
+  if (!dispatchKeyId) { if (!dispatchWarned) { dispatchWarned = true; console.error('dispatch loop disabled: CF_INTERNAL_EVENT_KEYS not configured'); } return; }
+  const owner = randomUUID();
+  const rows = await claimDeliveries(sink, owner, dispatchLeaseMs, dispatchBatchSize);
+  for (const row of rows) {
+    try {
+      const event = await prisma.domainEvent.findUnique({ where:{ eventId: row.eventId } });
+      if (!event) { await markDeliveryFailed(row.id, owner, 'DOMAIN_EVENT_MISSING', { maxAttempts: 0 }); metrics.dispatchDeadLetter++; continue; }
+      const frame = { schemaVersion:1, eventId:event.eventId, type:event.type, aggregate:{ type:event.aggregateType, id:event.aggregateId, version:event.aggregateVersion }, changeKinds:event.changeKinds, queryKeys:event.queryKeys, occurredAt:event.occurredAt.toISOString() };
+      const frameBytes = Buffer.from(JSON.stringify(frame));
+      const envelope = { schemaVersion:1, eventId:row.eventId, destinationKey:row.destinationKey, orderingKey:row.orderingKey, eventFrameBase64:frameBytes.toString('base64'), eventFrameSha256:hash(frameBytes) };
+      const body = Buffer.from(JSON.stringify(envelope));
+      const bodyHash = hash(body);
+      const timestamp = String(Math.floor(Date.now() / 1000));
+      const nonce = randomUUID().replace(/-/g, '');
+      const signature = hmac(timestamp, nonce, bodyHash, dispatchSecret);
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5_000);
+      let response;
+      try {
+        response = await fetch(dispatchUrl, { method:'POST', headers:{ 'content-type':'application/json', 'x-cf-key-id':dispatchKeyId, 'x-cf-timestamp':timestamp, 'x-cf-nonce':nonce, 'x-cf-content-sha256':bodyHash, 'x-cf-signature':signature }, body, signal:controller.signal });
+      } finally { clearTimeout(timer); }
+      if (response.status === 202 || response.status === 200) {
+        await prisma.eventDelivery.updateMany({ where:{id:row.id,leaseOwner:owner,status:'PROCESSING'}, data:{status:'DELIVERED',deliveredAt:new Date(),leaseOwner:null,leaseExpiresAt:null} });
+        metrics.dispatched++;
+      } else if ([400,401,409,413].includes(response.status)) {
+        await markDeliveryFailed(row.id, owner, `HTTP_${response.status}`, { maxAttempts: 0 });
+        metrics.dispatchDeadLetter++;
+      } else {
+        await markDeliveryFailed(row.id, owner, `HTTP_${response.status}`, {});
+        metrics.dispatchRetries++;
+      }
+    } catch (error) {
+      await markDeliveryFailed(row.id, owner, String(error?.message || 'DISPATCH_ERROR'), {});
+      metrics.dispatchRetries++;
+    }
+  }
+}
+async function refreshBacklogMetrics() {
+  const rows = await prisma.eventDelivery.groupBy({ by:['sink','status'], _count:{ _all:true } });
+  const backlog = {};
+  for (const r of rows) { backlog[r.sink] = backlog[r.sink] || {}; backlog[r.sink][r.status] = r._count._all; }
+  metrics.backlog = backlog;
+}
+async function tick(){ try { await prisma.$queryRaw`SELECT 1`; currentConfig=await prisma.realtimeConfig.upsert({where:{id:'default'},create:{id:'default',configVersion,mode:realtimeMode,effectiveAt:new Date(effectiveAt)},update:{}}); ready=true; await emitBatch(); await revoke(); await dispatchOutbox('SOCKET'); await refreshBacklogMetrics(); await prisma.socketNonce.deleteMany({where:{expiresAt:{lt:new Date()}}}); } catch (error) { ready=false; console.error('realtime loop unavailable', error?.code || error?.message || 'UNKNOWN'); } }
 const tickTimer=setInterval(tick, 1000); tickTimer.unref(); tick();
 httpServer.listen(port,()=>console.log(`realtime worker listening on ${port}`));
 process.on('SIGTERM',async()=>{ clearInterval(tickTimer); io.close(); await prisma.$disconnect(); httpServer.close(()=>process.exit(0)); setTimeout(()=>process.exit(0),1_000).unref(); });
