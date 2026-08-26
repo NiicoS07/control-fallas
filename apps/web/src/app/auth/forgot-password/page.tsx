@@ -1,4 +1,5 @@
 'use client';
+import { apiFetch } from "@/lib/api/client";
 
 import { useState, type ReactNode } from 'react';
 import Image from 'next/image';
@@ -72,9 +73,12 @@ export default function ForgotPasswordPage() {
     setIsLoading(true);
 
     try {
-      const response = await fetch('/api/auth/forgot-password', {
+      const response = await apiFetch('/api/auth/forgot-password', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'Idempotency-Key': crypto.randomUUID(),
+        },
         body: JSON.stringify({ email }),
       });
 

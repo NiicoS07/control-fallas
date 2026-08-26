@@ -1,572 +1,193 @@
-import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
-import { EstadoOperativo, EstadoTecnico, RolEquipo } from "@prisma/client";
-import { syncEquipoToFirestore } from "@/lib/firestore-admin";
-import { registrarAuditoria, obtenerInfoRequest } from "@/lib/audit";
+import { NextRequest } from 'next/server';
+import { EstadoOperativo, EstadoTecnico, PrincipalKind, RolEquipo } from '@prisma/client';
+import { withIdempotency } from '@/lib/api/idempotency';
+import { ApiError, emptyOutcome, jsonError, jsonSuccess, successOutcome, toApiError } from '@/lib/api/rest';
+import { applySpaceMembershipChange, orderSpaceRefs, sameSpace, spaceLayoutEventDraft, spaceRefOf } from '@/lib/api/equipment-command';
 import {
-  validarPuedeAsignarUbicacion,
-  validarPuedeDarDeBaja,
-  validarUbicacionUnica,
-  validarCambioEstadoOperativo,
-  ErrorValidacionEquipo
-} from '@/lib/validaciones-equipo';
+  AggregateType, DomainEventType, type DomainEventDraft, actorFromPrincipal, emitDomainEvents,
+  equipmentQueryKeys, equipmentScopes, equipmentTransitionQueryKeys,
+} from '@/lib/api/realtime-events';
+import { numericId, principalName } from '@/lib/api/ticket-command';
+import { authorize, requireTenant } from '@/lib/auth/authorize';
+import { authenticateRequest } from '@/lib/auth/session';
+import { prisma } from '@/lib/prisma';
+import { ErrorValidacionEquipo, validarCambioEstadoOperativo, validarPuedeAsignarUbicacion, validarPuedeDarDeBaja, validarUbicacionUnica } from '@/lib/validaciones-equipo';
 
-function toNum(v: any) {
-  if (v === null || v === undefined) return null;
-  const n = Number(v);
-  return Number.isFinite(n) ? n : null;
+/** The relation shape `equipmentScopes`/`equipmentQueryKeys` need for the indirect floor of `space(equipment)`. */
+const withSpaceFloors = { laboratorio: { select: { pisoId: true } }, aula: { select: { pisoId: true } } } as const;
+
+/**
+ * Authentication and authorization must both resolve before any
+ * `Idempotency-Key` lookup or claim, so a rejected principal contributes zero
+ * command outcomes. Only the minimum snapshot the predicate needs is read here;
+ * the authoritative re-read and CAS still happen inside the transaction.
+ */
+async function authorizeEquipmentCommand(tenantId: string, id: number) {
+  const snapshot = await prisma.equipo.findUnique({
+    where: { tenantId_id: { tenantId, id } },
+    select: { tenantId: true, credencialDocenteId: true },
+  });
+  if (!snapshot) throw new ApiError(404, 'NOT_FOUND', 'Equipo no encontrado');
+  return snapshot;
 }
 
-// GET /api/equipos_api/:id
-export async function GET(_: Request, { params }: { params: Promise<{ id: string }> | { id: string } }) {
-  const resolvedParams = params instanceof Promise ? await params : params;
-  const id = toNum(resolvedParams.id);
-  if (!id) return NextResponse.json({ error: "id inválido" }, { status: 400 });
-
+export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   try {
-    const equipo = await prisma.equipo.findUnique({
-      where: { id },
-      select: {
-        id: true,
-        codigoQR: true,
-        qrImpreso: true,
-        qrImpresoFecha: true,
-        estadoOperativo: true,
-        estadoTecnico: true,
-        motivoBaja: true,
-        fechaBaja: true,
-        descripcion: true,
-        rol: true,
-        laboratorioId: true,
-        aulaId: true,
-        credencialDocenteId: true,
-        tipoId: true,
-        marcaId: true,
-        modeloId: true,
-        tipo: { select: { id: true, nombre: true } },
-        marca: { select: { id: true, nombre: true } },
-        modelo: { select: { id: true, nombre: true } },
-        credencialDocente: {
-          select: {
-            id: true,
-            username: true,
-          },
-        },
-        // Ubicación completa
-        laboratorio: {
-          select: {
-            id: true,
-            nombre: true,
-            pisoId: true,
-            piso: {
-              select: {
-                id: true,
-                nombre: true,
-                numero: true,
-              },
-            },
-          },
-        },
-        aula: {
-          select: {
-            id: true,
-            nombre: true,
-            pisoId: true,
-            piso: {
-              select: {
-                id: true,
-                nombre: true,
-                numero: true,
-              },
-            },
-          },
-        },
-        // Historial de tickets
-        ticketItems: {
-          select: {
-            ticket: {
-              select: {
-                id: true,
-                titulo: true,
-                descripcion: true,
-                estado: true,
-                fechaReporte: true,
-                fechaActualizacion: true,
-                fechaCierre: true,
-                reportadoPor: true,
-                asignadoA: true,
-              },
-            },
-          },
-          orderBy: {
-            createdAt: 'desc',
-          },
-          take: 20, // Últimos 20 tickets
-        },
-      },
-    });
-
-    if (!equipo) {
-      return NextResponse.json({ error: "no encontrado" }, { status: 404 });
-    }
-
-    // Formatear respuesta para la app móvil
-    const response = {
-      ...equipo,
-      ubicacion: {
-        aula: equipo.aula || null,
-        laboratorio: equipo.laboratorio || null,
-        piso: equipo.laboratorio?.piso || equipo.aula?.piso || null,
-      },
-      historialTickets: equipo.ticketItems.map(item => item.ticket),
-    };
-
-    // Limpiar campos redundantes
-    delete (response as any).laboratorio;
-    delete (response as any).aula;
-    delete (response as any).ticketItems;
-
-    return NextResponse.json(response);
-  } catch (error) {
-    console.error("Error en GET /api/equipos_api/[id]:", error);
-    return NextResponse.json({ error: "error al obtener equipo" }, { status: 500 });
-  }
+    const principal = await authenticateRequest(req);
+    const id = numericId(params.id, 'Equipo ID');
+    const equipment = await prisma.equipo.findUnique({ where: { id }, include: { tipo: true, marca: true, modelo: true, laboratorio: { include: { piso: true } }, aula: { include: { piso: true } }, credencialDocente: { select: { id: true, username: true } } } });
+    if (!equipment) throw new ApiError(404, 'NOT_FOUND', 'Equipo no encontrado');
+    authorize(principal, 'EQUIPMENT_READ', equipment);
+    return jsonSuccess(equipment);
+  } catch (error) { return jsonError(toApiError(error)); }
 }
 
-// PUT /api/equipos_api/:id
-// Body acepta: { descripcion?, estado?, rol?(null o enum), tipoId?, marcaId?, modeloId?, laboratorioId?, aulaId? }
-export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> | { id: string } }) {
-  const resolvedParams = params instanceof Promise ? await params : params;
-  const id = toNum(resolvedParams.id);
-  if (!id) return NextResponse.json({ error: "id inválido" }, { status: 400 });
-
-  const b = await req.json().catch(() => ({}));
-  const data: any = {};
-
-  if ("descripcion" in b) data.descripcion = b.descripcion ?? null;
-
-  // Manejar cambios de estadoOperativo
-  if (b?.estadoOperativo && Object.values(EstadoOperativo).includes(b.estadoOperativo as EstadoOperativo)) {
-    data.estadoOperativo = b.estadoOperativo as EstadoOperativo;
-
-    // Si se está dando de baja, requerir motivo
-    if (b.estadoOperativo === EstadoOperativo.DADO_BAJA) {
-      data.motivoBaja = b.motivoBaja || "No especificado";
-      data.fechaBaja = new Date();
-      data.dadoDeBajaPor = b.dadoDeBajaPor || null;
-    }
-  }
-
-  // Manejar cambios de estadoTecnico
-  if (b?.estadoTecnico && Object.values(EstadoTecnico).includes(b.estadoTecnico as EstadoTecnico)) {
-    data.estadoTecnico = b.estadoTecnico as EstadoTecnico;
-  }
-
-  if ("rol" in b) {
-    if (b.rol === null) data.rol = null;
-    else if (Object.values(RolEquipo).includes(b.rol as RolEquipo)) {
-      data.rol = b.rol as RolEquipo;
-    }
-  }
-
-  if (b?.tipoId) data.tipoId = toNum(b.tipoId);
-  if ("marcaId" in b) data.marcaId = b.marcaId ? toNum(b.marcaId) : null;
-  if ("modeloId" in b) data.modeloId = b.modeloId ? toNum(b.modeloId) : null;
-
-  if ("laboratorioId" in b || "aulaId" in b) {
-    const lab = "laboratorioId" in b ? toNum(b.laboratorioId) : undefined;
-    const aula = "aulaId" in b ? toNum(b.aulaId) : undefined;
-
-    // Validar ubicación única
-    try {
-      validarUbicacionUnica(lab, aula);
-    } catch (error) {
-      if (error instanceof ErrorValidacionEquipo) {
-        return NextResponse.json({ error: error.message }, { status: 400 });
-      }
-      throw error;
-    }
-
-    if ("laboratorioId" in b) data.laboratorioId = lab ?? null;
-    if ("aulaId" in b) data.aulaId = aula ?? null;
-  }
-
-  // Manejo de credencialDocenteId
-  if ("credencialDocenteId" in b) {
-    data.credencialDocenteId = b.credencialDocenteId ?? null;
-  }
-
+export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
   try {
-    // Primero obtener el equipo actual para validaciones
-    const equipoActual = await prisma.equipo.findUnique({
-      where: { id },
-      select: {
-        laboratorioId: true,
-        aulaId: true,
-        estadoOperativo: true,
-        estadoTecnico: true,
-        ticketItems: {
-          where: {
-            estado: { in: ['PENDIENTE', 'EN_REVISION'] }
-          }
-        }
-      },
-    });
-
-    if (!equipoActual) {
-      return NextResponse.json({ error: "no encontrado" }, { status: 404 });
-    }
-
-    // Validar cambio de estado operativo si se proporciona
-    // Saltar validación si viene con _allowSetActive (desde asignación de layout)
-    if (data.estadoOperativo && data.estadoOperativo !== equipoActual.estadoOperativo && !b._allowSetActive) {
-      // Validar si puede cambiar de estado
-      try {
-        validarCambioEstadoOperativo(
-          equipoActual.estadoOperativo,
-          data.estadoOperativo,
-          data.estadoTecnico || equipoActual.estadoTecnico
-        );
-
-        // Si se está dando de baja, validar que no tenga tickets activos
-        if (data.estadoOperativo === EstadoOperativo.DADO_BAJA) {
-          validarPuedeDarDeBaja({
-            estadoOperativo: equipoActual.estadoOperativo,
-            ticketItems: equipoActual.ticketItems,
-          });
-        }
-      } catch (error) {
-        if (error instanceof ErrorValidacionEquipo) {
-          return NextResponse.json({ error: error.message }, { status: 400 });
-        }
-        throw error;
-      }
-    }
-
-    // Validar asignación a ubicación si se proporciona
-    if ((data.laboratorioId || data.aulaId) && !b._allowSetActive) {
-      const estadoOp = data.estadoOperativo || equipoActual.estadoOperativo;
-      const estadoTec = data.estadoTecnico || equipoActual.estadoTecnico;
-
-      try {
-        validarPuedeAsignarUbicacion(
-          { estadoOperativo: estadoOp, estadoTecnico: estadoTec },
-          data.laboratorioId ? 'laboratorio' : 'aula'
-        );
-      } catch (error) {
-        if (error instanceof ErrorValidacionEquipo) {
-          return NextResponse.json({ error: error.message }, { status: 400 });
-        }
-        throw error;
-      }
-    }
-
-    // Si se está dando de baja, desactivando, o se está quitando de un laboratorio/aula, limpiar el layout
-    const seDaBaja = data.estadoOperativo === EstadoOperativo.DADO_BAJA;
-    const seDesactiva = data.estadoOperativo === EstadoOperativo.INACTIVO;
-    const seQuitaLab = "laboratorioId" in b && b.laboratorioId === null && equipoActual.laboratorioId;
-    const seQuitaAula = "aulaId" in b && b.aulaId === null && equipoActual.aulaId;
-
-    console.log(`🔍 Equipo ${id}: seDaBaja=${seDaBaja}, seDesactiva=${seDesactiva}, seQuitaLab=${seQuitaLab}, seQuitaAula=${seQuitaAula}`);
-    console.log(`🔍 Equipo ${id}: equipoActual.laboratorioId=${equipoActual.laboratorioId}, equipoActual.aulaId=${equipoActual.aulaId}`);
-
-    if (seDaBaja || seDesactiva || seQuitaLab || seQuitaAula) {
-      const labId = equipoActual.laboratorioId;
-      const aulaId = equipoActual.aulaId;
-      console.log(`🧹 Limpiando layout: labId=${labId}, aulaId=${aulaId}`);
-
-      // Limpiar del laboratorio si corresponde
-      if (labId) {
+    const principal = await authenticateRequest(req);
+    const id = numericId(params.id, 'Equipo ID');
+    const tenantId = requireTenant(principal);
+    authorize(principal, 'ADMIN', await authorizeEquipmentCommand(tenantId, id));
+    const body = await req.json().catch(() => ({}));
+    return withIdempotency({ request: req, routeId: 'equipment.update', principalKind: PrincipalKind.USER, principalId: principal.id, body,
+      execute: async (tx, context) => {
+        if ('tenantId' in body || 'tenantSlug' in body || '_allowSetActive' in body) throw new ApiError(400, 'BAD_REQUEST', 'Body invalido');
+        const current = await tx.equipo.findUnique({
+          where: { tenantId_id: { tenantId, id } },
+          include: { ...withSpaceFloors, ticketItems: { where: { estado: { in: ['PENDIENTE', 'EN_REVISION'] } } } },
+        });
+        if (!current) throw new ApiError(404, 'NOT_FOUND', 'Equipo no encontrado');
+        const tipoId = body.tipoId !== undefined ? Number(body.tipoId) : current.tipoId;
+        const marcaId = body.marcaId === null ? null : body.marcaId !== undefined ? Number(body.marcaId) : current.marcaId;
+        const modeloId = body.modeloId === null ? null : body.modeloId !== undefined ? Number(body.modeloId) : current.modeloId;
+        const labId = body.laboratorioId === null ? null : body.laboratorioId !== undefined ? Number(body.laboratorioId) : current.laboratorioId;
+        const aulaId = body.aulaId === null ? null : body.aulaId !== undefined ? Number(body.aulaId) : current.aulaId;
+        const credentialId = body.credencialDocenteId === null ? null : typeof body.credencialDocenteId === 'string' ? body.credencialDocenteId : current.credencialDocenteId;
+        try { validarUbicacionUnica(labId, aulaId); } catch (error) { if (error instanceof ErrorValidacionEquipo) throw new ApiError(409, 'CONFLICT', error.message); throw error; }
+        const [type, brand, model, lab, classroom, credential] = await Promise.all([
+          tx.tipoEquipo.findUnique({ where: { tenantId_id: { tenantId, id: tipoId } } }),
+          marcaId ? tx.marca.findUnique({ where: { tenantId_id: { tenantId, id: marcaId } } }) : null,
+          modeloId ? tx.modelo.findUnique({ where: { tenantId_id: { tenantId, id: modeloId } } }) : null,
+          labId ? tx.laboratorio.findUnique({ where: { tenantId_id: { tenantId, id: labId } } }) : null,
+          aulaId ? tx.aula.findUnique({ where: { tenantId_id: { tenantId, id: aulaId } } }) : null,
+          credentialId ? tx.credencialDocente.findUnique({ where: { tenantId_id: { tenantId, id: credentialId } } }) : null,
+        ]);
+        if (!type || (marcaId && !brand) || (modeloId && !model) || (labId && !lab) || (aulaId && !classroom) || (credentialId && !credential)) throw new ApiError(404, 'NOT_FOUND', 'Referencia no encontrada');
+        // Matrix predicate for equipment.update: "owner activo".
+        if (credential && !credential.activo) throw new ApiError(409, 'CONFLICT', 'La credencial docente esta inactiva');
+        const estadoOperativo = body.estadoOperativo ?? current.estadoOperativo;
+        const estadoTecnico = body.estadoTecnico ?? current.estadoTecnico;
+        if (!Object.values(EstadoOperativo).includes(estadoOperativo) || !Object.values(EstadoTecnico).includes(estadoTecnico)) throw new ApiError(400, 'BAD_REQUEST', 'Estado invalido');
+        if (body.rol !== undefined && body.rol !== null && !Object.values(RolEquipo).includes(body.rol)) throw new ApiError(400, 'BAD_REQUEST', 'Rol invalido');
         try {
-          const lab = await prisma.laboratorio.findUnique({
-            where: { id: labId },
-            select: { layoutJson: true },
-          });
+          if (estadoOperativo !== current.estadoOperativo) validarCambioEstadoOperativo(current.estadoOperativo, estadoOperativo, estadoTecnico);
+          if (estadoOperativo === EstadoOperativo.DADO_BAJA) validarPuedeDarDeBaja(current);
+          if (labId || aulaId) validarPuedeAsignarUbicacion({ estadoOperativo, estadoTecnico }, labId ? 'laboratorio' : 'aula');
+        } catch (error) { if (error instanceof ErrorValidacionEquipo) throw new ApiError(409, 'CONFLICT', error.message); throw error; }
+        // Unassignment is an explicit intent, never a side effect of a
+        // pre-existing state: only a transition the body actually requests into
+        // DADO_BAJA/INACTIVO clears the location. Editing the description or the
+        // owner of an already-INACTIVO equipment leaves it exactly where it is.
+        const requestsStatusTransition = body.estadoOperativo !== undefined && body.estadoOperativo !== current.estadoOperativo;
+        const clearsLocation = requestsStatusTransition
+          && [EstadoOperativo.DADO_BAJA, EstadoOperativo.INACTIVO].includes(estadoOperativo);
 
-          if (lab && lab.layoutJson && Array.isArray(lab.layoutJson)) {
-            const layout = lab.layoutJson as any[][];
-            let cambios = false;
+        // CAS on the aggregate's own version: the command bumps each affected
+        // aggregate exactly once and the event carries the post-bump version.
+        const cas = await tx.equipo.updateMany({ where: { tenantId, id, version: current.version }, data: {
+          tipoId, marcaId, modeloId, laboratorioId: clearsLocation ? null : labId, aulaId: clearsLocation ? null : aulaId, credencialDocenteId: credentialId,
+          estadoOperativo, estadoTecnico, version: { increment: 1 },
+          ...(body.rol !== undefined ? { rol: body.rol } : {}),
+          ...(body.descripcion !== undefined ? { descripcion: body.descripcion } : {}),
+          ...(estadoOperativo === EstadoOperativo.DADO_BAJA ? { motivoBaja: String(body.motivoBaja || 'No especificado'), fechaBaja: new Date(), dadoDeBajaPor: principal.id } : {}),
+        } });
+        if (cas.count !== 1) throw new ApiError(409, 'CONFLICT', 'El equipo fue modificado por otra operacion, reintente');
+        const updated = await tx.equipo.findUniqueOrThrow({ where: { tenantId_id: { tenantId, id } }, include: withSpaceFloors });
 
-            for (const fila of layout) {
-              if (Array.isArray(fila)) {
-                for (const celda of fila) {
-                  if (celda && celda.equipoId === id) {
-                    celda.equipoId = undefined;
-                    celda.equipo = undefined;
-                    cambios = true;
-                  }
-                }
-              }
-            }
+        const histories = [];
+        if (estadoOperativo !== current.estadoOperativo) histories.push({ tenantId, equipoId: id, accion: estadoOperativo === EstadoOperativo.DADO_BAJA ? 'DADO_BAJA' : 'CAMBIO_ESTADO_OPERATIVO', responsable: principalName(principal), estadoOperativoAnterior: current.estadoOperativo, estadoOperativoNuevo: estadoOperativo });
+        if (estadoTecnico !== current.estadoTecnico) histories.push({ tenantId, equipoId: id, accion: 'CAMBIO_ESTADO_TECNICO', responsable: principalName(principal), estadoTecnicoAnterior: current.estadoTecnico, estadoTecnicoNuevo: estadoTecnico });
+        if (updated.laboratorioId !== current.laboratorioId || updated.aulaId !== current.aulaId) histories.push({ tenantId, equipoId: id, accion: updated.laboratorioId || updated.aulaId ? 'ASIGNADO' : 'DESASIGNADO', responsable: principalName(principal), laboratorioAnteriorId: current.laboratorioId, laboratorioNuevoId: updated.laboratorioId, aulaAnteriorId: current.aulaId, aulaNuevoId: updated.aulaId });
+        if (histories.length) await tx.historialEquipo.createMany({ data: histories });
 
-            if (cambios) {
-              await prisma.laboratorio.update({
-                where: { id: labId },
-                data: { layoutJson: layout },
-              });
-              console.log(`✅ Layout del laboratorio ${labId} limpiado (equipo ${id} removido)`);
-            } else {
-              console.log(`⚠️ No se encontró el equipo ${id} en el layout del laboratorio ${labId}`);
-            }
-          }
-        } catch (layoutError) {
-          console.error(`Error al limpiar layout del laboratorio ${labId}:`, layoutError);
-          // Continuar con la actualización del equipo aunque falle la limpieza del layout
-        }
+        // A single composite event carries every change kind, so the client
+        // never sees Updated+Moved+OwnerChanged as separate versions.
+        const oldSpace = spaceRefOf(current);
+        const newSpace = spaceRefOf(updated);
+        const moved = !sameSpace(oldSpace, newSpace);
+        const ownerChanged = updated.credencialDocenteId !== current.credencialDocenteId;
+        const statusChanged = updated.estadoOperativo !== current.estadoOperativo || updated.estadoTecnico !== current.estadoTecnico;
+        const changeKinds = ['updated', ...(moved ? ['moved'] : []), ...(ownerChanged ? ['owner_changed'] : []), ...(statusChanged ? ['status'] : [])];
 
-        // Si se da de baja o se desactiva, asegurarse de quitar la asignación
-        if (seDaBaja || seDesactiva) {
-          data.laboratorioId = null;
-        }
-      }
+        const drafts: DomainEventDraft[] = [{
+          aggregateType: AggregateType.EQUIPMENT, aggregateId: String(updated.id), aggregateVersion: updated.version,
+          type: DomainEventType.EquipmentChanged, changeKinds,
+          beforeScopes: equipmentScopes(current), afterScopes: equipmentScopes(updated),
+          queryKeys: equipmentTransitionQueryKeys(tenantId, current, updated),
+          payload: { equipoId: updated.id, estadoOperativo: updated.estadoOperativo, estadoTecnico: updated.estadoTecnico,
+            laboratorioId: updated.laboratorioId, aulaId: updated.aulaId, credencialDocenteId: updated.credencialDocenteId },
+        }];
 
-      // Limpiar del aula si corresponde
-      if (aulaId) {
-        try {
-          const aula = await prisma.aula.findUnique({
-            where: { id: aulaId },
-            select: { layoutJson: true },
-          });
-
-          if (aula && aula.layoutJson && Array.isArray(aula.layoutJson)) {
-            const layout = aula.layoutJson as any[][];
-            let cambios = false;
-
-            for (const fila of layout) {
-              if (Array.isArray(fila)) {
-                for (const celda of fila) {
-                  if (celda && celda.equipoId === id) {
-                    celda.equipoId = undefined;
-                    celda.equipo = undefined;
-                    cambios = true;
-                  }
-                }
-              }
-            }
-
-            if (cambios) {
-              await prisma.aula.update({
-                where: { id: aulaId },
-                data: { layoutJson: layout },
-              });
-            }
-          }
-        } catch (layoutError) {
-          console.error(`Error al limpiar layout del aula ${aulaId}:`, layoutError);
-          // Continuar con la actualización del equipo aunque falle la limpieza del layout
-        }
-
-        // Si se da de baja o se desactiva, asegurarse de quitar la asignación
-        if (seDaBaja || seDesactiva) {
-          data.aulaId = null;
-        }
-      }
-    }
-
-    const out = await prisma.equipo.update({ where: { id }, data });
-
-    // Sincronizar a Firestore (solo si está habilitado)
-    try {
-      await syncEquipoToFirestore({
-        id: out.id,
-        estadoOperativo: out.estadoOperativo,
-        estadoTecnico: out.estadoTecnico,
-        laboratorioId: out.laboratorioId,
-        aulaId: out.aulaId,
-      });
-    } catch (firestoreError) {
-      console.error("Error al sincronizar a Firestore:", firestoreError);
-      // No fallar la operación si Firestore falla
-    }
-
-    // Registrar en historial los cambios importantes
-    try {
-      // Cambio de estado operativo
-      if (data.estadoOperativo && data.estadoOperativo !== equipoActual.estadoOperativo) {
-        await prisma.historialEquipo.create({
-          data: {
-            equipoId: id,
-            accion: data.estadoOperativo === EstadoOperativo.DADO_BAJA ? "DADO_BAJA" : "CAMBIO_ESTADO_OPERATIVO",
-            detalle: `Estado operativo cambiado de ${equipoActual.estadoOperativo} a ${data.estadoOperativo}${data.motivoBaja ? ` - Motivo: ${data.motivoBaja}` : ''}`,
-            estadoOperativoAnterior: equipoActual.estadoOperativo,
-            estadoOperativoNuevo: data.estadoOperativo,
-          },
-        });
-      }
-
-      // Cambio de estado técnico
-      if (data.estadoTecnico && data.estadoTecnico !== equipoActual.estadoTecnico) {
-        await prisma.historialEquipo.create({
-          data: {
-            equipoId: id,
-            accion: "CAMBIO_ESTADO_TECNICO",
-            detalle: `Estado técnico cambiado de ${equipoActual.estadoTecnico} a ${data.estadoTecnico}`,
-            estadoTecnicoAnterior: equipoActual.estadoTecnico,
-            estadoTecnicoNuevo: data.estadoTecnico,
-          },
-        });
-      }
-
-      // Cambio de ubicación (laboratorio)
-      if ("laboratorioId" in data && data.laboratorioId !== equipoActual.laboratorioId) {
-        let detalleUbicacion = "Removido de ubicación";
-
-        if (data.laboratorioId !== null) {
-          const laboratorio = await prisma.laboratorio.findUnique({
-            where: { id: data.laboratorioId },
-            select: { nombre: true, numero: true },
-          });
-          if (laboratorio) {
-            // Guardar nombre completo: "Laboratorio 505" o solo nombre si no hay número
-            detalleUbicacion = laboratorio.numero
-              ? `${laboratorio.nombre} ${laboratorio.numero}`
-              : laboratorio.nombre;
-          } else {
-            detalleUbicacion = `Laboratorio ID ${data.laboratorioId}`;
+        // Only a space whose membership really changed gets its own event; a
+        // description/owner/status-only update leaves every space untouched. The
+        // space being left also has the equipment's slot cleared from its
+        // layoutJson in this same transaction, so the persisted grid can never
+        // keep pointing at an equipment that moved away.
+        if (moved) {
+          for (const ref of orderSpaceRefs([oldSpace, newSpace].filter((value): value is NonNullable<typeof value> => value !== null))) {
+            const leaving = sameSpace(ref, oldSpace);
+            const snapshot = await applySpaceMembershipChange(tx, tenantId, ref, leaving ? { removeEquipmentId: updated.id } : {});
+            drafts.push(spaceLayoutEventDraft(tenantId, ref, snapshot, {
+              spaceId: ref.id, equipoId: updated.id, reason: leaving ? 'equipment_moved_out' : 'equipment_moved_in',
+              layoutCleaned: snapshot.layoutCleaned,
+            }));
           }
         }
-
-        await prisma.historialEquipo.create({
-          data: {
-            equipoId: id,
-            accion: data.laboratorioId === null ? "DESASIGNADO" : "ASIGNADO",
-            detalle: detalleUbicacion,
-            laboratorioAnteriorId: equipoActual.laboratorioId,
-            laboratorioNuevoId: data.laboratorioId,
-          },
-        });
-      }
-
-      // Cambio de ubicación (aula)
-      if ("aulaId" in data && data.aulaId !== equipoActual.aulaId) {
-        let detalleUbicacion = "Removido de ubicación";
-
-        if (data.aulaId !== null) {
-          const aula = await prisma.aula.findUnique({
-            where: { id: data.aulaId },
-            select: { nombre: true, numero: true },
-          });
-          if (aula) {
-            // Guardar nombre completo: "Aula 301" o solo nombre si no hay número
-            detalleUbicacion = aula.numero
-              ? `${aula.nombre} ${aula.numero}`
-              : aula.nombre;
-          } else {
-            detalleUbicacion = `Aula ID ${data.aulaId}`;
-          }
-        }
-
-        await prisma.historialEquipo.create({
-          data: {
-            equipoId: id,
-            accion: data.aulaId === null ? "DESASIGNADO" : "ASIGNADO",
-            detalle: detalleUbicacion,
-            aulaAnteriorId: equipoActual.aulaId,
-            aulaNuevoId: data.aulaId,
-          },
-        });
-      }
-    } catch (historialError) {
-      console.error("Error al registrar en historial:", historialError);
-      // No fallar la operación si falla el historial
-    }
-
-    // Emitir evento de actualización para sincronización en tiempo real
-    try {
-      const { publishEvent } = await import('@/lib/realtime/publisher');
-      await publishEvent('equipos-updated', {
-        type: 'equipo-updated',
-        equipoId: id,
-        laboratorioId: out.laboratorioId,
-        aulaId: out.aulaId,
-        estadoOperativo: out.estadoOperativo,
-        estadoTecnico: out.estadoTecnico
-      });
-      console.log('📢 Evento publicado: equipo-updated', id);
-    } catch (e) {
-      console.warn('No se pudo publicar evento de actualización:', e);
-    }
-
-    // Registrar auditoría
-    const { ipAddress, userAgent } = obtenerInfoRequest(req);
-    const cambios = Object.keys(data).filter(k => k !== 'updatedAt');
-    await registrarAuditoria({
-      accion: 'ACTUALIZAR',
-      entidad: 'Equipo',
-      entidadId: id,
-      usuarioId: null,
-      usuarioNombre: 'Sistema',
-      usuarioTipo: 'ADMIN',
-      descripcion: `Equipo ID ${id} actualizado - Campos modificados: ${cambios.join(', ')}`,
-      metadata: {
-        cambios: data,
-        equipoAnterior: equipoActual,
-        equipoNuevo: out,
-      },
-      ipAddress,
-      userAgent,
-    });
-
-    return NextResponse.json(out);
-  } catch (e) {
-    console.error("Error en PUT /api/equipos_api/[id]:", e);
-    console.error("Data que se intentó actualizar:", data);
-    console.error("Body recibido:", b);
-    return NextResponse.json({
-      error: "error al actualizar",
-      details: e instanceof Error ? e.message : String(e)
-    }, { status: 500 });
-  }
+        await emitDomainEvents(tx, tenantId, context, actorFromPrincipal(principal), drafts);
+        // The relations above exist only to resolve the indirect floor; the
+        // public response body stays the bare Equipo row it has always been.
+        const { laboratorio: _lab, aula: _aula, ...equipmentRow } = updated;
+        return successOutcome(equipmentRow, context.meta);
+      } });
+  } catch (error) { return jsonError(toApiError(error)); }
 }
 
-// DELETE /api/equipos_api/:id
-export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> | { id: string } }) {
-  const resolvedParams = params instanceof Promise ? await params : params;
-  const id = toNum(resolvedParams.id);
-  if (!id) return NextResponse.json({ error: "id inválido" }, { status: 400 });
-
+export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
   try {
-    // Obtener info del equipo antes de eliminarlo para el evento
-    const equipo = await prisma.equipo.findUnique({
-      where: { id },
-      select: { laboratorioId: true, aulaId: true },
-    });
+    const principal = await authenticateRequest(req);
+    const id = numericId(params.id, 'Equipo ID');
+    const tenantId = requireTenant(principal);
+    authorize(principal, 'ADMIN', await authorizeEquipmentCommand(tenantId, id));
+    return withIdempotency({ request: req, routeId: 'equipment.delete', principalKind: PrincipalKind.USER, principalId: principal.id, body: {},
+      execute: async (tx, context) => {
+        const current = await tx.equipo.findUnique({
+          where: { tenantId_id: { tenantId, id } },
+          include: { ...withSpaceFloors, ticketItems: { select: { id: true } } },
+        });
+        if (!current) throw new ApiError(404, 'NOT_FOUND', 'Equipo no encontrado');
+        if (current.ticketItems.length) throw new ApiError(409, 'CONFLICT', 'No se puede eliminar un equipo con historial de tickets');
+        await tx.historialEquipo.deleteMany({ where: { tenantId, equipoId: id } });
+        const cas = await tx.equipo.deleteMany({ where: { tenantId, id, version: current.version } });
+        if (cas.count !== 1) throw new ApiError(409, 'CONFLICT', 'El equipo fue modificado por otra operacion, reintente');
 
-    await prisma.equipo.delete({ where: { id } });
-
-    // Emitir evento de actualización
-    try {
-      const { publishEvent } = await import('@/lib/realtime/publisher');
-      await publishEvent('equipos-updated', {
-        type: 'equipo-deleted',
-        equipoId: id,
-        laboratorioId: equipo?.laboratorioId,
-        aulaId: equipo?.aulaId,
-      });
-      console.log('📢 Evento publicado: equipo-deleted', id);
-    } catch (e) {
-      console.warn('No se pudo publicar evento de actualización:', e);
-    }
-
-    // Registrar auditoría
-    const { ipAddress, userAgent } = obtenerInfoRequest(req);
-    await registrarAuditoria({
-      accion: 'ELIMINAR',
-      entidad: 'Equipo',
-      entidadId: id,
-      usuarioId: null,
-      usuarioNombre: 'Sistema',
-      usuarioTipo: 'ADMIN',
-      descripcion: `Equipo ID ${id} eliminado`,
-      metadata: {
-        equipoEliminado: equipo,
-      },
-      ipAddress,
-      userAgent,
-    });
-
-    return NextResponse.json({ ok: true });
-  } catch {
-    return NextResponse.json({ error: "no encontrado" }, { status: 404 });
-  }
+        // Tombstone at v+1 keeps the before scopes so current subscribers learn
+        // the deletion, and ends with an empty audience.
+        const drafts: DomainEventDraft[] = [{
+          aggregateType: AggregateType.EQUIPMENT, aggregateId: String(id), aggregateVersion: current.version + 1,
+          type: DomainEventType.EquipmentChanged, changeKinds: ['deleted'],
+          beforeScopes: equipmentScopes(current), afterScopes: [],
+          queryKeys: equipmentQueryKeys(tenantId, current),
+          payload: { equipoId: id },
+        }];
+        const space = spaceRefOf(current);
+        if (space) {
+          const snapshot = await applySpaceMembershipChange(tx, tenantId, space, { removeEquipmentId: id });
+          drafts.push(spaceLayoutEventDraft(tenantId, space, snapshot, {
+            spaceId: space.id, equipoId: id, reason: 'equipment_deleted', layoutCleaned: snapshot.layoutCleaned,
+          }));
+        }
+        await emitDomainEvents(tx, tenantId, context, actorFromPrincipal(principal), drafts);
+        return emptyOutcome();
+      } });
+  } catch (error) { return jsonError(toApiError(error)); }
 }

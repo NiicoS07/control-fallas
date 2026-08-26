@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/lib/api/client";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -114,7 +115,7 @@ export default function QREquiposPage() {
 
   const cargarLaboratorios = async () => {
     try {
-      const res = await fetch("/api/laboratorios", { cache: "no-store" });
+      const res = await apiFetch("/api/laboratorios", { cache: "no-store" });
       if (!res.ok) throw new Error(String(res.status));
       const data = await res.json();
       setLaboratorios(data);
@@ -126,7 +127,7 @@ export default function QREquiposPage() {
 
   const cargarAulas = async () => {
     try {
-      const res = await fetch("/api/aulas", { cache: "no-store" });
+      const res = await apiFetch("/api/aulas", { cache: "no-store" });
       if (!res.ok) throw new Error(String(res.status));
       const data = await res.json();
       setAulas(data);
@@ -140,7 +141,7 @@ export default function QREquiposPage() {
     setLoading(true);
     try {
       // Agregar timestamp para evitar cache del navegador
-      const res = await fetch(`/api/equipos_api?_=${Date.now()}`, {
+      const res = await apiFetch(`/api/equipos_api?_=${Date.now()}`, {
         cache: "no-store",
         headers: {
           'Cache-Control': 'no-cache',
@@ -254,9 +255,9 @@ export default function QREquiposPage() {
 
     setGeneratingByLab(true);
     try {
-      const res = await fetch("/api/equipos_api/generar-qr-pdf", {
+      const res = await apiFetch("/api/equipos_api/generar-qr-pdf", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
         body: JSON.stringify({ equipoIds: ids }),
       });
 
@@ -302,9 +303,9 @@ export default function QREquiposPage() {
 
     setGeneratingPDF(true);
     try {
-      const res = await fetch("/api/equipos_api/generar-qr-pdf", {
+      const res = await apiFetch("/api/equipos_api/generar-qr-pdf", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
         body: JSON.stringify({ equipoIds: Array.from(selectedIds) }),
       });
 

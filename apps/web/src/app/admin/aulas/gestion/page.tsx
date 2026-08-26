@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/lib/api/client";
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -32,7 +33,7 @@ export default function GestionAulasPage() {
   useEffect(() => {
     async function fetchAulas() {
       try {
-        const res = await fetch("/api/aulas", { cache: "no-store" });
+        const res = await apiFetch("/api/aulas", { cache: "no-store" });
         const data = await res.json();
         setAulas(data.sort((a: any, b: any) => a.id - b.id));
       } catch (e) {
@@ -101,7 +102,7 @@ export default function GestionAulasPage() {
 
     setCreating(true);
     try {
-      const res = await fetch("/api/aulas", {
+      const res = await apiFetch("/api/aulas", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ nombre: nombreCompleto, numero: codigo }),
@@ -136,7 +137,7 @@ export default function GestionAulasPage() {
 
     setDeleting(true);
     try {
-      const res = await fetch(`/api/aulas/${confirmDelete.aula.id}`, { method: "DELETE" });
+      const res = await apiFetch(`/api/aulas/${confirmDelete.aula.id}`, { method: "DELETE" });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         setConfirmDelete({ show: false, aula: null });
@@ -186,7 +187,7 @@ export default function GestionAulasPage() {
     const nombre = `Aula ${codigo}`;
     setEditing(true);
     try {
-      const res = await fetch(`/api/aulas/${editando.id}`, {
+      const res = await apiFetch(`/api/aulas/${editando.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

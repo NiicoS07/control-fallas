@@ -1,297 +1,99 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
-import { decode } from 'next-auth/jwt';
-import { registrarAuditoria, obtenerInfoRequest } from '@/lib/audit';
+import { NextRequest } from 'next/server';
+import { withIdempotency } from '@/lib/api/idempotency';
+import { ApiError, jsonError, successOutcome, toApiError } from '@/lib/api/rest';
+import { loadTicketForCommand, numericId, principalAuthorType, principalName } from '@/lib/api/ticket-command';
+import {
+  AggregateType, DomainEventType, actorFromPrincipal, emitDomainEvents,
+  equipmentQueryKeys, equipmentScopes, ticketItemQueryKeys, ticketQueryKeys, ticketScopes,
+  activeSupportFcmTargets, supportFcmTargetsForUser,
+} from '@/lib/api/realtime-events';
+import { requireTenant } from '@/lib/auth/authorize';
+import { authenticateRequest, principalKind } from '@/lib/auth/session';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-};
-
-// OPTIONS handler for CORS preflight
-export async function OPTIONS() {
-  return NextResponse.json({}, { headers: corsHeaders });
-}
-
-// POST /api/tickets/[id]/reabrir - Reabrir un ticket cerrado (RF029)
-export async function POST(
-  req: NextRequest,
-  { params }: { params: { id: string } }
-) {
+export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   try {
-    // Verificar token JWT
-    const authHeader = req.headers.get('authorization');
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return NextResponse.json(
-        { error: 'Token de autenticación requerido' },
-        { status: 401, headers: corsHeaders }
-      );
-    }
-
-    const token = authHeader.substring(7);
-
-    const decoded = await decode({
-      token: token,
-      secret: process.env.NEXTAUTH_SECRET!,
-    });
-
-    if (!decoded) {
-      return NextResponse.json(
-        { error: 'Token inválido o expirado' },
-        { status: 401, headers: corsHeaders }
-      );
-    }
-
-    const ticketId = parseInt(params.id);
-
-    // Obtener motivo, equipos seleccionados y datos de equipos del body
+    const principal = await authenticateRequest(req);
+    const ticketId = numericId(params.id, 'Ticket ID');
     const body = await req.json().catch(() => ({}));
-    const motivo = typeof body?.motivo === 'string' ? body.motivo.trim() : 'El problema persiste';
-    const equiposSeleccionados = Array.isArray(body?.equiposSeleccionados) ? body.equiposSeleccionados : [];
-    const equiposData = Array.isArray(body?.equiposData) ? body.equiposData : [];
+    const selected = Array.isArray(body.equiposSeleccionados) ? body.equiposSeleccionados.map(Number) : [];
+    const motivo = typeof body.motivo === 'string' && body.motivo.trim() ? body.motivo.trim() : 'El problema persiste';
+    return withIdempotency({ request: req, routeId: 'ticket.reopen', principalKind: principalKind(principal), principalId: principal.id, body,
+      execute: async (tx, context) => {
+        if (!selected.length || selected.some((id: number) => !Number.isInteger(id))) throw new ApiError(400, 'BAD_REQUEST', 'Seleccion de equipos invalida');
+        const tenantId = requireTenant(principal);
+        const ticket = await loadTicketForCommand(tx, principal, ticketId, 'TICKET_REOPEN', true);
+        if (ticket.estado !== 'CERRADO') throw new ApiError(409, 'CONFLICT', 'Solo se puede reabrir un ticket cerrado');
+        const selectedItems = ticket.itemsEquipo.filter((item) => selected.includes(item.id));
+        if (selectedItems.length !== new Set(selected).size) throw new ApiError(404, 'NOT_FOUND', 'Item del ticket no encontrado');
+        const equipmentData = Array.isArray(body.equiposData) ? body.equiposData : [];
+        const dataIds = equipmentData.map((item: any) => Number(item.itemId));
+        if (dataIds.some((id: number) => !Number.isInteger(id))) throw new ApiError(400, 'BAD_REQUEST', 'equiposData.itemId invalido');
+        if (new Set(dataIds).size !== dataIds.length) throw new ApiError(400, 'BAD_REQUEST', 'equiposData.itemId duplicado');
+        if (dataIds.some((id: number) => !selected.includes(id) || !ticket.itemsEquipo.some((item) => item.id === id))) {
+          throw new ApiError(404, 'NOT_FOUND', 'Item de equiposData no encontrado');
+        }
+        const descriptions = new Map<number, string>(equipmentData.map((item: any) => [Number(item.itemId), String(item.nuevaDescripcion || '').trim()]));
+        const descriptionJson = Object.fromEntries([...descriptions].filter(([id, value]) => selected.includes(id) && value).map(([id, value]) => [String(id), value]));
+        const reopening = await tx.ticketReapertura.create({ data: { tenantId, ticketId, reabiertoPor: principal.id,
+          reabiertoPorNombre: principalName(principal), reabiertoPorTipo: principalAuthorType(principal), motivo,
+          equiposReabiertos: selected, descripcionesFallas: Object.keys(descriptionJson).length ? descriptionJson : undefined } });
+        await tx.comentarioTicket.create({ data: { tenantId, ticketId, autorId: principal.id,
+          autorNombre: principalName(principal), autorTipo: principalAuthorType(principal), mensaje: `[Reapertura] ${motivo}` } });
 
-    // Buscar el ticket con sus equipos
-    const ticket = await prisma.ticket.findUnique({
-      where: { id: ticketId },
-      include: {
-        itemsEquipo: {
-          include: {
-            equipo: true,
+        const ticketCas = await tx.ticket.updateMany({ where: { tenantId, id: ticketId, version: ticket.version }, data: { estado: 'PENDIENTE', fechaCierre: null, version: { increment: 1 } } });
+        if (ticketCas.count !== 1) throw new ApiError(409, 'CONFLICT', 'El ticket fue modificado por otra operacion, reintente');
+        const updated = await tx.ticket.findUniqueOrThrow({ where: { tenantId_id: { tenantId, id: ticketId } } });
+
+        const updatedItems = [];
+        for (const item of selectedItems) {
+          const itemCas = await tx.ticketEquipoItem.updateMany({ where: { tenantId, id: item.id, version: item.version },
+            data: { estado: 'PENDIENTE', fechaResolucion: null, notasTecnico: null, version: { increment: 1 }, ...(descriptions.get(item.id) ? { descripcionFalla: descriptions.get(item.id)! } : {}) } });
+          if (itemCas.count !== 1) throw new ApiError(409, 'CONFLICT', 'Un item fue modificado por otra operacion, reintente');
+          updatedItems.push(await tx.ticketEquipoItem.findUniqueOrThrow({ where: { tenantId_id: { tenantId, id: item.id } } }));
+        }
+        const updatedEquipment = [];
+        for (const item of selectedItems) {
+          const eqCas = await tx.equipo.updateMany({ where: { tenantId, id: item.equipoId, version: item.equipo.version }, data: { estadoTecnico: 'FALLA_REPORTADA', version: { increment: 1 } } });
+          if (eqCas.count !== 1) throw new ApiError(409, 'CONFLICT', 'Un equipo fue modificado por otra operacion, reintente');
+          updatedEquipment.push(await tx.equipo.findUniqueOrThrow({
+            where: { tenantId_id: { tenantId, id: item.equipoId } },
+            include: { laboratorio: { select: { pisoId: true } }, aula: { select: { pisoId: true } } },
+          }));
+        }
+        await tx.historialEquipo.createMany({ data: selectedItems.map((item) => ({ tenantId, equipoId: item.equipoId,
+          accion: 'CAMBIO_ESTADO_TECNICO', detalle: `Ticket #${ticketId} reabierto`, responsable: principalName(principal),
+          estadoTecnicoAnterior: item.equipo.estadoTecnico, estadoTecnicoNuevo: 'FALLA_REPORTADA' })) });
+
+        // FCM per the matrix: assigned support, or all active support if the ticket is unassigned.
+        const fcmTargets = ticket.asignadoA
+          ? await supportFcmTargetsForUser(tx, tenantId, ticket.asignadoA, 15 * 60 * 1000)
+          : await activeSupportFcmTargets(tx, tenantId, 15 * 60 * 1000);
+
+        const ticketScopeSet = ticketScopes(updated);
+        const ticketQk = ticketQueryKeys(tenantId, updated);
+        await emitDomainEvents(tx, tenantId, context, actorFromPrincipal(principal), [
+          {
+            aggregateType: AggregateType.TICKET, aggregateId: String(updated.id), aggregateVersion: updated.version,
+            type: DomainEventType.TicketChanged, changeKinds: ['reopened'],
+            beforeScopes: ticketScopeSet, afterScopes: ticketScopeSet,
+            queryKeys: ticketQk, payload: { ticketId: updated.id, estado: updated.estado },
+            fcmTargets,
           },
-        },
-      },
-    });
+          ...updatedItems.map((it) => ({
+            aggregateType: AggregateType.TICKET_ITEM, aggregateId: String(it.id), aggregateVersion: it.version,
+            type: DomainEventType.TicketItemChanged, changeKinds: ['status'],
+            beforeScopes: ticketScopeSet, afterScopes: ticketScopeSet,
+            queryKeys: ticketItemQueryKeys(tenantId, updated.id), payload: { itemId: it.id, estado: it.estado },
+          })),
+          ...updatedEquipment.map((eq) => ({
+            aggregateType: AggregateType.EQUIPMENT, aggregateId: String(eq.id), aggregateVersion: eq.version,
+            type: DomainEventType.EquipmentChanged, changeKinds: ['status'],
+            beforeScopes: equipmentScopes(eq), afterScopes: equipmentScopes(eq),
+            queryKeys: equipmentQueryKeys(tenantId, eq), payload: { equipoId: eq.id, estadoTecnico: eq.estadoTecnico },
+          })),
+        ]);
 
-    if (!ticket) {
-      return NextResponse.json(
-        { error: 'Ticket no encontrado' },
-        { status: 404, headers: corsHeaders }
-      );
-    }
-
-    // RF029: Solo se puede reabrir si está en estado CERRADO
-    if (ticket.estado !== 'CERRADO') {
-      return NextResponse.json(
-        {
-          error: 'Solo se pueden reabrir tickets en estado CERRADO',
-          estadoActual: ticket.estado
-        },
-        { status: 400, headers: corsHeaders }
-      );
-    }
-
-    // Validar que se hayan seleccionado equipos
-    if (equiposSeleccionados.length === 0) {
-      return NextResponse.json(
-        { error: 'Debe seleccionar al menos un equipo para reabrir' },
-        { status: 400, headers: corsHeaders }
-      );
-    }
-
-    // Validar que los IDs seleccionados pertenezcan a este ticket
-    const itemsDelTicket = ticket.itemsEquipo.map(item => item.id);
-    const itemsValidos = equiposSeleccionados.filter((id: number) => itemsDelTicket.includes(id));
-
-    if (itemsValidos.length === 0) {
-      return NextResponse.json(
-        { error: 'Los equipos seleccionados no pertenecen a este ticket' },
-        { status: 400, headers: corsHeaders }
-      );
-    }
-
-    const nombreUsuario = typeof decoded.name === 'string' ? decoded.name :
-                         typeof decoded.username === 'string' ? decoded.username :
-                         'Usuario';
-
-    const autorId = String(decoded.credencialDocenteId || decoded.id || 'desktop');
-    const autorTipo = decoded.credencialDocenteId ? 'DOCENTE' : 'SOPORTE_TECNICO';
-
-    // Preparar el mapa de descripciones de fallas para el historial
-    const descripcionesFallasMap: Record<string, string> = {};
-    const notasTecnicasAnterioresMap: Record<string, string> = {};
-
-    if (equiposData.length > 0) {
-      for (const equipoData of equiposData) {
-        const itemId = equipoData.itemId;
-        const nuevaDescripcion = equipoData.nuevaDescripcion;
-        if (itemId && nuevaDescripcion && nuevaDescripcion.trim() !== '' && itemsValidos.includes(itemId)) {
-          descripcionesFallasMap[itemId.toString()] = nuevaDescripcion.trim();
-        }
-      }
-    }
-
-    // NO guardar notas técnicas aquí, se guardarán DESPUÉS cuando el técnico repare
-    // Las notas se actualizarán en el endpoint /api/tickets/items/[id] cuando se marca como resuelto
-    // Esto permite que cada reapertura muestre las notas del ciclo de reparación correspondiente
-
-    // Crear registro de reapertura en el historial con las descripciones y notas técnicas anteriores
-    const reapertura = await prisma.ticketReapertura.create({
-      data: {
-        ticketId,
-        reabiertoPor: autorId,
-        reabiertoPorNombre: nombreUsuario,
-        reabiertoPorTipo: autorTipo,
-        motivo,
-        equiposReabiertos: itemsValidos,
-        descripcionesFallas: Object.keys(descripcionesFallasMap).length > 0 ? descripcionesFallasMap : undefined,
-        // notasTecnicasAnteriores se llenará después cuando el técnico marque como reparado
-      },
-    });
-
-    // Agregar comentario de reapertura
-    await prisma.comentarioTicket.create({
-      data: {
-        ticketId,
-        autorId,
-        autorNombre: nombreUsuario,
-        autorTipo,
-        mensaje: `[Reapertura] ${motivo} (${itemsValidos.length} equipo${itemsValidos.length !== 1 ? 's' : ''} reabierto${itemsValidos.length !== 1 ? 's' : ''})`,
-      },
-    });
-
-    // MEJORA: Reabrir el ticket manteniendo la asignación del técnico anterior
-    // Esto permite que el mismo técnico pueda continuar con el ticket si lo desea
-    // Si no quiere, puede liberarlo
-    const ticketReabierto = await prisma.ticket.update({
-      where: { id: ticketId },
-      data: {
-        estado: 'PENDIENTE',
-        fechaCierre: null, // Quitar fecha de cierre
-        // NO tocamos asignadoA ni asignadoANombre - se mantiene la asignación
-      },
-    });
-
-    console.log(`ℹ️ Ticket reabierto manteniendo asignación a: ${ticket.asignadoANombre || 'sin asignar'}`);
-
-    // Resetear el estado de los items seleccionados a PENDIENTE y limpiar notas técnicas
-    await prisma.ticketEquipoItem.updateMany({
-      where: {
-        id: { in: itemsValidos },
-      },
-      data: {
-        estado: 'PENDIENTE',
-        fechaResolucion: null,
-        notasTecnico: null, // Limpiar notas técnicas para la nueva reparación
-      },
-    });
-
-    // Actualizar descripciones de falla si se proporcionaron nuevas descripciones
-    if (equiposData.length > 0) {
-      for (const equipoData of equiposData) {
-        const itemId = equipoData.itemId;
-        const nuevaDescripcion = equipoData.nuevaDescripcion;
-
-        // Solo actualizar si se proporcionó una nueva descripción y no está vacía
-        if (itemId && nuevaDescripcion && nuevaDescripcion.trim() !== '' && itemsValidos.includes(itemId)) {
-          // Simplemente reemplazar la descripción con la nueva (sin concatenar)
-          await prisma.ticketEquipoItem.update({
-            where: { id: itemId },
-            data: {
-              descripcionFalla: nuevaDescripcion.trim(),
-            },
-          });
-          console.log(`✏️ Descripción de falla reemplazada para item #${itemId}`);
-        }
-      }
-    }
-
-    // Obtener los equipos seleccionados
-    const itemsSeleccionados = ticket.itemsEquipo.filter(item => itemsValidos.includes(item.id));
-    const equiposIds = itemsSeleccionados.map(item => item.equipoId);
-
-    // Marcar equipos como FALLA_REPORTADA nuevamente
-    if (equiposIds.length > 0) {
-      // Actualizar equipos a FALLA_REPORTADA
-      await prisma.equipo.updateMany({
-        where: {
-          id: { in: equiposIds },
-        },
-        data: {
-          estadoTecnico: 'FALLA_REPORTADA',
-        },
-      });
-
-      // Crear entradas en el historial para los equipos que cambiaron de estado
-      for (const item of itemsSeleccionados) {
-        await prisma.historialEquipo.create({
-          data: {
-            equipoId: item.equipoId,
-            accion: 'CAMBIO_ESTADO_TECNICO',
-            detalle: `Ticket #${ticketId} reabierto por ${nombreUsuario} - ${motivo}`,
-            responsable: nombreUsuario,
-            estadoTecnicoAnterior: item.equipo?.estadoTecnico || 'OK',
-            estadoTecnicoNuevo: 'FALLA_REPORTADA',
-          },
-        });
-      }
-
-      console.log(`✅ ${equiposIds.length} equipos marcados como FALLA_REPORTADA al reabrir ticket #${ticketId}`);
-    }
-
-    // Emitir evento de actualización para sincronización en tiempo real (RF034)
-    try {
-      const { publishEvent } = await import('@/lib/realtime/publisher');
-      await publishEvent('equipos-updated', {
-        type: 'ticket-reopened',
-        ticketId,
-        equipoIds: equiposIds,
-      });
-      console.log('📢 Evento publicado: ticket-reopened', ticketId);
-    } catch (e) {
-      console.warn('No se pudo publicar evento de actualización:', e);
-    }
-
-    // Enviar notificación push a la app móvil (RF029)
-    try {
-      const { sendNotificationToTopic } = await import('@/lib/firebase-admin');
-      await sendNotificationToTopic(
-        'soporte-tickets', // Topic al que están suscritos los técnicos
-        'Ticket Reabierto',
-        `${nombreUsuario} reabrió el ticket: ${ticket.titulo}`,
-        {
-          ticketId: ticketId.toString(),
-          type: 'ticket-reopened',
-        }
-      );
-      console.log('📱 Notificación push enviada para ticket reabierto:', ticketId);
-    } catch (e) {
-      console.warn('No se pudo enviar notificación push:', e);
-      // No fallar si las notificaciones no están configuradas
-    }
-
-    // Registrar auditoría
-    const { ipAddress, userAgent } = obtenerInfoRequest(req);
-    await registrarAuditoria({
-      accion: 'ACTUALIZAR',
-      entidad: 'Ticket',
-      entidadId: ticketId,
-      usuarioId: autorId,
-      usuarioNombre: nombreUsuario,
-      usuarioTipo: autorTipo,
-      descripcion: `Ticket #${ticketId} reabierto - ${itemsValidos.length} equipo${itemsValidos.length !== 1 ? 's' : ''} seleccionado${itemsValidos.length !== 1 ? 's' : ''}`,
-      metadata: {
-        motivo,
-        equiposReabiertos: itemsValidos,
-        reaperturaId: reapertura.id,
-      },
-      ipAddress,
-      userAgent,
-    });
-
-    return NextResponse.json(
-      {
-        success: true,
-        message: 'Ticket reabierto correctamente',
-        ticket: ticketReabierto,
-      },
-      { headers: corsHeaders }
-    );
-  } catch (error) {
-    console.error('Error al reabrir ticket:', error);
-    return NextResponse.json(
-      { error: 'Error al reabrir ticket' },
-      { status: 500, headers: corsHeaders }
-    );
-  }
+        return successOutcome({ ticket: updated, reopening }, context.meta);
+      } });
+  } catch (error) { return jsonError(toApiError(error)); }
 }

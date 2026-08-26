@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/lib/api/client";
 
 import React, { useEffect, useRef, useState, useMemo } from "react";
 import Link from "next/link";
@@ -102,8 +103,8 @@ export default function GestorAulasPage() {
     async function fetchData() {
       try {
         const [resPisos, resAulas] = await Promise.all([
-          fetch("/api/pisos", { cache: "no-store" }),
-          fetch("/api/aulas", { cache: "no-store" }),
+          apiFetch("/api/pisos", { cache: "no-store" }),
+          apiFetch("/api/aulas", { cache: "no-store" }),
         ]);
 
         // Manejar errores de API
@@ -295,7 +296,7 @@ export default function GestorAulasPage() {
   async function handleSaveLayout(pisoId: number, newGrid: Casilla[][]) {
     setSavingLayout(true);
     try {
-      await fetch(`/api/pisos/${pisoId}`, {
+      await apiFetch(`/api/pisos/${pisoId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ layoutJson: newGrid }),
@@ -487,7 +488,7 @@ export default function GestorAulasPage() {
       for (const pisoData of pisosToSave) {
         console.log('💾 PUT /api/pisos/' + pisoData.pisoId);
         savePromises.push(
-          fetch(`/api/pisos/${pisoData.pisoId}`, {
+          apiFetch(`/api/pisos/${pisoData.pisoId}`, {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ layoutJson: pisoData.layoutJson }),
@@ -498,7 +499,7 @@ export default function GestorAulasPage() {
       // Actualizar aula
       console.log('💾 PUT /api/aulas/' + aulaId);
       savePromises.push(
-        fetch(`/api/aulas/${aulaId}`, {
+        apiFetch(`/api/aulas/${aulaId}`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ pisoId: Number(targetPisoId) }),
@@ -570,7 +571,7 @@ export default function GestorAulasPage() {
 
       for (const piso of pisosToUpdate) {
         savePromises.push(
-          fetch(`/api/pisos/${piso.id}`, {
+          apiFetch(`/api/pisos/${piso.id}`, {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ layoutJson: piso.layoutJson }),
@@ -580,7 +581,7 @@ export default function GestorAulasPage() {
 
       // 3. Actualizar el aula
       savePromises.push(
-        fetch(`/api/aulas/${aulaId}`, {
+        apiFetch(`/api/aulas/${aulaId}`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ pisoId: null }),

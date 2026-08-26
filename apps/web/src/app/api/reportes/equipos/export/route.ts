@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { decode } from 'next-auth/jwt';
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
+import { ApiError, jsonError, toApiError } from '@/lib/api/rest';
+import { authenticateRequest } from '@/lib/auth/session';
 
 const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, Authorization',
 };
@@ -17,27 +17,8 @@ export async function OPTIONS() {
 // GET /api/reportes/equipos/export - Exportar historial de equipos a Excel o PDF (RF038)
 export async function GET(req: NextRequest) {
   try {
-    // Verificar token JWT
-    const authHeader = req.headers.get('authorization');
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return NextResponse.json(
-        { error: 'Token de autenticación requerido' },
-        { status: 401, headers: corsHeaders }
-      );
-    }
-
-    const token = authHeader.substring(7);
-    const decoded = await decode({
-      token: token,
-      secret: process.env.NEXTAUTH_SECRET!,
-    });
-
-    if (!decoded) {
-      return NextResponse.json(
-        { error: 'Token inválido o expirado' },
-        { status: 401, headers: corsHeaders }
-      );
-    }
+    const principal = await authenticateRequest(req);
+    if (!principal.tenantId) throw new ApiError(403, 'FORBIDDEN', 'Operacion no autorizada');
 
     // Obtener parámetros de query
     const { searchParams } = new URL(req.url);
@@ -49,7 +30,8 @@ export async function GET(req: NextRequest) {
     const laboratorioId = searchParams.get('laboratorioId'); // Filtrar por laboratorio (opcional)
 
     // Construir filtros
-    const where: any = {};
+    const where: any = { tenantId: principal.tenantId,
+      ...(principal.kind === 'DESKTOP_CREDENTIAL' ? { equipo: { credencialDocenteId: principal.id } } : {}) };
 
     if (equipoId) {
       where.equipoId = parseInt(equipoId);
@@ -100,17 +82,10 @@ export async function GET(req: NextRequest) {
       // Generar PDF
       return generatePDF(historial);
     } else {
-      return NextResponse.json(
-        { error: 'Formato no válido. Use "excel" o "pdf"' },
-        { status: 400, headers: corsHeaders }
-      );
+      throw new ApiError(400, 'BAD_REQUEST', 'Formato no valido');
     }
   } catch (error) {
-    console.error('Error al exportar historial de equipos:', error);
-    return NextResponse.json(
-      { error: 'Error al exportar historial de equipos' },
-      { status: 500, headers: corsHeaders }
-    );
+    return jsonError(toApiError(error));
   }
 }
 

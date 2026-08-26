@@ -1,86 +1,12 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
+import { PrincipalKind } from '@prisma/client';
+import { withIdempotency } from '@/lib/api/idempotency';
+import { ApiError, jsonError, jsonSuccess, successOutcome, toApiError } from '@/lib/api/rest';
+import { authorize, requireTenant } from '@/lib/auth/authorize';
+import { authenticateRequest } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth/config';
 
-// GET /api/admin/tipos-falla - Obtener todos los tipos de falla (admin)
-export async function GET(req: NextRequest) {
-  try {
-    const session = await getServerSession(authOptions);
-
-    if (!session?.user || (session.user as any).rol !== 'ADMIN') {
-      return NextResponse.json(
-        { error: 'No autorizado' },
-        { status: 403 }
-      );
-    }
-
-    const tiposFalla = await prisma.tipoFalla.findMany({
-      orderBy: { nombre: 'asc' },
-      include: {
-        _count: {
-          select: { items: true },
-        },
-      },
-    });
-
-    return NextResponse.json(tiposFalla);
-  } catch (error) {
-    console.error('Error al obtener tipos de falla:', error);
-    return NextResponse.json(
-      { error: 'Error al obtener tipos de falla' },
-      { status: 500 }
-    );
-  }
-}
-
-// POST /api/admin/tipos-falla - Crear nuevo tipo de falla
-export async function POST(req: NextRequest) {
-  try {
-    const session = await getServerSession(authOptions);
-
-    if (!session?.user || (session.user as any).rol !== 'ADMIN') {
-      return NextResponse.json(
-        { error: 'No autorizado' },
-        { status: 403 }
-      );
-    }
-
-    const body = await req.json();
-    const { nombre, descripcion } = body;
-
-    if (!nombre || !nombre.trim()) {
-      return NextResponse.json(
-        { error: 'El nombre es requerido' },
-        { status: 400 }
-      );
-    }
-
-    // Verificar que no exista un tipo de falla con el mismo nombre
-    const existente = await prisma.tipoFalla.findUnique({
-      where: { nombre: nombre.trim() },
-    });
-
-    if (existente) {
-      return NextResponse.json(
-        { error: 'Ya existe un tipo de falla con ese nombre' },
-        { status: 400 }
-      );
-    }
-
-    const tipoFalla = await prisma.tipoFalla.create({
-      data: {
-        nombre: nombre.trim(),
-        descripcion: descripcion?.trim() || null,
-      },
-    });
-
-    return NextResponse.json(tipoFalla, { status: 201 });
-  } catch (error) {
-    console.error('Error al crear tipo de falla:', error);
-    return NextResponse.json(
-      { error: 'Error al crear tipo de falla' },
-      { status: 500 }
-    );
-  }
-}
+export async function GET(req: NextRequest) { try { const principal = await authenticateRequest(req); const tenantId = requireTenant(principal); authorize(principal, 'ADMIN', { tenantId }); return jsonSuccess(await prisma.tipoFalla.findMany({ where: { tenantId }, orderBy: { nombre: 'asc' }, include: { _count: { select: { items: true } } } })); } catch (error) { return jsonError(toApiError(error)); } }
+export async function POST(req: NextRequest) { try { const principal = await authenticateRequest(req); const tenantId = requireTenant(principal); authorize(principal, 'ADMIN', { tenantId }); const body = await req.json().catch(() => ({})); const nombre = String(body.nombre || '').trim(); if (!nombre) throw new ApiError(400, 'BAD_REQUEST', 'Nombre obligatorio');
+  return withIdempotency({ request: req, routeId: 'failureType.create', principalKind: PrincipalKind.USER, principalId: principal.id, body, execute: async (tx, context) => { const existing = await tx.tipoFalla.findUnique({ where: { tenantId_nombre: { tenantId, nombre } } }); if (existing) throw new ApiError(409, 'CONFLICT', 'El tipo de falla ya existe'); const created = await tx.tipoFalla.create({ data: { tenantId, nombre, descripcion: typeof body.descripcion === 'string' ? body.descripcion.trim() || null : null } }); return successOutcome(created, context.meta, 201); } });
+} catch (error) { return jsonError(toApiError(error)); } }

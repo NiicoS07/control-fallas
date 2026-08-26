@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/lib/api/client";
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -363,7 +364,7 @@ export default function CatalogoPage() {
 
   async function loadTipos() {
     try {
-      const res = await fetch("/api/catalogo/tipos", {
+      const res = await apiFetch("/api/catalogo/tipos", {
         cache: 'no-store',
         headers: { 'Cache-Control': 'no-cache' }
       });
@@ -381,7 +382,7 @@ export default function CatalogoPage() {
       setInitialLoading(true);
       try {
         // UNA SOLA llamada que devuelve todo
-        const res = await fetch("/api/catalogo/all", {
+        const res = await apiFetch("/api/catalogo/all", {
           cache: 'no-store',
           headers: { 'Cache-Control': 'no-cache' }
         });
@@ -432,7 +433,7 @@ export default function CatalogoPage() {
     if (marcasCache[tipoId]) {
       setMarcas(marcasCache[tipoId]);
     } else {
-      fetch(`/api/catalogo/marcas?tipoId=${tipoId}`, {
+      apiFetch(`/api/catalogo/marcas?tipoId=${tipoId}`, {
         cache: 'no-store',
         headers: { 'Cache-Control': 'no-cache' }
       })
@@ -454,7 +455,7 @@ export default function CatalogoPage() {
     if (modelosCache[key]) {
       setModelos(modelosCache[key]);
     } else {
-      fetch(`/api/catalogo/modelos?marcaId=${marcaId}&tipoId=${tipoId}`, {
+      apiFetch(`/api/catalogo/modelos?marcaId=${marcaId}&tipoId=${tipoId}`, {
         cache: 'no-store',
         headers: { 'Cache-Control': 'no-cache' }
       })
@@ -476,7 +477,7 @@ export default function CatalogoPage() {
     const flagKey = `${tipoId}-${fld}`;
     setLoadingFlags((prev) => ({ ...prev, [flagKey]: true }));
     try {
-      await fetch(`/api/catalogo/tipos/${tipoId}`, {
+      await apiFetch(`/api/catalogo/tipos/${tipoId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ [fld]: value }),
@@ -492,7 +493,7 @@ export default function CatalogoPage() {
     const flagKey = `${tipoId}-maxPorLaboratorio`;
     setLoadingFlags((prev) => ({ ...prev, [flagKey]: true }));
     try {
-      await fetch(`/api/catalogo/tipos/${tipoId}`, {
+      await apiFetch(`/api/catalogo/tipos/${tipoId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ maxPorLaboratorio: checked ? 1 : null }),
@@ -508,7 +509,7 @@ export default function CatalogoPage() {
     const flagKey = `${tipoId}-maxPorAula`;
     setLoadingFlags((prev) => ({ ...prev, [flagKey]: true }));
     try {
-      await fetch(`/api/catalogo/tipos/${tipoId}`, {
+      await apiFetch(`/api/catalogo/tipos/${tipoId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ maxPorAula: checked ? 1 : null }),
@@ -532,7 +533,7 @@ export default function CatalogoPage() {
     }
 
     try {
-      const res = await fetch(url, {
+      const res = await apiFetch(url, {
         method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...data, nombre: clampName(nombre, 20), icono }),
@@ -570,7 +571,7 @@ export default function CatalogoPage() {
     if (!confirm("¿Seguro que deseas eliminar este tipo?")) return;
     setDeletingTipo(id);
     try {
-      const res = await fetch(`/api/catalogo/tipos/${id}`, { method: "DELETE" });
+      const res = await apiFetch(`/api/catalogo/tipos/${id}`, { method: "DELETE" });
       const out = await res.json().catch(() => ({}));
       if (!res.ok) return alert(out.error || "No se pudo eliminar el tipo.");
       if (tipoId === id) setTipoId(null);
@@ -586,7 +587,7 @@ export default function CatalogoPage() {
     const data = modal?.tipo === "marca" ? (modal.data as Marca) : undefined;
     const method = data?.id ? "PUT" : "POST";
     const url = data?.id ? `/api/catalogo/marcas/${data.id}` : `/api/catalogo/marcas`;
-    const res = await fetch(url, {
+    const res = await apiFetch(url, {
       method,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...data, nombre: clampName(nombre, 20), tipoId }),
@@ -594,7 +595,7 @@ export default function CatalogoPage() {
     setLoading(false);
     if (res.ok) {
       setModal(null);
-      const arr = await fetch(`/api/catalogo/marcas?tipoId=${tipoId}`, {
+      const arr = await apiFetch(`/api/catalogo/marcas?tipoId=${tipoId}`, {
         cache: 'no-store',
         headers: { 'Cache-Control': 'no-cache' }
       }).then((r) => r.json());
@@ -611,12 +612,12 @@ export default function CatalogoPage() {
     if (!confirm("¿Seguro que deseas eliminar esta marca?")) return;
     setDeletingMarca(id);
     try {
-      const res = await fetch(`/api/catalogo/marcas/${id}`, { method: "DELETE" });
+      const res = await apiFetch(`/api/catalogo/marcas/${id}`, { method: "DELETE" });
       const out = await res.json().catch(() => ({}));
       if (!res.ok) return alert(out.error || "No se pudo eliminar la marca.");
       if (marcaId === id) setMarcaId(null);
       if (tipoId) {
-        const arr = await fetch(`/api/catalogo/marcas?tipoId=${tipoId}`, {
+        const arr = await apiFetch(`/api/catalogo/marcas?tipoId=${tipoId}`, {
           cache: 'no-store',
           headers: { 'Cache-Control': 'no-cache' }
         }).then((r) => r.json());
@@ -635,7 +636,7 @@ export default function CatalogoPage() {
     const data = modal?.tipo === "modelo" ? (modal.data as Modelo) : undefined;
     const method = data?.id ? "PUT" : "POST";
     const url = data?.id ? `/api/catalogo/modelos/${data.id}` : `/api/catalogo/modelos`;
-    const res = await fetch(url, {
+    const res = await apiFetch(url, {
       method,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -648,7 +649,7 @@ export default function CatalogoPage() {
     setLoading(false);
     if (res.ok) {
       setModal(null);
-      const arr = await fetch(`/api/catalogo/modelos?marcaId=${marcaId}&tipoId=${tipoId}`, {
+      const arr = await apiFetch(`/api/catalogo/modelos?marcaId=${marcaId}&tipoId=${tipoId}`, {
         cache: 'no-store',
         headers: { 'Cache-Control': 'no-cache' }
       }).then((r) =>
@@ -668,11 +669,11 @@ export default function CatalogoPage() {
     if (!confirm("¿Seguro que deseas eliminar este modelo?")) return;
     setDeletingModelo(id);
     try {
-      const res = await fetch(`/api/catalogo/modelos/${id}`, { method: "DELETE" });
+      const res = await apiFetch(`/api/catalogo/modelos/${id}`, { method: "DELETE" });
       const out = await res.json().catch(() => ({}));
       if (!res.ok) return alert(out.error || "No se pudo eliminar el modelo.");
       if (tipoId && marcaId) {
-        const arr = await fetch(`/api/catalogo/modelos?marcaId=${marcaId}&tipoId=${tipoId}`, {
+        const arr = await apiFetch(`/api/catalogo/modelos?marcaId=${marcaId}&tipoId=${tipoId}`, {
           cache: 'no-store',
           headers: { 'Cache-Control': 'no-cache' }
         }).then((r) =>

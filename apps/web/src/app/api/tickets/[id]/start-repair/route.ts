@@ -1,216 +1,73 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
-import { decode } from 'next-auth/jwt';
+import { NextRequest } from 'next/server';
+import { PrincipalKind } from '@prisma/client';
+import { withIdempotency } from '@/lib/api/idempotency';
+import { ApiError, jsonError, successOutcome, toApiError } from '@/lib/api/rest';
+import { loadTicketForCommand, numericId, principalName } from '@/lib/api/ticket-command';
+import {
+  AggregateType, DomainEventType, actorFromPrincipal, emitDomainEvents,
+  equipmentQueryKeys, equipmentScopes, ticketItemQueryKeys, ticketQueryKeys, ticketScopes,
+} from '@/lib/api/realtime-events';
+import { requireTenant } from '@/lib/auth/authorize';
+import { authenticateRequest } from '@/lib/auth/session';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-};
-
-// OPTIONS handler for CORS preflight
-export async function OPTIONS() {
-  return NextResponse.json({}, { headers: corsHeaders });
-}
-
-// POST /api/tickets/[id]/start-repair - Iniciar reparación escaneando QR
-// 🚀 OPTIMIZADO: Paraleliza operaciones + responde inmediatamente
-export async function POST(
-  req: NextRequest,
-  { params }: { params: { id: string } }
-) {
-  const startTime = Date.now(); // Para medir performance
-
+export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   try {
-    // Verificar token JWT
-    const authHeader = req.headers.get('authorization');
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return NextResponse.json(
-        { error: 'Token de autenticación requerido' },
-        { status: 401, headers: corsHeaders }
-      );
-    }
-
-    const token = authHeader.substring(7);
-
-    const decoded = await decode({
-      token: token,
-      secret: process.env.NEXTAUTH_SECRET!,
-    });
-
-    if (!decoded) {
-      return NextResponse.json(
-        { error: 'Token inválido o expirado' },
-        { status: 401, headers: corsHeaders }
-      );
-    }
-
-    const ticketId = parseInt(params.id);
-    const body = await req.json();
-    const { qrCode } = body;
-
-    if (!qrCode) {
-      return NextResponse.json(
-        { error: 'Código QR requerido' },
-        { status: 400, headers: corsHeaders }
-      );
-    }
-
-    console.log(`⏱️ [start-repair] Inicio: ${Date.now() - startTime}ms`);
-
-    // Buscar el ticket con sus equipos (solo lo necesario)
-    const ticket = await prisma.ticket.findUnique({
-      where: { id: ticketId },
-      select: {
-        id: true,
-        itemsEquipo: {
-          select: {
-            id: true,
-            equipoId: true,
-            estado: true,
-            equipo: {
-              select: {
-                id: true,
-                codigoQR: true,
-                estadoTecnico: true,
-              }
-            }
-          }
+    const principal = await authenticateRequest(req);
+    const ticketId = numericId(params.id, 'Ticket ID');
+    const body = await req.json().catch(() => ({}));
+    return withIdempotency({ request: req, routeId: 'ticket.startRepair', principalKind: PrincipalKind.USER,
+      principalId: principal.id, body, execute: async (tx, context) => {
+        if (typeof body.qrCode !== 'string' || !body.qrCode) throw new ApiError(400, 'BAD_REQUEST', 'Codigo QR requerido');
+        const tenantId = requireTenant(principal);
+        const ticket = await loadTicketForCommand(tx, principal, ticketId, 'TICKET_REPAIR');
+        const item = await tx.ticketEquipoItem.findFirst({ where: { tenantId, ticketId, equipo: { codigoQR: body.qrCode } }, include: { equipo: true } });
+        if (!item) throw new ApiError(404, 'NOT_FOUND', 'Equipo del ticket no encontrado');
+        if (ticket.estado !== 'PENDIENTE' || item.estado !== 'PENDIENTE' || item.equipo.estadoTecnico !== 'FALLA_REPORTADA') {
+          throw new ApiError(409, 'CONFLICT', 'El ticket o equipo no admite iniciar reparacion');
         }
-      },
-    });
 
-    console.log(`⏱️ [start-repair] Query ticket: ${Date.now() - startTime}ms`);
+        const itemCas = await tx.ticketEquipoItem.updateMany({ where: { tenantId, id: item.id, version: item.version }, data: { estado: 'EN_REVISION', version: { increment: 1 } } });
+        if (itemCas.count !== 1) throw new ApiError(409, 'CONFLICT', 'El item fue modificado por otra operacion, reintente');
+        const updatedItem = await tx.ticketEquipoItem.findUniqueOrThrow({ where: { tenantId_id: { tenantId, id: item.id } } });
 
-    if (!ticket) {
-      return NextResponse.json(
-        { error: 'Ticket no encontrado' },
-        { status: 404, headers: corsHeaders }
-      );
-    }
-
-    // Verificar que el QR corresponde a uno de los equipos del ticket
-    const equipoItem = ticket.itemsEquipo.find(
-      (item) => item.equipo?.codigoQR === qrCode
-    );
-
-    if (!equipoItem) {
-      return NextResponse.json(
-        { error: 'El equipo escaneado no pertenece a este ticket' },
-        { status: 400, headers: corsHeaders }
-      );
-    }
-
-    const estadoTecnicoActual = equipoItem.equipo?.estadoTecnico;
-
-    // Verificar si el equipo ya está EN_REPARACION para evitar duplicados en historial
-    if (estadoTecnicoActual === 'EN_REPARACION') {
-      console.log(`⚠️ Equipo ${equipoItem.equipoId} ya está EN_REPARACION, no se registra cambio`);
-      return NextResponse.json(
-        {
-          success: true,
-          message: 'El equipo ya está en reparación',
-          equipoId: equipoItem.equipoId,
-          alreadyInRepair: true,
-        },
-        { headers: corsHeaders }
-      );
-    }
-
-    const nombreUsuario = typeof decoded.name === 'string' ? decoded.name :
-                         typeof decoded.username === 'string' ? decoded.username :
-                         'técnico';
-
-    // 🚀 OPTIMIZACIÓN CRÍTICA: Ejecutar TODAS las queries en PARALELO
-    const [itemUpdated, equipoUpdated, historialCreated] = await Promise.all([
-      prisma.ticketEquipoItem.update({
-        where: { id: equipoItem.id },
-        data: { estado: 'EN_REVISION' },
-        select: { id: true, equipoId: true },
-      }),
-      prisma.equipo.update({
-        where: { id: equipoItem.equipoId },
-        data: { estadoTecnico: 'EN_REPARACION' },
-        select: { id: true, estadoTecnico: true },
-      }),
-      prisma.historialEquipo.create({
-        data: {
-          equipoId: equipoItem.equipoId,
-          accion: 'CAMBIO_ESTADO_TECNICO',
-          detalle: `Reparación iniciada por ${nombreUsuario} - Ticket #${ticketId}`,
-          responsable: nombreUsuario,
-          estadoTecnicoAnterior: estadoTecnicoActual || 'FALLA_REPORTADA',
-          estadoTecnicoNuevo: 'EN_REPARACION',
-        },
-        select: { id: true },
-      }),
-    ]);
-
-    console.log(`⏱️ [start-repair] Queries paralelas: ${Date.now() - startTime}ms`);
-
-    // 🚀 RESPONDER INMEDIATAMENTE (no esperar eventos)
-    const response = NextResponse.json(
-      {
-        success: true,
-        message: 'Reparación iniciada correctamente',
-        equipoId: equipoUpdated.id,
-        _debug: {
-          totalTime: `${Date.now() - startTime}ms`
-        }
-      },
-      { headers: corsHeaders }
-    );
-
-    console.log(`✅ [start-repair] Respuesta enviada: ${Date.now() - startTime}ms`);
-
-    // 🚀 FIRE-AND-FORGET: Publicar eventos SIN BLOQUEAR respuesta
-    // Esto se ejecuta DESPUÉS de que la respuesta se envió al cliente
-    (async () => {
-      try {
-        const { publishTicketEvent } = await import('@/lib/realtime/publisher');
-        await publishTicketEvent({
-          type: 'ticket-repair-started',
-          ticketId: ticket.id,
-          equipoId: equipoItem.equipoId,
-          itemId: itemUpdated.id,
+        const equipoCas = await tx.equipo.updateMany({ where: { tenantId, id: item.equipoId, version: item.equipo.version }, data: { estadoTecnico: 'EN_REPARACION', version: { increment: 1 } } });
+        if (equipoCas.count !== 1) throw new ApiError(409, 'CONFLICT', 'El equipo fue modificado por otra operacion, reintente');
+        const updatedEquipo = await tx.equipo.findUniqueOrThrow({
+          where: { tenantId_id: { tenantId, id: item.equipoId } },
+          include: { laboratorio: { select: { pisoId: true } }, aula: { select: { pisoId: true } } },
         });
-        console.log(`📢 [start-repair] Eventos publicados: ${Date.now() - startTime}ms`);
-      } catch (e) {
-        console.error('❌ Error publicando eventos (no afecta respuesta):', e);
-      }
-    })();
 
-    return response;
+        await tx.historialEquipo.create({ data: { tenantId, equipoId: item.equipoId, accion: 'CAMBIO_ESTADO_TECNICO',
+          detalle: `Reparacion iniciada en ticket #${ticketId}`, responsable: principalName(principal),
+          estadoTecnicoAnterior: item.equipo.estadoTecnico, estadoTecnicoNuevo: 'EN_REPARACION' } });
 
-  } catch (error) {
-    console.error(`❌ [start-repair] Error total: ${Date.now() - startTime}ms`, error);
-    return NextResponse.json(
-      { error: 'Error al iniciar reparación' },
-      { status: 500, headers: corsHeaders }
-    );
-  }
+        const ticketCas = await tx.ticket.updateMany({ where: { tenantId, id: ticketId, version: ticket.version }, data: { estado: 'EN_REVISION', version: { increment: 1 } } });
+        if (ticketCas.count !== 1) throw new ApiError(409, 'CONFLICT', 'El ticket fue modificado por otra operacion, reintente');
+        const updated = await tx.ticket.findUniqueOrThrow({ where: { tenantId_id: { tenantId, id: ticketId } } });
+
+        const ticketScopeSet = ticketScopes(updated);
+        await emitDomainEvents(tx, tenantId, context, actorFromPrincipal(principal), [
+          {
+            aggregateType: AggregateType.TICKET, aggregateId: String(updated.id), aggregateVersion: updated.version,
+            type: DomainEventType.TicketChanged, changeKinds: ['status'],
+            beforeScopes: ticketScopeSet, afterScopes: ticketScopeSet,
+            queryKeys: ticketQueryKeys(tenantId, updated), payload: { ticketId: updated.id, estado: updated.estado },
+          },
+          {
+            aggregateType: AggregateType.TICKET_ITEM, aggregateId: String(updatedItem.id), aggregateVersion: updatedItem.version,
+            type: DomainEventType.TicketItemChanged, changeKinds: ['status'],
+            beforeScopes: ticketScopeSet, afterScopes: ticketScopeSet,
+            queryKeys: ticketItemQueryKeys(tenantId, updated.id), payload: { itemId: updatedItem.id, estado: updatedItem.estado },
+          },
+          {
+            aggregateType: AggregateType.EQUIPMENT, aggregateId: String(updatedEquipo.id), aggregateVersion: updatedEquipo.version,
+            type: DomainEventType.EquipmentChanged, changeKinds: ['status'],
+            beforeScopes: equipmentScopes(updatedEquipo), afterScopes: equipmentScopes(updatedEquipo),
+            queryKeys: equipmentQueryKeys(tenantId, updatedEquipo), payload: { equipoId: updatedEquipo.id, estadoTecnico: updatedEquipo.estadoTecnico },
+          },
+        ]);
+
+        return successOutcome({ ticket: updated, itemId: item.id }, context.meta);
+      } });
+  } catch (error) { return jsonError(toApiError(error)); }
 }
-
-/**
- * MEJORAS IMPLEMENTADAS:
- *
- * 1. ⚡ Queries en PARALELO con Promise.all()
- *    - Antes: 3 queries secuenciales = 3-6 segundos
- *    - Ahora: 3 queries paralelas = 1-2 segundos
- *
- * 2. 🎯 SELECT solo campos necesarios
- *    - Reduce tamaño de respuesta de DB
- *    - Queries más rápidas
- *
- * 3. 🚀 Respuesta INMEDIATA
- *    - Cliente recibe respuesta en 1-2 segundos
- *    - Eventos se publican en background
- *
- * 4. 📊 Logs de performance
- *    - Medir exactamente dónde se gasta el tiempo
- *    - Útil para debugging futuro
- *
- * RESULTADO ESPERADO:
- * - De 60+ segundos → 2-5 segundos
- * - Reducción del 90-95%
- */

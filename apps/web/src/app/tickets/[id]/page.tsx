@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/lib/api/client";
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -97,7 +98,7 @@ export default function DetalleTicketPage() {
       try {
         setLoading(true);
         setError(null);
-        const response = await fetch(`/api/tickets/${ticketId}`);
+        const response = await apiFetch(`/api/tickets/${ticketId}`);
 
         if (!response.ok) {
           throw new Error('No se pudo cargar el ticket');

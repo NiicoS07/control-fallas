@@ -1,0 +1,122 @@
+import { randomUUID } from 'crypto';
+import { NextResponse } from 'next/server';
+
+export type ErrorCode =
+  | 'BAD_REQUEST'
+  | 'INVALID_OPERATION'
+  | 'AUTH_REQUIRED'
+  | 'AUTH_EXPIRED'
+  | 'AUTH_REVOKED'
+  | 'PRINCIPAL_INACTIVE'
+  | 'FORBIDDEN'
+  | 'NOT_FOUND'
+  | 'CONFLICT'
+  | 'DEVICE_VERSION_CONFLICT'
+  | 'TOKEN_OWNED'
+  // The QR render CAS has its own 409 so the client knows to retry with a
+  // fresh Idempotency-Key rather than replaying the stale render.
+  | 'QR_RENDER_STALE'
+  | 'LAST_ADMIN'
+  | 'IDEMPOTENCY_KEY_REQUIRED'
+  | 'INVALID_IDEMPOTENCY_KEY'
+  | 'IDEMPOTENCY_KEY_REUSED'
+  | 'IDEMPOTENCY_IN_FLIGHT'
+  | 'RATE_LIMITED'
+  | 'ENDPOINT_RETIRED'
+  | 'INTERNAL_ERROR';
+
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly code: ErrorCode,
+    message: string,
+    public readonly details?: unknown,
+    public readonly headers: Record<string, string> = {},
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+export type StoredHttpOutcome = {
+  status: number;
+  mediaType: string | null;
+  headers: Record<string, string>;
+  body: Uint8Array;
+};
+
+export type RequestMeta = {
+  requestId: string;
+  serverTime: string;
+};
+
+export function createRequestMeta(requestId: string = randomUUID()): RequestMeta {
+  return { requestId, serverTime: new Date().toISOString() };
+}
+
+function encodeJson(value: unknown): Uint8Array {
+  return new TextEncoder().encode(JSON.stringify(value));
+}
+
+export function successOutcome(
+  data: unknown,
+  meta: RequestMeta,
+  status = 200,
+  headers: Record<string, string> = {},
+): StoredHttpOutcome {
+  return {
+    status,
+    mediaType: 'application/json',
+    headers,
+    body: encodeJson({ data, meta }),
+  };
+}
+
+export function emptyOutcome(status = 204, headers: Record<string, string> = {}): StoredHttpOutcome {
+  return { status, mediaType: null, headers, body: new Uint8Array() };
+}
+
+export function errorOutcome(error: ApiError, meta: RequestMeta): StoredHttpOutcome {
+  const payload: Record<string, unknown> = {
+    code: error.code,
+    message: error.message,
+  };
+  if (error.details !== undefined) payload.details = error.details;
+
+  return {
+    status: error.status,
+    mediaType: 'application/json',
+    headers: error.headers,
+    body: encodeJson({ error: payload, meta }),
+  };
+}
+
+export function responseFromOutcome(outcome: StoredHttpOutcome): NextResponse {
+  const headers = new Headers(outcome.headers);
+  if (outcome.mediaType) headers.set('content-type', outcome.mediaType);
+  const body = outcome.status === 204 ? null : outcome.body;
+  return new NextResponse(body as BodyInit | null, { status: outcome.status, headers });
+}
+
+export function jsonSuccess(
+  data: unknown,
+  options: { requestId?: string; status?: number; headers?: Record<string, string> } = {},
+): NextResponse {
+  return responseFromOutcome(
+    successOutcome(
+      data,
+      createRequestMeta(options.requestId),
+      options.status ?? 200,
+      options.headers,
+    ),
+  );
+}
+
+export function jsonError(error: ApiError, requestId?: string): NextResponse {
+  return responseFromOutcome(errorOutcome(error, createRequestMeta(requestId)));
+}
+
+export function toApiError(error: unknown): ApiError {
+  if (error instanceof ApiError) return error;
+  return new ApiError(500, 'INTERNAL_ERROR', 'Error interno del servidor');
+}

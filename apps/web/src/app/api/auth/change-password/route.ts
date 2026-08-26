@@ -1,73 +1,69 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth/config';
+import { NextRequest } from 'next/server';
+import { PrincipalKind, RevocationReason } from '@prisma/client';
+import { withIdempotency } from '@/lib/api/idempotency';
+import { ApiError, jsonError, successOutcome, toApiError } from '@/lib/api/rest';
+import { authenticateRequest } from '@/lib/auth/session';
+import { hashPassword, validatePassword, verifyPassword } from '@/lib/auth/password';
 import { prisma } from '@/lib/prisma';
-import { verifyPassword, hashPassword } from '@/lib/auth/password';
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-
-    // Verificar que haya sesión
-    if (!session || !session.user) {
-      return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
+    const principal = await authenticateRequest(request);
+    if (principal.kind !== 'USER') throw new ApiError(403, 'FORBIDDEN', 'Operacion no autorizada');
+    const body = (await request.json()) as { currentPassword?: string; newPassword?: string };
+    if (!body.currentPassword || !body.newPassword) {
+      throw new ApiError(400, 'BAD_REQUEST', 'Contrasena actual y nueva son requeridas');
+    }
+    const validation = validatePassword(body.newPassword);
+    if (!validation.valid) {
+      throw new ApiError(400, 'BAD_REQUEST', 'Contrasena invalida', validation.errors);
     }
 
-    const { currentPassword, newPassword } = await request.json();
-
-    // Validaciones
-    if (!currentPassword || !newPassword) {
-      return NextResponse.json(
-        { error: 'Contraseña actual y nueva son requeridas' },
-        { status: 400 }
-      );
+    const credential = await prisma.authCredential.findUnique({ where: { userId: principal.id } });
+    if (!credential?.passwordHash || !(await verifyPassword(body.currentPassword, credential.passwordHash))) {
+      throw new ApiError(401, 'AUTH_REQUIRED', 'Contrasena actual incorrecta');
     }
+    const passwordHash = await hashPassword(body.newPassword);
 
-    if (newPassword.length < 8) {
-      return NextResponse.json(
-        { error: 'La nueva contraseña debe tener al menos 8 caracteres' },
-        { status: 400 }
-      );
-    }
-
-    // Obtener usuario actual
-    const usuario = await prisma.usuario.findUnique({
-      where: { id: (session.user as any).id },
-      select: {
-        id: true,
-        passwordHash: true,
+    return withIdempotency({
+      request,
+      routeId: 'auth.changePassword',
+      principalKind: PrincipalKind.USER,
+      principalId: principal.id,
+      body,
+      execute: async (tx, context) => {
+        const changed = await tx.authCredential.updateMany({
+          where: {
+            userId: principal.id,
+            credentialVersion: credential.credentialVersion,
+            passwordHash: credential.passwordHash,
+          },
+          data: {
+            passwordHash,
+            passwordChangedAt: new Date(),
+            credentialVersion: { increment: 1 },
+          },
+        });
+        if (changed.count !== 1) {
+          throw new ApiError(409, 'CONFLICT', 'La credencial cambio durante la operacion');
+        }
+        const user = await tx.usuario.update({
+          where: { id: principal.id },
+          data: { authEpoch: { increment: 1 } },
+        });
+        await tx.principalRevocation.create({
+          data: {
+            principalKind: PrincipalKind.USER,
+            principalId: user.id,
+            tenantId: user.tenantId,
+            authEpoch: user.authEpoch,
+            reason: RevocationReason.PASSWORD_CHANGED,
+          },
+        });
+        return successOutcome({ message: 'Contrasena actualizada exitosamente' }, context.meta);
       },
     });
-
-    if (!usuario) {
-      return NextResponse.json({ error: 'Usuario no encontrado' }, { status: 404 });
-    }
-
-    // Verificar contraseña actual
-    const isValidPassword = await verifyPassword(currentPassword, usuario.passwordHash);
-
-    if (!isValidPassword) {
-      return NextResponse.json(
-        { error: 'La contraseña actual es incorrecta' },
-        { status: 400 }
-      );
-    }
-
-    // Hashear nueva contraseña
-    const newPasswordHash = await hashPassword(newPassword);
-
-    // Actualizar contraseña
-    await prisma.usuario.update({
-      where: { id: usuario.id },
-      data: { passwordHash: newPasswordHash },
-    });
-
-    return NextResponse.json({
-      success: true,
-      message: 'Contraseña actualizada correctamente',
-    });
   } catch (error) {
-    console.error('Error al cambiar contraseña:', error);
-    return NextResponse.json({ error: 'Error interno del servidor' }, { status: 500 });
+    return jsonError(toApiError(error));
   }
 }

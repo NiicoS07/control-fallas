@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { decode, getToken } from 'next-auth/jwt';
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
+import { ApiError, jsonError, jsonSuccess, toApiError } from '@/lib/api/rest';
+import { authenticateRequest } from '@/lib/auth/session';
 
 const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, Authorization',
 };
@@ -17,20 +17,8 @@ export async function OPTIONS() {
 // GET /api/reportes/tickets/export - Exportar historial de tickets a Excel o PDF (RF038)
 export async function GET(req: NextRequest) {
   try {
-    // Verificar token JWT (vía header Bearer o cookie de NextAuth)
-    const authHeader = req.headers.get('authorization');
-    const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.substring(7) : null;
-
-    const decoded = bearerToken
-      ? await decode({ token: bearerToken, secret: process.env.NEXTAUTH_SECRET! })
-      : await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
-
-    if (!decoded) {
-      return NextResponse.json(
-        { error: 'Token inválido o expirado' },
-        { status: 401, headers: corsHeaders }
-      );
-    }
+    const principal = await authenticateRequest(req);
+    if (!principal.tenantId) throw new ApiError(403, 'FORBIDDEN', 'Operacion no autorizada');
 
     // Obtener parámetros de query
     const { searchParams } = new URL(req.url);
@@ -42,7 +30,8 @@ export async function GET(req: NextRequest) {
     const preview = searchParams.get('preview') === 'true';
 
     // Construir filtros
-    const where: any = {};
+    const where: any = { tenantId: principal.tenantId,
+      ...(principal.kind === 'DESKTOP_CREDENTIAL' ? { reportadoPor: principal.id } : {}) };
 
     if (estado) {
       where.estado = estado;
@@ -98,7 +87,7 @@ export async function GET(req: NextRequest) {
       : tickets;
 
     if (preview) {
-      return NextResponse.json({ total: ticketsFiltrados.length }, { headers: corsHeaders });
+      return jsonSuccess({ total: ticketsFiltrados.length });
     }
 
     if (formato === 'excel') {
@@ -108,17 +97,10 @@ export async function GET(req: NextRequest) {
       // Generar PDF
       return generatePDF(ticketsFiltrados);
     } else {
-      return NextResponse.json(
-        { error: 'Formato no válido. Use "excel" o "pdf"' },
-        { status: 400, headers: corsHeaders }
-      );
+      throw new ApiError(400, 'BAD_REQUEST', 'Formato no valido');
     }
   } catch (error) {
-    console.error('Error al exportar tickets:', error);
-    return NextResponse.json(
-      { error: 'Error al exportar tickets' },
-      { status: 500, headers: corsHeaders }
-    );
+    return jsonError(toApiError(error));
   }
 }
 

@@ -1,4 +1,5 @@
 'use client';
+import { apiFetch } from "@/lib/api/client";
 
 import { useEffect, useState } from 'react';
 import {
@@ -91,8 +92,8 @@ export default function CredencialesDocentePage() {
   async function loadData() {
     try {
       const [credsRes, equiposRes] = await Promise.all([
-        fetch('/api/credenciales-docente', { cache: 'no-store' }),
-        fetch('/api/equipos?tipo=DOCENTE', { cache: 'no-store' }),
+        apiFetch('/api/credenciales-docente', { cache: 'no-store' }),
+        apiFetch('/api/equipos?tipo=DOCENTE', { cache: 'no-store' }),
       ]);
 
       if (credsRes.ok) {
@@ -153,9 +154,9 @@ export default function CredencialesDocentePage() {
     setIsCreating(true);
 
     try {
-      const res = await fetch('/api/credenciales-docente', {
+      const res = await apiFetch('/api/credenciales-docente', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
         body: JSON.stringify(newCredentialData),
       });
 
@@ -195,9 +196,9 @@ export default function CredencialesDocentePage() {
   async function handleToggleActive(id: string, currentActive: boolean) {
     setTogglingId(id);
     try {
-      const res = await fetch(`/api/credenciales-docente/${id}`, {
+      const res = await apiFetch(`/api/credenciales-docente/${id}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
         body: JSON.stringify({ activo: !currentActive }),
       });
 
@@ -234,7 +235,7 @@ export default function CredencialesDocentePage() {
   async function handleAssignCredential(equipoId: string, credencialId: string | null) {
     setAssigningId(equipoId);
     try {
-      const res = await fetch(`/api/equipos/${equipoId}`, {
+      const res = await apiFetch(`/api/equipos/${equipoId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ credencialDocenteId: credencialId }),

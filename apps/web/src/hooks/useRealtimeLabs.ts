@@ -1,3 +1,4 @@
+import { apiFetch } from "@/lib/api/client";
 /**
  * Hooks especializados para laboratorios y aulas en tiempo real
  */
@@ -42,7 +43,7 @@ export function useEquiposByLab(labId: number | null): {
       // Fallback: fetch inicial + escuchar eventos de actualización
       async function fetchEquipos() {
         try {
-          const res = await fetch(`/api/equipos_api?laboratorioId=${labId}`);
+          const res = await apiFetch(`/api/equipos_api?laboratorioId=${labId}`);
           const data = await res.json();
           setEquipos(data);
         } catch (e) {
@@ -105,7 +106,7 @@ export function useEquiposByAula(aulaId: number | null): {
       // Fallback: fetch inicial + escuchar eventos
       async function fetchEquipos() {
         try {
-          const res = await fetch(`/api/equipos_api?aulaId=${aulaId}`);
+          const res = await apiFetch(`/api/equipos_api?aulaId=${aulaId}`);
           const data = await res.json();
           setEquipos(data);
         } catch (e) {
@@ -168,7 +169,7 @@ export function useLabStatus(labId: number | null): {
       async function fetchAndSummarize() {
         if (!labId) return;
         try {
-          const res = await fetch(`/api/equipos_api?laboratorioId=${labId}`);
+          const res = await apiFetch(`/api/equipos_api?laboratorioId=${labId}`);
           const equipos: Equipo[] = await res.json();
           const computed = summarizeLab(labId, equipos);
           setSummary(computed);
@@ -230,7 +231,7 @@ export function useAulaStatus(aulaId: number | null): {
       async function fetchAndSummarize() {
         if (!aulaId) return;
         try {
-          const res = await fetch(`/api/equipos_api?aulaId=${aulaId}`);
+          const res = await apiFetch(`/api/equipos_api?aulaId=${aulaId}`);
           const equipos: Equipo[] = await res.json();
           const computed = summarizeAula(aulaId, equipos);
           setSummary(computed);
@@ -315,7 +316,7 @@ export function usePisoLabsStatuses(labIds: number[]): {
       Promise.all(
         labIds.map(async (labId) => {
           try {
-            const res = await fetch(`/api/equipos_api?laboratorioId=${labId}`);
+            const res = await apiFetch(`/api/equipos_api?laboratorioId=${labId}`);
             const equipos: Equipo[] = await res.json();
             return summarizeLab(labId, equipos);
           } catch {
@@ -337,7 +338,7 @@ export function usePisoLabsStatuses(labIds: number[]): {
       const unsub = client.subscribe("equipos-updated", async (data) => {
         if (data.laboratorioId && labIds.includes(data.laboratorioId)) {
           try {
-            const res = await fetch(
+            const res = await apiFetch(
               `/api/equipos_api?laboratorioId=${data.laboratorioId}`
             );
             const equipos: Equipo[] = await res.json();
@@ -416,7 +417,7 @@ export function usePisoAulasStatuses(aulaIds: number[]): {
       Promise.all(
         aulaIds.map(async (aulaId) => {
           try {
-            const res = await fetch(`/api/equipos_api?aulaId=${aulaId}`);
+            const res = await apiFetch(`/api/equipos_api?aulaId=${aulaId}`);
             const equipos: Equipo[] = await res.json();
             return summarizeAula(aulaId, equipos);
           } catch {
@@ -437,7 +438,7 @@ export function usePisoAulasStatuses(aulaIds: number[]): {
       const unsub = client.subscribe("equipos-updated", async (data) => {
         if (data.aulaId && aulaIds.includes(data.aulaId)) {
           try {
-            const res = await fetch(`/api/equipos_api?aulaId=${data.aulaId}`);
+            const res = await apiFetch(`/api/equipos_api?aulaId=${data.aulaId}`);
             const equipos: Equipo[] = await res.json();
             const summary = summarizeAula(data.aulaId, equipos);
             scheduleUpdate(data.aulaId, summary);

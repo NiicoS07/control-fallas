@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/lib/api/client";
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -140,7 +141,7 @@ export default function EquipoDetallePage() {
     try {
       setLoading(true);
       setError(null);
-      const res = await fetch(`/api/equipos/${equipoId}/detalle`);
+      const res = await apiFetch(`/api/equipos/${equipoId}/detalle`);
       if (res.ok) {
         const responseData = await res.json();
         setData(responseData);

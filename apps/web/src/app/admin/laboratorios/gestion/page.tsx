@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/lib/api/client";
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -32,7 +33,7 @@ export default function GestionLaboratoriosPage() {
   useEffect(() => {
     async function fetchLabs() {
       try {
-        const res = await fetch("/api/laboratorios", { cache: "no-store" });
+        const res = await apiFetch("/api/laboratorios", { cache: "no-store" });
         const data = await res.json();
         setLabs(data.sort((a: any, b: any) => a.id - b.id));
       } catch (e) {
@@ -102,7 +103,7 @@ export default function GestionLaboratoriosPage() {
 
     setCreating(true);
     try {
-      const res = await fetch("/api/laboratorios", {
+      const res = await apiFetch("/api/laboratorios", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ nombre: nombreCompleto, numero: codigo }),
@@ -138,7 +139,7 @@ export default function GestionLaboratoriosPage() {
 
     setDeleting(true);
     try {
-      const res = await fetch(`/api/laboratorios/${confirmDelete.lab.id}`, { method: "DELETE" });
+      const res = await apiFetch(`/api/laboratorios/${confirmDelete.lab.id}`, { method: "DELETE" });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         setConfirmDelete({ show: false, lab: null });
@@ -189,7 +190,7 @@ export default function GestionLaboratoriosPage() {
     const nombre = `Laboratorio ${codigo}`;
     setEditing(true);
     try {
-      const res = await fetch(`/api/laboratorios/${editando.id}`, {
+      const res = await apiFetch(`/api/laboratorios/${editando.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

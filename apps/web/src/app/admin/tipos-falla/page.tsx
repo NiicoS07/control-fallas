@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/lib/api/client";
 
 import { useEffect, useState } from "react";
 import { Plus, Edit2, Trash2, RefreshCcw, AlertTriangle, CheckCircle, XCircle } from "lucide-react";
@@ -115,7 +116,7 @@ export default function TiposFallaPage() {
   const cargarTiposFalla = async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/admin/tipos-falla", { cache: "no-store" });
+      const res = await apiFetch("/api/admin/tipos-falla", { cache: "no-store" });
       if (!res.ok) throw new Error(String(res.status));
       const data = await res.json();
       setTiposFalla(data);
@@ -160,7 +161,7 @@ export default function TiposFallaPage() {
       let res;
       if (editando) {
         // Actualizar
-        res = await fetch(`/api/admin/tipos-falla/${editando.id}`, {
+        res = await apiFetch(`/api/admin/tipos-falla/${editando.id}`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -170,7 +171,7 @@ export default function TiposFallaPage() {
         });
       } else {
         // Crear
-        res = await fetch("/api/admin/tipos-falla", {
+        res = await apiFetch("/api/admin/tipos-falla", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -203,7 +204,7 @@ export default function TiposFallaPage() {
 
   const toggleActivo = async (tipo: TipoFalla) => {
     try {
-      const res = await fetch(`/api/admin/tipos-falla/${tipo.id}`, {
+      const res = await apiFetch(`/api/admin/tipos-falla/${tipo.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ activo: !tipo.activo }),
@@ -241,7 +242,7 @@ export default function TiposFallaPage() {
       async () => {
         setConfirmOpen(false);
         try {
-          const res = await fetch(`/api/admin/tipos-falla/${tipo.id}`, {
+          const res = await apiFetch(`/api/admin/tipos-falla/${tipo.id}`, {
             method: "DELETE",
           });
 

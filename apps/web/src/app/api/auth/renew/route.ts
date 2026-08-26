@@ -1,0 +1,65 @@
+import { NextRequest } from 'next/server';
+import { RevocationReason } from '@prisma/client';
+import { withIdempotency } from '@/lib/api/idempotency';
+import { ApiError, jsonError, successOutcome, toApiError } from '@/lib/api/rest';
+import {
+  authenticateRequest,
+  issueAccessSession,
+  principalKind,
+} from '@/lib/auth/session';
+
+export async function POST(request: NextRequest) {
+  try {
+    const principal = await authenticateRequest(request, { bearerOnly: true });
+    let body: Record<string, unknown>;
+    try {
+      body = await request.json();
+    } catch {
+      throw new ApiError(400, 'BAD_REQUEST', 'JSON invalido');
+    }
+    return withIdempotency({
+      request,
+      routeId: 'auth.renew',
+      principalKind: principalKind(principal),
+      principalId: principal.id,
+      body,
+      execute: async (tx, context) => {
+        if (Object.keys(body).length > 0) {
+          throw new ApiError(400, 'BAD_REQUEST', 'El body de auth.renew debe ser {}');
+        }
+        const session = await issueAccessSession(
+          principal.kind === 'USER'
+            ? {
+                kind: 'USER',
+                id: principal.id,
+                tenantId: principal.tenantId,
+                role: principal.role,
+                authEpoch: principal.authEpoch,
+                email: principal.email,
+              }
+            : {
+                kind: 'DESKTOP_CREDENTIAL',
+                id: principal.id,
+                tenantId: principal.tenantId,
+                role: 'DESKTOP_CREDENTIAL',
+                authEpoch: principal.authEpoch,
+                username: principal.username,
+              },
+        );
+        await tx.sessionRevocation.create({
+          data: {
+            sessionId: principal.sessionId,
+            principalKind: principalKind(principal),
+            principalId: principal.id,
+            tenantId: principal.tenantId,
+            authEpoch: principal.authEpoch,
+            reason: RevocationReason.RENEW,
+          },
+        });
+        return successOutcome({ session }, context.meta);
+      },
+    });
+  } catch (error) {
+    return jsonError(toApiError(error));
+  }
+}

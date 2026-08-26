@@ -1,171 +1,77 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
-import { decode } from 'next-auth/jwt';
+import { NextRequest } from 'next/server';
+import { EstadoOperativo, EstadoTecnico, PrincipalKind } from '@prisma/client';
+import { withIdempotency } from '@/lib/api/idempotency';
+import { ApiError, jsonError, successOutcome, toApiError } from '@/lib/api/rest';
 import {
-  validarCambioEstadoOperativo,
-  ErrorValidacionEquipo
-} from '@/lib/validaciones-equipo';
-import { EstadoOperativo, EstadoTecnico } from '@prisma/client';
+  AggregateType, DomainEventType, actorFromPrincipal, emitDomainEvents,
+  equipmentQueryKeys, equipmentScopes,
+} from '@/lib/api/realtime-events';
+import { numericId, principalName } from '@/lib/api/ticket-command';
+import { authorize, requireTenant } from '@/lib/auth/authorize';
+import { authenticateRequest } from '@/lib/auth/session';
+import { prisma } from '@/lib/prisma';
+import { validarCambioEstadoOperativo, ErrorValidacionEquipo } from '@/lib/validaciones-equipo';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'PATCH, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-};
-
-// OPTIONS handler for CORS preflight
-export async function OPTIONS() {
-  return NextResponse.json({}, { headers: corsHeaders });
-}
-
-// PATCH /api/equipos_api/[id]/status - Actualizar estado operativo o técnico del equipo
-export async function PATCH(
-  req: NextRequest,
-  { params }: { params: { id: string } }
-) {
+export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
   try {
-    // Verificar token JWT
-    const authHeader = req.headers.get('authorization');
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return NextResponse.json(
-        { error: 'Token de autenticación requerido' },
-        { status: 401, headers: corsHeaders }
-      );
-    }
-
-    const token = authHeader.substring(7);
-
-    const decoded = await decode({
-      token: token,
-      secret: process.env.NEXTAUTH_SECRET!,
+    const principal = await authenticateRequest(req);
+    const equipmentId = numericId(params.id, 'Equipo ID');
+    const tenantId = requireTenant(principal);
+    // Authz resolves before any Idempotency-Key lookup or claim, so a rejected
+    // principal contributes zero command outcomes.
+    const guard = await prisma.equipo.findUnique({
+      where: { tenantId_id: { tenantId, id: equipmentId } },
+      select: { tenantId: true, credencialDocenteId: true },
     });
+    if (!guard) throw new ApiError(404, 'NOT_FOUND', 'Equipo no encontrado');
+    authorize(principal, 'SUPPORT_OR_ADMIN', guard);
+    const body = await req.json().catch(() => ({}));
+    return withIdempotency({ request: req, routeId: 'equipment.status', principalKind: PrincipalKind.USER, principalId: principal.id, body,
+      execute: async (tx, context) => {
+        if (body.estadoOperativo !== undefined && !Object.values(EstadoOperativo).includes(body.estadoOperativo)) throw new ApiError(400, 'BAD_REQUEST', 'Estado operativo invalido');
+        if (body.estadoTecnico !== undefined && !Object.values(EstadoTecnico).includes(body.estadoTecnico)) throw new ApiError(400, 'BAD_REQUEST', 'Estado tecnico invalido');
+        if (body.estadoOperativo === undefined && body.estadoTecnico === undefined) throw new ApiError(400, 'BAD_REQUEST', 'Debes indicar un estado');
+        const equipment = await tx.equipo.findUnique({
+          where: { tenantId_id: { tenantId, id: equipmentId } },
+          include: { laboratorio: { select: { pisoId: true } }, aula: { select: { pisoId: true } } },
+        });
+        if (!equipment) throw new ApiError(404, 'NOT_FOUND', 'Equipo no encontrado');
+        if (body.estadoOperativo !== undefined) try {
+          validarCambioEstadoOperativo(equipment.estadoOperativo, body.estadoOperativo, equipment.estadoTecnico);
+        } catch (error) { if (error instanceof ErrorValidacionEquipo) throw new ApiError(409, 'CONFLICT', error.message); throw error; }
+        const cas = await tx.equipo.updateMany({ where: { tenantId, id: equipmentId, version: equipment.version }, data: {
+          version: { increment: 1 },
+          ...(body.estadoOperativo !== undefined ? { estadoOperativo: body.estadoOperativo } : {}),
+          ...(body.estadoTecnico !== undefined ? { estadoTecnico: body.estadoTecnico } : {}),
+        } });
+        if (cas.count !== 1) throw new ApiError(409, 'CONFLICT', 'El equipo fue modificado por otra operacion, reintente');
+        const updated = await tx.equipo.findUniqueOrThrow({
+          where: { tenantId_id: { tenantId, id: equipmentId } },
+          include: { laboratorio: { select: { pisoId: true } }, aula: { select: { pisoId: true } } },
+        });
+        const histories = [];
+        if (body.estadoOperativo !== undefined && body.estadoOperativo !== equipment.estadoOperativo) histories.push({ tenantId,
+          equipoId: equipment.id, accion: 'CAMBIO_ESTADO_OPERATIVO', responsable: principalName(principal),
+          estadoOperativoAnterior: equipment.estadoOperativo, estadoOperativoNuevo: body.estadoOperativo });
+        if (body.estadoTecnico !== undefined && body.estadoTecnico !== equipment.estadoTecnico) histories.push({ tenantId,
+          equipoId: equipment.id, accion: 'CAMBIO_ESTADO_TECNICO', responsable: principalName(principal),
+          estadoTecnicoAnterior: equipment.estadoTecnico, estadoTecnicoNuevo: body.estadoTecnico });
+        if (histories.length) await tx.historialEquipo.createMany({ data: histories });
 
-    if (!decoded) {
-      return NextResponse.json(
-        { error: 'Token inválido o expirado' },
-        { status: 401, headers: corsHeaders }
-      );
-    }
-
-    const equipoId = parseInt(params.id);
-    const body = await req.json();
-    const { estadoOperativo, estadoTecnico } = body;
-
-    if (!estadoOperativo && !estadoTecnico) {
-      return NextResponse.json(
-        { error: 'Debe especificar estadoOperativo o estadoTecnico' },
-        { status: 400, headers: corsHeaders }
-      );
-    }
-
-    // Buscar el equipo actual
-    const equipoActual = await prisma.equipo.findUnique({
-      where: { id: equipoId },
-    });
-
-    if (!equipoActual) {
-      return NextResponse.json(
-        { error: 'Equipo no encontrado' },
-        { status: 404, headers: corsHeaders }
-      );
-    }
-
-    const nombreUsuario = typeof decoded.name === 'string' ? decoded.name :
-                         typeof decoded.username === 'string' ? decoded.username :
-                         'técnico';
-
-    // Preparar datos de actualización
-    const dataToUpdate: {
-      estadoOperativo?: EstadoOperativo;
-      estadoTecnico?: EstadoTecnico;
-    } = {};
-
-    // Validar y actualizar estado operativo si se proporciona
-    if (estadoOperativo) {
-      try {
-        validarCambioEstadoOperativo(
-          equipoActual.estadoOperativo,
-          estadoOperativo,
-          equipoActual.estadoTecnico
-        );
-        dataToUpdate.estadoOperativo = estadoOperativo;
-      } catch (error) {
-        if (error instanceof ErrorValidacionEquipo) {
-          return NextResponse.json(
-            { error: error.message },
-            { status: 400, headers: corsHeaders }
-          );
-        }
-        throw error;
-      }
-    }
-
-    // Actualizar estado técnico si se proporciona
-    if (estadoTecnico) {
-      dataToUpdate.estadoTecnico = estadoTecnico;
-    }
-
-    // Actualizar el equipo
-    const equipoActualizado = await prisma.equipo.update({
-      where: { id: equipoId },
-      data: dataToUpdate,
-    });
-
-    // Crear entrada en el historial del equipo
-    if (estadoOperativo && equipoActual.estadoOperativo !== estadoOperativo) {
-      await prisma.historialEquipo.create({
-        data: {
-          equipoId,
-          accion: 'CAMBIO_ESTADO_OPERATIVO',
-          detalle: `Estado operativo cambiado de ${equipoActual.estadoOperativo} a ${estadoOperativo} por ${nombreUsuario}`,
-          responsable: nombreUsuario,
-          estadoOperativoAnterior: equipoActual.estadoOperativo,
-          estadoOperativoNuevo: estadoOperativo,
-        },
-      });
-    }
-
-    if (estadoTecnico && equipoActual.estadoTecnico !== estadoTecnico) {
-      await prisma.historialEquipo.create({
-        data: {
-          equipoId,
-          accion: 'CAMBIO_ESTADO_TECNICO',
-          detalle: `Estado técnico cambiado de ${equipoActual.estadoTecnico} a ${estadoTecnico} por ${nombreUsuario}`,
-          responsable: nombreUsuario,
-          estadoTecnicoAnterior: equipoActual.estadoTecnico,
-          estadoTecnicoNuevo: estadoTecnico,
-        },
-      });
-    }
-
-    // Emitir evento de actualización para sincronización en tiempo real
-    try {
-      const { publishEvent } = await import('@/lib/realtime/publisher');
-      await publishEvent('equipos-updated', {
-        type: 'equipment-status-changed',
-        equipoId,
-        estadoOperativoAnterior: equipoActual.estadoOperativo,
-        estadoOperativoNuevo: estadoOperativo || equipoActual.estadoOperativo,
-        estadoTecnicoAnterior: equipoActual.estadoTecnico,
-        estadoTecnicoNuevo: estadoTecnico || equipoActual.estadoTecnico,
-      });
-      console.log('📢 Evento publicado: equipment-status-changed', equipoId);
-    } catch (e) {
-      console.warn('No se pudo publicar evento de actualización:', e);
-    }
-
-    return NextResponse.json(
-      {
-        success: true,
-        equipo: equipoActualizado,
-      },
-      { headers: corsHeaders }
-    );
-  } catch (error) {
-    console.error('Error al actualizar estado del equipo:', error);
-    return NextResponse.json(
-      { error: 'Error al actualizar estado del equipo' },
-      { status: 500, headers: corsHeaders }
-    );
-  }
+        // A status change never moves the equipment, so its scopes are stable
+        // and no Space aggregate is touched.
+        const scopeSet = equipmentScopes(updated);
+        await emitDomainEvents(tx, tenantId, context, actorFromPrincipal(principal), [{
+          aggregateType: AggregateType.EQUIPMENT, aggregateId: String(updated.id), aggregateVersion: updated.version,
+          type: DomainEventType.EquipmentChanged, changeKinds: ['status'],
+          beforeScopes: scopeSet, afterScopes: scopeSet,
+          queryKeys: equipmentQueryKeys(tenantId, updated),
+          payload: { equipoId: updated.id, estadoOperativo: updated.estadoOperativo, estadoTecnico: updated.estadoTecnico },
+        }]);
+        // The relations above exist only to resolve the indirect floor; the
+        // public response body stays the bare Equipo row it has always been.
+        const { laboratorio: _lab, aula: _aula, ...equipmentRow } = updated;
+        return successOutcome({ equipment: equipmentRow }, context.meta);
+      } });
+  } catch (error) { return jsonError(toApiError(error)); }
 }

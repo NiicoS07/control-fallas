@@ -1,4 +1,5 @@
 'use client';
+import { apiFetch } from "@/lib/api/client";
 
 import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
@@ -112,8 +113,8 @@ export default function UsuariosPage() {
   async function loadData() {
     try {
       const [usersRes, credsRes] = await Promise.all([
-        fetch('/api/usuarios', { cache: 'no-store' }),
-        fetch('/api/credenciales-docente', { cache: 'no-store' }),
+        apiFetch('/api/usuarios', { cache: 'no-store' }),
+        apiFetch('/api/credenciales-docente', { cache: 'no-store' }),
       ]);
 
       if (usersRes.ok) {
@@ -196,9 +197,9 @@ export default function UsuariosPage() {
     setIsCreating(true);
 
     try {
-      const res = await fetch('/api/usuarios', {
+      const res = await apiFetch('/api/usuarios', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
         body: JSON.stringify(newUserData),
       });
 
@@ -258,9 +259,9 @@ export default function UsuariosPage() {
     setIsCreating(true);
 
     try {
-      const res = await fetch('/api/credenciales-docente', {
+      const res = await apiFetch('/api/credenciales-docente', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
         body: JSON.stringify(newCredentialData),
       });
 
@@ -315,9 +316,9 @@ export default function UsuariosPage() {
     const endpoint = isCredencial ? `/api/credenciales-docente/${id}` : `/api/usuarios/${id}`;
 
     try {
-      const res = await fetch(endpoint, {
+      const res = await apiFetch(endpoint, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
         body: JSON.stringify({ activo: !currentActive }),
       });
 
@@ -371,8 +372,9 @@ export default function UsuariosPage() {
     setIsDeleting(true);
 
     try {
-      const res = await fetch(`/api/usuarios/${selectedUserId}`, {
+      const res = await apiFetch(`/api/usuarios/${selectedUserId}`, {
         method: 'DELETE',
+        headers: { 'Idempotency-Key': crypto.randomUUID() },
       });
 
       if (res.ok) {
@@ -412,9 +414,9 @@ export default function UsuariosPage() {
     setLoadingAction('resend');
 
     try {
-      const res = await fetch('/api/usuarios/resend-activation', {
+      const res = await apiFetch('/api/usuarios/resend-activation', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
         body: JSON.stringify({ userId: id }),
       });
 

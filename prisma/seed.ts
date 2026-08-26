@@ -1,6 +1,13 @@
 import { PrismaClient, RolUsuario } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 
+import {
+  DEFAULT_TENANT_ID,
+  DEFAULT_TENANT_NAME,
+  DEFAULT_TENANT_SLUG,
+} from '../packages/realtime-server/src/constants';
+import { seedBaseCatalog } from '../packages/realtime-server/src/catalog-template';
+
 const prisma = new PrismaClient();
 
 async function main() {
@@ -13,8 +20,23 @@ async function main() {
   const adminRut = process.env.ADMIN_RUT || '12345678-9';
   const adminTelefono = process.env.ADMIN_TELEFONO || '912345678';
 
+  const tenant = await prisma.tenant.upsert({
+    where: { id: DEFAULT_TENANT_ID },
+    update: {
+      slug: DEFAULT_TENANT_SLUG,
+      nombre: DEFAULT_TENANT_NAME,
+      activo: true,
+    },
+    create: {
+      id: DEFAULT_TENANT_ID,
+      slug: DEFAULT_TENANT_SLUG,
+      nombre: DEFAULT_TENANT_NAME,
+      activo: true,
+    },
+  });
+
   const adminExistente = await prisma.usuario.findFirst({
-    where: { rol: RolUsuario.ADMIN },
+    where: { tenantId: tenant.id, rol: RolUsuario.ADMIN },
   });
 
   if (adminExistente) {
@@ -22,58 +44,43 @@ async function main() {
     console.log(`Email: ${adminExistente.email}`);
     console.log(`Nombre: ${adminExistente.nombre} ${adminExistente.apellido}`);
     console.log(`RUT: ${adminExistente.rut}`);
-    return;
-  }
+  } else {
+    const passwordHash = await bcrypt.hash(adminPassword, 12);
 
-  const passwordHash = await bcrypt.hash(adminPassword, 12);
-
-  const admin = await prisma.usuario.create({
-    data: {
-      email: adminEmail,
-      passwordHash,
-      rol: RolUsuario.ADMIN,
-      nombre: adminNombre,
-      apellido: adminApellido,
-      rut: adminRut,
-      telefono: adminTelefono,
-      emailVerificado: true,
-      activo: true,
-    },
-  });
-
-  console.log('Administrador creado exitosamente');
-  console.log('-------------------------------------------');
-  console.log(`Email: ${admin.email}`);
-  console.log(`Password: ${adminPassword}`);
-  console.log(`Nombre: ${admin.nombre} ${admin.apellido}`);
-  console.log(`RUT: ${admin.rut}`);
-  console.log(`Teléfono: ${admin.telefono}`);
-  console.log('-------------------------------------------');
-  console.log('IMPORTANTE: Cambia esta contraseña inmediatamente después del primer login');
-
-  console.log('Creando tipos de falla predefinidos...');
-
-  const tiposFalla = [
-    { nombre: 'Hardware', descripcion: 'Problemas físicos del equipo' },
-    { nombre: 'Software', descripcion: 'Problemas con programas o sistema operativo' },
-    { nombre: 'Red', descripcion: 'Problemas de conectividad o internet' },
-    { nombre: 'Mouse', descripcion: 'Problemas con el mouse' },
-    { nombre: 'Teclado', descripcion: 'Problemas con el teclado' },
-    { nombre: 'Pantalla', descripcion: 'Problemas con la pantalla del equipo' },
-    { nombre: 'Audio', descripcion: 'Problemas con sonido o parlantes' },
-    { nombre: 'Proyector', descripcion: 'Problemas con proyector' },
-    { nombre: 'Otro', descripcion: 'Otro tipo de falla' },
-  ];
-
-  for (const tipo of tiposFalla) {
-    await prisma.tipoFalla.upsert({
-      where: { nombre: tipo.nombre },
-      update: {},
-      create: tipo,
+    const admin = await prisma.usuario.create({
+      data: {
+        tenantId: tenant.id,
+        email: adminEmail,
+        rol: RolUsuario.ADMIN,
+        nombre: adminNombre,
+        apellido: adminApellido,
+        rut: adminRut,
+        telefono: adminTelefono,
+        emailVerificado: true,
+        activo: true,
+        authCredential: {
+          create: {
+            passwordHash,
+            passwordChangedAt: new Date(),
+          },
+        },
+      },
     });
+
+    console.log('Administrador creado exitosamente');
+    console.log('-------------------------------------------');
+    console.log(`Email: ${admin.email}`);
+    console.log(`Password: ${adminPassword}`);
+    console.log(`Nombre: ${admin.nombre} ${admin.apellido}`);
+    console.log(`RUT: ${admin.rut}`);
+    console.log(`Teléfono: ${admin.telefono}`);
+    console.log('-------------------------------------------');
+    console.log('IMPORTANTE: Cambia esta contraseña inmediatamente después del primer login');
   }
 
-  console.log('Tipos de falla creados exitosamente');
+  console.log('Creando catálogo base del tenant...');
+  await prisma.$transaction((tx) => seedBaseCatalog(tx, tenant.id));
+  console.log('Catálogo base creado exitosamente');
 }
 
 main()

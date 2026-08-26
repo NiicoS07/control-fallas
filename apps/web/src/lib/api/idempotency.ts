@@ -1,0 +1,274 @@
+import { createHash, randomUUID } from 'crypto';
+import { IdempotencyStatus, PrincipalKind, Prisma } from '@prisma/client';
+import { prisma } from '@/lib/prisma';
+import {
+  ApiError,
+  createRequestMeta,
+  errorOutcome,
+  responseFromOutcome,
+  StoredHttpOutcome,
+} from './rest';
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+const CLAIM_LEASE_MS = 30 * 1000;
+
+type StoredHeaders = Record<string, string>;
+
+export function classifyIdempotencyRecord(
+  existing: { requestHash: string; status: IdempotencyStatus },
+  incomingHash: string,
+): 'COLLISION' | 'IN_FLIGHT' | 'REPLAY' {
+  if (existing.requestHash !== incomingHash) return 'COLLISION';
+  if (existing.status === IdempotencyStatus.IN_FLIGHT) return 'IN_FLIGHT';
+  return 'REPLAY';
+}
+
+export type CommandContext = {
+  commandId: string;
+  requestId: string;
+  correlationId: string;
+  meta: ReturnType<typeof createRequestMeta>;
+};
+
+export type IdempotentCommandInput = {
+  request: Request;
+  routeId: string;
+  principalKind: PrincipalKind;
+  principalId: string;
+  body: unknown;
+  execute: (tx: Prisma.TransactionClient, context: CommandContext) => Promise<StoredHttpOutcome>;
+};
+
+export async function cleanupExpiredIdempotencyRecords(batchSize = 500): Promise<number> {
+  const expired = await prisma.idempotencyRecord.findMany({
+    where: { expiresAt: { lte: new Date() } },
+    orderBy: { expiresAt: 'asc' },
+    take: batchSize,
+    select: { id: true },
+  });
+  if (!expired.length) return 0;
+  const deleted = await prisma.idempotencyRecord.deleteMany({
+    where: { id: { in: expired.map(({ id }) => id) } },
+  });
+  return deleted.count;
+}
+
+function canonicalJson(value: unknown): string {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+  return `{${Object.keys(value as Record<string, unknown>)
+    .sort()
+    .map((key) => `${JSON.stringify(key)}:${canonicalJson((value as Record<string, unknown>)[key])}`)
+    .join(',')}}`;
+}
+
+function requestHash(request: Request, body: unknown): string {
+  const url = new URL(request.url);
+  const canonical = `${request.method.toUpperCase()}\n${url.pathname}${url.search}\n${canonicalJson(body)}`;
+  return createHash('sha256').update(canonical, 'utf8').digest('hex');
+}
+
+function persistedOutcome(record: {
+  responseStatus: number | null;
+  responseMediaType: string | null;
+  responseHeaders: Prisma.JsonValue | null;
+  responseBody: Uint8Array<ArrayBufferLike> | null;
+}): StoredHttpOutcome {
+  if (record.responseStatus === null || record.responseBody === null) {
+    throw new Error('Outcome idempotente COMPLETED incompleto');
+  }
+  return {
+    status: record.responseStatus,
+    mediaType: record.responseMediaType,
+    headers: (record.responseHeaders ?? {}) as StoredHeaders,
+    body: new Uint8Array(record.responseBody),
+  };
+}
+
+function idempotencyError(error: ApiError) {
+  return responseFromOutcome(errorOutcome(error, createRequestMeta()));
+}
+
+export async function withIdempotency(input: IdempotentCommandInput) {
+  const key = input.request.headers.get('idempotency-key')?.trim();
+  if (!key) {
+    return idempotencyError(
+      new ApiError(400, 'IDEMPOTENCY_KEY_REQUIRED', 'Idempotency-Key es obligatorio'),
+    );
+  }
+  if (!UUID_PATTERN.test(key)) {
+    return idempotencyError(
+      new ApiError(400, 'INVALID_IDEMPOTENCY_KEY', 'Idempotency-Key debe ser un UUID'),
+    );
+  }
+
+  const hash = requestHash(input.request, input.body);
+  const requestId = input.request.headers.get('x-request-id')?.trim() || randomUUID();
+  const correlationId = randomUUID();
+  const expiresAt = new Date(Date.now() + RETENTION_MS);
+  const leaseExpiresAt = new Date(Date.now() + CLAIM_LEASE_MS);
+
+  // Retention is enforced opportunistically at the command boundary. A
+  // dedicated worker can call the exported cleanup function with larger
+  // batches, but an expired key is never allowed to shadow a new command.
+  await prisma.idempotencyRecord.deleteMany({
+    where: {
+      principalKind: input.principalKind,
+      principalId: input.principalId,
+      routeId: input.routeId,
+      key,
+      expiresAt: { lte: new Date() },
+    },
+  });
+
+  let claimed;
+  try {
+    claimed = await prisma.idempotencyRecord.create({
+      data: {
+        principalKind: input.principalKind,
+        principalId: input.principalId,
+        routeId: input.routeId,
+        key,
+        requestId,
+        requestHash: hash,
+        correlationId,
+        leaseExpiresAt,
+        expiresAt,
+      },
+    });
+  } catch (error) {
+    if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') throw error;
+    const existing = await prisma.idempotencyRecord.findUnique({
+      where: {
+        principalKind_principalId_routeId_key: {
+          principalKind: input.principalKind,
+          principalId: input.principalId,
+          routeId: input.routeId,
+          key,
+        },
+      },
+    });
+    if (!existing) throw error;
+    const classification = classifyIdempotencyRecord(existing, hash);
+    if (classification === 'COLLISION') {
+      return idempotencyError(
+        new ApiError(409, 'IDEMPOTENCY_KEY_REUSED', 'La clave ya fue usada con otro request'),
+      );
+    }
+    if (classification === 'IN_FLIGHT') {
+      if (existing.leaseExpiresAt > new Date()) {
+        const retrySeconds = Math.max(1, Math.ceil((existing.leaseExpiresAt.getTime() - Date.now()) / 1000));
+        return idempotencyError(
+          new ApiError(
+            409,
+            'IDEMPOTENCY_IN_FLIGHT',
+            'El comando con esta clave sigue en ejecucion',
+            undefined,
+            { 'retry-after': String(retrySeconds) },
+          ),
+        );
+      }
+      const reclaimed = await prisma.idempotencyRecord.updateMany({
+        where: {
+          id: existing.id,
+          status: IdempotencyStatus.IN_FLIGHT,
+          requestHash: hash,
+          leaseExpiresAt: { lte: new Date() },
+        },
+        data: {
+          leaseExpiresAt,
+          expiresAt,
+          attempts: { increment: 1 },
+          correlationId,
+        },
+      });
+      if (!reclaimed.count) {
+        return idempotencyError(
+          new ApiError(409, 'IDEMPOTENCY_IN_FLIGHT', 'El comando fue reclamado por otro request', undefined, { 'retry-after': '1' }),
+        );
+      }
+      claimed = await prisma.idempotencyRecord.findUniqueOrThrow({ where: { id: existing.id } });
+    } else {
+      return responseFromOutcome(persistedOutcome(existing));
+    }
+  }
+
+  const context: CommandContext = {
+    commandId: claimed.id,
+    requestId: claimed.requestId,
+    correlationId: claimed.correlationId,
+    meta: createRequestMeta(claimed.requestId),
+  };
+
+  const runTransaction = () => prisma.$transaction(
+    async (tx) => {
+      // Snapshot the actor before the domain command. Commands such as user or
+      // credential deletion can remove the principal row they must still audit.
+      const actor = input.principalKind === PrincipalKind.USER
+        ? await tx.usuario.findUnique({ where: { id: input.principalId }, select: { tenantId: true, nombre: true, email: true, rol: true } })
+        : input.principalKind === PrincipalKind.DESKTOP_CREDENTIAL
+          ? await tx.credencialDocente.findUnique({ where: { id: input.principalId }, select: { tenantId: true, username: true } })
+          : null;
+      let result: StoredHttpOutcome;
+      try {
+        result = await input.execute(tx, context);
+      } catch (error) {
+        if (!(error instanceof ApiError)) throw error;
+        result = errorOutcome(error, context.meta);
+      }
+
+      if (result.status >= 200 && result.status < 300 && input.principalKind !== PrincipalKind.ANONYMOUS) {
+        if (actor?.tenantId) {
+          const actorName = 'email' in actor ? `${actor.nombre} <${actor.email}>` : actor.username;
+          const actorType = 'rol' in actor ? actor.rol : 'DESKTOP_CREDENTIAL';
+          await tx.auditLog.create({
+            data: {
+              tenantId: actor.tenantId,
+              accion: input.routeId,
+              entidad: input.routeId.split('.')[0] || 'command',
+              usuarioId: input.principalId,
+              usuarioNombre: actorName,
+              usuarioTipo: actorType,
+              descripcion: `Comando ${input.routeId} confirmado`,
+              metadata: {
+                commandId: context.commandId,
+                requestId: context.requestId,
+                correlationId: context.correlationId,
+              },
+            },
+          });
+        }
+      }
+
+      await tx.idempotencyRecord.update({
+        where: { id: claimed.id },
+        data: {
+          status: IdempotencyStatus.COMPLETED,
+          responseStatus: result.status,
+          responseMediaType: result.mediaType,
+          responseHeaders: result.headers,
+          responseBody: Buffer.from(result.body),
+        },
+      });
+      return result;
+    },
+    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+  );
+
+  let outcome: StoredHttpOutcome | undefined;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      outcome = await runTransaction();
+      break;
+    } catch (error) {
+      const retryable = error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034';
+      if (!retryable || attempt === 2) throw error;
+    }
+  }
+  if (!outcome) throw new Error('El comando no produjo outcome');
+
+  return responseFromOutcome(outcome);
+}
+
+export { PrincipalKind };

@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/lib/api/client";
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -74,7 +75,7 @@ function EquipoHistorial({ equipoId }: { equipoId: number }) {
   useEffect(() => {
     async function fetchHistorial() {
       try {
-        const res = await fetch(`/api/equipos/${equipoId}/historial`);
+        const res = await apiFetch(`/api/equipos/${equipoId}/historial`);
         if (res.ok) {
           const data = await res.json();
           setHistorial(data);
@@ -221,7 +222,7 @@ export default function LaboratorioViewPage() {
   // Funciones de carga de datos
   async function fetchData() {
     try {
-      const res = await fetch(`/api/laboratorios/${labId}`, { cache: "no-store" });
+      const res = await apiFetch(`/api/laboratorios/${labId}`, { cache: "no-store" });
       const data = await res.json();
       setLaboratorio(data);
     } catch (e) {
@@ -233,7 +234,7 @@ export default function LaboratorioViewPage() {
 
   async function fetchTickets() {
     try {
-      const res = await fetch(`/api/tickets?laboratorioId=${labId}`, { cache: "no-store" });
+      const res = await apiFetch(`/api/tickets?laboratorioId=${labId}`, { cache: "no-store" });
       if (res.ok) {
         const data = await res.json();
         setTickets(data);
@@ -261,9 +262,9 @@ export default function LaboratorioViewPage() {
     setGeneratingPdf(true);
     setPdfStatus({ type: "", message: "" });
     try {
-      const res = await fetch("/api/equipos_api/generar-qr-pdf", {
+      const res = await apiFetch("/api/equipos_api/generar-qr-pdf", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
         body: JSON.stringify({ equipoIds: equiposIds }),
       });
 

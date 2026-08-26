@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/lib/api/client";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -44,7 +45,7 @@ export default function HistorialPage() {
       if (filtroEstado) params.append("estado", filtroEstado);
       if (busqueda) params.append("search", busqueda);
 
-      const response = await fetch(`/api/tickets?${params.toString()}`, {
+      const response = await apiFetch(`/api/tickets?${params.toString()}`, {
         cache: 'no-store'
       });
 

@@ -1,142 +1,184 @@
-import { NextRequest, NextResponse } from "next/server";
-import { PrismaClient } from "@prisma/client";
-import QRCode from "qrcode";
-import { jsPDF } from "jspdf";
+import { createHash } from 'crypto';
+import { NextRequest } from 'next/server';
+import { PrincipalKind } from '@prisma/client';
+import QRCode from 'qrcode';
+import { jsPDF } from 'jspdf';
+import { withIdempotency } from '@/lib/api/idempotency';
+import { runQrRenderTestHook } from '@/lib/api/qr-render-coordination';
+import { ApiError, jsonError, StoredHttpOutcome, toApiError } from '@/lib/api/rest';
+import {
+  AggregateType, DomainEventType, type DomainEventDraft, actorFromPrincipal, emitDomainEvents,
+  equipmentQrQueryKeys, equipmentScopes,
+} from '@/lib/api/realtime-events';
+import { authorize, requireTenant } from '@/lib/auth/authorize';
+import { authenticateRequest } from '@/lib/auth/session';
+import { prisma } from '@/lib/prisma';
 
-const prisma = new PrismaClient();
+/** The exact fields the PDF render consumes. Anything outside this set cannot invalidate rendered bytes. */
+function renderFieldsHash(item: {
+  id: number; codigoQR: string | null;
+  tipo: { nombre: string }; marca: { nombre: string } | null; modelo: { nombre: string } | null;
+}): string {
+  const canonical = JSON.stringify([item.id, item.codigoQR, item.tipo.nombre, item.marca?.nombre ?? null, item.modelo?.nombre ?? null]);
+  return createHash('sha256').update(canonical, 'utf8').digest('hex');
+}
 
-export async function POST(req: NextRequest) {
+type RenderSnapshot = { id: number; version: number; hash: string };
+
+function parseEquipmentIds(body: { equipoIds?: unknown }): number[] {
+  if (!Array.isArray(body.equipoIds) || body.equipoIds.length < 1 || body.equipoIds.length > 50) {
+    throw new ApiError(400, 'BAD_REQUEST', 'equipoIds debe contener entre 1 y 50 IDs');
+  }
+  const equipmentIds = body.equipoIds.map(Number);
+  if (equipmentIds.some((id) => !Number.isInteger(id)) || new Set(equipmentIds).size !== equipmentIds.length) {
+    throw new ApiError(400, 'BAD_REQUEST', 'equipoIds debe contener IDs enteros unicos');
+  }
+  return equipmentIds;
+}
+
+async function renderPdf(items: {
+  codigoQR: string | null; tipo: { nombre: string }; marca: { nombre: string } | null; modelo: { nombre: string } | null;
+}[]): Promise<Uint8Array> {
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageHeight = pdf.internal.pageSize.getHeight();
+  const margin = 15;
+  const qrSize = 60;
+  let currentX = margin;
+  let currentY = margin;
+  let count = 0;
+  for (const item of items) {
+    const qr = await QRCode.toDataURL(item.codigoQR!, { width: 500, margin: 1 });
+    if (currentY + qrSize + 30 > pageHeight - margin) {
+      pdf.addPage();
+      currentX = margin;
+      currentY = margin;
+      count = 0;
+    }
+    pdf.addImage(qr, 'PNG', currentX, currentY, qrSize, qrSize);
+    pdf.setFontSize(10);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(item.codigoQR!, currentX + qrSize / 2, currentY + qrSize + 5, { align: 'center' });
+    pdf.setFontSize(8);
+    pdf.setFont('helvetica', 'normal');
+    pdf.text(`Tipo: ${item.tipo.nombre}`, currentX + qrSize / 2, currentY + qrSize + 10, {
+      align: 'center',
+    });
+    if (item.marca) {
+      pdf.text(
+        `${item.marca.nombre}${item.modelo ? ` - ${item.modelo.nombre}` : ''}`,
+        currentX + qrSize / 2,
+        currentY + qrSize + 15,
+        { align: 'center' },
+      );
+    }
+    count += 1;
+    if (count % 2 === 0) {
+      currentX = margin;
+      currentY += qrSize + 30;
+    } else {
+      currentX += qrSize + 10;
+    }
+  }
+  return new Uint8Array(pdf.output('arraybuffer'));
+}
+
+export async function POST(request: NextRequest) {
   try {
-    const body = await req.json();
-    const { equipoIds } = body;
+    const principal = await authenticateRequest(request);
+    const tenantId = requireTenant(principal);
+    authorize(principal, 'ADMIN', { tenantId });
+    const body = (await request.json().catch(() => ({}))) as { equipoIds?: unknown };
 
-    if (!Array.isArray(equipoIds) || equipoIds.length === 0) {
-      return NextResponse.json(
-        { error: "Se requiere un array de IDs de equipos" },
-        { status: 400 }
-      );
-    }
+    // The QR contract renders first, then validates the render inputs under CAS:
+    // read `(equipmentId, version, renderFieldsHash)`, render bytes outside the
+    // transaction, and only then let the Serializable transaction confirm that
+    // every version and hash is unchanged before it bumps and emits. A mismatch
+    // is `409 QR_RENDER_STALE` with nothing mutated. Parsing is attempted twice
+    // on purpose: softly here to decide whether rendering is even worthwhile,
+    // and authoritatively inside the ledger so its 400 is stored and replayed.
+    let equipmentIds: number[] | null = null;
+    try { equipmentIds = parseEquipmentIds(body); } catch { equipmentIds = null; }
 
-    // Obtener los equipos de la base de datos
-    const equipos = await prisma.equipo.findMany({
-      where: {
-        id: { in: equipoIds },
-        codigoQR: { not: null },
-      },
-      include: {
-        tipo: true,
-        marca: true,
-        modelo: true,
-      },
-    });
-
-    if (equipos.length === 0) {
-      return NextResponse.json(
-        { error: "No se encontraron equipos con los IDs proporcionados" },
-        { status: 404 }
-      );
-    }
-
-    // Crear el PDF
-    const pdf = new jsPDF({
-      orientation: "portrait",
-      unit: "mm",
-      format: "a4",
-    });
-
-    const pageWidth = pdf.internal.pageSize.getWidth();
-    const pageHeight = pdf.internal.pageSize.getHeight();
-    const margin = 15;
-    const qrSize = 60; // Tamaño del QR en mm
-    const qrPerRow = 2; // 2 QRs por fila
-    const spacing = 10; // Espaciado entre QRs
-
-    let currentX = margin;
-    let currentY = margin;
-    let count = 0;
-
-    for (const equipo of equipos) {
-      if (!equipo.codigoQR) continue;
-
-      // Generar el QR code como data URL
-      const qrDataURL = await QRCode.toDataURL(equipo.codigoQR, {
-        width: 500,
-        margin: 1,
+    let prerendered: { snapshot: RenderSnapshot[]; bytes: Uint8Array } | null = null;
+    if (equipmentIds) {
+      const preread = await prisma.equipo.findMany({
+        where: { tenantId, id: { in: equipmentIds }, codigoQR: { not: null } },
+        include: { tipo: true, marca: true, modelo: true },
+        orderBy: { id: 'asc' },
       });
-
-      // Si no cabe en la página actual, crear una nueva
-      if (currentY + qrSize + 30 > pageHeight - margin) {
-        pdf.addPage();
-        currentX = margin;
-        currentY = margin;
-        count = 0;
+      if (preread.length === equipmentIds.length) {
+        prerendered = {
+          snapshot: preread.map((item) => ({ id: item.id, version: item.version, hash: renderFieldsHash(item) })),
+          bytes: await renderPdf(preread),
+        };
+        await runQrRenderTestHook();
       }
+    }
 
-      // Dibujar el QR code
-      pdf.addImage(qrDataURL, "PNG", currentX, currentY, qrSize, qrSize);
-
-      // Agregar información del equipo
-      pdf.setFontSize(10);
-      pdf.setFont("helvetica", "bold");
-      pdf.text(equipo.codigoQR, currentX + qrSize / 2, currentY + qrSize + 5, {
-        align: "center",
-      });
-
-      pdf.setFontSize(8);
-      pdf.setFont("helvetica", "normal");
-      const tipoText = `Tipo: ${equipo.tipo.nombre}`;
-      pdf.text(tipoText, currentX + qrSize / 2, currentY + qrSize + 10, {
-        align: "center",
-      });
-
-      if (equipo.marca) {
-        const marcaText = `${equipo.marca.nombre}${
-          equipo.modelo ? ` - ${equipo.modelo.nombre}` : ""
-        }`;
-        pdf.text(marcaText, currentX + qrSize / 2, currentY + qrSize + 15, {
-          align: "center",
+    return withIdempotency({
+      request,
+      routeId: 'equipment.qrPdf',
+      principalKind: PrincipalKind.USER,
+      principalId: principal.id,
+      body: equipmentIds ? { equipoIds: equipmentIds } : body,
+      execute: async (tx, context): Promise<StoredHttpOutcome> => {
+        const ids = parseEquipmentIds(body);
+        const equipment = await tx.equipo.findMany({
+          where: { tenantId, id: { in: ids }, codigoQR: { not: null } },
+          include: { tipo: true, marca: true, modelo: true, laboratorio: { select: { pisoId: true } }, aula: { select: { pisoId: true } } },
+          orderBy: { id: 'asc' },
         });
-      }
+        if (equipment.length !== ids.length) {
+          throw new ApiError(404, 'NOT_FOUND', 'Equipo no encontrado');
+        }
+        if (!prerendered) {
+          // Rows appeared between the pre-read and the transaction: the bytes we
+          // would return were never rendered from this snapshot.
+          throw new ApiError(409, 'QR_RENDER_STALE', 'El render del QR quedo obsoleto, reintente con una clave nueva');
+        }
+        const rendered = new Map(prerendered.snapshot.map((entry) => [entry.id, entry]));
+        for (const item of equipment) {
+          const entry = rendered.get(item.id);
+          if (!entry || entry.version !== item.version || entry.hash !== renderFieldsHash(item)) {
+            throw new ApiError(409, 'QR_RENDER_STALE', 'El render del QR quedo obsoleto, reintente con una clave nueva');
+          }
+        }
 
-      // Calcular posición del siguiente QR
-      count++;
-      if (count % qrPerRow === 0) {
-        // Nueva fila
-        currentX = margin;
-        currentY += qrSize + 30; // 30mm para info + espaciado
-      } else {
-        // Siguiente columna
-        currentX += qrSize + spacing;
-      }
-    }
+        const printedAt = new Date();
+        const drafts: DomainEventDraft[] = [];
+        for (const item of equipment) {
+          const cas = await tx.equipo.updateMany({
+            where: { tenantId, id: item.id, version: item.version },
+            data: { qrImpreso: true, qrImpresoFecha: printedAt, version: { increment: 1 } },
+          });
+          if (cas.count !== 1) {
+            throw new ApiError(409, 'QR_RENDER_STALE', 'El render del QR quedo obsoleto, reintente con una clave nueva');
+          }
+          // Printing a label moves nothing: the audience is the full stable
+          // Equipment scope set, but the invalidation stays limited to EK/ED/EM
+          // — no layout, no map.
+          const scopeSet = equipmentScopes(item);
+          drafts.push({
+            aggregateType: AggregateType.EQUIPMENT, aggregateId: String(item.id), aggregateVersion: item.version + 1,
+            type: DomainEventType.EquipmentChanged, changeKinds: ['qr_printed'],
+            beforeScopes: scopeSet, afterScopes: scopeSet,
+            queryKeys: equipmentQrQueryKeys(tenantId, item),
+            payload: { equipoId: item.id, codigoQR: item.codigoQR },
+          });
+        }
+        await emitDomainEvents(tx, tenantId, context, actorFromPrincipal(principal), drafts);
 
-    // Marcar los equipos como impresos
-    await prisma.equipo.updateMany({
-      where: {
-        id: { in: equipoIds },
-      },
-      data: {
-        qrImpreso: true,
-        qrImpresoFecha: new Date(),
-      },
-    });
-
-    // Generar el PDF como buffer
-    const pdfBuffer = Buffer.from(pdf.output("arraybuffer"));
-
-    // Retornar el PDF
-    return new NextResponse(pdfBuffer, {
-      status: 200,
-      headers: {
-        "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="equipos-qr-${Date.now()}.pdf"`,
+        return {
+          status: 200,
+          mediaType: 'application/pdf',
+          headers: {
+            'content-disposition': `attachment; filename="equipos-qr-${context.commandId}.pdf"`,
+          },
+          body: prerendered.bytes,
+        };
       },
     });
   } catch (error) {
-    console.error("Error generando PDF:", error);
-    return NextResponse.json(
-      { error: "Error al generar el PDF" },
-      { status: 500 }
-    );
+    return jsonError(toApiError(error));
   }
 }

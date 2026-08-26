@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/lib/api/client";
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -93,7 +94,7 @@ export default function DadosDeBajaPage() {
   async function load() {
     setLoading(true);
     try {
-      const res = await fetch("/api/equipos_api?estadoOperativo=DADO_BAJA&incluirBaja=1", { cache: "no-store" });
+      const res = await apiFetch("/api/equipos_api?estadoOperativo=DADO_BAJA&incluirBaja=1", { cache: "no-store" });
       const data = await res.json();
       const soloBaja = Array.isArray(data) ? data.filter((e: any) => e.estadoOperativo === "DADO_BAJA") : [];
       setItems(soloBaja);
@@ -119,7 +120,7 @@ export default function DadosDeBajaPage() {
   async function eliminarDef(id: number) {
     setDeletingId(id);
     try {
-      const res = await fetch(`/api/equipos_api/${id}`, { method: "DELETE" });
+      const res = await apiFetch(`/api/equipos_api/${id}`, { method: "DELETE" });
       if (!res.ok) {
         throw new Error("No se pudo eliminar");
       }
@@ -134,7 +135,7 @@ export default function DadosDeBajaPage() {
   async function restaurarInactivo(id: number) {
     setRestoringId(id);
     try {
-      const res = await fetch(`/api/equipos_api/${id}`, {
+      const res = await apiFetch(`/api/equipos_api/${id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ estadoOperativo: "INACTIVO" }),

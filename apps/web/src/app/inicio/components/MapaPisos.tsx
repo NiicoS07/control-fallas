@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/lib/api/client";
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -133,7 +134,7 @@ export default function MapaPisos() {
       try {
         const url = `/api/pisos?t=${Date.now()}`;
         console.log("🌐 MapaPisos: Fetching desde:", url);
-        const res = await fetch(url, { cache: "no-store" });
+        const res = await apiFetch(url, { cache: "no-store" });
         const data = await res.json();
         console.log("✅ MapaPisos: Pisos recibidos:", data.length);
         if (!mounted) return;
@@ -249,7 +250,7 @@ export default function MapaPisos() {
         const endpoint = selected.tipoPiso === "LABORATORIO"
           ? `/api/laboratorios/${selected.id}`
           : `/api/aulas/${selected.id}`;
-        const res = await fetch(endpoint, { cache: "no-store" });
+        const res = await apiFetch(endpoint, { cache: "no-store" });
         const data = await res.json();
         setSelectedInfo(data);
       } catch (e) {

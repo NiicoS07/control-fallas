@@ -1,206 +1,66 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
-import { decode } from 'next-auth/jwt';
+import { NextRequest } from 'next/server';
+import { withIdempotency } from '@/lib/api/idempotency';
+import { ApiError, jsonError, successOutcome, toApiError } from '@/lib/api/rest';
+import { loadTicketForCommand, numericId, principalAuthorType, principalName } from '@/lib/api/ticket-command';
+import {
+  AggregateType, DomainEventType, actorFromPrincipal, emitDomainEvents,
+  equipmentQueryKeys, equipmentScopes, ticketQueryKeys, ticketScopes,
+} from '@/lib/api/realtime-events';
+import { requireTenant } from '@/lib/auth/authorize';
+import { authenticateRequest, principalKind } from '@/lib/auth/session';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'PATCH, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-};
-
-// OPTIONS handler for CORS preflight
-export async function OPTIONS() {
-  return NextResponse.json({}, { headers: corsHeaders });
-}
-
-// PATCH /api/tickets/[id]/cancelar - Cancelar ticket (solo si está PENDIENTE)
-export async function PATCH(
-  req: NextRequest,
-  { params }: { params: { id: string } }
-) {
+export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
   try {
-    // Verificar token JWT
-    const authHeader = req.headers.get('authorization');
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return NextResponse.json(
-        { error: 'Token de autenticación requerido' },
-        { status: 401, headers: corsHeaders }
-      );
-    }
-
-    const token = authHeader.substring(7);
-
-    const decoded = await decode({
-      token: token,
-      secret: process.env.NEXTAUTH_SECRET!,
-    });
-
-    if (!decoded) {
-      return NextResponse.json(
-        { error: 'Token inválido o expirado' },
-        { status: 401, headers: corsHeaders }
-      );
-    }
-
-    const ticketId = parseInt(params.id);
-
-    // Obtener motivo opcional del body
+    const principal = await authenticateRequest(req);
+    const ticketId = numericId(params.id, 'Ticket ID');
     const body = await req.json().catch(() => ({}));
-    const motivo = typeof body?.motivo === 'string' ? body.motivo.trim() : 'Cancelado por el usuario';
+    const motivo = typeof body.motivo === 'string' && body.motivo.trim() ? body.motivo.trim() : 'Cancelado por el usuario';
+    return withIdempotency({ request: req, routeId: 'ticket.cancel', principalKind: principalKind(principal), principalId: principal.id, body,
+      execute: async (tx, context) => {
+        const tenantId = requireTenant(principal);
+        const ticket = await loadTicketForCommand(tx, principal, ticketId, 'TICKET_CANCEL', true);
+        if (ticket.asignadoA) throw new ApiError(409, 'CONFLICT', 'No se puede cancelar un ticket asignado');
+        if (ticket.estado !== 'PENDIENTE') throw new ApiError(409, 'CONFLICT', 'Solo se puede cancelar un ticket pendiente');
+        const items = ticket.itemsEquipo;
+        const affected = items.filter((item) => ['FALLA_REPORTADA', 'EN_REPARACION', 'REPARADO'].includes(item.equipo.estadoTecnico));
+        await tx.comentarioTicket.create({ data: { tenantId, ticketId, autorId: principal.id,
+          autorNombre: principalName(principal), autorTipo: principalAuthorType(principal), mensaje: `[Cancelacion] ${motivo}` } });
+        const ticketCas = await tx.ticket.updateMany({ where: { tenantId, id: ticketId, version: ticket.version }, data: { estado: 'CANCELADO', fechaCierre: new Date(), version: { increment: 1 } } });
+        if (ticketCas.count !== 1) throw new ApiError(409, 'CONFLICT', 'El ticket fue modificado por otra operacion, reintente');
+        const updated = await tx.ticket.findUniqueOrThrow({ where: { tenantId_id: { tenantId, id: ticketId } } });
 
-    // Buscar el ticket con sus equipos
-    const ticket = await prisma.ticket.findUnique({
-      where: { id: ticketId },
-      include: {
-        itemsEquipo: {
-          include: {
-            equipo: true,
+        const updatedEquipment = [];
+        for (const item of affected) {
+          const eqCas = await tx.equipo.updateMany({ where: { tenantId, id: item.equipoId, version: item.equipo.version }, data: { estadoTecnico: 'OK', version: { increment: 1 } } });
+          if (eqCas.count !== 1) throw new ApiError(409, 'CONFLICT', 'Un equipo fue modificado por otra operacion, reintente');
+          updatedEquipment.push(await tx.equipo.findUniqueOrThrow({
+            where: { tenantId_id: { tenantId, id: item.equipoId } },
+            include: { laboratorio: { select: { pisoId: true } }, aula: { select: { pisoId: true } } },
+          }));
+        }
+        if (affected.length) {
+          await tx.historialEquipo.createMany({ data: affected.map((item) => ({ tenantId, equipoId: item.equipoId,
+            accion: 'CAMBIO_ESTADO_TECNICO', detalle: `Ticket #${ticketId} cancelado`, responsable: principalName(principal),
+            estadoTecnicoAnterior: item.equipo.estadoTecnico, estadoTecnicoNuevo: 'OK' })) });
+        }
+
+        const ticketScopeSet = ticketScopes(updated);
+        await emitDomainEvents(tx, tenantId, context, actorFromPrincipal(principal), [
+          {
+            aggregateType: AggregateType.TICKET, aggregateId: String(updated.id), aggregateVersion: updated.version,
+            type: DomainEventType.TicketChanged, changeKinds: ['cancelled'],
+            beforeScopes: ticketScopeSet, afterScopes: ticketScopeSet,
+            queryKeys: ticketQueryKeys(tenantId, updated), payload: { ticketId: updated.id, estado: updated.estado },
           },
-        },
-      },
-    });
+          ...updatedEquipment.map((eq) => ({
+            aggregateType: AggregateType.EQUIPMENT, aggregateId: String(eq.id), aggregateVersion: eq.version,
+            type: DomainEventType.EquipmentChanged, changeKinds: ['status'],
+            beforeScopes: equipmentScopes(eq), afterScopes: equipmentScopes(eq),
+            queryKeys: equipmentQueryKeys(tenantId, eq), payload: { equipoId: eq.id, estadoTecnico: eq.estadoTecnico },
+          })),
+        ]);
 
-    if (!ticket) {
-      return NextResponse.json(
-        { error: 'Ticket no encontrado' },
-        { status: 404, headers: corsHeaders }
-      );
-    }
-
-    // VALIDACIÓN REFORZADA: No permitir cancelar si el ticket ya está asignado a un técnico
-    // (Verificar PRIMERO antes del estado, porque es más restrictivo)
-    if (ticket.asignadoA) {
-      console.log(`❌ Intento de cancelar ticket asignado a ${ticket.asignadoANombre}`);
-      return NextResponse.json(
-        {
-          error: 'No se puede cancelar un ticket que ya está asignado a un técnico. El técnico debe liberar el ticket primero.',
-          asignadoA: ticket.asignadoANombre,
-          ticketId: ticketId,
-          estadoActual: ticket.estado
-        },
-        { status: 400, headers: corsHeaders }
-      );
-    }
-
-    // RF016: Solo se puede cancelar si está en estado PENDIENTE (sin asignar)
-    if (ticket.estado !== 'PENDIENTE') {
-      console.log(`❌ Intento de cancelar ticket en estado ${ticket.estado}`);
-      return NextResponse.json(
-        {
-          error: `Solo se pueden cancelar tickets en estado PENDIENTE sin asignar. Estado actual: ${ticket.estado}`,
-          estadoActual: ticket.estado
-        },
-        { status: 400, headers: corsHeaders }
-      );
-    }
-
-    // Opcional: Verificar que el usuario sea el que reportó el ticket
-    // (Comentado por ahora, puedes descomentarlo si quieres esta validación)
-    /*
-    const usuarioId = typeof decoded.credencialDocenteId === 'string' ? decoded.credencialDocenteId :
-                      typeof decoded.id === 'string' ? decoded.id :
-                      String(decoded.id || '');
-
-    if (ticket.reportadoPor !== usuarioId && decoded.rol !== 'ADMIN' && decoded.rol !== 'SOPORTE_TECNICO') {
-      return NextResponse.json(
-        { error: 'No tienes permiso para cancelar este ticket' },
-        { status: 403, headers: corsHeaders }
-      );
-    }
-    */
-
-    const nombreUsuario = typeof decoded.name === 'string' ? decoded.name :
-                         typeof decoded.username === 'string' ? decoded.username :
-                         'Usuario';
-
-    // Agregar comentario de cancelación
-    await prisma.comentarioTicket.create({
-      data: {
-        ticketId,
-        autorId: String(decoded.credencialDocenteId || decoded.id || 'desktop'),
-        autorNombre: nombreUsuario,
-        autorTipo: 'PROFESOR',
-        mensaje: `[Cancelación] ${motivo}`,
-      },
-    });
-
-    // Cancelar el ticket
-    const ticketCancelado = await prisma.ticket.update({
-      where: { id: ticketId },
-      data: {
-        estado: 'CANCELADO',
-        fechaCierre: new Date(),
-      },
-    });
-
-    // Obtener IDs de todos los equipos del ticket
-    const equiposIds = ticket.itemsEquipo.map(item => item.equipoId);
-
-    // CORRECCIÓN: Revertir TODOS los equipos del ticket a OK
-    // Incluye: FALLA_REPORTADA, EN_REPARACION y REPARADO
-    const equiposARevertir = ticket.itemsEquipo.filter(
-      item => ['FALLA_REPORTADA', 'EN_REPARACION', 'REPARADO'].includes(item.equipo?.estadoTecnico || '')
-    );
-
-    if (equiposARevertir.length > 0) {
-      // Actualizar TODOS los equipos afectados a OK
-      await prisma.equipo.updateMany({
-        where: {
-          id: {
-            in: equiposARevertir.map(item => item.equipoId),
-          },
-        },
-        data: {
-          estadoTecnico: 'OK',
-        },
-      });
-
-      // Crear entradas en el historial para los equipos que cambiaron de estado
-      for (const item of equiposARevertir) {
-        const estadoAnterior = item.equipo?.estadoTecnico || 'DESCONOCIDO';
-        await prisma.historialEquipo.create({
-          data: {
-            equipoId: item.equipoId,
-            accion: 'CAMBIO_ESTADO_TECNICO',
-            detalle: `Ticket #${ticketId} cancelado por ${nombreUsuario} - Equipo revertido a OK`,
-            responsable: nombreUsuario,
-            estadoTecnicoAnterior: estadoAnterior,
-            estadoTecnicoNuevo: 'OK',
-          },
-        });
-      }
-
-      console.log(`✅ ${equiposARevertir.length} equipos revertidos a OK al cancelar ticket #${ticketId} (desde estados: FALLA_REPORTADA, EN_REPARACION, REPARADO)`);
-    } else {
-      console.log(`ℹ️ No hay equipos con estados de falla en el ticket #${ticketId}`);
-    }
-
-    // Emitir evento de actualización para sincronización en tiempo real (RF034)
-    try {
-      const { publishEvent } = await import('@/lib/realtime/publisher');
-      await publishEvent('equipos-updated', {
-        type: 'ticket-cancelled',
-        ticketId,
-        equipoIds: equiposIds,
-      });
-      console.log('📢 Evento publicado: ticket-cancelled', ticketId);
-    } catch (e) {
-      console.warn('No se pudo publicar evento de actualización:', e);
-    }
-
-    return NextResponse.json(
-      {
-        success: true,
-        message: 'Ticket cancelado correctamente',
-        ticket: ticketCancelado,
-      },
-      { headers: corsHeaders }
-    );
-  } catch (error) {
-    console.error('Error al cancelar ticket:', error);
-    return NextResponse.json(
-      { error: 'Error al cancelar ticket' },
-      { status: 500, headers: corsHeaders }
-    );
-  }
+        return successOutcome({ ticket: updated }, context.meta);
+      } });
+  } catch (error) { return jsonError(toApiError(error)); }
 }

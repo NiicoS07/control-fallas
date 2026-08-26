@@ -1,63 +1,61 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
-import crypto from 'crypto';
-import { sendPasswordResetEmail } from '@/lib/email/send';
+import { randomBytes } from 'crypto';
+import { NextRequest } from 'next/server';
+import { AuthMailTemplate, PrincipalKind } from '@prisma/client';
+import { withIdempotency } from '@/lib/api/idempotency';
+import { ApiError, jsonError, successOutcome } from '@/lib/api/rest';
+import { anonymousPrincipalId, hashAuthToken, normalizeEmail } from '@/lib/auth/crypto';
+import { materializeAuthMail } from '@/lib/auth/mail-delivery';
+import { enforceAuthRateLimit } from '@/lib/auth/rate-limit';
+
+const UNIFORM_MESSAGE = 'Si el correo existe, recibiras un enlace de restablecimiento';
 
 export async function POST(request: NextRequest) {
+  let body: { email?: string };
   try {
-    const { email } = await request.json();
-
-    if (!email) {
-      return NextResponse.json(
-        { error: 'El correo electrónico es requerido' },
-        { status: 400 }
-      );
-    }
-
-    // Buscar usuario por email
-    const user = await prisma.usuario.findUnique({
-      where: { email: email.toLowerCase() },
-    });
-
-    // Por seguridad, siempre devolvemos éxito aunque el usuario no exista
-    if (!user) {
-      return NextResponse.json({
-        message: 'Si el correo existe, recibirás un enlace de restablecimiento',
-      });
-    }
-
-    // Solo permitir reset para usuarios activos
-    if (!user.activo) {
-      return NextResponse.json(
-        { error: 'Tu cuenta no está activa. Contacta al administrador.' },
-        { status: 403 }
-      );
-    }
-
-    // Generar token único
-    const resetToken = crypto.randomBytes(32).toString('hex');
-    const resetTokenExpiry = new Date(Date.now() + 3600000); // 1 hora
-
-    // Guardar token en la base de datos
-    await prisma.usuario.update({
-      where: { id: user.id },
-      data: {
-        tokenResetPass: resetToken,
-        tokenResetExpira: resetTokenExpiry,
-      },
-    });
-
-    // Enviar email con el enlace de reset
-    await sendPasswordResetEmail(user.email, user.nombre, resetToken);
-
-    return NextResponse.json({
-      message: 'Si el correo existe, recibirás un enlace de restablecimiento',
-    });
-  } catch (error) {
-    console.error('Error en forgot-password:', error);
-    return NextResponse.json(
-      { error: 'Error al procesar la solicitud' },
-      { status: 500 }
-    );
+    body = await request.json();
+  } catch {
+    return jsonError(new ApiError(400, 'BAD_REQUEST', 'JSON invalido'));
   }
+  if (!body.email) return jsonError(new ApiError(400, 'BAD_REQUEST', 'Email requerido'));
+  const email = normalizeEmail(body.email);
+  try {
+    await enforceAuthRateLimit(request, 'auth.forgotPassword', email, 5);
+  } catch (error) {
+    return jsonError(error as ApiError);
+  }
+
+  return withIdempotency({
+    request,
+    routeId: 'auth.forgotPassword',
+    principalKind: PrincipalKind.ANONYMOUS,
+    principalId: anonymousPrincipalId(email),
+    body: { email },
+    execute: async (tx, context) => {
+      const user = await tx.usuario.findUnique({
+        where: { email },
+        include: { authCredential: true },
+      });
+      if (user?.activo && user.emailVerificado && user.authCredential) {
+        const token = randomBytes(32).toString('hex');
+        const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
+        await tx.authCredential.update({
+          where: { userId: user.id },
+          data: {
+            resetTokenHash: hashAuthToken(token),
+            resetExpiresAt: expiresAt,
+            resetConsumedAt: null,
+            credentialVersion: { increment: 1 },
+          },
+        });
+        await materializeAuthMail(tx, {
+          commandId: context.commandId,
+          template: AuthMailTemplate.RESET_PASSWORD,
+          recipient: email,
+          token,
+          expiresAt,
+        });
+      }
+      return successOutcome({ message: UNIFORM_MESSAGE }, context.meta, 202);
+    },
+  });
 }

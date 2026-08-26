@@ -1,21 +1,17 @@
-import { NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getServerSession } from 'next-auth';
+import { ApiError, jsonError, jsonSuccess, toApiError } from '@/lib/api/rest';
+import { authenticateRequest } from '@/lib/auth/session';
 
 // GET /api/estadisticas/dashboard - Estadísticas avanzadas para dashboard (RF010)
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    const session = await getServerSession();
-
-    if (!session?.user) {
-      return NextResponse.json(
-        { error: 'No autorizado' },
-        { status: 401 }
-      );
-    }
+    const principal = await authenticateRequest(req);
+    if (!principal.tenantId) throw new ApiError(403, 'FORBIDDEN', 'Operacion no autorizada');
 
     // Obtener todos los tickets con relaciones
     const tickets = await prisma.ticket.findMany({
+      where: { tenantId: principal.tenantId, ...(principal.kind === 'DESKTOP_CREDENTIAL' ? { reportadoPor: principal.id } : {}) },
       include: {
         itemsEquipo: {
           include: {
@@ -203,7 +199,7 @@ export async function GET() {
       { estado: 'Cancelados', cantidad: ticketsCancelados, porcentaje: totalTickets > 0 ? Math.round((ticketsCancelados / totalTickets) * 100) : 0 },
     ];
 
-    return NextResponse.json({
+    return jsonSuccess({
       // Estadísticas generales
       totalTickets,
       ticketsPendientes,
@@ -223,10 +219,6 @@ export async function GET() {
       distribucionEstados,
     });
   } catch (error) {
-    console.error('Error al obtener estadísticas del dashboard:', error);
-    return NextResponse.json(
-      { error: 'Error al cargar estadísticas' },
-      { status: 500 }
-    );
+    return jsonError(toApiError(error));
   }
 }

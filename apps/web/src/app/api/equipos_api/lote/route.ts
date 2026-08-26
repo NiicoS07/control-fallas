@@ -1,114 +1,77 @@
-import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
-import { EstadoOperativo, EstadoTecnico, RolEquipo } from "@prisma/client";
-import { generarCodigoQR } from "@/lib/qr";
+import { NextRequest } from 'next/server';
+import { EstadoOperativo, EstadoTecnico, PrincipalKind, RolEquipo } from '@prisma/client';
+import { withIdempotency } from '@/lib/api/idempotency';
+import { ApiError, jsonError, successOutcome, toApiError } from '@/lib/api/rest';
+import {
+  AggregateType, DomainEventType, type DomainEventDraft, actorFromPrincipal, emitDomainEvents,
+  equipmentQueryKeys, equipmentScopes,
+} from '@/lib/api/realtime-events';
+import { authorize, requireTenant } from '@/lib/auth/authorize';
+import { authenticateRequest } from '@/lib/auth/session';
+import { generarCodigoQR } from '@/lib/qr';
 
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
   try {
-    const data = await req.json();
-    const { tipoId, marcaId, modeloId, cantidad, estadoOperativo, estadoTecnico, rolDocente, ubicacion, generarQR } = data;
-
-    if (!tipoId || !cantidad || cantidad < 1)
-      return NextResponse.json({ error: "tipoId y cantidad requeridos" }, { status: 400 });
-
-    // Traemos el tipo, con sus reglas
-    const tipo = await prisma.tipoEquipo.findUnique({
-      where: { id: Number(tipoId) },
-      select: {
-        id: true,
-        allowLaboratorio: true,
-        allowAula: true,
-        allowRolDocente: true,
-        maxPorLaboratorio: true,
-        maxPorAula: true,
-      },
-    });
-    if (!tipo) return NextResponse.json({ error: "Tipo no encontrado" }, { status: 404 });
-
-    const lab = ubicacion?.laboratorioId ? Number(ubicacion.laboratorioId) : null;
-    const aula = ubicacion?.aulaId ? Number(ubicacion.aulaId) : null;
-
-    if (aula && !tipo.allowAula) return NextResponse.json({ error: "Este tipo no puede asignarse a aulas" }, { status: 400 });
-    if (lab && !tipo.allowLaboratorio) return NextResponse.json({ error: "Este tipo no puede asignarse a laboratorios" }, { status: 400 });
-    if (lab && aula) return NextResponse.json({ error: "laboratorioId y aulaId no pueden coexistir" }, { status: 400 });
-
-    // 🔒 Reglas de cupo: si es único por ubicación y el lote > 1, bloquear si viene ubicación
-    if (cantidad > 1 && lab && (tipo.maxPorLaboratorio ?? null) === 1) {
-      return NextResponse.json(
-        { error: "Este tipo permite máximo 1 por laboratorio. Registra de a 1 o deja sin ubicación en el lote." },
-        { status: 400 }
-      );
-    }
-    if (cantidad > 1 && aula && (tipo.maxPorAula ?? null) === 1) {
-      return NextResponse.json(
-        { error: "Este tipo permite máximo 1 por aula. Registra de a 1 o deja sin ubicación en el lote." },
-        { status: 400 }
-      );
-    }
-
-    // Ejecutamos en transacción para evitar carreras
-    const result = await prisma.$transaction(async (tx) => {
-      // Si hay ubicación y hay cupo limitado, validamos contra existentes
-      if (lab && (tipo.maxPorLaboratorio ?? null)) {
-        const existentesLab = await tx.equipo.count({ where: { tipoId: tipo.id, laboratorioId: lab } });
-        if (existentesLab + cantidad > (tipo.maxPorLaboratorio as number)) {
-          throw new Error("Cupo excedido en laboratorio: ya existe(n) equipo(s) de este tipo asignado(s).");
+    const principal = await authenticateRequest(req);
+    const tenantId = requireTenant(principal);
+    authorize(principal, 'ADMIN', { tenantId });
+    const body = await req.json().catch(() => ({}));
+    return withIdempotency({ request: req, routeId: 'equipment.batchCreate', principalKind: PrincipalKind.USER, principalId: principal.id, body,
+      execute: async (tx, context) => {
+        if ('tenantId' in body || 'tenantSlug' in body) throw new ApiError(400, 'BAD_REQUEST', 'El tenant se deriva de la sesion');
+        const tipoId = Number(body.tipoId); const cantidad = Number(body.cantidad);
+        if (!Number.isInteger(tipoId) || !Number.isInteger(cantidad) || cantidad < 1 || cantidad > 500) throw new ApiError(400, 'BAD_REQUEST', 'tipoId/cantidad invalidos');
+        const labId = body.ubicacion?.laboratorioId ? Number(body.ubicacion.laboratorioId) : null;
+        const aulaId = body.ubicacion?.aulaId ? Number(body.ubicacion.aulaId) : null;
+        if (labId && aulaId) throw new ApiError(400, 'BAD_REQUEST', 'Las ubicaciones no pueden coexistir');
+        const marcaId = body.marcaId ? Number(body.marcaId) : null; const modeloId = body.modeloId ? Number(body.modeloId) : null;
+        const [type, brand, model, lab, classroom] = await Promise.all([
+          tx.tipoEquipo.findUnique({ where: { tenantId_id: { tenantId, id: tipoId } } }),
+          marcaId ? tx.marca.findUnique({ where: { tenantId_id: { tenantId, id: marcaId } } }) : null,
+          modeloId ? tx.modelo.findUnique({ where: { tenantId_id: { tenantId, id: modeloId } } }) : null,
+          labId ? tx.laboratorio.findUnique({ where: { tenantId_id: { tenantId, id: labId } } }) : null,
+          aulaId ? tx.aula.findUnique({ where: { tenantId_id: { tenantId, id: aulaId } } }) : null,
+        ]);
+        if (!type || (marcaId && !brand) || (modeloId && !model) || (labId && !lab) || (aulaId && !classroom)) throw new ApiError(404, 'NOT_FOUND', 'Referencia no encontrada');
+        if ((labId && !type.allowLaboratorio) || (aulaId && !type.allowAula)) throw new ApiError(409, 'CONFLICT', 'Ubicacion no permitida para el tipo');
+        if (labId && type.maxPorLaboratorio) {
+          const count = await tx.equipo.count({ where: { tenantId, tipoId, laboratorioId: labId } });
+          if (count + cantidad > type.maxPorLaboratorio) throw new ApiError(409, 'CONFLICT', 'Cupo de laboratorio excedido');
         }
-      }
-      if (aula && (tipo.maxPorAula ?? null)) {
-        const existentesAula = await tx.equipo.count({ where: { tipoId: tipo.id, aulaId: aula } });
-        if (existentesAula + cantidad > (tipo.maxPorAula as number)) {
-          throw new Error("Cupo excedido en aula: ya existe(n) equipo(s) de este tipo asignado(s).");
+        if (aulaId && type.maxPorAula) {
+          const count = await tx.equipo.count({ where: { tenantId, tipoId, aulaId } });
+          if (count + cantidad > type.maxPorAula) throw new ApiError(409, 'CONFLICT', 'Cupo de aula excedido');
         }
-      }
+        const batch = await tx.loteRegistro.create({ data: { tenantId, etiqueta: `L-${context.commandId}` } });
+        const records = Array.from({ length: cantidad }, (_, index) => ({ tenantId, tipoId, marcaId, modeloId,
+          estadoOperativo: Object.values(EstadoOperativo).includes(body.estadoOperativo) ? body.estadoOperativo : EstadoOperativo.INACTIVO,
+          estadoTecnico: Object.values(EstadoTecnico).includes(body.estadoTecnico) ? body.estadoTecnico : EstadoTecnico.OK,
+          rol: type.allowRolDocente ? body.rolDocente && index === 0 ? RolEquipo.DOCENTE : RolEquipo.ESTUDIANTE : null,
+          laboratorioId: labId, aulaId, codigoQR: body.generarQR ? generarCodigoQR() : null, loteId: batch.id }));
+        await tx.equipo.createMany({ data: records });
+        const created = await tx.equipo.findMany({ where: { tenantId, loteId: batch.id }, orderBy: { id: 'asc' } });
+        await tx.historialEquipo.createMany({ data: created.map((item) => ({ tenantId, equipoId: item.id, accion: 'CREADO',
+          detalle: `Creado en lote ${batch.etiqueta}`, estadoOperativoNuevo: item.estadoOperativo, estadoTecnicoNuevo: item.estadoTecnico })) });
 
-      const lote = await tx.loteRegistro.create({
-        data: { etiqueta: `L-${Date.now().toString(36).toUpperCase()}` },
-      });
-
-      const estadoOperativoFinal = estadoOperativo ?? EstadoOperativo.INACTIVO;
-      const estadoTecnicoFinal = estadoTecnico ?? EstadoTecnico.OK;
-
-      // Preparar array de equipos para creación masiva
-      const equiposData = [];
-      for (let i = 0; i < cantidad; i++) {
-        const rol: RolEquipo | null = tipo.allowRolDocente
-          ? (rolDocente && i === 0 ? RolEquipo.DOCENTE : RolEquipo.ESTUDIANTE)
-          : null;
-
-        equiposData.push({
-          tipoId: tipo.id,
-          marcaId: marcaId ?? null,
-          modeloId: modeloId ?? null,
-          estadoOperativo: estadoOperativoFinal,
-          estadoTecnico: estadoTecnicoFinal,
-          rol,
-          laboratorioId: lab ?? null,
-          aulaId: aula ?? null,
-          codigoQR: generarQR ? generarCodigoQR() : null,
-          loteId: lote.id,
+        // One `created` event per equipment (never a batch-level aggregate), all
+        // sharing this command's correlationId. The batch places every unit in
+        // the same location, so the space membership of an existing space does
+        // change — but the matrix lists no Space event for batchCreate, exactly
+        // as for the single create.
+        const space = { laboratorio: lab ? { pisoId: lab.pisoId } : null, aula: classroom ? { pisoId: classroom.pisoId } : null };
+        const drafts: DomainEventDraft[] = created.map((item) => {
+          const snapshot = { ...item, ...space };
+          return {
+            aggregateType: AggregateType.EQUIPMENT, aggregateId: String(item.id), aggregateVersion: item.version,
+            type: DomainEventType.EquipmentChanged, changeKinds: ['created'],
+            beforeScopes: [], afterScopes: equipmentScopes(snapshot),
+            queryKeys: equipmentQueryKeys(tenantId, snapshot),
+            payload: { equipoId: item.id, loteId: batch.id, estadoOperativo: item.estadoOperativo, estadoTecnico: item.estadoTecnico,
+              laboratorioId: item.laboratorioId, aulaId: item.aulaId },
+          };
         });
-      }
-
-      // Crear todos los equipos de una vez (mucho más rápido)
-      await tx.equipo.createMany({
-        data: equiposData,
-      });
-
-      // Obtener los equipos creados para retornarlos
-      const creados = await tx.equipo.findMany({
-        where: { loteId: lote.id },
-        orderBy: { id: 'asc' },
-      });
-
-      // Crear entradas de historial en lote (fuera de la transacción para no bloquearla)
-      // Se hace después de la transacción principal
-      return { lote, creados };
-    });
-
-    return NextResponse.json(result);
-  } catch (err: any) {
-    console.error("Error lote:", err);
-    return NextResponse.json({ error: err.message || "Error al registrar lote" }, { status: 500 });
-  }
+        await emitDomainEvents(tx, tenantId, context, actorFromPrincipal(principal), drafts);
+        return successOutcome({ batch, equipment: created }, context.meta, 201);
+      } });
+  } catch (error) { return jsonError(toApiError(error)); }
 }

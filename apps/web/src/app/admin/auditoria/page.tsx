@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/lib/api/client";
 
 import { useEffect, useState } from "react";
 import {
@@ -66,13 +67,14 @@ export default function AuditoriaPage() {
       if (filtroFechaInicio) params.append("fechaInicio", filtroFechaInicio);
       if (filtroFechaFin) params.append("fechaFin", filtroFechaFin);
 
-      const response = await fetch(`/api/auditoria?${params.toString()}`);
+      const response = await apiFetch(`/api/auditoria?${params.toString()}`);
 
       if (!response.ok) {
         throw new Error("Error al cargar los registros de auditoría");
       }
 
-      const data = await response.json();
+      const payload = await response.json();
+      const data = payload;
       setLogsCache((prev) => ({ ...prev, [page]: data.logs }));
       setTotalPaginas(data.totalPaginas);
 

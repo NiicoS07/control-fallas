@@ -1,0 +1,104 @@
+import { RolUsuario } from '@prisma/client';
+import { resolveTenant, TenantResolutionError } from '@control-fallas/realtime-server';
+import { ApiError } from '@/lib/api/rest';
+import type { AuthenticatedPrincipal } from './session';
+
+/**
+ * Single call site for the shared `resolveTenant()` (also used by the WebSocket
+ * layer) so REST route guards and `authorize()` never re-derive tenant
+ * membership independently. Missing tenant is a REST-layer 403, not the
+ * generic TenantResolutionError the shared helper throws.
+ */
+export function requireTenant(principal: AuthenticatedPrincipal): string {
+  try {
+    return resolveTenant(principal);
+  } catch (error) {
+    if (error instanceof TenantResolutionError) {
+      throw new ApiError(403, 'FORBIDDEN', 'Operacion no autorizada');
+    }
+    throw error;
+  }
+}
+
+export type AuthorizationResource = {
+  tenantId: string;
+  reportadoPor?: string | null;
+  asignadoA?: string | null;
+  credencialDocenteId?: string | null;
+  credentialIds?: string[];
+};
+
+export type AuthorizationAction =
+  | 'ADMIN'
+  | 'SUPPORT_OR_ADMIN'
+  | 'TICKET_CREATE'
+  | 'TICKET_ASSIGN'
+  | 'TICKET_RELEASE'
+  | 'TICKET_REPAIR'
+  | 'TICKET_CLOSE'
+  | 'TICKET_CANCEL'
+  | 'TICKET_EDIT'
+  | 'TICKET_REOPEN'
+  | 'TICKET_COMMENT'
+  | 'EQUIPMENT_READ'
+  | 'SPACE_READ';
+
+/**
+ * Tenant mismatch is evaluated before role/resource predicates. This ordering
+ * is security-significant: cross-tenant resources are indistinguishable from
+ * missing resources and therefore always produce 404.
+ */
+export function authorize(
+  principal: AuthenticatedPrincipal,
+  action: AuthorizationAction,
+  resource: AuthorizationResource,
+): void {
+  const tenantId = requireTenant(principal);
+  if (tenantId !== resource.tenantId) {
+    throw new ApiError(404, 'NOT_FOUND', 'Recurso no encontrado');
+  }
+
+  const isAdmin = principal.kind === 'USER' && principal.role === RolUsuario.ADMIN;
+  const isSupport = principal.kind === 'USER' && principal.role === RolUsuario.SOPORTE_TECNICO;
+  const isCredential = principal.kind === 'DESKTOP_CREDENTIAL';
+
+  let allowed = false;
+  switch (action) {
+    case 'ADMIN':
+      allowed = isAdmin;
+      break;
+    case 'SUPPORT_OR_ADMIN':
+      allowed = isAdmin || isSupport;
+      break;
+    case 'TICKET_CREATE':
+      allowed = isCredential;
+      break;
+    case 'EQUIPMENT_READ':
+      allowed = isAdmin || isSupport || (isCredential && resource.credencialDocenteId === principal.id);
+      break;
+    case 'SPACE_READ':
+      allowed = isAdmin || isSupport || (isCredential && resource.credentialIds?.includes(principal.id) === true);
+      break;
+    case 'TICKET_ASSIGN':
+      allowed = isAdmin || isSupport;
+      break;
+    case 'TICKET_RELEASE':
+    case 'TICKET_REPAIR':
+    case 'TICKET_CLOSE':
+      allowed = isAdmin || (isSupport && resource.asignadoA === principal.id);
+      break;
+    case 'TICKET_CANCEL':
+    case 'TICKET_EDIT':
+      allowed = isAdmin || (isCredential && resource.reportadoPor === principal.id && !resource.asignadoA);
+      break;
+    case 'TICKET_REOPEN':
+    case 'TICKET_COMMENT':
+      allowed =
+        isAdmin ||
+        (isSupport && resource.asignadoA === principal.id) ||
+        (isCredential && resource.reportadoPor === principal.id);
+      break;
+  }
+
+  if (!allowed) throw new ApiError(403, 'FORBIDDEN', 'Operacion no autorizada');
+}

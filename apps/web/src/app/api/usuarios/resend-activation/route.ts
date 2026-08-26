@@ -1,77 +1,60 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth/config';
+import { randomBytes } from 'crypto';
+import { NextRequest } from 'next/server';
+import { AuthMailTemplate, PrincipalKind } from '@prisma/client';
+import { withIdempotency } from '@/lib/api/idempotency';
+import { ApiError, jsonError, successOutcome, toApiError } from '@/lib/api/rest';
+import { authorize } from '@/lib/auth/authorize';
+import { hashAuthToken } from '@/lib/auth/crypto';
+import { materializeAuthMail } from '@/lib/auth/mail-delivery';
+import { authenticateRequest } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
-import { RolUsuario } from '@prisma/client';
-import { sendActivationEmail } from '@/lib/email/send';
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
+    const principal = await authenticateRequest(request);
+    const body = (await request.json()) as { userId?: string };
+    if (!body.userId) throw new ApiError(400, 'BAD_REQUEST', 'userId requerido');
 
-    if (!session || (session.user as any).rol !== RolUsuario.ADMIN) {
-      return NextResponse.json({ error: 'No autorizado' }, { status: 403 });
-    }
-
-    const { userId } = await request.json();
-
-    if (!userId) {
-      return NextResponse.json(
-        { error: 'ID de usuario es requerido' },
-        { status: 400 }
-      );
-    }
-
-    // Buscar usuario
-    const usuario = await prisma.usuario.findUnique({
-      where: { id: userId },
+    // Resource/tenant policy precedes idempotency lookup.
+    const user = await prisma.usuario.findUnique({
+      where: { id: body.userId },
+      include: { authCredential: true },
     });
-
-    if (!usuario) {
-      return NextResponse.json(
-        { error: 'Usuario no encontrado' },
-        { status: 404 }
-      );
+    if (!user || !user.tenantId) throw new ApiError(404, 'NOT_FOUND', 'Usuario no encontrado');
+    authorize(principal, 'ADMIN', { tenantId: user.tenantId });
+    if (user.emailVerificado || user.activo || !user.authCredential) {
+      throw new ApiError(409, 'CONFLICT', 'El usuario no admite reenvio de activacion');
     }
 
-    // Verificar que el email no esté verificado
-    if (usuario.emailVerificado) {
-      return NextResponse.json(
-        { error: 'El email ya está verificado' },
-        { status: 400 }
-      );
-    }
-
-    // Verificar que tenga un token de verificación
-    if (!usuario.tokenVerificacion) {
-      return NextResponse.json(
-        { error: 'No hay token de verificación disponible' },
-        { status: 400 }
-      );
-    }
-
-    // Reenviar email
-    try {
-      await sendActivationEmail(
-        usuario.email,
-        usuario.nombre,
-        usuario.tokenVerificacion,
-        usuario.rol
-      );
-
-      return NextResponse.json({
-        success: true,
-        message: 'Email de activación reenviado exitosamente',
-      });
-    } catch (emailError) {
-      console.error('Error al reenviar email:', emailError);
-      return NextResponse.json(
-        { error: 'Error al enviar el email' },
-        { status: 500 }
-      );
-    }
+    return withIdempotency({
+      request,
+      routeId: 'user.resendActivation',
+      principalKind: PrincipalKind.USER,
+      principalId: principal.id,
+      body: { userId: body.userId },
+      execute: async (tx, context) => {
+        const token = randomBytes(32).toString('hex');
+        const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000);
+        await tx.authCredential.update({
+          where: { userId: user.id },
+          data: {
+            activationTokenHash: hashAuthToken(token),
+            activationExpiresAt: expiresAt,
+            activationConsumedAt: null,
+            credentialVersion: { increment: 1 },
+          },
+        });
+        await materializeAuthMail(tx, {
+          commandId: context.commandId,
+          template: AuthMailTemplate.ACTIVATION,
+          recipient: user.email,
+          token,
+          expiresAt,
+        });
+        return successOutcome({ userId: user.id }, context.meta, 202);
+      },
+    });
   } catch (error) {
-    console.error('Error en resend-activation:', error);
-    return NextResponse.json({ error: 'Error interno del servidor' }, { status: 500 });
+    return jsonError(toApiError(error));
   }
 }

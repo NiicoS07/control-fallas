@@ -1,0 +1,2820 @@
+{
+  "$schema": "./fixture-schema-v1.json",
+  "schemaVersion": 1,
+  "kind": "operationCatalog",
+  "templateSemantics": {
+    "interpolation": "${alias.field} resolves only aliases declared by seed or prior bind; ${i} is repeat index; unresolved value is a hard error; a JSON string consisting solely of one placeholder preserves the resolved JSON type (null/number/bool/string)",
+    "headers": {
+      "Content-Type": "application/json",
+      "Idempotency-Key": "UUIDv5(manifestId, ordinal)"
+    },
+    "auth": "actor alias selects cookie/JWT credentials from secretBindings; anonymous sends none",
+    "events": "events[] is exact and has no profile or top-level inheritance. Every DomainEvent declares eventRef,type,aggregate,changeKinds,scopes,queryKeys,destinations,destinationKeys,orderingKey and fcm. events:[] is the only no-DomainEvent form.",
+    "responseAliasRefresh": "after every 2xx, declared JSONPath response bindings are applied atomically; a missing path is a hard failure. Mail tokens never bind from HTTP responses: only the typed awaitMailbox action may bind them by commandId+template+recipient",
+    "noImplicitDefaults": true,
+    "expectedDeliveries": "For each physical request, prefix local eventRef with physicalId; resolve eventId from the committed event. Expand exactly one expected-deliveries row per destinationKeys entry. No destination, query-key, scope, ordering or FCM default exists.",
+    "deliveryMultisetCanonicalization": "sort lexicographically by eventRef,eventId,sink,destinationKey,orderingKey; encode each closed row as RFC8785 JSON UTF-8 plus LF; preserve duplicates; SHA-256 the concatenated bytes"
+  },
+  "operations": {
+    "ticket.create": {
+      "method": "POST",
+      "path": "/api/tickets",
+      "body": {
+        "equipos": [
+          {
+            "equipoId": "${resource.id}",
+            "tipoFallaId": "${failureType.hardware.id}",
+            "descripcion": "acceptance-${i}"
+          }
+        ],
+        "titulo": "Acceptance ${i}",
+        "descripcionGeneral": "Realtime acceptance ${i}"
+      },
+      "bind": {
+        "${bind.ticket}": "$.data.ticket",
+        "${bind.item}": "$.data.ticket.items[0]"
+      },
+      "expected": {
+        "status": 201,
+        "events": [
+          {
+            "eventRef": "ticket",
+            "type": "TicketChanged",
+            "aggregate": "${resource.ticket}",
+            "changeKinds": [
+              "created"
+            ],
+            "scopes": [
+              "role:admin",
+              "role:support",
+              "scope:tickets",
+              "credential:${actor.id}",
+              "ticket:${resource.ticket.id}"
+            ],
+            "queryKeys": [
+              "tickets:list",
+              "tickets:detail:${resource.ticket.id}",
+              "tickets:mine:${actor.id}"
+            ],
+            "destinations": [
+              "socket",
+              "fcm"
+            ],
+            "destinationKeys": {
+              "socket": [
+                "role:admin",
+                "role:support",
+                "scope:tickets",
+                "credential:${actor.id}",
+                "ticket:${resource.ticket.id}"
+              ],
+              "fcm": [
+                "fcm-device:${android.alpha.deviceId}",
+                "fcm-device:${android.beta.deviceId}",
+                "fcm-device:${android.race.1.deviceId}",
+                "fcm-device:${android.race.3.deviceId}",
+                "fcm-device:${android.race.4.deviceId}"
+              ]
+            },
+            "orderingKey": "TICKET:${resource.ticket.id}",
+            "fcm": "all-active-support"
+          },
+          {
+            "eventRef": "item.1",
+            "type": "TicketItemChanged",
+            "aggregate": "${resource.item}",
+            "changeKinds": [
+              "created"
+            ],
+            "scopes": [
+              "role:admin",
+              "role:support",
+              "scope:tickets",
+              "credential:${actor.id}",
+              "ticket:${resource.ticket.id}"
+            ],
+            "queryKeys": [
+              "tickets:detail:${resource.ticket.id}"
+            ],
+            "destinations": [
+              "socket"
+            ],
+            "destinationKeys": {
+              "socket": [
+                "role:admin",
+                "role:support",
+                "scope:tickets",
+                "credential:${actor.id}",
+                "ticket:${resource.ticket.id}"
+              ],
+              "fcm": []
+            },
+            "orderingKey": "TICKET_ITEM:${resource.item.id}",
+            "fcm": "none"
+          },
+          {
+            "eventRef": "equipment.1",
+            "type": "EquipmentChanged",
+            "aggregate": "${resource.equipment}",
+            "changeKinds": [
+              "status"
+            ],
+            "scopes": [
+              "role:admin",
+              "role:support",
+              "scope:map",
+              "credential:${actor.id}",
+              "equipment:${resource.equipment.id}",
+              "lab:${resource.equipment.lab.id}",
+              "floor:${resource.equipment.floor.id}"
+            ],
+            "queryKeys": [
+              "equipment:list",
+              "equipment:detail:${resource.equipment.id}",
+              "equipment:mine:${actor.id}",
+              "lab:${resource.equipment.lab.id}:layout",
+              "floor:${resource.equipment.floor.id}:layout",
+              "map:global"
+            ],
+            "destinations": [
+              "socket"
+            ],
+            "destinationKeys": {
+              "socket": [
+                "role:admin",
+                "role:support",
+                "scope:map",
+                "credential:${actor.id}",
+                "equipment:${resource.equipment.id}",
+                "lab:${resource.equipment.lab.id}",
+                "floor:${resource.equipment.floor.id}"
+              ],
+              "fcm": []
+            },
+            "orderingKey": "EQUIPMENT:${resource.equipment.id}",
+            "fcm": "none"
+          }
+        ]
+      }
+    },
+    "ticket.assign": {
+      "method": "PATCH",
+      "path": "/api/tickets/${resource.id}/asignar",
+      "body": {},
+      "expected": {
+        "status": 200,
+        "events": [
+          {
+            "eventRef": "ticket",
+            "type": "TicketChanged",
+            "aggregate": "${resource}",
+            "changeKinds": [
+              "assigned"
+            ],
+            "scopes": [
+              "role:admin",
+              "role:support",
+              "scope:tickets",
+              "credential:${resource.reporter.id}",
+              "ticket:${resource.id}",
+              "user:${resource.assignee.id}"
+            ],
+            "queryKeys": [
+              "tickets:list",
+              "tickets:detail:${resource.id}",
+              "tickets:mine:${resource.reporter.id}",
+              "tickets:assigned:${resource.assignee.id}"
+            ],
+            "destinations": [
+              "socket"
+            ],
+            "destinationKeys": {
+              "socket": [
+                "role:admin",
+                "role:support",
+                "scope:tickets",
+                "credential:${resource.reporter.id}",
+                "ticket:${resource.id}",
+                "user:${resource.assignee.id}"
+              ],
+              "fcm": []
+            },
+            "orderingKey": "TICKET:${resource.id}",
+            "fcm": "none"
+          }
+        ]
+      }
+    },
+    "ticket.release": {
+      "method": "PATCH",
+      "path": "/api/tickets/${resource.id}/liberar",
+      "body": {},
+      "expected": {
+        "status": 200,
+        "events": [
+          {
+            "eventRef": "ticket",
+            "type": "TicketChanged",
+            "aggregate": "${resource}",
+            "changeKinds": [
+              "released"
+            ],
+            "scopes": [
+              "role:admin",
+              "role:support",
+              "scope:tickets",
+              "credential:${resource.reporter.id}",
+              "ticket:${resource.id}",
+              "user:${actor.id}"
+            ],
+            "queryKeys": [
+              "tickets:list",
+              "tickets:detail:${resource.id}",
+              "tickets:mine:${resource.reporter.id}",
+              "tickets:assigned:${actor.id}"
+            ],
+            "destinations": [
+              "socket"
+            ],
+            "destinationKeys": {
+              "socket": [
+                "role:admin",
+                "role:support",
+                "scope:tickets",
+                "credential:${resource.reporter.id}",
+                "ticket:${resource.id}",
+                "user:${actor.id}"
+              ],
+              "fcm": []
+            },
+            "orderingKey": "TICKET:${resource.id}",
+            "fcm": "none"
+          }
+        ]
+      }
+    },
+    "ticket.startRepair": {
+      "method": "POST",
+      "path": "/api/tickets/${resource.id}/start-repair",
+      "body": {
+        "qrCode": "${resource.equipment.qr}"
+      },
+      "expected": {
+        "status": 200,
+        "events": [
+          {
+            "eventRef": "ticket",
+            "type": "TicketChanged",
+            "aggregate": "${resource}",
+            "changeKinds": [
+              "status"
+            ],
+            "scopes": [
+              "role:admin",
+              "role:support",
+              "scope:tickets",
+              "credential:${resource.reporter.id}",
+              "ticket:${resource.id}",
+              "user:${resource.assignee.id}"
+            ],
+            "queryKeys": [
+              "tickets:list",
+              "tickets:detail:${resource.id}",
+              "tickets:mine:${resource.reporter.id}",
+              "tickets:assigned:${resource.assignee.id}"
+            ],
+            "destinations": [
+              "socket"
+            ],
+            "destinationKeys": {
+              "socket": [
+                "role:admin",
+                "role:support",
+                "scope:tickets",
+                "credential:${resource.reporter.id}",
+                "ticket:${resource.id}",
+                "user:${resource.assignee.id}"
+              ],
+              "fcm": []
+            },
+            "orderingKey": "TICKET:${resource.id}",
+            "fcm": "none"
+          },
+          {
+            "eventRef": "item.1",
+            "type": "TicketItemChanged",
+            "aggregate": "${resource.item}",
+            "changeKinds": [
+              "status"
+            ],
+            "scopes": [
+              "role:admin",
+              "role:support",
+              "scope:tickets",
+              "credential:${resource.reporter.id}",
+              "ticket:${resource.id}",
+              "user:${resource.assignee.id}"
+            ],
+            "queryKeys": [
+              "tickets:detail:${resource.id}"
+            ],
+            "destinations": [
+              "socket"
+            ],
+            "destinationKeys": {
+              "socket": [
+                "role:admin",
+                "role:support",
+                "scope:tickets",
+                "credential:${resource.reporter.id}",
+                "ticket:${resource.id}",
+                "user:${resource.assignee.id}"
+              ],
+              "fcm": []
+            },
+            "orderingKey": "TICKET_ITEM:${resource.item.id}",
+            "fcm": "none"
+          },
+          {
+            "eventRef": "equipment.1",
+            "type": "EquipmentChanged",
+            "aggregate": "${resource.equipment}",
+            "changeKinds": [
+              "status"
+            ],
+            "scopes": [
+              "role:admin",
+              "role:support",
+              "scope:map",
+              "credential:${resource.equipment.owner.id}",
+              "equipment:${resource.equipment.id}",
+              "lab:${resource.equipment.lab.id}",
+              "floor:${resource.equipment.floor.id}"
+            ],
+            "queryKeys": [
+              "equipment:list",
+              "equipment:detail:${resource.equipment.id}",
+              "equipment:mine:${resource.equipment.owner.id}",
+              "lab:${resource.equipment.lab.id}:layout",
+              "floor:${resource.equipment.floor.id}:layout",
+              "map:global"
+            ],
+            "destinations": [
+              "socket"
+            ],
+            "destinationKeys": {
+              "socket": [
+                "role:admin",
+                "role:support",
+                "scope:map",
+                "credential:${resource.equipment.owner.id}",
+                "equipment:${resource.equipment.id}",
+                "lab:${resource.equipment.lab.id}",
+                "floor:${resource.equipment.floor.id}"
+              ],
+              "fcm": []
+            },
+            "orderingKey": "EQUIPMENT:${resource.equipment.id}",
+            "fcm": "none"
+          }
+        ]
+      }
+    },
+    "ticket.item.update": {
+      "method": "PATCH",
+      "path": "/api/tickets/items/${resource.id}",
+      "body": {
+        "action": "mark_resolved",
+        "qrCode": "${resource.equipment.qr}",
+        "notasTecnico": "acceptance repaired"
+      },
+      "expected": {
+        "status": 200,
+        "events": [
+          {
+            "eventRef": "item",
+            "type": "TicketItemChanged",
+            "aggregate": "${resource}",
+            "changeKinds": [
+              "status"
+            ],
+            "scopes": [
+              "role:admin",
+              "role:support",
+              "scope:tickets",
+              "credential:${resource.ticket.reporter.id}",
+              "ticket:${resource.ticket.id}",
+              "user:${resource.ticket.assignee.id}"
+            ],
+            "queryKeys": [
+              "tickets:detail:${resource.ticket.id}"
+            ],
+            "destinations": [
+              "socket"
+            ],
+            "destinationKeys": {
+              "socket": [
+                "role:admin",
+                "role:support",
+                "scope:tickets",
+                "credential:${resource.ticket.reporter.id}",
+                "ticket:${resource.ticket.id}",
+                "user:${resource.ticket.assignee.id}"
+              ],
+              "fcm": []
+            },
+            "orderingKey": "TICKET_ITEM:${resource.id}",
+            "fcm": "none"
+          },
+          {
+            "eventRef": "equipment",
+            "type": "EquipmentChanged",
+            "aggregate": "${resource.equipment}",
+            "changeKinds": [
+              "status"
+            ],
+            "scopes": [
+              "role:admin",
+              "role:support",
+              "scope:map",
+              "credential:${resource.equipment.owner.id}",
+              "equipment:${resource.equipment.id}",
+              "lab:${resource.equipment.lab.id}",
+              "floor:${resource.equipment.floor.id}"
+            ],
+            "queryKeys": [
+              "equipment:list",
+              "equipment:detail:${resource.equipment.id}",
+              "equipment:mine:${resource.equipment.owner.id}",
+              "lab:${resource.equipment.lab.id}:layout",
+              "floor:${resource.equipment.floor.id}:layout",
+              "map:global"
+            ],
+            "destinations": [
+              "socket"
+            ],
+            "destinationKeys": {
+              "socket": [
+                "role:admin",
+                "role:support",
+                "scope:map",
+                "credential:${resource.equipment.owner.id}",
+                "equipment:${resource.equipment.id}",
+                "lab:${resource.equipment.lab.id}",
+                "floor:${resource.equipment.floor.id}"
+              ],
+              "fcm": []
+            },
+            "orderingKey": "EQUIPMENT:${resource.equipment.id}",
+            "fcm": "none"
+          },
+          {
+            "eventRef": "ticket",
+            "type": "TicketChanged",
+            "aggregate": "${resource.ticket}",
+            "changeKinds": [
+              "status"
+            ],
+            "scopes": [
+              "role:admin",
+              "role:support",
+              "scope:tickets",
+              "credential:${resource.ticket.reporter.id}",
+              "ticket:${resource.ticket.id}",
+              "user:${resource.ticket.assignee.id}"
+            ],
+            "queryKeys": [
+              "tickets:list",
+              "tickets:detail:${resource.ticket.id}",
+              "tickets:mine:${resource.ticket.reporter.id}",
+              "tickets:assigned:${resource.ticket.assignee.id}"
+            ],
+            "destinations": [
+              "socket"
+            ],
+            "destinationKeys": {
+              "socket": [
+                "role:admin",
+                "role:support",
+                "scope:tickets",
+                "credential:${resource.ticket.reporter.id}",
+                "ticket:${resource.ticket.id}",
+                "user:${resource.ticket.assignee.id}"
+              ],
+              "fcm": []
+            },
+            "orderingKey": "TICKET:${resource.ticket.id}",
+            "fcm": "none"
+          }
+        ]
+      }
+    },
+    "ticket.comment": {
+      "method": "POST",
+      "path": "/api/tickets/${resource.id}/comentarios",
+      "body": {
+        "mensaje": "acceptance comment ${i}"
+      },
+      "expected": {
+        "status": 201,
+        "events": [
+          {
+            "eventRef": "ticket",
+            "type": "TicketChanged",
+            "aggregate": "${resource}",
+            "changeKinds": [
+              "commented"
+            ],
+            "scopes": [
+              "role:admin",
+              "role:support",
+              "scope:tickets",
+              "credential:${resource.reporter.id}",
+              "ticket:${resource.id}",
+              "user:${resource.assignee.id}"
+            ],
+            "queryKeys": [
+              "tickets:detail:${resource.id}"
+            ],
+            "destinations": [
+              "socket",
+              "fcm"
+            ],
+            "destinationKeys": {
+              "socket": [
+                "role:admin",
+                "role:support",
+                "scope:tickets",
+                "credential:${resource.reporter.id}",
+                "ticket:${resource.id}",
+                "user:${resource.assignee.id}"
+              ],
+              "fcm": [
+                "fcm-device:${android.alpha.deviceId}"
+              ]
+            },
+            "orderingKey": "TICKET:${resource.id}",
+            "fcm": "assigned-support"
+          }
+        ]
+      }
+    },
+    "ticket.close": {
+      "method": "POST",
+      "path": "/api/tickets/${resource.id}/close",
+      "body": {
+        "comentario": "acceptance close"
+      },
+      "expected": {
+        "status": 200,
+        "events": [
+          {
+            "eventRef": "ticket",
+            "type": "TicketChanged",
+            "aggregate": "${resource}",
+            "changeKinds": [
+              "closed"
+            ],
+            "scopes": [
+              "role:admin",
+              "role:support",
+              "scope:tickets",
+              "credential:${resource.reporter.id}",
+              "ticket:${resource.id}",
+              "user:${resource.assignee.id}"
+            ],
+            "queryKeys": [
+              "tickets:list",
+              "tickets:detail:${resource.id}",
+              "tickets:mine:${resource.reporter.id}",
+              "tickets:assigned:${resource.assignee.id}"
+            ],
+            "destinations": [
+              "socket"
+            ],
+            "destinationKeys": {
+              "socket": [
+                "role:admin",
+                "role:support",
+                "scope:tickets",
+                "credential:${resource.reporter.id}",
+                "ticket:${resource.id}",
+                "user:${resource.assignee.id}"
+              ],
+              "fcm": []
+            },
+            "orderingKey": "TICKET:${resource.id}",
+            "fcm": "none"
+          }
+        ]
+      }
+    },
+    "ticket.reopen": {
+      "method": "POST",
+      "path": "/api/tickets/${resource.id}/reabrir",
+      "body": {
+        "motivo": "acceptance reopen",
+        "equiposSeleccionados": [
+          "${resource.item.id}"
+        ],
+        "equiposData": [
+          {
+            "itemId": "${resource.item.id}",
+            "nuevaDescripcion": "acceptance reopened failure"
+          }
+        ]
+      },
+      "expected": {
+        "status": 200,
+        "events": [
+          {
+            "eventRef": "ticket",
+            "type": "TicketChanged",
+            "aggregate": "${resource}",
+            "changeKinds": [
+              "reopened"
+            ],
+            "scopes": [
+              "role:admin",
+              "role:support",
+              "scope:tickets",
+              "credential:${resource.reporter.id}",
+              "ticket:${resource.id}",
+              "user:${resource.assignee.id}"
+            ],
+            "queryKeys": [
+              "tickets:list",
+              "tickets:detail:${resource.id}",
+              "tickets:mine:${resource.reporter.id}",
+              "tickets:assigned:${resource.assignee.id}"
+            ],
+            "destinations": [
+              "socket",
+              "fcm"
+            ],
+            "destinationKeys": {
+              "socket": [
+                "role:admin",
+                "role:support",
+                "scope:tickets",
+                "credential:${resource.reporter.id}",
+                "ticket:${resource.id}",
+                "user:${resource.assignee.id}"
+              ],
+              "fcm": [
+                "fcm-device:${android.alpha.deviceId}"
+              ]
+            },
+            "orderingKey": "TICKET:${resource.id}",
+            "fcm": "assigned-or-all-active-support"
+          },
+          {
+            "eventRef": "item.1",
+            "type": "TicketItemChanged",
+            "aggregate": "${resource.item}",
+            "changeKinds": [
+              "status"
+            ],
+            "scopes": [
+              "role:admin",
+              "role:support",
+              "scope:tickets",
+              "credential:${resource.reporter.id}",
+              "ticket:${resource.id}",
+              "user:${resource.assignee.id}"
+            ],
+            "queryKeys": [
+              "tickets:detail:${resource.id}"
+            ],
+            "destinations": [
+              "socket"
+            ],
+            "destinationKeys": {
+              "socket": [
+                "role:admin",
+                "role:support",
+                "scope:tickets",
+                "credential:${resource.reporter.id}",
+                "ticket:${resource.id}",
+                "user:${resource.assignee.id}"
+              ],
+              "fcm": []
+            },
+            "orderingKey": "TICKET_ITEM:${resource.item.id}",
+            "fcm": "none"
+          },
+          {
+            "eventRef": "equipment.1",
+            "type": "EquipmentChanged",
+            "aggregate": "${resource.equipment}",
+            "changeKinds": [
+              "status"
+            ],
+            "scopes": [
+              "role:admin",
+              "role:support",
+              "scope:map",
+              "credential:${resource.equipment.owner.id}",
+              "equipment:${resource.equipment.id}",
+              "lab:${resource.equipment.lab.id}",
+              "floor:${resource.equipment.floor.id}"
+            ],
+            "queryKeys": [
+              "equipment:list",
+              "equipment:detail:${resource.equipment.id}",
+              "equipment:mine:${resource.equipment.owner.id}",
+              "lab:${resource.equipment.lab.id}:layout",
+              "floor:${resource.equipment.floor.id}:layout",
+              "map:global"
+            ],
+            "destinations": [
+              "socket"
+            ],
+            "destinationKeys": {
+              "socket": [
+                "role:admin",
+                "role:support",
+                "scope:map",
+                "credential:${resource.equipment.owner.id}",
+                "equipment:${resource.equipment.id}",
+                "lab:${resource.equipment.lab.id}",
+                "floor:${resource.equipment.floor.id}"
+              ],
+              "fcm": []
+            },
+            "orderingKey": "EQUIPMENT:${resource.equipment.id}",
+            "fcm": "none"
+          }
+        ]
+      }
+    },
+    "ticket.edit": {
+      "method": "PATCH",
+      "path": "/api/tickets/${resource.id}/editar",
+      "body": {
+        "titulo": "Acceptance edited ${i}",
+        "descripcion": "edited",
+        "itemsEquipo": [
+          {
+            "id": "${resource.item.id}",
+            "descripcionFalla": "edited"
+          }
+        ],
+        "equiposAAgregar": [],
+        "itemsARemover": []
+      },
+      "expected": {
+        "status": 200,
+        "events": [
+          {
+            "eventRef": "ticket",
+            "type": "TicketChanged",
+            "aggregate": "${resource}",
+            "changeKinds": [
+              "updated"
+            ],
+            "scopes": [
+              "role:admin",
+              "role:support",
+              "scope:tickets",
+              "credential:${actor.id}",
+              "ticket:${resource.id}"
+            ],
+            "queryKeys": [
+              "tickets:list",
+              "tickets:detail:${resource.id}",
+              "tickets:mine:${actor.id}"
+            ],
+            "destinations": [
+              "socket"
+            ],
+            "destinationKeys": {
+              "socket": [
+                "role:admin",
+                "role:support",
+                "scope:tickets",
+                "credential:${actor.id}",
+                "ticket:${resource.id}"
+              ],
+              "fcm": []
+            },
+            "orderingKey": "TICKET:${resource.id}",
+            "fcm": "none"
+          },
+          {
+            "eventRef": "item.1",
+            "type": "TicketItemChanged",
+            "aggregate": "${resource.item}",
+            "changeKinds": [
+              "updated"
+            ],
+            "scopes": [
+              "role:admin",
+              "role:support",
+              "scope:tickets",
+              "credential:${actor.id}",
+              "ticket:${resource.id}"
+            ],
+            "queryKeys": [
+              "tickets:detail:${resource.id}"
+            ],
+            "destinations": [
+              "socket"
+            ],
+            "destinationKeys": {
+              "socket": [
+                "role:admin",
+                "role:support",
+                "scope:tickets",
+                "credential:${actor.id}",
+                "ticket:${resource.id}"
+              ],
+              "fcm": []
+            },
+            "orderingKey": "TICKET_ITEM:${resource.item.id}",
+            "fcm": "none"
+          }
+        ]
+      }
+    },
+    "ticket.cancel": {
+      "method": "PATCH",
+      "path": "/api/tickets/${resource.id}/cancelar",
+      "body": {
+        "motivo": "acceptance cancel"
+      },
+      "expected": {
+        "status": 200,
+        "events": [
+          {
+            "eventRef": "ticket",
+            "type": "TicketChanged",
+            "aggregate": "${resource}",
+            "changeKinds": [
+              "cancelled"
+            ],
+            "scopes": [
+              "role:admin",
+              "role:support",
+              "scope:tickets",
+              "credential:${actor.id}",
+              "ticket:${resource.id}"
+            ],
+            "queryKeys": [
+              "tickets:list",
+              "tickets:detail:${resource.id}",
+              "tickets:mine:${actor.id}"
+            ],
+            "destinations": [
+              "socket"
+            ],
+            "destinationKeys": {
+              "socket": [
+                "role:admin",
+                "role:support",
+                "scope:tickets",
+                "credential:${actor.id}",
+                "ticket:${resource.id}"
+              ],
+              "fcm": []
+            },
+            "orderingKey": "TICKET:${resource.id}",
+            "fcm": "none"
+          },
+          {
+            "eventRef": "equipment.1",
+            "type": "EquipmentChanged",
+            "aggregate": "${resource.equipment}",
+            "changeKinds": [
+              "status"
+            ],
+            "scopes": [
+              "role:admin",
+              "role:support",
+              "scope:map",
+              "credential:${actor.id}",
+              "equipment:${resource.equipment.id}",
+              "lab:${resource.equipment.lab.id}",
+              "floor:${resource.equipment.floor.id}"
+            ],
+            "queryKeys": [
+              "equipment:list",
+              "equipment:detail:${resource.equipment.id}",
+              "equipment:mine:${actor.id}",
+              "lab:${resource.equipment.lab.id}:layout",
+              "floor:${resource.equipment.floor.id}:layout",
+              "map:global"
+            ],
+            "destinations": [
+              "socket"
+            ],
+            "destinationKeys": {
+              "socket": [
+                "role:admin",
+                "role:support",
+                "scope:map",
+                "credential:${actor.id}",
+                "equipment:${resource.equipment.id}",
+                "lab:${resource.equipment.lab.id}",
+                "floor:${resource.equipment.floor.id}"
+              ],
+              "fcm": []
+            },
+            "orderingKey": "EQUIPMENT:${resource.equipment.id}",
+            "fcm": "none"
+          }
+        ]
+      }
+    },
+    "equipment.create": {
+      "method": "POST",
+      "path": "/api/equipos_api",
+      "body": {
+        "descripcion": "Acceptance single",
+        "tipoId": "${equipmentType.computer.id}",
+        "laboratorioId": "${lab.1.id}",
+        "credencialDocenteId": "${credential.alpha.id}",
+        "generarQR": true
+      },
+      "bind": {
+        "${resource}": "$.data"
+      },
+      "expected": {
+        "status": 201,
+        "events": [
+          {
+            "eventRef": "equipment",
+            "type": "EquipmentChanged",
+            "aggregate": "${resource}",
+            "changeKinds": [
+              "created"
+            ],
+            "scopes": [
+              "role:admin",
+              "role:support",
+              "scope:map",
+              "credential:${credential.alpha.id}",
+              "equipment:${resource.id}",
+              "lab:${lab.1.id}",
+              "floor:${floor.1.id}"
+            ],
+            "queryKeys": [
+              "equipment:list",
+              "equipment:detail:${resource.id}",
+              "equipment:mine:${credential.alpha.id}",
+              "lab:${lab.1.id}:layout",
+              "floor:${floor.1.id}:layout",
+              "map:global"
+            ],
+            "destinations": [
+              "socket"
+            ],
+            "destinationKeys": {
+              "socket": [
+                "role:admin",
+                "role:support",
+                "scope:map",
+                "credential:${credential.alpha.id}",
+                "equipment:${resource.id}",
+                "lab:${lab.1.id}",
+                "floor:${floor.1.id}"
+              ],
+              "fcm": []
+            },
+            "orderingKey": "EQUIPMENT:${resource.id}",
+            "fcm": "none",
+            "payload": {
+              "equipoId": "${resource.id}",
+              "estadoOperativo": "INACTIVO",
+              "estadoTecnico": "OK",
+              "laboratorioId": "${lab.1.id}",
+              "aulaId": null,
+              "credencialDocenteId": "${credential.alpha.id}"
+            }
+          }
+        ]
+      }
+    },
+    "equipment.batchCreate": {
+      "method": "POST",
+      "path": "/api/equipos_api/lote",
+      "body": {
+        "tipoId": "${equipmentType.computer.id}",
+        "cantidad": 2,
+        "estadoOperativo": "ACTIVO",
+        "estadoTecnico": "OK",
+        "ubicacion": {
+          "laboratorioId": "${lab.2.id}"
+        },
+        "generarQR": true
+      },
+      "bind": {
+        "${resource}.ids": "$.data.equipment[*].id",
+        "${lote.id}": "$.data.batch.id"
+      },
+      "expected": {
+        "status": 201,
+        "events": [
+          {
+            "eventRef": "equipment.1",
+            "type": "EquipmentChanged",
+            "aggregate": "${resource.ids[0]}",
+            "changeKinds": [
+              "created"
+            ],
+            "scopes": [
+              "role:admin",
+              "role:support",
+              "scope:map",
+              "equipment:${resource.ids[0]}",
+              "lab:${lab.2.id}",
+              "floor:${floor.2.id}"
+            ],
+            "queryKeys": [
+              "equipment:list",
+              "equipment:detail:${resource.ids[0]}",
+              "lab:${lab.2.id}:layout",
+              "floor:${floor.2.id}:layout",
+              "map:global"
+            ],
+            "destinations": [
+              "socket"
+            ],
+            "destinationKeys": {
+              "socket": [
+                "role:admin",
+                "role:support",
+                "scope:map",
+                "equipment:${resource.ids[0]}",
+                "lab:${lab.2.id}",
+                "floor:${floor.2.id}"
+              ],
+              "fcm": []
+            },
+            "orderingKey": "EQUIPMENT:${resource.ids[0]}",
+            "fcm": "none",
+            "payload": {
+              "equipoId": "${resource.ids[0]}",
+              "loteId": "${lote.id}",
+              "estadoOperativo": "ACTIVO",
+              "estadoTecnico": "OK",
+              "laboratorioId": "${lab.2.id}",
+              "aulaId": null
+            }
+          },
+          {
+            "eventRef": "equipment.2",
+            "type": "EquipmentChanged",
+            "aggregate": "${resource.ids[1]}",
+            "changeKinds": [
+              "created"
+            ],
+            "scopes": [
+              "role:admin",
+              "role:support",
+              "scope:map",
+              "equipment:${resource.ids[1]}",
+              "lab:${lab.2.id}",
+              "floor:${floor.2.id}"
+            ],
+            "queryKeys": [
+              "equipment:list",
+              "equipment:detail:${resource.ids[1]}",
+              "lab:${lab.2.id}:layout",
+              "floor:${floor.2.id}:layout",
+              "map:global"
+            ],
+            "destinations": [
+              "socket"
+            ],
+            "destinationKeys": {
+              "socket": [
+                "role:admin",
+                "role:support",
+                "scope:map",
+                "equipment:${resource.ids[1]}",
+                "lab:${lab.2.id}",
+                "floor:${floor.2.id}"
+              ],
+              "fcm": []
+            },
+            "orderingKey": "EQUIPMENT:${resource.ids[1]}",
+            "fcm": "none",
+            "payload": {
+              "equipoId": "${resource.ids[1]}",
+              "loteId": "${lote.id}",
+              "estadoOperativo": "ACTIVO",
+              "estadoTecnico": "OK",
+              "laboratorioId": "${lab.2.id}",
+              "aulaId": null
+            }
+          }
+        ]
+      }
+    },
+    "equipment.update": {
+      "method": "PUT",
+      "path": "/api/equipos_api/${resource.id}",
+      "variants": {
+        "description": {
+          "body": {
+            "descripcion": "Acceptance updated"
+          },
+          "expected": {
+            "status": 200,
+            "events": [
+              {
+                "eventRef": "equipment",
+                "type": "EquipmentChanged",
+                "aggregate": "${resource}",
+                "changeKinds": [
+                  "updated"
+                ],
+                "scopes": [
+                  "role:admin",
+                  "role:support",
+                  "scope:map",
+                  "credential:${resource.owner.id}",
+                  "equipment:${resource.id}",
+                  "lab:${resource.lab.id}",
+                  "floor:${resource.floor.id}"
+                ],
+                "queryKeys": [
+                  "equipment:list",
+                  "equipment:detail:${resource.id}",
+                  "equipment:mine:${resource.owner.id}",
+                  "lab:${resource.lab.id}:layout",
+                  "floor:${resource.floor.id}:layout",
+                  "map:global"
+                ],
+                "destinations": [
+                  "socket"
+                ],
+                "destinationKeys": {
+                  "socket": [
+                    "role:admin",
+                    "role:support",
+                    "scope:map",
+                    "credential:${resource.owner.id}",
+                    "equipment:${resource.id}",
+                    "lab:${resource.lab.id}",
+                    "floor:${resource.floor.id}"
+                  ],
+                  "fcm": []
+                },
+                "orderingKey": "EQUIPMENT:${resource.id}",
+                "fcm": "none",
+                "payload": {
+                  "equipoId": "${resource.id}",
+                  "estadoOperativo": "INACTIVO",
+                  "estadoTecnico": "OK",
+                  "laboratorioId": "${lab.1.id}",
+                  "aulaId": null,
+                  "credencialDocenteId": "${credential.alpha.id}"
+                }
+              }
+            ]
+          }
+        },
+        "move": {
+          "body": {
+            "laboratorioId": "${lab.2.id}",
+            "aulaId": null
+          },
+          "expected": {
+            "status": 200,
+            "events": [
+              {
+                "eventRef": "equipment",
+                "type": "EquipmentChanged",
+                "aggregate": "${resource}",
+                "changeKinds": [
+                  "updated",
+                  "moved"
+                ],
+                "scopes": [
+                  "role:admin",
+                  "role:support",
+                  "scope:map",
+                  "credential:${resource.owner.id}",
+                  "equipment:${resource.id}",
+                  "lab:${lab.1.id}",
+                  "lab:${lab.2.id}",
+                  "floor:${floor.1.id}",
+                  "floor:${floor.2.id}"
+                ],
+                "queryKeys": [
+                  "equipment:list",
+                  "equipment:detail:${resource.id}",
+                  "equipment:mine:${resource.owner.id}",
+                  "lab:${lab.1.id}:layout",
+                  "lab:${lab.2.id}:layout",
+                  "floor:${floor.1.id}:layout",
+                  "floor:${floor.2.id}:layout",
+                  "map:global"
+                ],
+                "destinations": [
+                  "socket"
+                ],
+                "destinationKeys": {
+                  "socket": [
+                    "role:admin",
+                    "role:support",
+                    "scope:map",
+                    "credential:${resource.owner.id}",
+                    "equipment:${resource.id}",
+                    "lab:${lab.1.id}",
+                    "lab:${lab.2.id}",
+                    "floor:${floor.1.id}",
+                    "floor:${floor.2.id}"
+                  ],
+                  "fcm": []
+                },
+                "orderingKey": "EQUIPMENT:${resource.id}",
+                "fcm": "none",
+                "payload": {
+                  "equipoId": "${resource.id}",
+                  "estadoOperativo": "ACTIVO",
+                  "estadoTecnico": "OK",
+                  "laboratorioId": "${lab.2.id}",
+                  "aulaId": null,
+                  "credencialDocenteId": "${credential.alpha.id}"
+                },
+                "beforeScopes": [
+                  "role:admin",
+                  "role:support",
+                  "scope:map",
+                  "credential:${resource.owner.id}",
+                  "equipment:${resource.id}",
+                  "lab:${lab.1.id}",
+                  "floor:${floor.1.id}"
+                ],
+                "afterScopes": [
+                  "role:admin",
+                  "role:support",
+                  "scope:map",
+                  "credential:${resource.owner.id}",
+                  "equipment:${resource.id}",
+                  "lab:${lab.2.id}",
+                  "floor:${floor.2.id}"
+                ]
+              },
+              {
+                "eventRef": "lab.old",
+                "type": "LaboratoryChanged",
+                "aggregate": "${lab.1}",
+                "changeKinds": [
+                  "updated"
+                ],
+                "scopes": [
+                  "role:admin",
+                  "role:support",
+                  "scope:map",
+                  "lab:${lab.1.id}",
+                  "floor:${floor.1.id}"
+                ],
+                "queryKeys": [
+                  "lab:${lab.1.id}:layout",
+                  "floor:${floor.1.id}:layout",
+                  "map:global"
+                ],
+                "destinations": [
+                  "socket"
+                ],
+                "destinationKeys": {
+                  "socket": [
+                    "role:admin",
+                    "role:support",
+                    "scope:map",
+                    "lab:${lab.1.id}",
+                    "floor:${floor.1.id}"
+                  ],
+                  "fcm": []
+                },
+                "orderingKey": "LABORATORY:${lab.1.id}",
+                "fcm": "none",
+                "payload": {
+                  "spaceId": "${lab.1.id}",
+                  "equipoId": "${resource.id}",
+                  "reason": "equipment_moved_out",
+                  "layoutCleaned": false
+                }
+              },
+              {
+                "eventRef": "lab.new",
+                "type": "LaboratoryChanged",
+                "aggregate": "${lab.2}",
+                "changeKinds": [
+                  "updated"
+                ],
+                "scopes": [
+                  "role:admin",
+                  "role:support",
+                  "scope:map",
+                  "lab:${lab.2.id}",
+                  "floor:${floor.2.id}"
+                ],
+                "queryKeys": [
+                  "lab:${lab.2.id}:layout",
+                  "floor:${floor.2.id}:layout",
+                  "map:global"
+                ],
+                "destinations": [
+                  "socket"
+                ],
+                "destinationKeys": {
+                  "socket": [
+                    "role:admin",
+                    "role:support",
+                    "scope:map",
+                    "lab:${lab.2.id}",
+                    "floor:${floor.2.id}"
+                  ],
+                  "fcm": []
+                },
+                "orderingKey": "LABORATORY:${lab.2.id}",
+                "fcm": "none",
+                "payload": {
+                  "spaceId": "${lab.2.id}",
+                  "equipoId": "${resource.id}",
+                  "reason": "equipment_moved_in",
+                  "layoutCleaned": false
+                }
+              }
+            ]
+          }
+        },
+        "owner": {
+          "body": {
+            "credencialDocenteId": "${credential.beta.id}"
+          },
+          "expected": {
+            "status": 200,
+            "events": [
+              {
+                "eventRef": "equipment",
+                "type": "EquipmentChanged",
+                "aggregate": "${resource}",
+                "changeKinds": [
+                  "updated",
+                  "owner_changed"
+                ],
+                "scopes": [
+                  "role:admin",
+                  "role:support",
+                  "scope:map",
+                  "credential:${credential.alpha.id}",
+                  "credential:${credential.beta.id}",
+                  "equipment:${resource.id}",
+                  "lab:${lab.2.id}",
+                  "floor:${floor.2.id}"
+                ],
+                "queryKeys": [
+                  "equipment:list",
+                  "equipment:detail:${resource.id}",
+                  "equipment:mine:${credential.alpha.id}",
+                  "equipment:mine:${credential.beta.id}",
+                  "lab:${lab.2.id}:layout",
+                  "floor:${floor.2.id}:layout",
+                  "map:global"
+                ],
+                "destinations": [
+                  "socket"
+                ],
+                "destinationKeys": {
+                  "socket": [
+                    "role:admin",
+                    "role:support",
+                    "scope:map",
+                    "credential:${credential.alpha.id}",
+                    "credential:${credential.beta.id}",
+                    "equipment:${resource.id}",
+                    "lab:${lab.2.id}",
+                    "floor:${floor.2.id}"
+                  ],
+                  "fcm": []
+                },
+                "orderingKey": "EQUIPMENT:${resource.id}",
+                "fcm": "none",
+                "payload": {
+                  "equipoId": "${resource.id}",
+                  "estadoOperativo": "ACTIVO",
+                  "estadoTecnico": "OK",
+                  "laboratorioId": "${lab.2.id}",
+                  "aulaId": null,
+                  "credencialDocenteId": "${credential.beta.id}"
+                },
+                "beforeScopes": [
+                  "role:admin",
+                  "role:support",
+                  "scope:map",
+                  "credential:${credential.alpha.id}",
+                  "equipment:${resource.id}",
+                  "lab:${lab.2.id}",
+                  "floor:${floor.2.id}"
+                ],
+                "afterScopes": [
+                  "role:admin",
+                  "role:support",
+                  "scope:map",
+                  "credential:${credential.beta.id}",
+                  "equipment:${resource.id}",
+                  "lab:${lab.2.id}",
+                  "floor:${floor.2.id}"
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    "equipment.status": {
+      "method": "PATCH",
+      "path": "/api/equipos_api/${resource.id}/status",
+      "body": {
+        "estadoOperativo": "ACTIVO",
+        "estadoTecnico": "OK"
+      },
+      "expected": {
+        "status": 200,
+        "events": [
+          {
+            "eventRef": "equipment",
+            "type": "EquipmentChanged",
+            "aggregate": "${resource}",
+            "changeKinds": [
+              "status"
+            ],
+            "scopes": [
+              "role:admin",
+              "role:support",
+              "scope:map",
+              "credential:${resource.owner.id}",
+              "equipment:${resource.id}",
+              "lab:${resource.lab.id}",
+              "floor:${resource.floor.id}"
+            ],
+            "queryKeys": [
+              "equipment:list",
+              "equipment:detail:${resource.id}",
+              "equipment:mine:${resource.owner.id}",
+              "lab:${resource.lab.id}:layout",
+              "floor:${resource.floor.id}:layout",
+              "map:global"
+            ],
+            "destinations": [
+              "socket"
+            ],
+            "destinationKeys": {
+              "socket": [
+                "role:admin",
+                "role:support",
+                "scope:map",
+                "credential:${resource.owner.id}",
+                "equipment:${resource.id}",
+                "lab:${resource.lab.id}",
+                "floor:${resource.floor.id}"
+              ],
+              "fcm": []
+            },
+            "orderingKey": "EQUIPMENT:${resource.id}",
+            "fcm": "none",
+            "payload": {
+              "equipoId": "${resource.id}",
+              "estadoOperativo": "ACTIVO",
+              "estadoTecnico": "OK"
+            }
+          }
+        ]
+      }
+    },
+    "equipment.qrPdf": {
+      "method": "POST",
+      "path": "/api/equipos_api/generar-qr-pdf",
+      "variants": {
+        "single": {
+          "body": {
+            "equipoIds": [
+              "${resource.id}"
+            ]
+          },
+          "expected": {
+            "status": 200,
+            "mediaType": "application/pdf",
+            "events": [
+              {
+                "eventRef": "equipment",
+                "type": "EquipmentChanged",
+                "aggregate": "${resource}",
+                "changeKinds": [
+                  "qr_printed"
+                ],
+                "scopes": [
+                  "role:admin",
+                  "role:support",
+                  "credential:${resource.owner.id}",
+                  "equipment:${resource.id}",
+                  "scope:map",
+                  "lab:${resource.lab.id}",
+                  "floor:${resource.floor.id}"
+                ],
+                "queryKeys": [
+                  "equipment:list",
+                  "equipment:detail:${resource.id}",
+                  "equipment:mine:${resource.owner.id}"
+                ],
+                "destinations": [
+                  "socket"
+                ],
+                "destinationKeys": {
+                  "socket": [
+                    "role:admin",
+                    "role:support",
+                    "credential:${resource.owner.id}",
+                    "equipment:${resource.id}",
+                    "scope:map",
+                    "lab:${resource.lab.id}",
+                    "floor:${resource.floor.id}"
+                  ],
+                  "fcm": []
+                },
+                "orderingKey": "EQUIPMENT:${resource.id}",
+                "fcm": "none",
+                "payload": {
+                  "equipoId": "${resource.id}",
+                  "codigoQR": "${resource.codigoQR}"
+                }
+              }
+            ]
+          }
+        },
+        "pair": {
+          "body": {
+            "equipoIds": [
+              "${equipment.1.id}",
+              "${equipment.2.id}"
+            ]
+          },
+          "expected": {
+            "status": 200,
+            "mediaType": "application/pdf",
+            "events": [
+              {
+                "eventRef": "equipment.1",
+                "type": "EquipmentChanged",
+                "aggregate": "${equipment.1}",
+                "changeKinds": [
+                  "qr_printed"
+                ],
+                "scopes": [
+                  "role:admin",
+                  "role:support",
+                  "credential:${equipment.1.owner.id}",
+                  "equipment:${equipment.1.id}",
+                  "scope:map",
+                  "lab:${equipment.1.lab.id}",
+                  "floor:${equipment.1.floor.id}"
+                ],
+                "queryKeys": [
+                  "equipment:list",
+                  "equipment:detail:${equipment.1.id}",
+                  "equipment:mine:${equipment.1.owner.id}"
+                ],
+                "destinations": [
+                  "socket"
+                ],
+                "destinationKeys": {
+                  "socket": [
+                    "role:admin",
+                    "role:support",
+                    "credential:${equipment.1.owner.id}",
+                    "equipment:${equipment.1.id}",
+                    "scope:map",
+                    "lab:${equipment.1.lab.id}",
+                    "floor:${equipment.1.floor.id}"
+                  ],
+                  "fcm": []
+                },
+                "orderingKey": "EQUIPMENT:${equipment.1.id}",
+                "fcm": "none",
+                "payload": {
+                  "equipoId": "${equipment.1.id}",
+                  "codigoQR": "${equipment.1.codigoQR}"
+                }
+              },
+              {
+                "eventRef": "equipment.2",
+                "type": "EquipmentChanged",
+                "aggregate": "${equipment.2}",
+                "changeKinds": [
+                  "qr_printed"
+                ],
+                "scopes": [
+                  "role:admin",
+                  "role:support",
+                  "credential:${equipment.2.owner.id}",
+                  "equipment:${equipment.2.id}",
+                  "scope:map",
+                  "lab:${equipment.2.lab.id}",
+                  "floor:${equipment.2.floor.id}"
+                ],
+                "queryKeys": [
+                  "equipment:list",
+                  "equipment:detail:${equipment.2.id}",
+                  "equipment:mine:${equipment.2.owner.id}"
+                ],
+                "destinations": [
+                  "socket"
+                ],
+                "destinationKeys": {
+                  "socket": [
+                    "role:admin",
+                    "role:support",
+                    "credential:${equipment.2.owner.id}",
+                    "equipment:${equipment.2.id}",
+                    "scope:map",
+                    "lab:${equipment.2.lab.id}",
+                    "floor:${equipment.2.floor.id}"
+                  ],
+                  "fcm": []
+                },
+                "orderingKey": "EQUIPMENT:${equipment.2.id}",
+                "fcm": "none",
+                "payload": {
+                  "equipoId": "${equipment.2.id}",
+                  "codigoQR": "${equipment.2.codigoQR}"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "equipment.delete": {
+      "method": "DELETE",
+      "path": "/api/equipos_api/${resource.id}",
+      "body": {},
+      "expected": {
+        "status": 204,
+        "events": [
+          {
+            "eventRef": "equipment",
+            "type": "EquipmentChanged",
+            "aggregate": "${resource}",
+            "changeKinds": [
+              "deleted"
+            ],
+            "scopes": [
+              "role:admin",
+              "role:support",
+              "scope:map",
+              "credential:${resource.owner.id}",
+              "equipment:${resource.id}",
+              "lab:${resource.lab.id}",
+              "floor:${resource.floor.id}"
+            ],
+            "queryKeys": [
+              "equipment:list",
+              "equipment:detail:${resource.id}",
+              "equipment:mine:${resource.owner.id}",
+              "lab:${resource.lab.id}:layout",
+              "floor:${resource.floor.id}:layout",
+              "map:global"
+            ],
+            "destinations": [
+              "socket"
+            ],
+            "destinationKeys": {
+              "socket": [
+                "role:admin",
+                "role:support",
+                "scope:map",
+                "credential:${resource.owner.id}",
+                "equipment:${resource.id}",
+                "lab:${resource.lab.id}",
+                "floor:${resource.floor.id}"
+              ],
+              "fcm": []
+            },
+            "orderingKey": "EQUIPMENT:${resource.id}",
+            "fcm": "none",
+            "payload": {
+              "equipoId": "${resource.id}"
+            }
+          },
+          {
+            "eventRef": "lab",
+            "type": "LaboratoryChanged",
+            "aggregate": "${resource.lab}",
+            "changeKinds": [
+              "updated"
+            ],
+            "scopes": [
+              "role:admin",
+              "role:support",
+              "scope:map",
+              "lab:${resource.lab.id}",
+              "floor:${resource.floor.id}"
+            ],
+            "queryKeys": [
+              "lab:${resource.lab.id}:layout",
+              "floor:${resource.floor.id}:layout",
+              "map:global"
+            ],
+            "destinations": [
+              "socket"
+            ],
+            "destinationKeys": {
+              "socket": [
+                "role:admin",
+                "role:support",
+                "scope:map",
+                "lab:${resource.lab.id}",
+                "floor:${resource.floor.id}"
+              ],
+              "fcm": []
+            },
+            "orderingKey": "LABORATORY:${resource.lab.id}",
+            "fcm": "none",
+            "payload": {
+              "spaceId": "${resource.lab.id}",
+              "equipoId": "${resource.id}",
+              "reason": "equipment_deleted",
+              "layoutCleaned": false
+            }
+          }
+        ]
+      }
+    },
+    "lab.create": {
+      "method": "POST",
+      "path": "/api/laboratorios",
+      "body": {
+        "nombre": "Acceptance Lab",
+        "numero": "A-1"
+      },
+      "bind": {
+        "${resource}": "$.data"
+      },
+      "expected": {
+        "status": 201,
+        "events": [
+          {
+            "eventRef": "laboratory",
+            "type": "LaboratoryChanged",
+            "aggregate": "${resource}",
+            "changeKinds": [
+              "created"
+            ],
+            "scopes": [
+              "role:admin",
+              "role:support",
+              "scope:map",
+              "lab:${resource.id}"
+            ],
+            "queryKeys": [
+              "lab:${resource.id}:layout",
+              "map:global"
+            ],
+            "destinations": [
+              "socket"
+            ],
+            "destinationKeys": {
+              "socket": [
+                "role:admin",
+                "role:support",
+                "scope:map",
+                "lab:${resource.id}"
+              ],
+              "fcm": []
+            },
+            "orderingKey": "LABORATORY:${resource.id}",
+            "fcm": "none",
+            "payload": {
+              "laboratorioId": "${resource.id}",
+              "nombre": "Acceptance Lab",
+              "pisoId": null
+            }
+          }
+        ]
+      }
+    },
+    "lab.update": {
+      "method": "PUT",
+      "path": "/api/laboratorios/${resource.id}",
+      "body": {
+        "nombre": "Acceptance Lab Updated",
+        "numero": "A-2"
+      },
+      "expected": {
+        "status": 200,
+        "events": [
+          {
+            "eventRef": "laboratory",
+            "type": "LaboratoryChanged",
+            "aggregate": "${resource}",
+            "changeKinds": [
+              "updated"
+            ],
+            "scopes": [
+              "role:admin",
+              "role:support",
+              "scope:map",
+              "lab:${resource.id}"
+            ],
+            "queryKeys": [
+              "lab:${resource.id}:layout",
+              "map:global"
+            ],
+            "destinations": [
+              "socket"
+            ],
+            "destinationKeys": {
+              "socket": [
+                "role:admin",
+                "role:support",
+                "scope:map",
+                "lab:${resource.id}"
+              ],
+              "fcm": []
+            },
+            "orderingKey": "LABORATORY:${resource.id}",
+            "fcm": "none",
+            "payload": {
+              "laboratorioId": "${resource.id}",
+              "nombre": "Acceptance Lab Updated",
+              "pisoId": null
+            }
+          }
+        ]
+      }
+    },
+    "lab.delete": {
+      "method": "DELETE",
+      "path": "/api/laboratorios/${resource.id}",
+      "body": {},
+      "expected": {
+        "status": 204,
+        "events": [
+          {
+            "eventRef": "laboratory",
+            "type": "LaboratoryChanged",
+            "aggregate": "${resource}",
+            "changeKinds": [
+              "deleted"
+            ],
+            "scopes": [
+              "role:admin",
+              "role:support",
+              "scope:map",
+              "lab:${resource.id}"
+            ],
+            "queryKeys": [
+              "lab:${resource.id}:layout",
+              "map:global"
+            ],
+            "destinations": [
+              "socket"
+            ],
+            "destinationKeys": {
+              "socket": [
+                "role:admin",
+                "role:support",
+                "scope:map",
+                "lab:${resource.id}"
+              ],
+              "fcm": []
+            },
+            "orderingKey": "LABORATORY:${resource.id}",
+            "fcm": "none",
+            "payload": {
+              "laboratorioId": "${resource.id}"
+            }
+          }
+        ]
+      }
+    },
+    "classroom.create": {
+      "method": "POST",
+      "path": "/api/aulas",
+      "body": {
+        "nombre": "Acceptance Room",
+        "numero": "R-1"
+      },
+      "bind": {
+        "${resource}": "$.data"
+      },
+      "expected": {
+        "status": 201,
+        "events": [
+          {
+            "eventRef": "classroom",
+            "type": "ClassroomChanged",
+            "aggregate": "${resource}",
+            "changeKinds": [
+              "created"
+            ],
+            "scopes": [
+              "role:admin",
+              "role:support",
+              "scope:map",
+              "classroom:${resource.id}"
+            ],
+            "queryKeys": [
+              "classroom:${resource.id}:layout",
+              "map:global"
+            ],
+            "destinations": [
+              "socket"
+            ],
+            "destinationKeys": {
+              "socket": [
+                "role:admin",
+                "role:support",
+                "scope:map",
+                "classroom:${resource.id}"
+              ],
+              "fcm": []
+            },
+            "orderingKey": "CLASSROOM:${resource.id}",
+            "fcm": "none",
+            "payload": {
+              "aulaId": "${resource.id}",
+              "nombre": "Acceptance Room",
+              "pisoId": null
+            }
+          }
+        ]
+      }
+    },
+    "classroom.update": {
+      "method": "PUT",
+      "path": "/api/aulas/${resource.id}",
+      "body": {
+        "nombre": "Acceptance Room Updated",
+        "numero": "R-2"
+      },
+      "expected": {
+        "status": 200,
+        "events": [
+          {
+            "eventRef": "classroom",
+            "type": "ClassroomChanged",
+            "aggregate": "${resource}",
+            "changeKinds": [
+              "updated"
+            ],
+            "scopes": [
+              "role:admin",
+              "role:support",
+              "scope:map",
+              "classroom:${resource.id}"
+            ],
+            "queryKeys": [
+              "classroom:${resource.id}:layout",
+              "map:global"
+            ],
+            "destinations": [
+              "socket"
+            ],
+            "destinationKeys": {
+              "socket": [
+                "role:admin",
+                "role:support",
+                "scope:map",
+                "classroom:${resource.id}"
+              ],
+              "fcm": []
+            },
+            "orderingKey": "CLASSROOM:${resource.id}",
+            "fcm": "none",
+            "payload": {
+              "aulaId": "${resource.id}",
+              "nombre": "Acceptance Room Updated",
+              "pisoId": null
+            }
+          }
+        ]
+      }
+    },
+    "classroom.delete": {
+      "method": "DELETE",
+      "path": "/api/aulas/${resource.id}",
+      "body": {},
+      "expected": {
+        "status": 204,
+        "events": [
+          {
+            "eventRef": "classroom",
+            "type": "ClassroomChanged",
+            "aggregate": "${resource}",
+            "changeKinds": [
+              "deleted"
+            ],
+            "scopes": [
+              "role:admin",
+              "role:support",
+              "scope:map",
+              "classroom:${resource.id}"
+            ],
+            "queryKeys": [
+              "classroom:${resource.id}:layout",
+              "map:global"
+            ],
+            "destinations": [
+              "socket"
+            ],
+            "destinationKeys": {
+              "socket": [
+                "role:admin",
+                "role:support",
+                "scope:map",
+                "classroom:${resource.id}"
+              ],
+              "fcm": []
+            },
+            "orderingKey": "CLASSROOM:${resource.id}",
+            "fcm": "none",
+            "payload": {
+              "aulaId": "${resource.id}"
+            }
+          }
+        ]
+      }
+    },
+    "floor.create": {
+      "method": "POST",
+      "path": "/api/pisos",
+      "body": {
+        "nombre": "Acceptance Floor",
+        "tipo": "LABORATORIO",
+        "numero": 99
+      },
+      "bind": {
+        "${resource}": "$.data"
+      },
+      "expected": {
+        "status": 201,
+        "events": [
+          {
+            "eventRef": "floor",
+            "type": "FloorChanged",
+            "aggregate": "${resource}",
+            "changeKinds": [
+              "created"
+            ],
+            "scopes": [
+              "role:admin",
+              "role:support",
+              "scope:map",
+              "floor:${resource.id}"
+            ],
+            "queryKeys": [
+              "floor:${resource.id}:layout",
+              "map:global"
+            ],
+            "destinations": [
+              "socket"
+            ],
+            "destinationKeys": {
+              "socket": [
+                "role:admin",
+                "role:support",
+                "scope:map",
+                "floor:${resource.id}"
+              ],
+              "fcm": []
+            },
+            "orderingKey": "FLOOR:${resource.id}",
+            "fcm": "none",
+            "payload": {
+              "pisoId": "${resource.id}",
+              "nombre": "Acceptance Floor",
+              "numero": 99,
+              "tipo": "LABORATORIO"
+            }
+          }
+        ]
+      }
+    },
+    "floor.update": {
+      "method": "PUT",
+      "path": "/api/pisos/${resource.id}",
+      "body": {
+        "nombre": "Acceptance Floor Updated",
+        "tipo": "LABORATORIO",
+        "numero": 98
+      },
+      "expected": {
+        "status": 200,
+        "events": [
+          {
+            "eventRef": "floor",
+            "type": "FloorChanged",
+            "aggregate": "${resource}",
+            "changeKinds": [
+              "updated"
+            ],
+            "scopes": [
+              "role:admin",
+              "role:support",
+              "scope:map",
+              "floor:${resource.id}"
+            ],
+            "queryKeys": [
+              "floor:${resource.id}:layout",
+              "map:global"
+            ],
+            "destinations": [
+              "socket"
+            ],
+            "destinationKeys": {
+              "socket": [
+                "role:admin",
+                "role:support",
+                "scope:map",
+                "floor:${resource.id}"
+              ],
+              "fcm": []
+            },
+            "orderingKey": "FLOOR:${resource.id}",
+            "fcm": "none",
+            "payload": {
+              "pisoId": "${resource.id}",
+              "nombre": "Acceptance Floor Updated",
+              "numero": 98,
+              "tipo": "LABORATORIO"
+            }
+          }
+        ]
+      }
+    },
+    "floor.delete": {
+      "method": "DELETE",
+      "path": "/api/pisos/${resource.id}",
+      "body": {},
+      "expected": {
+        "status": 204,
+        "events": [
+          {
+            "eventRef": "floor",
+            "type": "FloorChanged",
+            "aggregate": "${resource}",
+            "changeKinds": [
+              "deleted"
+            ],
+            "scopes": [
+              "role:admin",
+              "role:support",
+              "scope:map",
+              "floor:${resource.id}"
+            ],
+            "queryKeys": [
+              "floor:${resource.id}:layout",
+              "map:global"
+            ],
+            "destinations": [
+              "socket"
+            ],
+            "destinationKeys": {
+              "socket": [
+                "role:admin",
+                "role:support",
+                "scope:map",
+                "floor:${resource.id}"
+              ],
+              "fcm": []
+            },
+            "orderingKey": "FLOOR:${resource.id}",
+            "fcm": "none",
+            "payload": {
+              "pisoId": "${resource.id}"
+            }
+          }
+        ]
+      }
+    },
+    "user.create": {
+      "method": "POST",
+      "path": "/api/usuarios",
+      "body": {
+        "email": "accept-user@acceptance.invalid",
+        "nombre": "Accept",
+        "apellido": "User",
+        "rut": "11111111-1",
+        "telefono": "900000001",
+        "rol": "SOPORTE_TECNICO"
+      },
+      "bind": {
+        "${resource}": "$.data.resource"
+      },
+      "expected": {
+        "status": 201,
+        "events": [
+          {
+            "eventRef": "user",
+            "type": "UserChanged",
+            "aggregate": "${resource}",
+            "changeKinds": [
+              "created"
+            ],
+            "scopes": [
+              "role:admin",
+              "user:${resource.id}"
+            ],
+            "queryKeys": [
+              "admin:users"
+            ],
+            "destinations": [
+              "socket"
+            ],
+            "destinationKeys": {
+              "socket": [
+                "role:admin",
+                "user:${resource.id}"
+              ],
+              "fcm": []
+            },
+            "orderingKey": "USER:${resource.id}",
+            "fcm": "none"
+          }
+        ]
+      }
+    },
+    "user.resendActivation": {
+      "method": "POST",
+      "path": "/api/usuarios/resend-activation",
+      "body": {
+        "userId": "${resource.id}"
+      },
+      "expected": {
+        "status": 202,
+        "events": [],
+        "control": "credentialVersion+1-email-once; awaitMailbox owns token binding"
+      }
+    },
+    "auth.activate": {
+      "method": "POST",
+      "path": "/api/auth/activate",
+      "body": {
+        "token": "${resource.activationToken}",
+        "password": "env:ACCEPT_NEW_USER_PASSWORD"
+      },
+      "expected": {
+        "status": 200,
+        "events": [
+          {
+            "eventRef": "user",
+            "type": "UserChanged",
+            "aggregate": "${resource}",
+            "changeKinds": [
+              "activated",
+              "authorization_changed"
+            ],
+            "scopes": [
+              "role:admin",
+              "role:support",
+              "user:${resource.id}"
+            ],
+            "queryKeys": [
+              "admin:users"
+            ],
+            "destinations": [
+              "socket"
+            ],
+            "destinationKeys": {
+              "socket": [
+                "role:admin",
+                "role:support",
+                "user:${resource.id}"
+              ],
+              "fcm": []
+            },
+            "orderingKey": "USER:${resource.id}",
+            "fcm": "none"
+          }
+        ]
+      }
+    },
+    "user.update": {
+      "method": "PATCH",
+      "path": "/api/usuarios/${resource.id}",
+      "variants": {
+        "name": {
+          "body": {
+            "nombre": "Accept Updated",
+            "apellido": "User Updated"
+          },
+          "expected": {
+            "status": 200,
+            "events": [
+              {
+                "eventRef": "user",
+                "type": "UserChanged",
+                "aggregate": "${resource}",
+                "changeKinds": [
+                  "updated"
+                ],
+                "scopes": [
+                  "role:admin",
+                  "role:support",
+                  "user:${resource.id}"
+                ],
+                "queryKeys": [
+                  "admin:users"
+                ],
+                "destinations": [
+                  "socket"
+                ],
+                "destinationKeys": {
+                  "socket": [
+                    "role:admin",
+                    "role:support",
+                    "user:${resource.id}"
+                  ],
+                  "fcm": []
+                },
+                "orderingKey": "USER:${resource.id}",
+                "fcm": "none"
+              }
+            ]
+          }
+        },
+        "role": {
+          "body": {
+            "rol": "ADMIN"
+          },
+          "expected": {
+            "status": 200,
+            "events": [
+              {
+                "eventRef": "user",
+                "type": "UserChanged",
+                "aggregate": "${resource}",
+                "changeKinds": [
+                  "updated",
+                  "authorization_changed"
+                ],
+                "scopes": [
+                  "role:admin",
+                  "role:support",
+                  "user:${resource.id}"
+                ],
+                "queryKeys": [
+                  "admin:users"
+                ],
+                "destinations": [
+                  "socket"
+                ],
+                "destinationKeys": {
+                  "socket": [
+                    "role:admin",
+                    "role:support",
+                    "user:${resource.id}"
+                  ],
+                  "fcm": []
+                },
+                "orderingKey": "USER:${resource.id}",
+                "fcm": "none"
+              }
+            ],
+            "control": "authEpoch+1-revoke-sessions-devices"
+          }
+        },
+        "deactivate": {
+          "body": {
+            "activo": false
+          },
+          "expected": {
+            "status": 200,
+            "events": [
+              {
+                "eventRef": "user",
+                "type": "UserChanged",
+                "aggregate": "${resource}",
+                "changeKinds": [
+                  "updated",
+                  "authorization_changed"
+                ],
+                "scopes": [
+                  "role:admin",
+                  "user:${resource.id}"
+                ],
+                "queryKeys": [
+                  "admin:users"
+                ],
+                "destinations": [
+                  "socket"
+                ],
+                "destinationKeys": {
+                  "socket": [
+                    "role:admin",
+                    "user:${resource.id}"
+                  ],
+                  "fcm": []
+                },
+                "orderingKey": "USER:${resource.id}",
+                "fcm": "none"
+              }
+            ],
+            "control": "authEpoch+1-revoke-sessions-devices"
+          }
+        }
+      }
+    },
+    "user.delete": {
+      "method": "DELETE",
+      "path": "/api/usuarios/${resource.id}",
+      "body": {},
+      "expected": {
+        "status": 204,
+        "events": [
+          {
+            "eventRef": "user",
+            "type": "UserChanged",
+            "aggregate": "${resource}",
+            "changeKinds": [
+              "deleted",
+              "authorization_changed"
+            ],
+            "scopes": [
+              "role:admin",
+              "user:${resource.id}"
+            ],
+            "queryKeys": [
+              "admin:users"
+            ],
+            "destinations": [
+              "socket"
+            ],
+            "destinationKeys": {
+              "socket": [
+                "role:admin",
+                "user:${resource.id}"
+              ],
+              "fcm": []
+            },
+            "orderingKey": "USER:${resource.id}",
+            "fcm": "none"
+          }
+        ],
+        "control": "revoke-all"
+      }
+    },
+    "auth.changePassword": {
+      "method": "POST",
+      "path": "/api/auth/change-password",
+      "body": {
+        "currentPassword": "env:ACCEPT_NEW_USER_PASSWORD",
+        "newPassword": "env:ACCEPT_CHANGED_USER_PASSWORD"
+      },
+      "expected": {
+        "status": 200,
+        "events": [],
+        "control": "credentialVersion+1-authEpoch+1-revoke-all-sessions"
+      }
+    },
+    "auth.forgotPassword": {
+      "method": "POST",
+      "path": "/api/auth/forgot-password",
+      "body": {
+        "email": "${resource.email}"
+      },
+      "expected": {
+        "status": 202,
+        "events": [],
+        "control": "credentialVersion+1-uniform-response; awaitMailbox owns token binding"
+      }
+    },
+    "auth.resetPassword": {
+      "method": "POST",
+      "path": "/api/auth/reset-password",
+      "body": {
+        "token": "${resource.resetToken}",
+        "password": "env:ACCEPT_RESET_USER_PASSWORD"
+      },
+      "expected": {
+        "status": 200,
+        "events": [],
+        "control": "credentialVersion+1-authEpoch+1-revoke-all-sessions"
+      }
+    },
+    "auth.verifyActivationToken": {
+      "method": "POST",
+      "path": "/api/auth/verify-token",
+      "body": {
+        "token": "${resource.activationToken}"
+      },
+      "expected": {
+        "status": 200,
+        "events": [],
+        "body": {
+          "valid": true
+        }
+      }
+    },
+    "auth.validateResetToken": {
+      "method": "POST",
+      "path": "/api/auth/validate-reset-token",
+      "body": {
+        "token": "${resource.resetToken}"
+      },
+      "expected": {
+        "status": 200,
+        "events": [],
+        "body": {
+          "valid": true
+        }
+      }
+    },
+    "auth.mobileLogin": {
+      "method": "POST",
+      "path": "/api/auth/custom-login",
+      "variants": {
+        "newPassword": {
+          "body": {
+            "email": "${resource.email}",
+            "password": "env:ACCEPT_NEW_USER_PASSWORD"
+          },
+          "expected": {
+            "status": 200,
+            "events": [],
+            "control": "session contains principalId,sessionId,authEpoch,accessToken"
+          }
+        },
+        "changedPassword": {
+          "body": {
+            "email": "${resource.email}",
+            "password": "env:ACCEPT_CHANGED_USER_PASSWORD"
+          },
+          "expected": {
+            "status": 200,
+            "events": [],
+            "control": "session contains principalId,sessionId,authEpoch,accessToken"
+          }
+        },
+        "resetPassword": {
+          "body": {
+            "email": "${resource.email}",
+            "password": "env:ACCEPT_RESET_USER_PASSWORD"
+          },
+          "expected": {
+            "status": 200,
+            "events": [],
+            "control": "session contains principalId,sessionId,authEpoch,accessToken"
+          }
+        }
+      }
+    },
+    "auth.desktopLogin": {
+      "method": "POST",
+      "path": "/api/auth/login-desktop",
+      "body": {
+        "username": "${resource.naturalKey}",
+        "password": "env:ACCEPT_CREDENTIAL_ALPHA_PASSWORD"
+      },
+      "expected": {
+        "status": 200,
+        "events": [],
+        "control": "desktop JWT/session bound only in Electron main"
+      }
+    },
+    "auth.session": {
+      "method": "GET",
+      "path": "/api/auth/session-state",
+      "body": null,
+      "expected": {
+        "status": 200,
+        "events": [],
+        "control": "principal summary+authEpoch+expiresAt"
+      }
+    },
+    "auth.renew": {
+      "method": "POST",
+      "path": "/api/auth/renew",
+      "body": {},
+      "expected": {
+        "status": 200,
+        "events": [],
+        "control": "control command: revalidates principal in DB, mints a new sessionId/jti and accessToken for the same principalId and unchanged authEpoch, and inserts a session_revocations row for the previous sessionId only; response carries session{principalId,sessionId,authEpoch,accessToken,expiresAt}; no DomainEvent, no outbox row, no authEpoch increment; Idempotency-Key replay returns the stored response bytes without a second rotation"
+      }
+    },
+    "auth.logout": {
+      "method": "POST",
+      "path": "/api/auth/logout",
+      "body": {},
+      "expected": {
+        "status": 204,
+        "events": [],
+        "control": "control command: inserts a session_revocations row for the current sessionId only; authEpoch unchanged; every other live session of the same principal stays valid; empty body; no DomainEvent and no outbox row; Idempotency-Key replay returns the stored 204 bytes without a second revocation"
+      }
+    },
+    "realtime.config.get": {
+      "method": "GET",
+      "path": "/api/realtime/config",
+      "body": null,
+      "expected": {
+        "status": 200,
+        "events": [],
+        "control": "closed config v1"
+      }
+    },
+    "credential.create": {
+      "method": "POST",
+      "path": "/api/credenciales-docente",
+      "body": {
+        "username": "accept-teacher",
+        "password": "env:ACCEPT_NEW_CREDENTIAL_PASSWORD",
+        "descripcion": "Acceptance credential"
+      },
+      "bind": {
+        "${resource}": "$.data.resource"
+      },
+      "expected": {
+        "status": 201,
+        "events": [
+          {
+            "eventRef": "credential",
+            "type": "CredentialChanged",
+            "aggregate": "${resource}",
+            "changeKinds": [
+              "created"
+            ],
+            "scopes": [
+              "role:admin",
+              "credential:${resource.id}"
+            ],
+            "queryKeys": [
+              "admin:credentials"
+            ],
+            "destinations": [
+              "socket"
+            ],
+            "destinationKeys": {
+              "socket": [
+                "role:admin",
+                "credential:${resource.id}"
+              ],
+              "fcm": []
+            },
+            "orderingKey": "CREDENTIAL:${resource.id}",
+            "fcm": "none"
+          }
+        ]
+      }
+    },
+    "credential.setActive": {
+      "method": "PATCH",
+      "path": "/api/credenciales-docente/${resource.id}",
+      "variants": {
+        "false": {
+          "body": {
+            "activo": false
+          },
+          "expected": {
+            "status": 200,
+            "events": [
+              {
+                "eventRef": "credential",
+                "type": "CredentialChanged",
+                "aggregate": "${resource}",
+                "changeKinds": [
+                  "authorization_changed"
+                ],
+                "scopes": [
+                  "role:admin",
+                  "credential:${resource.id}"
+                ],
+                "queryKeys": [
+                  "admin:credentials",
+                  "tickets:mine:${resource.id}",
+                  "equipment:mine:${resource.id}"
+                ],
+                "destinations": [
+                  "socket"
+                ],
+                "destinationKeys": {
+                  "socket": [
+                    "role:admin",
+                    "credential:${resource.id}"
+                  ],
+                  "fcm": []
+                },
+                "orderingKey": "CREDENTIAL:${resource.id}",
+                "fcm": "none"
+              }
+            ],
+            "control": "authEpoch+1-revoke-sessions"
+          }
+        },
+        "true": {
+          "body": {
+            "activo": true
+          },
+          "expected": {
+            "status": 200,
+            "events": [
+              {
+                "eventRef": "credential",
+                "type": "CredentialChanged",
+                "aggregate": "${resource}",
+                "changeKinds": [
+                  "authorization_changed"
+                ],
+                "scopes": [
+                  "role:admin",
+                  "credential:${resource.id}"
+                ],
+                "queryKeys": [
+                  "admin:credentials",
+                  "tickets:mine:${resource.id}",
+                  "equipment:mine:${resource.id}"
+                ],
+                "destinations": [
+                  "socket"
+                ],
+                "destinationKeys": {
+                  "socket": [
+                    "role:admin",
+                    "credential:${resource.id}"
+                  ],
+                  "fcm": []
+                },
+                "orderingKey": "CREDENTIAL:${resource.id}",
+                "fcm": "none"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "push.register": {
+      "method": "POST",
+      "path": "/api/push-devices",
+      "body": {
+        "installationId": "${resource.naturalKey}",
+        "platform": "android",
+        "token": "env:ACCEPT_FCM_TOKEN_1",
+        "appVersion": "acceptance-v1",
+        "expectedGeneration": "${resource.generation}",
+        "expectedRowVersion": "${resource.rowVersion}"
+      },
+      "bind": {
+        "${resource}.deviceId": "$.data.deviceId",
+        "${resource}.generation": "$.data.generation",
+        "${resource}.rowVersion": "$.data.rowVersion"
+      },
+      "expected": {
+        "status": 201,
+        "events": [],
+        "control": "ACTIVE generation=1 rowVersion=1"
+      }
+    },
+    "push.renew": {
+      "method": "PUT",
+      "path": "/api/push-devices/${resource.naturalKey}/lease",
+      "body": {
+        "expectedGeneration": "${resource.generation}",
+        "expectedRowVersion": "${resource.rowVersion}"
+      },
+      "bind": {
+        "${resource}.rowVersion": "$.data.rowVersion"
+      },
+      "expected": {
+        "status": 200,
+        "events": [],
+        "control": "lease+24h,rowVersion+1"
+      }
+    },
+    "push.rotateToken": {
+      "method": "PUT",
+      "path": "/api/push-devices/${resource.naturalKey}/token",
+      "body": {
+        "expectedGeneration": "${resource.generation}",
+        "expectedRowVersion": "${resource.rowVersion}",
+        "token": "env:ACCEPT_FCM_TOKEN_2"
+      },
+      "bind": {
+        "${resource}.rowVersion": "$.data.rowVersion"
+      },
+      "expected": {
+        "status": 200,
+        "events": [],
+        "control": "tokenFingerprint-changed,rowVersion+1"
+      }
+    },
+    "push.revoke": {
+      "method": "DELETE",
+      "path": "/api/push-devices/${resource.naturalKey}",
+      "body": {
+        "expectedGeneration": "${resource.generation}",
+        "expectedRowVersion": "${resource.rowVersion}"
+      },
+      "expected": {
+        "status": 204,
+        "events": [],
+        "control": "REVOKED,pending-expired"
+      }
+    }
+  }
+}

@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/lib/api/client";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -53,7 +54,7 @@ export default function BuscadorEquiposPage() {
   async function fetchEquipos() {
     try {
       setLoading(true);
-      const res = await fetch("/api/equipos-todos", {
+      const res = await apiFetch("/api/equipos-todos", {
         cache: 'no-store',
         headers: { 'Cache-Control': 'no-cache' }
       });

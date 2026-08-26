@@ -1,267 +1,85 @@
-import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
-import { registrarAuditoria, obtenerInfoRequest } from '@/lib/audit';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth/config';
+import { NextRequest } from 'next/server';
+import { PrincipalKind } from '@prisma/client';
+import { withIdempotency } from '@/lib/api/idempotency';
+import { ApiError, emptyOutcome, jsonError, jsonSuccess, successOutcome, toApiError } from '@/lib/api/rest';
+import { applyAuthoritativeEquipmentLayout, cleanFloorLayoutReference } from '@/lib/api/equipment-command';
+import {
+  AggregateType, DomainEventType, type DomainEventDraft, actorFromPrincipal, emitDomainEvents,
+  spaceQueryKeys, spaceScopes, spaceTransitionQueryKeys,
+} from '@/lib/api/realtime-events';
+import { numericId, principalName } from '@/lib/api/ticket-command';
+import { authorize, requireTenant } from '@/lib/auth/authorize';
+import { authenticateRequest } from '@/lib/auth/session';
+import { prisma } from '@/lib/prisma';
 
-export const dynamic = "force-dynamic";
-
-// ✅ GET /api/aulas/[id] → obtener aula por ID
-export async function GET(_req: Request, { params }: { params: { id: string } }) {
-  try {
-    const aula = await prisma.aula.findUnique({
-      where: { id: Number(params.id) },
-      include: { piso: { select: { id: true, nombre: true } } },
-    });
-
-    if (!aula) {
-      return NextResponse.json(
-        { error: "Aula no encontrada" },
-        { status: 404 }
-      );
-    }
-
-    // Si tiene layoutJson, cargar los equipos asociados
-    if (aula.layoutJson && Array.isArray(aula.layoutJson)) {
-      const equipoIds = (aula.layoutJson as any[][])
-        .flat()
-        .filter((slot) => slot.equipoId)
-        .map((slot) => slot.equipoId);
-
-      if (equipoIds.length > 0) {
-        const equipos = await prisma.equipo.findMany({
-          where: { id: { in: equipoIds } },
-          select: {
-            id: true,
-            codigoQR: true,
-            estadoOperativo: true,
-            estadoTecnico: true,
-            rol: true,
-            tipo: { select: { nombre: true, icono: true } },
-            marca: { select: { nombre: true } },
-            modelo: { select: { nombre: true } },
-          },
-        });
-
-        const equiposMap = new Map(equipos.map((e) => [e.id, e]));
-
-        // Agregar equipos completos al layoutJson
-        const layoutWithEquipos = (aula.layoutJson as any[][]).map((row) =>
-          row.map((slot) => {
-            if (!slot.equipoId) return slot;
-            const equipo = equiposMap.get(slot.equipoId);
-            return {
-              ...slot,
-              equipo: equipo || null,
-            };
-          })
-        );
-
-        return NextResponse.json(
-          { ...aula, layoutJson: layoutWithEquipos },
-          { headers: { "Cache-Control": "no-store" } }
-        );
-      }
-    }
-
-    return NextResponse.json(aula, {
-      headers: { "Cache-Control": "no-store" },
-    });
-  } catch (error) {
-    console.error("Error al obtener aula:", error);
-    return NextResponse.json(
-      { error: "Error al obtener aula" },
-      { status: 500 }
-    );
-  }
+/** Authz resolves before any Idempotency-Key lookup or claim; a rejected principal contributes zero command outcomes. */
+async function authorizeClassroomCommand(tenantId: string, id: number) {
+  const snapshot = await prisma.aula.findUnique({ where: { tenantId_id: { tenantId, id } }, select: { tenantId: true } });
+  if (!snapshot) throw new ApiError(404, 'NOT_FOUND', 'Aula no encontrada');
+  return snapshot;
 }
 
-// ✅ PUT /api/aulas/[id] → actualizar aula
-export async function PUT(req: Request, { params }: { params: { id: string } }) {
-  try {
-    const body = await req.json();
-    const { nombre, numero, pisoId, layoutJson } = body as {
-      nombre?: string;
-      numero?: string | null;
-      pisoId?: number | null;
-      layoutJson?: any;
-    };
-
-    const data: any = {};
-    if (nombre !== undefined) data.nombre = nombre;
-    if (numero !== undefined) data.numero = numero;
-    if (layoutJson !== undefined) data.layoutJson = layoutJson;
-
-    if (pisoId === null) {
-      data.pisoId = null;
-    } else if (typeof pisoId === "number") {
-      const pisoExiste = await prisma.piso.findUnique({ where: { id: pisoId } });
-      if (!pisoExiste) {
-        return NextResponse.json(
-          { error: `El piso ${pisoId} no existe` },
-          { status: 400 }
-        );
-      }
-      data.pisoId = pisoId;
-    }
-
-    const aulaActualizada = await prisma.aula.update({
-      where: { id: Number(params.id) },
-      data,
-      include: { piso: { select: { id: true, nombre: true } } },
-    });
-
-    // Publicar eventos de actualización para sincronización en tiempo real
-    try {
-      const { publishEvent } = await import('@/lib/realtime/publisher');
-
-      // Evento para las listas de gestión
-      await publishEvent('aulas', {
-        type: 'aula-updated',
-        aulaId: Number(params.id),
-      });
-      console.log('📢 Evento publicado: aula-updated', params.id);
-
-      // Evento para el editor de equipos si hubo cambio de layout
-      if (layoutJson !== undefined) {
-        await publishEvent('equipos-updated', {
-          type: 'aula-updated',
-          aulaId: Number(params.id),
-          hasLayoutChange: true,
-        });
-        console.log('📢 Evento publicado: aula-updated (layout)', params.id);
-      }
-    } catch (e) {
-      console.warn('No se pudo publicar evento de actualización:', e);
-    }
-
-    // Registrar auditoría
-    const session = await getServerSession(authOptions);
-    const { ipAddress, userAgent } = obtenerInfoRequest(req);
-    await registrarAuditoria({
-      accion: 'ACTUALIZAR',
-      entidad: 'Aula',
-      entidadId: Number(params.id),
-      usuarioId: (session?.user as any)?.id || null,
-      usuarioNombre: session?.user?.name || 'Sistema',
-      usuarioTipo: (session?.user as any)?.rol || 'ADMIN',
-      descripcion: `Aula ID ${params.id} actualizada`,
-      metadata: { cambios: body },
-      ipAddress,
-      userAgent,
-    });
-
-    return NextResponse.json(aulaActualizada, {
-      headers: { "Cache-Control": "no-store" },
-    });
-  } catch (error) {
-    console.error("Error al actualizar aula:", error);
-    return NextResponse.json(
-      { error: "Error al actualizar aula" },
-      { status: 500 }
-    );
-  }
+export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
+  try { const principal = await authenticateRequest(req); const id = numericId(params.id); const item = await prisma.aula.findUnique({ where: { id }, include: { piso: true, equipos: true } });
+    if (!item) throw new ApiError(404, 'NOT_FOUND', 'Aula no encontrada'); authorize(principal, 'SPACE_READ', { ...item, credentialIds: item.equipos.map((equipment) => equipment.credencialDocenteId).filter((id): id is string => Boolean(id)) }); return jsonSuccess(item);
+  } catch (error) { return jsonError(toApiError(error)); }
 }
+export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
+  try { const principal = await authenticateRequest(req); const id = numericId(params.id); const tenantId = requireTenant(principal);
+    authorize(principal, 'ADMIN', await authorizeClassroomCommand(tenantId, id));
+    const body = await req.json().catch(() => ({}));
+    return withIdempotency({ request: req, routeId: 'classroom.update', principalKind: PrincipalKind.USER, principalId: principal.id, body,
+      execute: async (tx, context) => { const current = await tx.aula.findUnique({ where: { tenantId_id: { tenantId, id } } }); if (!current) throw new ApiError(404, 'NOT_FOUND', 'Aula no encontrada');
+        const pisoId = body.pisoId === null ? null : body.pisoId !== undefined ? Number(body.pisoId) : current.pisoId;
+        if (pisoId && !await tx.piso.findUnique({ where: { tenantId_id: { tenantId, id: pisoId } } })) throw new ApiError(404, 'NOT_FOUND', 'Piso no encontrado');
+        const nombre = typeof body.nombre === 'string' ? body.nombre.trim() : current.nombre;
+        const numero = body.numero === null || typeof body.numero === 'string' || typeof body.numero === 'number' ? (body.numero === null ? null : String(body.numero)) : current.numero;
 
-// ✅ DELETE /api/aulas/[id]
-export async function DELETE(_req: Request, { params }: { params: { id: string } }) {
-  try {
-    const aulaId = Number(params.id);
-
-    // Primero verificar si tiene equipos asignados
-    const equiposAsignados = await prisma.equipo.count({
-      where: { aulaId: aulaId },
-    });
-
-    if (equiposAsignados > 0) {
-      return NextResponse.json(
-        {
-          error: `No se puede eliminar el aula porque tiene ${equiposAsignados} ${equiposAsignados === 1 ? 'equipo asignado' : 'equipos asignados'}. Por favor, reasigna o elimina los equipos primero.`
-        },
-        { status: 400 }
-      );
-    }
-
-    // Primero obtenemos el aula para saber si está asignada a un piso
-    const aula = await prisma.aula.findUnique({
-      where: { id: aulaId },
-      select: { pisoId: true },
-    });
-
-    if (!aula) {
-      return NextResponse.json(
-        { error: "Aula no encontrada" },
-        { status: 404 }
-      );
-    }
-
-    // Si está asignada a un piso, limpiamos el layoutJson
-    if (aula.pisoId) {
-      const piso = await prisma.piso.findUnique({
-        where: { id: aula.pisoId },
-        select: { layoutJson: true },
-      });
-
-      if (piso && piso.layoutJson) {
-        const layout = piso.layoutJson as any[][];
-
-        // Limpiar todas las celdas que tengan esta aula
-        for (const fila of layout) {
-          for (const celda of fila) {
-            if (celda.salaId === aulaId) {
-              celda.salaId = null;
-              celda.salaNombre = null;
-            }
-          }
+        // A body carrying layoutJson is the authoritative composite command: it
+        // owns equipment membership, so the FK/status reconciliation and the
+        // space's own field update happen atomically in one Serializable pass.
+        if (body.layoutJson !== undefined) {
+          const result = await applyAuthoritativeEquipmentLayout(tx, {
+            tenantId, kind: 'classroom', current, next: { nombre, numero, pisoId, layoutJson: body.layoutJson },
+            responsible: principalName(principal),
+          });
+          await emitDomainEvents(tx, tenantId, context, actorFromPrincipal(principal), result.drafts);
+          return successOutcome(result.updated, context.meta);
         }
 
-        // Actualizar el piso con el layout limpio
-        await prisma.piso.update({
-          where: { id: aula.pisoId },
-          data: { layoutJson: layout },
-        });
+        const cas = await tx.aula.updateMany({ where: { tenantId, id, version: current.version }, data: { nombre, numero, pisoId, version: { increment: 1 } } });
+        if (cas.count !== 1) throw new ApiError(409, 'CONFLICT', 'El aula fue modificada por otra operacion, reintente');
+        const updated = await tx.aula.findUniqueOrThrow({ where: { tenantId_id: { tenantId, id } } });
+        await emitDomainEvents(tx, tenantId, context, actorFromPrincipal(principal), [{
+          aggregateType: AggregateType.CLASSROOM, aggregateId: String(updated.id), aggregateVersion: updated.version,
+          type: DomainEventType.ClassroomChanged, changeKinds: ['updated'],
+          beforeScopes: spaceScopes('classroom', current), afterScopes: spaceScopes('classroom', updated),
+          queryKeys: spaceTransitionQueryKeys(tenantId, 'classroom', current, updated),
+          payload: { aulaId: updated.id, nombre: updated.nombre, pisoId: updated.pisoId },
+        }]);
+        return successOutcome(updated, context.meta); } });
+  } catch (error) { return jsonError(toApiError(error)); }
+}
+export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
+  try { const principal = await authenticateRequest(req); const id = numericId(params.id); const tenantId = requireTenant(principal);
+    authorize(principal, 'ADMIN', await authorizeClassroomCommand(tenantId, id));
+    return withIdempotency({ request: req, routeId: 'classroom.delete', principalKind: PrincipalKind.USER, principalId: principal.id, body: {},
+    execute: async (tx, context) => { const current = await tx.aula.findUnique({ where: { tenantId_id: { tenantId, id } }, include: { equipos: { select: { id: true } } } }); if (!current) throw new ApiError(404, 'NOT_FOUND', 'Aula no encontrada');
+      if (current.equipos.length) throw new ApiError(409, 'CONFLICT', 'El aula contiene equipos');
+      const cas = await tx.aula.deleteMany({ where: { tenantId, id, version: current.version } });
+      if (cas.count !== 1) throw new ApiError(409, 'CONFLICT', 'El aula fue modificada por otra operacion, reintente');
+      const drafts: DomainEventDraft[] = [{
+        aggregateType: AggregateType.CLASSROOM, aggregateId: String(id), aggregateVersion: current.version + 1,
+        type: DomainEventType.ClassroomChanged, changeKinds: ['deleted'],
+        beforeScopes: spaceScopes('classroom', current), afterScopes: [],
+        queryKeys: spaceQueryKeys(tenantId, 'classroom', current),
+        payload: { aulaId: id },
+      }];
+      if (current.pisoId) {
+        const floorDraft = await cleanFloorLayoutReference(tx, tenantId, current.pisoId, 'classroom', id);
+        if (floorDraft) drafts.push(floorDraft);
       }
-    }
-
-    // Ahora sí eliminamos el aula
-    await prisma.aula.delete({
-      where: { id: aulaId },
-    });
-
-    // Publicar evento de eliminación
-    try {
-      const { publishEvent } = await import('@/lib/realtime/publisher');
-      await publishEvent('aulas', {
-        type: 'aula-deleted',
-        aulaId: aulaId,
-      });
-      console.log('📢 Evento publicado: aula-deleted', aulaId);
-    } catch (e) {
-      console.warn('No se pudo publicar evento de eliminación:', e);
-    }
-
-    // Registrar auditoría
-    const session = await getServerSession(authOptions);
-    const { ipAddress, userAgent } = obtenerInfoRequest(_req);
-    await registrarAuditoria({
-      accion: 'ELIMINAR',
-      entidad: 'Aula',
-      entidadId: aulaId,
-      usuarioId: (session?.user as any)?.id || null,
-      usuarioNombre: session?.user?.name || 'Sistema',
-      usuarioTipo: (session?.user as any)?.rol || 'ADMIN',
-      descripcion: `Aula ID ${aulaId} eliminada`,
-      metadata: {},
-      ipAddress,
-      userAgent,
-    });
-
-    return NextResponse.json({ message: "Aula eliminada" }, { status: 200 });
-  } catch (error) {
-    console.error("Error al eliminar aula:", error);
-    return NextResponse.json(
-      { error: "Error al eliminar aula" },
-      { status: 500 }
-    );
-  }
+      await emitDomainEvents(tx, tenantId, context, actorFromPrincipal(principal), drafts);
+      return emptyOutcome(); } });
+  } catch (error) { return jsonError(toApiError(error)); }
 }

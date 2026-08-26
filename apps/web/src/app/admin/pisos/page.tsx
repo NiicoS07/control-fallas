@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/lib/api/client";
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -34,7 +35,7 @@ export default function GestionPisosPage() {
   useEffect(() => {
     async function fetchData() {
       try {
-        const res = await fetch("/api/pisos", { cache: "no-store" });
+        const res = await apiFetch("/api/pisos", { cache: "no-store" });
         const data = await res.json();
         setPisos(data);
       } catch (e) {
@@ -127,7 +128,7 @@ export default function GestionPisosPage() {
 
     setCreating(true);
     try {
-      const res = await fetch("/api/pisos", {
+      const res = await apiFetch("/api/pisos", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ nombre, numero, tipo: nuevoPiso.tipo }),
@@ -184,7 +185,7 @@ export default function GestionPisosPage() {
 
     setDeleting(true);
     try {
-      const res = await fetch(`/api/pisos/${confirmDelete.piso.id}`, { method: "DELETE" });
+      const res = await apiFetch(`/api/pisos/${confirmDelete.piso.id}`, { method: "DELETE" });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         setConfirmDelete({ show: false, piso: null });
@@ -240,7 +241,7 @@ export default function GestionPisosPage() {
 
     setEditing(true);
     try {
-      const res = await fetch(`/api/pisos/${editando.id}`, {
+      const res = await apiFetch(`/api/pisos/${editando.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ numero, tipo: editando.tipo, nombre }),

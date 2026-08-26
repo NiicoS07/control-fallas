@@ -28,6 +28,7 @@ function LoginScreen({ onLogin }: LoginScreenProps) {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          'Idempotency-Key': crypto.randomUUID(),
         },
         body: JSON.stringify({
           username: formData.username,
@@ -37,17 +38,20 @@ function LoginScreen({ onLogin }: LoginScreenProps) {
 
       if (!response.ok) {
         const errorData = await response.json();
-        throw new Error(errorData.error || 'Error al iniciar sesión');
+        throw new Error(errorData.error?.message || 'Error al iniciar sesión');
       }
 
       const data = await response.json();
 
       const userData = {
-        id: data.credencial.id,
-        username: data.credencial.username,
-        descripcion: data.credencial.descripcion,
-        equiposAsignados: data.credencial.equiposAsignados,
-        token: data.token,
+        id: data.data.credential.id,
+        username: data.data.credential.username,
+        descripcion: data.data.credential.descripcion,
+        equiposAsignados: data.data.credential.equiposAsignados,
+        token: data.data.session.accessToken,
+        sessionId: data.data.session.sessionId,
+        authEpoch: data.data.session.authEpoch,
+        tenantSlug: data.data.tenantSlug,
         type: 'DESKTOP_CREDENTIAL',
       };
 

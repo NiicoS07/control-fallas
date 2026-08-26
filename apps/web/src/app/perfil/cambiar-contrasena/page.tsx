@@ -1,7 +1,8 @@
 'use client';
+import { apiFetch } from "@/lib/api/client";
 
 import { useState } from 'react';
-import { useSession } from 'next-auth/react';
+import { signOut, useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import { Eye, EyeOff, Lock, Loader2, AlertCircle, CheckCircle } from 'lucide-react';
 
@@ -72,9 +73,12 @@ export default function CambiarContrasenaPage() {
     setIsSubmitting(true);
 
     try {
-      const res = await fetch('/api/auth/change-password', {
+      const res = await apiFetch('/api/auth/change-password', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'Idempotency-Key': crypto.randomUUID(),
+        },
         body: JSON.stringify({
           currentPassword: formData.currentPassword,
           newPassword: formData.newPassword,
@@ -101,7 +105,7 @@ export default function CambiarContrasenaPage() {
         setTimeout(() => {
           setIsRedirecting(true);
           setTimeout(() => {
-            router.push('/inicio');
+            void signOut({ callbackUrl: '/auth/login' });
           }, 500);
         }, 1500);
       } else {

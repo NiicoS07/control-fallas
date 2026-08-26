@@ -1,36 +1,15 @@
-import { NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
+import { ApiError, jsonError, jsonSuccess, toApiError } from '@/lib/api/rest';
+import { authenticateRequest } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-};
-
-// OPTIONS handler for CORS preflight
-export async function OPTIONS() {
-  return NextResponse.json({}, { headers: corsHeaders });
-}
-
-// GET /api/tipos-falla - Obtener todos los tipos de falla activos
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    const tiposFalla = await prisma.tipoFalla.findMany({
-      where: { activo: true },
-      orderBy: { nombre: 'asc' },
-      select: {
-        id: true,
-        nombre: true,
-        descripcion: true,
-      },
-    });
-
-    return NextResponse.json(tiposFalla, { headers: corsHeaders });
-  } catch (error) {
-    console.error('Error al obtener tipos de falla:', error);
-    return NextResponse.json(
-      { error: 'Error al obtener tipos de falla' },
-      { status: 500, headers: corsHeaders }
-    );
-  }
+    const principal = await authenticateRequest(req);
+    if (!principal.tenantId) throw new ApiError(403, 'FORBIDDEN', 'Operacion no autorizada');
+    return jsonSuccess(await prisma.tipoFalla.findMany({
+      where: { tenantId: principal.tenantId, activo: true },
+      orderBy: { nombre: 'asc' }, select: { id: true, nombre: true, descripcion: true },
+    }));
+  } catch (error) { return jsonError(toApiError(error)); }
 }

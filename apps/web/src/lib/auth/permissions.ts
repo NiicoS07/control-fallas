@@ -1,29 +1,23 @@
 import { RolUsuario } from '@prisma/client';
 
+const ADMIN_PERMISSIONS = {
+  crearUsuarios: true,
+  editarUsuarios: true,
+  eliminarUsuarios: true,
+  verUsuarios: true,
+  crearEquipos: true,
+  editarEquipos: true,
+  eliminarEquipos: true,
+  verEquipos: true,
+  gestionarEspacios: true,
+  configuracionGlobal: true,
+  accesoCompleto: true,
+} as const;
+
 // Define los permisos de cada rol
 export const PERMISSIONS = {
-  [RolUsuario.ADMIN]: {
-    // Gestión de usuarios
-    crearUsuarios: true,
-    editarUsuarios: true,
-    eliminarUsuarios: true,
-    verUsuarios: true,
-
-    // Gestión de equipos
-    crearEquipos: true,
-    editarEquipos: true,
-    eliminarEquipos: true,
-    verEquipos: true,
-
-    // Gestión de laboratorios y aulas
-    gestionarEspacios: true,
-
-    // Configuración del sistema
-    configuracionGlobal: true,
-
-    // Acceso completo
-    accesoCompleto: true,
-  },
+  [RolUsuario.SUPERADMIN]: ADMIN_PERMISSIONS,
+  [RolUsuario.ADMIN]: ADMIN_PERMISSIONS,
   [RolUsuario.SOPORTE_TECNICO]: {
     // Gestión de usuarios
     crearUsuarios: false,
@@ -51,7 +45,7 @@ export const PERMISSIONS = {
 /**
  * Verifica si un rol tiene un permiso específico
  */
-type PermissionKey = keyof (typeof PERMISSIONS)['ADMIN'];
+type PermissionKey = keyof typeof ADMIN_PERMISSIONS;
 
 export function hasPermission(rol: RolUsuario, permiso: PermissionKey): boolean {
   return PERMISSIONS[rol]?.[permiso] ?? false;

@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/lib/api/client";
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -73,7 +74,7 @@ export default function AulaViewPage() {
 
     async function fetchData() {
       try {
-        const res = await fetch(`/api/aulas/${aulaId}`, { cache: "no-store" });
+        const res = await apiFetch(`/api/aulas/${aulaId}`, { cache: "no-store" });
         const data = await res.json();
         if (isMounted) {
           setAula(data);

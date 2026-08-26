@@ -1,4 +1,5 @@
 'use client';
+import { apiFetch } from "@/lib/api/client";
 
 import { useState, useEffect, Suspense, type ReactNode } from 'react';
 import Image from 'next/image';
@@ -77,19 +78,19 @@ function ResetPasswordForm() {
 
     const validateToken = async () => {
       try {
-        const response = await fetch('/api/auth/validate-reset-token', {
+        const response = await apiFetch('/api/auth/validate-reset-token', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ token }),
         });
 
-        if (response.ok) {
+        const payload = await response.json();
+        if (response.ok && payload.valid === true) {
           setTokenValid(true);
         } else {
           setTokenValid(false);
-          const data = await response.json();
           toast.error('Token invalido', {
-            description: data.error || 'El enlace ha expirado o es invalido',
+            description: payload.error || 'El enlace ha expirado o es invalido',
           });
         }
       } catch (error) {
@@ -124,9 +125,12 @@ function ResetPasswordForm() {
     setIsLoading(true);
 
     try {
-      const response = await fetch('/api/auth/reset-password', {
+      const response = await apiFetch('/api/auth/reset-password', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'Idempotency-Key': crypto.randomUUID(),
+        },
         body: JSON.stringify({
           token,
           password: formData.password,

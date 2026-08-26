@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/lib/api/client";
 
 import React, { useEffect, useRef, useState, useMemo } from "react";
 import Link from "next/link";
@@ -148,8 +149,8 @@ useEffect(() => {
   async function fetchData() {
     try {
       const [resPisos, resLabs] = await Promise.all([
-        fetch("/api/pisos", { cache: "no-store" }),
-        fetch("/api/laboratorios", { cache: "no-store" }),
+        apiFetch("/api/pisos", { cache: "no-store" }),
+        apiFetch("/api/laboratorios", { cache: "no-store" }),
       ]);
 
       // Manejar errores de API
@@ -328,7 +329,7 @@ useEffect(() => {
   async function handleSaveLayout(pisoId: number, newGrid: Casilla[][]) {
     setSavingLayout(true);
     try {
-      await fetch(`/api/pisos/${pisoId}`, {
+      await apiFetch(`/api/pisos/${pisoId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ layoutJson: newGrid }),
@@ -520,7 +521,7 @@ async function handleDragEnd(event: any) {
       for (const pisoData of pisosToSave) {
         console.log('💾 PUT /api/pisos/' + pisoData.pisoId);
         savePromises.push(
-          fetch(`/api/pisos/${pisoData.pisoId}`, {
+          apiFetch(`/api/pisos/${pisoData.pisoId}`, {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ layoutJson: pisoData.layoutJson }),
@@ -531,7 +532,7 @@ async function handleDragEnd(event: any) {
       // Actualizar laboratorio
       console.log('💾 PUT /api/laboratorios/' + labIdOrigen);
       savePromises.push(
-        fetch(`/api/laboratorios/${labIdOrigen}`, {
+        apiFetch(`/api/laboratorios/${labIdOrigen}`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ pisoId: Number(targetPisoId) }),
@@ -603,7 +604,7 @@ async function handleDragEnd(event: any) {
 
       for (const piso of pisosToUpdate) {
         savePromises.push(
-          fetch(`/api/pisos/${piso.id}`, {
+          apiFetch(`/api/pisos/${piso.id}`, {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ layoutJson: piso.layoutJson }),
@@ -613,7 +614,7 @@ async function handleDragEnd(event: any) {
 
       // 3. Actualizar el laboratorio
       savePromises.push(
-        fetch(`/api/laboratorios/${labIdOrigen}`, {
+        apiFetch(`/api/laboratorios/${labIdOrigen}`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ pisoId: null }),

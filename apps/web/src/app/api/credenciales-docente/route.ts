@@ -1,20 +1,22 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth/config';
-import { prisma } from '@/lib/prisma';
-import { RolUsuario } from '@prisma/client';
+import { NextRequest } from 'next/server';
+import { PrincipalKind } from '@prisma/client';
+import { withIdempotency } from '@/lib/api/idempotency';
+import { ApiError, jsonError, jsonSuccess, successOutcome, toApiError } from '@/lib/api/rest';
+import {
+  AggregateType, DomainEventType, actorFromPrincipal, credentialQueryKeys, credentialScopes, emitDomainEvents,
+} from '@/lib/api/realtime-events';
+import { authorize } from '@/lib/auth/authorize';
 import { hashPassword } from '@/lib/auth/password';
-import { registrarAuditoria, obtenerInfoRequest } from '@/lib/audit';
+import { authenticateRequest } from '@/lib/auth/session';
+import { prisma } from '@/lib/prisma';
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-
-    if (!session || (session.user as any).rol !== RolUsuario.ADMIN) {
-      return NextResponse.json({ error: 'No autorizado' }, { status: 403 });
-    }
-
-    const credenciales = await prisma.credencialDocente.findMany({
+    const principal = await authenticateRequest(request);
+    if (!principal.tenantId) throw new ApiError(403, 'FORBIDDEN', 'Operacion no autorizada');
+    authorize(principal, 'ADMIN', { tenantId: principal.tenantId });
+    const credentials = await prisma.credencialDocente.findMany({
+      where: { tenantId: principal.tenantId },
       select: {
         id: true,
         username: true,
@@ -22,94 +24,68 @@ export async function GET(request: NextRequest) {
         descripcion: true,
         createdAt: true,
         updatedAt: true,
-        _count: {
-          select: {
-            equiposAsignados: true,
-          },
-        },
+        _count: { select: { equiposAsignados: true } },
       },
-      orderBy: {
-        createdAt: 'desc',
-      },
+      orderBy: { createdAt: 'desc' },
     });
-
-    return NextResponse.json(credenciales);
+    return jsonSuccess(credentials);
   } catch (error) {
-    console.error('Error al obtener credenciales:', error);
-    return NextResponse.json({ error: 'Error interno del servidor' }, { status: 500 });
+    return jsonError(toApiError(error));
   }
 }
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-
-    if (!session || (session.user as any).rol !== RolUsuario.ADMIN) {
-      return NextResponse.json({ error: 'No autorizado' }, { status: 403 });
+    const principal = await authenticateRequest(request);
+    if (!principal.tenantId) throw new ApiError(403, 'FORBIDDEN', 'Operacion no autorizada');
+    authorize(principal, 'ADMIN', { tenantId: principal.tenantId });
+    const body = (await request.json()) as Record<string, unknown>;
+    if ('tenantId' in body || 'tenantSlug' in body) {
+      throw new ApiError(400, 'BAD_REQUEST', 'El tenant se deriva de la sesion');
     }
-
-    const { username, password, descripcion } = await request.json();
-
-    // Validaciones
+    const username = typeof body.username === 'string' ? body.username.trim() : '';
+    const password = typeof body.password === 'string' ? body.password : '';
+    const descripcion = typeof body.descripcion === 'string' ? body.descripcion.trim() : null;
     if (!username || !password) {
-      return NextResponse.json(
-        { error: 'Nombre de usuario y contraseña son requeridos' },
-        { status: 400 }
-      );
+      throw new ApiError(400, 'BAD_REQUEST', 'Username y contrasena son requeridos');
     }
-
-    // Verificar que el username no exista
-    const existingCredential = await prisma.credencialDocente.findUnique({
-      where: { username },
-    });
-
-    if (existingCredential) {
-      return NextResponse.json(
-        { error: 'Ya existe una credencial con este nombre de usuario' },
-        { status: 400 }
-      );
-    }
-
-    // Hashear contraseña
     const passwordHash = await hashPassword(password);
 
-    // Crear credencial
-    const credencial = await prisma.credencialDocente.create({
-      data: {
-        username,
-        passwordHash,
-        descripcion,
-        activo: true,
-        creadoPor: (session.user as any).id,
+    return withIdempotency({
+      request,
+      routeId: 'credential.create',
+      principalKind: PrincipalKind.USER,
+      principalId: principal.id,
+      body: { username, password, descripcion },
+      execute: async (tx, context) => {
+        if (await tx.credencialDocente.findUnique({ where: { username }, select: { id: true } })) {
+          throw new ApiError(409, 'CONFLICT', 'Username ya registrado');
+        }
+        const credential = await tx.credencialDocente.create({
+          data: {
+            tenantId: principal.tenantId!,
+            username,
+            passwordHash,
+            descripcion,
+            activo: true,
+            creadoPor: principal.id,
+          },
+        });
+        await emitDomainEvents(tx, principal.tenantId!, context, actorFromPrincipal(principal), [{
+          aggregateType: AggregateType.CREDENTIAL, aggregateId: credential.id, aggregateVersion: credential.version,
+          type: DomainEventType.CredentialChanged, changeKinds: ['created'],
+          beforeScopes: [], afterScopes: credentialScopes(credential),
+          queryKeys: credentialQueryKeys(principal.tenantId!),
+          payload: { credentialId: credential.id, username: credential.username, activo: credential.activo },
+        }]);
+        return successOutcome(
+          { id: credential.id, username: credential.username, descripcion: credential.descripcion, resource: { id: credential.id } },
+          context.meta,
+          201,
+        );
       },
-    });
-
-    // Registrar auditoría
-    const { ipAddress, userAgent } = obtenerInfoRequest(request);
-    await registrarAuditoria({
-      accion: 'CREAR',
-      entidad: 'CredencialDocente',
-      entidadId: credencial.id,
-      usuarioId: (session.user as any).id,
-      usuarioNombre: session.user?.name || 'Sistema',
-      usuarioTipo: (session.user as any).rol,
-      descripcion: `Credencial docente "${username}" creada`,
-      metadata: { username, descripcion },
-      ipAddress,
-      userAgent,
-    });
-
-    return NextResponse.json({
-      success: true,
-      credencial: {
-        id: credencial.id,
-        username: credencial.username,
-        descripcion: credencial.descripcion,
-      },
-      message: 'Credencial docente creada exitosamente',
     });
   } catch (error) {
-    console.error('Error al crear credencial:', error);
-    return NextResponse.json({ error: 'Error interno del servidor' }, { status: 500 });
+    return jsonError(toApiError(error));
   }
 }

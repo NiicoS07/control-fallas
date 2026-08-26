@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/lib/api/client";
 
 import { useEffect, useState, type ReactNode } from "react";
 import {
@@ -176,7 +177,7 @@ export default function EstadisticasPage() {
         setLoading(true);
         setError(null);
 
-        const response = await fetch('/api/estadisticas/dashboard', {
+        const response = await apiFetch('/api/estadisticas/dashboard', {
           cache: 'no-store'
         });
 
@@ -204,7 +205,7 @@ export default function EstadisticasPage() {
   useEffect(() => {
     const cargarLaboratorios = async () => {
       try {
-        const res = await fetch("/api/laboratorios", { cache: "no-store" });
+        const res = await apiFetch("/api/laboratorios", { cache: "no-store" });
         if (!res.ok) throw new Error(String(res.status));
         const data = await res.json();
         setLaboratorios(data);
@@ -235,7 +236,7 @@ export default function EstadisticasPage() {
         if (filtrosExport.fechaFin) params.append('fechaFin', filtrosExport.fechaFin);
         if (filtrosExport.laboratorioId) params.append('laboratorioId', filtrosExport.laboratorioId);
 
-        const res = await fetch(`/api/reportes/tickets/export?${params.toString()}`, { signal: controller.signal });
+        const res = await apiFetch(`/api/reportes/tickets/export?${params.toString()}`, { signal: controller.signal });
         if (!res.ok) throw new Error(String(res.status));
         const data = await res.json();
         setPreviewCount(data.total ?? null);
@@ -275,7 +276,7 @@ export default function EstadisticasPage() {
       if (filtrosExport.fechaFin) params.append("fechaFin", filtrosExport.fechaFin);
       if (filtrosExport.laboratorioId) params.append("laboratorioId", filtrosExport.laboratorioId);
 
-      const response = await fetch(`/api/reportes/tickets/export?${params.toString()}`);
+      const response = await apiFetch(`/api/reportes/tickets/export?${params.toString()}`);
 
       if (!response.ok) {
         const errorData = await response.json();

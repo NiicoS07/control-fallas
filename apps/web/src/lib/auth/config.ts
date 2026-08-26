@@ -1,30 +1,20 @@
-import { NextAuthOptions } from 'next-auth';
+import { randomUUID } from 'crypto';
+import type { NextAuthOptions } from 'next-auth';
 import CredentialsProvider from 'next-auth/providers/credentials';
+import { PrincipalKind, RevocationReason } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { verifyPassword } from './password';
-import { RolUsuario } from '@prisma/client';
-import './session-cache'; // Inicializar caché global
-
-// Cache simple para validación de usuarios (evitar consultas DB en cada request)
-// Se limpia cada 30 segundos
-const CACHE_DURATION = 30 * 1000; // 30 segundos
-
-// Obtener cache global
-const getUserValidationCache = () => {
-  return (global as any).userValidationCache as Map<string, { isValid: boolean; timestamp: number }>;
-};
 
 export const authOptions: NextAuthOptions = {
   secret: process.env.NEXTAUTH_SECRET,
   session: {
     strategy: 'jwt',
-    maxAge: 30 * 24 * 60 * 60, // 30 días
+    maxAge: 30 * 24 * 60 * 60,
   },
   pages: {
     signIn: '/auth/login',
     error: '/auth/error',
   },
-  // Eliminar configuración personalizada de cookies para usar los defaults de NextAuth
   providers: [
     CredentialsProvider({
       name: 'Credentials',
@@ -33,166 +23,130 @@ export const authOptions: NextAuthOptions = {
         password: { label: 'Password', type: 'password' },
       },
       async authorize(credentials) {
-        console.log('🔐 Authorize - inicio');
+        if (!credentials?.email || !credentials.password) return null;
 
-        if (!credentials?.email || !credentials?.password) {
-          console.error('❌ Credenciales faltantes');
-          throw new Error('Credenciales inválidas');
-        }
-
-        console.log('📧 Email recibido:', credentials.email);
-
-        // Buscar usuario
-        const usuario = await prisma.usuario.findUnique({
-          where: { email: credentials.email },
+        // Global unique email resolves identity first; tenant is derived only
+        // after password verification succeeds.
+        const user = await prisma.usuario.findUnique({
+          where: { email: credentials.email.trim().toLowerCase() },
+          include: { authCredential: true },
         });
-
-        if (!usuario) {
-          console.error('❌ Usuario no encontrado:', credentials.email);
-          throw new Error('Usuario no encontrado');
+        const passwordHash = user?.authCredential?.passwordHash;
+        if (!user || !passwordHash || !(await verifyPassword(credentials.password, passwordHash))) {
+          return null;
         }
+        const tenant = user.tenantId
+          ? await prisma.tenant.findUnique({
+              where: { id: user.tenantId },
+              select: { slug: true, activo: true },
+            })
+          : null;
+        // Password already verified above: distinguishing account status here
+        // does not enable email/password enumeration.
+        if (!user.activo) throw new Error('ACCOUNT_DEACTIVATED');
+        if (!user.emailVerificado) throw new Error('ACCOUNT_UNVERIFIED');
+        if (user.tenantId && !tenant?.activo) throw new Error('TENANT_INACTIVE');
 
-        console.log('✅ Usuario encontrado:', usuario.email);
-
-        // Verificar que la cuenta esté activa
-        if (!usuario.activo) {
-          console.error('❌ Cuenta desactivada');
-          throw new Error('Esta cuenta ha sido desactivada');
-        }
-
-        // Verificar que el email esté verificado
-        if (!usuario.emailVerificado) {
-          console.error('❌ Email no verificado');
-          throw new Error('Debes activar tu cuenta antes de iniciar sesión. Revisa tu email.');
-        }
-
-        // Verificar contraseña
-        const isValid = await verifyPassword(credentials.password, usuario.passwordHash);
-
-        if (!isValid) {
-          console.error('❌ Contraseña incorrecta');
-          throw new Error('Contraseña incorrecta');
-        }
-
-        console.log('✅ Contraseña válida, autorizando...');
-
-        // Actualizar último acceso
-        await prisma.usuario.update({
-          where: { id: usuario.id },
-          data: { ultimoAcceso: new Date() },
-        });
-
-        const userReturn = {
-          id: usuario.id,
-          email: usuario.email,
-          name: `${usuario.nombre} ${usuario.apellido || ''}`.trim(),
-          rol: usuario.rol,
-        };
-
-        console.log('✅ Authorize exitoso, retornando usuario');
-        return userReturn;
+        await prisma.usuario.update({ where: { id: user.id }, data: { ultimoAcceso: new Date() } });
+        return {
+          id: user.id,
+          email: user.email,
+          name: `${user.nombre} ${user.apellido || ''}`.trim(),
+          rol: user.rol,
+          tenantId: user.tenantId,
+          tenantSlug: tenant?.slug ?? null,
+          authEpoch: user.authEpoch,
+          sessionId: randomUUID(),
+        } as never;
       },
     }),
   ],
   callbacks: {
-    async jwt({ token, user, trigger }) {
-      console.log('🎫 JWT Callback - trigger:', trigger, 'user:', !!user, 'token.sub:', token.sub);
-
+    async jwt({ token, user }) {
       if (user) {
-        console.log('👤 Agregando datos de usuario al token:', user.id, user.email);
+        const source = user as unknown as Record<string, unknown>;
         token.id = user.id;
-        token.rol = (user as any).rol;
+        token.rol = source.rol;
         token.email = user.email;
         token.name = user.name;
+        token.tenantId = source.tenantId;
+        token.tenantSlug = source.tenantSlug;
+        token.authEpoch = source.authEpoch;
+        token.sessionId = source.sessionId;
+        token.jti = source.sessionId as string;
+        token.principalKind = 'USER';
       }
 
-      // Validar que el usuario siga existiendo y esté activo (con cache)
-      if (token.id) {
-        const userId = token.id as string;
-        const now = Date.now();
-        const cache = getUserValidationCache();
-        const cached = cache.get(userId);
+      const userId = typeof token.id === 'string' ? token.id : token.sub;
+      const sessionId =
+        typeof token.sessionId === 'string'
+          ? token.sessionId
+          : typeof token.jti === 'string'
+            ? token.jti
+            : undefined;
+      if (!userId || !sessionId || typeof token.authEpoch !== 'number') return null as never;
 
-        // Si hay cache válido, usarlo
-        if (cached && (now - cached.timestamp) < CACHE_DURATION) {
-          if (!cached.isValid) {
-            console.error('❌ Usuario inactivo (cache), invalidando sesión');
-            return null as any;
-          }
-        } else {
-          // Si no hay cache o expiró, consultar DB
-          try {
-            const usuario = await prisma.usuario.findUnique({
-              where: { id: userId },
-              select: { id: true, activo: true, emailVerificado: true },
-            });
+      const [current, revoked] = await Promise.all([
+        prisma.usuario.findUnique({
+          where: { id: userId },
+          include: { tenant: { select: { slug: true, activo: true } } },
+        }),
+        prisma.sessionRevocation.findUnique({ where: { sessionId }, select: { controlId: true } }),
+      ]);
 
-            const isValid = usuario && usuario.activo;
-
-            // Actualizar cache
-            cache.set(userId, { isValid: !!isValid, timestamp: now });
-
-            // Si el usuario no existe o está inactivo, invalidar el token
-            if (!isValid) {
-              console.error('❌ Usuario inactivo o eliminado, invalidando sesión');
-              return null as any; // Esto forzará el cierre de sesión
-            }
-          } catch (error) {
-            console.error('Error validando usuario en JWT callback:', error);
-          }
-        }
+      if (
+        !current ||
+        !current.activo ||
+        !current.emailVerificado ||
+        (current.tenant && !current.tenant.activo) ||
+        revoked ||
+        current.authEpoch !== token.authEpoch ||
+        current.tenantId !== token.tenantId
+      ) {
+        return null as never;
       }
 
-      console.log('🎫 Token final:', { id: token.id, email: token.email, rol: token.rol, sub: token.sub });
+      token.rol = current.rol;
+      token.tenantSlug = current.tenant?.slug ?? null;
       return token;
     },
     async session({ session, token }) {
-      console.log('📦 Session Callback - token:', { id: token.id, email: token.email });
-
-      if (session.user) {
-        (session.user as any).id = token.id;
-        (session.user as any).rol = token.rol;
-      }
-
-      console.log('📦 Session final:', session.user);
+      if (!session.user) return session;
+      const target = session.user as unknown as Record<string, unknown>;
+      target.id = token.id;
+      target.rol = token.rol;
+      target.tenantId = token.tenantId;
+      target.tenantSlug = token.tenantSlug;
+      target.authEpoch = token.authEpoch;
+      target.sessionId = token.sessionId;
       return session;
     },
     async redirect({ url, baseUrl }) {
-      console.log('🔄 Redirect callback:', { url, baseUrl });
-
-      // Si la URL ya es del mismo dominio, usarla
-      if (url.startsWith(baseUrl)) {
-        console.log('✅ Retornando URL completa:', url);
-        return url;
-      }
-      // Si es una ruta relativa, agregarle la base
-      if (url.startsWith('/')) {
-        const fullUrl = `${baseUrl}${url}`;
-        console.log('✅ Retornando URL construida:', fullUrl);
-        return fullUrl;
-      }
-      // Por defecto, ir a inicio
-      const defaultUrl = `${baseUrl}/inicio`;
-      console.log('✅ Retornando URL por defecto:', defaultUrl);
-      return defaultUrl;
+      if (url.startsWith(baseUrl)) return url;
+      if (url.startsWith('/')) return `${baseUrl}${url}`;
+      return `${baseUrl}/inicio`;
     },
   },
   events: {
-    async signIn({ user }) {
-      console.log(`Usuario ${user.email} inició sesión`);
-
-      // Actualizar último acceso
-      try {
-        await prisma.usuario.update({
-          where: { id: user.id },
-          data: { ultimoAcceso: new Date() },
-        });
-      } catch (error) {
-        console.error('Error actualizando último acceso:', error);
-      }
-    },
     async signOut({ token }) {
-      console.log(`Usuario ${token.email} cerró sesión`);
+      const userId = typeof token.id === 'string' ? token.id : token.sub;
+      const sessionId =
+        typeof token.sessionId === 'string'
+          ? token.sessionId
+          : typeof token.jti === 'string'
+            ? token.jti
+            : undefined;
+      if (!userId || !sessionId || typeof token.authEpoch !== 'number') return;
+      await prisma.sessionRevocation.create({
+        data: {
+          sessionId,
+          principalKind: PrincipalKind.USER,
+          principalId: userId,
+          tenantId: typeof token.tenantId === 'string' ? token.tenantId : null,
+          authEpoch: token.authEpoch,
+          reason: RevocationReason.LOGOUT,
+        },
+      }).catch(() => undefined);
     },
   },
 };

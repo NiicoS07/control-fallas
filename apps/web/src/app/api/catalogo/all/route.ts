@@ -1,87 +1,22 @@
-import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { NextRequest } from 'next/server';
+import { ApiError, jsonError, jsonSuccess, toApiError } from '@/lib/api/rest';
+import { authenticateRequest } from '@/lib/auth/session';
+import { prisma } from '@/lib/prisma';
 
-// GET /api/catalogo/all - Obtener todo el catálogo en una sola llamada
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    // Cargar todos los tipos de equipo
-    const tipos = await prisma.tipoEquipo.findMany({
-      select: {
-        id: true,
-        nombre: true,
-        icono: true,
-        allowLaboratorio: true,
-        allowAula: true,
-        allowSinUbicacion: true,
-        allowRolDocente: true,
-        maxPorLaboratorio: true,
-        maxPorAula: true,
-      },
-      orderBy: { nombre: "asc" },
-    });
-
-    // Cargar todas las marcas con sus vínculos a tipos
-    const marcasTipos = await prisma.marcaTipo.findMany({
-      select: {
-        marcaId: true,
-        tipoId: true,
-        marca: {
-          select: {
-            id: true,
-            nombre: true,
-          },
-        },
-      },
-      orderBy: {
-        marca: {
-          nombre: "asc",
-        },
-      },
-    });
-
-    // Cargar todos los modelos
-    const modelos = await prisma.modelo.findMany({
-      select: {
-        id: true,
-        nombre: true,
-        marcaId: true,
-        tipoId: true,
-      },
-      orderBy: { nombre: "asc" },
-    });
-
-    // Organizar marcas por tipo
+    const principal = await authenticateRequest(req);
+    if (!principal.tenantId) throw new ApiError(403, 'FORBIDDEN', 'Operacion no autorizada');
+    const tenantId = principal.tenantId;
+    const [tipos, marcasTipos, modelos] = await Promise.all([
+      prisma.tipoEquipo.findMany({ where: { tenantId }, orderBy: { nombre: 'asc' } }),
+      prisma.marcaTipo.findMany({ where: { tenantId }, select: { marcaId: true, tipoId: true, marca: { select: { id: true, nombre: true } } } }),
+      prisma.modelo.findMany({ where: { tenantId }, select: { id: true, nombre: true, marcaId: true, tipoId: true }, orderBy: { nombre: 'asc' } }),
+    ]);
     const marcasPorTipo: Record<number, Array<{ id: number; nombre: string }>> = {};
-    marcasTipos.forEach((mt) => {
-      if (!marcasPorTipo[mt.tipoId]) {
-        marcasPorTipo[mt.tipoId] = [];
-      }
-      marcasPorTipo[mt.tipoId].push(mt.marca);
-    });
-
-    // Organizar modelos por marca y tipo
+    for (const link of marcasTipos) (marcasPorTipo[link.tipoId] ??= []).push(link.marca);
     const modelosPorMarcaTipo: Record<string, Array<{ id: number; nombre: string }>> = {};
-    modelos.forEach((modelo) => {
-      const key = `${modelo.marcaId}-${modelo.tipoId}`;
-      if (!modelosPorMarcaTipo[key]) {
-        modelosPorMarcaTipo[key] = [];
-      }
-      modelosPorMarcaTipo[key].push({
-        id: modelo.id,
-        nombre: modelo.nombre,
-      });
-    });
-
-    return NextResponse.json({
-      tipos,
-      marcasPorTipo,
-      modelosPorMarcaTipo,
-    });
-  } catch (error) {
-    console.error("Error loading catalog:", error);
-    return NextResponse.json(
-      { error: "Error al cargar el catálogo" },
-      { status: 500 }
-    );
-  }
+    for (const model of modelos) (modelosPorMarcaTipo[`${model.marcaId}-${model.tipoId}`] ??= []).push({ id: model.id, nombre: model.nombre });
+    return jsonSuccess({ tipos, marcasPorTipo, modelosPorMarcaTipo });
+  } catch (error) { return jsonError(toApiError(error)); }
 }

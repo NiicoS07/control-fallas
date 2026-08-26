@@ -1,176 +1,69 @@
-import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
-import { registrarAuditoria, obtenerInfoRequest } from '@/lib/audit';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth/config';
+import { NextRequest } from 'next/server';
+import { PrincipalKind, TipoPisoEnum } from '@prisma/client';
+import { withIdempotency } from '@/lib/api/idempotency';
+import { ApiError, emptyOutcome, jsonError, jsonSuccess, successOutcome, toApiError } from '@/lib/api/rest';
+import {
+  AggregateType, DomainEventType, actorFromPrincipal, emitDomainEvents, floorQueryKeys, floorScopes,
+} from '@/lib/api/realtime-events';
+import { numericId } from '@/lib/api/ticket-command';
+import { authorize, requireTenant } from '@/lib/auth/authorize';
+import { authenticateRequest } from '@/lib/auth/session';
+import { prisma } from '@/lib/prisma';
 
-// ✅ Obtener un piso por ID
-export async function GET(
-  _req: Request,
-  { params }: { params: { id: string } }
-) {
-  const id = Number(params.id);
-  if (isNaN(id))
-    return NextResponse.json({ error: "ID inválido." }, { status: 400 });
-
-  try {
-    const piso = await prisma.piso.findUnique({
-      where: { id },
-      include: {
-        laboratorios: {
-          select: { id: true, nombre: true, numero: true, layoutJson: true },
-        },
-      },
-    });
-
-    if (!piso)
-      return NextResponse.json({ error: "Piso no encontrado." }, { status: 404 });
-
-    return NextResponse.json(piso);
-  } catch (error) {
-    console.error("Error al obtener piso:", error);
-    return NextResponse.json(
-      { error: "Error al obtener piso" },
-      { status: 500 }
-    );
-  }
+/** Authz resolves before any Idempotency-Key lookup or claim; a rejected principal contributes zero command outcomes. */
+async function authorizeFloorCommand(tenantId: string, id: number) {
+  const snapshot = await prisma.piso.findUnique({ where: { tenantId_id: { tenantId, id } }, select: { tenantId: true } });
+  if (!snapshot) throw new ApiError(404, 'NOT_FOUND', 'Piso no encontrado');
+  return snapshot;
 }
 
-// ✅ Actualizar piso (admite actualizaciones parciales)
-export async function PUT(
-  req: Request,
-  { params }: { params: { id: string } }
-) {
-  const id = Number(params.id);
-  if (isNaN(id))
-    return NextResponse.json({ error: "ID inválido." }, { status: 400 });
-
-  try {
-    const body = await req.json();
-
-    // 🔹 validación básica
-    if (!body || typeof body !== "object") {
-      return NextResponse.json({ error: "Cuerpo inválido." }, { status: 400 });
-    }
-
-    // 🔹 construir dinámicamente los campos a actualizar
-    const data: any = {};
-
-    if (body.nombre) data.nombre = body.nombre;
-    
-    if (body.numero !== undefined) data.numero = Number(body.numero);
-    if (body.tipo !== undefined) {
-      const tipoValido = ["LABORATORIO", "AULA"];
-      if (!tipoValido.includes(body.tipo)) {
-        return NextResponse.json(
-          { error: "Tipo de piso inválido." },
-          { status: 400 }
-        );
-      }
-      data.tipo = body.tipo;
-    }
-
-    // 🔹 soportar layouts o datos en JSON
-    if (body.layoutJson !== undefined) data.layoutJson = body.layoutJson;
-
-    // 🔹 si no hay nada para actualizar, error
-    if (Object.keys(data).length === 0) {
-      return NextResponse.json(
-        { error: "No se proporcionaron campos válidos para actualizar." },
-        { status: 400 }
-      );
-    }
-
-    const piso = await prisma.piso.update({
-      where: { id },
-      data,
-    });
-
-    // Publicar evento de actualización
-    try {
-      const { publishEvent } = await import('@/lib/realtime/publisher');
-      await publishEvent('pisos-updated', {
-        type: 'piso-updated',
-        pisoId: id,
-        hasLayoutChange: body.layoutJson !== undefined,
-      });
-      console.log('📢 Evento publicado: piso-updated', id);
-    } catch (e) {
-      console.warn('No se pudo publicar evento de actualización:', e);
-    }
-
-    // Registrar auditoría
-    const session = await getServerSession(authOptions);
-    const { ipAddress, userAgent } = obtenerInfoRequest(req);
-    await registrarAuditoria({
-      accion: 'ACTUALIZAR',
-      entidad: 'Piso',
-      entidadId: id,
-      usuarioId: (session?.user as any)?.id || null,
-      usuarioNombre: session?.user?.name || 'Sistema',
-      usuarioTipo: (session?.user as any)?.rol || 'ADMIN',
-      descripcion: `Piso ID ${id} actualizado`,
-      metadata: { cambios: body },
-      ipAddress,
-      userAgent,
-    });
-
-    return NextResponse.json(piso);
-  } catch (error) {
-    console.error("Error al actualizar piso:", error);
-    return NextResponse.json(
-      { error: "Error al actualizar piso" },
-      { status: 500 }
-    );
-  }
+export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
+  try { const principal = await authenticateRequest(req); const id = numericId(params.id); const item = await prisma.piso.findUnique({ where: { id }, include: { laboratorios: { include: { equipos: true } }, aulas: { include: { equipos: true } } } });
+    if (!item) throw new ApiError(404, 'NOT_FOUND', 'Piso no encontrado'); authorize(principal, 'SPACE_READ', { ...item, credentialIds: [...item.laboratorios.flatMap((space) => space.equipos), ...item.aulas.flatMap((space) => space.equipos)].map((equipment) => equipment.credencialDocenteId).filter((credentialId): credentialId is string => Boolean(credentialId)) }); return jsonSuccess(item);
+  } catch (error) { return jsonError(toApiError(error)); }
 }
-
-// ✅ Eliminar un piso
-export async function DELETE(
-  _req: Request,
-  { params }: { params: { id: string } }
-) {
-  const id = Number(params.id);
-  if (isNaN(id))
-    return NextResponse.json({ error: "ID inválido." }, { status: 400 });
-
-  try {
-    await prisma.piso.delete({ where: { id } });
-
-    // Publicar evento de eliminación
-    try {
-      const { publishEvent } = await import('@/lib/realtime/publisher');
-      await publishEvent('pisos-updated', {
-        type: 'piso-deleted',
-        pisoId: id,
-      });
-      console.log('📢 Evento publicado: piso-deleted', id);
-    } catch (e) {
-      console.warn('No se pudo publicar evento de eliminación:', e);
-    }
-
-    // Registrar auditoría
-    const session = await getServerSession(authOptions);
-    const { ipAddress, userAgent } = obtenerInfoRequest(_req);
-    await registrarAuditoria({
-      accion: 'ELIMINAR',
-      entidad: 'Piso',
-      entidadId: id,
-      usuarioId: (session?.user as any)?.id || null,
-      usuarioNombre: session?.user?.name || 'Sistema',
-      usuarioTipo: (session?.user as any)?.rol || 'ADMIN',
-      descripcion: `Piso ID ${id} eliminado`,
-      metadata: {},
-      ipAddress,
-      userAgent,
-    });
-
-    return NextResponse.json({ ok: true });
-  } catch (error) {
-    console.error("Error al eliminar piso:", error);
-    return NextResponse.json(
-      { error: "Error al eliminar piso" },
-      { status: 500 }
-    );
-  }
+export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
+  try { const principal = await authenticateRequest(req); const id = numericId(params.id); const tenantId = requireTenant(principal);
+    authorize(principal, 'ADMIN', await authorizeFloorCommand(tenantId, id));
+    const body = await req.json().catch(() => ({}));
+    return withIdempotency({ request: req, routeId: 'floor.update', principalKind: PrincipalKind.USER, principalId: principal.id, body,
+      execute: async (tx, context) => {
+        if (body.tipo !== undefined && !Object.values(TipoPisoEnum).includes(body.tipo)) throw new ApiError(400, 'BAD_REQUEST', 'Tipo de piso invalido');
+        if (body.numero !== undefined && !Number.isInteger(Number(body.numero))) throw new ApiError(400, 'BAD_REQUEST', 'Numero invalido');
+        const current = await tx.piso.findUnique({ where: { tenantId_id: { tenantId, id } } }); if (!current) throw new ApiError(404, 'NOT_FOUND', 'Piso no encontrado');
+        const cas = await tx.piso.updateMany({ where: { tenantId, id, version: current.version }, data: {
+          ...(typeof body.nombre === 'string' ? { nombre: body.nombre.trim() } : {}), ...(body.numero !== undefined ? { numero: Number(body.numero) } : {}),
+          ...(body.tipo !== undefined ? { tipo: body.tipo } : {}), ...(body.layoutJson !== undefined ? { layoutJson: body.layoutJson } : {}), version: { increment: 1 } } });
+        if (cas.count !== 1) throw new ApiError(409, 'CONFLICT', 'El piso fue modificado por otra operacion, reintente');
+        const updated = await tx.piso.findUniqueOrThrow({ where: { tenantId_id: { tenantId, id } } });
+        // A floor has no parent space, so its scopes are stable across updates.
+        const scopeSet = floorScopes(updated.id);
+        await emitDomainEvents(tx, tenantId, context, actorFromPrincipal(principal), [{
+          aggregateType: AggregateType.FLOOR, aggregateId: String(updated.id), aggregateVersion: updated.version,
+          type: DomainEventType.FloorChanged, changeKinds: ['updated'],
+          beforeScopes: scopeSet, afterScopes: scopeSet,
+          queryKeys: floorQueryKeys(tenantId, updated.id),
+          payload: { pisoId: updated.id, nombre: updated.nombre, numero: updated.numero, tipo: updated.tipo },
+        }]);
+        return successOutcome(updated, context.meta); } });
+  } catch (error) { return jsonError(toApiError(error)); }
+}
+export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
+  try { const principal = await authenticateRequest(req); const id = numericId(params.id); const tenantId = requireTenant(principal);
+    authorize(principal, 'ADMIN', await authorizeFloorCommand(tenantId, id));
+    return withIdempotency({ request: req, routeId: 'floor.delete', principalKind: PrincipalKind.USER, principalId: principal.id, body: {},
+    execute: async (tx, context) => { const current = await tx.piso.findUnique({ where: { tenantId_id: { tenantId, id } }, include: { laboratorios: { select: { id: true } }, aulas: { select: { id: true } } } });
+      if (!current) throw new ApiError(404, 'NOT_FOUND', 'Piso no encontrado');
+      if (current.laboratorios.length || current.aulas.length) throw new ApiError(409, 'CONFLICT', 'El piso contiene espacios');
+      const cas = await tx.piso.deleteMany({ where: { tenantId, id, version: current.version } });
+      if (cas.count !== 1) throw new ApiError(409, 'CONFLICT', 'El piso fue modificado por otra operacion, reintente');
+      await emitDomainEvents(tx, tenantId, context, actorFromPrincipal(principal), [{
+        aggregateType: AggregateType.FLOOR, aggregateId: String(id), aggregateVersion: current.version + 1,
+        type: DomainEventType.FloorChanged, changeKinds: ['deleted'],
+        beforeScopes: floorScopes(id), afterScopes: [],
+        queryKeys: floorQueryKeys(tenantId, id),
+        payload: { pisoId: id },
+      }]);
+      return emptyOutcome(); } });
+  } catch (error) { return jsonError(toApiError(error)); }
 }

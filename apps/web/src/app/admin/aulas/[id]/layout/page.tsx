@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/lib/api/client";
 
 import { useEffect, useState, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -63,7 +64,7 @@ export default function LayoutAulaPage() {
   useEffect(() => {
     async function fetchData() {
       try {
-        const aulaRes = await fetch(`/api/aulas/${aulaId}`, { cache: "no-store" });
+        const aulaRes = await apiFetch(`/api/aulas/${aulaId}`, { cache: "no-store" });
         const aulaData = await aulaRes.json();
         setAula(aulaData);
 
@@ -171,7 +172,7 @@ export default function LayoutAulaPage() {
         }))
       );
 
-      const res = await fetch(`/api/aulas/${aulaId}`, {
+      const res = await apiFetch(`/api/aulas/${aulaId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ layoutJson: cleanGrid }),

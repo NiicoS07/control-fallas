@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/lib/api/client";
 
 import { useEffect, useState, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -143,7 +144,7 @@ export default function LayoutLaboratorioPage() {
   useEffect(() => {
     async function fetchData() {
       try {
-        const labRes = await fetch(`/api/laboratorios/${labId}`, { cache: "no-store" });
+        const labRes = await apiFetch(`/api/laboratorios/${labId}`, { cache: "no-store" });
         const labData = await labRes.json();
         setLaboratorio(labData);
 
@@ -337,12 +338,12 @@ export default function LayoutLaboratorioPage() {
       );
 
       // 2. Obtener equipos asignados al laboratorio y cambiarlos a INACTIVO
-      const equiposRes = await fetch(`/api/equipos_api?laboratorioId=${labId}`, { cache: "no-store" });
+      const equiposRes = await apiFetch(`/api/equipos_api?laboratorioId=${labId}`, { cache: "no-store" });
       const equiposAsignados = await equiposRes.json();
 
       // 3. Desasignar todos los equipos del laboratorio
       for (const equipo of equiposAsignados) {
-        await fetch(`/api/equipos_api/${equipo.id}`, {
+        await apiFetch(`/api/equipos_api/${equipo.id}`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -353,7 +354,7 @@ export default function LayoutLaboratorioPage() {
       }
 
       // 4. Guardar el layout limpio
-      const res = await fetch(`/api/laboratorios/${labId}`, {
+      const res = await apiFetch(`/api/laboratorios/${labId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ layoutJson: cleanGrid }),

@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch, apiJson } from "@/lib/api/client";
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -192,13 +193,13 @@ export default function AsignarEquiposPage() {
 
     // Fetch datos actualizados del equipo y credenciales (si es DOCENTE)
     try {
-      const res = await fetch(`/api/equipos_api/${equipo.id}`, { cache: "no-store" });
+      const res = await apiFetch(`/api/equipos_api/${equipo.id}`, { cache: "no-store" });
       const equipoActualizado = await res.json();
       setEquipoSeleccionado(equipoActualizado);
 
       // Si es equipo DOCENTE, cargar credenciales disponibles
       if (equipoActualizado.rol === "DOCENTE") {
-        const credsRes = await fetch('/api/credenciales-docente', { cache: 'no-store' });
+        const credsRes = await apiFetch('/api/credenciales-docente', { cache: 'no-store' });
         if (credsRes.ok) {
           const credsData = await credsRes.json();
           setCredenciales(credsData);
@@ -231,7 +232,7 @@ export default function AsignarEquiposPage() {
 
     setAsignandoCredencial(true);
     try {
-      const res = await fetch(`/api/equipos_api/${equipoId}`, {
+      const res = await apiFetch(`/api/equipos_api/${equipoId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ credencialDocenteId: credencialId }),
@@ -243,7 +244,7 @@ export default function AsignarEquiposPage() {
         toast.success(credencialId ? 'Credencial asignada' : 'Credencial removida');
 
         // Recargar el equipo para obtener la credencial actualizada
-        const resActualizado = await fetch(`/api/equipos_api/${equipoId}`, { cache: "no-store" });
+        const resActualizado = await apiFetch(`/api/equipos_api/${equipoId}`, { cache: "no-store" });
         const equipoConCredencial = await resActualizado.json();
         setEquipoSeleccionado(equipoConCredencial);
       } else {
@@ -257,10 +258,21 @@ export default function AsignarEquiposPage() {
     }
   }
 
+  /** Notifies sibling windows (MapaPisos, etc.) after a mutation has actually confirmed. */
+  function notificarOtrasVentanas() {
+    try {
+      const bc = new BroadcastChannel('equipos-updated');
+      bc.postMessage({ type: 'laboratorio-updated', laboratorioId: labId, timestamp: Date.now() });
+      setTimeout(() => bc.close(), 100);
+    } catch (e) {
+      console.warn('No se pudo publicar evento:', e);
+    }
+  }
+
   async function fetchData(showLoading = true) {
     if (showLoading) setLoading(true);
     try {
-      const labRes = await fetch(`/api/laboratorios/${labId}`, { cache: "no-store" });
+      const labRes = await apiFetch(`/api/laboratorios/${labId}`, { cache: "no-store" });
       const labData = await labRes.json();
 
       if (!labData.layoutJson || labData.layoutJson.length === 0) {
@@ -284,7 +296,7 @@ export default function AsignarEquiposPage() {
 
       // Verificar tickets abiertos/en curso en el laboratorio
       try {
-        const ticketsRes = await fetch(`/api/tickets?laboratorioId=${labId}`, { cache: "no-store" });
+        const ticketsRes = await apiFetch(`/api/tickets?laboratorioId=${labId}`, { cache: "no-store" });
         if (ticketsRes.ok) {
           const tickets = await ticketsRes.json();
           const abiertos = (tickets || []).filter(
@@ -319,7 +331,7 @@ export default function AsignarEquiposPage() {
     setLoadingEquipos(true);
     try {
       // Siempre traer equipos ACTIVO e INACTIVO, con todos los estados técnicos
-      const res = await fetch(
+      const res = await apiFetch(
         `/api/equipos_api?estadosOperativos=ACTIVO,INACTIVO&estadosTecnicos=OK,FALLA_REPORTADA,EN_REPARACION,REPARADO`,
         { cache: "no-store" }
       );
@@ -412,23 +424,13 @@ export default function AsignarEquiposPage() {
       resetAutoAssignSelection();
       setAutoAssignOpen(false);
 
-      // Persistir
-      const updateLab = fetch(`/api/laboratorios/${labId}`, {
+      // Un solo comando de layout: el servidor reconcilia FK y estado de todos
+      // los equipos asignados atomicamente contra el grid propuesto.
+      await apiJson(`/api/laboratorios/${labId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ layoutJson: newGrid }),
       });
-      const updateEquipos = asignados.map((eq) =>
-        fetch(`/api/equipos_api/${eq.id}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            laboratorioId: labId,
-            estadoOperativo: eq.estadoOperativo === "DADO_BAJA" ? "DADO_BAJA" : "ACTIVO",
-          }),
-        })
-      );
-      await Promise.all([updateLab, ...updateEquipos]);
 
       toast.success(`Equipos asignados automáticamente: ${asignados.length}`);
       if (noAsignados.length > 0) {
@@ -438,7 +440,8 @@ export default function AsignarEquiposPage() {
       }
     } catch (error) {
       console.error("Error asignando automáticamente:", error);
-      toast.error("No se pudieron asignar los equipos automáticamente.");
+      toast.error("No se pudieron asignar los equipos; se restauro el estado del servidor.");
+      await fetchData();
     } finally {
       setAutoAssigning(false);
     }
@@ -484,29 +487,20 @@ export default function AsignarEquiposPage() {
         return merged;
       });
 
-      // Persistir
-      const updateLab = fetch(`/api/laboratorios/${labId}`, {
+      // Un solo comando de layout: el servidor desasigna y ajusta el estado de
+      // todos los equipos removidos atomicamente contra el grid vacio.
+      await apiJson(`/api/laboratorios/${labId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ layoutJson: updatedGrid }),
       });
-      const updateEquipos = equiposActualizados.map((eq) =>
-        fetch(`/api/equipos_api/${eq.id}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            laboratorioId: null,
-            estadoOperativo: eq.estadoOperativo,
-          }),
-        })
-      );
-      await Promise.all([updateLab, ...updateEquipos]);
 
       toast.success(`Equipos removidos: ${equiposActualizados.length}`);
       resetRemoveAllModal();
     } catch (error) {
       console.error("Error al quitar todos los equipos:", error);
-      toast.error("No se pudieron quitar los equipos.");
+      toast.error("No se pudieron quitar los equipos; se restauro el estado del servidor.");
+      await fetchData();
     } finally {
       setRemovingAll(false);
     }
@@ -617,7 +611,7 @@ export default function AsignarEquiposPage() {
   }
 
   // Manejar drop en zona de equipos disponibles (para desasignar)
-  function handleDropToAvailableZone(e: React.DragEvent) {
+  async function handleDropToAvailableZone(e: React.DragEvent) {
     e.preventDefault();
     setIsOverDropZone(false);
 
@@ -661,45 +655,24 @@ export default function AsignarEquiposPage() {
     const mensaje = nuevoEstadoOperativo === "INACTIVO"
       ? "Equipo removido y cambiado a INACTIVO"
       : `Equipo removido del laboratorio (mantiene estado: ${nuevoEstadoOperativo})`;
-    toast.success(mensaje);
 
-    // ✅ GUARDAR EN BACKGROUND (no bloqueante)
-    const updatePromises = [
-      fetch(`/api/laboratorios/${labId}`, {
+    try {
+      // El PUT de layout es el comando compuesto autoritativo: el servidor
+      // reconcilia la FK y el estado operativo del equipo en la misma
+      // transaccion que persiste el grid, todo o nada.
+      await apiJson(`/api/laboratorios/${labId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ layoutJson: updatedGrid }),
-      }),
-      fetch(`/api/equipos_api/${draggedEquipo.id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          estadoOperativo: nuevoEstadoOperativo,
-          laboratorioId: null,
-        }),
-      })
-    ];
-
-    Promise.all(updatePromises)
-      .then(() => {
-        // Publicar evento SOLO para otras ventanas
-        try {
-          const bc = new BroadcastChannel('equipos-updated');
-          bc.postMessage({
-            type: 'laboratorio-updated',
-            laboratorioId: labId,
-            timestamp: Date.now()
-          });
-          console.log('📢 Evento publicado para otras ventanas');
-          setTimeout(() => bc.close(), 100);
-        } catch (e) {
-          console.warn('No se pudo publicar evento:', e);
-        }
-      })
-      .catch(err => {
-        console.error("Error guardando cambios:", err);
-        toast.error("Error al guardar, por favor recarga la página");
       });
+
+      toast.success(mensaje);
+      notificarOtrasVentanas();
+    } catch (error) {
+      console.error("Error guardando cambios:", error);
+      toast.error("No se pudo guardar el cambio; se restauro el estado del servidor");
+      await fetchData();
+    }
 
     setDraggedEquipo(null);
     setDraggedFromSlot(null);
@@ -801,83 +774,22 @@ export default function AsignarEquiposPage() {
     const mensajeAsignacion = nuevoEstadoDragged === "ACTIVO"
       ? "Equipo asignado y activado correctamente"
       : `Equipo asignado (estado: ${nuevoEstadoDragged})`;
-    toast.success(mensajeAsignacion);
 
-    // ✅ GUARDAR EN BACKGROUND (no bloqueante)
     try {
-      // 1. Guardar layout
-      const layoutPromise = fetch(`/api/laboratorios/${labId}`, {
+      // Un solo comando de layout: el servidor reconcilia FK y estado de todos
+      // los equipos afectados (incluido el swap) atomicamente contra el grid.
+      await apiJson(`/api/laboratorios/${labId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ layoutJson: updatedGrid }),
       });
 
-      // 2. Actualizar estados de equipos
-      const updatePromises = [layoutPromise];
-
-      updatePromises.push(
-        fetch(`/api/equipos_api/${draggedEquipo.id}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            estadoOperativo: nuevoEstadoDragged,
-            laboratorioId: labId,
-            _allowSetActive: true, // Permitir cambiar a ACTIVO desde el layout
-          }),
-        })
-      );
-
-      if (prevEquipo) {
-        if (draggedFromSlot) {
-          updatePromises.push(
-            fetch(`/api/equipos_api/${prevEquipo.id}`, {
-              method: "PUT",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                estadoOperativo: prevEquipo.estadoOperativo,
-                laboratorioId: labId,
-              }),
-            })
-          );
-        } else {
-          updatePromises.push(
-            fetch(`/api/equipos_api/${prevEquipo.id}`, {
-              method: "PUT",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                estadoOperativo: nuevoEstadoPrev,
-                laboratorioId: null,
-              }),
-            })
-          );
-        }
-      }
-
-      // Ejecutar todo en background sin await
-      Promise.all(updatePromises)
-        .then(() => {
-          // Publicar evento SOLO para otras ventanas (MapaPisos, etc.)
-          // NO para esta ventana (ya tenemos actualización optimista)
-          try {
-            const bc = new BroadcastChannel('equipos-updated');
-            bc.postMessage({
-              type: 'laboratorio-updated',
-              laboratorioId: labId,
-              timestamp: Date.now()
-            });
-            console.log('📢 Evento publicado para otras ventanas');
-            setTimeout(() => bc.close(), 100);
-          } catch (e) {
-            console.warn('No se pudo publicar evento:', e);
-          }
-        })
-        .catch(err => {
-          console.error("Error guardando cambios:", err);
-          toast.error("Error al guardar, por favor recarga la página");
-        });
+      toast.success(mensajeAsignacion);
+      notificarOtrasVentanas();
     } catch (error) {
       console.error("Error al asignar equipo:", error);
-      toast.error("Error al asignar el equipo");
+      toast.error("No se pudo guardar la asignacion; se restauro el estado del servidor");
+      await fetchData();
     }
 
     setDraggedEquipo(null);
@@ -921,49 +833,22 @@ export default function AsignarEquiposPage() {
     const mensaje = nuevoEstado === "INACTIVO"
       ? "Equipo removido y cambiado a INACTIVO"
       : `Equipo removido del laboratorio (mantiene estado: ${nuevoEstado})`;
-    toast.success(mensaje);
 
-    // ✅ GUARDAR EN BACKGROUND (no bloqueante)
     try {
-      const updatePromises = [
-        fetch(`/api/laboratorios/${labId}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ layoutJson: updatedGrid }),
-        }),
-        fetch(`/api/equipos_api/${slot.equipoId}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            estadoOperativo: nuevoEstado,
-            laboratorioId: null,
-          }),
-        })
-      ];
+      // El PUT de layout es el comando compuesto autoritativo: reconcilia FK y
+      // estado del equipo en la misma transaccion que persiste el grid.
+      await apiJson(`/api/laboratorios/${labId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ layoutJson: updatedGrid }),
+      });
 
-      Promise.all(updatePromises)
-        .then(() => {
-          // Publicar evento SOLO para otras ventanas
-          try {
-            const bc = new BroadcastChannel('equipos-updated');
-            bc.postMessage({
-              type: 'laboratorio-updated',
-              laboratorioId: labId,
-              timestamp: Date.now()
-            });
-            console.log('📢 Evento publicado para otras ventanas');
-            setTimeout(() => bc.close(), 100);
-          } catch (e) {
-            console.warn('No se pudo publicar evento:', e);
-          }
-        })
-        .catch(err => {
-          console.error("Error guardando cambios:", err);
-          toast.error("Error al guardar, por favor recarga la página");
-        });
+      toast.success(mensaje);
+      notificarOtrasVentanas();
     } catch (error) {
       console.error("Error al quitar equipo:", error);
-      toast.error("Error al quitar el equipo");
+      toast.error("No se pudo quitar el equipo; se restauro el estado del servidor");
+      await fetchData();
     }
   }
 

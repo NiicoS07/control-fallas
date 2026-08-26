@@ -78,7 +78,13 @@ services:
     restart: unless-stopped
     environment:
       WS_PORT: 3001
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       NEXTAUTH_URL: ${NEXTAUTH_URL}
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
+      CF_INTERNAL_EVENT_KEYS: ${CF_INTERNAL_EVENT_KEYS}
+      REALTIME_MODE: ${REALTIME_MODE:-socket}
+      REALTIME_CONFIG_VERSION: ${REALTIME_CONFIG_VERSION:-1}
+      REALTIME_EFFECTIVE_AT: ${REALTIME_EFFECTIVE_AT:-2026-08-25T00:00:00.000Z}
       NODE_ENV: production
     networks:
       - internal

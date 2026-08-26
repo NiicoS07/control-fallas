@@ -1,10 +1,20 @@
 import 'dart:convert';
+import 'dart:math';
 import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 class ApiService {
   static const String baseUrl = 'https://control-fallas.dev/api';
   final FlutterSecureStorage _storage = const FlutterSecureStorage();
+
+  String _idempotencyKey() {
+    final random = Random.secure();
+    final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    final hex = bytes.map((value) => value.toRadixString(16).padLeft(2, '0')).join();
+    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+  }
 
   // Obtener token almacenado
   Future<String?> getToken() async {
@@ -50,7 +60,10 @@ class ApiService {
     try {
       final response = await http.post(
         Uri.parse('$baseUrl/auth/custom-login'),
-        headers: {'Content-Type': 'application/json'},
+        headers: {
+          'Content-Type': 'application/json',
+          'Idempotency-Key': _idempotencyKey(),
+        },
         body: jsonEncode({
           'email': email,
           'password': password,
@@ -58,22 +71,26 @@ class ApiService {
       );
 
       if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
+        final envelope = jsonDecode(response.body) as Map<String, dynamic>;
+        final data = envelope['data'] as Map<String, dynamic>;
+        final session = data['session'] as Map<String, dynamic>;
 
-        // Guardar el sessionToken como token de autenticación
-        if (data['sessionToken'] != null) {
-          await saveToken(data['sessionToken']);
+        if (session['accessToken'] != null) {
+          await saveToken(session['accessToken'] as String);
         }
 
-        // Guardar información del usuario
-        if (data['user'] != null) {
-          await saveUserInfo(data['user']);
-        }
+        await saveUserInfo({
+          'id': session['principalId'],
+          'role': data['role'],
+          'tenantSlug': data['tenantSlug'],
+          'authEpoch': session['authEpoch'],
+          'sessionId': session['sessionId'],
+        });
 
         return data;
       } else {
         final errorData = jsonDecode(response.body);
-        throw Exception(errorData['error'] ?? 'Error de autenticación: ${response.statusCode}');
+        throw Exception(errorData['error']?['message'] ?? 'Error de autenticación: ${response.statusCode}');
       }
     } catch (e) {
       throw Exception('Error al iniciar sesión: $e');

@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/lib/api/client";
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -200,7 +201,7 @@ export default function GestionEquiposPage() {
   const cargarEquipos = async () => {
     setLoadingList(true);
     try {
-      const res = await fetch("/api/equipos_api", {
+      const res = await apiFetch("/api/equipos_api", {
         cache: initialLoadDone ? "no-store" : "default" // Primera carga usa cache si existe
       });
       if (!res.ok) throw new Error(String(res.status));
@@ -217,7 +218,7 @@ export default function GestionEquiposPage() {
 
   async function cargarTipos() {
     try {
-      const arr = await fetch("/api/catalogo/tipos").then((r) => r.json());
+      const arr = await apiFetch("/api/catalogo/tipos").then((r) => r.json());
       setTipos(arr);
       if (arr.length && !tipoId) setTipoId(arr[0].id);
     } catch {
@@ -234,7 +235,7 @@ export default function GestionEquiposPage() {
       setMarcas([]);
       return;
     }
-    fetch(`/api/catalogo/marcas?tipoId=${tipoId}`)
+    apiFetch(`/api/catalogo/marcas?tipoId=${tipoId}`)
       .then((r) => r.json())
       .then((arr) => (Array.isArray(arr) ? setMarcas(arr) : setMarcas([])))
       .catch(() => setMarcas([]));
@@ -247,7 +248,7 @@ export default function GestionEquiposPage() {
       setModeloId(null);
       return;
     }
-    fetch(`/api/catalogo/modelos?marcaId=${marcaId}&tipoId=${tipoId}`)
+    apiFetch(`/api/catalogo/modelos?marcaId=${marcaId}&tipoId=${tipoId}`)
       .then((r) => r.json())
       .then((arr) => (Array.isArray(arr) ? setModelos(arr) : setModelos([])))
       .catch(() => setModelos([]));
@@ -310,7 +311,7 @@ export default function GestionEquiposPage() {
 
     if (allowDocente && rolDocente) body.rolDocente = true;
 
-    const res = await fetch("/api/equipos_api/lote", {
+    const res = await apiFetch("/api/equipos_api/lote", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -360,7 +361,7 @@ export default function GestionEquiposPage() {
         rol: editRol || null,
       };
 
-      const res = await fetch(`/api/equipos_api/${editando.id}`, {
+      const res = await apiFetch(`/api/equipos_api/${editando.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
@@ -392,7 +393,7 @@ export default function GestionEquiposPage() {
         setConfirmOpen(false);
         setGivingDownId(id);
         try {
-          const res = await fetch(`/api/equipos_api/${id}`, {
+          const res = await apiFetch(`/api/equipos_api/${id}`, {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({

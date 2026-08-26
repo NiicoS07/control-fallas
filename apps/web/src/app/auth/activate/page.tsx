@@ -1,4 +1,5 @@
 'use client';
+import { apiFetch } from "@/lib/api/client";
 
 import { useState, useEffect, Suspense, type ReactNode } from 'react';
 import Image from 'next/image';
@@ -94,16 +95,16 @@ function ActivateContent() {
 
     const verifyToken = async () => {
       try {
-        const response = await fetch('/api/auth/verify-token', {
+        const response = await apiFetch('/api/auth/verify-token', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ token }),
         });
 
-        if (response.ok) {
+        const data = await response.json();
+        if (response.ok && data.valid === true) {
           setStep('form');
         } else {
-          const data = await response.json();
           setStep('error');
           setErrorMessage(data.error || 'Token invalido o expirado');
         }
@@ -140,9 +141,12 @@ function ActivateContent() {
     setIsSubmitting(true);
 
     try {
-      const response = await fetch('/api/auth/activate', {
+      const response = await apiFetch('/api/auth/activate', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'Idempotency-Key': crypto.randomUUID(),
+        },
         body: JSON.stringify({ token, password: formData.password }),
       });
 

@@ -1,0 +1,95 @@
+const assert = require('node:assert/strict');
+const { createHmac, createHash, randomBytes } = require('node:crypto');
+const { once } = require('node:events');
+const { spawn } = require('node:child_process');
+const test = require('node:test');
+const { PrismaClient, RolUsuario } = require('@prisma/client');
+const { encode } = require('next-auth/jwt');
+const { io } = require('socket.io-client');
+
+const prisma = new PrismaClient();
+const secret = 'ticket-4-integration-secret';
+const authSecret = 'ticket-4-nextauth-secret';
+const port = 42_000 + (process.pid % 10_000);
+const base = `http://127.0.0.1:${port}`;
+let worker;
+
+const sha = value => createHash('sha256').update(value).digest('hex');
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const within = (promise, ms, label) => Promise.race([promise, sleep(ms).then(() => { throw new Error(label); })]);
+let nextConfigVersion = Math.floor(Date.now()/1000);
+
+async function token(user) {
+  return encode({ secret: authSecret, token: { id: user.id, sub: user.id, tenantId: user.tenantId, authEpoch: user.authEpoch, sessionId: `session-${user.id}`, jti: `session-${user.id}`, principalKind: 'USER' } });
+}
+async function makeUser(tenant, suffix) {
+  return prisma.usuario.create({ data: { tenantId: tenant.id, email: `${suffix}@example.test`, rut: `r-${suffix}`, rol: RolUsuario.ADMIN, nombre: suffix, telefono: '1', emailVerificado: true } });
+}
+async function connect(accessToken) {
+  const socket = io(base, { path: '/socket.io/', transports: ['websocket'], auth: { token: accessToken }, reconnection: false });
+  await once(socket, 'connect'); return socket;
+}
+function subscribe(socket, message) { return new Promise(resolve => socket.emit('scope.subscribe', message, resolve)); }
+function request(method, path, body, headers = {}) { return fetch(`${base}${path}`, { method, headers, body }); }
+async function sendEnvelope(envelope) {
+  const body=Buffer.from(JSON.stringify(envelope)); const timestamp=String(Math.floor(Date.now()/1000)); const nonce=randomBytes(16).toString('hex'); const digest=sha(body); const signature=createHmac('sha256',secret).update(`POST\n/internal/events\n${timestamp}\n${nonce}\n${digest}`).digest('hex');
+  return request('POST','/internal/events',body,{'content-type':'application/json','x-cf-key-id':'test','x-cf-timestamp':timestamp,'x-cf-nonce':nonce,'x-cf-content-sha256':digest,'x-cf-signature':signature});
+}
+function envelopeFor(tenantId, eventId, version, orderingKey = 'TICKET:1') {
+  const frame=Buffer.from(JSON.stringify({schemaVersion:1,eventId,type:'TicketChanged',aggregate:{type:'TICKET',id:'1',version},changeKinds:['UPDATED'],queryKeys:[`tenant:${tenantId}:tickets:list`],occurredAt:new Date().toISOString()}));
+  return {frame,envelope:{schemaVersion:1,eventId,destinationKey:`tenant:${tenantId}:tickets`,orderingKey,eventFrameBase64:frame.toString('base64'),eventFrameSha256:sha(frame)}};
+}
+async function setConfig(mode, effectiveAt, version = ++nextConfigVersion) {
+  await prisma.realtimeConfig.upsert({where:{id:'default'},create:{id:'default',configVersion:version,mode,effectiveAt},update:{configVersion:version,mode,effectiveAt}});
+  await sleep(1_100);
+}
+
+test.before(async () => {
+  await prisma.realtimeConfig.upsert({where:{id:'default'},create:{id:'default',configVersion:1,mode:'socket',effectiveAt:new Date(0)},update:{configVersion:1,mode:'socket',effectiveAt:new Date(0)}});
+  worker = spawn(process.execPath, ['src/index.js'], { cwd: process.cwd(), env: { ...process.env, WS_PORT: String(port), NEXTAUTH_SECRET: authSecret, CF_INTERNAL_EVENT_KEYS: `test:${secret}`, NEXTAUTH_URL: base }, stdio: 'pipe' });
+  worker.stderr.on('data',chunk=>process.stderr.write(chunk));
+  for (let attempt = 0; attempt < 30; attempt++) { try { if ((await fetch(`${base}/livez`)).ok) return; } catch {} await sleep(200); }
+  throw new Error(`worker did not start: ${await new Response(worker.stderr).text()}`);
+});
+test.after(async () => { if(worker && !worker.killed){ const exited=once(worker,'exit'); worker.kill('SIGTERM'); await within(exited,3_000,'worker did not stop'); } await prisma.$disconnect(); });
+
+test('HMAC ingestion persists immutable bytes, is idempotent, and emits the same EventFrame', async () => {
+  const suffix = `${Date.now()}-ledger`; const tenant = await prisma.tenant.create({ data: { slug: `ws-${suffix}`, nombre: 'WS' } }); const user = await makeUser(tenant, suffix); const socket = await connect(await token(user));
+  const ack = await subscribe(socket, { schemaVersion: 1, requestId: 'sub-1', scopeType: 'tickets' }); assert.equal(ack.accepted, true);
+  const frame = Buffer.from(JSON.stringify({ schemaVersion:1,eventId:`event-${suffix}`,type:'TicketChanged',aggregate:{type:'TICKET',id:'1',version:1},changeKinds:['UPDATED'],queryKeys:[`tenant:${tenant.id}:tickets:list`],occurredAt:new Date().toISOString() }));
+  const envelope={ schemaVersion:1,eventId:`event-${suffix}`,destinationKey:`tenant:${tenant.id}:tickets`,orderingKey:'TICKET:1',eventFrameBase64:frame.toString('base64'),eventFrameSha256:sha(frame) }; const received = once(socket, 'domain.event'); assert.equal((await sendEnvelope(envelope)).status,202);
+  const [emitted] = await within(received, 3_000, 'domain event was not emitted'); assert.deepEqual(Buffer.from(emitted), frame);
+  assert.equal((await sendEnvelope(envelope)).status,200);
+  const acceptance=await prisma.socketAcceptance.findUniqueOrThrow({where:{eventId_destinationKey:{eventId:`event-${suffix}`,destinationKey:`tenant:${tenant.id}:tickets`}}}); assert.deepEqual(Buffer.from(acceptance.eventFrameBytes),frame); assert.equal(acceptance.status,'EMITTED'); socket.close();
+});
+
+test('a principal cannot subscribe or receive a room from another tenant', async () => {
+  const suffix = `${Date.now()}-isolation`; const [a,b] = await Promise.all(['a','b'].map(name => prisma.tenant.create({data:{slug:`ws-${name}-${suffix}`,nombre:name}}))); const [userA,userB]=await Promise.all([makeUser(a,`a-${suffix}`),makeUser(b,`b-${suffix}`)]); const [socketA,socketB]=await Promise.all([connect(await token(userA)),connect(await token(userB))]);
+  const ack=await subscribe(socketA,{schemaVersion:1,requestId:'bad',scopeType:'tickets',resourceId:b.id}); assert.equal(ack.accepted,false); assert.equal(ack.reason,'BAD_REQUEST');
+  const accepted=await subscribe(socketB,{schemaVersion:1,requestId:'b',scopeType:'tickets'}); assert.equal(accepted.accepted,true); const receivedB=once(socketB,'domain.event'); let receivedA=false; socketA.once('domain.event',()=>{receivedA=true;}); const frame={schemaVersion:1,eventId:`isolation-${suffix}`,type:'TicketChanged',aggregate:{type:'TICKET',id:'1',version:1},changeKinds:[],queryKeys:[],occurredAt:new Date().toISOString()}; assert.equal((await sendEnvelope({schemaVersion:1,eventId:frame.eventId,destinationKey:`tenant:${b.id}:tickets`,orderingKey:'TICKET:1',eventFrameBase64:Buffer.from(JSON.stringify(frame)).toString('base64'),eventFrameSha256:sha(Buffer.from(JSON.stringify(frame)))})).status,202); await within(receivedB,3_000,'tenant B did not receive its frame'); await sleep(250); assert.equal(receivedA,false); socketA.close(); socketB.close();
+});
+
+test('revocation records the ack and disconnects the matching session', async () => {
+  const suffix=`${Date.now()}-revoke`; const tenant=await prisma.tenant.create({data:{slug:`ws-${suffix}`,nombre:'Revoke'}}); const user=await makeUser(tenant,suffix); const socket=await connect(await token(user));
+  socket.on('session.revoked',(_frame,ack)=>ack()); const disconnected=once(socket,'disconnect');
+  const revocation=await prisma.sessionRevocation.create({data:{sessionId:`session-${user.id}`,principalKind:'USER',principalId:user.id,tenantId:tenant.id,authEpoch:user.authEpoch,reason:'LOGOUT'}});
+  await within(disconnected,4_000,'revoked socket was not disconnected');
+  let result; for(let i=0;i<30 && !result;i++){ result=await prisma.socketRevocationResult.findUnique({where:{controlId_sessionId:{controlId:revocation.controlId,sessionId:`session-${user.id}`}}}); if(!result) await sleep(100); } assert.ok(result?.ackedAt); assert.ok(result?.disconnectedAt);
+  assert.equal((await prisma.sessionRevocation.findUniqueOrThrow({where:{controlId:revocation.controlId}})).status,'PROCESSED');
+});
+
+test('rest_only respects effectiveAt and resumes when durable config switches to socket', async () => {
+  const suffix=`${Date.now()}-config`; const tenant=await prisma.tenant.create({data:{slug:`ws-${suffix}`,nombre:'Config'}}); const user=await makeUser(tenant,suffix); const socket=await connect(await token(user)); await subscribe(socket,{schemaVersion:1,requestId:'config-sub',scopeType:'tickets'});
+  await setConfig('rest_only',new Date(Date.now()+3_000)); const future=envelopeFor(tenant.id,`future-${suffix}`,1); const beforeEffectiveAt=within(once(socket,'domain.event'),3_000,'future effectiveAt blocked dispatch'); assert.equal((await sendEnvelope(future.envelope)).status,202); await beforeEffectiveAt;
+  await sleep(3_100); const paused=envelopeFor(tenant.id,`paused-${suffix}`,2); let received=false; socket.once('domain.event',()=>{received=true;}); assert.equal((await sendEnvelope(paused.envelope)).status,202); await sleep(1_200); assert.equal(received,false); assert.equal((await prisma.socketAcceptance.findUniqueOrThrow({where:{eventId_destinationKey:{eventId:paused.envelope.eventId,destinationKey:paused.envelope.destinationKey}}})).status,'RECEIVED');
+  const resumed=once(socket,'domain.event'); await setConfig('socket',new Date()); await within(resumed,3_000,'socket mode did not resume backlog'); socket.close();
+});
+
+test('expired processing leases recover and FIFO holds per destination and ordering key', async () => {
+  const suffix=`${Date.now()}-fifo`; const tenant=await prisma.tenant.create({data:{slug:`ws-${suffix}`,nombre:'FIFO'}}); const user=await makeUser(tenant,suffix); const socket=await connect(await token(user)); await subscribe(socket,{schemaVersion:1,requestId:'fifo-sub',scopeType:'tickets'}); await setConfig('rest_only',new Date(0));
+  const first=envelopeFor(tenant.id,`first-${suffix}`,1,'TICKET:fifo'); const second=envelopeFor(tenant.id,`second-${suffix}`,2,'TICKET:fifo'); assert.equal((await sendEnvelope(first.envelope)).status,202); await sleep(20); assert.equal((await sendEnvelope(second.envelope)).status,202);
+  await prisma.socketAcceptance.update({where:{eventId_destinationKey:{eventId:first.envelope.eventId,destinationKey:first.envelope.destinationKey}},data:{status:'PROCESSING',attempts:1,leaseOwner:'crashed-worker',leaseExpiresAt:new Date(Date.now()-1_000)}});
+  const versions=[]; socket.on('domain.event',bytes=>versions.push(JSON.parse(Buffer.from(bytes)).aggregate.version)); await setConfig('socket',new Date());
+  for(let i=0;i<40 && versions.length<2;i++) await sleep(100); assert.deepEqual(versions,[1,2]);
+  const rows=await prisma.socketAcceptance.findMany({where:{eventId:{in:[first.envelope.eventId,second.envelope.eventId]}},orderBy:{receivedAt:'asc'}}); assert.deepEqual(rows.map(row=>row.status),['EMITTED','EMITTED']); assert.ok(rows[0].attempts>=2); socket.close();
+});

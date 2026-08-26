@@ -1,66 +1,22 @@
-import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { NextRequest } from 'next/server';
+import { PrincipalKind } from '@prisma/client';
+import { withIdempotency } from '@/lib/api/idempotency';
+import { ApiError, jsonError, jsonSuccess, successOutcome, toApiError } from '@/lib/api/rest';
+import { authorize } from '@/lib/auth/authorize';
+import { authenticateRequest } from '@/lib/auth/session';
+import { prisma } from '@/lib/prisma';
 
-// util simple para slug opcional
-function toSlug(s: string) {
-  return s
-    .toLowerCase()
-    .trim()
-    .replace(/\s+/g, "-")
-    .replace(/[^a-z0-9-]/g, "");
-}
+const slug = (value: string) => value.toLowerCase().trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
+const positive = (value: unknown) => Number.isInteger(Number(value)) && Number(value) > 0 ? Number(value) : null;
 
-// GET /api/catalogo/tipos
-export async function GET(req: Request) {
-  const { searchParams } = new URL(req.url);
-  const search = (searchParams.get("search") || "").trim();
+export async function GET(req: NextRequest) { try { const principal = await authenticateRequest(req); if (!principal.tenantId) throw new ApiError(403, 'FORBIDDEN', 'Operacion no autorizada'); const search = new URL(req.url).searchParams.get('search')?.trim();
+  return jsonSuccess(await prisma.tipoEquipo.findMany({ where: { tenantId: principal.tenantId, ...(search ? { nombre: { contains: search, mode: 'insensitive' } } : {}) }, orderBy: { nombre: 'asc' } }));
+} catch (error) { return jsonError(toApiError(error)); } }
 
-  const tipos = await prisma.tipoEquipo.findMany({
-    where: search ? { nombre: { contains: search, mode: "insensitive" } } : undefined,
-    select: {
-      id: true,
-      nombre: true,
-      slug: true,
-      icono: true,
-      allowLaboratorio: true,
-      allowAula: true,
-      allowSinUbicacion: true,
-      allowRolDocente: true,
-      maxPorLaboratorio: true,
-      maxPorAula: true,
-    },
-    orderBy: { nombre: "asc" },
-  });
-
-  return NextResponse.json(tipos);
-}
-
-function posIntOrNull(v: any) {
-  const n = Number(v);
-  return Number.isInteger(n) && n > 0 ? n : null;
-}
-
-// POST /api/catalogo/tipos
-export async function POST(req: Request) {
-  const body = await req.json().catch(() => ({}));
-  const nombre = String(body?.nombre || "").trim();
-  if (!nombre) return NextResponse.json({ error: "nombre requerido" }, { status: 400 });
-  if (nombre.length > 20) return NextResponse.json({ error: "máximo 20 caracteres" }, { status: 400 });
-
-  const tipo = await prisma.tipoEquipo.create({
-    data: {
-      nombre,
-      slug: toSlug(nombre),
-      icono: body?.icono || "monitor-speaker",
-      allowLaboratorio: body?.allowLaboratorio ?? true,
-      allowAula: body?.allowAula ?? false,
-      allowSinUbicacion: body?.allowSinUbicacion ?? true,
-      allowRolDocente: !!body?.allowRolDocente,
-      maxPorLaboratorio: posIntOrNull(body?.maxPorLaboratorio),
-      maxPorAula: posIntOrNull(body?.maxPorAula),
-    },
-    select: { id: true, nombre: true, icono: true },
-  });
-
-  return NextResponse.json(tipo);
-}
+export async function POST(req: NextRequest) { try { const principal = await authenticateRequest(req); if (!principal.tenantId) throw new ApiError(403, 'FORBIDDEN', 'Operacion no autorizada'); authorize(principal, 'ADMIN', { tenantId: principal.tenantId }); const body = await req.json().catch(() => ({})); const nombre = String(body.nombre || '').trim(); if (!nombre || nombre.length > 20) throw new ApiError(400, 'BAD_REQUEST', 'Nombre de tipo invalido');
+  return withIdempotency({ request: req, routeId: 'catalog.type.create', principalKind: PrincipalKind.USER, principalId: principal.id, body, execute: async (tx, context) => successOutcome(await tx.tipoEquipo.create({ data: {
+    tenantId: principal.tenantId!, nombre, slug: slug(nombre), icono: typeof body.icono === 'string' ? body.icono : 'monitor-speaker', allowLaboratorio: body.allowLaboratorio ?? true,
+    allowAula: body.allowAula ?? false, allowSinUbicacion: body.allowSinUbicacion ?? true, allowRolDocente: body.allowRolDocente === true,
+    maxPorLaboratorio: positive(body.maxPorLaboratorio), maxPorAula: positive(body.maxPorAula),
+  } }), context.meta, 201) });
+} catch (error) { return jsonError(toApiError(error)); } }

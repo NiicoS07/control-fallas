@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/lib/api/client";
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -75,8 +76,8 @@ export default function VistaLaboratoriosPage() {
   async function fetchData() {
     try {
       const [resLabs, resPisos] = await Promise.all([
-        fetch("/api/laboratorios", { cache: "no-store" }),
-        fetch("/api/pisos", { cache: "no-store" }),
+        apiFetch("/api/laboratorios", { cache: "no-store" }),
+        apiFetch("/api/pisos", { cache: "no-store" }),
       ]);
       const labsData = await resLabs.json();
       const allPisos = await resPisos.json();

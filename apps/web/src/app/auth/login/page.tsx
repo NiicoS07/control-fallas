@@ -1,7 +1,7 @@
 ﻿'use client';
 
 import { useState, useEffect, Suspense, FormEvent } from 'react';
-import { signIn } from 'next-auth/react';
+import { getSession, signIn } from 'next-auth/react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -65,13 +65,13 @@ function LoginForm() {
       });
 
       if (result?.error) {
-        let errorMessage = 'Error al iniciar sesión';
-        if (result.error.includes('desactivada')) {
+        let errorMessage = 'Correo o contraseña incorrectos';
+        if (result.error === 'ACCOUNT_DEACTIVATED') {
           errorMessage = 'Esta cuenta ha sido desactivada';
-        } else if (result.error.includes('activar tu cuenta')) {
+        } else if (result.error === 'ACCOUNT_UNVERIFIED') {
           errorMessage = 'Debes activar tu cuenta antes de iniciar sesión. Revisa tu email.';
-        } else if (result.error.includes('incorrecta') || result.error.includes('no encontrado')) {
-          errorMessage = 'Credenciales incorrectas';
+        } else if (result.error === 'TENANT_INACTIVE') {
+          errorMessage = 'La institución asociada a esta cuenta está inactiva';
         }
 
         toast.error(errorMessage);
@@ -82,7 +82,9 @@ function LoginForm() {
       if (result?.ok) {
         toast.success('¡Bienvenido!');
         await new Promise((resolve) => setTimeout(resolve, 300));
-        const finalUrl = result.url || callbackUrl;
+        const authenticatedSession = await getSession();
+        const tenantSlug = (authenticatedSession?.user as any)?.tenantSlug as string | null | undefined;
+        const finalUrl = tenantSlug ? `/${tenantSlug}` : result.url || callbackUrl;
         window.location.href = finalUrl;
         return;
       }

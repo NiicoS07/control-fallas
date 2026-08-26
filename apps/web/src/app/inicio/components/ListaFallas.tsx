@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/lib/api/client";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -47,7 +48,7 @@ export default function ListaFallas({ title }: ListaFallasProps = {}) {
       const url = `/api/tickets/recientes?t=${timestamp}`;
       console.log('🌐 ListaFallas: Fetching desde:', url);
 
-      const response = await fetch(url, {
+      const response = await apiFetch(url, {
         cache: 'no-store',
         headers: {
           'Cache-Control': 'no-cache, no-store, must-revalidate',

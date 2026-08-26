@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/lib/api/client";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -53,7 +54,7 @@ export default function HistorialEquiposPublicPage() {
   async function fetchEquipos() {
     try {
       setLoading(true);
-      const res = await fetch("/api/equipos-historial");
+      const res = await apiFetch("/api/equipos-historial");
       if (res.ok) {
         const data = await res.json();
         setEquipos(data);

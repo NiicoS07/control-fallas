@@ -1,205 +1,120 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
-import { decode } from 'next-auth/jwt';
+import { NextRequest } from 'next/server';
+import { AggregateType, DomainEventType, EventActorKind, PrincipalKind } from '@prisma/client';
+import { appendDomainEvents, type EventScope } from '@control-fallas/realtime-server';
+import { withIdempotency } from '@/lib/api/idempotency';
+import { ApiError, jsonError, successOutcome, toApiError } from '@/lib/api/rest';
+import { assertTicketState, loadTicketForCommand, numericId, principalName } from '@/lib/api/ticket-command';
+import { requireTenant } from '@/lib/auth/authorize';
+import { authenticateRequest } from '@/lib/auth/session';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, PATCH, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-};
+const roleAdmin = (): EventScope => ({ family: 'automatic', roomType: 'role', role: 'admin' });
+const roleSupport = (): EventScope => ({ family: 'automatic', roomType: 'role', role: 'support' });
+const userScope = (id: string): EventScope => ({ family: 'automatic', roomType: 'identity', principalType: 'user', principalId: id });
+const credentialScope = (id: string): EventScope => ({ family: 'automatic', roomType: 'identity', principalType: 'credential', principalId: id });
+const ticketsList = (): EventScope => ({ family: 'subscribe', scopeType: 'tickets' });
+const ticketScope = (id: number): EventScope => ({ family: 'subscribe', scopeType: 'ticket', resourceId: String(id) });
+const qk = (tenantId: string, key: string) => `tenant:${tenantId}:${key}`;
 
-export async function OPTIONS() {
-  return NextResponse.json({}, { headers: corsHeaders });
-}
-
-// PATCH /api/tickets/[id]/asignar - Asignar ticket a un técnico (tomar ticket)
-export async function PATCH(
-  req: NextRequest,
-  { params }: { params: { id: string } }
-) {
+export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
   try {
-    const ticketId = parseInt(params.id);
+    const principal = await authenticateRequest(req);
+    if (principal.kind !== 'USER') throw new ApiError(403, 'FORBIDDEN', 'Operacion no autorizada');
+    const ticketId = numericId(params.id, 'Ticket ID');
+    return withIdempotency({
+      request: req, routeId: 'ticket.assign', principalKind: PrincipalKind.USER,
+      principalId: principal.id, body: {},
+      execute: async (tx, context) => {
+        // tenantId is derived exclusively from the authenticated principal, never
+        // from body/params/the loaded ticket row.
+        const tenantId = requireTenant(principal);
+        if (principal.role !== 'SOPORTE_TECNICO') {
+          throw new ApiError(403, 'FORBIDDEN', 'Solo soporte tecnico puede tomar tickets');
+        }
+        const ticket = await loadTicketForCommand(tx, principal, ticketId, 'TICKET_ASSIGN');
+        assertTicketState(ticket.estado, ['PENDIENTE', 'EN_REVISION'], 'El ticket no admite asignacion');
+        if (ticket.asignadoA && ticket.asignadoA !== principal.id) {
+          throw new ApiError(409, 'CONFLICT', 'El ticket ya fue asignado');
+        }
 
-    console.log('📋 PATCH /api/tickets/[id]/asignar - Asignando ticket:', ticketId);
+        // Tenant-match validation of the referenced assignee (the new U(assignee))
+        // inside the same Serializable transaction, before any write commits.
+        const assignee = await tx.usuario.findUnique({
+          where: { tenantId_id: { tenantId, id: principal.id } },
+          select: { id: true, activo: true, rol: true },
+        });
+        if (!assignee || !assignee.activo || assignee.rol !== 'SOPORTE_TECNICO') {
+          throw new ApiError(403, 'FORBIDDEN', 'Operacion no autorizada');
+        }
 
-    // Verificar autenticación
-    const authHeader = req.headers.get('authorization');
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return NextResponse.json(
-        { error: 'Token de autenticación requerido' },
-        { status: 401, headers: corsHeaders }
-      );
-    }
+        const alreadyAssigned = ticket.asignadoA === principal.id;
+        const wasUnassigned = !ticket.asignadoA;
+        if (alreadyAssigned) {
+          return successOutcome({ ticket, alreadyAssigned: true }, context.meta);
+        }
 
-    const token = authHeader.substring(7);
-    const decoded = await decode({
-      token: token,
-      secret: process.env.NEXTAUTH_SECRET!,
-    });
+        // CAS bump on the aggregate row: only commits if no concurrent writer
+        // has already advanced Ticket.version past what we read.
+        const cas = await tx.ticket.updateMany({
+          where: { tenantId, id: ticket.id, version: ticket.version },
+          data: {
+            asignadoA: principal.id,
+            asignadoANombre: principalName(principal),
+            estado: 'EN_REVISION',
+            version: { increment: 1 },
+          },
+        });
+        if (cas.count !== 1) {
+          throw new ApiError(409, 'CONFLICT', 'El ticket fue modificado por otra operacion, reintente');
+        }
+        const updated = await tx.ticket.findUniqueOrThrow({
+          where: { tenantId_id: { tenantId, id: ticket.id } },
+        });
 
-    if (!decoded) {
-      return NextResponse.json(
-        { error: 'Token inválido o expirado' },
-        { status: 401, headers: corsHeaders }
-      );
-    }
+        if (wasUnassigned) {
+          await tx.comentarioTicket.create({ data: {
+            tenantId, ticketId, autorId: principal.id,
+            autorNombre: principalName(principal), autorTipo: 'SOPORTE_TECNICO',
+            mensaje: `${principalName(principal)} tomo este ticket.`,
+          }});
+        }
 
-    // Obtener ID y nombre del técnico
-    const tecnicoId = typeof decoded.id === 'string' ? decoded.id : String(decoded.id || '');
-    const tecnicoNombre = typeof decoded.name === 'string' ? decoded.name :
-                          typeof decoded.username === 'string' ? decoded.username :
-                          'Técnico';
+        const ticketScopeBase: EventScope[] = [
+          roleAdmin(),
+          roleSupport(),
+          ticketsList(),
+          ticketScope(ticket.id),
+          ...(ticket.reportadoPor ? [credentialScope(ticket.reportadoPor)] : []),
+        ];
 
-    console.log('👤 Técnico que asigna:', tecnicoNombre, '(ID:', tecnicoId, ')');
+        const queryKeys = [
+          qk(tenantId, 'tickets:list'),
+          qk(tenantId, `tickets:detail:${ticket.id}`),
+          qk(tenantId, `tickets:assigned:${principal.id}`),
+          ...(ticket.reportadoPor ? [qk(tenantId, `tickets:mine:${ticket.reportadoPor}`)] : []),
+        ];
 
-    // Verificar que el ticket existe
-    const ticket = await prisma.ticket.findUnique({
-      where: { id: ticketId },
-    });
-
-    if (!ticket) {
-      return NextResponse.json(
-        { error: 'Ticket no encontrado' },
-        { status: 404, headers: corsHeaders }
-      );
-    }
-
-    // Verificar que el ticket no esté cerrado o cancelado
-    if (ticket.estado === 'CERRADO' || ticket.estado === 'CANCELADO') {
-      return NextResponse.json(
-        { error: 'No se puede asignar un ticket cerrado o cancelado' },
-        { status: 400, headers: corsHeaders }
-      );
-    }
-
-    // VALIDACIÓN: Verificar que el ticket no esté ya asignado a otro técnico (evitar race condition)
-    if (ticket.asignadoA && ticket.asignadoA !== tecnicoId) {
-      console.log(`⚠️ Race condition detectada: Ticket ${ticketId} ya asignado a ${ticket.asignadoANombre}`);
-      return NextResponse.json(
-        {
-          error: 'Este ticket ya está asignado a otro técnico. Intenta con otro ticket disponible.',
-          asignadoA: ticket.asignadoANombre,
-          ticketId: ticketId
-        },
-        { status: 409, headers: corsHeaders } // 409 Conflict
-      );
-    }
-
-    // Si ya está asignado al mismo técnico, no hacer nada (idempotencia)
-    if (ticket.asignadoA === tecnicoId) {
-      console.log(`ℹ️ Ticket ${ticketId} ya estaba asignado a ${tecnicoNombre}, operación idempotente`);
-      const ticketExistente = await prisma.ticket.findUnique({
-        where: { id: ticketId },
-        include: {
-          itemsEquipo: {
-            include: {
-              equipo: {
-                include: {
-                  tipo: true,
-                  marca: true,
-                  modelo: true,
-                },
-              },
-              tipoFalla: true,
+        await appendDomainEvents(tx, {
+          tenantId,
+          commandId: context.commandId,
+          correlationId: context.correlationId,
+          actor: { kind: EventActorKind.USER, id: principal.id, role: principal.role },
+          events: [
+            {
+              aggregateType: AggregateType.TICKET,
+              aggregateId: String(ticket.id),
+              aggregateVersion: updated.version,
+              type: DomainEventType.TicketChanged,
+              changeKinds: ['assigned'],
+              beforeScopes: ticketScopeBase,
+              afterScopes: [...ticketScopeBase, userScope(principal.id)],
+              queryKeys,
+              payload: { ticketId: ticket.id, asignadoA: principal.id, estado: updated.estado },
             },
-          },
-          comentarios: {
-            orderBy: { createdAt: 'desc' },
-          },
-        },
-      });
+          ],
+        });
 
-      return NextResponse.json(
-        {
-          message: 'El ticket ya estaba asignado a ti',
-          ticket: ticketExistente,
-          alreadyAssigned: true
-        },
-        { headers: corsHeaders }
-      );
-    }
-
-    // Asignar el ticket
-    const ticketActualizado = await prisma.ticket.update({
-      where: { id: ticketId },
-      data: {
-        asignadoA: tecnicoId,
-        asignadoANombre: tecnicoNombre,
-        estado: 'EN_REVISION', // Cambiar de PENDIENTE a EN_REVISION
-      },
-      include: {
-        itemsEquipo: {
-          include: {
-            equipo: {
-              include: {
-                tipo: true,
-                marca: true,
-                modelo: true,
-              },
-            },
-            tipoFalla: true,
-          },
-        },
-        comentarios: {
-          orderBy: { createdAt: 'desc' },
-        },
+        return successOutcome({ ticket: updated, alreadyAssigned }, context.meta);
       },
     });
-
-    // Crear comentario de auditoría
-    await prisma.comentarioTicket.create({
-      data: {
-        ticketId: ticketId,
-        autorId: tecnicoId,
-        autorNombre: tecnicoNombre,
-        autorTipo: 'SOPORTE_TECNICO',
-        mensaje: `${tecnicoNombre} tomó este ticket y comenzó a trabajar en él.`,
-      },
-    });
-
-    // Emitir evento de actualización para sincronización en tiempo real
-    try {
-      const { publishEvent } = await import('@/lib/realtime/publisher');
-      await publishEvent('equipos-updated', {
-        type: 'ticket-assigned',
-        ticketId: ticketId,
-        asignadoA: tecnicoId,
-        asignadoANombre: tecnicoNombre,
-      });
-      console.log('📢 Evento publicado: ticket-assigned', ticketId);
-    } catch (e) {
-      console.warn('No se pudo publicar evento de actualización:', e);
-    }
-
-    // Enviar notificación push al profesor que reportó el ticket
-    try {
-      const { sendNotificationToTopic } = await import('@/lib/firebase-admin');
-
-      if (ticket.reportadoPor) {
-        await sendNotificationToTopic(
-          `user-${ticket.reportadoPor}`, // Topic del profesor
-          'Ticket Asignado',
-          `${tecnicoNombre} ha tomado tu ticket. Ya puedes enviar mensajes en el chat.`,
-          {
-            ticketId: ticketId.toString(),
-            type: 'ticket-assigned',
-            screen: 'ticket-detail',
-          }
-        );
-        console.log('📱 Notificación push enviada al profesor:', ticket.reportadoPor);
-      }
-    } catch (error) {
-      console.warn('No se pudo enviar notificación push al profesor:', error);
-      // No fallar si las notificaciones no están configuradas
-    }
-
-    console.log('✅ Ticket asignado exitosamente a:', tecnicoNombre);
-    return NextResponse.json(ticketActualizado, { headers: corsHeaders });
-  } catch (error) {
-    console.error('❌ Error al asignar ticket:', error);
-    return NextResponse.json(
-      { error: 'Error al asignar el ticket', details: error instanceof Error ? error.message : String(error) },
-      { status: 500, headers: corsHeaders }
-    );
-  }
+  } catch (error) { return jsonError(toApiError(error)); }
 }

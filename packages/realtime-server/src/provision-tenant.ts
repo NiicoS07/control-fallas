@@ -1,0 +1,138 @@
+import type { PrismaClient } from "@prisma/client";
+
+import { DEFAULT_TENANT_ID } from "./constants";
+
+export type ProvisionTenantInput = {
+  slug: string;
+  nombre: string;
+  activo?: boolean;
+  sourceTenantId?: string;
+};
+
+export type ProvisionTenantResult = {
+  tenant: {
+    id: string;
+    slug: string;
+    nombre: string;
+    activo: boolean;
+  };
+  cloned: {
+    tiposEquipo: number;
+    marcas: number;
+    modelos: number;
+    marcasTipo: number;
+    tiposFalla: number;
+    lotesRegistro: number;
+  };
+};
+
+export async function provisionTenant(
+  prisma: PrismaClient,
+  input: ProvisionTenantInput,
+): Promise<ProvisionTenantResult> {
+  const sourceTenantId = input.sourceTenantId ?? DEFAULT_TENANT_ID;
+
+  return prisma.$transaction(async (tx) => {
+    const sourceTenant = await tx.tenant.findUnique({
+      where: { id: sourceTenantId },
+      select: { id: true },
+    });
+    if (!sourceTenant) {
+      throw new Error(`Catalog source tenant does not exist: ${sourceTenantId}`);
+    }
+
+    const tenant = await tx.tenant.create({
+      data: {
+        slug: input.slug,
+        nombre: input.nombre,
+        activo: input.activo ?? true,
+      },
+      select: { id: true, slug: true, nombre: true, activo: true },
+    });
+
+    const [sourceTypes, sourceBrands, sourceModels, sourceBrandTypes, sourceFailureTypes, sourceLots] =
+      await Promise.all([
+        tx.tipoEquipo.findMany({ where: { tenantId: sourceTenantId }, orderBy: { id: "asc" } }),
+        tx.marca.findMany({ where: { tenantId: sourceTenantId }, orderBy: { id: "asc" } }),
+        tx.modelo.findMany({ where: { tenantId: sourceTenantId }, orderBy: { id: "asc" } }),
+        tx.marcaTipo.findMany({ where: { tenantId: sourceTenantId }, orderBy: { id: "asc" } }),
+        tx.tipoFalla.findMany({ where: { tenantId: sourceTenantId }, orderBy: { id: "asc" } }),
+        tx.loteRegistro.findMany({ where: { tenantId: sourceTenantId }, orderBy: { id: "asc" } }),
+      ]);
+
+    const typeIds = new Map<number, number>();
+    for (const source of sourceTypes) {
+      const cloned = await tx.tipoEquipo.create({
+        data: {
+          tenantId: tenant.id,
+          nombre: source.nombre,
+          slug: source.slug,
+          icono: source.icono,
+          allowLaboratorio: source.allowLaboratorio,
+          allowAula: source.allowAula,
+          allowSinUbicacion: source.allowSinUbicacion,
+          allowRolDocente: source.allowRolDocente,
+          maxPorLaboratorio: source.maxPorLaboratorio,
+          maxPorAula: source.maxPorAula,
+        },
+      });
+      typeIds.set(source.id, cloned.id);
+    }
+
+    const brandIds = new Map<number, number>();
+    for (const source of sourceBrands) {
+      const cloned = await tx.marca.create({
+        data: { tenantId: tenant.id, nombre: source.nombre },
+      });
+      brandIds.set(source.id, cloned.id);
+    }
+
+    for (const source of sourceModels) {
+      const marcaId = brandIds.get(source.marcaId);
+      const tipoId = typeIds.get(source.tipoId);
+      if (!marcaId || !tipoId) {
+        throw new Error(`Catalog source has an invalid model relation: ${source.id}`);
+      }
+      await tx.modelo.create({
+        data: { tenantId: tenant.id, nombre: source.nombre, marcaId, tipoId },
+      });
+    }
+
+    for (const source of sourceBrandTypes) {
+      const marcaId = brandIds.get(source.marcaId);
+      const tipoId = typeIds.get(source.tipoId);
+      if (!marcaId || !tipoId) {
+        throw new Error(`Catalog source has an invalid brand/type relation: ${source.id}`);
+      }
+      await tx.marcaTipo.create({ data: { tenantId: tenant.id, marcaId, tipoId } });
+    }
+
+    await tx.tipoFalla.createMany({
+      data: sourceFailureTypes.map((source) => ({
+        tenantId: tenant.id,
+        nombre: source.nombre,
+        descripcion: source.descripcion,
+        activo: source.activo,
+      })),
+    });
+
+    await tx.loteRegistro.createMany({
+      data: sourceLots.map((source) => ({
+        tenantId: tenant.id,
+        etiqueta: source.etiqueta,
+      })),
+    });
+
+    return {
+      tenant,
+      cloned: {
+        tiposEquipo: sourceTypes.length,
+        marcas: sourceBrands.length,
+        modelos: sourceModels.length,
+        marcasTipo: sourceBrandTypes.length,
+        tiposFalla: sourceFailureTypes.length,
+        lotesRegistro: sourceLots.length,
+      },
+    };
+  });
+}

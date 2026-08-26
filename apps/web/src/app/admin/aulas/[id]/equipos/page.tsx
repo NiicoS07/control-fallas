@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch, apiJson } from "@/lib/api/client";
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -93,7 +94,7 @@ export default function AsignarEquiposAulaPage() {
     setLoadingModal(true);
 
     try {
-      const res = await fetch(`/api/equipos_api/${equipo.id}`, { cache: "no-store" });
+      const res = await apiFetch(`/api/equipos_api/${equipo.id}`, { cache: "no-store" });
       const equipoActualizado = await res.json();
       setEquipoSeleccionado(equipoActualizado);
     } catch (error) {
@@ -106,7 +107,7 @@ export default function AsignarEquiposAulaPage() {
   async function fetchData() {
     setLoading(true);
     try {
-      const aulaRes = await fetch(`/api/aulas/${aulaId}`, { cache: "no-store" });
+      const aulaRes = await apiFetch(`/api/aulas/${aulaId}`, { cache: "no-store" });
       const aulaData = await aulaRes.json();
 
       if (!aulaData.layoutJson || aulaData.layoutJson.length === 0) {
@@ -138,7 +139,7 @@ export default function AsignarEquiposAulaPage() {
     setLoadingEquipos(true);
     try {
       // Siempre traer equipos ACTIVO e INACTIVO, con todos los estados técnicos
-      const res = await fetch(
+      const res = await apiFetch(
         `/api/equipos_api?estadosOperativos=ACTIVO,INACTIVO&estadosTecnicos=OK,FALLA_REPORTADA,EN_REPARACION,REPARADO`,
         { cache: "no-store" }
       );
@@ -186,7 +187,7 @@ export default function AsignarEquiposAulaPage() {
     e.preventDefault();
   }
 
-  function handleDropToAvailableZone(e: React.DragEvent) {
+  async function handleDropToAvailableZone(e: React.DragEvent) {
     e.preventDefault();
     setIsOverDropZone(false);
 
@@ -222,28 +223,23 @@ export default function AsignarEquiposAulaPage() {
     const mensaje = nuevoEstadoOperativo === "INACTIVO"
       ? "Equipo removido y cambiado a INACTIVO"
       : `Equipo removido del aula (mantiene estado: ${nuevoEstadoOperativo})`;
-    toast.success(mensaje);
 
-    const updatePromises = [
-      fetch(`/api/aulas/${aulaId}`, {
+    try {
+      // El PUT de layout es el comando compuesto autoritativo: el servidor
+      // reconcilia la FK y el estado operativo del equipo en la misma
+      // transaccion que persiste el grid, todo o nada.
+      await apiJson(`/api/aulas/${aulaId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ layoutJson: updatedGrid }),
-      }),
-      fetch(`/api/equipos_api/${draggedEquipo.id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          estadoOperativo: nuevoEstadoOperativo,
-          aulaId: null,
-        }),
-      })
-    ];
+      });
 
-    Promise.all(updatePromises).catch(err => {
-      console.error("Error guardando cambios:", err);
-      toast.error("Error al guardar, por favor recarga la página");
-    });
+      toast.success(mensaje);
+    } catch (error) {
+      console.error("Error guardando cambios:", error);
+      toast.error("No se pudo guardar el cambio; se restauro el estado del servidor");
+      await fetchData();
+    }
 
     setDraggedEquipo(null);
     setDraggedFromSlot(null);
@@ -313,62 +309,21 @@ export default function AsignarEquiposAulaPage() {
     const mensajeAsignacion = nuevoEstadoOperativoDragged === "ACTIVO"
       ? "Equipo asignado y activado correctamente"
       : `Equipo asignado (mantiene estado: ${nuevoEstadoOperativoDragged})`;
-    toast.success(mensajeAsignacion);
 
     try {
-      const layoutPromise = fetch(`/api/aulas/${aulaId}`, {
+      // Un solo comando de layout: el servidor reconcilia FK y estado de todos
+      // los equipos afectados (incluido el swap) atomicamente contra el grid.
+      await apiJson(`/api/aulas/${aulaId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ layoutJson: updatedGrid }),
       });
 
-      const updatePromises = [layoutPromise];
-
-      updatePromises.push(
-        fetch(`/api/equipos_api/${draggedEquipo.id}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            estadoOperativo: nuevoEstadoOperativoDragged,
-            aulaId: aulaId,
-            _allowSetActive: true, // Permitir cambiar a ACTIVO desde el layout
-          }),
-        })
-      );
-
-      if (prevEquipo) {
-        if (draggedFromSlot) {
-          updatePromises.push(
-            fetch(`/api/equipos_api/${prevEquipo.id}`, {
-              method: "PUT",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                estadoOperativo: prevEquipo.estadoOperativo,
-                aulaId: aulaId,
-              }),
-            })
-          );
-        } else {
-          updatePromises.push(
-            fetch(`/api/equipos_api/${prevEquipo.id}`, {
-              method: "PUT",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                estadoOperativo: nuevoEstadoOperativoPrev,
-                aulaId: null,
-              }),
-            })
-          );
-        }
-      }
-
-      Promise.all(updatePromises).catch(err => {
-        console.error("Error guardando cambios:", err);
-        toast.error("Error al guardar, por favor recarga la página");
-      });
+      toast.success(mensajeAsignacion);
     } catch (error) {
       console.error("Error al asignar equipo:", error);
-      toast.error("Error al asignar el equipo");
+      toast.error("No se pudo guardar la asignacion; se restauro el estado del servidor");
+      await fetchData();
     }
 
     setDraggedEquipo(null);
@@ -402,32 +357,21 @@ export default function AsignarEquiposAulaPage() {
     const mensaje = nuevoEstadoOperativo === "INACTIVO"
       ? "Equipo removido y cambiado a INACTIVO"
       : `Equipo removido del aula (mantiene estado: ${nuevoEstadoOperativo})`;
-    toast.success(mensaje);
 
     try {
-      const updatePromises = [
-        fetch(`/api/aulas/${aulaId}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ layoutJson: updatedGrid }),
-        }),
-        fetch(`/api/equipos_api/${slot.equipoId}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            estadoOperativo: nuevoEstadoOperativo,
-            aulaId: null,
-          }),
-        })
-      ];
-
-      Promise.all(updatePromises).catch(err => {
-        console.error("Error guardando cambios:", err);
-        toast.error("Error al guardar, por favor recarga la página");
+      // El PUT de layout es el comando compuesto autoritativo: reconcilia FK y
+      // estado del equipo en la misma transaccion que persiste el grid.
+      await apiJson(`/api/aulas/${aulaId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ layoutJson: updatedGrid }),
       });
+
+      toast.success(mensaje);
     } catch (error) {
       console.error("Error al quitar equipo:", error);
-      toast.error("Error al quitar el equipo");
+      toast.error("No se pudo quitar el equipo; se restauro el estado del servidor");
+      await fetchData();
     }
   }
 

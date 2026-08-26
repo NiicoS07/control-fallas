@@ -1,141 +1,41 @@
-import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
-import { registrarAuditoria, obtenerInfoRequest } from '@/lib/audit';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth/config';
+import { NextRequest } from 'next/server';
+import { PrincipalKind, TipoPisoEnum } from '@prisma/client';
+import { withIdempotency } from '@/lib/api/idempotency';
+import { ApiError, jsonError, jsonSuccess, successOutcome, toApiError } from '@/lib/api/rest';
+import {
+  AggregateType, DomainEventType, actorFromPrincipal, emitDomainEvents, floorQueryKeys, floorScopes,
+} from '@/lib/api/realtime-events';
+import { authorize, requireTenant } from '@/lib/auth/authorize';
+import { authenticateRequest } from '@/lib/auth/session';
+import { prisma } from '@/lib/prisma';
 
-export const dynamic = "force-dynamic";
+export const dynamic = 'force-dynamic';
 
-// ✅ Obtener todos los pisos
-export async function GET() {
-  const startTime = Date.now();
-
-  try {
-    console.log('⏱️ [api/pisos] Iniciando query...');
-
-    const pisos = await prisma.piso.findMany({
-      include: {
-        laboratorios: {
-          select: {
-            id: true,
-            nombre: true,
-            numero: true,
-            layoutJson: true,
-            equipos: {
-              select: {
-                id: true,
-                estadoOperativo: true,
-                estadoTecnico: true,
-              },
-            },
-          },
-        },
-        aulas: {
-          select: {
-            id: true,
-            nombre: true,
-            numero: true,
-            layoutJson: true,
-            equipos: {
-              select: {
-                id: true,
-                estadoOperativo: true,
-                estadoTecnico: true,
-              },
-            },
-          },
-        },
-      },
-      orderBy: { numero: "asc" },
-    });
-
-    console.log(`✅ [api/pisos] Query exitosa: ${Date.now() - startTime}ms, ${pisos.length} pisos`);
-
-    return NextResponse.json(pisos, {
-      headers: { "Cache-Control": "public, s-maxage=30, stale-while-revalidate=60" },
-    });
-  } catch (error: any) {
-    const elapsed = Date.now() - startTime;
-    console.error(`❌ [api/pisos] Error después de ${elapsed}ms:`, error);
-    console.error(`❌ [api/pisos] Error name: ${error?.name}, message: ${error?.message}`);
-    console.error(`❌ [api/pisos] Stack: ${error?.stack}`);
-
-    // Retornar array vacío en caso de error para no romper el frontend
-    return NextResponse.json([], {
-      status: 200, // ⚠️ Cambio crítico: 200 en lugar de 500 para no romper el frontend
-      headers: {
-        "Cache-Control": "no-store",
-        "X-Error": "true",
-        "X-Error-Message": error?.message || "Error desconocido"
-      },
-    });
-  }
+export async function GET(req: NextRequest) {
+  try { const principal = await authenticateRequest(req); if (!principal.tenantId) throw new ApiError(403, 'FORBIDDEN', 'Operacion no autorizada');
+    return jsonSuccess(await prisma.piso.findMany({ where: { tenantId: principal.tenantId, ...(principal.kind === 'DESKTOP_CREDENTIAL' ? { OR: [
+      { laboratorios: { some: { equipos: { some: { credencialDocenteId: principal.id } } } } },
+      { aulas: { some: { equipos: { some: { credencialDocenteId: principal.id } } } } },
+    ] } : {}) }, include: { laboratorios: true, aulas: true }, orderBy: { numero: 'asc' } }));
+  } catch (error) { return jsonError(toApiError(error)); }
 }
 
-// ✅ Crear nuevo piso
-export async function POST(req: Request) {
-  try {
-    const session = await getServerSession(authOptions);
-    const { nombre, tipo, numero } = await req.json();
-
-    if (!nombre || !tipo || !numero) {
-      return NextResponse.json(
-        { error: "Los campos 'nombre', 'tipo' y 'numero' son obligatorios." },
-        { status: 400 }
-      );
-    }
-
-    // Validar tipo de piso
-    const tipoValido = ["LABORATORIO", "AULA"];
-    if (!tipoValido.includes(tipo)) {
-      return NextResponse.json(
-        { error: "Tipo de piso inválido." },
-        { status: 400 }
-      );
-    }
-
-    const piso = await prisma.piso.create({
-      data: {
-        nombre,
-        numero: Number(numero),
-        tipo, // 👈 enum directamente
-      },
-    });
-
-    // Publicar evento de creación
-    try {
-      const { publishEvent } = await import('@/lib/realtime/publisher');
-      await publishEvent('pisos-updated', {
-        type: 'piso-created',
-        pisoId: piso.id,
-        tipo: piso.tipo,
-      });
-      console.log('📢 Evento publicado: piso-created', piso.id);
-    } catch (e) {
-      console.warn('No se pudo publicar evento de creación:', e);
-    }
-
-    // Registrar auditoría
-    const { ipAddress, userAgent } = obtenerInfoRequest(req);
-    await registrarAuditoria({
-      accion: 'CREAR',
-      entidad: 'Piso',
-      entidadId: piso.id,
-      usuarioId: (session?.user as any)?.id || null,
-      usuarioNombre: session?.user?.name || 'Sistema',
-      usuarioTipo: (session?.user as any)?.rol || 'ADMIN',
-      descripcion: `Piso "${nombre}" (Tipo: ${tipo}) creado`,
-      metadata: { nombre, tipo, numero },
-      ipAddress,
-      userAgent,
-    });
-
-    return NextResponse.json(piso, { status: 201 });
-  } catch (error) {
-    console.error("Error al crear piso:", error);
-    return NextResponse.json(
-      { error: "Error al crear piso" },
-      { status: 500 }
-    );
-  }
+export async function POST(req: NextRequest) {
+  try { const principal = await authenticateRequest(req); const tenantId = requireTenant(principal); authorize(principal, 'ADMIN', { tenantId });
+    const body = await req.json().catch(() => ({}));
+    return withIdempotency({ request: req, routeId: 'floor.create', principalKind: PrincipalKind.USER, principalId: principal.id, body,
+      execute: async (tx, context) => {
+        const numero = Number(body.numero);
+        if (typeof body.nombre !== 'string' || !body.nombre.trim() || !Number.isInteger(numero) || !Object.values(TipoPisoEnum).includes(body.tipo)) throw new ApiError(400, 'BAD_REQUEST', 'Datos de piso invalidos');
+        const created = await tx.piso.create({ data: { tenantId, nombre: body.nombre.trim(), numero, tipo: body.tipo } });
+        await emitDomainEvents(tx, tenantId, context, actorFromPrincipal(principal), [{
+          aggregateType: AggregateType.FLOOR, aggregateId: String(created.id), aggregateVersion: created.version,
+          type: DomainEventType.FloorChanged, changeKinds: ['created'],
+          beforeScopes: [], afterScopes: floorScopes(created.id),
+          queryKeys: floorQueryKeys(tenantId, created.id),
+          payload: { pisoId: created.id, nombre: created.nombre, numero: created.numero, tipo: created.tipo },
+        }]);
+        return successOutcome(created, context.meta, 201);
+      } });
+  } catch (error) { return jsonError(toApiError(error)); }
 }

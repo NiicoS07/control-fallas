@@ -1,3 +1,4 @@
+import { apiFetch } from "@/lib/api/client";
 import { useEffect } from 'react';
 import { useSession, signOut } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
@@ -15,7 +16,7 @@ export function useSessionValidation() {
     const validateSession = async () => {
       try {
         // Llamar a un endpoint que valide la sesión
-        const res = await fetch('/api/auth/validate-session');
+        const res = await apiFetch('/api/auth/validate-session');
 
         if (!res.ok) {
           console.error('Sesión inválida, cerrando sesión...');

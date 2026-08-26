@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/lib/api/client";
 
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -55,7 +56,7 @@ export default function PisoLayoutGeneratorPage() {
   // ------------------- Fetch piso -------------------
   useEffect(() => {
     async function fetchPiso() {
-      const res = await fetch(`/api/pisos/${pisoId}`);
+      const res = await apiFetch(`/api/pisos/${pisoId}`);
       const data = await res.json();
       setPiso(data);
       const labsCount = Array.isArray(data?.laboratorios) ? data.laboratorios.length : 0;
@@ -188,7 +189,7 @@ export default function PisoLayoutGeneratorPage() {
   async function handleSave() {
     setSaving(true);
     try {
-      const pisoRes = await fetch(`/api/pisos/${pisoId}`, { cache: "no-store" });
+      const pisoRes = await apiFetch(`/api/pisos/${pisoId}`, { cache: "no-store" });
       const pisoData = await pisoRes.json();
 
       const labsEnLayout =
@@ -211,7 +212,7 @@ export default function PisoLayoutGeneratorPage() {
         if (!lab.layoutJson) continue;
         const bloqueadas = lab.layoutJson.flat().filter((c: any) => c.bloqueado);
         if (bloqueadas.length > 0) {
-          await fetch(`/api/laboratorios/${lab.id}`, {
+          await apiFetch(`/api/laboratorios/${lab.id}`, {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ pisoId: null }),
@@ -219,7 +220,7 @@ export default function PisoLayoutGeneratorPage() {
         }
       }
 
-      const res = await fetch(`/api/pisos/${pisoId}`, {
+      const res = await apiFetch(`/api/pisos/${pisoId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ layoutJson: newGrid }),
