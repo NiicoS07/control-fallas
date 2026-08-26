@@ -91,7 +91,7 @@ services:
 
   # ── Prisma migrations ─────────────────────────────────────────────────────
   migrate:
-    image: node:20-bookworm-slim
+    image: node:20-bookworm
     working_dir: /app
     volumes:
       - .:/app
@@ -108,7 +108,7 @@ services:
       ADMIN_TELEFONO: ${ADMIN_TELEFONO}
     networks:
       - internal
-    command: ["npm", "exec", "--", "prisma", "migrate", "deploy", "--schema=prisma/schema.prisma"]
+    command: ["sh", "-lc", "npm exec -- prisma generate --schema=prisma/schema.prisma && npm exec -- prisma migrate deploy --schema=prisma/schema.prisma"]
 
   # ── Nginx ──────────────────────────────────────────────────────────────────
   nginx:
