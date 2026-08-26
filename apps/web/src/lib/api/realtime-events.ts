@@ -7,6 +7,7 @@ import {
 } from '@control-fallas/realtime-server';
 import type { CommandContext } from './idempotency';
 import type { AuthenticatedPrincipal } from '@/lib/auth/session';
+import { queryKeys } from '@/lib/realtime/query-keys';
 
 export { AggregateType, DomainEventType, EventActorKind };
 export type { DomainEventDraft };
@@ -44,21 +45,7 @@ export function baseScopes(...values: EventScope[]): EventScope[] {
   return [...seen.values()];
 }
 
-export const queryKeys = {
-  ticketsList: (tenantId: string) => `tenant:${tenantId}:tickets:list`,
-  ticketDetail: (tenantId: string, id: string | number) => `tenant:${tenantId}:tickets:detail:${id}`,
-  ticketsMine: (tenantId: string, credentialId: string) => (credentialId ? `tenant:${tenantId}:tickets:mine:${credentialId}` : ''),
-  ticketsAssigned: (tenantId: string, userId: string) => (userId ? `tenant:${tenantId}:tickets:assigned:${userId}` : ''),
-  equipmentList: (tenantId: string) => `tenant:${tenantId}:equipment:list`,
-  equipmentDetail: (tenantId: string, id: string | number) => `tenant:${tenantId}:equipment:detail:${id}`,
-  equipmentMine: (tenantId: string, credentialId: string) => (credentialId ? `tenant:${tenantId}:equipment:mine:${credentialId}` : ''),
-  mapGlobal: (tenantId: string) => `tenant:${tenantId}:map:global`,
-  labLayout: (tenantId: string, id: string | number) => `tenant:${tenantId}:lab:${id}:layout`,
-  classroomLayout: (tenantId: string, id: string | number) => `tenant:${tenantId}:classroom:${id}:layout`,
-  floorLayout: (tenantId: string, id: string | number) => `tenant:${tenantId}:floor:${id}:layout`,
-  adminUsers: (tenantId: string) => `tenant:${tenantId}:admin:users`,
-  adminCredentials: (tenantId: string) => `tenant:${tenantId}:admin:credentials`,
-};
+export { queryKeys };
 
 type TicketLike = { id: number; reportadoPor: string | null; asignadoA: string | null };
 

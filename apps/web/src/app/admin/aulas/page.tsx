@@ -3,7 +3,9 @@ import { apiFetch } from "@/lib/api/client";
 
 import React, { useEffect, useRef, useState, useMemo } from "react";
 import Link from "next/link";
-import { getRealtimeClient } from "@/lib/realtime";
+import { getRealtimeClient, getRealtimeProviderName } from "@/lib/realtime";
+import { queryKeys } from "@/lib/realtime/query-keys";
+import { useTenantId } from "@/hooks/useRealtimeLabs";
 import LoadingSpinner from "@/app/components/LoadingSpinner";
 import { Pagination, usePagination } from "@/app/components/Pagination";
 import {
@@ -67,6 +69,7 @@ const ARROW_OFFSET = 10;
 const RUTA_GESTION_AULAS = "/admin/aulas/gestion";
 
 export default function GestorAulasPage() {
+  const tenantId = useTenantId();
   const [pisos, setPisos] = useState<Piso[]>([]);
   const [aulas, setAulas] = useState<Aula[]>([]);
   const [loading, setLoading] = useState(true);
@@ -173,7 +176,11 @@ export default function GestorAulasPage() {
       }, 300); // Esperar 300ms antes de recargar
     };
 
-    const unsubAulas = client.subscribe("aulas", (data) => {
+    const isSocket = getRealtimeProviderName() === "socket";
+    const aulasChannels = isSocket ? (tenantId ? [queryKeys.mapGlobal(tenantId)] : []) : ["aulas"];
+    const pisosChannels = isSocket ? (tenantId ? [queryKeys.mapGlobal(tenantId)] : []) : ["pisos-updated"];
+
+    const unsubsAulas = aulasChannels.map((channel) => client.subscribe(channel, (data) => {
       console.log('🔔 Evento recibido en /admin/aulas (canal aulas):', data);
       if (data?.type === "aulas-updated" || data?.type === "aula-created" || data?.type === "aula-deleted" || data?.type === "aula-updated") {
         // Ignorar eventos si:
@@ -200,9 +207,9 @@ export default function GestorAulasPage() {
         console.log('✅ Recargando por evento aulas (pasaron', timeSinceLastSave, 'ms desde último save)');
         debouncedFetchData();
       }
-    });
+    }));
 
-    const unsubPisos = client.subscribe("pisos-updated", (data) => {
+    const unsubsPisos = pisosChannels.map((channel) => client.subscribe(channel, (data) => {
       console.log('🔔 Evento pisos-updated recibido en /admin/aulas:', data);
 
       if (!initialLoadComplete.current) {
@@ -223,17 +230,17 @@ export default function GestorAulasPage() {
 
       console.log('✅ Recargando por evento pisos (pasaron', timeSinceLastSave, 'ms desde último save)');
       debouncedFetchData();
-    });
+    }));
 
     return () => {
       if (debounceTimerRef.current) {
         clearTimeout(debounceTimerRef.current);
       }
-      unsubAulas();
-      unsubPisos();
+      unsubsAulas.forEach((unsub) => unsub());
+      unsubsPisos.forEach((unsub) => unsub());
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []); // Sin dependencias - solo se ejecuta al montar el componente
+  }, [tenantId]); // Se re-ejecuta si cambia el tenant (necesario para resolver queryKeys reales bajo el provider socket)
 
   /* ----------------- Responsividad ----------------- */
   useEffect(() => {

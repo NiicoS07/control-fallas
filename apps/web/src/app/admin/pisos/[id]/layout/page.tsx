@@ -5,7 +5,9 @@ import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowLeft, Save, RefreshCw, Grid3x3, Lock, Unlock, Trash2, Paintbrush, AlertTriangle, Lightbulb, Maximize2 } from "lucide-react";
-import { getRealtimeClient } from "@/lib/realtime";
+import { getRealtimeClient, getRealtimeProviderName } from "@/lib/realtime";
+import { queryKeys } from "@/lib/realtime/query-keys";
+import { useTenantId } from "@/hooks/useRealtimeLabs";
 
 interface Piso {
   id: number;
@@ -28,6 +30,7 @@ export default function PisoLayoutGeneratorPage() {
   const params = useParams();
   const router = useRouter();
   const pisoId = Number(params.id);
+  const tenantId = useTenantId();
 
   const [piso, setPiso] = useState<Piso | null>(null);
   const [grid, setGrid] = useState<Casilla[][]>([]);
@@ -81,28 +84,35 @@ export default function PisoLayoutGeneratorPage() {
     // Sincronización en tiempo real con Firebase o BroadcastChannel
     const client = getRealtimeClient();
 
-    const unsubPisos = client.subscribe("pisos-updated", (data) => {
+    const isSocket = getRealtimeProviderName() === "socket";
+    const pisosChannels = isSocket
+      ? (tenantId ? [queryKeys.floorLayout(tenantId, pisoId)] : [])
+      : ["pisos-updated"];
+    const labsChannels = isSocket ? (tenantId ? [queryKeys.mapGlobal(tenantId)] : []) : ["labs"];
+
+    const unsubsPisos = pisosChannels.map((channel) => client.subscribe(channel, (data) => {
       console.log('🔔 Evento pisos-updated recibido en editor de layout:', data);
       if (data?.type === "piso-updated" && data?.pisoId === pisoId) {
         console.log('♻️ Recargando layout del piso...');
         fetchPiso();
       }
-    });
+    }));
 
     // También escuchar cambios en labs (pueden afectar las asignaciones)
-    const unsubLabs = client.subscribe("labs", (data) => {
+    const unsubsLabs = labsChannels.map((channel) => client.subscribe(channel, (data) => {
       console.log('🔔 Evento labs recibido en editor de layout:', data);
       if (data?.type === "labs-updated" || data?.type === "lab-created" || data?.type === "lab-deleted") {
         console.log('♻️ Recargando por cambio en laboratorios...');
         fetchPiso();
       }
-    });
+    }));
 
     return () => {
-      unsubPisos();
-      unsubLabs();
+      unsubsPisos.forEach((unsub) => unsub());
+      unsubsLabs.forEach((unsub) => unsub());
     };
-  }, [pisoId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pisoId, tenantId]);
 
   // ------------------- Confirmación al salir -------------------
   useEffect(() => {
@@ -234,9 +244,7 @@ export default function PisoLayoutGeneratorPage() {
       }
 
       if (typeof window !== "undefined") {
-        const bc = new BroadcastChannel("labs");
-        bc.postMessage({ type: "labs-updated" });
-        bc.close();
+        getRealtimeClient().publish("labs", { type: "labs-updated" });
       }
 
       initialJson.current = JSON.stringify(newGrid);

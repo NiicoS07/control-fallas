@@ -3,7 +3,9 @@ import { apiFetch } from "@/lib/api/client";
 
 import React, { useEffect, useRef, useState, useMemo } from "react";
 import Link from "next/link";
-import { getRealtimeClient } from "@/lib/realtime";
+import { getRealtimeClient, getRealtimeProviderName } from "@/lib/realtime";
+import { queryKeys } from "@/lib/realtime/query-keys";
+import { useTenantId } from "@/hooks/useRealtimeLabs";
 import LoadingSpinner from "@/app/components/LoadingSpinner";
 import { Pagination, usePagination } from "@/app/components/Pagination";
 
@@ -95,6 +97,7 @@ export default function GestorLaboratoriosPage() {
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastSaveTimestamp = useRef<number>(0); // Timestamp del último save
   const initialLoadComplete = useRef<boolean>(false); // Flag para saber si ya completó la carga inicial
+  const tenantId = useTenantId();
 
 
 
@@ -224,7 +227,11 @@ useEffect(() => {
     }, 300); // Esperar 300ms antes de recargar
   };
 
-  const unsubLabs = client.subscribe("labs", (data) => {
+  const isSocket = getRealtimeProviderName() === "socket";
+  const labsChannels = isSocket ? (tenantId ? [queryKeys.mapGlobal(tenantId)] : []) : ["labs"];
+  const pisosChannels = isSocket ? (tenantId ? [queryKeys.mapGlobal(tenantId)] : []) : ["pisos-updated"];
+
+  const unsubsLabs = labsChannels.map((channel) => client.subscribe(channel, (data) => {
     console.log('🔔 Evento recibido en /admin/laboratorios (canal labs):', data);
     if (data?.type === "labs-updated" || data?.type === "lab-created" || data?.type === "lab-deleted" || data?.type === "lab-updated") {
       // Ignorar eventos si:
@@ -251,9 +258,9 @@ useEffect(() => {
       console.log('✅ Recargando por evento labs (pasaron', timeSinceLastSave, 'ms desde último save)');
       debouncedFetchData();
     }
-  });
+  }));
 
-  const unsubPisos = client.subscribe("pisos-updated", (data) => {
+  const unsubsPisos = pisosChannels.map((channel) => client.subscribe(channel, (data) => {
     console.log('🔔 Evento pisos-updated recibido en /admin/laboratorios:', data);
 
     if (!initialLoadComplete.current) {
@@ -274,18 +281,18 @@ useEffect(() => {
 
     console.log('✅ Recargando por evento pisos (pasaron', timeSinceLastSave, 'ms desde último save)');
     debouncedFetchData();
-  });
+  }));
 
   return () => {
     document.removeEventListener("visibilitychange", onVis);
     if (debounceTimerRef.current) {
       clearTimeout(debounceTimerRef.current);
     }
-    unsubLabs();
-    unsubPisos();
+    unsubsLabs.forEach((unsub) => unsub());
+    unsubsPisos.forEach((unsub) => unsub());
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-}, []); // Sin dependencias - solo se ejecuta al montar el componente
+}, [tenantId]); // Se re-ejecuta si cambia el tenant (necesario para resolver queryKeys reales bajo el provider socket)
 
 
   /* ----------------- Helpers de paginación ----------------- */

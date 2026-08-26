@@ -3,10 +3,51 @@ import { apiFetch } from "@/lib/api/client";
  * Hooks especializados para laboratorios y aulas en tiempo real
  */
 
-import { useState, useEffect, useMemo, useRef } from "react";
-import { getRealtimeClient, isFirebaseProvider } from "@/lib/realtime";
+import { useState, useEffect, useRef } from "react";
+import { useSession } from "next-auth/react";
+import { getRealtimeClient, isFirebaseProvider, getRealtimeProviderName } from "@/lib/realtime";
 import type { Equipo, LabSummary, AulaSummary, EstadoAgregado } from "@/lib/realtime/types";
 import { summarizeLab, summarizeAula } from "@/lib/realtime/utils";
+import { queryKeys } from "@/lib/realtime/query-keys";
+
+/**
+ * Obtiene el tenantId de la sesión NextAuth activa en el cliente. El campo
+ * no está tipado en `Session["user"]` (se agrega dinámicamente en los
+ * callbacks jwt/session de `lib/auth/config.ts`), de ahí el cast.
+ */
+export function useTenantId(): string | null {
+  const { data: session } = useSession();
+  const user = session?.user as unknown as { tenantId?: string | null } | undefined;
+  return user?.tenantId ?? null;
+}
+
+/** Canal legacy usado por el provider `broadcast` (sin invalidación por queryKey). */
+const LEGACY_EQUIPOS_UPDATED = "equipos-updated";
+
+/**
+ * Resuelve los canales de suscripción a escuchar cuando el provider activo
+ * NO es Firebase. Con `socket`, el outbox del servidor emite `queryKeys`
+ * reales (`tenant:{tenantId}:...`), así que hay que suscribirse a esos
+ * strings exactos en vez del canal legacy `"equipos-updated"` (que el
+ * provider socket nunca publica). Con `broadcast` se mantiene el contrato
+ * legacy tal cual.
+ */
+function resolveChannels(tenantId: string | null, builder: (tenantId: string) => string[]): string[] {
+  if (getRealtimeProviderName() === "socket") {
+    return tenantId ? builder(tenantId).filter(Boolean) : [];
+  }
+  return [LEGACY_EQUIPOS_UPDATED];
+}
+
+/** Suscribe el mismo callback a varios canales y devuelve un único unsubscribe. */
+function subscribeMany(
+  client: ReturnType<typeof getRealtimeClient>,
+  channels: string[],
+  callback: (data: any) => void
+): () => void {
+  const unsubs = channels.map((channel) => client.subscribe(channel, callback));
+  return () => unsubs.forEach((unsub) => unsub());
+}
 
 /**
  * Hook para obtener equipos de un laboratorio en tiempo real
@@ -17,6 +58,7 @@ export function useEquiposByLab(labId: number | null): {
 } {
   const [equipos, setEquipos] = useState<Equipo[]>([]);
   const [loading, setLoading] = useState(true);
+  const tenantId = useTenantId();
 
   useEffect(() => {
     if (!labId) {
@@ -55,9 +97,13 @@ export function useEquiposByLab(labId: number | null): {
 
       fetchEquipos();
 
-      // Escuchar actualizaciones via BroadcastChannel
-      const unsubscribe = client.subscribe("equipos-updated", (data) => {
-        if (data.laboratorioId === labId) {
+      // Escuchar actualizaciones (queryKeys reales con socket, canal legacy con broadcast)
+      const channels = resolveChannels(tenantId, (t) => [
+        queryKeys.equipmentList(t),
+        queryKeys.labLayout(t, labId),
+      ]);
+      const unsubscribe = subscribeMany(client, channels, (data) => {
+        if (getRealtimeProviderName() === "socket" || data?.laboratorioId === labId) {
           fetchEquipos();
         }
       });
@@ -66,7 +112,7 @@ export function useEquiposByLab(labId: number | null): {
         unsubscribe();
       };
     }
-  }, [labId]);
+  }, [labId, tenantId]);
 
   return { equipos, loading };
 }
@@ -80,6 +126,7 @@ export function useEquiposByAula(aulaId: number | null): {
 } {
   const [equipos, setEquipos] = useState<Equipo[]>([]);
   const [loading, setLoading] = useState(true);
+  const tenantId = useTenantId();
 
   useEffect(() => {
     if (!aulaId) {
@@ -118,8 +165,12 @@ export function useEquiposByAula(aulaId: number | null): {
 
       fetchEquipos();
 
-      const unsubscribe = client.subscribe("equipos-updated", (data) => {
-        if (data.aulaId === aulaId) {
+      const channels = resolveChannels(tenantId, (t) => [
+        queryKeys.equipmentList(t),
+        queryKeys.classroomLayout(t, aulaId),
+      ]);
+      const unsubscribe = subscribeMany(client, channels, (data) => {
+        if (getRealtimeProviderName() === "socket" || data?.aulaId === aulaId) {
           fetchEquipos();
         }
       });
@@ -128,7 +179,7 @@ export function useEquiposByAula(aulaId: number | null): {
         unsubscribe();
       };
     }
-  }, [aulaId]);
+  }, [aulaId, tenantId]);
 
   return { equipos, loading };
 }
@@ -142,6 +193,7 @@ export function useLabStatus(labId: number | null): {
 } {
   const [summary, setSummary] = useState<LabSummary | null>(null);
   const [loading, setLoading] = useState(true);
+  const tenantId = useTenantId();
 
   useEffect(() => {
     if (!labId) {
@@ -182,8 +234,12 @@ export function useLabStatus(labId: number | null): {
 
       fetchAndSummarize();
 
-      const unsubscribe = client.subscribe("equipos-updated", (data) => {
-        if (data.laboratorioId === labId) {
+      const channels = resolveChannels(tenantId, (t) => [
+        queryKeys.equipmentList(t),
+        queryKeys.labLayout(t, labId),
+      ]);
+      const unsubscribe = subscribeMany(client, channels, (data) => {
+        if (getRealtimeProviderName() === "socket" || data?.laboratorioId === labId) {
           fetchAndSummarize();
         }
       });
@@ -192,7 +248,7 @@ export function useLabStatus(labId: number | null): {
         unsubscribe();
       };
     }
-  }, [labId]);
+  }, [labId, tenantId]);
 
   return { summary, loading };
 }
@@ -206,6 +262,7 @@ export function useAulaStatus(aulaId: number | null): {
 } {
   const [summary, setSummary] = useState<AulaSummary | null>(null);
   const [loading, setLoading] = useState(true);
+  const tenantId = useTenantId();
 
   useEffect(() => {
     if (!aulaId) {
@@ -244,8 +301,12 @@ export function useAulaStatus(aulaId: number | null): {
 
       fetchAndSummarize();
 
-      const unsubscribe = client.subscribe("equipos-updated", (data) => {
-        if (data.aulaId === aulaId) {
+      const channels = resolveChannels(tenantId, (t) => [
+        queryKeys.equipmentList(t),
+        queryKeys.classroomLayout(t, aulaId),
+      ]);
+      const unsubscribe = subscribeMany(client, channels, (data) => {
+        if (getRealtimeProviderName() === "socket" || data?.aulaId === aulaId) {
           fetchAndSummarize();
         }
       });
@@ -254,7 +315,7 @@ export function useAulaStatus(aulaId: number | null): {
         unsubscribe();
       };
     }
-  }, [aulaId]);
+  }, [aulaId, tenantId]);
 
   return { summary, loading };
 }
@@ -271,6 +332,7 @@ export function usePisoLabsStatuses(labIds: number[]): {
   const [loading, setLoading] = useState(true);
   const updateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingUpdatesRef = useRef<Record<number, LabSummary>>({});
+  const tenantId = useTenantId();
 
   // Throttling: agrupa updates en 16ms (60fps)
   const scheduleUpdate = (labId: number, summary: LabSummary) => {
@@ -334,23 +396,37 @@ export function usePisoLabsStatuses(labIds: number[]): {
         setLoading(false);
       });
 
-      // Escuchar updates
-      const unsub = client.subscribe("equipos-updated", async (data) => {
-        if (data.laboratorioId && labIds.includes(data.laboratorioId)) {
-          try {
-            const res = await apiFetch(
-              `/api/equipos_api?laboratorioId=${data.laboratorioId}`
-            );
-            const equipos: Equipo[] = await res.json();
-            const summary = summarizeLab(data.laboratorioId, equipos);
-            scheduleUpdate(data.laboratorioId, summary);
-          } catch {
-            // ignore
-          }
+      // Escuchar updates: con socket, un canal `labLayout` dedicado por lab
+      // (así el callback ya sabe qué labId refrescar); con broadcast, el
+      // canal legacy compartido filtrado por `data.laboratorioId`.
+      const refreshLab = async (labId: number) => {
+        try {
+          const res = await apiFetch(`/api/equipos_api?laboratorioId=${labId}`);
+          const equipos: Equipo[] = await res.json();
+          const summary = summarizeLab(labId, equipos);
+          scheduleUpdate(labId, summary);
+        } catch {
+          // ignore
         }
-      });
+      };
 
-      unsubscribers.push(unsub);
+      if (getRealtimeProviderName() === "socket" && tenantId) {
+        labIds.forEach((labId) => {
+          const unsub = subscribeMany(
+            client,
+            [queryKeys.equipmentList(tenantId), queryKeys.labLayout(tenantId, labId)],
+            () => void refreshLab(labId)
+          );
+          unsubscribers.push(unsub);
+        });
+      } else {
+        const unsub = client.subscribe("equipos-updated", async (data) => {
+          if (data.laboratorioId && labIds.includes(data.laboratorioId)) {
+            await refreshLab(data.laboratorioId);
+          }
+        });
+        unsubscribers.push(unsub);
+      }
     }
 
     return () => {
@@ -359,7 +435,7 @@ export function usePisoLabsStatuses(labIds: number[]): {
         clearTimeout(updateTimerRef.current);
       }
     };
-  }, [labIds.join(",")]); // Dependencia serializada de los IDs
+  }, [labIds.join(","), tenantId]); // Dependencia serializada de los IDs
 
   return { statuses, loading };
 }
@@ -375,6 +451,7 @@ export function usePisoAulasStatuses(aulaIds: number[]): {
   const [loading, setLoading] = useState(true);
   const updateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingUpdatesRef = useRef<Record<number, AulaSummary>>({});
+  const tenantId = useTenantId();
 
   const scheduleUpdate = (aulaId: number, summary: AulaSummary) => {
     pendingUpdatesRef.current[aulaId] = summary;
@@ -435,20 +512,34 @@ export function usePisoAulasStatuses(aulaIds: number[]): {
         setLoading(false);
       });
 
-      const unsub = client.subscribe("equipos-updated", async (data) => {
-        if (data.aulaId && aulaIds.includes(data.aulaId)) {
-          try {
-            const res = await apiFetch(`/api/equipos_api?aulaId=${data.aulaId}`);
-            const equipos: Equipo[] = await res.json();
-            const summary = summarizeAula(data.aulaId, equipos);
-            scheduleUpdate(data.aulaId, summary);
-          } catch {
-            // ignore
-          }
+      const refreshAula = async (aulaId: number) => {
+        try {
+          const res = await apiFetch(`/api/equipos_api?aulaId=${aulaId}`);
+          const equipos: Equipo[] = await res.json();
+          const summary = summarizeAula(aulaId, equipos);
+          scheduleUpdate(aulaId, summary);
+        } catch {
+          // ignore
         }
-      });
+      };
 
-      unsubscribers.push(unsub);
+      if (getRealtimeProviderName() === "socket" && tenantId) {
+        aulaIds.forEach((aulaId) => {
+          const unsub = subscribeMany(
+            client,
+            [queryKeys.equipmentList(tenantId), queryKeys.classroomLayout(tenantId, aulaId)],
+            () => void refreshAula(aulaId)
+          );
+          unsubscribers.push(unsub);
+        });
+      } else {
+        const unsub = client.subscribe("equipos-updated", async (data) => {
+          if (data.aulaId && aulaIds.includes(data.aulaId)) {
+            await refreshAula(data.aulaId);
+          }
+        });
+        unsubscribers.push(unsub);
+      }
     }
 
     return () => {
@@ -457,7 +548,7 @@ export function usePisoAulasStatuses(aulaIds: number[]): {
         clearTimeout(updateTimerRef.current);
       }
     };
-  }, [aulaIds.join(",")]);
+  }, [aulaIds.join(","), tenantId]);
 
   return { statuses, loading };
 }

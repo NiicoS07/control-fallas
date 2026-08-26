@@ -4,7 +4,9 @@ import { apiFetch } from "@/lib/api/client";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Trash2, Undo2, Search, RefreshCw, X } from "lucide-react";
-import { getRealtimeClient } from "@/lib/realtime";
+import { getRealtimeClient, getRealtimeProviderName } from "@/lib/realtime";
+import { queryKeys } from "@/lib/realtime/query-keys";
+import { useTenantId } from "@/hooks/useRealtimeLabs";
 
 type Equipo = {
   id: number;
@@ -80,16 +82,22 @@ export default function DadosDeBajaPage() {
 
   const [restoringId, setRestoringId] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const tenantId = useTenantId();
 
   useEffect(() => {
     load();
 
     const client = getRealtimeClient();
-    const unsub = client.subscribe("equipos-updated", () => {
-      load();
-    });
-    return () => unsub();
-  }, []);
+    // Esta vista no filtra por lab/aula: cualquier alta/baja/movimiento de
+    // equipo puede afectar la lista de "dados de baja", así que con el
+    // provider socket se escucha la lista completa de equipos (queryKey
+    // real); con broadcast/firebase se mantiene el canal legacy.
+    const isSocket = getRealtimeProviderName() === "socket";
+    const channels = isSocket && tenantId ? [queryKeys.equipmentList(tenantId)] : ["equipos-updated"];
+    if (isSocket && !tenantId) return;
+    const unsubs = channels.map((ch) => client.subscribe(ch, () => load()));
+    return () => unsubs.forEach((unsub) => unsub());
+  }, [tenantId]);
 
   async function load() {
     setLoading(true);

@@ -18,7 +18,9 @@ import {
 import { TipoIcon } from "@/components/ui/TipoIcon";
 import QRCode from "react-qr-code";
 import LoadingSpinner from "@/app/components/LoadingSpinner";
-import { getRealtimeClient } from "@/lib/realtime";
+import { getRealtimeClient, getRealtimeProviderName } from "@/lib/realtime";
+import { queryKeys } from "@/lib/realtime/query-keys";
+import { useTenantId } from "@/hooks/useRealtimeLabs";
 
 type SlotType = "PROYECTOR" | "VACIO";
 type EstadoOperativo = "ACTIVO" | "INACTIVO" | "DADO_BAJA";
@@ -68,6 +70,7 @@ export default function AulaViewPage() {
     equipo: Equipo;
     slot: Slot;
   } | null>(null);
+  const tenantId = useTenantId();
 
   useEffect(() => {
     let isMounted = true;
@@ -101,16 +104,32 @@ export default function AulaViewPage() {
       }
     };
 
-    const unsubEquipos = client.subscribe("equipos-updated", handleUpdate);
-    const unsubAulas = client.subscribe("aulas", handleUpdate);
+    const isSocket = getRealtimeProviderName() === "socket";
+    if (isSocket && !tenantId) {
+      // Sesión aún cargando: sin tenantId no hay queryKey válido.
+      return () => {
+        isMounted = false;
+      };
+    }
+
+    // Página de un aula específica: con el provider socket se escuchan las
+    // queryKeys reales que afectan esta aula (lista global de equipos +
+    // layout del aula puntual); con broadcast/firebase se mantiene el
+    // contrato legacy de canales.
+    const unsubEquipos = isSocket
+      ? client.subscribe(queryKeys.equipmentList(tenantId!), handleUpdate)
+      : client.subscribe("equipos-updated", handleUpdate);
+    const unsubAulaLayout = isSocket
+      ? client.subscribe(queryKeys.classroomLayout(tenantId!, aulaId), handleUpdate)
+      : client.subscribe("aulas", handleUpdate);
 
     return () => {
       isMounted = false;
       unsubEquipos();
-      unsubAulas();
+      unsubAulaLayout();
       console.log(`📡 Listeners cerrados en /aulas/${aulaId}`);
     };
-  }, [aulaId]);
+  }, [aulaId, tenantId]);
 
   // Bloquear scroll cuando el modal está abierto
   useEffect(() => {

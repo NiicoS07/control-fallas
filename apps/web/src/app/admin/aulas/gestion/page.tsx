@@ -4,7 +4,9 @@ import { apiFetch } from "@/lib/api/client";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowUpDown } from "lucide-react";
-import { getRealtimeClient } from "@/lib/realtime";
+import { getRealtimeClient, getRealtimeProviderName } from "@/lib/realtime";
+import { queryKeys } from "@/lib/realtime/query-keys";
+import { useTenantId } from "@/hooks/useRealtimeLabs";
 import LoadingSpinner from "@/app/components/LoadingSpinner";
 import { Pagination, usePagination } from "@/app/components/Pagination";
 
@@ -29,6 +31,7 @@ export default function GestionAulasPage() {
   const [editando, setEditando] = useState<Aula | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<{ show: boolean; aula: Aula | null }>({ show: false, aula: null });
   const [mensaje, setMensaje] = useState<{ show: boolean; tipo: "error" | "success" | "warning"; titulo: string; texto: string }>({ show: false, tipo: "error", titulo: "", texto: "" });
+  const tenantId = useTenantId();
 
   useEffect(() => {
     async function fetchAulas() {
@@ -46,18 +49,21 @@ export default function GestionAulasPage() {
 
     // Sincronización en tiempo real con Firebase o BroadcastChannel
     const client = getRealtimeClient();
-    const unsub = client.subscribe("aulas", (data) => {
+    const isSocket = getRealtimeProviderName() === "socket";
+    const aulasChannels = isSocket ? (tenantId ? [queryKeys.mapGlobal(tenantId)] : []) : ["aulas"];
+    const unsubs = aulasChannels.map((channel) => client.subscribe(channel, (data) => {
       console.log('🔔 Evento recibido en /admin/aulas/gestion:', data);
       if (data?.type === "aulas-updated" || data?.type === "aula-created" || data?.type === "aula-deleted" || data?.type === "aula-updated") {
         console.log('♻️ Recargando aulas en gestión...');
         fetchAulas();
       }
-    });
+    }));
 
     return () => {
-      unsub();
+      unsubs.forEach((unsub) => unsub());
     };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tenantId]);
 
   async function handleCrear(e: React.FormEvent) {
     e.preventDefault();

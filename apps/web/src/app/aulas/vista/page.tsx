@@ -16,7 +16,9 @@ import {
 import { TipoIcon } from "@/components/ui/TipoIcon";
 import QRCode from "react-qr-code";
 import LoadingSpinner from "@/app/components/LoadingSpinner";
-import { getRealtimeClient } from "@/lib/realtime";
+import { getRealtimeClient, getRealtimeProviderName } from "@/lib/realtime";
+import { queryKeys } from "@/lib/realtime/query-keys";
+import { useTenantId } from "@/hooks/useRealtimeLabs";
 
 type SlotType = "PROYECTOR" | "VACIO";
 type EstadoOperativo = "ACTIVO" | "INACTIVO" | "DADO_BAJA";
@@ -70,6 +72,7 @@ export default function VistaAulasPage() {
     slot: Slot;
     aulaNombre: string;
   } | null>(null);
+  const tenantId = useTenantId();
 
   useEffect(() => {
     let isMounted = true;
@@ -105,29 +108,45 @@ export default function VistaAulasPage() {
     const client = getRealtimeClient();
     console.log("📡 Listeners activos en /aulas/vista");
 
-    // Escuchar cambios en equipos
-    const unsubEquipos = client.subscribe("equipos-updated", () => {
-      console.log("🔔 Evento recibido: equipos-updated");
-      if (isMounted) {
-        fetchData();
-      }
-    });
+    const isSocket = getRealtimeProviderName() === "socket";
+    if (isSocket && !tenantId) {
+      // Sesión aún cargando: sin tenantId no hay queryKey válido.
+      return () => {
+        isMounted = false;
+      };
+    }
+
+    // Esta vista muestra todas las aulas: con el provider socket se escucha
+    // la lista completa de equipos (queryKey real, cubre altas/bajas/
+    // movimientos); con broadcast/firebase se mantiene el contrato legacy
+    // de canales ("equipos-updated" + "aulas").
+    const unsubEquipos = isSocket
+      ? client.subscribe(queryKeys.equipmentList(tenantId!), () => {
+          if (isMounted) fetchData();
+        })
+      : client.subscribe("equipos-updated", () => {
+          console.log("🔔 Evento recibido: equipos-updated");
+          if (isMounted) {
+            fetchData();
+          }
+        });
 
     // Escuchar cambios en aulas
-    const unsubAulas = client.subscribe("aulas", (data: any) => {
+    const aulasChannels = isSocket ? (tenantId ? [queryKeys.mapGlobal(tenantId)] : []) : ["aulas"];
+    const unsubsAulas = aulasChannels.map((channel) => client.subscribe(channel, (data: any) => {
       console.log("🔔 Evento recibido: aulas", data);
       if (isMounted && data?.type === "aulas-updated") {
         fetchData();
       }
-    });
+    }));
 
     return () => {
       isMounted = false;
       unsubEquipos();
-      unsubAulas();
+      unsubsAulas.forEach((unsub) => unsub());
       console.log("📡 Listeners cerrados en /aulas/vista");
     };
-  }, []);
+  }, [tenantId]);
 
   // Bloquear scroll cuando el modal está abierto
   useEffect(() => {

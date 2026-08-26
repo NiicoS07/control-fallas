@@ -4,7 +4,9 @@ import { apiFetch } from "@/lib/api/client";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import LoadingSpinner from "@/app/components/LoadingSpinner";
-import { getRealtimeClient } from "@/lib/realtime";
+import { getRealtimeClient, getRealtimeProviderName } from "@/lib/realtime";
+import { queryKeys } from "@/lib/realtime/query-keys";
+import { useTenantId } from "@/hooks/useRealtimeLabs";
 
 // Estados separados: técnico (condición) vs operativo (disponibilidad física)
 type EstadoTecnico = "OK" | "FALLA_REPORTADA" | "EN_REPARACION" | "REPARADO";
@@ -52,6 +54,7 @@ export default function MapaPisos() {
   const [loadingInfo, setLoadingInfo] = useState(false);
 
   const bcRef = useRef<BroadcastChannel | null>(null);
+  const tenantId = useTenantId();
 
   // Helpers
   const assignedId = (piso: Piso, c: Casilla) =>
@@ -182,8 +185,17 @@ export default function MapaPisos() {
     const client = getRealtimeClient();
     console.log("📡 Listeners activos en MapaPisos");
 
+    // Este es el mapa global de todos los pisos/labs/aulas: con el provider
+    // socket se escucha la queryKey real del mapa global (cubre labs, aulas
+    // y pisos); con broadcast/firebase se mantiene el contrato legacy de
+    // canales separados.
+    const isSocket = getRealtimeProviderName() === "socket";
+    const labsChannels = isSocket ? (tenantId ? [queryKeys.mapGlobal(tenantId)] : []) : ["labs"];
+    const aulasChannels = isSocket ? (tenantId ? [queryKeys.mapGlobal(tenantId)] : []) : ["aulas"];
+    const pisosChannels = isSocket ? (tenantId ? [queryKeys.mapGlobal(tenantId)] : []) : ["pisos-updated"];
+
     // Escuchar cambios en labs (con debounce)
-    const unsubLabs = client.subscribe("labs", (data: any) => {
+    const unsubsLabs = labsChannels.map((channel) => client.subscribe(channel, (data: any) => {
       if (
         data?.type === "rooms-updated" ||
         data?.type === "labs-updated" ||
@@ -194,10 +206,10 @@ export default function MapaPisos() {
         console.log("🔔 Evento labs recibido en MapaPisos:", data);
         debouncedFetch();
       }
-    });
+    }));
 
     // Escuchar cambios en aulas (con debounce)
-    const unsubAulas = client.subscribe("aulas", (data: any) => {
+    const unsubsAulas = aulasChannels.map((channel) => client.subscribe(channel, (data: any) => {
       if (
         data?.type === "rooms-updated" ||
         data?.type === "aulas-updated" ||
@@ -208,32 +220,51 @@ export default function MapaPisos() {
         console.log("🔔 Evento aulas recibido en MapaPisos:", data);
         debouncedFetch();
       }
-    });
+    }));
 
     // Escuchar cambios en pisos (con debounce)
-    const unsubPisos = client.subscribe("pisos-updated", (data: any) => {
+    const unsubsPisos = pisosChannels.map((channel) => client.subscribe(channel, (data: any) => {
       console.log("🔔 Evento pisos-updated recibido en MapaPisos:", data);
       debouncedFetch();
-    });
+    }));
 
-    // Escuchar cambios en equipos (con debounce)
-    const unsubEquipos = client.subscribe("equipos-updated", () => {
-      console.log("🔔 Evento equipos-updated recibido en MapaPisos");
-      debouncedFetch();
-    });
+    // Escuchar cambios en equipos (con debounce). El mapa global agrega
+    // labs y aulas de todos los pisos, así que con el provider socket se
+    // escucha la lista completa de equipos + el mapa global (queryKeys
+    // reales); con broadcast/firebase se mantiene el canal legacy.
+    const unsubsEquipos: (() => void)[] = [];
+    if (isSocket && tenantId) {
+      unsubsEquipos.push(
+        client.subscribe(queryKeys.equipmentList(tenantId), () => {
+          console.log("🔔 Evento equipos (socket) recibido en MapaPisos");
+          debouncedFetch();
+        }),
+        client.subscribe(queryKeys.mapGlobal(tenantId), () => {
+          console.log("🔔 Evento mapa global (socket) recibido en MapaPisos");
+          debouncedFetch();
+        })
+      );
+    } else if (!isSocket) {
+      unsubsEquipos.push(
+        client.subscribe("equipos-updated", () => {
+          console.log("🔔 Evento equipos-updated recibido en MapaPisos");
+          debouncedFetch();
+        })
+      );
+    }
 
     return () => {
       mounted = false;
       if (fetchTimeout) clearTimeout(fetchTimeout);
       document.removeEventListener("visibilitychange", onVis);
-      unsubLabs();
-      unsubAulas();
-      unsubPisos();
-      unsubEquipos();
+      unsubsLabs.forEach((unsub) => unsub());
+      unsubsAulas.forEach((unsub) => unsub());
+      unsubsPisos.forEach((unsub) => unsub());
+      unsubsEquipos.forEach((unsub) => unsub());
       bcRef.current = null;
       console.log("📡 Listeners cerrados en MapaPisos");
     };
-  }, []);
+  }, [tenantId]);
 
   // Cargar información detallada cuando se selecciona un laboratorio/aula
   useEffect(() => {

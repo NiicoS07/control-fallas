@@ -22,6 +22,7 @@ import {
 import { Pagination, usePagination } from "@/app/components/Pagination";
 import { TipoIcon } from "@/components/ui/TipoIcon";
 import QRCode from "react-qr-code";
+import { getRealtimeClient } from "@/lib/realtime";
 
 type SlotType = "ESTUDIANTE" | "DOCENTE" | "PROYECTOR" | "PASILLO" | "BLOQUEADO";
 type EstadoOperativo = "ACTIVO" | "INACTIVO" | "DADO_BAJA";
@@ -258,12 +259,19 @@ export default function AsignarEquiposPage() {
     }
   }
 
-  /** Notifies sibling windows (MapaPisos, etc.) after a mutation has actually confirmed. */
+  /**
+   * Notifies sibling windows (MapaPisos, etc.) after a mutation has actually
+   * confirmed. Se hace via el cliente realtime activo en vez de un
+   * `BroadcastChannel` crudo: con `broadcast` publica en el mismo canal
+   * legacy que antes; con `socket` es un no-op intencional, porque el
+   * outbox del servidor ya emite las queryKeys reales para este cambio
+   * (ver `apps/web/src/lib/realtime/providers/socket.ts`); con `firebase`
+   * usa su propio mecanismo de publicación.
+   */
   function notificarOtrasVentanas() {
     try {
-      const bc = new BroadcastChannel('equipos-updated');
-      bc.postMessage({ type: 'laboratorio-updated', laboratorioId: labId, timestamp: Date.now() });
-      setTimeout(() => bc.close(), 100);
+      const client = getRealtimeClient();
+      client.publish('equipos-updated', { type: 'laboratorio-updated', laboratorioId: labId, timestamp: Date.now() });
     } catch (e) {
       console.warn('No se pudo publicar evento:', e);
     }

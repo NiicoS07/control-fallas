@@ -13,15 +13,16 @@
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
     "test:auth-contract": "cross-env NODE_ENV=test tsx --test tests/auth-contract.test.ts",
-    "test:auth-integration": "cross-env NODE_ENV=test tsx --test tests/auth-integration.test.ts"
+    "test:auth-integration": "cross-env NODE_ENV=test tsx --test tests/auth-integration.test.ts",
+    "test:realtime-journal": "cross-env NODE_ENV=test tsx --test tests/realtime-journal.test.ts"
   },
   "prisma": {
     "seed": "tsx ../../prisma/seed.ts"
   },
   "dependencies": {
     "@auth/prisma-adapter": "^2.11.0",
-    "@control-fallas/shared": "*",
     "@control-fallas/realtime-server": "*",
+    "@control-fallas/shared": "*",
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/modifiers": "^9.0.0",
     "@dnd-kit/sortable": "^10.0.0",
@@ -47,6 +48,7 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "recharts": "^3.4.1",
+    "socket.io-client": "^4.8.3",
     "sonner": "^2.0.7",
     "tailwind-merge": "^3.3.1",
     "tailwindcss-animate": "^1.0.7",

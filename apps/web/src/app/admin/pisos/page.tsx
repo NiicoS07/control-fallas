@@ -5,7 +5,9 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowUpDown } from "lucide-react";
 import LoadingSpinner from "@/app/components/LoadingSpinner";
-import { getRealtimeClient } from "@/lib/realtime";
+import { getRealtimeClient, getRealtimeProviderName } from "@/lib/realtime";
+import { queryKeys } from "@/lib/realtime/query-keys";
+import { useTenantId } from "@/hooks/useRealtimeLabs";
 
 interface Piso {
   id: number;
@@ -30,6 +32,7 @@ export default function GestionPisosPage() {
   const [editando, setEditando] = useState<Piso | null>(null); // 🔹 Modal de edición
   const [confirmDelete, setConfirmDelete] = useState<{ show: boolean; piso: Piso | null; error?: string }>({ show: false, piso: null }); // 🔹 Modal de confirmación
   const [mensaje, setMensaje] = useState<{ show: boolean; tipo: "error" | "success" | "warning"; titulo: string; texto: string }>({ show: false, tipo: "error", titulo: "", texto: "" }); // 🔹 Modal de mensajes
+  const tenantId = useTenantId();
 
   // 🔹 Cargar pisos
   useEffect(() => {
@@ -49,39 +52,45 @@ export default function GestionPisosPage() {
     // Sincronización en tiempo real con Firebase o BroadcastChannel
     const client = getRealtimeClient();
 
+    const isSocket = getRealtimeProviderName() === "socket";
+    const pisosChannels = isSocket ? (tenantId ? [queryKeys.mapGlobal(tenantId)] : []) : ["pisos-updated"];
+    const labsChannels = isSocket ? (tenantId ? [queryKeys.mapGlobal(tenantId)] : []) : ["labs"];
+    const aulasChannels = isSocket ? (tenantId ? [queryKeys.mapGlobal(tenantId)] : []) : ["aulas"];
+
     // Suscribirse a eventos de pisos
-    const unsubPisos = client.subscribe("pisos-updated", (data) => {
+    const unsubsPisos = pisosChannels.map((channel) => client.subscribe(channel, (data) => {
       console.log('🔔 Evento pisos-updated recibido en /admin/pisos:', data);
       if (data?.type === "piso-created" || data?.type === "piso-updated" || data?.type === "piso-deleted") {
         console.log('♻️ Recargando pisos...');
         fetchData();
       }
-    });
+    }));
 
     // Suscribirse a eventos de labs (afectan contadores)
-    const unsubLabs = client.subscribe("labs", (data) => {
+    const unsubsLabs = labsChannels.map((channel) => client.subscribe(channel, (data) => {
       console.log('🔔 Evento labs recibido en /admin/pisos:', data);
       if (data?.type === "labs-updated" || data?.type === "lab-created" || data?.type === "lab-deleted") {
         console.log('♻️ Recargando pisos por cambio en labs...');
         fetchData();
       }
-    });
+    }));
 
     // Suscribirse a eventos de aulas (afectan contadores)
-    const unsubAulas = client.subscribe("aulas", (data) => {
+    const unsubsAulas = aulasChannels.map((channel) => client.subscribe(channel, (data) => {
       console.log('🔔 Evento aulas recibido en /admin/pisos:', data);
       if (data?.type === "aulas-updated" || data?.type === "aula-created" || data?.type === "aula-deleted") {
         console.log('♻️ Recargando pisos por cambio en aulas...');
         fetchData();
       }
-    });
+    }));
 
     return () => {
-      unsubPisos();
-      unsubLabs();
-      unsubAulas();
+      unsubsPisos.forEach((unsub) => unsub());
+      unsubsLabs.forEach((unsub) => unsub());
+      unsubsAulas.forEach((unsub) => unsub());
     };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tenantId]);
 
   // 🔹 Crear nuevo piso
   async function handleCrear(e: React.FormEvent) {
