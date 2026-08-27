@@ -61,7 +61,7 @@ async function resourceExists(tenantId, scope, id) {
   const models = { ticket:'ticket', equipment:'equipo', lab:'laboratorio', classroom:'aula', floor:'piso' };
   const model = prisma[models[scope]];
   if (!model) return false;
-  const numeric = /^(equipment|lab|classroom|floor)$/.test(scope);
+  const numeric = /^(ticket|equipment|lab|classroom|floor)$/.test(scope);
   if (numeric && !/^\d+$/.test(id)) return false;
   return !!await model.findFirst({ where: { id:numeric ? Number(id) : id, tenantId }, select: { id:true } });
 }
