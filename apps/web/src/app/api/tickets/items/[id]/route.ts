@@ -106,10 +106,11 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
         if (itemCas.count !== 1) throw new ApiError(409, 'CONFLICT', 'El item fue modificado por otra operacion, reintente');
         const updated = await tx.ticketEquipoItem.findUniqueOrThrow({ where: { tenantId_id: { tenantId, id: itemId } } });
 
-        // mark_resolved normalizes Equipment straight to OK (frozen semantics: ticket.close never mutates Item/Equipment again).
+        // mark_resolved moves Equipment to REPARADO (esperando cierre de ticket);
+        // ticket.close is what finally normalizes it back to OK.
         let updatedEquipo = item.equipo;
-        if (item.equipo.estadoTecnico !== 'OK') {
-          const eqCas = await tx.equipo.updateMany({ where: { tenantId, id: item.equipoId, version: item.equipo.version }, data: { estadoTecnico: 'OK', version: { increment: 1 } } });
+        if (item.equipo.estadoTecnico !== 'REPARADO') {
+          const eqCas = await tx.equipo.updateMany({ where: { tenantId, id: item.equipoId, version: item.equipo.version }, data: { estadoTecnico: 'REPARADO', version: { increment: 1 } } });
           if (eqCas.count !== 1) throw new ApiError(409, 'CONFLICT', 'El equipo fue modificado por otra operacion, reintente');
           updatedEquipo = await tx.equipo.findUniqueOrThrow({
             where: { tenantId_id: { tenantId, id: item.equipoId } },
@@ -117,7 +118,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
           });
           await tx.historialEquipo.create({ data: { tenantId, equipoId: item.equipoId, accion: 'CAMBIO_ESTADO_TECNICO',
             detalle: `Equipo reparado en ticket #${item.ticketId}`, responsable: principalName(principal),
-            estadoTecnicoAnterior: item.equipo.estadoTecnico, estadoTecnicoNuevo: 'OK' } });
+            estadoTecnicoAnterior: item.equipo.estadoTecnico, estadoTecnicoNuevo: 'REPARADO' } });
           events.push({
             aggregateType: AggregateType.EQUIPMENT, aggregateId: String(updatedEquipo.id), aggregateVersion: updatedEquipo.version,
             type: DomainEventType.EquipmentChanged, changeKinds: ['status'],

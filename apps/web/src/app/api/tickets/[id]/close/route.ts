@@ -3,7 +3,11 @@ import { PrincipalKind } from '@prisma/client';
 import { withIdempotency } from '@/lib/api/idempotency';
 import { ApiError, jsonError, successOutcome, toApiError } from '@/lib/api/rest';
 import { loadTicketForCommand, numericId, principalName } from '@/lib/api/ticket-command';
-import { AggregateType, DomainEventType, actorFromPrincipal, emitDomainEvents, ticketQueryKeys, ticketScopes } from '@/lib/api/realtime-events';
+import { spaceCredentialId, spaceRefOf } from '@/lib/api/equipment-command';
+import {
+  AggregateType, DomainEventType, actorFromPrincipal, emitDomainEvents,
+  equipmentQueryKeys, equipmentScopes, scopes, ticketQueryKeys, ticketScopes,
+} from '@/lib/api/realtime-events';
 import { requireTenant } from '@/lib/auth/authorize';
 import { authenticateRequest } from '@/lib/auth/session';
 
@@ -29,14 +33,38 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         if (comment) await tx.comentarioTicket.create({ data: { tenantId, ticketId, autorId: principal.id,
           autorNombre: principalName(principal), autorTipo: 'SOPORTE_TECNICO', mensaje: `[Cierre] ${comment}` } });
 
-        // Item/Equipment do not change or emit on close per the matrix (already REPARADO from mark_resolved).
+        // Closing releases every REPARADO equipo in the ticket back to OK
+        // (they sat in REPARADO waiting for this close since mark_resolved).
+        const events: any[] = [];
+        for (const item of ticket.itemsEquipo) {
+          if (item.equipo.estadoTecnico !== 'REPARADO') continue;
+          const eqCas = await tx.equipo.updateMany({ where: { tenantId, id: item.equipoId, version: item.equipo.version }, data: { estadoTecnico: 'OK', version: { increment: 1 } } });
+          if (eqCas.count !== 1) throw new ApiError(409, 'CONFLICT', 'El equipo fue modificado por otra operacion, reintente');
+          const updatedEquipo = await tx.equipo.findUniqueOrThrow({
+            where: { tenantId_id: { tenantId, id: item.equipoId } },
+            include: { laboratorio: { select: { pisoId: true } }, aula: { select: { pisoId: true } } },
+          });
+          await tx.historialEquipo.create({ data: { tenantId, equipoId: item.equipoId, accion: 'CAMBIO_ESTADO_TECNICO',
+            detalle: `Ticket #${ticket.id} cerrado`, responsable: principalName(principal),
+            estadoTecnicoAnterior: item.equipo.estadoTecnico, estadoTecnicoNuevo: 'OK' } });
+          const spaceCredId = await spaceCredentialId(tx, tenantId, spaceRefOf(item.equipo));
+          const equipmentScopesFor = [...equipmentScopes(updatedEquipo), ...(spaceCredId ? [scopes.credential(spaceCredId)] : [])];
+          events.push({
+            aggregateType: AggregateType.EQUIPMENT, aggregateId: String(updatedEquipo.id), aggregateVersion: updatedEquipo.version,
+            type: DomainEventType.EquipmentChanged, changeKinds: ['status'],
+            beforeScopes: equipmentScopesFor, afterScopes: equipmentScopesFor,
+            queryKeys: equipmentQueryKeys(tenantId, updatedEquipo), payload: { equipoId: updatedEquipo.id, estadoTecnico: updatedEquipo.estadoTecnico },
+          });
+        }
+
         const ticketScopeSet = ticketScopes(updated);
-        await emitDomainEvents(tx, tenantId, context, actorFromPrincipal(principal), [{
+        events.push({
           aggregateType: AggregateType.TICKET, aggregateId: String(updated.id), aggregateVersion: updated.version,
           type: DomainEventType.TicketChanged, changeKinds: ['closed'],
           beforeScopes: ticketScopeSet, afterScopes: ticketScopeSet,
           queryKeys: ticketQueryKeys(tenantId, updated), payload: { ticketId: updated.id, estado: updated.estado },
-        }]);
+        });
+        await emitDomainEvents(tx, tenantId, context, actorFromPrincipal(principal), events);
 
         return successOutcome({ ticket: updated }, context.meta);
       } });

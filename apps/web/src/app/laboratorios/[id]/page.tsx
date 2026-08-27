@@ -303,6 +303,10 @@ export default function LaboratorioViewPage() {
     fetchData();
     fetchTickets();
   });
+  useRealtimeSync('tickets-updated', () => {
+    console.log(`🔔 Evento de ticket recibido en /laboratorios/${labId}, recargando tickets...`);
+    fetchTickets();
+  });
 
   // Bloquear scroll cuando el modal está abierto
   useEffect(() => {
