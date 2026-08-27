@@ -31,7 +31,7 @@ export async function POST(request: NextRequest) {
           if (duplicate && duplicate.expectedUserId !== principal.id && duplicate.state === PushDeviceState.ACTIVE) {
             throw new ApiError(409, 'TOKEN_OWNED', 'El token ya pertenece a otro usuario');
           }
-          if (duplicate?.state === PushDeviceState.ACTIVE) await tx.pushDevice.update({ where: { id: duplicate.id }, data: { state: PushDeviceState.REVOKED, revokedAt: new Date(), rowVersion: { increment: 1 } } });
+          if (duplicate) await tx.pushDevice.update({ where: { id: duplicate.id }, data: { state: PushDeviceState.REVOKED, revokedAt: new Date(), tokenFingerprint: `revoked:${duplicate.id}:${fingerprint}`, rowVersion: { increment: 1 } } });
           const created = await tx.pushDevice.create({ data: {
             tenantId: principal.tenantId!, installationId, expectedUserId: principal.id, platform, appVersion,
             tokenCiphertext: encrypted.ciphertext, tokenFingerprint: fingerprint, keyGeneration: encrypted.keyGeneration,
@@ -43,6 +43,11 @@ export async function POST(request: NextRequest) {
         assertSnapshot(current, expected);
         if (current.tenantId !== principal.tenantId || (current.expectedUserId !== principal.id && current.state === PushDeviceState.ACTIVE)) {
           throw new ApiError(403, 'FORBIDDEN', 'La instalacion pertenece a otro usuario');
+        }
+        const duplicate = await tx.pushDevice.findUnique({ where: { tokenFingerprint: fingerprint } });
+        if (duplicate && duplicate.id !== current.id) {
+          if (duplicate.expectedUserId !== principal.id && duplicate.state === PushDeviceState.ACTIVE) throw new ApiError(409, 'TOKEN_OWNED', 'El token ya pertenece a otro usuario');
+          await tx.pushDevice.update({ where: { id: duplicate.id }, data: { state: PushDeviceState.REVOKED, revokedAt: new Date(), tokenFingerprint: `revoked:${duplicate.id}:${fingerprint}`, rowVersion: { increment: 1 } } });
         }
         const generation = current.state === PushDeviceState.ACTIVE ? current.generation : current.generation + 1;
         const updated = await tx.pushDevice.update({ where: { id: current.id }, data: {

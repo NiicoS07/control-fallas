@@ -1,0 +1,285 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "semantic-validator-schema-v1.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "$schema",
+    "schemaVersion",
+    "validatorId",
+    "command",
+    "successExitCode",
+    "failureExitCode",
+    "rules",
+    "negativeFixtures",
+    "evidenceSchemaNegativeFixtures"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "./semantic-validator-schema-v1.json"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "validatorId": {
+      "const": "realtime-acceptance-semantic-v1"
+    },
+    "command": {
+      "const": [
+        "node",
+        "acceptance/validate-realtime-manifest.mjs",
+        "--manifest",
+        "artifacts/realtime-websocket-migration/acceptance-manifest/manifest-v1.json",
+        "--catalog",
+        "artifacts/realtime-websocket-migration/acceptance-manifest/operation-fixtures-v1.json",
+        "--evidence-dir",
+        "evidence",
+        "--rules",
+        "artifacts/realtime-websocket-migration/acceptance-manifest/semantic-validator-v1.json",
+        "--run-negative-fixtures",
+        "--output",
+        "evidence/semantic-validation.json"
+      ]
+    },
+    "successExitCode": {
+      "const": 0
+    },
+    "failureExitCode": {
+      "const": 1
+    },
+    "rules": {
+      "type": "array",
+      "minItems": 15,
+      "maxItems": 15,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "inputs",
+          "requirement"
+        ],
+        "properties": {
+          "id": {
+            "enum": [
+              "GLOBAL_ORDER_CANONICAL",
+              "IDENTIFIERS_UNIQUE_RESOLVABLE",
+              "OUTPUT_PRODUCERS_TYPED",
+              "CHECKPOINTS_CLOSED",
+              "ORDINALS_CONTIGUOUS",
+              "HTTP_OUTCOME_EXCLUSIVE",
+              "TIMESTAMPS_MONOTONIC",
+              "EXPECTATIONS_PASSED",
+              "PASS_REQUIRES_COMPLETE_EVIDENCE",
+              "COUNTS_AND_DELTAS_RECONCILE",
+              "DELIVERY_MULTISET_EXACT",
+              "NO_MISSING_EVIDENCE",
+              "ACTION_EXIT_CODES_MATCH_EXPECTED",
+              "EVENT_MULTISET_EXACT",
+              "EXPECTED_ORACLE_PRESEALED"
+            ]
+          },
+          "inputs": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "requirement": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "uniqueItems": true
+    },
+    "negativeFixtures": {
+      "type": "array",
+      "minItems": 32,
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "mutation",
+          "expectedErrors"
+        ],
+        "properties": {
+          "id": {
+            "enum": [
+              "negative.global-order-mutated",
+              "negative.duplicate-ordinal",
+              "negative.unresolved-checkpoint",
+              "negative.dual-http-outcome",
+              "negative.timestamp-regression",
+              "negative.expected-mismatch",
+              "negative.assertion-failed",
+              "negative.pass-incomplete",
+              "negative.count-delta",
+              "negative.missing-evidence",
+              "negative.extra-authorized-delivery",
+              "negative.harness-output-missing",
+              "negative.harness-output-wrong-type",
+              "negative.checkpoint-output-missing",
+              "negative.checkpoint-output-wrong-type",
+              "negative.http-output-missing",
+              "negative.http-output-wrong-type",
+              "negative.derivation-kind-unknown",
+              "negative.derivation-identity-on-hashed-source",
+              "negative.derivation-sha256-on-sha256-source",
+              "negative.harness-exit-mismatch",
+              "negative.event-type-mismatch",
+              "negative.event-version-mismatch",
+              "negative.event-change-kinds-mismatch",
+              "negative.event-query-keys-mismatch",
+              "negative.event-frame-hash-mismatch",
+              "negative.oracle-common-mode-mutation",
+              "negative.oracle-wrong-provenance",
+              "negative.oracle-observed-inputs-used",
+              "negative.oracle-changed-after-baseline",
+              "negative.oracle-bad-frame-hash",
+              "negative.actual-provenance-not-persisted"
+            ]
+          },
+          "mutation": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "op",
+                  "target",
+                  "value"
+                ],
+                "properties": {
+                  "op": {
+                    "enum": [
+                      "add",
+                      "replace"
+                    ]
+                  },
+                  "target": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "value": {}
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "op",
+                  "target",
+                  "from"
+                ],
+                "properties": {
+                  "op": {
+                    "const": "copy"
+                  },
+                  "target": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "from": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "op",
+                  "target"
+                ],
+                "properties": {
+                  "op": {
+                    "const": "remove"
+                  },
+                  "target": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            ]
+          },
+          "expectedErrors": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Z0-9_]+$"
+            }
+          }
+        }
+      },
+      "uniqueItems": true
+    },
+    "evidenceSchemaNegativeFixtures": {
+      "type": "array",
+      "minItems": 16,
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "definition",
+          "mutation",
+          "expectedValid"
+        ],
+        "properties": {
+          "id": {
+            "enum": [
+              "evidence.expanded-neither-outcome",
+              "evidence.expanded-dual-outcome",
+              "evidence.timeline-null-status",
+              "evidence.await-null-exit",
+              "evidence.assertion-false",
+              "evidence.pass-incomplete",
+              "evidence.harness-missing-expected-exit",
+              "evidence.fault-carries-expected-exit",
+              "evidence.expected-events-short",
+              "evidence.actual-events-extra",
+              "evidence.event-row-unknown-field",
+              "evidence.event-multiset-inexact",
+              "evidence.expected-events-unsealed",
+              "evidence.expected-events-observed-inputs",
+              "evidence.actual-events-wrong-source",
+              "evidence.event-multiset-not-recomputed"
+            ]
+          },
+          "definition": {
+            "enum": [
+              "actualEvents",
+              "eventMultiset",
+              "eventRow",
+              "expandedRequest",
+              "expectedEvents",
+              "result",
+              "timelineAction",
+              "timelineAssertion",
+              "timelineHttp"
+            ]
+          },
+          "mutation": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expectedValid": {
+            "const": false
+          }
+        }
+      },
+      "uniqueItems": true
+    }
+  }
+}

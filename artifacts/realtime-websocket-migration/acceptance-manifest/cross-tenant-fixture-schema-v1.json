@@ -1,0 +1,219 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "control-fallas-realtime-cross-tenant-fixture-v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "$schema",
+    "schemaVersion",
+    "kind",
+    "crossTenantAssertion",
+    "templateSemantics",
+    "operations"
+  ],
+  "properties": {
+    "$schema": { "const": "./cross-tenant-fixture-schema-v1.json" },
+    "schemaVersion": { "const": 1 },
+    "kind": { "const": "crossTenantOperationCatalog" },
+    "crossTenantAssertion": { "$ref": "#/definitions/crossTenantAssertion" },
+    "templateSemantics": { "$ref": "#/definitions/templateSemantics" },
+    "operations": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": { "$ref": "#/definitions/operation" }
+    }
+  },
+  "definitions": {
+    "nonEmpty": { "type": "string", "minLength": 1 },
+    "crossTenantAssertion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "actorTenantAlias",
+        "foreignTenantAlias",
+        "forbiddenDestinationPrefixTemplate",
+        "semantics",
+        "designRationale"
+      ],
+      "properties": {
+        "actorTenantAlias": {
+          "description": "Seed tenant alias (see seed-fixture-v1.json#/tenants) whose actor issues every request in this catalog.",
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "foreignTenantAlias": {
+          "description": "Seed tenant alias that must never appear in any generated scope/queryKey/destinationKey for this catalog's events.",
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "forbiddenDestinationPrefixTemplate": {
+          "description": "Template each event's forbiddenDestinationPrefixes must be built from, e.g. tenant:${tenant.<foreignTenantAlias>.id}:",
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "semantics": {
+          "description": "How a runner must interpret forbiddenDestinationPrefixes: for every observed scope, queryKey, destinationKeys.socket entry and destinationKeys.fcm entry produced for this event, none may start with any of the event's forbiddenDestinationPrefixes; a single match is a cross-tenant leak and fails the fixture.",
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "designRationale": {
+          "description": "Why this lives in a separate catalog/schema instead of extending operation-fixtures-v1.json/fixture-schema-v1.json.",
+          "$ref": "#/definitions/nonEmpty"
+        }
+      }
+    },
+    "templateSemantics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "interpolation",
+        "headers",
+        "auth",
+        "events",
+        "expectedDeliveries",
+        "noImplicitDefaults"
+      ],
+      "properties": {
+        "interpolation": { "$ref": "#/definitions/nonEmpty" },
+        "headers": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["Content-Type", "Idempotency-Key"],
+          "properties": {
+            "Content-Type": { "const": "application/json" },
+            "Idempotency-Key": { "$ref": "#/definitions/nonEmpty" }
+          }
+        },
+        "auth": { "$ref": "#/definitions/nonEmpty" },
+        "events": { "$ref": "#/definitions/nonEmpty" },
+        "expectedDeliveries": { "$ref": "#/definitions/nonEmpty" },
+        "noImplicitDefaults": { "const": true }
+      }
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "eventRef",
+        "type",
+        "aggregate",
+        "changeKinds",
+        "scopes",
+        "queryKeys",
+        "destinations",
+        "destinationKeys",
+        "orderingKey",
+        "fcm",
+        "forbiddenDestinationPrefixes"
+      ],
+      "properties": {
+        "eventRef": { "type": "string", "pattern": "^[a-z0-9.-]+$" },
+        "type": {
+          "enum": [
+            "TicketChanged",
+            "TicketItemChanged",
+            "EquipmentChanged",
+            "LaboratoryChanged",
+            "ClassroomChanged",
+            "FloorChanged",
+            "UserChanged",
+            "CredentialChanged"
+          ]
+        },
+        "aggregate": { "$ref": "#/definitions/nonEmpty" },
+        "changeKinds": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/definitions/nonEmpty" }
+        },
+        "scopes": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/definitions/nonEmpty" }
+        },
+        "queryKeys": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/definitions/nonEmpty" }
+        },
+        "destinations": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "enum": ["socket", "fcm"] }
+        },
+        "destinationKeys": { "$ref": "#/definitions/destinationKeys" },
+        "orderingKey": {
+          "type": "string",
+          "pattern": "^(TICKET|TICKET_ITEM|EQUIPMENT|LABORATORY|CLASSROOM|FLOOR|USER|CREDENTIAL):"
+        },
+        "fcm": {
+          "enum": [
+            "none",
+            "all-active-support",
+            "assigned-support",
+            "assigned-or-all-active-support"
+          ]
+        },
+        "forbiddenDestinationPrefixes": {
+          "description": "Negative assertion (this catalog's own extension over fixture-schema-v1.json#/definitions/event): every string in scopes, queryKeys, destinationKeys.socket and destinationKeys.fcm for this event must NOT start with any of these prefixes. Modeled as an explicit array, symmetric with the existing positive arrays (scopes/queryKeys/destinationKeys), instead of a boolean flag, so a runner can report which exact prefix would have leaked.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/definitions/nonEmpty" }
+        }
+      }
+    },
+    "destinationKeys": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["socket", "fcm"],
+      "properties": {
+        "socket": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/definitions/nonEmpty" }
+        },
+        "fcm": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/definitions/nonEmpty" }
+        }
+      }
+    },
+    "expectedExactEvents": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "events"],
+      "properties": {
+        "status": { "type": "integer", "minimum": 100, "maximum": 599 },
+        "events": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/definitions/event" }
+        }
+      }
+    },
+    "operation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "path", "tenantId", "expected"],
+      "properties": {
+        "method": { "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"] },
+        "path": { "type": "string", "pattern": "^/" },
+        "tenantId": {
+          "description": "Must resolve to crossTenantAssertion.actorTenantAlias (the actor issuing this request); enforced structurally elsewhere in this catalog by convention, not by this JSON Schema alone.",
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "body": {},
+        "bind": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "minLength": 1 },
+          "additionalProperties": { "type": "string", "pattern": "^\\$\\." }
+        },
+        "expected": { "$ref": "#/definitions/expectedExactEvents" }
+      }
+    }
+  }
+}

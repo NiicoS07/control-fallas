@@ -4,6 +4,7 @@ const { createHmac, createHash, randomUUID, timingSafeEqual } = require('crypto'
 const { Server } = require('socket.io');
 const { PrismaClient } = require('@prisma/client');
 const { decode } = require('next-auth/jwt');
+const { decryptPushToken, hasFcmCredentials, sendFcmDataOnly } = require('./fcm');
 
 const prisma = new PrismaClient();
 const port = Number(process.env.WS_PORT || 3001);
@@ -120,7 +121,7 @@ async function revoke() { const owner=randomUUID(); for (const table of ['sessio
 // this same process's own /internal/events endpoint over HTTP so the ledger
 // (SocketAcceptance, HMAC, nonce replay guard) stays the single trust
 // boundary — no in-process shortcut around it. Lives inside this process
-// (rather than a separate dispatcher) because apps/websocket has no TS/tsx
+// (rather than a separate dispatcher) because apps/realtime-worker has no TS/tsx
 // runtime to import packages/realtime-server's compiled helpers, and the
 // existing emitBatch() above already hand-ports its sibling claim query the
 // same way for the same reason.
@@ -200,13 +201,62 @@ async function dispatchOutbox(sink) {
     }
   }
 }
+async function expireFcmDelivery(id, owner, error) {
+  await prisma.eventDelivery.updateMany({
+    where: { id, leaseOwner: owner, status: 'PROCESSING' },
+    data: { status: 'FAILED', expiresAt: new Date(), lastError: error, leaseOwner: null, leaseExpiresAt: null },
+  });
+}
+async function dispatchFcm() {
+  const owner = randomUUID();
+  const rows = await claimDeliveries('FCM', owner, dispatchLeaseMs, dispatchBatchSize);
+  for (const row of rows) {
+    try {
+      // Re-read the complete delivery graph after the claim. This is the last
+      // authorization boundary before a provider accepts an irreversible push.
+      const delivery = await prisma.eventDelivery.findUnique({
+        where: { id: row.id },
+        include: {
+          event: { select: { eventId: true, tenantId: true } },
+          pushDevice: { include: { expectedUser: { select: { tenantId: true, activo: true, rol: true, authEpoch: true } } } },
+        },
+      });
+      const device = delivery?.pushDevice;
+      const user = device?.expectedUser;
+      if (
+        !delivery?.event || !device || !user ||
+        delivery.tenantId !== delivery.event.tenantId ||
+        device.tenantId !== delivery.tenantId || user.tenantId !== delivery.tenantId ||
+        device.state !== 'ACTIVE' || device.leaseExpiresAt <= new Date() ||
+        device.expectedUserId !== delivery.pushExpectedUserId ||
+        device.generation !== delivery.pushRegistrationGeneration ||
+        user.authEpoch !== delivery.pushAuthEpoch || !user.activo || user.rol !== 'SOPORTE_TECNICO'
+      ) {
+        await expireFcmDelivery(row.id, owner, 'FCM_ELIGIBILITY_CHANGED');
+        continue;
+      }
+      await sendFcmDataOnly({
+        token: decryptPushToken(device.tokenCiphertext), tenantId: delivery.tenantId,
+        eventId: delivery.event.eventId, installationId: device.installationId, generation: device.generation,
+      });
+      const marked = await prisma.eventDelivery.updateMany({
+        where: { id: row.id, leaseOwner: owner, status: 'PROCESSING' },
+        data: { status: 'DELIVERED', deliveredAt: new Date(), leaseOwner: null, leaseExpiresAt: null },
+      });
+      if (marked.count === 1) metrics.dispatched++;
+    } catch (error) {
+      await markDeliveryFailed(row.id, owner, String(error?.message || 'FCM_SEND_FAILED'), {});
+      metrics.dispatchRetries++;
+    }
+  }
+}
 async function refreshBacklogMetrics() {
   const rows = await prisma.eventDelivery.groupBy({ by:['sink','status'], _count:{ _all:true } });
   const backlog = {};
   for (const r of rows) { backlog[r.sink] = backlog[r.sink] || {}; backlog[r.sink][r.status] = r._count._all; }
   metrics.backlog = backlog;
 }
-async function tick(){ try { await prisma.$queryRaw`SELECT 1`; currentConfig=await prisma.realtimeConfig.upsert({where:{id:'default'},create:{id:'default',configVersion,mode:realtimeMode,effectiveAt:new Date(effectiveAt)},update:{}}); ready=true; await emitBatch(); await revoke(); await dispatchOutbox('SOCKET'); await refreshBacklogMetrics(); await prisma.socketNonce.deleteMany({where:{expiresAt:{lt:new Date()}}}); } catch (error) { ready=false; console.error('realtime loop unavailable', error?.code || error?.message || 'UNKNOWN'); } }
+async function tick(){ try { await prisma.$queryRaw`SELECT 1`; currentConfig=await prisma.realtimeConfig.upsert({where:{id:'default'},create:{id:'default',configVersion,mode:realtimeMode,effectiveAt:new Date(effectiveAt)},update:{}}); ready=true; await emitBatch(); await revoke(); await dispatchOutbox('SOCKET'); const fcmBacklog=await prisma.eventDelivery.count({where:{sink:'FCM',status:{in:['PENDING','PROCESSING']}}}); if(fcmBacklog>0&&!hasFcmCredentials()) throw new Error('FCM_CREDENTIALS_MISSING'); await dispatchFcm(); await refreshBacklogMetrics(); await prisma.socketNonce.deleteMany({where:{expiresAt:{lt:new Date()}}}); } catch (error) { ready=false; console.error('realtime loop unavailable', error?.code || error?.message || 'UNKNOWN'); } }
 const tickTimer=setInterval(tick, 1000); tickTimer.unref(); tick();
 httpServer.listen(port,()=>console.log(`realtime worker listening on ${port}`));
 process.on('SIGTERM',async()=>{ clearInterval(tickTimer); io.close(); await prisma.$disconnect(); httpServer.close(()=>process.exit(0)); setTimeout(()=>process.exit(0),1_000).unref(); });

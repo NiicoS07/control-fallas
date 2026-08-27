@@ -1,10 +1,10 @@
-import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../services/api_service.dart';
+import '../../services/realtime_service.dart';
 import '../../models/laboratorio_model.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/animated_widgets.dart';
@@ -23,9 +23,9 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
   bool _isLoading = true;
   bool _isRefreshing = false;
   String? _error;
-  Timer? _pollingTimer;
+  int _cacheEpoch = 0;
+  int _requestSequence = 0;
   static const String _cacheKey = 'map_pisos_cache';
-  static const Duration _pollingInterval = Duration(seconds: 10);
 
   @override
   bool get wantKeepAlive => true;
@@ -34,22 +34,37 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
   void initState() {
     super.initState();
     _loadPisosWithCache();
-    _startPolling();
+    RealtimeService.instance.registerInvalidator('map', (
+      queryKeys,
+      dirtyAll,
+    ) async {
+      if (dirtyAll ||
+          queryKeys.any(
+            (key) =>
+                key.contains(':map:') ||
+                key.contains(':floor:') ||
+                key.contains(':lab:') ||
+                key.contains(':equipment:'),
+          )) {
+        await _refreshPisos();
+      }
+    });
+    RealtimeService.instance.registerScope('map', 'map');
+    RealtimeService.instance.registerCacheClearer('map', () async {
+      _cacheEpoch++;
+      _requestSequence++;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_cacheKey);
+      if (mounted) setState(() => _pisos = []);
+    });
   }
 
   @override
   void dispose() {
-    _pollingTimer?.cancel();
+    RealtimeService.instance.unregisterInvalidator('map');
+    RealtimeService.instance.unregisterScope('map');
+    RealtimeService.instance.unregisterCacheClearer('map');
     super.dispose();
-  }
-
-  void _startPolling() {
-    _pollingTimer?.cancel();
-    _pollingTimer = Timer.periodic(_pollingInterval, (_) {
-      if (mounted) {
-        _refreshPisos();
-      }
-    });
   }
 
   Future<void> _loadPisosWithCache() async {
@@ -63,13 +78,17 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
   }
 
   Future<void> _loadFromCache() async {
+    final requestEpoch = _cacheEpoch;
+    final requestSequence = ++_requestSequence;
     try {
       final prefs = await SharedPreferences.getInstance();
       final cachedData = prefs.getString(_cacheKey);
 
       if (cachedData != null) {
         final List<dynamic> jsonList = jsonDecode(cachedData);
-        if (mounted) {
+        if (mounted &&
+            requestEpoch == _cacheEpoch &&
+            requestSequence == _requestSequence) {
           setState(() {
             _pisos = jsonList.map((json) => Piso.fromJson(json)).toList();
             _isLoading = false;
@@ -92,6 +111,8 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
 
   Future<void> _loadPisos({bool showLoading = true}) async {
     if (!mounted) return;
+    final requestEpoch = _cacheEpoch;
+    final requestSequence = ++_requestSequence;
 
     if (showLoading) {
       setState(() {
@@ -102,7 +123,11 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
 
     try {
       final response = await _apiService.getFloors();
-      if (!mounted) return;
+      if (!mounted ||
+          requestEpoch != _cacheEpoch ||
+          requestSequence != _requestSequence) {
+        return;
+      }
 
       // Guardar en cache
       await _saveToCache(response);
@@ -251,11 +276,9 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
 
   // Navegar al detalle del laboratorio/aula
   void _navigateToLab(int id, String tipo) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => LabMapScreen(laboratorioId: id),
-      ),
-    );
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => LabMapScreen(laboratorioId: id)));
   }
 
   @override
@@ -269,17 +292,11 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            SpinKitFadingCube(
-              color: palette.primary,
-              size: 50.0,
-            ),
+            SpinKitFadingCube(color: palette.primary, size: 50.0),
             SizedBox(height: 20),
             Text(
               'Cargando mapa de laboratorios...',
-              style: TextStyle(
-                color: palette.mutedForeground,
-                fontSize: 14,
-              ),
+              style: TextStyle(color: palette.mutedForeground, fontSize: 14),
             ),
           ],
         ),
@@ -297,7 +314,11 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
                 color: palette.destructive.withOpacity(0.1),
                 shape: BoxShape.circle,
               ),
-              child: Icon(Icons.error_outline, color: palette.destructive, size: 40),
+              child: Icon(
+                Icons.error_outline,
+                color: palette.destructive,
+                size: 40,
+              ),
             ),
             const SizedBox(height: 16),
             Text(
@@ -333,9 +354,7 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
       return Center(
         child: Text(
           'No hay pisos registrados',
-          style: textTheme.bodyLarge?.copyWith(
-            color: palette.mutedForeground,
-          ),
+          style: textTheme.bodyLarge?.copyWith(color: palette.mutedForeground),
         ),
       );
     }
@@ -377,8 +396,11 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
 
   Widget _buildPisoCard(Piso piso, AppColorPalette palette) {
     // Contar laboratorios/aulas
-    final count = piso.layoutJson.expand((row) => row).where((c) => _getAssignedId(piso, c) != null).length;
-    final label = piso.tipo == 'LABORATORIO' 
+    final count = piso.layoutJson
+        .expand((row) => row)
+        .where((c) => _getAssignedId(piso, c) != null)
+        .length;
+    final label = piso.tipo == 'LABORATORIO'
         ? (count == 1 ? 'laboratorio' : 'laboratorios')
         : (count == 1 ? 'aula' : 'aulas');
 
@@ -493,7 +515,12 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
     );
   }
 
-  Widget _buildCell(Piso piso, Casilla cell, AppColorPalette palette, double size) {
+  Widget _buildCell(
+    Piso piso,
+    Casilla cell,
+    AppColorPalette palette,
+    double size,
+  ) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     if (cell.bloqueado) {

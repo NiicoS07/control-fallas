@@ -1,0 +1,2272 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "control-fallas-realtime-acceptance-v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "$schema",
+    "schemaVersion",
+    "manifestId",
+    "baseCommit",
+    "origin",
+    "catalogFile",
+    "seedFile",
+    "evidenceSchemaFile",
+    "semanticValidatorFile",
+    "namespaceRegistry",
+    "durationSeconds",
+    "executionPhases",
+    "requestSchedule",
+    "derivation",
+    "setupActions",
+    "cleanupActions",
+    "countingPolicy",
+    "programs",
+    "hooks",
+    "standaloneCases",
+    "raceCases",
+    "expectedCounts",
+    "checkpoints",
+    "faults",
+    "hmacFixtures",
+    "systemScenarios",
+    "terminalAssertions",
+    "requiredEvidence",
+    "expectedEventsOracle"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "./manifest-schema-v1.json"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "manifestId": {
+      "const": "realtime-v1"
+    },
+    "baseCommit": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "origin": {
+      "const": "https://control-fallas.dev"
+    },
+    "catalogFile": {
+      "const": "./operation-fixtures-v1.json"
+    },
+    "seedFile": {
+      "const": "./seed-fixture-v1.json"
+    },
+    "evidenceSchemaFile": {
+      "const": "./evidence-schema-v1.json"
+    },
+    "durationSeconds": {
+      "const": 1800
+    },
+    "executionPhases": {
+      "const": [
+        "preSoakScenarios",
+        "setupActionsAndBaseline",
+        "soak",
+        "terminalAssertionsAndEvidence",
+        "cleanupActions"
+      ]
+    },
+    "requestSchedule": {
+      "$ref": "#/definitions/requestSchedule"
+    },
+    "derivation": {
+      "$ref": "#/definitions/derivation"
+    },
+    "setupActions": {
+      "type": "array",
+      "minItems": 4,
+      "items": {
+        "$ref": "#/definitions/setupAction"
+      }
+    },
+    "cleanupActions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/setupAction"
+      }
+    },
+    "countingPolicy": {
+      "$ref": "#/definitions/countingPolicy"
+    },
+    "programs": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+        "$ref": "#/definitions/program"
+      }
+    },
+    "hooks": {
+      "type": "array",
+      "minItems": 10,
+      "maxItems": 10,
+      "items": {
+        "$ref": "#/definitions/hook"
+      }
+    },
+    "standaloneCases": {
+      "type": "array",
+      "minItems": 20,
+      "maxItems": 20,
+      "items": {
+        "$ref": "#/definitions/standaloneCase"
+      }
+    },
+    "raceCases": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+        "$ref": "#/definitions/raceCase"
+      }
+    },
+    "expectedCounts": {
+      "$ref": "#/definitions/expectedCounts"
+    },
+    "faults": {
+      "type": "array",
+      "minItems": 5,
+      "maxItems": 5,
+      "items": {
+        "$ref": "#/definitions/injectFault"
+      }
+    },
+    "hmacFixtures": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "internal-event-equipment-v1"
+      ],
+      "properties": {
+        "internal-event-equipment-v1": {
+          "$ref": "#/definitions/hmacFixture"
+        }
+      }
+    },
+    "systemScenarios": {
+      "type": "array",
+      "minItems": 9,
+      "maxItems": 9,
+      "items": {
+        "$ref": "#/definitions/scenario"
+      }
+    },
+    "terminalAssertions": {
+      "type": "array",
+      "minItems": 5,
+      "items": {
+        "$ref": "#/definitions/assertion"
+      }
+    },
+    "requiredEvidence": {
+      "type": "array",
+      "minItems": 5,
+      "items": {
+        "$ref": "#/definitions/evidence"
+      }
+    },
+    "semanticValidatorFile": {
+      "const": "./semantic-validator-v1.json"
+    },
+    "checkpoints": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+        "$ref": "#/definitions/checkpoint"
+      }
+    },
+    "namespaceRegistry": {
+      "const": {
+        "schemaVersion": 1,
+        "refSyntax": "{namespace}::{producerId}::{outputName}",
+        "namespaces": [
+          {
+            "id": "hmacFixtures",
+            "producerKinds": [
+              "manifestFixture"
+            ],
+            "producerSelector": "$.hmacFixtures",
+            "outputDeclaration": "fixture-schema-v1 hmacFixture fields; dotted outputName is an exact declared property path"
+          },
+          {
+            "id": "action",
+            "producerKinds": [
+              "runHarness",
+              "http"
+            ],
+            "producerSelector": "$.systemScenarios[*].actions[*]",
+            "outputDeclaration": "producer outputs[]; outputName is the exact outputs[].name"
+          },
+          {
+            "id": "checkpoint",
+            "producerKinds": [
+              "checkpoint"
+            ],
+            "producerSelector": "$.checkpoints[*]",
+            "outputDeclaration": "producer outputs[]; outputName is the exact outputs[].name"
+          }
+        ],
+        "typeCompatibility": {
+          "bytesEqual": [
+            "utf8Bytes",
+            "binaryResponseBody"
+          ],
+          "valueEqual": [
+            "httpHeaders"
+          ],
+          "sha256Ref": [
+            "sha256"
+          ],
+          "eventRef": [
+            "domainEventFrame",
+            "uuid"
+          ]
+        },
+        "resolution": "Every namespace, producer and output resolves exactly once; undeclared producer/output, duplicate canonical ref, field projection outside hmacFixtures, unknown derivation kind, or a derivation whose resolved source type is not admitted by derivationCompatibility hard-fails before execution",
+        "hmacFixtureOutputTypes": {
+          "eventFrame": "utf8Bytes",
+          "eventFrameBase64": "base64",
+          "eventFrameSha256": "sha256",
+          "requestBody": "utf8Bytes",
+          "requestBodySha256": "sha256",
+          "eventId": "uuid",
+          "headerProfiles.primary": "hmacHeaderProfile",
+          "headerProfiles.badSignature": "hmacHeaderProfile",
+          "headerProfiles.retry": "hmacHeaderProfile",
+          "key": "secret"
+        },
+        "derivationCompatibility": {
+          "kinds": [
+            "identity",
+            "sha256"
+          ],
+          "identity": {
+            "sourceTypes": [
+              "utf8Bytes",
+              "base64",
+              "sha256",
+              "uuid",
+              "binaryResponseBody",
+              "httpHeaders",
+              "domainEventFrame",
+              "hmacHeaderProfile",
+              "enumValue"
+            ],
+            "rule": "the resolved source output type must equal the consuming output type exactly; the runner copies the value and asserts equality; it never hashes, encodes or reformats"
+          },
+          "sha256": {
+            "sourceTypes": [
+              "utf8Bytes",
+              "binaryResponseBody"
+            ],
+            "outputType": "sha256",
+            "rule": "the runner computes lowercase-hex SHA-256 over the resolved source bytes; a sha256, uuid, base64, httpHeaders, hmacHeaderProfile, enumValue or domainEventFrame source is rejected"
+          },
+          "closure": "every output that declares derivation must declare exactly one kind; an output without derivation is produced natively by its producer; no other derivation kind, implicit hashing, encoding or projection exists"
+        }
+      }
+    },
+    "tenants": {
+      "type": "array",
+      "minItems": 2,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "slug"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "slug": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "expectedEventsOracle": {
+      "const": {
+        "schemaVersion": 1,
+        "sealedInPhase": "setupActionsAndBaseline",
+        "sealedBefore": "soak",
+        "allowedInputs": [
+          "manifest-v1.json",
+          "operation-fixtures-v1.json",
+          "seed-fixture-v1.json",
+          "baseline-version-snapshot (aggregate versions read during setup, before T0)",
+          "the frozen physical order produced by requestSchedule.globalOrder",
+          "manifest.derivation deterministic rules"
+        ],
+        "forbiddenInputs": [
+          "any database read performed after the first soak command commits",
+          "outbox rows",
+          "socket accept ledger rows",
+          "emitted Socket frames",
+          "actual-events.json",
+          "reconciliation.json",
+          "any HTTP response body observed during soak"
+        ],
+        "fieldProvenance": [
+          {
+            "field": "type",
+            "source": "catalog",
+            "rule": "operation-fixtures events[].type of the resolved operationId/variant; normative and never observed"
+          },
+          {
+            "field": "changeKinds",
+            "source": "catalog",
+            "rule": "operation-fixtures events[].changeKinds verbatim; normative and never observed"
+          },
+          {
+            "field": "queryKeys",
+            "source": "catalog",
+            "rule": "operation-fixtures events[].queryKeys verbatim; normative and never observed"
+          },
+          {
+            "field": "aggregate.type",
+            "source": "catalog",
+            "rule": "operation-fixtures events[].aggregate.type verbatim"
+          },
+          {
+            "field": "aggregate.id",
+            "source": "seed",
+            "rule": "seed-fixture resource resolution plus the alias bindings declared by earlier physical requests in the frozen order"
+          },
+          {
+            "field": "aggregate.version",
+            "source": "derived",
+            "rule": "baseline-version-snapshot value for that aggregate plus the count of earlier committed mutations to the same aggregate in the frozen physical order; contiguous from the baseline"
+          },
+          {
+            "field": "eventRef",
+            "source": "derived",
+            "rule": "physicalId of the producing request joined to the catalog-local eventRef"
+          },
+          {
+            "field": "eventId",
+            "source": "derived",
+            "rule": "UUIDv5('event', commandId + ':' + localEventOrdinal) where commandId is manifest.derivation.commandId and localEventOrdinal is the 1-based index of the event inside the catalog events[] list; the server derives the same value, so a command replay cannot mint a second eventId"
+          },
+          {
+            "field": "occurredAt",
+            "source": "derived",
+            "rule": "the acceptance deterministic clock: T0 plus the scheduledAtMillis of the producing physical request, plus localEventOrdinal-1 milliseconds; the run sets ACCEPTANCE_DETERMINISTIC_EVENT_CLOCK=1 during setup so the domain stamps occurredAt from the scheduled instant instead of wall time"
+          },
+          {
+            "field": "eventFrameSha256",
+            "source": "recomputed",
+            "rule": "SHA-256 over the RFC8785 canonical EventFrame {schemaVersion,eventId,type,aggregate{type,id,version},changeKinds,queryKeys,occurredAt} built from this row's own fields; never copied from a stored hash on either side"
+          }
+        ],
+        "actualProvenance": {
+          "source": "postgres-outbox-and-accept-ledger",
+          "extractedAfterPhase": "soak",
+          "rule": "actual-events.json is projected exclusively from PostgreSQL outbox rows joined to socket accept ledger rows after soak drains; eventFrameSha256 is recomputed from the persisted EventFrame bytes and compared with the stored column, never trusted as a self-consistent string"
+        },
+        "seal": {
+          "algorithm": "SHA-256 over the RFC8785 canonical events array plus LF, in the frozen order",
+          "inputDigests": [
+            "manifestSha256",
+            "catalogSha256",
+            "seedSha256",
+            "baselineVersionSnapshotSha256"
+          ],
+          "rule": "the seal and its input digests are written before the first soak command; the semantic validator independently re-derives the 355 rows from the allowed inputs and requires byte equality with the sealed array, so a runner cannot project observed rows into the expected side"
+        }
+      }
+    }
+  },
+  "definitions": {
+    "nonEmpty": {
+      "type": "string",
+      "minLength": 1
+    },
+    "requestSchedule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "firstAtSeconds",
+        "intervalSeconds",
+        "mainSlotOrder",
+        "raceMembersShareSlot",
+        "scenarioOrder",
+        "globalOrder",
+        "expandedId",
+        "lastMainSlotAtSeconds",
+        "drainSeconds"
+      ],
+      "properties": {
+        "firstAtSeconds": {
+          "const": 30
+        },
+        "intervalSeconds": {
+          "const": 6
+        },
+        "mainSlotOrder": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "raceMembersShareSlot": {
+          "const": true
+        },
+        "scenarioOrder": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "globalOrder": {
+          "const": "scheduledAtMillis ASC; laneRank(main=0,scenario=1) ASC; sourceOrdinal ASC; raceMemberOrder ASC"
+        },
+        "expandedId": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "lastMainSlotAtSeconds": {
+          "const": 1512
+        },
+        "drainSeconds": {
+          "const": 288
+        }
+      }
+    },
+    "countingPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "unit",
+        "includes",
+        "excludes",
+        "setupBoundary",
+        "mutationDefinition",
+        "commandOutcomeDefinition",
+        "controlCommandOutcomeRule"
+      ],
+      "properties": {
+        "unit": {
+          "const": "physical-http-request"
+        },
+        "includes": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "excludes": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "setupBoundary": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "mutationDefinition": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "commandOutcomeDefinition": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "controlCommandOutcomeRule": {
+          "$ref": "#/definitions/nonEmpty"
+        }
+      }
+    },
+    "outcomeDelta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "stateMutationDelta",
+        "commandOutcomeDelta"
+      ],
+      "properties": {
+        "stateMutationDelta": {
+          "const": 1
+        },
+        "commandOutcomeDelta": {
+          "const": 1
+        }
+      }
+    },
+    "program": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "repeat",
+        "outcomePerRequest",
+        "operations"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "repeat": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "outcomePerRequest": {
+          "$ref": "#/definitions/outcomeDelta"
+        },
+        "operations": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/programRequest"
+          }
+        }
+      }
+    },
+    "programRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "operationId",
+        "actor",
+        "resource"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "operationId": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "variant": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "actor": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "resource": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "overrideBody": {},
+        "bind": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "$ref": "#/definitions/nonEmpty"
+          }
+        }
+      }
+    },
+    "operationRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "operationId",
+        "actor",
+        "resource"
+      ],
+      "properties": {
+        "operationId": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "variant": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "actor": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "resource": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "overrideBody": {},
+        "bind": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^\\$"
+          }
+        }
+      }
+    },
+    "reuseRequest": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "reuseRequest",
+            "mode"
+          ],
+          "properties": {
+            "reuseRequest": {
+              "$ref": "#/definitions/nonEmpty"
+            },
+            "mode": {
+              "const": "same"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "reuseRequest",
+            "mode",
+            "overrideBody"
+          ],
+          "properties": {
+            "reuseRequest": {
+              "$ref": "#/definitions/nonEmpty"
+            },
+            "mode": {
+              "const": "override"
+            },
+            "overrideBody": {}
+          }
+        }
+      ]
+    },
+    "rawRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "method",
+        "path",
+        "actor"
+      ],
+      "properties": {
+        "method": {
+          "enum": [
+            "GET",
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "pattern": "^(https?://|/)"
+        },
+        "actor": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "headerProfileRef": {
+          "$ref": "#/definitions/outputRef"
+        },
+        "body": {},
+        "bodyRef": {
+          "$ref": "#/definitions/outputRef"
+        },
+        "faultHandle": {
+          "type": "string",
+          "pattern": "^checkpoint\\.[a-z0-9.-]+$"
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "body"
+          ],
+          "not": {
+            "required": [
+              "bodyRef"
+            ]
+          }
+        },
+        {
+          "required": [
+            "bodyRef"
+          ],
+          "not": {
+            "required": [
+              "body"
+            ]
+          }
+        }
+      ]
+    },
+    "requestSpec": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/operationRequest"
+        },
+        {
+          "$ref": "#/definitions/reuseRequest"
+        }
+      ]
+    },
+    "httpExpected": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "stateMutationDelta",
+        "commandOutcomeDelta"
+      ],
+      "properties": {
+        "status": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 599
+        },
+        "transport": {
+          "const": "timeout"
+        },
+        "errorCode": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "stateMutationDelta": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "commandOutcomeDelta": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "bodyEquals": {},
+        "responseBytes": {
+          "enum": [
+            "byte-identical",
+            "byte-and-headers-identical"
+          ]
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "status"
+          ]
+        },
+        {
+          "required": [
+            "transport"
+          ]
+        }
+      ]
+    },
+    "httpAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "id",
+        "expected"
+      ],
+      "properties": {
+        "kind": {
+          "const": "http"
+        },
+        "id": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "request": {
+          "$ref": "#/definitions/requestSpec"
+        },
+        "raw": {
+          "$ref": "#/definitions/rawRequest"
+        },
+        "expected": {
+          "$ref": "#/definitions/httpExpected"
+        },
+        "outputs": {
+          "$ref": "#/definitions/outputs"
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "request"
+          ]
+        },
+        {
+          "required": [
+            "raw"
+          ]
+        }
+      ]
+    },
+    "awaitMailbox": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "id",
+        "commandRef",
+        "template",
+        "recipient",
+        "pollEveryMs",
+        "timeoutMs",
+        "bindTokenAs"
+      ],
+      "properties": {
+        "kind": {
+          "const": "awaitMailbox"
+        },
+        "id": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "commandRef": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "template": {
+          "enum": [
+            "activation",
+            "reset"
+          ]
+        },
+        "recipient": {
+          "type": "string",
+          "format": "email"
+        },
+        "pollEveryMs": {
+          "type": "integer",
+          "minimum": 50
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1000
+        },
+        "bindTokenAs": {
+          "$ref": "#/definitions/nonEmpty"
+        }
+      }
+    },
+    "runHarness": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "id",
+        "profile",
+        "script",
+        "args",
+        "timeoutMs",
+        "expectedExitCode"
+      ],
+      "properties": {
+        "kind": {
+          "const": "runHarness"
+        },
+        "id": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "profile": {
+          "enum": [
+            "ops",
+            "client-web",
+            "client-electron",
+            "client-android"
+          ]
+        },
+        "script": {
+          "type": "string",
+          "pattern": "^acceptance/"
+        },
+        "args": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "expectedExitCode": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "outputs": {
+          "$ref": "#/definitions/outputs"
+        }
+      }
+    },
+    "runFixture": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "id",
+        "profile",
+        "fixtureId",
+        "timeoutMs",
+        "expectedExitCode"
+      ],
+      "properties": {
+        "kind": {
+          "const": "runFixture"
+        },
+        "id": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "profile": {
+          "const": "ops"
+        },
+        "fixtureId": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "expectedExitCode": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        }
+      }
+    },
+    "faultTrigger": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "afterCommittedMutationOrdinal"
+          ],
+          "properties": {
+            "afterCommittedMutationOrdinal": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 201
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "afterAction"
+          ],
+          "properties": {
+            "afterAction": {
+              "$ref": "#/definitions/nonEmpty"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "afterEvidence"
+          ],
+          "properties": {
+            "afterEvidence": {
+              "type": "string",
+              "pattern": "^checkpoint\\.[a-z0-9.-]+$"
+            }
+          }
+        }
+      ]
+    },
+    "injectFault": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "id",
+        "trigger",
+        "handle",
+        "target",
+        "mode",
+        "durationMs",
+        "timeoutMs"
+      ],
+      "properties": {
+        "kind": {
+          "const": "injectFault"
+        },
+        "id": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "trigger": {
+          "$ref": "#/definitions/faultTrigger"
+        },
+        "handle": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "target": {
+          "enum": [
+            "websocket",
+            "realtime-worker",
+            "android-device",
+            "client-web"
+          ]
+        },
+        "mode": {
+          "enum": [
+            "pause",
+            "restart",
+            "network-offline",
+            "rotate-generation",
+            "kill"
+          ]
+        },
+        "durationMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "target": {
+              "const": "websocket"
+            },
+            "mode": {
+              "enum": [
+                "pause",
+                "restart"
+              ]
+            }
+          }
+        },
+        {
+          "properties": {
+            "target": {
+              "const": "realtime-worker"
+            },
+            "mode": {
+              "const": "restart"
+            }
+          }
+        },
+        {
+          "properties": {
+            "target": {
+              "const": "android-device"
+            },
+            "mode": {
+              "enum": [
+                "network-offline",
+                "rotate-generation"
+              ]
+            }
+          }
+        },
+        {
+          "properties": {
+            "target": {
+              "const": "client-web"
+            },
+            "mode": {
+              "const": "kill"
+            }
+          }
+        }
+      ]
+    },
+    "setupAction": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/runHarness"
+        },
+        {
+          "$ref": "#/definitions/runFixture"
+        }
+      ]
+    },
+    "action": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/httpAction"
+        },
+        {
+          "$ref": "#/definitions/runHarness"
+        },
+        {
+          "$ref": "#/definitions/runFixture"
+        },
+        {
+          "$ref": "#/definitions/injectFault"
+        },
+        {
+          "$ref": "#/definitions/awaitMailbox"
+        }
+      ]
+    },
+    "hook": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "afterRequest",
+        "beforeRequest",
+        "steps"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "afterRequest": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "beforeRequest": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/definitions/httpAction"
+              },
+              {
+                "$ref": "#/definitions/awaitMailbox"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "standaloneRequestCase": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "id",
+        "request",
+        "expected"
+      ],
+      "properties": {
+        "kind": {
+          "const": "request"
+        },
+        "id": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "request": {
+          "$ref": "#/definitions/operationRequest"
+        },
+        "expected": {
+          "$ref": "#/definitions/httpExpected"
+        }
+      }
+    },
+    "standaloneRawCase": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "id",
+        "raw",
+        "expected"
+      ],
+      "properties": {
+        "kind": {
+          "const": "raw"
+        },
+        "id": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "raw": {
+          "$ref": "#/definitions/rawRequest"
+        },
+        "expected": {
+          "$ref": "#/definitions/httpExpected"
+        }
+      }
+    },
+    "standaloneReuseCase": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "id",
+            "sourceRequest",
+            "mode",
+            "expected"
+          ],
+          "properties": {
+            "kind": {
+              "const": "reuse"
+            },
+            "id": {
+              "$ref": "#/definitions/nonEmpty"
+            },
+            "sourceRequest": {
+              "$ref": "#/definitions/nonEmpty"
+            },
+            "mode": {
+              "const": "same"
+            },
+            "expected": {
+              "$ref": "#/definitions/httpExpected"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "id",
+            "sourceRequest",
+            "mode",
+            "overrideBody",
+            "expected"
+          ],
+          "properties": {
+            "kind": {
+              "const": "reuse"
+            },
+            "id": {
+              "$ref": "#/definitions/nonEmpty"
+            },
+            "sourceRequest": {
+              "$ref": "#/definitions/nonEmpty"
+            },
+            "mode": {
+              "const": "override"
+            },
+            "overrideBody": {},
+            "expected": {
+              "$ref": "#/definitions/httpExpected"
+            }
+          }
+        }
+      ]
+    },
+    "standaloneCase": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/standaloneRequestCase"
+        },
+        {
+          "$ref": "#/definitions/standaloneRawCase"
+        },
+        {
+          "$ref": "#/definitions/standaloneReuseCase"
+        }
+      ]
+    },
+    "raceMember": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "operationId",
+        "actor",
+        "resource"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "operationId": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "variant": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "actor": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "resource": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "overrideBody": {}
+      }
+    },
+    "raceExpected": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "memberStatuses",
+        "successCount",
+        "loserCount",
+        "loserErrorCodes",
+        "stateMutationDelta",
+        "commandOutcomeDelta",
+        "sqlAssertionId"
+      ],
+      "properties": {
+        "memberStatuses": {
+          "type": "array",
+          "minItems": 2,
+          "uniqueItems": true,
+          "items": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 599
+          }
+        },
+        "successCount": {
+          "const": 1
+        },
+        "loserCount": {
+          "const": 1
+        },
+        "loserErrorCodes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/nonEmpty"
+          }
+        },
+        "stateMutationDelta": {
+          "const": 1
+        },
+        "commandOutcomeDelta": {
+          "const": 2
+        },
+        "sqlAssertionId": {
+          "$ref": "#/definitions/nonEmpty"
+        }
+      }
+    },
+    "raceCase": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "id",
+        "barrier",
+        "timeoutMs",
+        "members",
+        "expected"
+      ],
+      "properties": {
+        "kind": {
+          "const": "race"
+        },
+        "id": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "barrier": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 100
+        },
+        "members": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/definitions/raceMember"
+          }
+        },
+        "expected": {
+          "$ref": "#/definitions/raceExpected"
+        }
+      }
+    },
+    "expectedCounts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "programHttpRequests",
+        "hookHttpRequests",
+        "standaloneHttpRequests",
+        "raceCases",
+        "raceHttpRequests",
+        "scenarioHttpRequests",
+        "mainScheduleSlots",
+        "totalHttpRequests",
+        "committedStateMutations",
+        "nonMutatingHttpOutcomes",
+        "newCommandOutcomes",
+        "systemScenarios",
+        "domainEvents",
+        "expectedDeliveries"
+      ],
+      "properties": {
+        "programHttpRequests": {
+          "const": 194
+        },
+        "hookHttpRequests": {
+          "const": 30
+        },
+        "standaloneHttpRequests": {
+          "const": 20
+        },
+        "raceCases": {
+          "const": 4
+        },
+        "raceHttpRequests": {
+          "const": 8
+        },
+        "scenarioHttpRequests": {
+          "const": 19
+        },
+        "mainScheduleSlots": {
+          "const": 248
+        },
+        "totalHttpRequests": {
+          "const": 271
+        },
+        "committedStateMutations": {
+          "const": 201
+        },
+        "nonMutatingHttpOutcomes": {
+          "const": 70
+        },
+        "newCommandOutcomes": {
+          "const": 210
+        },
+        "systemScenarios": {
+          "const": 9
+        },
+        "domainEvents": {
+          "const": 355
+        },
+        "expectedDeliveries": {
+          "const": 2269
+        }
+      }
+    },
+    "hmacHeaderProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "timestamp",
+        "nonce",
+        "signature"
+      ],
+      "properties": {
+        "timestamp": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "nonce": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "signature": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "hmacFixture": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "eventId",
+        "eventFrame",
+        "eventFrameBase64",
+        "eventFrameSha256",
+        "requestBody",
+        "requestBodySha256",
+        "headerProfiles"
+      ],
+      "properties": {
+        "key": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "eventFrame": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "eventFrameBase64": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]+={0,2}$"
+        },
+        "eventFrameSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "requestBody": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "requestBodySha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "headerProfiles": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primary",
+            "badSignature",
+            "retry"
+          ],
+          "properties": {
+            "primary": {
+              "$ref": "#/definitions/hmacHeaderProfile"
+            },
+            "badSignature": {
+              "$ref": "#/definitions/hmacHeaderProfile"
+            },
+            "retry": {
+              "$ref": "#/definitions/hmacHeaderProfile"
+            }
+          }
+        },
+        "eventId": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    },
+    "assertion": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "evidenceRef",
+            "path",
+            "expected"
+          ],
+          "properties": {
+            "kind": {
+              "const": "jsonEquals"
+            },
+            "evidenceRef": {
+              "$ref": "#/definitions/nonEmpty"
+            },
+            "path": {
+              "type": "string",
+              "pattern": "^\\$"
+            },
+            "expected": {}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "profile",
+            "queryId",
+            "expected"
+          ],
+          "properties": {
+            "kind": {
+              "const": "sqlScalar"
+            },
+            "profile": {
+              "const": "ops"
+            },
+            "queryId": {
+              "$ref": "#/definitions/nonEmpty"
+            },
+            "expected": {}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "leftRef",
+            "rightRef"
+          ],
+          "properties": {
+            "kind": {
+              "const": "bytesEqual"
+            },
+            "leftRef": {
+              "$ref": "#/definitions/outputRef"
+            },
+            "rightRef": {
+              "$ref": "#/definitions/outputRef"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "evidenceRef",
+            "startPath",
+            "endPath",
+            "maxMs"
+          ],
+          "properties": {
+            "kind": {
+              "const": "deadline"
+            },
+            "evidenceRef": {
+              "$ref": "#/definitions/nonEmpty"
+            },
+            "startPath": {
+              "type": "string",
+              "pattern": "^\\$"
+            },
+            "endPath": {
+              "type": "string",
+              "pattern": "^\\$"
+            },
+            "maxMs": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "leftRef",
+            "rightRef"
+          ],
+          "properties": {
+            "kind": {
+              "const": "valueEqual"
+            },
+            "leftRef": {
+              "$ref": "#/definitions/outputRef"
+            },
+            "rightRef": {
+              "$ref": "#/definitions/outputRef"
+            }
+          }
+        }
+      ]
+    },
+    "evidence": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "file",
+            "schemaRef"
+          ],
+          "properties": {
+            "kind": {
+              "const": "jsonArtifact"
+            },
+            "file": {
+              "$ref": "#/definitions/nonEmpty"
+            },
+            "schemaRef": {
+              "$ref": "#/definitions/nonEmpty"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "file",
+            "source",
+            "recordSchemaRef"
+          ],
+          "properties": {
+            "kind": {
+              "const": "jsonlArtifact"
+            },
+            "file": {
+              "$ref": "#/definitions/nonEmpty"
+            },
+            "source": {
+              "$ref": "#/definitions/nonEmpty"
+            },
+            "recordSchemaRef": {
+              "$ref": "#/definitions/nonEmpty"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "file",
+            "source"
+          ],
+          "properties": {
+            "kind": {
+              "const": "logArtifact"
+            },
+            "file": {
+              "$ref": "#/definitions/nonEmpty"
+            },
+            "source": {
+              "$ref": "#/definitions/nonEmpty"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "file",
+            "sha256Ref"
+          ],
+          "properties": {
+            "kind": {
+              "const": "binaryArtifact"
+            },
+            "file": {
+              "$ref": "#/definitions/nonEmpty"
+            },
+            "sha256Ref": {
+              "$ref": "#/definitions/outputRef"
+            }
+          }
+        }
+      ]
+    },
+    "scenario": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "phase",
+        "atSeconds",
+        "timeoutMs",
+        "actions",
+        "assertions",
+        "evidence"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "phase": {
+          "enum": [
+            "preSoak",
+            "soak"
+          ]
+        },
+        "atSeconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1800
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "actions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/action"
+          }
+        },
+        "assertions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/assertion"
+          }
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/evidence"
+          }
+        }
+      }
+    },
+    "checkpointProducer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "table",
+            "sourceRef",
+            "toState"
+          ],
+          "properties": {
+            "kind": {
+              "const": "ledgerTransition"
+            },
+            "table": {
+              "const": "socket_acceptances"
+            },
+            "sourceRef": {
+              "$ref": "#/definitions/nonEmpty"
+            },
+            "toState": {
+              "const": "RECEIVED"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "eventRef",
+            "toState"
+          ],
+          "properties": {
+            "kind": {
+              "const": "emitterTransition"
+            },
+            "eventRef": {
+              "$ref": "#/definitions/outputRef"
+            },
+            "toState": {
+              "const": "FRAME_EMITTED_BEFORE_MARK"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "controlRef",
+            "toState"
+          ],
+          "properties": {
+            "kind": {
+              "const": "revocationJournalTransition"
+            },
+            "controlRef": {
+              "$ref": "#/definitions/nonEmpty"
+            },
+            "toState": {
+              "const": "PROCESSING"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "client",
+            "eventRef",
+            "toState"
+          ],
+          "properties": {
+            "kind": {
+              "const": "clientJournalTransition"
+            },
+            "client": {
+              "enum": [
+                "web",
+                "electron",
+                "android"
+              ]
+            },
+            "eventRef": {
+              "$ref": "#/definitions/outputRef"
+            },
+            "toState": {
+              "enum": [
+                "RECEIVED",
+                "PENDING",
+                "INVALIDATIONS_APPLIED",
+                "APPLIED"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "observableCondition": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "profile",
+            "queryId",
+            "expected"
+          ],
+          "properties": {
+            "kind": {
+              "const": "sqlScalar"
+            },
+            "profile": {
+              "const": "ops"
+            },
+            "queryId": {
+              "$ref": "#/definitions/nonEmpty"
+            },
+            "expected": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "profile",
+            "eventRef",
+            "expected"
+          ],
+          "properties": {
+            "kind": {
+              "const": "clientJournalState"
+            },
+            "profile": {
+              "enum": [
+                "client-web",
+                "client-electron",
+                "client-android"
+              ]
+            },
+            "eventRef": {
+              "$ref": "#/definitions/outputRef"
+            },
+            "expected": {
+              "enum": [
+                "RECEIVED",
+                "PENDING",
+                "INVALIDATIONS_APPLIED",
+                "APPLIED"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "checkpoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "producer",
+        "target",
+        "observableCondition",
+        "timeoutMs",
+        "outputs"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^checkpoint\\.[a-z0-9.-]+$"
+        },
+        "producer": {
+          "$ref": "#/definitions/checkpointProducer"
+        },
+        "target": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "observableCondition": {
+          "$ref": "#/definitions/observableCondition"
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120000
+        },
+        "outputs": {
+          "$ref": "#/definitions/outputs"
+        }
+      }
+    },
+    "outputRef": {
+      "type": "string",
+      "pattern": "^(hmacFixtures|action|checkpoint)::[A-Za-z0-9._-]+::[A-Za-z0-9._-]+$"
+    },
+    "typedOutput": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "type"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9]*$"
+            },
+            "derivation": {
+              "$ref": "#/definitions/outputDerivation"
+            },
+            "type": {
+              "const": "uuid"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "type",
+            "derivation"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9]*$"
+            },
+            "derivation": {
+              "$ref": "#/definitions/outputDerivation"
+            },
+            "type": {
+              "const": "sha256"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "type",
+            "value"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9]*$"
+            },
+            "type": {
+              "const": "enumValue"
+            },
+            "value": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "type",
+            "derivation",
+            "sha256Ref"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9]*$"
+            },
+            "derivation": {
+              "$ref": "#/definitions/outputDerivation"
+            },
+            "type": {
+              "const": "utf8Bytes"
+            },
+            "sha256Ref": {
+              "$ref": "#/definitions/outputRef"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "type",
+            "eventId",
+            "eventType",
+            "aggregate",
+            "changeKinds",
+            "queryKeys",
+            "occurredAt",
+            "frameCanonicalJson",
+            "frameSha256"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9]*$"
+            },
+            "type": {
+              "const": "domainEventFrame"
+            },
+            "eventId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "eventType": {
+              "enum": [
+                "EquipmentChanged"
+              ]
+            },
+            "aggregate": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "type",
+                "id",
+                "version"
+              ],
+              "properties": {
+                "type": {
+                  "const": "EQUIPMENT"
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "version": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "changeKinds": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/definitions/nonEmpty"
+              }
+            },
+            "queryKeys": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/definitions/nonEmpty"
+              }
+            },
+            "occurredAt": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "frameCanonicalJson": {
+              "$ref": "#/definitions/nonEmpty"
+            },
+            "frameSha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "type",
+            "mediaType"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9]*$"
+            },
+            "derivation": {
+              "$ref": "#/definitions/outputDerivation"
+            },
+            "type": {
+              "const": "binaryResponseBody"
+            },
+            "mediaType": {
+              "const": "application/pdf"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "type",
+            "requiredNames"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9]*$"
+            },
+            "derivation": {
+              "$ref": "#/definitions/outputDerivation"
+            },
+            "type": {
+              "const": "httpHeaders"
+            },
+            "requiredNames": {
+              "const": [
+                "content-type",
+                "content-length",
+                "content-disposition",
+                "etag"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "outputs": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/definitions/typedOutput"
+      }
+    },
+    "outputDerivation": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "sourceRef"
+          ],
+          "properties": {
+            "kind": {
+              "const": "identity"
+            },
+            "sourceRef": {
+              "$ref": "#/definitions/outputRef"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "sourceRef"
+          ],
+          "properties": {
+            "kind": {
+              "const": "sha256"
+            },
+            "sourceRef": {
+              "$ref": "#/definitions/outputRef"
+            }
+          }
+        }
+      ]
+    },
+    "derivation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "idempotencyKey",
+        "commandId",
+        "requestId",
+        "correlationId",
+        "interpolation",
+        "clock"
+      ],
+      "properties": {
+        "idempotencyKey": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "commandId": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "requestId": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "correlationId": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "interpolation": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "clock": {
+          "$ref": "#/definitions/nonEmpty"
+        }
+      }
+    }
+  }
+}

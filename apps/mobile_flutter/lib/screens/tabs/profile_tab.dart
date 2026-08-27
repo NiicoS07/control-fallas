@@ -4,7 +4,6 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/tickets_provider.dart';
 import '../../theme/app_theme.dart';
-import '../login_screen.dart';
 import '../settings_screen.dart';
 
 class ProfileTab extends StatelessWidget {
@@ -12,19 +11,15 @@ class ProfileTab extends StatelessWidget {
 
   Future<void> _handleLogout(BuildContext context) async {
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
-    final ticketsProvider = Provider.of<TicketsProvider>(context, listen: false);
+    final ticketsProvider = Provider.of<TicketsProvider>(
+      context,
+      listen: false,
+    );
 
     // Limpiar cache al cerrar sesión
     ticketsProvider.clearCache();
 
     await authProvider.logout();
-
-    if (context.mounted) {
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const LoginScreen()),
-        (route) => false,
-      );
-    }
   }
 
   @override
@@ -104,7 +99,7 @@ class ProfileTab extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 48),
-            
+
             // Settings Section
             _buildSectionHeader(context, 'Configuración'),
             const SizedBox(height: 16),
@@ -120,14 +115,15 @@ class ProfileTab extends StatelessWidget {
               child: InkWell(
                 onTap: () {
                   Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => const SettingsScreen(),
-                    ),
+                    MaterialPageRoute(builder: (_) => const SettingsScreen()),
                   );
                 },
                 borderRadius: BorderRadius.circular(16),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 16,
+                  ),
                   child: Row(
                     children: [
                       Container(
@@ -176,9 +172,9 @@ class ProfileTab extends StatelessWidget {
                 ),
               ),
             ),
-            
+
             const SizedBox(height: 32),
-            
+
             // Logout Button
             SizedBox(
               width: double.infinity,
@@ -201,14 +197,11 @@ class ProfileTab extends StatelessWidget {
                 ),
               ),
             ),
-            
+
             const SizedBox(height: 24),
             Text(
               'Versión 1.0.0',
-              style: TextStyle(
-                color: palette.mutedForeground,
-                fontSize: 12,
-              ),
+              style: TextStyle(color: palette.mutedForeground, fontSize: 12),
             ),
           ],
         ),

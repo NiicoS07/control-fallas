@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, MapPin, Check } from 'lucide-react';
-import { getApiUrl } from '../config/api';
+import { invoke } from '../lib/ipc';
 import LabMapView from './LabMapView';
 
 type SlotType = 'ESTUDIANTE' | 'DOCENTE' | 'PROYECTOR' | 'PASILLO' | 'BLOQUEADO' | 'VACIO';
@@ -48,7 +48,6 @@ interface SelectEquipoMapModalProps {
   onSelectEquipo: (equipoId: number) => void;
   onSelectMultipleEquipos?: (equipoIds: number[]) => void; // Para selección múltiple
   excludeEquipoIds: number[]; // IDs de equipos que ya están en el ticket
-  userToken?: string;
   laboratorioId?: number; // ID del laboratorio del usuario
   multipleSelection?: boolean; // Habilitar selección múltiple
 }
@@ -58,11 +57,9 @@ function SelectEquipoMapModal({
   onSelectEquipo,
   onSelectMultipleEquipos,
   excludeEquipoIds,
-  userToken,
   laboratorioId,
   multipleSelection = false,
 }: SelectEquipoMapModalProps) {
-  const API_URL = getApiUrl();
   const [laboratorio, setLaboratorio] = useState<Laboratorio | null>(null);
   const [layout, setLayout] = useState<Slot[][] | null>(null);
   const [loading, setLoading] = useState(true);
@@ -79,27 +76,12 @@ function SelectEquipoMapModal({
       }
 
       try {
-        const headers: HeadersInit = {};
-        if (userToken) {
-          headers['Authorization'] = `Bearer ${userToken}`;
-        }
-
-        const response = await fetch(
-          `${API_URL}/api/laboratorios/${laboratorioId}`,
-          { headers }
-        );
-
-        if (response.ok) {
-          const data = await response.json();
-          setLaboratorio(data);
-
-          if (data.layoutJson) {
-            setLayout(data.layoutJson);
-          } else {
-            setLayout(null);
-          }
+        const data = await invoke<Laboratorio>('lab.detail', { id: laboratorioId });
+        setLaboratorio(data);
+        if (data.layoutJson) {
+          setLayout(data.layoutJson);
         } else {
-          setError('No se pudo cargar el laboratorio');
+          setLayout(null);
         }
       } catch (err) {
         console.error('Error al cargar laboratorio:', err);
@@ -110,7 +92,7 @@ function SelectEquipoMapModal({
     }
 
     fetchLaboratorio();
-  }, [API_URL, userToken, laboratorioId]);
+  }, [laboratorioId]);
 
   const handleSlotClick = (slot: Slot) => {
     // Solo permitir seleccionar equipos que:

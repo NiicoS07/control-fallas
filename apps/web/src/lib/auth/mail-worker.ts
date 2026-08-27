@@ -3,6 +3,15 @@ import { prisma } from '@/lib/prisma';
 import { decryptAuthToken } from './crypto';
 
 const LEASE_MS = 15_000;
+const RETRY_BASE_MS = 5_000;
+const RETRY_MAX_MS = 30 * 60_000;
+
+// Exponential backoff so a persistent send failure (e.g. the SMTP provider
+// rate-limiting or blocking the account) cannot turn the drain loop into a
+// busy retry that hammers the provider and prolongs the block.
+function retryDelayMs(attempts: number): number {
+  return Math.min(RETRY_BASE_MS * 2 ** Math.max(0, attempts - 1), RETRY_MAX_MS);
+}
 
 export type AuthMailAdapter = {
   send(input: {
@@ -22,7 +31,7 @@ export async function claimAuthMailDelivery(
     const rows = await tx.$queryRaw<AuthMailDelivery[]>(Prisma.sql`
       SELECT * FROM "AuthMailDelivery"
       WHERE (
-        "status" = 'PENDING'
+        ("status" = 'PENDING' AND ("leaseExpiresAt" IS NULL OR "leaseExpiresAt" < ${now}))
         OR ("status" = 'PROCESSING' AND "leaseExpiresAt" < ${now})
       )
       ORDER BY "createdAt" ASC
@@ -95,13 +104,19 @@ export async function dispatchOneAuthMail(
       },
     });
   } catch (error) {
+    const expired = delivery.expiresAt <= new Date();
     await prisma.authMailDelivery.updateMany({
       where: { id: delivery.id, status: AuthMailStatus.PROCESSING, leaseOwner: workerId },
       data: {
-        status: delivery.expiresAt <= new Date() ? AuthMailStatus.EXPIRED : AuthMailStatus.PENDING,
-        tokenCiphertext: delivery.expiresAt <= new Date() ? null : delivery.tokenCiphertext,
+        status: expired ? AuthMailStatus.EXPIRED : AuthMailStatus.PENDING,
+        tokenCiphertext: expired ? null : delivery.tokenCiphertext,
         leaseOwner: null,
-        leaseExpiresAt: null,
+        // Reused as a "retry not before" gate while PENDING: without this,
+        // a persistent failure gets re-claimed by the drain loop instantly
+        // and retries in a tight busy loop (this took down Gmail SMTP once).
+        leaseExpiresAt: expired
+          ? null
+          : new Date(Date.now() + retryDelayMs(delivery.attempts)),
         lastError: error instanceof Error ? error.message.slice(0, 1000) : 'MAIL_ADAPTER_ERROR',
       },
     });

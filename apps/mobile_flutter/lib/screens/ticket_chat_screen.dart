@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
-import 'package:firebase_database/firebase_database.dart';
 import '../services/api_service.dart';
 import '../services/notification_service.dart';
+import '../services/realtime_service.dart';
 import '../models/ticket_model.dart';
 import '../theme/app_theme.dart';
 import 'dart:async';
@@ -10,16 +10,14 @@ import 'dart:async';
 class TicketChatScreen extends StatefulWidget {
   final Ticket ticket;
 
-  const TicketChatScreen({
-    Key? key,
-    required this.ticket,
-  }) : super(key: key);
+  const TicketChatScreen({Key? key, required this.ticket}) : super(key: key);
 
   @override
   State<TicketChatScreen> createState() => _TicketChatScreenState();
 }
 
-class _TicketChatScreenState extends State<TicketChatScreen> with WidgetsBindingObserver {
+class _TicketChatScreenState extends State<TicketChatScreen>
+    with WidgetsBindingObserver {
   final ApiService _apiService = ApiService();
   final TextEditingController _messageController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
@@ -28,9 +26,8 @@ class _TicketChatScreenState extends State<TicketChatScreen> with WidgetsBinding
   List<TicketComment> _comentarios = [];
   bool _isLoading = true;
   bool _isSending = false;
+  int _reloadSequence = 0;
   String? _error;
-
-  StreamSubscription<DatabaseEvent>? _firebaseSubscription;
 
   @override
   void initState() {
@@ -48,54 +45,48 @@ class _TicketChatScreenState extends State<TicketChatScreen> with WidgetsBinding
     // Notificar que este ticket está activo (no mostrar notificaciones de este ticket)
     NotificationService().setActiveTicket(widget.ticket.id);
 
-    // Escuchar actualizaciones en tiempo real de Firebase
-    _setupFirebaseListener();
+    RealtimeService.instance.registerInvalidator(
+      'ticket-chat-${widget.ticket.id}',
+      (queryKeys, dirtyAll) async {
+        if (dirtyAll ||
+            queryKeys.any(
+              (key) => key.endsWith(':ticket:${widget.ticket.id}'),
+            )) {
+          await _reloadTicket();
+        }
+      },
+    );
+    RealtimeService.instance.registerScope(
+      'ticket-chat-${widget.ticket.id}',
+      'ticket',
+      resourceId: widget.ticket.id.toString(),
+    );
   }
 
   @override
   void didChangeMetrics() {
     // Cuando cambian las métricas (incluyendo el teclado), hacer scroll si es necesario
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _messageFocusNode.hasFocus && _scrollController.hasClients) {
+      if (mounted &&
+          _messageFocusNode.hasFocus &&
+          _scrollController.hasClients) {
         _scrollToBottom(animate: false); // Sin animación para mejor rendimiento
       }
     });
-  }
-
-  void _setupFirebaseListener() {
-    try {
-      final database = FirebaseDatabase.instance;
-      final ref = database.ref('equipos-updated');
-
-      _firebaseSubscription = ref.onValue.listen((event) {
-        final data = event.snapshot.value as Map<dynamic, dynamic>?;
-        if (data != null) {
-          final type = data['type'];
-          final ticketId = data['ticketId'];
-
-          // Si es un evento relacionado con este ticket, recargar comentarios
-          // Convertir ambos a String para asegurar la comparación
-          if (ticketId?.toString() == widget.ticket.id.toString() &&
-              (type == 'ticket-comment' || type == 'ticket-updated')) {
-            print('💬 [Flutter Chat] Evento recibido: $type para ticket ${widget.ticket.id}');
-            _reloadTicket();
-          }
-        }
-      });
-    } catch (e) {
-      // Continuar sin tiempo real si Firebase no está disponible
-    }
   }
 
   @override
   void dispose() {
     // Limpiar el ticket activo al salir del chat
     NotificationService().clearActiveTicket();
+    RealtimeService.instance.unregisterInvalidator(
+      'ticket-chat-${widget.ticket.id}',
+    );
+    RealtimeService.instance.unregisterScope('ticket-chat-${widget.ticket.id}');
 
     // Remover observer del teclado
     WidgetsBinding.instance.removeObserver(this);
 
-    _firebaseSubscription?.cancel();
     _messageController.dispose();
     _scrollController.dispose();
     _messageFocusNode.dispose();
@@ -155,33 +146,40 @@ class _TicketChatScreenState extends State<TicketChatScreen> with WidgetsBinding
 
       // Reemplazar mensaje optimista con el del servidor
       setState(() {
-        final index = _comentarios.indexWhere((c) => c.id == optimisticMessage.id);
+        final index = _comentarios.indexWhere(
+          (c) => c.id == optimisticMessage.id,
+        );
         if (index != -1) {
-          _comentarios[index] = TicketComment.fromJson(response).copyWith(
-            status: MessageStatus.sent,
-          );
+          _comentarios[index] = TicketComment.fromJson(
+            response,
+          ).copyWith(status: MessageStatus.sent);
         }
       });
     } catch (e) {
       print('❌ [Flutter Chat] Error al enviar mensaje: $e');
       // Marcar mensaje como fallido
       setState(() {
-        final index = _comentarios.indexWhere((c) => c.id == optimisticMessage.id);
+        final index = _comentarios.indexWhere(
+          (c) => c.id == optimisticMessage.id,
+        );
         if (index != -1) {
           // Remover mensaje fallido y mostrar error
           _comentarios.removeAt(index);
         }
-        _error = 'Error al enviar mensaje: ${e.toString().replaceAll('Exception: ', '')}';
+        _error =
+            'Error al enviar mensaje: ${e.toString().replaceAll('Exception: ', '')}';
       });
     }
   }
 
   Future<void> _reloadTicket() async {
+    final reloadSequence = ++_reloadSequence;
     try {
       print('🔄 [Flutter Chat] Recargando ticket ${widget.ticket.id}...');
       final startTime = DateTime.now();
 
       final tickets = await _apiService.getAssignedTickets();
+      if (!mounted || reloadSequence != _reloadSequence) return;
 
       final fetchDuration = DateTime.now().difference(startTime).inMilliseconds;
       print('⏱️ [Flutter Chat] Fetch completado en ${fetchDuration}ms');
@@ -190,25 +188,29 @@ class _TicketChatScreenState extends State<TicketChatScreen> with WidgetsBinding
       // Buscar el ticket - comparar como int en ambos lados
       Map<String, dynamic>? updatedTicket;
       try {
-        updatedTicket = tickets.firstWhere(
-          (t) {
-            final ticketId = t['id'];
-            final match = ticketId.toString() == widget.ticket.id.toString();
-            if (match) {
-              print('✓ [Flutter Chat] Ticket encontrado: id=${ticketId}');
-            }
-            return match;
-          },
-        );
+        updatedTicket = tickets.firstWhere((t) {
+          final ticketId = t['id'];
+          final match = ticketId.toString() == widget.ticket.id.toString();
+          if (match) {
+            print('✓ [Flutter Chat] Ticket encontrado: id=${ticketId}');
+          }
+          return match;
+        });
       } catch (e) {
-        print('❌ [Flutter Chat] Ticket ${widget.ticket.id} no encontrado en la respuesta del API');
-        print('📋 [Flutter Chat] IDs disponibles: ${tickets.map((t) => t['id']).toList()}');
+        print(
+          '❌ [Flutter Chat] Ticket ${widget.ticket.id} no encontrado en la respuesta del API',
+        );
+        print(
+          '📋 [Flutter Chat] IDs disponibles: ${tickets.map((t) => t['id']).toList()}',
+        );
         updatedTicket = null;
       }
 
       if (updatedTicket != null && mounted) {
         final ticket = Ticket.fromJson(updatedTicket);
-        print('✅ [Flutter Chat] Ticket actualizado, comentarios: ${ticket.comentarios.length}');
+        print(
+          '✅ [Flutter Chat] Ticket actualizado, comentarios: ${ticket.comentarios.length}',
+        );
         setState(() {
           _comentarios = ticket.comentarios;
         });
@@ -246,25 +248,13 @@ class _TicketChatScreenState extends State<TicketChatScreen> with WidgetsBinding
     switch (status) {
       case MessageStatus.sending:
         // Reloj para "enviando"
-        return const Icon(
-          Icons.access_time,
-          size: 14,
-          color: Colors.grey,
-        );
+        return const Icon(Icons.access_time, size: 14, color: Colors.grey);
       case MessageStatus.sent:
         // Doble check gris para "enviado"
-        return const Icon(
-          Icons.done_all,
-          size: 16,
-          color: Colors.grey,
-        );
+        return const Icon(Icons.done_all, size: 16, color: Colors.grey);
       case MessageStatus.read:
         // Doble check azul para "leído"
-        return Icon(
-          Icons.done_all,
-          size: 16,
-          color: Colors.blue[600],
-        );
+        return Icon(Icons.done_all, size: 16, color: Colors.blue[600]);
     }
   }
 
@@ -295,10 +285,7 @@ class _TicketChatScreenState extends State<TicketChatScreen> with WidgetsBinding
             ),
             Text(
               widget.ticket.titulo,
-              style: const TextStyle(
-                color: Colors.white70,
-                fontSize: 13,
-              ),
+              style: const TextStyle(color: Colors.white70, fontSize: 13),
               overflow: TextOverflow.ellipsis,
             ),
           ],
@@ -323,45 +310,45 @@ class _TicketChatScreenState extends State<TicketChatScreen> with WidgetsBinding
                     ),
                   )
                 : _comentarios.isEmpty
-                    ? Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.chat_bubble_outline,
-                              size: 80,
-                              color: palette.mutedForeground.withOpacity(0.3),
-                            ),
-                            const SizedBox(height: 16),
-                            Text(
-                              'Sin mensajes aún',
-                              style: TextStyle(
-                                color: palette.mutedForeground,
-                                fontSize: 18,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              'Inicia la conversación con el profesor',
-                              style: TextStyle(
-                                color: palette.mutedForeground,
-                                fontSize: 14,
-                              ),
-                            ),
-                          ],
+                ? Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.chat_bubble_outline,
+                          size: 80,
+                          color: palette.mutedForeground.withOpacity(0.3),
                         ),
-                      )
-                    : ListView.builder(
-                        controller: _scrollController,
-                        padding: const EdgeInsets.all(16),
-                        itemCount: _comentarios.length,
-                        itemBuilder: (context, index) {
-                          // Los comentarios vienen ordenados del más antiguo al más reciente
-                          final comentario = _comentarios[index];
-                          return _buildMessageBubble(comentario, palette);
-                        },
-                      ),
+                        const SizedBox(height: 16),
+                        Text(
+                          'Sin mensajes aún',
+                          style: TextStyle(
+                            color: palette.mutedForeground,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Inicia la conversación con el profesor',
+                          style: TextStyle(
+                            color: palette.mutedForeground,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                : ListView.builder(
+                    controller: _scrollController,
+                    padding: const EdgeInsets.all(16),
+                    itemCount: _comentarios.length,
+                    itemBuilder: (context, index) {
+                      // Los comentarios vienen ordenados del más antiguo al más reciente
+                      final comentario = _comentarios[index];
+                      return _buildMessageBubble(comentario, palette);
+                    },
+                  ),
           ),
 
           // Error message
@@ -394,114 +381,131 @@ class _TicketChatScreenState extends State<TicketChatScreen> with WidgetsBinding
           Container(
             decoration: BoxDecoration(
               color: palette.secondary,
-              border: Border(
-                top: BorderSide(color: palette.border),
-              ),
+              border: Border(top: BorderSide(color: palette.border)),
             ),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: widget.ticket.asignado != null && widget.ticket.estado != 'CERRADO'
+            child:
+                widget.ticket.asignado != null &&
+                    widget.ticket.estado != 'CERRADO'
                 ? Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _messageController,
-                    focusNode: _messageFocusNode,
-                    enabled: !_isSending,
-                    maxLines: null,
-                    textCapitalization: TextCapitalization.sentences,
-                    style: TextStyle(color: palette.foreground),
-                    decoration: InputDecoration(
-                      hintText: 'Escribe un mensaje...',
-                      hintStyle: TextStyle(color: palette.mutedForeground),
-                      filled: true,
-                      fillColor: palette.background,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(24),
-                        borderSide: BorderSide(color: palette.border),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(24),
-                        borderSide: BorderSide(color: palette.border),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(24),
-                        borderSide: BorderSide(color: Colors.blue, width: 2),
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 12,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [Colors.blue[600]!, Colors.blue[500]!],
-                    ),
-                    shape: BoxShape.circle,
-                  ),
-                  child: IconButton(
-                    onPressed: _isSending ? null : _sendMessage,
-                    icon: _isSending
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _messageController,
+                          focusNode: _messageFocusNode,
+                          enabled: !_isSending,
+                          maxLines: null,
+                          textCapitalization: TextCapitalization.sentences,
+                          style: TextStyle(color: palette.foreground),
+                          decoration: InputDecoration(
+                            hintText: 'Escribe un mensaje...',
+                            hintStyle: TextStyle(
+                              color: palette.mutedForeground,
                             ),
-                          )
-                        : const Icon(Icons.send, color: Colors.white),
-                    iconSize: 24,
-                  ),
-                ),
-              ],
-            )
+                            filled: true,
+                            fillColor: palette.background,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(24),
+                              borderSide: BorderSide(color: palette.border),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(24),
+                              borderSide: BorderSide(color: palette.border),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(24),
+                              borderSide: BorderSide(
+                                color: Colors.blue,
+                                width: 2,
+                              ),
+                            ),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 20,
+                              vertical: 12,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Container(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [Colors.blue[600]!, Colors.blue[500]!],
+                          ),
+                          shape: BoxShape.circle,
+                        ),
+                        child: IconButton(
+                          onPressed: _isSending ? null : _sendMessage,
+                          icon: _isSending
+                              ? const SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    valueColor: AlwaysStoppedAnimation<Color>(
+                                      Colors.white,
+                                    ),
+                                  ),
+                                )
+                              : const Icon(Icons.send, color: Colors.white),
+                          iconSize: 24,
+                        ),
+                      ),
+                    ],
+                  )
                 : Center(
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Text(
-                  widget.ticket.estado == 'CERRADO'
-                      ? 'Este ticket está cerrado. No se pueden enviar más mensajes.'
-                      : 'Debes tomar este ticket para poder enviar mensajes',
-                  style: TextStyle(
-                    color: palette.mutedForeground,
-                    fontSize: 14,
-                    fontStyle: FontStyle.italic,
+                    child: Padding(
+                      padding: const EdgeInsets.all(16.0),
+                      child: Text(
+                        widget.ticket.estado == 'CERRADO'
+                            ? 'Este ticket está cerrado. No se pueden enviar más mensajes.'
+                            : 'Debes tomar este ticket para poder enviar mensajes',
+                        style: TextStyle(
+                          color: palette.mutedForeground,
+                          fontSize: 14,
+                          fontStyle: FontStyle.italic,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
                   ),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildMessageBubble(TicketComment comentario, AppColorPalette palette) {
+  Widget _buildMessageBubble(
+    TicketComment comentario,
+    AppColorPalette palette,
+  ) {
     final isSoporte = comentario.esSoporte;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Row(
-        mainAxisAlignment:
-            isSoporte ? MainAxisAlignment.end : MainAxisAlignment.start,
+        mainAxisAlignment: isSoporte
+            ? MainAxisAlignment.end
+            : MainAxisAlignment.start,
         children: [
           Flexible(
             child: Column(
-              crossAxisAlignment:
-                  isSoporte ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+              crossAxisAlignment: isSoporte
+                  ? CrossAxisAlignment.end
+                  : CrossAxisAlignment.start,
               children: [
                 // Nombre del autor
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 4,
+                  ),
                   child: Text(
                     comentario.autorNombre ?? 'Usuario',
                     style: TextStyle(
-                      color: isSoporte ? Colors.blue[700] : palette.mutedForeground,
+                      color: isSoporte
+                          ? Colors.blue[700]
+                          : palette.mutedForeground,
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
                     ),
@@ -510,7 +514,10 @@ class _TicketChatScreenState extends State<TicketChatScreen> with WidgetsBinding
 
                 // Burbuja del mensaje
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
                   decoration: BoxDecoration(
                     gradient: isSoporte
                         ? LinearGradient(
@@ -544,7 +551,10 @@ class _TicketChatScreenState extends State<TicketChatScreen> with WidgetsBinding
 
                 // Timestamp con ticks de estado
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 4,
+                  ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [

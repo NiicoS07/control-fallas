@@ -1,0 +1,1521 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "control-fallas-realtime-evidence-v1",
+  "definitions": {
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "configClient": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "lowerVersionIgnored",
+        "staleEnteredRestOnly",
+        "materializedBeforeEffectiveAt",
+        "materializedAfterEffectiveAt",
+        "publishedAt",
+        "restOnlyAt",
+        "restoredSocketAt"
+      ],
+      "properties": {
+        "lowerVersionIgnored": {
+          "const": true
+        },
+        "staleEnteredRestOnly": {
+          "const": true
+        },
+        "materializedBeforeEffectiveAt": {
+          "const": true
+        },
+        "materializedAfterEffectiveAt": {
+          "const": false
+        },
+        "publishedAt": {
+          "$ref": "#/definitions/timestamp"
+        },
+        "restOnlyAt": {
+          "$ref": "#/definitions/timestamp"
+        },
+        "restoredSocketAt": {
+          "$ref": "#/definitions/timestamp"
+        }
+      }
+    },
+    "clientJournal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "eventId",
+        "stateBeforeKill",
+        "stateAfterRecovery",
+        "pendingRecovered",
+        "appliedCount",
+        "restEqualsDatabase",
+        "dirtyAllCount",
+        "oldAndNewQueryKeysInvalidated"
+      ],
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "stateBeforeKill": {
+          "enum": [
+            "RECEIVED",
+            "PENDING"
+          ]
+        },
+        "stateAfterRecovery": {
+          "const": "APPLIED"
+        },
+        "pendingRecovered": {
+          "const": true
+        },
+        "appliedCount": {
+          "const": 1
+        },
+        "restEqualsDatabase": {
+          "const": true
+        },
+        "dirtyAllCount": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "oldAndNewQueryKeysInvalidated": {
+          "const": true
+        }
+      }
+    },
+    "hmacRecovery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "eventId",
+        "requestBodySha256",
+        "eventFrameSha256",
+        "emittedFrameSha256",
+        "duplicateAfterRecovery",
+        "clientAppliedCount"
+      ],
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestBodySha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "eventFrameSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "emittedFrameSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "duplicateAfterRecovery": {
+          "const": true
+        },
+        "clientAppliedCount": {
+          "const": 1
+        }
+      }
+    },
+    "health": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "keyMissing",
+        "keyRecovered",
+        "ledgerMissing",
+        "ledgerRecovered",
+        "secretsExposed"
+      ],
+      "properties": {
+        "keyMissing": {
+          "const": {
+            "live": 200,
+            "ready": 503
+          }
+        },
+        "keyRecovered": {
+          "const": {
+            "ready": 200
+          }
+        },
+        "ledgerMissing": {
+          "const": {
+            "live": 200,
+            "ready": 503
+          }
+        },
+        "ledgerRecovered": {
+          "const": {
+            "ready": 200
+          }
+        },
+        "secretsExposed": {
+          "const": false
+        }
+      }
+    },
+    "revocation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "controlId",
+        "committedAt",
+        "disconnectedAt",
+        "journalProcessedCount",
+        "socketResultCount",
+        "deviceState",
+        "pendingFcmCount",
+        "oldSessionRejected"
+      ],
+      "properties": {
+        "controlId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "committedAt": {
+          "$ref": "#/definitions/timestamp"
+        },
+        "disconnectedAt": {
+          "$ref": "#/definitions/timestamp"
+        },
+        "journalProcessedCount": {
+          "const": 1
+        },
+        "socketResultCount": {
+          "const": 1
+        },
+        "deviceState": {
+          "const": "REVOKED"
+        },
+        "pendingFcmCount": {
+          "const": 0
+        },
+        "oldSessionRejected": {
+          "const": true
+        }
+      }
+    },
+    "resetCase": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "exitCode"
+      ],
+      "properties": {
+        "exitCode": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 27
+        },
+        "status": {
+          "enum": [
+            "REJECTED",
+            "RECOVERY_REQUIRED"
+          ]
+        }
+      }
+    },
+    "reset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "wrongDb",
+        "cloneFingerprint",
+        "expiredPermit",
+        "reusedPermit",
+        "shaChanged",
+        "concurrentInspect",
+        "crash",
+        "opsSchemaSurvived"
+      ],
+      "properties": {
+        "wrongDb": {
+          "$ref": "#/definitions/resetCase"
+        },
+        "cloneFingerprint": {
+          "$ref": "#/definitions/resetCase"
+        },
+        "expiredPermit": {
+          "$ref": "#/definitions/resetCase"
+        },
+        "reusedPermit": {
+          "$ref": "#/definitions/resetCase"
+        },
+        "shaChanged": {
+          "$ref": "#/definitions/resetCase"
+        },
+        "concurrentInspect": {
+          "$ref": "#/definitions/resetCase"
+        },
+        "crash": {
+          "$ref": "#/definitions/resetCase"
+        },
+        "opsSchemaSurvived": {
+          "const": true
+        }
+      }
+    },
+    "electron": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "packagedEntry",
+        "rendererFetchCount",
+        "originNullStatus",
+        "mainRestSucceeded",
+        "mainSocketSucceeded",
+        "rendererObservedBearer"
+      ],
+      "properties": {
+        "packagedEntry": {
+          "const": "@//"
+        },
+        "rendererFetchCount": {
+          "const": 0
+        },
+        "originNullStatus": {
+          "const": 403
+        },
+        "mainRestSucceeded": {
+          "const": true
+        },
+        "mainSocketSucceeded": {
+          "const": true
+        },
+        "rendererObservedBearer": {
+          "const": false
+        }
+      }
+    },
+    "android": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "physicalDevice",
+        "foreground",
+        "background",
+        "tap",
+        "tokenRefresh",
+        "rotation",
+        "logout",
+        "notificationCountPerEvent",
+        "oldGenerationSuppressed",
+        "firestoreOrRtdbLoaded",
+        "firebaseGateFixtureExits",
+        "workerNamedAppCount",
+        "defaultAdminAppCount",
+        "workerAdminInitializeTotal",
+        "wrongNamedAdminAppCount",
+        "topicSubscriptionCount",
+        "topicPayloadCount",
+        "conditionPayloadCount",
+        "notificationPayloadCount",
+        "everyDataValueIsString",
+        "tokenAudienceOnly",
+        "firebaseGateFixtureFindings"
+      ],
+      "properties": {
+        "physicalDevice": {
+          "const": true
+        },
+        "foreground": {
+          "const": true
+        },
+        "background": {
+          "const": true
+        },
+        "tap": {
+          "const": true
+        },
+        "tokenRefresh": {
+          "const": true
+        },
+        "rotation": {
+          "const": true
+        },
+        "logout": {
+          "const": true
+        },
+        "notificationCountPerEvent": {
+          "const": 1
+        },
+        "oldGenerationSuppressed": {
+          "const": true
+        },
+        "firestoreOrRtdbLoaded": {
+          "const": false
+        },
+        "firebaseGateFixtureExits": {
+          "const": {
+            "allowed-fcm": 0,
+            "forbidden-package-root": 1,
+            "forbidden-realtime": 1,
+            "forbidden-manifest-lock": 1,
+            "forbidden-mixed-line": 1,
+            "forbidden-computed-import": 1,
+            "forbidden-wrong-app-name": 1,
+            "forbidden-correct-plus-wrong-named": 1,
+            "forbidden-default-app": 1,
+            "forbidden-cloud-firestore": 1,
+            "forbidden-env-example": 1,
+            "forbidden-pubspec-lock": 1,
+            "forbidden-flutter-lookalike": 1,
+            "forbidden-rest-firestore": 1,
+            "forbidden-rest-firebaseio": 1,
+            "forbidden-topic-api-flutter": 1,
+            "forbidden-worker-topic-send": 1,
+            "forbidden-condition-payload": 1,
+            "forbidden-notification-payload": 1,
+            "forbidden-non-string-data": 1
+          }
+        },
+        "workerNamedAppCount": {
+          "const": 1
+        },
+        "defaultAdminAppCount": {
+          "const": 0
+        },
+        "workerAdminInitializeTotal": {
+          "const": 1
+        },
+        "wrongNamedAdminAppCount": {
+          "const": 0
+        },
+        "topicSubscriptionCount": {
+          "const": 0
+        },
+        "topicPayloadCount": {
+          "const": 0
+        },
+        "conditionPayloadCount": {
+          "const": 0
+        },
+        "notificationPayloadCount": {
+          "const": 0
+        },
+        "everyDataValueIsString": {
+          "const": true
+        },
+        "tokenAudienceOnly": {
+          "const": true
+        },
+        "firebaseGateFixtureFindings": {
+          "const": {
+            "allowed-fcm": [],
+            "forbidden-package-root": [
+              "import-denied-module"
+            ],
+            "forbidden-realtime": [
+              "import-denied-module"
+            ],
+            "forbidden-manifest-lock": [
+              "lock-denied-dependency"
+            ],
+            "forbidden-mixed-line": [
+              "import-denied-module"
+            ],
+            "forbidden-computed-import": [
+              "import-computed-specifier"
+            ],
+            "forbidden-wrong-app-name": [
+              "no-wrong-named-admin-app",
+              "worker-named-fcm-app-exactly-once"
+            ],
+            "forbidden-correct-plus-wrong-named": [
+              "no-wrong-named-admin-app",
+              "worker-admin-initialize-total-exactly-once"
+            ],
+            "forbidden-default-app": [
+              "no-default-admin-app",
+              "worker-named-fcm-app-exactly-once"
+            ],
+            "forbidden-cloud-firestore": [
+              "forbidden-text-pattern:cloud_firestore",
+              "import-not-allowlisted-dart-package"
+            ],
+            "forbidden-env-example": [
+              "forbidden-text-pattern:FIREBASE_DATABASE_URL"
+            ],
+            "forbidden-pubspec-lock": [
+              "dependency-not-allowlisted-dart-package",
+              "forbidden-text-pattern:firebase_database"
+            ],
+            "forbidden-flutter-lookalike": [
+              "dependency-not-allowlisted-dart-package"
+            ],
+            "forbidden-rest-firestore": [
+              "forbidden-url-pattern:firestore-rest-host",
+              "forbidden-url-pattern:firestore-rest-path"
+            ],
+            "forbidden-rest-firebaseio": [
+              "forbidden-url-pattern:rtdb-firebaseio-host",
+              "forbidden-url-pattern:rtdb-rest-path"
+            ],
+            "forbidden-topic-api-flutter": [
+              "forbidden-api-pattern:flutter-subscribe-topic"
+            ],
+            "forbidden-worker-topic-send": [
+              "fcm-outbound-schema-violation"
+            ],
+            "forbidden-condition-payload": [
+              "fcm-outbound-schema-violation"
+            ],
+            "forbidden-notification-payload": [
+              "fcm-outbound-schema-violation"
+            ],
+            "forbidden-non-string-data": [
+              "fcm-outbound-schema-violation"
+            ]
+          }
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "manifestId",
+        "baseCommit",
+        "startedAt",
+        "finishedAt",
+        "status",
+        "counts",
+        "scenarioCount",
+        "evidenceComplete"
+      ],
+      "properties": {
+        "manifestId": {
+          "const": "realtime-v1"
+        },
+        "baseCommit": {
+          "const": "f2dcfa76b79b344dff8081ad7ba2fd043d0945ca"
+        },
+        "startedAt": {
+          "$ref": "#/definitions/timestamp"
+        },
+        "finishedAt": {
+          "$ref": "#/definitions/timestamp"
+        },
+        "status": {
+          "enum": [
+            "PASS",
+            "FAIL"
+          ]
+        },
+        "scenarioCount": {
+          "const": 9
+        },
+        "evidenceComplete": {
+          "type": "boolean"
+        },
+        "counts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "httpRequests",
+            "committedStateMutations",
+            "nonMutatingHttpOutcomes",
+            "newCommandOutcomes",
+            "domainEvents",
+            "expectedDeliveries"
+          ],
+          "properties": {
+            "httpRequests": {
+              "const": 271
+            },
+            "committedStateMutations": {
+              "const": 201
+            },
+            "nonMutatingHttpOutcomes": {
+              "const": 70
+            },
+            "newCommandOutcomes": {
+              "const": 210
+            },
+            "domainEvents": {
+              "const": 355
+            },
+            "expectedDeliveries": {
+              "const": 2269
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "PASS"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "evidenceComplete": {
+                "const": true
+              }
+            }
+          }
+        }
+      ]
+    },
+    "expandedRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "physicalId",
+        "globalPhysicalOrdinal",
+        "lane",
+        "sourceRef",
+        "scheduledAtMillis",
+        "method",
+        "path",
+        "requestBodySha256",
+        "stateMutationDelta",
+        "commandOutcomeDelta"
+      ],
+      "properties": {
+        "physicalId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "globalPhysicalOrdinal": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 260
+        },
+        "lane": {
+          "enum": [
+            "main",
+            "scenario"
+          ]
+        },
+        "sourceRef": {
+          "type": "string",
+          "minLength": 1
+        },
+        "scheduledAtMillis": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "method": {
+          "enum": [
+            "GET",
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "requestBodySha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "expectedStatus": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 599
+        },
+        "expectedTransport": {
+          "const": "timeout"
+        },
+        "stateMutationDelta": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "commandOutcomeDelta": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "raceId": {
+          "type": "string"
+        },
+        "raceMemberOrder": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "expectedStatus"
+          ],
+          "not": {
+            "required": [
+              "expectedTransport"
+            ]
+          }
+        },
+        {
+          "required": [
+            "expectedTransport"
+          ],
+          "not": {
+            "required": [
+              "expectedStatus"
+            ]
+          }
+        }
+      ]
+    },
+    "expandedRequests": {
+      "type": "array",
+      "minItems": 271,
+      "maxItems": 271,
+      "items": {
+        "$ref": "#/definitions/expandedRequest"
+      }
+    },
+    "timelineHttp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "recordKind",
+        "phase",
+        "sourceRef",
+        "physicalId",
+        "globalPhysicalOrdinal",
+        "scheduledAtMillis",
+        "startedAtMillis",
+        "finishedAtMillis",
+        "expectedMatched"
+      ],
+      "properties": {
+        "recordKind": {
+          "const": "http"
+        },
+        "phase": {
+          "enum": [
+            "soak",
+            "preSoak"
+          ]
+        },
+        "sourceRef": {
+          "type": "string",
+          "minLength": 1
+        },
+        "physicalId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "globalPhysicalOrdinal": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 260
+        },
+        "scheduledAtMillis": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "startedAtMillis": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "finishedAtMillis": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "actualStatus": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 599
+        },
+        "transport": {
+          "const": "timeout"
+        },
+        "expectedMatched": {
+          "const": true
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "actualStatus"
+          ],
+          "not": {
+            "required": [
+              "transport"
+            ]
+          }
+        },
+        {
+          "required": [
+            "transport"
+          ],
+          "not": {
+            "required": [
+              "actualStatus"
+            ]
+          }
+        }
+      ]
+    },
+    "timelineAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "recordKind",
+        "phase",
+        "sourceRef",
+        "actionKind",
+        "startedAtMillis",
+        "finishedAtMillis",
+        "outcome"
+      ],
+      "properties": {
+        "recordKind": {
+          "const": "action"
+        },
+        "phase": {
+          "enum": [
+            "preSoak",
+            "setup",
+            "soak",
+            "terminal",
+            "cleanup"
+          ]
+        },
+        "sourceRef": {
+          "type": "string",
+          "minLength": 1
+        },
+        "actionKind": {
+          "enum": [
+            "runHarness",
+            "runFixture",
+            "awaitMailbox",
+            "injectFault"
+          ]
+        },
+        "startedAtMillis": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "finishedAtMillis": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "outcome": {
+          "const": "PASS"
+        },
+        "exitCode": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "expectedExitCode": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "actionKind": {
+              "enum": [
+                "runHarness",
+                "runFixture"
+              ]
+            }
+          },
+          "required": [
+            "exitCode",
+            "expectedExitCode"
+          ]
+        },
+        {
+          "properties": {
+            "actionKind": {
+              "enum": [
+                "awaitMailbox",
+                "injectFault"
+              ]
+            }
+          },
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "exitCode"
+                ]
+              },
+              {
+                "required": [
+                  "expectedExitCode"
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "timelineAssertion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "recordKind",
+        "sourceRef",
+        "assertionKind",
+        "checkedAtMillis",
+        "passed"
+      ],
+      "properties": {
+        "recordKind": {
+          "const": "assertion"
+        },
+        "sourceRef": {
+          "type": "string",
+          "minLength": 1
+        },
+        "assertionKind": {
+          "enum": [
+            "jsonEquals",
+            "sqlScalar",
+            "bytesEqual",
+            "deadline",
+            "valueEqual"
+          ]
+        },
+        "checkedAtMillis": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "passed": {
+          "const": true
+        }
+      }
+    },
+    "timelineEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "recordKind",
+        "file",
+        "sha256",
+        "sealedAtMillis"
+      ],
+      "properties": {
+        "recordKind": {
+          "const": "evidence"
+        },
+        "file": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "sealedAtMillis": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "timelineRecord": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/timelineHttp"
+        },
+        {
+          "$ref": "#/definitions/timelineAction"
+        },
+        {
+          "$ref": "#/definitions/timelineAssertion"
+        },
+        {
+          "$ref": "#/definitions/timelineEvidence"
+        }
+      ]
+    },
+    "reconciliation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "commandOutcomes",
+        "command2xx",
+        "command4xx",
+        "versionsContiguous",
+        "outboxPerAggregateVersion",
+        "pendingProcessingFailedDead",
+        "socketFramesMatchPersistedHash",
+        "clientJournalPending",
+        "clientsRestEqualDatabase",
+        "crossAudienceDeliveries",
+        "checkpoints",
+        "deliveryMultiset",
+        "eventMultiset"
+      ],
+      "properties": {
+        "commandOutcomes": {
+          "const": 210
+        },
+        "command2xx": {
+          "const": 201
+        },
+        "command4xx": {
+          "const": 9
+        },
+        "versionsContiguous": {
+          "const": true
+        },
+        "outboxPerAggregateVersion": {
+          "const": true
+        },
+        "pendingProcessingFailedDead": {
+          "const": 0
+        },
+        "socketFramesMatchPersistedHash": {
+          "const": true
+        },
+        "clientJournalPending": {
+          "const": 0
+        },
+        "clientsRestEqualDatabase": {
+          "const": true
+        },
+        "crossAudienceDeliveries": {
+          "const": 0
+        },
+        "checkpoints": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/definitions/checkpointObservation"
+          }
+        },
+        "deliveryMultiset": {
+          "$ref": "#/definitions/deliveryMultiset"
+        },
+        "eventMultiset": {
+          "$ref": "#/definitions/eventMultiset"
+        }
+      }
+    },
+    "deliveryRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "eventRef",
+        "eventId",
+        "sink",
+        "destinationKey",
+        "orderingKey"
+      ],
+      "properties": {
+        "eventRef": {
+          "type": "string",
+          "minLength": 1
+        },
+        "eventId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "sink": {
+          "enum": [
+            "socket",
+            "fcm"
+          ]
+        },
+        "destinationKey": {
+          "type": "string",
+          "minLength": 1
+        },
+        "orderingKey": {
+          "type": "string",
+          "pattern": "^(TICKET|TICKET_ITEM|EQUIPMENT|LABORATORY|CLASSROOM|FLOOR|USER|CREDENTIAL):"
+        }
+      }
+    },
+    "expectedDeliveries": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/deliveryRow"
+      },
+      "minItems": 2269,
+      "maxItems": 2269
+    },
+    "semanticValidation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "validatorId",
+        "valid",
+        "rules",
+        "negativeFixtures",
+        "evidenceSchemaNegativeFixtures"
+      ],
+      "properties": {
+        "validatorId": {
+          "const": "realtime-acceptance-semantic-v1"
+        },
+        "valid": {
+          "const": true
+        },
+        "rules": {
+          "type": "array",
+          "minItems": 12,
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "passed"
+            ],
+            "properties": {
+              "id": {
+                "enum": [
+                  "GLOBAL_ORDER_CANONICAL",
+                  "IDENTIFIERS_UNIQUE_RESOLVABLE",
+                  "OUTPUT_PRODUCERS_TYPED",
+                  "CHECKPOINTS_CLOSED",
+                  "ORDINALS_CONTIGUOUS",
+                  "HTTP_OUTCOME_EXCLUSIVE",
+                  "TIMESTAMPS_MONOTONIC",
+                  "EXPECTATIONS_PASSED",
+                  "PASS_REQUIRES_COMPLETE_EVIDENCE",
+                  "COUNTS_AND_DELTAS_RECONCILE",
+                  "DELIVERY_MULTISET_EXACT",
+                  "NO_MISSING_EVIDENCE"
+                ]
+              },
+              "passed": {
+                "const": true
+              }
+            }
+          },
+          "uniqueItems": true
+        },
+        "negativeFixtures": {
+          "type": "array",
+          "minItems": 17,
+          "maxItems": 17,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "exitCode",
+              "expectedErrorsObserved"
+            ],
+            "properties": {
+              "id": {
+                "enum": [
+                  "negative.global-order-mutated",
+                  "negative.duplicate-ordinal",
+                  "negative.unresolved-checkpoint",
+                  "negative.dual-http-outcome",
+                  "negative.timestamp-regression",
+                  "negative.expected-mismatch",
+                  "negative.assertion-failed",
+                  "negative.pass-incomplete",
+                  "negative.count-delta",
+                  "negative.missing-evidence",
+                  "negative.extra-authorized-delivery",
+                  "negative.harness-output-missing",
+                  "negative.harness-output-wrong-type",
+                  "negative.checkpoint-output-missing",
+                  "negative.checkpoint-output-wrong-type",
+                  "negative.http-output-missing",
+                  "negative.http-output-wrong-type"
+                ]
+              },
+              "exitCode": {
+                "const": 1
+              },
+              "expectedErrorsObserved": {
+                "const": true
+              }
+            }
+          },
+          "uniqueItems": true
+        },
+        "evidenceSchemaNegativeFixtures": {
+          "type": "array",
+          "minItems": 6,
+          "maxItems": 6,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "valid"
+            ],
+            "properties": {
+              "id": {
+                "enum": [
+                  "evidence.expanded-neither-outcome",
+                  "evidence.expanded-dual-outcome",
+                  "evidence.timeline-null-status",
+                  "evidence.await-null-exit",
+                  "evidence.assertion-false",
+                  "evidence.pass-incomplete"
+                ]
+              },
+              "valid": {
+                "const": false
+              }
+            }
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "checkpointObservation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "observed",
+        "observedAtMillis",
+        "producerKind",
+        "target"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^checkpoint\\."
+        },
+        "observed": {
+          "const": true
+        },
+        "observedAtMillis": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "producerKind": {
+          "enum": [
+            "ledgerTransition",
+            "emitterTransition",
+            "revocationJournalTransition",
+            "clientJournalTransition"
+          ]
+        },
+        "target": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "deliveryMultiset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "expectedCount",
+        "actualCount",
+        "expectedSha256",
+        "actualSha256",
+        "missing",
+        "extra",
+        "exact"
+      ],
+      "properties": {
+        "expectedCount": {
+          "const": 2269
+        },
+        "actualCount": {
+          "const": 2269
+        },
+        "expectedSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "actualSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "missing": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "extra": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "exact": {
+          "const": true
+        }
+      }
+    },
+    "eventRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "eventRef",
+        "eventId",
+        "type",
+        "aggregate",
+        "changeKinds",
+        "queryKeys",
+        "occurredAt",
+        "eventFrameSha256"
+      ],
+      "properties": {
+        "eventRef": {
+          "type": "string",
+          "minLength": 1
+        },
+        "eventId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "type": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9]*(Changed|Created|Deleted|Printed|Assigned|Released)$"
+        },
+        "aggregate": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "id",
+            "version"
+          ],
+          "properties": {
+            "type": {
+              "enum": [
+                "TICKET",
+                "TICKET_ITEM",
+                "EQUIPMENT",
+                "LABORATORY",
+                "CLASSROOM",
+                "FLOOR",
+                "USER",
+                "CREDENTIAL"
+              ]
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "changeKinds": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "queryKeys": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "occurredAt": {
+          "$ref": "#/definitions/timestamp"
+        },
+        "eventFrameSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "expectedEvents": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "provenance",
+        "sealedAtMillis",
+        "sealSha256",
+        "events"
+      ],
+      "properties": {
+        "kind": {
+          "const": "expected-oracle"
+        },
+        "provenance": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "source",
+            "sealedInPhase",
+            "manifestSha256",
+            "catalogSha256",
+            "seedSha256",
+            "baselineVersionSnapshotSha256",
+            "observedInputsUsed"
+          ],
+          "properties": {
+            "source": {
+              "const": "pre-sealed-oracle"
+            },
+            "sealedInPhase": {
+              "const": "setupActionsAndBaseline"
+            },
+            "manifestSha256": {
+              "$ref": "#/definitions/sha256Hex"
+            },
+            "catalogSha256": {
+              "$ref": "#/definitions/sha256Hex"
+            },
+            "seedSha256": {
+              "$ref": "#/definitions/sha256Hex"
+            },
+            "baselineVersionSnapshotSha256": {
+              "$ref": "#/definitions/sha256Hex"
+            },
+            "observedInputsUsed": {
+              "const": 0
+            }
+          }
+        },
+        "sealedAtMillis": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sealSha256": {
+          "$ref": "#/definitions/sha256Hex"
+        },
+        "events": {
+          "$ref": "#/definitions/eventArray"
+        }
+      }
+    },
+    "actualEvents": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "provenance",
+        "extractedAtMillis",
+        "observationSha256",
+        "events"
+      ],
+      "properties": {
+        "kind": {
+          "const": "actual-observation"
+        },
+        "provenance": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "source",
+            "extractedAfterPhase",
+            "frameHashRecomputed"
+          ],
+          "properties": {
+            "source": {
+              "const": "postgres-outbox-and-accept-ledger"
+            },
+            "extractedAfterPhase": {
+              "const": "soak"
+            },
+            "frameHashRecomputed": {
+              "const": true
+            }
+          }
+        },
+        "extractedAtMillis": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "observationSha256": {
+          "$ref": "#/definitions/sha256Hex"
+        },
+        "events": {
+          "$ref": "#/definitions/eventArray"
+        }
+      }
+    },
+    "eventMultiset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "expectedCount",
+        "actualCount",
+        "expectedSha256",
+        "actualSha256",
+        "missing",
+        "extra",
+        "exact",
+        "oracleSealSha256",
+        "oracleRederivedSha256",
+        "frameHashesRecomputed"
+      ],
+      "properties": {
+        "expectedCount": {
+          "const": 355
+        },
+        "actualCount": {
+          "const": 355
+        },
+        "expectedSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "actualSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "missing": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "extra": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "exact": {
+          "const": true
+        },
+        "oracleSealSha256": {
+          "$ref": "#/definitions/sha256Hex"
+        },
+        "oracleRederivedSha256": {
+          "$ref": "#/definitions/sha256Hex"
+        },
+        "frameHashesRecomputed": {
+          "const": true
+        }
+      }
+    },
+    "eventArray": {
+      "type": "array",
+      "minItems": 355,
+      "maxItems": 355,
+      "items": {
+        "$ref": "#/definitions/eventRow"
+      }
+    },
+    "sha256Hex": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  }
+}

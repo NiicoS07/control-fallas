@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "kind": "operationCatalog",
   "templateSemantics": {
-    "interpolation": "${alias.field} resolves only aliases declared by seed or prior bind; ${i} is repeat index; unresolved value is a hard error; a JSON string consisting solely of one placeholder preserves the resolved JSON type (null/number/bool/string)",
+    "interpolation": "${alias.field} resolves only aliases declared by seed or prior bind; ${i} is repeat index; unresolved value is a hard error; a JSON string consisting solely of one placeholder preserves the resolved JSON type (null/number/bool/string) Tenant-qualified routing convention (fixed in production code, not invented here): socket rooms/scopes/destinationKeys use tenant:{tenantId}:{scopeType} or tenant:{tenantId}:{scopeType}:{resourceId} (packages/realtime-server/src/rooms.ts); fcm destinationKeys use tenant:{tenantId}:device:{deviceId} (packages/realtime-server/src/outbox.ts); queryKeys use the tenant:{tenantId}: prefix (outbox.ts). In this catalog tenantId resolves via the tenant.alpha seed alias for every operation, since operation-fixtures-v1 exercises the primary acceptance tenant end-to-end; cross-tenant isolation is validated separately by acceptance/cross-tenant-smoke.mjs using its own out-of-band tenant A/B fixtures.",
     "headers": {
       "Content-Type": "application/json",
       "Idempotency-Key": "UUIDv5(manifestId, ordinal)"
@@ -45,16 +45,16 @@
               "created"
             ],
             "scopes": [
-              "role:admin",
-              "role:support",
-              "scope:tickets",
-              "credential:${actor.id}",
-              "ticket:${resource.ticket.id}"
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:role:support",
+              "tenant:${tenant.alpha.id}:scope:tickets",
+              "tenant:${tenant.alpha.id}:credential:${actor.id}",
+              "tenant:${tenant.alpha.id}:ticket:${resource.ticket.id}"
             ],
             "queryKeys": [
-              "tickets:list",
-              "tickets:detail:${resource.ticket.id}",
-              "tickets:mine:${actor.id}"
+              "tenant:${tenant.alpha.id}:tickets:list",
+              "tenant:${tenant.alpha.id}:tickets:detail:${resource.ticket.id}",
+              "tenant:${tenant.alpha.id}:tickets:mine:${actor.id}"
             ],
             "destinations": [
               "socket",
@@ -62,18 +62,18 @@
             ],
             "destinationKeys": {
               "socket": [
-                "role:admin",
-                "role:support",
-                "scope:tickets",
-                "credential:${actor.id}",
-                "ticket:${resource.ticket.id}"
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:role:support",
+                "tenant:${tenant.alpha.id}:scope:tickets",
+                "tenant:${tenant.alpha.id}:credential:${actor.id}",
+                "tenant:${tenant.alpha.id}:ticket:${resource.ticket.id}"
               ],
               "fcm": [
-                "fcm-device:${android.alpha.deviceId}",
-                "fcm-device:${android.beta.deviceId}",
-                "fcm-device:${android.race.1.deviceId}",
-                "fcm-device:${android.race.3.deviceId}",
-                "fcm-device:${android.race.4.deviceId}"
+                "tenant:${tenant.alpha.id}:device:${android.alpha.deviceId}",
+                "tenant:${tenant.alpha.id}:device:${android.beta.deviceId}",
+                "tenant:${tenant.alpha.id}:device:${android.race.1.deviceId}",
+                "tenant:${tenant.alpha.id}:device:${android.race.3.deviceId}",
+                "tenant:${tenant.alpha.id}:device:${android.race.4.deviceId}"
               ]
             },
             "orderingKey": "TICKET:${resource.ticket.id}",
@@ -87,25 +87,25 @@
               "created"
             ],
             "scopes": [
-              "role:admin",
-              "role:support",
-              "scope:tickets",
-              "credential:${actor.id}",
-              "ticket:${resource.ticket.id}"
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:role:support",
+              "tenant:${tenant.alpha.id}:scope:tickets",
+              "tenant:${tenant.alpha.id}:credential:${actor.id}",
+              "tenant:${tenant.alpha.id}:ticket:${resource.ticket.id}"
             ],
             "queryKeys": [
-              "tickets:detail:${resource.ticket.id}"
+              "tenant:${tenant.alpha.id}:tickets:detail:${resource.ticket.id}"
             ],
             "destinations": [
               "socket"
             ],
             "destinationKeys": {
               "socket": [
-                "role:admin",
-                "role:support",
-                "scope:tickets",
-                "credential:${actor.id}",
-                "ticket:${resource.ticket.id}"
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:role:support",
+                "tenant:${tenant.alpha.id}:scope:tickets",
+                "tenant:${tenant.alpha.id}:credential:${actor.id}",
+                "tenant:${tenant.alpha.id}:ticket:${resource.ticket.id}"
               ],
               "fcm": []
             },
@@ -120,34 +120,34 @@
               "status"
             ],
             "scopes": [
-              "role:admin",
-              "role:support",
-              "scope:map",
-              "credential:${actor.id}",
-              "equipment:${resource.equipment.id}",
-              "lab:${resource.equipment.lab.id}",
-              "floor:${resource.equipment.floor.id}"
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:role:support",
+              "tenant:${tenant.alpha.id}:scope:map",
+              "tenant:${tenant.alpha.id}:credential:${actor.id}",
+              "tenant:${tenant.alpha.id}:equipment:${resource.equipment.id}",
+              "tenant:${tenant.alpha.id}:lab:${resource.equipment.lab.id}",
+              "tenant:${tenant.alpha.id}:floor:${resource.equipment.floor.id}"
             ],
             "queryKeys": [
-              "equipment:list",
-              "equipment:detail:${resource.equipment.id}",
-              "equipment:mine:${actor.id}",
-              "lab:${resource.equipment.lab.id}:layout",
-              "floor:${resource.equipment.floor.id}:layout",
-              "map:global"
+              "tenant:${tenant.alpha.id}:equipment:list",
+              "tenant:${tenant.alpha.id}:equipment:detail:${resource.equipment.id}",
+              "tenant:${tenant.alpha.id}:equipment:mine:${actor.id}",
+              "tenant:${tenant.alpha.id}:lab:${resource.equipment.lab.id}:layout",
+              "tenant:${tenant.alpha.id}:floor:${resource.equipment.floor.id}:layout",
+              "tenant:${tenant.alpha.id}:map:global"
             ],
             "destinations": [
               "socket"
             ],
             "destinationKeys": {
               "socket": [
-                "role:admin",
-                "role:support",
-                "scope:map",
-                "credential:${actor.id}",
-                "equipment:${resource.equipment.id}",
-                "lab:${resource.equipment.lab.id}",
-                "floor:${resource.equipment.floor.id}"
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:role:support",
+                "tenant:${tenant.alpha.id}:scope:map",
+                "tenant:${tenant.alpha.id}:credential:${actor.id}",
+                "tenant:${tenant.alpha.id}:equipment:${resource.equipment.id}",
+                "tenant:${tenant.alpha.id}:lab:${resource.equipment.lab.id}",
+                "tenant:${tenant.alpha.id}:floor:${resource.equipment.floor.id}"
               ],
               "fcm": []
             },
@@ -155,7 +155,8 @@
             "fcm": "none"
           }
         ]
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "ticket.assign": {
       "method": "PATCH",
@@ -172,30 +173,30 @@
               "assigned"
             ],
             "scopes": [
-              "role:admin",
-              "role:support",
-              "scope:tickets",
-              "credential:${resource.reporter.id}",
-              "ticket:${resource.id}",
-              "user:${resource.assignee.id}"
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:role:support",
+              "tenant:${tenant.alpha.id}:scope:tickets",
+              "tenant:${tenant.alpha.id}:credential:${resource.reporter.id}",
+              "tenant:${tenant.alpha.id}:ticket:${resource.id}",
+              "tenant:${tenant.alpha.id}:user:${resource.assignee.id}"
             ],
             "queryKeys": [
-              "tickets:list",
-              "tickets:detail:${resource.id}",
-              "tickets:mine:${resource.reporter.id}",
-              "tickets:assigned:${resource.assignee.id}"
+              "tenant:${tenant.alpha.id}:tickets:list",
+              "tenant:${tenant.alpha.id}:tickets:detail:${resource.id}",
+              "tenant:${tenant.alpha.id}:tickets:mine:${resource.reporter.id}",
+              "tenant:${tenant.alpha.id}:tickets:assigned:${resource.assignee.id}"
             ],
             "destinations": [
               "socket"
             ],
             "destinationKeys": {
               "socket": [
-                "role:admin",
-                "role:support",
-                "scope:tickets",
-                "credential:${resource.reporter.id}",
-                "ticket:${resource.id}",
-                "user:${resource.assignee.id}"
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:role:support",
+                "tenant:${tenant.alpha.id}:scope:tickets",
+                "tenant:${tenant.alpha.id}:credential:${resource.reporter.id}",
+                "tenant:${tenant.alpha.id}:ticket:${resource.id}",
+                "tenant:${tenant.alpha.id}:user:${resource.assignee.id}"
               ],
               "fcm": []
             },
@@ -203,7 +204,8 @@
             "fcm": "none"
           }
         ]
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "ticket.release": {
       "method": "PATCH",
@@ -220,30 +222,30 @@
               "released"
             ],
             "scopes": [
-              "role:admin",
-              "role:support",
-              "scope:tickets",
-              "credential:${resource.reporter.id}",
-              "ticket:${resource.id}",
-              "user:${actor.id}"
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:role:support",
+              "tenant:${tenant.alpha.id}:scope:tickets",
+              "tenant:${tenant.alpha.id}:credential:${resource.reporter.id}",
+              "tenant:${tenant.alpha.id}:ticket:${resource.id}",
+              "tenant:${tenant.alpha.id}:user:${actor.id}"
             ],
             "queryKeys": [
-              "tickets:list",
-              "tickets:detail:${resource.id}",
-              "tickets:mine:${resource.reporter.id}",
-              "tickets:assigned:${actor.id}"
+              "tenant:${tenant.alpha.id}:tickets:list",
+              "tenant:${tenant.alpha.id}:tickets:detail:${resource.id}",
+              "tenant:${tenant.alpha.id}:tickets:mine:${resource.reporter.id}",
+              "tenant:${tenant.alpha.id}:tickets:assigned:${actor.id}"
             ],
             "destinations": [
               "socket"
             ],
             "destinationKeys": {
               "socket": [
-                "role:admin",
-                "role:support",
-                "scope:tickets",
-                "credential:${resource.reporter.id}",
-                "ticket:${resource.id}",
-                "user:${actor.id}"
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:role:support",
+                "tenant:${tenant.alpha.id}:scope:tickets",
+                "tenant:${tenant.alpha.id}:credential:${resource.reporter.id}",
+                "tenant:${tenant.alpha.id}:ticket:${resource.id}",
+                "tenant:${tenant.alpha.id}:user:${actor.id}"
               ],
               "fcm": []
             },
@@ -251,7 +253,8 @@
             "fcm": "none"
           }
         ]
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "ticket.startRepair": {
       "method": "POST",
@@ -270,30 +273,30 @@
               "status"
             ],
             "scopes": [
-              "role:admin",
-              "role:support",
-              "scope:tickets",
-              "credential:${resource.reporter.id}",
-              "ticket:${resource.id}",
-              "user:${resource.assignee.id}"
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:role:support",
+              "tenant:${tenant.alpha.id}:scope:tickets",
+              "tenant:${tenant.alpha.id}:credential:${resource.reporter.id}",
+              "tenant:${tenant.alpha.id}:ticket:${resource.id}",
+              "tenant:${tenant.alpha.id}:user:${resource.assignee.id}"
             ],
             "queryKeys": [
-              "tickets:list",
-              "tickets:detail:${resource.id}",
-              "tickets:mine:${resource.reporter.id}",
-              "tickets:assigned:${resource.assignee.id}"
+              "tenant:${tenant.alpha.id}:tickets:list",
+              "tenant:${tenant.alpha.id}:tickets:detail:${resource.id}",
+              "tenant:${tenant.alpha.id}:tickets:mine:${resource.reporter.id}",
+              "tenant:${tenant.alpha.id}:tickets:assigned:${resource.assignee.id}"
             ],
             "destinations": [
               "socket"
             ],
             "destinationKeys": {
               "socket": [
-                "role:admin",
-                "role:support",
-                "scope:tickets",
-                "credential:${resource.reporter.id}",
-                "ticket:${resource.id}",
-                "user:${resource.assignee.id}"
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:role:support",
+                "tenant:${tenant.alpha.id}:scope:tickets",
+                "tenant:${tenant.alpha.id}:credential:${resource.reporter.id}",
+                "tenant:${tenant.alpha.id}:ticket:${resource.id}",
+                "tenant:${tenant.alpha.id}:user:${resource.assignee.id}"
               ],
               "fcm": []
             },
@@ -308,27 +311,27 @@
               "status"
             ],
             "scopes": [
-              "role:admin",
-              "role:support",
-              "scope:tickets",
-              "credential:${resource.reporter.id}",
-              "ticket:${resource.id}",
-              "user:${resource.assignee.id}"
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:role:support",
+              "tenant:${tenant.alpha.id}:scope:tickets",
+              "tenant:${tenant.alpha.id}:credential:${resource.reporter.id}",
+              "tenant:${tenant.alpha.id}:ticket:${resource.id}",
+              "tenant:${tenant.alpha.id}:user:${resource.assignee.id}"
             ],
             "queryKeys": [
-              "tickets:detail:${resource.id}"
+              "tenant:${tenant.alpha.id}:tickets:detail:${resource.id}"
             ],
             "destinations": [
               "socket"
             ],
             "destinationKeys": {
               "socket": [
-                "role:admin",
-                "role:support",
-                "scope:tickets",
-                "credential:${resource.reporter.id}",
-                "ticket:${resource.id}",
-                "user:${resource.assignee.id}"
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:role:support",
+                "tenant:${tenant.alpha.id}:scope:tickets",
+                "tenant:${tenant.alpha.id}:credential:${resource.reporter.id}",
+                "tenant:${tenant.alpha.id}:ticket:${resource.id}",
+                "tenant:${tenant.alpha.id}:user:${resource.assignee.id}"
               ],
               "fcm": []
             },
@@ -343,34 +346,34 @@
               "status"
             ],
             "scopes": [
-              "role:admin",
-              "role:support",
-              "scope:map",
-              "credential:${resource.equipment.owner.id}",
-              "equipment:${resource.equipment.id}",
-              "lab:${resource.equipment.lab.id}",
-              "floor:${resource.equipment.floor.id}"
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:role:support",
+              "tenant:${tenant.alpha.id}:scope:map",
+              "tenant:${tenant.alpha.id}:credential:${resource.equipment.owner.id}",
+              "tenant:${tenant.alpha.id}:equipment:${resource.equipment.id}",
+              "tenant:${tenant.alpha.id}:lab:${resource.equipment.lab.id}",
+              "tenant:${tenant.alpha.id}:floor:${resource.equipment.floor.id}"
             ],
             "queryKeys": [
-              "equipment:list",
-              "equipment:detail:${resource.equipment.id}",
-              "equipment:mine:${resource.equipment.owner.id}",
-              "lab:${resource.equipment.lab.id}:layout",
-              "floor:${resource.equipment.floor.id}:layout",
-              "map:global"
+              "tenant:${tenant.alpha.id}:equipment:list",
+              "tenant:${tenant.alpha.id}:equipment:detail:${resource.equipment.id}",
+              "tenant:${tenant.alpha.id}:equipment:mine:${resource.equipment.owner.id}",
+              "tenant:${tenant.alpha.id}:lab:${resource.equipment.lab.id}:layout",
+              "tenant:${tenant.alpha.id}:floor:${resource.equipment.floor.id}:layout",
+              "tenant:${tenant.alpha.id}:map:global"
             ],
             "destinations": [
               "socket"
             ],
             "destinationKeys": {
               "socket": [
-                "role:admin",
-                "role:support",
-                "scope:map",
-                "credential:${resource.equipment.owner.id}",
-                "equipment:${resource.equipment.id}",
-                "lab:${resource.equipment.lab.id}",
-                "floor:${resource.equipment.floor.id}"
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:role:support",
+                "tenant:${tenant.alpha.id}:scope:map",
+                "tenant:${tenant.alpha.id}:credential:${resource.equipment.owner.id}",
+                "tenant:${tenant.alpha.id}:equipment:${resource.equipment.id}",
+                "tenant:${tenant.alpha.id}:lab:${resource.equipment.lab.id}",
+                "tenant:${tenant.alpha.id}:floor:${resource.equipment.floor.id}"
               ],
               "fcm": []
             },
@@ -378,7 +381,8 @@
             "fcm": "none"
           }
         ]
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "ticket.item.update": {
       "method": "PATCH",
@@ -399,27 +403,27 @@
               "status"
             ],
             "scopes": [
-              "role:admin",
-              "role:support",
-              "scope:tickets",
-              "credential:${resource.ticket.reporter.id}",
-              "ticket:${resource.ticket.id}",
-              "user:${resource.ticket.assignee.id}"
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:role:support",
+              "tenant:${tenant.alpha.id}:scope:tickets",
+              "tenant:${tenant.alpha.id}:credential:${resource.ticket.reporter.id}",
+              "tenant:${tenant.alpha.id}:ticket:${resource.ticket.id}",
+              "tenant:${tenant.alpha.id}:user:${resource.ticket.assignee.id}"
             ],
             "queryKeys": [
-              "tickets:detail:${resource.ticket.id}"
+              "tenant:${tenant.alpha.id}:tickets:detail:${resource.ticket.id}"
             ],
             "destinations": [
               "socket"
             ],
             "destinationKeys": {
               "socket": [
-                "role:admin",
-                "role:support",
-                "scope:tickets",
-                "credential:${resource.ticket.reporter.id}",
-                "ticket:${resource.ticket.id}",
-                "user:${resource.ticket.assignee.id}"
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:role:support",
+                "tenant:${tenant.alpha.id}:scope:tickets",
+                "tenant:${tenant.alpha.id}:credential:${resource.ticket.reporter.id}",
+                "tenant:${tenant.alpha.id}:ticket:${resource.ticket.id}",
+                "tenant:${tenant.alpha.id}:user:${resource.ticket.assignee.id}"
               ],
               "fcm": []
             },
@@ -434,34 +438,34 @@
               "status"
             ],
             "scopes": [
-              "role:admin",
-              "role:support",
-              "scope:map",
-              "credential:${resource.equipment.owner.id}",
-              "equipment:${resource.equipment.id}",
-              "lab:${resource.equipment.lab.id}",
-              "floor:${resource.equipment.floor.id}"
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:role:support",
+              "tenant:${tenant.alpha.id}:scope:map",
+              "tenant:${tenant.alpha.id}:credential:${resource.equipment.owner.id}",
+              "tenant:${tenant.alpha.id}:equipment:${resource.equipment.id}",
+              "tenant:${tenant.alpha.id}:lab:${resource.equipment.lab.id}",
+              "tenant:${tenant.alpha.id}:floor:${resource.equipment.floor.id}"
             ],
             "queryKeys": [
-              "equipment:list",
-              "equipment:detail:${resource.equipment.id}",
-              "equipment:mine:${resource.equipment.owner.id}",
-              "lab:${resource.equipment.lab.id}:layout",
-              "floor:${resource.equipment.floor.id}:layout",
-              "map:global"
+              "tenant:${tenant.alpha.id}:equipment:list",
+              "tenant:${tenant.alpha.id}:equipment:detail:${resource.equipment.id}",
+              "tenant:${tenant.alpha.id}:equipment:mine:${resource.equipment.owner.id}",
+              "tenant:${tenant.alpha.id}:lab:${resource.equipment.lab.id}:layout",
+              "tenant:${tenant.alpha.id}:floor:${resource.equipment.floor.id}:layout",
+              "tenant:${tenant.alpha.id}:map:global"
             ],
             "destinations": [
               "socket"
             ],
             "destinationKeys": {
               "socket": [
-                "role:admin",
-                "role:support",
-                "scope:map",
-                "credential:${resource.equipment.owner.id}",
-                "equipment:${resource.equipment.id}",
-                "lab:${resource.equipment.lab.id}",
-                "floor:${resource.equipment.floor.id}"
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:role:support",
+                "tenant:${tenant.alpha.id}:scope:map",
+                "tenant:${tenant.alpha.id}:credential:${resource.equipment.owner.id}",
+                "tenant:${tenant.alpha.id}:equipment:${resource.equipment.id}",
+                "tenant:${tenant.alpha.id}:lab:${resource.equipment.lab.id}",
+                "tenant:${tenant.alpha.id}:floor:${resource.equipment.floor.id}"
               ],
               "fcm": []
             },
@@ -476,30 +480,30 @@
               "status"
             ],
             "scopes": [
-              "role:admin",
-              "role:support",
-              "scope:tickets",
-              "credential:${resource.ticket.reporter.id}",
-              "ticket:${resource.ticket.id}",
-              "user:${resource.ticket.assignee.id}"
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:role:support",
+              "tenant:${tenant.alpha.id}:scope:tickets",
+              "tenant:${tenant.alpha.id}:credential:${resource.ticket.reporter.id}",
+              "tenant:${tenant.alpha.id}:ticket:${resource.ticket.id}",
+              "tenant:${tenant.alpha.id}:user:${resource.ticket.assignee.id}"
             ],
             "queryKeys": [
-              "tickets:list",
-              "tickets:detail:${resource.ticket.id}",
-              "tickets:mine:${resource.ticket.reporter.id}",
-              "tickets:assigned:${resource.ticket.assignee.id}"
+              "tenant:${tenant.alpha.id}:tickets:list",
+              "tenant:${tenant.alpha.id}:tickets:detail:${resource.ticket.id}",
+              "tenant:${tenant.alpha.id}:tickets:mine:${resource.ticket.reporter.id}",
+              "tenant:${tenant.alpha.id}:tickets:assigned:${resource.ticket.assignee.id}"
             ],
             "destinations": [
               "socket"
             ],
             "destinationKeys": {
               "socket": [
-                "role:admin",
-                "role:support",
-                "scope:tickets",
-                "credential:${resource.ticket.reporter.id}",
-                "ticket:${resource.ticket.id}",
-                "user:${resource.ticket.assignee.id}"
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:role:support",
+                "tenant:${tenant.alpha.id}:scope:tickets",
+                "tenant:${tenant.alpha.id}:credential:${resource.ticket.reporter.id}",
+                "tenant:${tenant.alpha.id}:ticket:${resource.ticket.id}",
+                "tenant:${tenant.alpha.id}:user:${resource.ticket.assignee.id}"
               ],
               "fcm": []
             },
@@ -507,7 +511,8 @@
             "fcm": "none"
           }
         ]
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "ticket.comment": {
       "method": "POST",
@@ -526,15 +531,15 @@
               "commented"
             ],
             "scopes": [
-              "role:admin",
-              "role:support",
-              "scope:tickets",
-              "credential:${resource.reporter.id}",
-              "ticket:${resource.id}",
-              "user:${resource.assignee.id}"
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:role:support",
+              "tenant:${tenant.alpha.id}:scope:tickets",
+              "tenant:${tenant.alpha.id}:credential:${resource.reporter.id}",
+              "tenant:${tenant.alpha.id}:ticket:${resource.id}",
+              "tenant:${tenant.alpha.id}:user:${resource.assignee.id}"
             ],
             "queryKeys": [
-              "tickets:detail:${resource.id}"
+              "tenant:${tenant.alpha.id}:tickets:detail:${resource.id}"
             ],
             "destinations": [
               "socket",
@@ -542,22 +547,23 @@
             ],
             "destinationKeys": {
               "socket": [
-                "role:admin",
-                "role:support",
-                "scope:tickets",
-                "credential:${resource.reporter.id}",
-                "ticket:${resource.id}",
-                "user:${resource.assignee.id}"
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:role:support",
+                "tenant:${tenant.alpha.id}:scope:tickets",
+                "tenant:${tenant.alpha.id}:credential:${resource.reporter.id}",
+                "tenant:${tenant.alpha.id}:ticket:${resource.id}",
+                "tenant:${tenant.alpha.id}:user:${resource.assignee.id}"
               ],
               "fcm": [
-                "fcm-device:${android.alpha.deviceId}"
+                "tenant:${tenant.alpha.id}:device:${android.alpha.deviceId}"
               ]
             },
             "orderingKey": "TICKET:${resource.id}",
             "fcm": "assigned-support"
           }
         ]
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "ticket.close": {
       "method": "POST",
@@ -576,30 +582,30 @@
               "closed"
             ],
             "scopes": [
-              "role:admin",
-              "role:support",
-              "scope:tickets",
-              "credential:${resource.reporter.id}",
-              "ticket:${resource.id}",
-              "user:${resource.assignee.id}"
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:role:support",
+              "tenant:${tenant.alpha.id}:scope:tickets",
+              "tenant:${tenant.alpha.id}:credential:${resource.reporter.id}",
+              "tenant:${tenant.alpha.id}:ticket:${resource.id}",
+              "tenant:${tenant.alpha.id}:user:${resource.assignee.id}"
             ],
             "queryKeys": [
-              "tickets:list",
-              "tickets:detail:${resource.id}",
-              "tickets:mine:${resource.reporter.id}",
-              "tickets:assigned:${resource.assignee.id}"
+              "tenant:${tenant.alpha.id}:tickets:list",
+              "tenant:${tenant.alpha.id}:tickets:detail:${resource.id}",
+              "tenant:${tenant.alpha.id}:tickets:mine:${resource.reporter.id}",
+              "tenant:${tenant.alpha.id}:tickets:assigned:${resource.assignee.id}"
             ],
             "destinations": [
               "socket"
             ],
             "destinationKeys": {
               "socket": [
-                "role:admin",
-                "role:support",
-                "scope:tickets",
-                "credential:${resource.reporter.id}",
-                "ticket:${resource.id}",
-                "user:${resource.assignee.id}"
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:role:support",
+                "tenant:${tenant.alpha.id}:scope:tickets",
+                "tenant:${tenant.alpha.id}:credential:${resource.reporter.id}",
+                "tenant:${tenant.alpha.id}:ticket:${resource.id}",
+                "tenant:${tenant.alpha.id}:user:${resource.assignee.id}"
               ],
               "fcm": []
             },
@@ -607,7 +613,8 @@
             "fcm": "none"
           }
         ]
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "ticket.reopen": {
       "method": "POST",
@@ -635,18 +642,18 @@
               "reopened"
             ],
             "scopes": [
-              "role:admin",
-              "role:support",
-              "scope:tickets",
-              "credential:${resource.reporter.id}",
-              "ticket:${resource.id}",
-              "user:${resource.assignee.id}"
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:role:support",
+              "tenant:${tenant.alpha.id}:scope:tickets",
+              "tenant:${tenant.alpha.id}:credential:${resource.reporter.id}",
+              "tenant:${tenant.alpha.id}:ticket:${resource.id}",
+              "tenant:${tenant.alpha.id}:user:${resource.assignee.id}"
             ],
             "queryKeys": [
-              "tickets:list",
-              "tickets:detail:${resource.id}",
-              "tickets:mine:${resource.reporter.id}",
-              "tickets:assigned:${resource.assignee.id}"
+              "tenant:${tenant.alpha.id}:tickets:list",
+              "tenant:${tenant.alpha.id}:tickets:detail:${resource.id}",
+              "tenant:${tenant.alpha.id}:tickets:mine:${resource.reporter.id}",
+              "tenant:${tenant.alpha.id}:tickets:assigned:${resource.assignee.id}"
             ],
             "destinations": [
               "socket",
@@ -654,15 +661,15 @@
             ],
             "destinationKeys": {
               "socket": [
-                "role:admin",
-                "role:support",
-                "scope:tickets",
-                "credential:${resource.reporter.id}",
-                "ticket:${resource.id}",
-                "user:${resource.assignee.id}"
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:role:support",
+                "tenant:${tenant.alpha.id}:scope:tickets",
+                "tenant:${tenant.alpha.id}:credential:${resource.reporter.id}",
+                "tenant:${tenant.alpha.id}:ticket:${resource.id}",
+                "tenant:${tenant.alpha.id}:user:${resource.assignee.id}"
               ],
               "fcm": [
-                "fcm-device:${android.alpha.deviceId}"
+                "tenant:${tenant.alpha.id}:device:${android.alpha.deviceId}"
               ]
             },
             "orderingKey": "TICKET:${resource.id}",
@@ -676,27 +683,27 @@
               "status"
             ],
             "scopes": [
-              "role:admin",
-              "role:support",
-              "scope:tickets",
-              "credential:${resource.reporter.id}",
-              "ticket:${resource.id}",
-              "user:${resource.assignee.id}"
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:role:support",
+              "tenant:${tenant.alpha.id}:scope:tickets",
+              "tenant:${tenant.alpha.id}:credential:${resource.reporter.id}",
+              "tenant:${tenant.alpha.id}:ticket:${resource.id}",
+              "tenant:${tenant.alpha.id}:user:${resource.assignee.id}"
             ],
             "queryKeys": [
-              "tickets:detail:${resource.id}"
+              "tenant:${tenant.alpha.id}:tickets:detail:${resource.id}"
             ],
             "destinations": [
               "socket"
             ],
             "destinationKeys": {
               "socket": [
-                "role:admin",
-                "role:support",
-                "scope:tickets",
-                "credential:${resource.reporter.id}",
-                "ticket:${resource.id}",
-                "user:${resource.assignee.id}"
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:role:support",
+                "tenant:${tenant.alpha.id}:scope:tickets",
+                "tenant:${tenant.alpha.id}:credential:${resource.reporter.id}",
+                "tenant:${tenant.alpha.id}:ticket:${resource.id}",
+                "tenant:${tenant.alpha.id}:user:${resource.assignee.id}"
               ],
               "fcm": []
             },
@@ -711,34 +718,34 @@
               "status"
             ],
             "scopes": [
-              "role:admin",
-              "role:support",
-              "scope:map",
-              "credential:${resource.equipment.owner.id}",
-              "equipment:${resource.equipment.id}",
-              "lab:${resource.equipment.lab.id}",
-              "floor:${resource.equipment.floor.id}"
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:role:support",
+              "tenant:${tenant.alpha.id}:scope:map",
+              "tenant:${tenant.alpha.id}:credential:${resource.equipment.owner.id}",
+              "tenant:${tenant.alpha.id}:equipment:${resource.equipment.id}",
+              "tenant:${tenant.alpha.id}:lab:${resource.equipment.lab.id}",
+              "tenant:${tenant.alpha.id}:floor:${resource.equipment.floor.id}"
             ],
             "queryKeys": [
-              "equipment:list",
-              "equipment:detail:${resource.equipment.id}",
-              "equipment:mine:${resource.equipment.owner.id}",
-              "lab:${resource.equipment.lab.id}:layout",
-              "floor:${resource.equipment.floor.id}:layout",
-              "map:global"
+              "tenant:${tenant.alpha.id}:equipment:list",
+              "tenant:${tenant.alpha.id}:equipment:detail:${resource.equipment.id}",
+              "tenant:${tenant.alpha.id}:equipment:mine:${resource.equipment.owner.id}",
+              "tenant:${tenant.alpha.id}:lab:${resource.equipment.lab.id}:layout",
+              "tenant:${tenant.alpha.id}:floor:${resource.equipment.floor.id}:layout",
+              "tenant:${tenant.alpha.id}:map:global"
             ],
             "destinations": [
               "socket"
             ],
             "destinationKeys": {
               "socket": [
-                "role:admin",
-                "role:support",
-                "scope:map",
-                "credential:${resource.equipment.owner.id}",
-                "equipment:${resource.equipment.id}",
-                "lab:${resource.equipment.lab.id}",
-                "floor:${resource.equipment.floor.id}"
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:role:support",
+                "tenant:${tenant.alpha.id}:scope:map",
+                "tenant:${tenant.alpha.id}:credential:${resource.equipment.owner.id}",
+                "tenant:${tenant.alpha.id}:equipment:${resource.equipment.id}",
+                "tenant:${tenant.alpha.id}:lab:${resource.equipment.lab.id}",
+                "tenant:${tenant.alpha.id}:floor:${resource.equipment.floor.id}"
               ],
               "fcm": []
             },
@@ -746,7 +753,8 @@
             "fcm": "none"
           }
         ]
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "ticket.edit": {
       "method": "PATCH",
@@ -774,27 +782,27 @@
               "updated"
             ],
             "scopes": [
-              "role:admin",
-              "role:support",
-              "scope:tickets",
-              "credential:${actor.id}",
-              "ticket:${resource.id}"
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:role:support",
+              "tenant:${tenant.alpha.id}:scope:tickets",
+              "tenant:${tenant.alpha.id}:credential:${actor.id}",
+              "tenant:${tenant.alpha.id}:ticket:${resource.id}"
             ],
             "queryKeys": [
-              "tickets:list",
-              "tickets:detail:${resource.id}",
-              "tickets:mine:${actor.id}"
+              "tenant:${tenant.alpha.id}:tickets:list",
+              "tenant:${tenant.alpha.id}:tickets:detail:${resource.id}",
+              "tenant:${tenant.alpha.id}:tickets:mine:${actor.id}"
             ],
             "destinations": [
               "socket"
             ],
             "destinationKeys": {
               "socket": [
-                "role:admin",
-                "role:support",
-                "scope:tickets",
-                "credential:${actor.id}",
-                "ticket:${resource.id}"
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:role:support",
+                "tenant:${tenant.alpha.id}:scope:tickets",
+                "tenant:${tenant.alpha.id}:credential:${actor.id}",
+                "tenant:${tenant.alpha.id}:ticket:${resource.id}"
               ],
               "fcm": []
             },
@@ -809,25 +817,25 @@
               "updated"
             ],
             "scopes": [
-              "role:admin",
-              "role:support",
-              "scope:tickets",
-              "credential:${actor.id}",
-              "ticket:${resource.id}"
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:role:support",
+              "tenant:${tenant.alpha.id}:scope:tickets",
+              "tenant:${tenant.alpha.id}:credential:${actor.id}",
+              "tenant:${tenant.alpha.id}:ticket:${resource.id}"
             ],
             "queryKeys": [
-              "tickets:detail:${resource.id}"
+              "tenant:${tenant.alpha.id}:tickets:detail:${resource.id}"
             ],
             "destinations": [
               "socket"
             ],
             "destinationKeys": {
               "socket": [
-                "role:admin",
-                "role:support",
-                "scope:tickets",
-                "credential:${actor.id}",
-                "ticket:${resource.id}"
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:role:support",
+                "tenant:${tenant.alpha.id}:scope:tickets",
+                "tenant:${tenant.alpha.id}:credential:${actor.id}",
+                "tenant:${tenant.alpha.id}:ticket:${resource.id}"
               ],
               "fcm": []
             },
@@ -835,7 +843,8 @@
             "fcm": "none"
           }
         ]
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "ticket.cancel": {
       "method": "PATCH",
@@ -854,27 +863,27 @@
               "cancelled"
             ],
             "scopes": [
-              "role:admin",
-              "role:support",
-              "scope:tickets",
-              "credential:${actor.id}",
-              "ticket:${resource.id}"
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:role:support",
+              "tenant:${tenant.alpha.id}:scope:tickets",
+              "tenant:${tenant.alpha.id}:credential:${actor.id}",
+              "tenant:${tenant.alpha.id}:ticket:${resource.id}"
             ],
             "queryKeys": [
-              "tickets:list",
-              "tickets:detail:${resource.id}",
-              "tickets:mine:${actor.id}"
+              "tenant:${tenant.alpha.id}:tickets:list",
+              "tenant:${tenant.alpha.id}:tickets:detail:${resource.id}",
+              "tenant:${tenant.alpha.id}:tickets:mine:${actor.id}"
             ],
             "destinations": [
               "socket"
             ],
             "destinationKeys": {
               "socket": [
-                "role:admin",
-                "role:support",
-                "scope:tickets",
-                "credential:${actor.id}",
-                "ticket:${resource.id}"
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:role:support",
+                "tenant:${tenant.alpha.id}:scope:tickets",
+                "tenant:${tenant.alpha.id}:credential:${actor.id}",
+                "tenant:${tenant.alpha.id}:ticket:${resource.id}"
               ],
               "fcm": []
             },
@@ -889,34 +898,34 @@
               "status"
             ],
             "scopes": [
-              "role:admin",
-              "role:support",
-              "scope:map",
-              "credential:${actor.id}",
-              "equipment:${resource.equipment.id}",
-              "lab:${resource.equipment.lab.id}",
-              "floor:${resource.equipment.floor.id}"
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:role:support",
+              "tenant:${tenant.alpha.id}:scope:map",
+              "tenant:${tenant.alpha.id}:credential:${actor.id}",
+              "tenant:${tenant.alpha.id}:equipment:${resource.equipment.id}",
+              "tenant:${tenant.alpha.id}:lab:${resource.equipment.lab.id}",
+              "tenant:${tenant.alpha.id}:floor:${resource.equipment.floor.id}"
             ],
             "queryKeys": [
-              "equipment:list",
-              "equipment:detail:${resource.equipment.id}",
-              "equipment:mine:${actor.id}",
-              "lab:${resource.equipment.lab.id}:layout",
-              "floor:${resource.equipment.floor.id}:layout",
-              "map:global"
+              "tenant:${tenant.alpha.id}:equipment:list",
+              "tenant:${tenant.alpha.id}:equipment:detail:${resource.equipment.id}",
+              "tenant:${tenant.alpha.id}:equipment:mine:${actor.id}",
+              "tenant:${tenant.alpha.id}:lab:${resource.equipment.lab.id}:layout",
+              "tenant:${tenant.alpha.id}:floor:${resource.equipment.floor.id}:layout",
+              "tenant:${tenant.alpha.id}:map:global"
             ],
             "destinations": [
               "socket"
             ],
             "destinationKeys": {
               "socket": [
-                "role:admin",
-                "role:support",
-                "scope:map",
-                "credential:${actor.id}",
-                "equipment:${resource.equipment.id}",
-                "lab:${resource.equipment.lab.id}",
-                "floor:${resource.equipment.floor.id}"
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:role:support",
+                "tenant:${tenant.alpha.id}:scope:map",
+                "tenant:${tenant.alpha.id}:credential:${actor.id}",
+                "tenant:${tenant.alpha.id}:equipment:${resource.equipment.id}",
+                "tenant:${tenant.alpha.id}:lab:${resource.equipment.lab.id}",
+                "tenant:${tenant.alpha.id}:floor:${resource.equipment.floor.id}"
               ],
               "fcm": []
             },
@@ -924,7 +933,8 @@
             "fcm": "none"
           }
         ]
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "equipment.create": {
       "method": "POST",
@@ -950,34 +960,34 @@
               "created"
             ],
             "scopes": [
-              "role:admin",
-              "role:support",
-              "scope:map",
-              "credential:${credential.alpha.id}",
-              "equipment:${resource.id}",
-              "lab:${lab.1.id}",
-              "floor:${floor.1.id}"
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:role:support",
+              "tenant:${tenant.alpha.id}:scope:map",
+              "tenant:${tenant.alpha.id}:credential:${credential.alpha.id}",
+              "tenant:${tenant.alpha.id}:equipment:${resource.id}",
+              "tenant:${tenant.alpha.id}:lab:${lab.1.id}",
+              "tenant:${tenant.alpha.id}:floor:${floor.1.id}"
             ],
             "queryKeys": [
-              "equipment:list",
-              "equipment:detail:${resource.id}",
-              "equipment:mine:${credential.alpha.id}",
-              "lab:${lab.1.id}:layout",
-              "floor:${floor.1.id}:layout",
-              "map:global"
+              "tenant:${tenant.alpha.id}:equipment:list",
+              "tenant:${tenant.alpha.id}:equipment:detail:${resource.id}",
+              "tenant:${tenant.alpha.id}:equipment:mine:${credential.alpha.id}",
+              "tenant:${tenant.alpha.id}:lab:${lab.1.id}:layout",
+              "tenant:${tenant.alpha.id}:floor:${floor.1.id}:layout",
+              "tenant:${tenant.alpha.id}:map:global"
             ],
             "destinations": [
               "socket"
             ],
             "destinationKeys": {
               "socket": [
-                "role:admin",
-                "role:support",
-                "scope:map",
-                "credential:${credential.alpha.id}",
-                "equipment:${resource.id}",
-                "lab:${lab.1.id}",
-                "floor:${floor.1.id}"
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:role:support",
+                "tenant:${tenant.alpha.id}:scope:map",
+                "tenant:${tenant.alpha.id}:credential:${credential.alpha.id}",
+                "tenant:${tenant.alpha.id}:equipment:${resource.id}",
+                "tenant:${tenant.alpha.id}:lab:${lab.1.id}",
+                "tenant:${tenant.alpha.id}:floor:${floor.1.id}"
               ],
               "fcm": []
             },
@@ -993,7 +1003,8 @@
             }
           }
         ]
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "equipment.batchCreate": {
       "method": "POST",
@@ -1023,31 +1034,31 @@
               "created"
             ],
             "scopes": [
-              "role:admin",
-              "role:support",
-              "scope:map",
-              "equipment:${resource.ids[0]}",
-              "lab:${lab.2.id}",
-              "floor:${floor.2.id}"
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:role:support",
+              "tenant:${tenant.alpha.id}:scope:map",
+              "tenant:${tenant.alpha.id}:equipment:${resource.ids[0]}",
+              "tenant:${tenant.alpha.id}:lab:${lab.2.id}",
+              "tenant:${tenant.alpha.id}:floor:${floor.2.id}"
             ],
             "queryKeys": [
-              "equipment:list",
-              "equipment:detail:${resource.ids[0]}",
-              "lab:${lab.2.id}:layout",
-              "floor:${floor.2.id}:layout",
-              "map:global"
+              "tenant:${tenant.alpha.id}:equipment:list",
+              "tenant:${tenant.alpha.id}:equipment:detail:${resource.ids[0]}",
+              "tenant:${tenant.alpha.id}:lab:${lab.2.id}:layout",
+              "tenant:${tenant.alpha.id}:floor:${floor.2.id}:layout",
+              "tenant:${tenant.alpha.id}:map:global"
             ],
             "destinations": [
               "socket"
             ],
             "destinationKeys": {
               "socket": [
-                "role:admin",
-                "role:support",
-                "scope:map",
-                "equipment:${resource.ids[0]}",
-                "lab:${lab.2.id}",
-                "floor:${floor.2.id}"
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:role:support",
+                "tenant:${tenant.alpha.id}:scope:map",
+                "tenant:${tenant.alpha.id}:equipment:${resource.ids[0]}",
+                "tenant:${tenant.alpha.id}:lab:${lab.2.id}",
+                "tenant:${tenant.alpha.id}:floor:${floor.2.id}"
               ],
               "fcm": []
             },
@@ -1070,31 +1081,31 @@
               "created"
             ],
             "scopes": [
-              "role:admin",
-              "role:support",
-              "scope:map",
-              "equipment:${resource.ids[1]}",
-              "lab:${lab.2.id}",
-              "floor:${floor.2.id}"
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:role:support",
+              "tenant:${tenant.alpha.id}:scope:map",
+              "tenant:${tenant.alpha.id}:equipment:${resource.ids[1]}",
+              "tenant:${tenant.alpha.id}:lab:${lab.2.id}",
+              "tenant:${tenant.alpha.id}:floor:${floor.2.id}"
             ],
             "queryKeys": [
-              "equipment:list",
-              "equipment:detail:${resource.ids[1]}",
-              "lab:${lab.2.id}:layout",
-              "floor:${floor.2.id}:layout",
-              "map:global"
+              "tenant:${tenant.alpha.id}:equipment:list",
+              "tenant:${tenant.alpha.id}:equipment:detail:${resource.ids[1]}",
+              "tenant:${tenant.alpha.id}:lab:${lab.2.id}:layout",
+              "tenant:${tenant.alpha.id}:floor:${floor.2.id}:layout",
+              "tenant:${tenant.alpha.id}:map:global"
             ],
             "destinations": [
               "socket"
             ],
             "destinationKeys": {
               "socket": [
-                "role:admin",
-                "role:support",
-                "scope:map",
-                "equipment:${resource.ids[1]}",
-                "lab:${lab.2.id}",
-                "floor:${floor.2.id}"
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:role:support",
+                "tenant:${tenant.alpha.id}:scope:map",
+                "tenant:${tenant.alpha.id}:equipment:${resource.ids[1]}",
+                "tenant:${tenant.alpha.id}:lab:${lab.2.id}",
+                "tenant:${tenant.alpha.id}:floor:${floor.2.id}"
               ],
               "fcm": []
             },
@@ -1110,7 +1121,8 @@
             }
           }
         ]
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "equipment.update": {
       "method": "PUT",
@@ -1131,34 +1143,34 @@
                   "updated"
                 ],
                 "scopes": [
-                  "role:admin",
-                  "role:support",
-                  "scope:map",
-                  "credential:${resource.owner.id}",
-                  "equipment:${resource.id}",
-                  "lab:${resource.lab.id}",
-                  "floor:${resource.floor.id}"
+                  "tenant:${tenant.alpha.id}:role:admin",
+                  "tenant:${tenant.alpha.id}:role:support",
+                  "tenant:${tenant.alpha.id}:scope:map",
+                  "tenant:${tenant.alpha.id}:credential:${resource.owner.id}",
+                  "tenant:${tenant.alpha.id}:equipment:${resource.id}",
+                  "tenant:${tenant.alpha.id}:lab:${resource.lab.id}",
+                  "tenant:${tenant.alpha.id}:floor:${resource.floor.id}"
                 ],
                 "queryKeys": [
-                  "equipment:list",
-                  "equipment:detail:${resource.id}",
-                  "equipment:mine:${resource.owner.id}",
-                  "lab:${resource.lab.id}:layout",
-                  "floor:${resource.floor.id}:layout",
-                  "map:global"
+                  "tenant:${tenant.alpha.id}:equipment:list",
+                  "tenant:${tenant.alpha.id}:equipment:detail:${resource.id}",
+                  "tenant:${tenant.alpha.id}:equipment:mine:${resource.owner.id}",
+                  "tenant:${tenant.alpha.id}:lab:${resource.lab.id}:layout",
+                  "tenant:${tenant.alpha.id}:floor:${resource.floor.id}:layout",
+                  "tenant:${tenant.alpha.id}:map:global"
                 ],
                 "destinations": [
                   "socket"
                 ],
                 "destinationKeys": {
                   "socket": [
-                    "role:admin",
-                    "role:support",
-                    "scope:map",
-                    "credential:${resource.owner.id}",
-                    "equipment:${resource.id}",
-                    "lab:${resource.lab.id}",
-                    "floor:${resource.floor.id}"
+                    "tenant:${tenant.alpha.id}:role:admin",
+                    "tenant:${tenant.alpha.id}:role:support",
+                    "tenant:${tenant.alpha.id}:scope:map",
+                    "tenant:${tenant.alpha.id}:credential:${resource.owner.id}",
+                    "tenant:${tenant.alpha.id}:equipment:${resource.id}",
+                    "tenant:${tenant.alpha.id}:lab:${resource.lab.id}",
+                    "tenant:${tenant.alpha.id}:floor:${resource.floor.id}"
                   ],
                   "fcm": []
                 },
@@ -1193,40 +1205,40 @@
                   "moved"
                 ],
                 "scopes": [
-                  "role:admin",
-                  "role:support",
-                  "scope:map",
-                  "credential:${resource.owner.id}",
-                  "equipment:${resource.id}",
-                  "lab:${lab.1.id}",
-                  "lab:${lab.2.id}",
-                  "floor:${floor.1.id}",
-                  "floor:${floor.2.id}"
+                  "tenant:${tenant.alpha.id}:role:admin",
+                  "tenant:${tenant.alpha.id}:role:support",
+                  "tenant:${tenant.alpha.id}:scope:map",
+                  "tenant:${tenant.alpha.id}:credential:${resource.owner.id}",
+                  "tenant:${tenant.alpha.id}:equipment:${resource.id}",
+                  "tenant:${tenant.alpha.id}:lab:${lab.1.id}",
+                  "tenant:${tenant.alpha.id}:lab:${lab.2.id}",
+                  "tenant:${tenant.alpha.id}:floor:${floor.1.id}",
+                  "tenant:${tenant.alpha.id}:floor:${floor.2.id}"
                 ],
                 "queryKeys": [
-                  "equipment:list",
-                  "equipment:detail:${resource.id}",
-                  "equipment:mine:${resource.owner.id}",
-                  "lab:${lab.1.id}:layout",
-                  "lab:${lab.2.id}:layout",
-                  "floor:${floor.1.id}:layout",
-                  "floor:${floor.2.id}:layout",
-                  "map:global"
+                  "tenant:${tenant.alpha.id}:equipment:list",
+                  "tenant:${tenant.alpha.id}:equipment:detail:${resource.id}",
+                  "tenant:${tenant.alpha.id}:equipment:mine:${resource.owner.id}",
+                  "tenant:${tenant.alpha.id}:lab:${lab.1.id}:layout",
+                  "tenant:${tenant.alpha.id}:lab:${lab.2.id}:layout",
+                  "tenant:${tenant.alpha.id}:floor:${floor.1.id}:layout",
+                  "tenant:${tenant.alpha.id}:floor:${floor.2.id}:layout",
+                  "tenant:${tenant.alpha.id}:map:global"
                 ],
                 "destinations": [
                   "socket"
                 ],
                 "destinationKeys": {
                   "socket": [
-                    "role:admin",
-                    "role:support",
-                    "scope:map",
-                    "credential:${resource.owner.id}",
-                    "equipment:${resource.id}",
-                    "lab:${lab.1.id}",
-                    "lab:${lab.2.id}",
-                    "floor:${floor.1.id}",
-                    "floor:${floor.2.id}"
+                    "tenant:${tenant.alpha.id}:role:admin",
+                    "tenant:${tenant.alpha.id}:role:support",
+                    "tenant:${tenant.alpha.id}:scope:map",
+                    "tenant:${tenant.alpha.id}:credential:${resource.owner.id}",
+                    "tenant:${tenant.alpha.id}:equipment:${resource.id}",
+                    "tenant:${tenant.alpha.id}:lab:${lab.1.id}",
+                    "tenant:${tenant.alpha.id}:lab:${lab.2.id}",
+                    "tenant:${tenant.alpha.id}:floor:${floor.1.id}",
+                    "tenant:${tenant.alpha.id}:floor:${floor.2.id}"
                   ],
                   "fcm": []
                 },
@@ -1241,22 +1253,22 @@
                   "credencialDocenteId": "${credential.alpha.id}"
                 },
                 "beforeScopes": [
-                  "role:admin",
-                  "role:support",
-                  "scope:map",
-                  "credential:${resource.owner.id}",
-                  "equipment:${resource.id}",
-                  "lab:${lab.1.id}",
-                  "floor:${floor.1.id}"
+                  "tenant:${tenant.alpha.id}:role:admin",
+                  "tenant:${tenant.alpha.id}:role:support",
+                  "tenant:${tenant.alpha.id}:scope:map",
+                  "tenant:${tenant.alpha.id}:credential:${resource.owner.id}",
+                  "tenant:${tenant.alpha.id}:equipment:${resource.id}",
+                  "tenant:${tenant.alpha.id}:lab:${lab.1.id}",
+                  "tenant:${tenant.alpha.id}:floor:${floor.1.id}"
                 ],
                 "afterScopes": [
-                  "role:admin",
-                  "role:support",
-                  "scope:map",
-                  "credential:${resource.owner.id}",
-                  "equipment:${resource.id}",
-                  "lab:${lab.2.id}",
-                  "floor:${floor.2.id}"
+                  "tenant:${tenant.alpha.id}:role:admin",
+                  "tenant:${tenant.alpha.id}:role:support",
+                  "tenant:${tenant.alpha.id}:scope:map",
+                  "tenant:${tenant.alpha.id}:credential:${resource.owner.id}",
+                  "tenant:${tenant.alpha.id}:equipment:${resource.id}",
+                  "tenant:${tenant.alpha.id}:lab:${lab.2.id}",
+                  "tenant:${tenant.alpha.id}:floor:${floor.2.id}"
                 ]
               },
               {
@@ -1267,27 +1279,27 @@
                   "updated"
                 ],
                 "scopes": [
-                  "role:admin",
-                  "role:support",
-                  "scope:map",
-                  "lab:${lab.1.id}",
-                  "floor:${floor.1.id}"
+                  "tenant:${tenant.alpha.id}:role:admin",
+                  "tenant:${tenant.alpha.id}:role:support",
+                  "tenant:${tenant.alpha.id}:scope:map",
+                  "tenant:${tenant.alpha.id}:lab:${lab.1.id}",
+                  "tenant:${tenant.alpha.id}:floor:${floor.1.id}"
                 ],
                 "queryKeys": [
-                  "lab:${lab.1.id}:layout",
-                  "floor:${floor.1.id}:layout",
-                  "map:global"
+                  "tenant:${tenant.alpha.id}:lab:${lab.1.id}:layout",
+                  "tenant:${tenant.alpha.id}:floor:${floor.1.id}:layout",
+                  "tenant:${tenant.alpha.id}:map:global"
                 ],
                 "destinations": [
                   "socket"
                 ],
                 "destinationKeys": {
                   "socket": [
-                    "role:admin",
-                    "role:support",
-                    "scope:map",
-                    "lab:${lab.1.id}",
-                    "floor:${floor.1.id}"
+                    "tenant:${tenant.alpha.id}:role:admin",
+                    "tenant:${tenant.alpha.id}:role:support",
+                    "tenant:${tenant.alpha.id}:scope:map",
+                    "tenant:${tenant.alpha.id}:lab:${lab.1.id}",
+                    "tenant:${tenant.alpha.id}:floor:${floor.1.id}"
                   ],
                   "fcm": []
                 },
@@ -1308,27 +1320,27 @@
                   "updated"
                 ],
                 "scopes": [
-                  "role:admin",
-                  "role:support",
-                  "scope:map",
-                  "lab:${lab.2.id}",
-                  "floor:${floor.2.id}"
+                  "tenant:${tenant.alpha.id}:role:admin",
+                  "tenant:${tenant.alpha.id}:role:support",
+                  "tenant:${tenant.alpha.id}:scope:map",
+                  "tenant:${tenant.alpha.id}:lab:${lab.2.id}",
+                  "tenant:${tenant.alpha.id}:floor:${floor.2.id}"
                 ],
                 "queryKeys": [
-                  "lab:${lab.2.id}:layout",
-                  "floor:${floor.2.id}:layout",
-                  "map:global"
+                  "tenant:${tenant.alpha.id}:lab:${lab.2.id}:layout",
+                  "tenant:${tenant.alpha.id}:floor:${floor.2.id}:layout",
+                  "tenant:${tenant.alpha.id}:map:global"
                 ],
                 "destinations": [
                   "socket"
                 ],
                 "destinationKeys": {
                   "socket": [
-                    "role:admin",
-                    "role:support",
-                    "scope:map",
-                    "lab:${lab.2.id}",
-                    "floor:${floor.2.id}"
+                    "tenant:${tenant.alpha.id}:role:admin",
+                    "tenant:${tenant.alpha.id}:role:support",
+                    "tenant:${tenant.alpha.id}:scope:map",
+                    "tenant:${tenant.alpha.id}:lab:${lab.2.id}",
+                    "tenant:${tenant.alpha.id}:floor:${floor.2.id}"
                   ],
                   "fcm": []
                 },
@@ -1360,37 +1372,37 @@
                   "owner_changed"
                 ],
                 "scopes": [
-                  "role:admin",
-                  "role:support",
-                  "scope:map",
-                  "credential:${credential.alpha.id}",
-                  "credential:${credential.beta.id}",
-                  "equipment:${resource.id}",
-                  "lab:${lab.2.id}",
-                  "floor:${floor.2.id}"
+                  "tenant:${tenant.alpha.id}:role:admin",
+                  "tenant:${tenant.alpha.id}:role:support",
+                  "tenant:${tenant.alpha.id}:scope:map",
+                  "tenant:${tenant.alpha.id}:credential:${credential.alpha.id}",
+                  "tenant:${tenant.alpha.id}:credential:${credential.beta.id}",
+                  "tenant:${tenant.alpha.id}:equipment:${resource.id}",
+                  "tenant:${tenant.alpha.id}:lab:${lab.2.id}",
+                  "tenant:${tenant.alpha.id}:floor:${floor.2.id}"
                 ],
                 "queryKeys": [
-                  "equipment:list",
-                  "equipment:detail:${resource.id}",
-                  "equipment:mine:${credential.alpha.id}",
-                  "equipment:mine:${credential.beta.id}",
-                  "lab:${lab.2.id}:layout",
-                  "floor:${floor.2.id}:layout",
-                  "map:global"
+                  "tenant:${tenant.alpha.id}:equipment:list",
+                  "tenant:${tenant.alpha.id}:equipment:detail:${resource.id}",
+                  "tenant:${tenant.alpha.id}:equipment:mine:${credential.alpha.id}",
+                  "tenant:${tenant.alpha.id}:equipment:mine:${credential.beta.id}",
+                  "tenant:${tenant.alpha.id}:lab:${lab.2.id}:layout",
+                  "tenant:${tenant.alpha.id}:floor:${floor.2.id}:layout",
+                  "tenant:${tenant.alpha.id}:map:global"
                 ],
                 "destinations": [
                   "socket"
                 ],
                 "destinationKeys": {
                   "socket": [
-                    "role:admin",
-                    "role:support",
-                    "scope:map",
-                    "credential:${credential.alpha.id}",
-                    "credential:${credential.beta.id}",
-                    "equipment:${resource.id}",
-                    "lab:${lab.2.id}",
-                    "floor:${floor.2.id}"
+                    "tenant:${tenant.alpha.id}:role:admin",
+                    "tenant:${tenant.alpha.id}:role:support",
+                    "tenant:${tenant.alpha.id}:scope:map",
+                    "tenant:${tenant.alpha.id}:credential:${credential.alpha.id}",
+                    "tenant:${tenant.alpha.id}:credential:${credential.beta.id}",
+                    "tenant:${tenant.alpha.id}:equipment:${resource.id}",
+                    "tenant:${tenant.alpha.id}:lab:${lab.2.id}",
+                    "tenant:${tenant.alpha.id}:floor:${floor.2.id}"
                   ],
                   "fcm": []
                 },
@@ -1405,28 +1417,29 @@
                   "credencialDocenteId": "${credential.beta.id}"
                 },
                 "beforeScopes": [
-                  "role:admin",
-                  "role:support",
-                  "scope:map",
-                  "credential:${credential.alpha.id}",
-                  "equipment:${resource.id}",
-                  "lab:${lab.2.id}",
-                  "floor:${floor.2.id}"
+                  "tenant:${tenant.alpha.id}:role:admin",
+                  "tenant:${tenant.alpha.id}:role:support",
+                  "tenant:${tenant.alpha.id}:scope:map",
+                  "tenant:${tenant.alpha.id}:credential:${credential.alpha.id}",
+                  "tenant:${tenant.alpha.id}:equipment:${resource.id}",
+                  "tenant:${tenant.alpha.id}:lab:${lab.2.id}",
+                  "tenant:${tenant.alpha.id}:floor:${floor.2.id}"
                 ],
                 "afterScopes": [
-                  "role:admin",
-                  "role:support",
-                  "scope:map",
-                  "credential:${credential.beta.id}",
-                  "equipment:${resource.id}",
-                  "lab:${lab.2.id}",
-                  "floor:${floor.2.id}"
+                  "tenant:${tenant.alpha.id}:role:admin",
+                  "tenant:${tenant.alpha.id}:role:support",
+                  "tenant:${tenant.alpha.id}:scope:map",
+                  "tenant:${tenant.alpha.id}:credential:${credential.beta.id}",
+                  "tenant:${tenant.alpha.id}:equipment:${resource.id}",
+                  "tenant:${tenant.alpha.id}:lab:${lab.2.id}",
+                  "tenant:${tenant.alpha.id}:floor:${floor.2.id}"
                 ]
               }
             ]
           }
         }
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "equipment.status": {
       "method": "PATCH",
@@ -1446,34 +1459,34 @@
               "status"
             ],
             "scopes": [
-              "role:admin",
-              "role:support",
-              "scope:map",
-              "credential:${resource.owner.id}",
-              "equipment:${resource.id}",
-              "lab:${resource.lab.id}",
-              "floor:${resource.floor.id}"
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:role:support",
+              "tenant:${tenant.alpha.id}:scope:map",
+              "tenant:${tenant.alpha.id}:credential:${resource.owner.id}",
+              "tenant:${tenant.alpha.id}:equipment:${resource.id}",
+              "tenant:${tenant.alpha.id}:lab:${resource.lab.id}",
+              "tenant:${tenant.alpha.id}:floor:${resource.floor.id}"
             ],
             "queryKeys": [
-              "equipment:list",
-              "equipment:detail:${resource.id}",
-              "equipment:mine:${resource.owner.id}",
-              "lab:${resource.lab.id}:layout",
-              "floor:${resource.floor.id}:layout",
-              "map:global"
+              "tenant:${tenant.alpha.id}:equipment:list",
+              "tenant:${tenant.alpha.id}:equipment:detail:${resource.id}",
+              "tenant:${tenant.alpha.id}:equipment:mine:${resource.owner.id}",
+              "tenant:${tenant.alpha.id}:lab:${resource.lab.id}:layout",
+              "tenant:${tenant.alpha.id}:floor:${resource.floor.id}:layout",
+              "tenant:${tenant.alpha.id}:map:global"
             ],
             "destinations": [
               "socket"
             ],
             "destinationKeys": {
               "socket": [
-                "role:admin",
-                "role:support",
-                "scope:map",
-                "credential:${resource.owner.id}",
-                "equipment:${resource.id}",
-                "lab:${resource.lab.id}",
-                "floor:${resource.floor.id}"
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:role:support",
+                "tenant:${tenant.alpha.id}:scope:map",
+                "tenant:${tenant.alpha.id}:credential:${resource.owner.id}",
+                "tenant:${tenant.alpha.id}:equipment:${resource.id}",
+                "tenant:${tenant.alpha.id}:lab:${resource.lab.id}",
+                "tenant:${tenant.alpha.id}:floor:${resource.floor.id}"
               ],
               "fcm": []
             },
@@ -1486,7 +1499,8 @@
             }
           }
         ]
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "equipment.qrPdf": {
       "method": "POST",
@@ -1510,31 +1524,31 @@
                   "qr_printed"
                 ],
                 "scopes": [
-                  "role:admin",
-                  "role:support",
-                  "credential:${resource.owner.id}",
-                  "equipment:${resource.id}",
-                  "scope:map",
-                  "lab:${resource.lab.id}",
-                  "floor:${resource.floor.id}"
+                  "tenant:${tenant.alpha.id}:role:admin",
+                  "tenant:${tenant.alpha.id}:role:support",
+                  "tenant:${tenant.alpha.id}:credential:${resource.owner.id}",
+                  "tenant:${tenant.alpha.id}:equipment:${resource.id}",
+                  "tenant:${tenant.alpha.id}:scope:map",
+                  "tenant:${tenant.alpha.id}:lab:${resource.lab.id}",
+                  "tenant:${tenant.alpha.id}:floor:${resource.floor.id}"
                 ],
                 "queryKeys": [
-                  "equipment:list",
-                  "equipment:detail:${resource.id}",
-                  "equipment:mine:${resource.owner.id}"
+                  "tenant:${tenant.alpha.id}:equipment:list",
+                  "tenant:${tenant.alpha.id}:equipment:detail:${resource.id}",
+                  "tenant:${tenant.alpha.id}:equipment:mine:${resource.owner.id}"
                 ],
                 "destinations": [
                   "socket"
                 ],
                 "destinationKeys": {
                   "socket": [
-                    "role:admin",
-                    "role:support",
-                    "credential:${resource.owner.id}",
-                    "equipment:${resource.id}",
-                    "scope:map",
-                    "lab:${resource.lab.id}",
-                    "floor:${resource.floor.id}"
+                    "tenant:${tenant.alpha.id}:role:admin",
+                    "tenant:${tenant.alpha.id}:role:support",
+                    "tenant:${tenant.alpha.id}:credential:${resource.owner.id}",
+                    "tenant:${tenant.alpha.id}:equipment:${resource.id}",
+                    "tenant:${tenant.alpha.id}:scope:map",
+                    "tenant:${tenant.alpha.id}:lab:${resource.lab.id}",
+                    "tenant:${tenant.alpha.id}:floor:${resource.floor.id}"
                   ],
                   "fcm": []
                 },
@@ -1567,31 +1581,31 @@
                   "qr_printed"
                 ],
                 "scopes": [
-                  "role:admin",
-                  "role:support",
-                  "credential:${equipment.1.owner.id}",
-                  "equipment:${equipment.1.id}",
-                  "scope:map",
-                  "lab:${equipment.1.lab.id}",
-                  "floor:${equipment.1.floor.id}"
+                  "tenant:${tenant.alpha.id}:role:admin",
+                  "tenant:${tenant.alpha.id}:role:support",
+                  "tenant:${tenant.alpha.id}:credential:${equipment.1.owner.id}",
+                  "tenant:${tenant.alpha.id}:equipment:${equipment.1.id}",
+                  "tenant:${tenant.alpha.id}:scope:map",
+                  "tenant:${tenant.alpha.id}:lab:${equipment.1.lab.id}",
+                  "tenant:${tenant.alpha.id}:floor:${equipment.1.floor.id}"
                 ],
                 "queryKeys": [
-                  "equipment:list",
-                  "equipment:detail:${equipment.1.id}",
-                  "equipment:mine:${equipment.1.owner.id}"
+                  "tenant:${tenant.alpha.id}:equipment:list",
+                  "tenant:${tenant.alpha.id}:equipment:detail:${equipment.1.id}",
+                  "tenant:${tenant.alpha.id}:equipment:mine:${equipment.1.owner.id}"
                 ],
                 "destinations": [
                   "socket"
                 ],
                 "destinationKeys": {
                   "socket": [
-                    "role:admin",
-                    "role:support",
-                    "credential:${equipment.1.owner.id}",
-                    "equipment:${equipment.1.id}",
-                    "scope:map",
-                    "lab:${equipment.1.lab.id}",
-                    "floor:${equipment.1.floor.id}"
+                    "tenant:${tenant.alpha.id}:role:admin",
+                    "tenant:${tenant.alpha.id}:role:support",
+                    "tenant:${tenant.alpha.id}:credential:${equipment.1.owner.id}",
+                    "tenant:${tenant.alpha.id}:equipment:${equipment.1.id}",
+                    "tenant:${tenant.alpha.id}:scope:map",
+                    "tenant:${tenant.alpha.id}:lab:${equipment.1.lab.id}",
+                    "tenant:${tenant.alpha.id}:floor:${equipment.1.floor.id}"
                   ],
                   "fcm": []
                 },
@@ -1610,31 +1624,31 @@
                   "qr_printed"
                 ],
                 "scopes": [
-                  "role:admin",
-                  "role:support",
-                  "credential:${equipment.2.owner.id}",
-                  "equipment:${equipment.2.id}",
-                  "scope:map",
-                  "lab:${equipment.2.lab.id}",
-                  "floor:${equipment.2.floor.id}"
+                  "tenant:${tenant.alpha.id}:role:admin",
+                  "tenant:${tenant.alpha.id}:role:support",
+                  "tenant:${tenant.alpha.id}:credential:${equipment.2.owner.id}",
+                  "tenant:${tenant.alpha.id}:equipment:${equipment.2.id}",
+                  "tenant:${tenant.alpha.id}:scope:map",
+                  "tenant:${tenant.alpha.id}:lab:${equipment.2.lab.id}",
+                  "tenant:${tenant.alpha.id}:floor:${equipment.2.floor.id}"
                 ],
                 "queryKeys": [
-                  "equipment:list",
-                  "equipment:detail:${equipment.2.id}",
-                  "equipment:mine:${equipment.2.owner.id}"
+                  "tenant:${tenant.alpha.id}:equipment:list",
+                  "tenant:${tenant.alpha.id}:equipment:detail:${equipment.2.id}",
+                  "tenant:${tenant.alpha.id}:equipment:mine:${equipment.2.owner.id}"
                 ],
                 "destinations": [
                   "socket"
                 ],
                 "destinationKeys": {
                   "socket": [
-                    "role:admin",
-                    "role:support",
-                    "credential:${equipment.2.owner.id}",
-                    "equipment:${equipment.2.id}",
-                    "scope:map",
-                    "lab:${equipment.2.lab.id}",
-                    "floor:${equipment.2.floor.id}"
+                    "tenant:${tenant.alpha.id}:role:admin",
+                    "tenant:${tenant.alpha.id}:role:support",
+                    "tenant:${tenant.alpha.id}:credential:${equipment.2.owner.id}",
+                    "tenant:${tenant.alpha.id}:equipment:${equipment.2.id}",
+                    "tenant:${tenant.alpha.id}:scope:map",
+                    "tenant:${tenant.alpha.id}:lab:${equipment.2.lab.id}",
+                    "tenant:${tenant.alpha.id}:floor:${equipment.2.floor.id}"
                   ],
                   "fcm": []
                 },
@@ -1648,7 +1662,8 @@
             ]
           }
         }
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "equipment.delete": {
       "method": "DELETE",
@@ -1665,34 +1680,34 @@
               "deleted"
             ],
             "scopes": [
-              "role:admin",
-              "role:support",
-              "scope:map",
-              "credential:${resource.owner.id}",
-              "equipment:${resource.id}",
-              "lab:${resource.lab.id}",
-              "floor:${resource.floor.id}"
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:role:support",
+              "tenant:${tenant.alpha.id}:scope:map",
+              "tenant:${tenant.alpha.id}:credential:${resource.owner.id}",
+              "tenant:${tenant.alpha.id}:equipment:${resource.id}",
+              "tenant:${tenant.alpha.id}:lab:${resource.lab.id}",
+              "tenant:${tenant.alpha.id}:floor:${resource.floor.id}"
             ],
             "queryKeys": [
-              "equipment:list",
-              "equipment:detail:${resource.id}",
-              "equipment:mine:${resource.owner.id}",
-              "lab:${resource.lab.id}:layout",
-              "floor:${resource.floor.id}:layout",
-              "map:global"
+              "tenant:${tenant.alpha.id}:equipment:list",
+              "tenant:${tenant.alpha.id}:equipment:detail:${resource.id}",
+              "tenant:${tenant.alpha.id}:equipment:mine:${resource.owner.id}",
+              "tenant:${tenant.alpha.id}:lab:${resource.lab.id}:layout",
+              "tenant:${tenant.alpha.id}:floor:${resource.floor.id}:layout",
+              "tenant:${tenant.alpha.id}:map:global"
             ],
             "destinations": [
               "socket"
             ],
             "destinationKeys": {
               "socket": [
-                "role:admin",
-                "role:support",
-                "scope:map",
-                "credential:${resource.owner.id}",
-                "equipment:${resource.id}",
-                "lab:${resource.lab.id}",
-                "floor:${resource.floor.id}"
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:role:support",
+                "tenant:${tenant.alpha.id}:scope:map",
+                "tenant:${tenant.alpha.id}:credential:${resource.owner.id}",
+                "tenant:${tenant.alpha.id}:equipment:${resource.id}",
+                "tenant:${tenant.alpha.id}:lab:${resource.lab.id}",
+                "tenant:${tenant.alpha.id}:floor:${resource.floor.id}"
               ],
               "fcm": []
             },
@@ -1710,27 +1725,27 @@
               "updated"
             ],
             "scopes": [
-              "role:admin",
-              "role:support",
-              "scope:map",
-              "lab:${resource.lab.id}",
-              "floor:${resource.floor.id}"
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:role:support",
+              "tenant:${tenant.alpha.id}:scope:map",
+              "tenant:${tenant.alpha.id}:lab:${resource.lab.id}",
+              "tenant:${tenant.alpha.id}:floor:${resource.floor.id}"
             ],
             "queryKeys": [
-              "lab:${resource.lab.id}:layout",
-              "floor:${resource.floor.id}:layout",
-              "map:global"
+              "tenant:${tenant.alpha.id}:lab:${resource.lab.id}:layout",
+              "tenant:${tenant.alpha.id}:floor:${resource.floor.id}:layout",
+              "tenant:${tenant.alpha.id}:map:global"
             ],
             "destinations": [
               "socket"
             ],
             "destinationKeys": {
               "socket": [
-                "role:admin",
-                "role:support",
-                "scope:map",
-                "lab:${resource.lab.id}",
-                "floor:${resource.floor.id}"
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:role:support",
+                "tenant:${tenant.alpha.id}:scope:map",
+                "tenant:${tenant.alpha.id}:lab:${resource.lab.id}",
+                "tenant:${tenant.alpha.id}:floor:${resource.floor.id}"
               ],
               "fcm": []
             },
@@ -1744,7 +1759,8 @@
             }
           }
         ]
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "lab.create": {
       "method": "POST",
@@ -1767,24 +1783,24 @@
               "created"
             ],
             "scopes": [
-              "role:admin",
-              "role:support",
-              "scope:map",
-              "lab:${resource.id}"
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:role:support",
+              "tenant:${tenant.alpha.id}:scope:map",
+              "tenant:${tenant.alpha.id}:lab:${resource.id}"
             ],
             "queryKeys": [
-              "lab:${resource.id}:layout",
-              "map:global"
+              "tenant:${tenant.alpha.id}:lab:${resource.id}:layout",
+              "tenant:${tenant.alpha.id}:map:global"
             ],
             "destinations": [
               "socket"
             ],
             "destinationKeys": {
               "socket": [
-                "role:admin",
-                "role:support",
-                "scope:map",
-                "lab:${resource.id}"
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:role:support",
+                "tenant:${tenant.alpha.id}:scope:map",
+                "tenant:${tenant.alpha.id}:lab:${resource.id}"
               ],
               "fcm": []
             },
@@ -1797,7 +1813,8 @@
             }
           }
         ]
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "lab.update": {
       "method": "PUT",
@@ -1817,24 +1834,24 @@
               "updated"
             ],
             "scopes": [
-              "role:admin",
-              "role:support",
-              "scope:map",
-              "lab:${resource.id}"
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:role:support",
+              "tenant:${tenant.alpha.id}:scope:map",
+              "tenant:${tenant.alpha.id}:lab:${resource.id}"
             ],
             "queryKeys": [
-              "lab:${resource.id}:layout",
-              "map:global"
+              "tenant:${tenant.alpha.id}:lab:${resource.id}:layout",
+              "tenant:${tenant.alpha.id}:map:global"
             ],
             "destinations": [
               "socket"
             ],
             "destinationKeys": {
               "socket": [
-                "role:admin",
-                "role:support",
-                "scope:map",
-                "lab:${resource.id}"
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:role:support",
+                "tenant:${tenant.alpha.id}:scope:map",
+                "tenant:${tenant.alpha.id}:lab:${resource.id}"
               ],
               "fcm": []
             },
@@ -1847,7 +1864,8 @@
             }
           }
         ]
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "lab.delete": {
       "method": "DELETE",
@@ -1864,24 +1882,24 @@
               "deleted"
             ],
             "scopes": [
-              "role:admin",
-              "role:support",
-              "scope:map",
-              "lab:${resource.id}"
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:role:support",
+              "tenant:${tenant.alpha.id}:scope:map",
+              "tenant:${tenant.alpha.id}:lab:${resource.id}"
             ],
             "queryKeys": [
-              "lab:${resource.id}:layout",
-              "map:global"
+              "tenant:${tenant.alpha.id}:lab:${resource.id}:layout",
+              "tenant:${tenant.alpha.id}:map:global"
             ],
             "destinations": [
               "socket"
             ],
             "destinationKeys": {
               "socket": [
-                "role:admin",
-                "role:support",
-                "scope:map",
-                "lab:${resource.id}"
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:role:support",
+                "tenant:${tenant.alpha.id}:scope:map",
+                "tenant:${tenant.alpha.id}:lab:${resource.id}"
               ],
               "fcm": []
             },
@@ -1892,7 +1910,8 @@
             }
           }
         ]
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "classroom.create": {
       "method": "POST",
@@ -1915,24 +1934,24 @@
               "created"
             ],
             "scopes": [
-              "role:admin",
-              "role:support",
-              "scope:map",
-              "classroom:${resource.id}"
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:role:support",
+              "tenant:${tenant.alpha.id}:scope:map",
+              "tenant:${tenant.alpha.id}:classroom:${resource.id}"
             ],
             "queryKeys": [
-              "classroom:${resource.id}:layout",
-              "map:global"
+              "tenant:${tenant.alpha.id}:classroom:${resource.id}:layout",
+              "tenant:${tenant.alpha.id}:map:global"
             ],
             "destinations": [
               "socket"
             ],
             "destinationKeys": {
               "socket": [
-                "role:admin",
-                "role:support",
-                "scope:map",
-                "classroom:${resource.id}"
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:role:support",
+                "tenant:${tenant.alpha.id}:scope:map",
+                "tenant:${tenant.alpha.id}:classroom:${resource.id}"
               ],
               "fcm": []
             },
@@ -1945,7 +1964,8 @@
             }
           }
         ]
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "classroom.update": {
       "method": "PUT",
@@ -1965,24 +1985,24 @@
               "updated"
             ],
             "scopes": [
-              "role:admin",
-              "role:support",
-              "scope:map",
-              "classroom:${resource.id}"
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:role:support",
+              "tenant:${tenant.alpha.id}:scope:map",
+              "tenant:${tenant.alpha.id}:classroom:${resource.id}"
             ],
             "queryKeys": [
-              "classroom:${resource.id}:layout",
-              "map:global"
+              "tenant:${tenant.alpha.id}:classroom:${resource.id}:layout",
+              "tenant:${tenant.alpha.id}:map:global"
             ],
             "destinations": [
               "socket"
             ],
             "destinationKeys": {
               "socket": [
-                "role:admin",
-                "role:support",
-                "scope:map",
-                "classroom:${resource.id}"
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:role:support",
+                "tenant:${tenant.alpha.id}:scope:map",
+                "tenant:${tenant.alpha.id}:classroom:${resource.id}"
               ],
               "fcm": []
             },
@@ -1995,7 +2015,8 @@
             }
           }
         ]
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "classroom.delete": {
       "method": "DELETE",
@@ -2012,24 +2033,24 @@
               "deleted"
             ],
             "scopes": [
-              "role:admin",
-              "role:support",
-              "scope:map",
-              "classroom:${resource.id}"
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:role:support",
+              "tenant:${tenant.alpha.id}:scope:map",
+              "tenant:${tenant.alpha.id}:classroom:${resource.id}"
             ],
             "queryKeys": [
-              "classroom:${resource.id}:layout",
-              "map:global"
+              "tenant:${tenant.alpha.id}:classroom:${resource.id}:layout",
+              "tenant:${tenant.alpha.id}:map:global"
             ],
             "destinations": [
               "socket"
             ],
             "destinationKeys": {
               "socket": [
-                "role:admin",
-                "role:support",
-                "scope:map",
-                "classroom:${resource.id}"
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:role:support",
+                "tenant:${tenant.alpha.id}:scope:map",
+                "tenant:${tenant.alpha.id}:classroom:${resource.id}"
               ],
               "fcm": []
             },
@@ -2040,7 +2061,8 @@
             }
           }
         ]
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "floor.create": {
       "method": "POST",
@@ -2064,24 +2086,24 @@
               "created"
             ],
             "scopes": [
-              "role:admin",
-              "role:support",
-              "scope:map",
-              "floor:${resource.id}"
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:role:support",
+              "tenant:${tenant.alpha.id}:scope:map",
+              "tenant:${tenant.alpha.id}:floor:${resource.id}"
             ],
             "queryKeys": [
-              "floor:${resource.id}:layout",
-              "map:global"
+              "tenant:${tenant.alpha.id}:floor:${resource.id}:layout",
+              "tenant:${tenant.alpha.id}:map:global"
             ],
             "destinations": [
               "socket"
             ],
             "destinationKeys": {
               "socket": [
-                "role:admin",
-                "role:support",
-                "scope:map",
-                "floor:${resource.id}"
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:role:support",
+                "tenant:${tenant.alpha.id}:scope:map",
+                "tenant:${tenant.alpha.id}:floor:${resource.id}"
               ],
               "fcm": []
             },
@@ -2095,7 +2117,8 @@
             }
           }
         ]
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "floor.update": {
       "method": "PUT",
@@ -2116,24 +2139,24 @@
               "updated"
             ],
             "scopes": [
-              "role:admin",
-              "role:support",
-              "scope:map",
-              "floor:${resource.id}"
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:role:support",
+              "tenant:${tenant.alpha.id}:scope:map",
+              "tenant:${tenant.alpha.id}:floor:${resource.id}"
             ],
             "queryKeys": [
-              "floor:${resource.id}:layout",
-              "map:global"
+              "tenant:${tenant.alpha.id}:floor:${resource.id}:layout",
+              "tenant:${tenant.alpha.id}:map:global"
             ],
             "destinations": [
               "socket"
             ],
             "destinationKeys": {
               "socket": [
-                "role:admin",
-                "role:support",
-                "scope:map",
-                "floor:${resource.id}"
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:role:support",
+                "tenant:${tenant.alpha.id}:scope:map",
+                "tenant:${tenant.alpha.id}:floor:${resource.id}"
               ],
               "fcm": []
             },
@@ -2147,7 +2170,8 @@
             }
           }
         ]
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "floor.delete": {
       "method": "DELETE",
@@ -2164,24 +2188,24 @@
               "deleted"
             ],
             "scopes": [
-              "role:admin",
-              "role:support",
-              "scope:map",
-              "floor:${resource.id}"
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:role:support",
+              "tenant:${tenant.alpha.id}:scope:map",
+              "tenant:${tenant.alpha.id}:floor:${resource.id}"
             ],
             "queryKeys": [
-              "floor:${resource.id}:layout",
-              "map:global"
+              "tenant:${tenant.alpha.id}:floor:${resource.id}:layout",
+              "tenant:${tenant.alpha.id}:map:global"
             ],
             "destinations": [
               "socket"
             ],
             "destinationKeys": {
               "socket": [
-                "role:admin",
-                "role:support",
-                "scope:map",
-                "floor:${resource.id}"
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:role:support",
+                "tenant:${tenant.alpha.id}:scope:map",
+                "tenant:${tenant.alpha.id}:floor:${resource.id}"
               ],
               "fcm": []
             },
@@ -2192,7 +2216,8 @@
             }
           }
         ]
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "user.create": {
       "method": "POST",
@@ -2219,19 +2244,19 @@
               "created"
             ],
             "scopes": [
-              "role:admin",
-              "user:${resource.id}"
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:user:${resource.id}"
             ],
             "queryKeys": [
-              "admin:users"
+              "tenant:${tenant.alpha.id}:admin:users"
             ],
             "destinations": [
               "socket"
             ],
             "destinationKeys": {
               "socket": [
-                "role:admin",
-                "user:${resource.id}"
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:user:${resource.id}"
               ],
               "fcm": []
             },
@@ -2239,7 +2264,8 @@
             "fcm": "none"
           }
         ]
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "user.resendActivation": {
       "method": "POST",
@@ -2251,7 +2277,8 @@
         "status": 202,
         "events": [],
         "control": "credentialVersion+1-email-once; awaitMailbox owns token binding"
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "auth.activate": {
       "method": "POST",
@@ -2272,21 +2299,21 @@
               "authorization_changed"
             ],
             "scopes": [
-              "role:admin",
-              "role:support",
-              "user:${resource.id}"
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:role:support",
+              "tenant:${tenant.alpha.id}:user:${resource.id}"
             ],
             "queryKeys": [
-              "admin:users"
+              "tenant:${tenant.alpha.id}:admin:users"
             ],
             "destinations": [
               "socket"
             ],
             "destinationKeys": {
               "socket": [
-                "role:admin",
-                "role:support",
-                "user:${resource.id}"
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:role:support",
+                "tenant:${tenant.alpha.id}:user:${resource.id}"
               ],
               "fcm": []
             },
@@ -2294,7 +2321,8 @@
             "fcm": "none"
           }
         ]
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "user.update": {
       "method": "PATCH",
@@ -2316,21 +2344,21 @@
                   "updated"
                 ],
                 "scopes": [
-                  "role:admin",
-                  "role:support",
-                  "user:${resource.id}"
+                  "tenant:${tenant.alpha.id}:role:admin",
+                  "tenant:${tenant.alpha.id}:role:support",
+                  "tenant:${tenant.alpha.id}:user:${resource.id}"
                 ],
                 "queryKeys": [
-                  "admin:users"
+                  "tenant:${tenant.alpha.id}:admin:users"
                 ],
                 "destinations": [
                   "socket"
                 ],
                 "destinationKeys": {
                   "socket": [
-                    "role:admin",
-                    "role:support",
-                    "user:${resource.id}"
+                    "tenant:${tenant.alpha.id}:role:admin",
+                    "tenant:${tenant.alpha.id}:role:support",
+                    "tenant:${tenant.alpha.id}:user:${resource.id}"
                   ],
                   "fcm": []
                 },
@@ -2356,21 +2384,21 @@
                   "authorization_changed"
                 ],
                 "scopes": [
-                  "role:admin",
-                  "role:support",
-                  "user:${resource.id}"
+                  "tenant:${tenant.alpha.id}:role:admin",
+                  "tenant:${tenant.alpha.id}:role:support",
+                  "tenant:${tenant.alpha.id}:user:${resource.id}"
                 ],
                 "queryKeys": [
-                  "admin:users"
+                  "tenant:${tenant.alpha.id}:admin:users"
                 ],
                 "destinations": [
                   "socket"
                 ],
                 "destinationKeys": {
                   "socket": [
-                    "role:admin",
-                    "role:support",
-                    "user:${resource.id}"
+                    "tenant:${tenant.alpha.id}:role:admin",
+                    "tenant:${tenant.alpha.id}:role:support",
+                    "tenant:${tenant.alpha.id}:user:${resource.id}"
                   ],
                   "fcm": []
                 },
@@ -2397,19 +2425,19 @@
                   "authorization_changed"
                 ],
                 "scopes": [
-                  "role:admin",
-                  "user:${resource.id}"
+                  "tenant:${tenant.alpha.id}:role:admin",
+                  "tenant:${tenant.alpha.id}:user:${resource.id}"
                 ],
                 "queryKeys": [
-                  "admin:users"
+                  "tenant:${tenant.alpha.id}:admin:users"
                 ],
                 "destinations": [
                   "socket"
                 ],
                 "destinationKeys": {
                   "socket": [
-                    "role:admin",
-                    "user:${resource.id}"
+                    "tenant:${tenant.alpha.id}:role:admin",
+                    "tenant:${tenant.alpha.id}:user:${resource.id}"
                   ],
                   "fcm": []
                 },
@@ -2420,7 +2448,8 @@
             "control": "authEpoch+1-revoke-sessions-devices"
           }
         }
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "user.delete": {
       "method": "DELETE",
@@ -2438,19 +2467,19 @@
               "authorization_changed"
             ],
             "scopes": [
-              "role:admin",
-              "user:${resource.id}"
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:user:${resource.id}"
             ],
             "queryKeys": [
-              "admin:users"
+              "tenant:${tenant.alpha.id}:admin:users"
             ],
             "destinations": [
               "socket"
             ],
             "destinationKeys": {
               "socket": [
-                "role:admin",
-                "user:${resource.id}"
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:user:${resource.id}"
               ],
               "fcm": []
             },
@@ -2459,7 +2488,8 @@
           }
         ],
         "control": "revoke-all"
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "auth.changePassword": {
       "method": "POST",
@@ -2472,7 +2502,8 @@
         "status": 200,
         "events": [],
         "control": "credentialVersion+1-authEpoch+1-revoke-all-sessions"
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "auth.forgotPassword": {
       "method": "POST",
@@ -2484,7 +2515,8 @@
         "status": 202,
         "events": [],
         "control": "credentialVersion+1-uniform-response; awaitMailbox owns token binding"
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "auth.resetPassword": {
       "method": "POST",
@@ -2497,7 +2529,8 @@
         "status": 200,
         "events": [],
         "control": "credentialVersion+1-authEpoch+1-revoke-all-sessions"
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "auth.verifyActivationToken": {
       "method": "POST",
@@ -2511,7 +2544,8 @@
         "body": {
           "valid": true
         }
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "auth.validateResetToken": {
       "method": "POST",
@@ -2525,7 +2559,8 @@
         "body": {
           "valid": true
         }
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "auth.mobileLogin": {
       "method": "POST",
@@ -2564,7 +2599,8 @@
             "control": "session contains principalId,sessionId,authEpoch,accessToken"
           }
         }
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "auth.desktopLogin": {
       "method": "POST",
@@ -2577,7 +2613,8 @@
         "status": 200,
         "events": [],
         "control": "desktop JWT/session bound only in Electron main"
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "auth.session": {
       "method": "GET",
@@ -2587,7 +2624,8 @@
         "status": 200,
         "events": [],
         "control": "principal summary+authEpoch+expiresAt"
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "auth.renew": {
       "method": "POST",
@@ -2597,7 +2635,8 @@
         "status": 200,
         "events": [],
         "control": "control command: revalidates principal in DB, mints a new sessionId/jti and accessToken for the same principalId and unchanged authEpoch, and inserts a session_revocations row for the previous sessionId only; response carries session{principalId,sessionId,authEpoch,accessToken,expiresAt}; no DomainEvent, no outbox row, no authEpoch increment; Idempotency-Key replay returns the stored response bytes without a second rotation"
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "auth.logout": {
       "method": "POST",
@@ -2607,7 +2646,8 @@
         "status": 204,
         "events": [],
         "control": "control command: inserts a session_revocations row for the current sessionId only; authEpoch unchanged; every other live session of the same principal stays valid; empty body; no DomainEvent and no outbox row; Idempotency-Key replay returns the stored 204 bytes without a second revocation"
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "realtime.config.get": {
       "method": "GET",
@@ -2617,7 +2657,8 @@
         "status": 200,
         "events": [],
         "control": "closed config v1"
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "credential.create": {
       "method": "POST",
@@ -2641,19 +2682,19 @@
               "created"
             ],
             "scopes": [
-              "role:admin",
-              "credential:${resource.id}"
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:credential:${resource.id}"
             ],
             "queryKeys": [
-              "admin:credentials"
+              "tenant:${tenant.alpha.id}:admin:credentials"
             ],
             "destinations": [
               "socket"
             ],
             "destinationKeys": {
               "socket": [
-                "role:admin",
-                "credential:${resource.id}"
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:credential:${resource.id}"
               ],
               "fcm": []
             },
@@ -2661,7 +2702,8 @@
             "fcm": "none"
           }
         ]
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "credential.setActive": {
       "method": "PATCH",
@@ -2682,21 +2724,21 @@
                   "authorization_changed"
                 ],
                 "scopes": [
-                  "role:admin",
-                  "credential:${resource.id}"
+                  "tenant:${tenant.alpha.id}:role:admin",
+                  "tenant:${tenant.alpha.id}:credential:${resource.id}"
                 ],
                 "queryKeys": [
-                  "admin:credentials",
-                  "tickets:mine:${resource.id}",
-                  "equipment:mine:${resource.id}"
+                  "tenant:${tenant.alpha.id}:admin:credentials",
+                  "tenant:${tenant.alpha.id}:tickets:mine:${resource.id}",
+                  "tenant:${tenant.alpha.id}:equipment:mine:${resource.id}"
                 ],
                 "destinations": [
                   "socket"
                 ],
                 "destinationKeys": {
                   "socket": [
-                    "role:admin",
-                    "credential:${resource.id}"
+                    "tenant:${tenant.alpha.id}:role:admin",
+                    "tenant:${tenant.alpha.id}:credential:${resource.id}"
                   ],
                   "fcm": []
                 },
@@ -2722,21 +2764,21 @@
                   "authorization_changed"
                 ],
                 "scopes": [
-                  "role:admin",
-                  "credential:${resource.id}"
+                  "tenant:${tenant.alpha.id}:role:admin",
+                  "tenant:${tenant.alpha.id}:credential:${resource.id}"
                 ],
                 "queryKeys": [
-                  "admin:credentials",
-                  "tickets:mine:${resource.id}",
-                  "equipment:mine:${resource.id}"
+                  "tenant:${tenant.alpha.id}:admin:credentials",
+                  "tenant:${tenant.alpha.id}:tickets:mine:${resource.id}",
+                  "tenant:${tenant.alpha.id}:equipment:mine:${resource.id}"
                 ],
                 "destinations": [
                   "socket"
                 ],
                 "destinationKeys": {
                   "socket": [
-                    "role:admin",
-                    "credential:${resource.id}"
+                    "tenant:${tenant.alpha.id}:role:admin",
+                    "tenant:${tenant.alpha.id}:credential:${resource.id}"
                   ],
                   "fcm": []
                 },
@@ -2746,7 +2788,8 @@
             ]
           }
         }
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "push.register": {
       "method": "POST",
@@ -2768,7 +2811,8 @@
         "status": 201,
         "events": [],
         "control": "ACTIVE generation=1 rowVersion=1"
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "push.renew": {
       "method": "PUT",
@@ -2784,7 +2828,8 @@
         "status": 200,
         "events": [],
         "control": "lease+24h,rowVersion+1"
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "push.rotateToken": {
       "method": "PUT",
@@ -2801,7 +2846,8 @@
         "status": 200,
         "events": [],
         "control": "tokenFingerprint-changed,rowVersion+1"
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     },
     "push.revoke": {
       "method": "DELETE",
@@ -2814,7 +2860,8 @@
         "status": 204,
         "events": [],
         "control": "REVOKED,pending-expired"
-      }
+      },
+      "tenantId": "${tenant.alpha.id}"
     }
   }
 }

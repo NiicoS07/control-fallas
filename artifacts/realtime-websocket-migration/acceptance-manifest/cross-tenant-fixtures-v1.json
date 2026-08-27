@@ -1,0 +1,154 @@
+{
+  "$schema": "./cross-tenant-fixture-schema-v1.json",
+  "schemaVersion": 1,
+  "kind": "crossTenantOperationCatalog",
+  "crossTenantAssertion": {
+    "actorTenantAlias": "alpha",
+    "foreignTenantAlias": "beta",
+    "forbiddenDestinationPrefixTemplate": "tenant:${tenant.beta.id}:",
+    "semantics": "For every event produced by an operation in this catalog, none of scopes[], queryKeys[], destinationKeys.socket[] or destinationKeys.fcm[] may contain a string that starts with any prefix listed in that event's forbiddenDestinationPrefixes. A runner evaluates this after resolving all ${...} aliases against the acceptance seed (seed-fixture-v1.json), i.e. against the fully resolved tenant:${tenant.alpha.id}:... / tenant:${tenant.beta.id}:... strings, not against the raw templates. A single match against any listed prefix, or any FCM destinationKeys.fcm entry that resolves to a device alias owned by beta (android.*.deviceId under the beta seed), is a cross-tenant leak and fails the fixture.",
+    "designRationale": "operation-fixtures-v1.json/fixture-schema-v1.json are the frozen 271/355/2269-count catalog validated by acceptance/validate-realtime-manifest.mjs; after acceptance/tenantize-manifest.mjs all 47 of its operations were deliberately assigned to a single tenant (alpha) to preserve those frozen counts, so that catalog no longer exercises cross-tenant isolation at the domainEvents/deliveries level. Rather than reopen the frozen catalog/schema (which would either break the counts or require relaxing additionalProperties:false there), this is a second, narrower catalog + its own schema extension (cross-tenant-fixture-schema-v1.json). It reuses fixture-schema-v1.json's operation/event shape field-for-field and adds one new field, forbiddenDestinationPrefixes, as the negative-assertion counterpart to the existing positive arrays (scopes/queryKeys/destinationKeys); a boolean flag was rejected because it cannot say which prefix would leak or let a runner report structured evidence the way evidence-schema-v1.json's positive checks already do."
+  },
+  "templateSemantics": {
+    "interpolation": "${alias.field} resolves only aliases declared by seed-fixture-v1.json or this catalog's own bind; ${i} is repeat index; unresolved value is a hard error. Tenant-qualified routing convention (fixed in production code, not invented here): socket rooms/scopes/destinationKeys use tenant:{tenantId}:{scopeType} or tenant:{tenantId}:{scopeType}:{resourceId} (packages/realtime-server/src/rooms.ts); fcm destinationKeys use tenant:{tenantId}:device:{deviceId} (packages/realtime-server/src/outbox.ts); queryKeys use the tenant:{tenantId}: prefix (outbox.ts). Every operation here resolves tenantId via the tenant.alpha seed alias (the acting tenant); forbiddenDestinationPrefixes on each event resolve via the tenant.beta seed alias (the tenant that must never see this operation's effects).",
+    "headers": {
+      "Content-Type": "application/json",
+      "Idempotency-Key": "UUIDv5(manifestId, ordinal)"
+    },
+    "auth": "actor alias selects cookie/JWT credentials from secretBindings; the actor is always a tenant.alpha actor for this catalog.",
+    "events": "events[] is exact and has no profile or top-level inheritance, same as fixture-schema-v1.json; every event additionally declares forbiddenDestinationPrefixes, which is exclusive to this catalog and absent from operation-fixtures-v1.json.",
+    "expectedDeliveries": "For each physical request, prefix local eventRef with physicalId; resolve eventId from the committed event. Expand exactly one expected-deliveries row per destinationKeys entry, then independently assert none of those rows' destinationKey/scope/queryKey values start with any forbiddenDestinationPrefixes for that event.",
+    "noImplicitDefaults": true
+  },
+  "operations": {
+    "crossTenant.ticket.create": {
+      "method": "POST",
+      "path": "/api/tickets",
+      "tenantId": "${tenant.alpha.id}",
+      "body": {
+        "equipos": [
+          {
+            "equipoId": "${resource.id}",
+            "tipoFallaId": "${failureType.hardware.id}",
+            "descripcion": "cross-tenant-acceptance-${i}"
+          }
+        ],
+        "titulo": "Cross-tenant acceptance ${i}",
+        "descripcionGeneral": "Cross-tenant isolation acceptance ${i}"
+      },
+      "bind": {
+        "${bind.ticket}": "$.data.ticket",
+        "${bind.item}": "$.data.ticket.items[0]"
+      },
+      "expected": {
+        "status": 201,
+        "events": [
+          {
+            "eventRef": "ticket",
+            "type": "TicketChanged",
+            "aggregate": "${resource.ticket}",
+            "changeKinds": ["created"],
+            "scopes": [
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:role:support",
+              "tenant:${tenant.alpha.id}:scope:tickets",
+              "tenant:${tenant.alpha.id}:credential:${actor.id}",
+              "tenant:${tenant.alpha.id}:ticket:${resource.ticket.id}"
+            ],
+            "queryKeys": [
+              "tenant:${tenant.alpha.id}:tickets:list",
+              "tenant:${tenant.alpha.id}:tickets:detail:${resource.ticket.id}",
+              "tenant:${tenant.alpha.id}:tickets:mine:${actor.id}"
+            ],
+            "destinations": ["socket", "fcm"],
+            "destinationKeys": {
+              "socket": [
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:role:support",
+                "tenant:${tenant.alpha.id}:scope:tickets",
+                "tenant:${tenant.alpha.id}:credential:${actor.id}",
+                "tenant:${tenant.alpha.id}:ticket:${resource.ticket.id}"
+              ],
+              "fcm": [
+                "tenant:${tenant.alpha.id}:device:${android.alpha.deviceId}",
+                "tenant:${tenant.alpha.id}:device:${android.beta.deviceId}"
+              ]
+            },
+            "orderingKey": "TICKET:${resource.ticket.id}",
+            "fcm": "all-active-support",
+            "forbiddenDestinationPrefixes": ["tenant:${tenant.beta.id}:"]
+          },
+          {
+            "eventRef": "item.1",
+            "type": "TicketItemChanged",
+            "aggregate": "${resource.item}",
+            "changeKinds": ["created"],
+            "scopes": [
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:role:support",
+              "tenant:${tenant.alpha.id}:scope:tickets",
+              "tenant:${tenant.alpha.id}:credential:${actor.id}",
+              "tenant:${tenant.alpha.id}:ticket:${resource.ticket.id}"
+            ],
+            "queryKeys": [
+              "tenant:${tenant.alpha.id}:tickets:detail:${resource.ticket.id}"
+            ],
+            "destinations": ["socket"],
+            "destinationKeys": {
+              "socket": [
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:role:support",
+                "tenant:${tenant.alpha.id}:scope:tickets",
+                "tenant:${tenant.alpha.id}:credential:${actor.id}",
+                "tenant:${tenant.alpha.id}:ticket:${resource.ticket.id}"
+              ],
+              "fcm": []
+            },
+            "orderingKey": "TICKET_ITEM:${resource.item.id}",
+            "fcm": "none",
+            "forbiddenDestinationPrefixes": ["tenant:${tenant.beta.id}:"]
+          },
+          {
+            "eventRef": "equipment.1",
+            "type": "EquipmentChanged",
+            "aggregate": "${resource.equipment}",
+            "changeKinds": ["status"],
+            "scopes": [
+              "tenant:${tenant.alpha.id}:role:admin",
+              "tenant:${tenant.alpha.id}:role:support",
+              "tenant:${tenant.alpha.id}:scope:map",
+              "tenant:${tenant.alpha.id}:credential:${actor.id}",
+              "tenant:${tenant.alpha.id}:equipment:${resource.equipment.id}",
+              "tenant:${tenant.alpha.id}:lab:${resource.equipment.lab.id}",
+              "tenant:${tenant.alpha.id}:floor:${resource.equipment.floor.id}"
+            ],
+            "queryKeys": [
+              "tenant:${tenant.alpha.id}:equipment:list",
+              "tenant:${tenant.alpha.id}:equipment:detail:${resource.equipment.id}",
+              "tenant:${tenant.alpha.id}:equipment:mine:${actor.id}",
+              "tenant:${tenant.alpha.id}:lab:${resource.equipment.lab.id}:layout",
+              "tenant:${tenant.alpha.id}:floor:${resource.equipment.floor.id}:layout",
+              "tenant:${tenant.alpha.id}:map:global"
+            ],
+            "destinations": ["socket"],
+            "destinationKeys": {
+              "socket": [
+                "tenant:${tenant.alpha.id}:role:admin",
+                "tenant:${tenant.alpha.id}:role:support",
+                "tenant:${tenant.alpha.id}:scope:map",
+                "tenant:${tenant.alpha.id}:credential:${actor.id}",
+                "tenant:${tenant.alpha.id}:equipment:${resource.equipment.id}",
+                "tenant:${tenant.alpha.id}:lab:${resource.equipment.lab.id}",
+                "tenant:${tenant.alpha.id}:floor:${resource.equipment.floor.id}"
+              ],
+              "fcm": []
+            },
+            "orderingKey": "EQUIPMENT:${resource.equipment.id}",
+            "fcm": "none",
+            "forbiddenDestinationPrefixes": ["tenant:${tenant.beta.id}:"]
+          }
+        ]
+      }
+    }
+  }
+}

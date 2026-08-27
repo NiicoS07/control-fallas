@@ -35,8 +35,6 @@
     "bcryptjs": "^3.0.2",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "firebase": "^12.4.0",
-    "firebase-admin": "^13.5.0",
     "flowbite": "^3.1.2",
     "jspdf": "^3.0.3",
     "lucide-react": "^0.545.0",

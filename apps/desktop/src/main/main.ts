@@ -1,11 +1,157 @@
-import { app, BrowserWindow, ipcMain } from 'electron';
+import { app, BrowserWindow, ipcMain, safeStorage } from 'electron';
 import * as path from 'path';
 import Store from 'electron-store';
+import { io, Socket } from 'socket.io-client';
+import { randomUUID } from 'crypto';
 
 // Configurar store para persistencia
 const store = new Store();
 
 let mainWindow: BrowserWindow | null = null;
+let realtimeSocket: Socket | null = null;
+let lifecycleTimer: NodeJS.Timeout | null = null;
+let currentRealtimeStatus: { status: string; detail?: string } = { status: 'DISCONNECTED' };
+
+const allowedOperations: Record<string, { method: string; path: (input: any) => string; auth?: boolean }> = {
+  'system.health': { method: 'GET', path: () => '/api/health' },
+  'auth.desktopLogin': { method: 'POST', path: () => '/api/auth/login-desktop' },
+  'auth.logout': { method: 'POST', path: () => '/api/auth/logout', auth: true },
+  'catalog.failureTypes.list': { method: 'GET', path: () => '/api/tipos-falla', auth: true },
+  'lab.desktopDetail': { method: 'GET', path: (i) => `/api/laboratorios/desktop/${encodeURIComponent(i.id)}`, auth: true },
+  'lab.detail': { method: 'GET', path: (i) => `/api/laboratorios/${encodeURIComponent(i.id)}`, auth: true },
+  'equipment.detail': { method: 'GET', path: (i) => `/api/equipos/${encodeURIComponent(i.id)}`, auth: true },
+  'ticket.detail': { method: 'GET', path: (i) => `/api/tickets?ticketId=${encodeURIComponent(i.id)}`, auth: true },
+  'ticket.listMine': { method: 'GET', path: () => '/api/tickets?reportadoPor=self', auth: true },
+  'ticket.comment': { method: 'POST', path: (i) => `/api/tickets/${encodeURIComponent(i.id)}/comentarios`, auth: true },
+  'ticket.reopen': { method: 'POST', path: (i) => `/api/tickets/${encodeURIComponent(i.id)}/reabrir`, auth: true },
+  'ticket.cancel': { method: 'PATCH', path: (i) => `/api/tickets/${encodeURIComponent(i.id)}/cancelar`, auth: true },
+  'ticket.create': { method: 'POST', path: () => '/api/tickets', auth: true },
+  'ticket.edit': { method: 'PATCH', path: (i) => `/api/tickets/${encodeURIComponent(i.id)}/editar`, auth: true },
+  'realtime.config.get': { method: 'GET', path: () => '/api/realtime/config', auth: true },
+};
+
+function apiBase() { return String(process.env.CONTROL_FALLAS_API_URL || (app.isPackaged ? 'https://control-fallas.dev' : 'http://localhost:3000')).replace(/\/$/, ''); }
+function writeSession(value: any) {
+  const bytes = Buffer.from(JSON.stringify(value));
+  if (!safeStorage.isEncryptionAvailable()) throw new Error('SECURE_STORAGE_UNAVAILABLE');
+  store.set('encryptedSession', safeStorage.encryptString(bytes.toString('utf8')).toString('base64'));
+}
+function session(): any {
+  const encoded = store.get('encryptedSession');
+  if (typeof encoded !== 'string' || !safeStorage.isEncryptionAvailable()) return null;
+  try { return JSON.parse(safeStorage.decryptString(Buffer.from(encoded, 'base64'))); } catch { return null; }
+}
+function clearSession() { store.delete('encryptedSession'); store.delete('principal'); }
+function emitStatus(status: string, detail?: string) { currentRealtimeStatus = { status, detail }; mainWindow?.webContents.send('control-fallas:realtime-status', currentRealtimeStatus); }
+function validateInput(operationId: string, input: any) {
+  const keys = Object.keys(input);
+  const exactKeys = (expected: string[]) => keys.length === expected.length && expected.every(key => keys.includes(key));
+  const idOperation = ['lab.desktopDetail', 'lab.detail', 'equipment.detail', 'ticket.detail'].includes(operationId);
+  const mutationWithId = ['ticket.edit', 'ticket.cancel', 'ticket.reopen', 'ticket.comment'].includes(operationId);
+  if (operationId === 'auth.desktopLogin') {
+    if (!exactKeys(['body']) || typeof input.body?.username !== 'string' || typeof input.body?.password !== 'string') throw new Error('INVALID_INPUT');
+  } else if (idOperation) {
+    if (!exactKeys(['id']) || !['string', 'number'].includes(typeof input.id)) throw new Error('INVALID_INPUT');
+  } else if (mutationWithId) {
+    if (!exactKeys(['id', 'body']) || !['string', 'number'].includes(typeof input.id) || !input.body || typeof input.body !== 'object' || Array.isArray(input.body)) throw new Error('INVALID_INPUT');
+  } else if (operationId === 'ticket.create') {
+    if (!exactKeys(['body']) || !input.body || typeof input.body !== 'object' || Array.isArray(input.body)) throw new Error('INVALID_INPUT');
+  } else if (keys.length !== 0) throw new Error('INVALID_INPUT');
+}
+function connectRealtime() {
+  const current = session(); if (!current?.accessToken) return;
+  realtimeSocket?.disconnect();
+  realtimeSocket = io(apiBase(), { path: '/socket.io/', transports: ['websocket'], auth: { token: current.accessToken, accessToken: current.accessToken, clientKind: 'ELECTRON', contractVersion: 1 } });
+  realtimeSocket.on('connect', () => emitStatus('CONNECTED'));
+  realtimeSocket.on('disconnect', reason => emitStatus('DISCONNECTED', reason));
+  realtimeSocket.on('connect_error', error => emitStatus('ERROR', error.message));
+  realtimeSocket.on('domain.event', raw => {
+    try {
+      if (Buffer.isBuffer(raw) && raw.byteLength > 64 * 1024) throw new Error('EVENT_FRAME_TOO_LARGE');
+      const frame = Buffer.isBuffer(raw) ? JSON.parse(raw.toString('utf8')) : raw;
+      if (
+        !frame || frame.schemaVersion !== 1 || typeof frame.eventId !== 'string' || !frame.eventId ||
+        typeof frame.type !== 'string' || !frame.aggregate || typeof frame.aggregate.type !== 'string' ||
+        !['string', 'number'].includes(typeof frame.aggregate.id) || !Number.isSafeInteger(frame.aggregate.version) || frame.aggregate.version < 1 ||
+        !Array.isArray(frame.changeKinds) || !frame.changeKinds.every((value: unknown) => typeof value === 'string') ||
+        !Array.isArray(frame.queryKeys) || !frame.queryKeys.every((value: unknown) => typeof value === 'string') ||
+        typeof frame.occurredAt !== 'string'
+      ) throw new Error('INVALID_EVENT_FRAME');
+      const seen = new Set<string>((store.get('realtimeSeenEventIds') as string[] | undefined) || []);
+      const pending = ((store.get('realtimePendingInvalidations') as Record<string, any> | undefined) || {});
+      if (seen.has(frame.eventId)) { if (pending[frame.eventId]) mainWindow?.webContents.send('control-fallas:invalidation', pending[frame.eventId]); return; }
+      seen.add(frame.eventId);
+      store.set('realtimeSeenEventIds', Array.from(seen).slice(-1000));
+      const versions = ((store.get('realtimeAggregateVersions') as Record<string, number> | undefined) || {});
+      const aggregateKey = `${frame.aggregate?.type}:${frame.aggregate?.id}`;
+      const previous = versions[aggregateKey] || 0;
+      const current = Number(frame.aggregate?.version || 0);
+      frame.gapDetected = previous > 0 && current > previous + 1;
+      if (current > previous) { versions[aggregateKey] = current; store.set('realtimeAggregateVersions', versions); }
+      pending[frame.eventId] = frame;
+      store.set('realtimePendingInvalidations', pending);
+      mainWindow?.webContents.send('control-fallas:invalidation', frame);
+    } catch { emitStatus('ERROR', 'INVALID_EVENT_FRAME'); }
+  });
+  realtimeSocket.on('session.revoked', () => { clearSession(); realtimeSocket?.disconnect(); mainWindow?.webContents.send('control-fallas:session-revoked'); });
+}
+
+async function refreshLifecycle() {
+  const current = session();
+  if (!current?.accessToken) return;
+  try {
+    const authHeaders = { authorization: `Bearer ${current.accessToken}`, 'content-type': 'application/json' };
+    if (current.expiresAt && new Date(current.expiresAt).getTime() - Date.now() <= 5 * 60_000) {
+      const response = await fetch(`${apiBase()}/api/auth/renew`, { method: 'POST', headers: { ...authHeaders, 'idempotency-key': randomUUID() }, body: '{}' });
+      if (response.status === 401) { clearSession(); realtimeSocket?.disconnect(); mainWindow?.webContents.send('control-fallas:session-revoked'); return; }
+      if (response.ok) { const payload: any = await response.json(); writeSession(payload.data.session); connectRealtime(); return; }
+    }
+    const configResponse = await fetch(`${apiBase()}/api/realtime/config`, { headers: authHeaders });
+    if (!configResponse.ok) return;
+    const config: any = await configResponse.json();
+    const value = config.data ?? config;
+    const effective = new Date(value.effectiveAt).getTime() <= Date.now();
+    if (value.mode === 'rest_only' && effective) { realtimeSocket?.disconnect(); emitStatus('REST_ONLY'); }
+    else if (!realtimeSocket?.connected) connectRealtime();
+  } catch (error: any) { emitStatus('ERROR', error?.message || 'LIFECYCLE_UNAVAILABLE'); }
+}
+
+ipcMain.handle('control-fallas:invoke', async (_event, operationId: string, input: any = {}) => {
+  if (operationId === 'auth.session') return session() ? (store.get('principal') || null) : null;
+  if (operationId === 'realtime.status') return currentRealtimeStatus;
+  if (operationId === 'realtime.applied') {
+    if (!input || typeof input.eventId !== 'string' || Object.keys(input).length !== 1) throw new Error('INVALID_INPUT');
+    const pending = ((store.get('realtimePendingInvalidations') as Record<string, any> | undefined) || {});
+    delete pending[input.eventId];
+    store.set('realtimePendingInvalidations', pending);
+    return { applied: true };
+  }
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('INVALID_INPUT');
+  for (const forbidden of ['url', 'method', 'headers', 'bearer', 'token', 'path', 'storeKey']) {
+    if (Object.prototype.hasOwnProperty.call(input, forbidden)) throw new Error('INVALID_INPUT');
+  }
+  validateInput(operationId, input);
+  const operation = allowedOperations[operationId];
+  if (!operation) throw new Error('INVALID_OPERATION');
+  const headers: Record<string, string> = { 'content-type': 'application/json' };
+  const current = session();
+  if (operation.auth) { if (!current?.accessToken) throw new Error('AUTH_REQUIRED'); headers.authorization = `Bearer ${current.accessToken}`; }
+  if (operation.method !== 'GET') headers['idempotency-key'] = randomUUID();
+  const response = await fetch(`${apiBase()}${operation.path(input)}`, { method: operation.method, headers, body: operation.method === 'GET' ? undefined : JSON.stringify(input.body ?? input) });
+  const payload = response.status === 204 ? null : await response.json();
+  if (!response.ok) throw Object.assign(new Error(payload?.error?.code || 'REQUEST_FAILED'), { status: response.status, payload });
+  if (operationId === 'auth.desktopLogin') {
+    const s = payload.data.session;
+    const credential = payload.data.credential;
+    const principal = { id: credential.id, username: credential.username, descripcion: credential.descripcion, equiposAsignados: credential.equiposAsignados, sessionId: s.sessionId, authEpoch: s.authEpoch, tenantSlug: payload.data.tenantSlug, type: 'DESKTOP_CREDENTIAL' };
+    writeSession({ accessToken: s.accessToken, sessionId: s.sessionId, authEpoch: s.authEpoch, expiresAt: s.expiresAt });
+    store.set('principal', principal);
+    connectRealtime();
+    return principal;
+  }
+  if (operationId === 'auth.logout') { realtimeSocket?.disconnect(); clearSession(); }
+  return payload;
+});
 
 function createWindow() {
   const iconPath = app.isPackaged
@@ -51,6 +197,8 @@ function createWindow() {
   mainWindow.once('ready-to-show', () => {
     mainWindow?.show();
     mainWindow?.maximize();
+    const pending = ((store.get('realtimePendingInvalidations') as Record<string, any> | undefined) || {});
+    for (const frame of Object.values(pending)) mainWindow?.webContents.send('control-fallas:invalidation', frame);
   });
 
   mainWindow.on('closed', () => {
@@ -61,6 +209,10 @@ function createWindow() {
 // Inicializar app
 app.whenReady().then(() => {
   createWindow();
+  connectRealtime();
+  lifecycleTimer = setInterval(refreshLifecycle, 60_000);
+  lifecycleTimer.unref();
+  void refreshLifecycle();
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
@@ -71,32 +223,10 @@ app.whenReady().then(() => {
 
 // Cerrar cuando todas las ventanas estén cerradas (excepto en macOS)
 app.on('window-all-closed', () => {
+  if (lifecycleTimer) clearInterval(lifecycleTimer);
   if (process.platform !== 'darwin') {
     app.quit();
   }
 });
 
 // IPC Handlers para comunicación con el renderer
-
-// Guardar sesión
-ipcMain.handle('store:set', (event, key: string, value: any) => {
-  store.set(key, value);
-  return true;
-});
-
-// Obtener sesión
-ipcMain.handle('store:get', (event, key: string) => {
-  return store.get(key);
-});
-
-// Eliminar sesión
-ipcMain.handle('store:delete', (event, key: string) => {
-  store.delete(key);
-  return true;
-});
-
-// Limpiar todo el store
-ipcMain.handle('store:clear', () => {
-  store.clear();
-  return true;
-});

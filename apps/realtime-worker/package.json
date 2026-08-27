@@ -1,7 +1,7 @@
 {
-  "name": "@control-fallas/websocket",
+  "name": "@control-fallas/realtime-worker",
   "version": "1.0.0",
-  "description": "WebSocket server with socket.io for real-time events",
+  "description": "Realtime worker: Socket.IO and FCM delivery",
   "main": "src/index.js",
   "scripts": {
     "dev": "node --watch src/index.js",
@@ -13,6 +13,7 @@
     "socket.io": "^4.8.1",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
+    "firebase-admin": "^13.5.0",
     "@prisma/client": "^6.16.3",
     "next-auth": "^4.24.11",
     "prisma": "^6.16.3"

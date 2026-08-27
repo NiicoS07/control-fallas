@@ -1,0 +1,624 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/widgets.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:socket_io_client/socket_io_client.dart' as io;
+
+import 'api_service.dart';
+
+typedef QueryInvalidator =
+    Future<void> Function(Set<String> queryKeys, bool dirtyAll);
+typedef SessionRevokedHandler = Future<void> Function();
+typedef SensitiveCacheClearer = Future<void> Function();
+
+class _ScopeRegistration {
+  _ScopeRegistration(this.scopeType, this.resourceId, this.required);
+  final String scopeType;
+  final String? resourceId;
+  final bool required;
+  int references = 1;
+  String? canonicalScope;
+}
+
+class RealtimeService with WidgetsBindingObserver {
+  RealtimeService._();
+  static final RealtimeService instance = RealtimeService._();
+
+  static const origin = String.fromEnvironment(
+    'CF_SOCKET_ORIGIN',
+    defaultValue: 'https://control-fallas.dev',
+  );
+  static const _journalPrefix = 'realtime_event_journal_v1:';
+  static const _watermarksKey = 'realtime_aggregate_watermarks_v1';
+
+  final ApiService _api = ApiService();
+  final Map<String, QueryInvalidator> _invalidators = {};
+  final Map<String, SensitiveCacheClearer> _cacheClearers = {};
+  final Map<String, String> _scopeOwners = {};
+  final Map<String, _ScopeRegistration> _scopes = {
+    'tickets': _ScopeRegistration('tickets', null, true),
+  };
+  io.Socket? _socket;
+  Timer? _configTimer;
+  Timer? _effectiveTimer;
+  Timer? _pollTimer;
+  bool _foreground = true;
+  bool _authenticated = false;
+  bool _processing = false;
+  bool _recoveryRequested = false;
+  bool _resyncing = false;
+  bool _scopeResyncRequested = false;
+  final Set<String> _resyncBufferedKeys = {};
+  bool _resyncOverflow = false;
+  int _resyncFailureCount = 0;
+  int _resyncAttemptEpoch = 0;
+  Future<void> _journalQueue = Future<void>.value();
+  String _mode = 'rest_only';
+  int _configVersion = 0;
+  int _pollBackoffSeconds = 30;
+  Duration _serverClockOffset = Duration.zero;
+  SessionRevokedHandler? _sessionRevokedHandler;
+
+  void setSessionRevokedHandler(SessionRevokedHandler? handler) {
+    _sessionRevokedHandler = handler;
+  }
+
+  void registerInvalidator(String id, QueryInvalidator invalidator) {
+    _invalidators[id] = invalidator;
+  }
+
+  void unregisterInvalidator(String id) => _invalidators.remove(id);
+
+  void registerCacheClearer(String id, SensitiveCacheClearer clearer) {
+    _cacheClearers[id] = clearer;
+  }
+
+  void unregisterCacheClearer(String id) => _cacheClearers.remove(id);
+
+  void registerScope(
+    String ownerId,
+    String scopeType, {
+    String? resourceId,
+    bool required = false,
+  }) {
+    final token = '$scopeType:${resourceId ?? ''}';
+    final previous = _scopeOwners[ownerId];
+    if (previous == token) return;
+    if (previous != null) unregisterScope(ownerId);
+    _scopeOwners[ownerId] = token;
+    final existing = _scopes[token];
+    if (existing != null) {
+      existing.references++;
+    } else {
+      _scopes[token] = _ScopeRegistration(scopeType, resourceId, required);
+    }
+    if (_socket?.connected == true) unawaited(_resyncScopes());
+  }
+
+  void unregisterScope(String ownerId) {
+    final token = _scopeOwners.remove(ownerId);
+    if (token == null) return;
+    final registration = _scopes[token];
+    if (registration == null) return;
+    registration.references--;
+    if (registration.references > 0 || token == 'tickets') return;
+    _scopes.remove(token);
+    final canonical = registration.canonicalScope;
+    if (canonical != null && _socket?.connected == true) {
+      _socket!.emit('scope.unsubscribe', {
+        'schemaVersion': 1,
+        'requestId': DateTime.now().microsecondsSinceEpoch.toString(),
+        'canonicalScope': canonical,
+      });
+    }
+  }
+
+  Future<void> initialize() async {
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  Future<void> startSession() async {
+    _authenticated = true;
+    await refreshConfig();
+    await _recoverJournal();
+    await _api.registerOrRenewPushDevice();
+  }
+
+  Future<void> endSession() async {
+    _authenticated = false;
+    _configTimer?.cancel();
+    _effectiveTimer?.cancel();
+    _pollTimer?.cancel();
+    _disconnect();
+    await _clearSensitiveState();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _foreground = true;
+      unawaited(_resume());
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.detached) {
+      _foreground = false;
+      _disconnect();
+      _pollTimer?.cancel();
+    }
+  }
+
+  Future<void> _resume() async {
+    if (!_authenticated) return;
+    SessionRenewResult renewResult;
+    try {
+      renewResult = await _api.renewSession();
+    } catch (_) {
+      renewResult = SessionRenewResult.retryableFailure;
+    }
+    if (renewResult == SessionRenewResult.renewed) {
+      await refreshConfig();
+      await _api.registerOrRenewPushDevice();
+      await _recoverJournal();
+    } else if (renewResult == SessionRenewResult.revoked) {
+      await _handleSessionRevoked();
+    } else {
+      _mode = 'rest_only';
+      _startRestPolling();
+    }
+  }
+
+  Future<void> refreshConfig() async {
+    if (!_authenticated) return;
+    try {
+      final config = await _api.getRealtimeConfig();
+      if (config['_notModified'] != true) {
+        final serverTime = DateTime.tryParse('${config['serverTime'] ?? ''}');
+        if (serverTime != null) {
+          _serverClockOffset = serverTime.toUtc().difference(
+            DateTime.now().toUtc(),
+          );
+        }
+      }
+      final version = config['configVersion'] as int? ?? 0;
+      if (version >= _configVersion) {
+        _configVersion = version;
+        final requestedMode = config['mode'] == 'socket'
+            ? 'socket'
+            : 'rest_only';
+        final effectiveAt = DateTime.tryParse('${config['effectiveAt'] ?? ''}');
+        final serverNow = DateTime.now().toUtc().add(_serverClockOffset);
+        final delay = effectiveAt?.toUtc().difference(serverNow);
+        if (delay != null && delay.isNegative == false) {
+          _effectiveTimer?.cancel();
+          _effectiveTimer = Timer(delay, () {
+            _mode = requestedMode;
+            unawaited(refreshConfig());
+          });
+        } else {
+          _mode = requestedMode;
+        }
+      }
+    } catch (_) {
+      _mode = 'rest_only';
+    }
+    _configTimer?.cancel();
+    _configTimer = Timer(const Duration(seconds: 60), refreshConfig);
+    if (_mode == 'socket' && _foreground) {
+      await _connect();
+    } else {
+      _disconnect();
+      _startRestPolling();
+    }
+  }
+
+  Future<void> _connect() async {
+    _pollTimer?.cancel();
+    final token = await _api.getToken();
+    if (token == null || !_foreground || !_authenticated) return;
+    _disconnect();
+    final socket = io.io(
+      origin,
+      io.OptionBuilder()
+          .setTransports(['websocket'])
+          .disableAutoConnect()
+          // The app already drives reconnection explicitly (app-lifecycle
+          // resume, config refresh, error handlers below), so the library's
+          // own auto-reconnect is redundant.
+          .disableReconnection()
+          // socket_io_client caches one Manager per origin (see
+          // socket_io_client.dart's top-level `cache` map) and only reuses
+          // it across `io.io()` calls, auth payload included, unless
+          // forceNew is set. Without this, every reconnect after the first
+          // silently resends the ORIGINAL (by-then-revoked) login token
+          // regardless of the fresh token passed here, and the server
+          // rejects it with AUTH_REVOKED.
+          .enableForceNew()
+          .setAuth({
+            // The realtime worker reads socket.handshake.auth.token (see
+            // apps/realtime-worker/src/index.js authenticate()) — the same
+            // key the web client uses in providers/socket.ts.
+            'token': token,
+            'clientKind': 'flutter',
+            'clientVersion': '1.0.0',
+            'contractVersion': 1,
+            'installationId': await _api.getInstallationId(),
+          })
+          .build(),
+    );
+    _socket = socket;
+    socket.onConnect((_) => unawaited(_resyncScopes()));
+    socket.on('domain.event', (data) {
+      if (data is Map)
+        unawaited(
+          ingestEvent(Map<String, dynamic>.from(data), source: 'socket'),
+        );
+    });
+    socket.on('session.revoked', (payload) {
+      if (payload is List && payload.isNotEmpty && payload.last is Function) {
+        (payload.last as Function).call({'schemaVersion': 1, 'received': true});
+      }
+      unawaited(_handleSessionRevoked());
+    });
+    socket.on('realtime.config.changed', (_) => unawaited(refreshConfig()));
+    socket.onConnectError((error) {
+      if (_isAuthReject(error)) {
+        unawaited(_handleSessionRevoked());
+      } else {
+        _fallBackToRestOnly();
+      }
+    });
+    socket.onError((_) => _fallBackToRestOnly());
+    socket.onDisconnect((_) {
+      if (_foreground && _authenticated) _fallBackToRestOnly();
+    });
+    socket.connect();
+  }
+
+  Future<void> _resyncScopes() async {
+    final socket = _socket;
+    if (socket == null || !socket.connected) return;
+    if (_resyncing) {
+      _scopeResyncRequested = true;
+      return;
+    }
+    _resyncing = true;
+    final attemptEpoch = ++_resyncAttemptEpoch;
+    _scopeResyncRequested = false;
+    _resyncBufferedKeys.clear();
+    _resyncOverflow = false;
+    try {
+      await Future.any([
+        () async {
+          for (final registration in _scopes.values.toList()) {
+            if (!identical(_socket, socket) || !socket.connected) return;
+            final ack = await _subscribe(socket, registration);
+            if (attemptEpoch != _resyncAttemptEpoch) return;
+            if (ack['accepted'] != true) {
+              if (registration.required)
+                throw StateError('REQUIRED_SCOPE_REJECTED');
+              continue;
+            }
+            registration.canonicalScope = ack['canonicalScope']?.toString();
+            final ackKeys = ack['queryKeys'];
+            if (ackKeys is List)
+              _resyncBufferedKeys.addAll(ackKeys.map((e) => e.toString()));
+            if (_resyncBufferedKeys.length > 1000) _resyncOverflow = true;
+          }
+          if (attemptEpoch != _resyncAttemptEpoch ||
+              !identical(_socket, socket) ||
+              _mode != 'socket')
+            return;
+          if (_resyncOverflow) throw StateError('RESYNC_OVERFLOW');
+          await _invalidateAll();
+        }(),
+        Future<void>.delayed(
+          const Duration(seconds: 30),
+          () => throw TimeoutException('RESYNC_TIMEOUT'),
+        ),
+      ]);
+      _resyncFailureCount = 0;
+    } catch (error) {
+      if (_resyncAttemptEpoch == attemptEpoch) _resyncAttemptEpoch++;
+      if (error.toString().contains('REQUIRED_SCOPE_REJECTED')) {
+        _fallBackToRestOnly();
+      } else {
+        _resyncFailureCount++;
+        await _invalidateAll();
+        if (_resyncFailureCount >= 2) {
+          _fallBackToRestOnly();
+        } else {
+          _scopeResyncRequested = true;
+        }
+      }
+    } finally {
+      _resyncing = false;
+      await _recoverJournal();
+      if (_scopeResyncRequested && _socket?.connected == true) {
+        unawaited(_resyncScopes());
+      }
+    }
+  }
+
+  Future<Map<String, dynamic>> _subscribe(
+    io.Socket socket,
+    _ScopeRegistration registration,
+  ) {
+    final completer = Completer<Map<String, dynamic>>();
+    socket.emitWithAck(
+      'scope.subscribe',
+      {
+        'schemaVersion': 1,
+        'requestId': DateTime.now().microsecondsSinceEpoch.toString(),
+        'scopeType': registration.scopeType,
+        if (registration.resourceId != null)
+          'resourceId': registration.resourceId,
+      },
+      ack: (ack) {
+        if (!completer.isCompleted) {
+          completer.complete(
+            ack is Map ? Map<String, dynamic>.from(ack) : {'accepted': false},
+          );
+        }
+      },
+    );
+    return completer.future.timeout(const Duration(seconds: 5));
+  }
+
+  void _disconnect() {
+    _resyncAttemptEpoch++;
+    final socket = _socket;
+    _socket = null;
+    socket?.clearListeners();
+    socket?.disconnect();
+    socket?.dispose();
+  }
+
+  Future<void> _handleSessionRevoked() async {
+    await endSession();
+    await _sessionRevokedHandler?.call();
+  }
+
+  void _startRestPolling() {
+    if (!_foreground || !_authenticated) return;
+    _pollTimer?.cancel();
+    unawaited(_runRestPoll());
+  }
+
+  void _fallBackToRestOnly() {
+    _mode = 'rest_only';
+    _disconnect();
+    _startRestPolling();
+  }
+
+  bool _isAuthReject(dynamic error) {
+    final text = error.toString();
+    return const [
+      'AUTH_REQUIRED',
+      'AUTH_EXPIRED',
+      'AUTH_REVOKED',
+      'PRINCIPAL_INACTIVE',
+      'CONTRACT_UNSUPPORTED',
+    ].any(text.contains);
+  }
+
+  Future<void> _runRestPoll() async {
+    if (!_foreground || !_authenticated || _mode != 'rest_only') return;
+    try {
+      await _invalidateAll();
+      _pollBackoffSeconds = 30;
+    } catch (_) {
+      final nextBackoff = _pollBackoffSeconds * 2;
+      _pollBackoffSeconds = nextBackoff > 120 ? 120 : nextBackoff;
+    }
+    if (!_foreground || !_authenticated || _mode != 'rest_only') return;
+    final jitterMs = DateTime.now().millisecondsSinceEpoch % 3000;
+    _pollTimer = Timer(
+      Duration(seconds: _pollBackoffSeconds, milliseconds: jitterMs),
+      () => unawaited(_runRestPoll()),
+    );
+  }
+
+  Future<bool> ingestPushData(Map<String, dynamic> data) async {
+    if (!await _api.matchesPushAudience(data)) return false;
+    final eventId = data['eventId']?.toString();
+    if (eventId == null || eventId.isEmpty) return false;
+    final queryKeysRaw = data['queryKeys'];
+    dynamic queryKeys = queryKeysRaw;
+    if (queryKeysRaw is String) {
+      try {
+        queryKeys = jsonDecode(queryKeysRaw);
+      } catch (_) {
+        queryKeys = const <String>[];
+      }
+    }
+    return ingestEvent({
+      'schemaVersion': 1,
+      'eventId': eventId,
+      'type': data['type'] ?? 'PushInvalidation',
+      'aggregate': {
+        'type': data['aggregateType'] ?? 'unknown',
+        'id': data['aggregateId'] ?? 'unknown',
+        'version': int.tryParse('${data['aggregateVersion'] ?? 0}') ?? 0,
+      },
+      'changeKinds': const <String>[],
+      'queryKeys': queryKeys is List && queryKeys.isNotEmpty
+          ? queryKeys
+          : const <String>['*'],
+      'occurredAt':
+          data['occurredAt'] ?? DateTime.now().toUtc().toIso8601String(),
+    }, source: 'fcm');
+  }
+
+  Future<bool> ingestEvent(
+    Map<String, dynamic> frame, {
+    required String source,
+  }) async {
+    if (frame['schemaVersion'] != 1 || frame['eventId'] is! String)
+      return false;
+    if (_resyncing && frame['queryKeys'] is List) {
+      _resyncBufferedKeys.addAll(
+        (frame['queryKeys'] as List).map((e) => e.toString()),
+      );
+      if (_resyncBufferedKeys.length > 1000) _resyncOverflow = true;
+    }
+    var accepted = false;
+    await _withJournalLock(() async {
+      final asyncPrefs = SharedPreferencesAsync();
+      final id = frame['eventId'] as String;
+      final key = '$_journalPrefix$id';
+      final current = _readMap(await asyncPrefs.getString(key));
+      if (current['state'] == 'APPLIED') return;
+      await asyncPrefs.setString(
+        key,
+        jsonEncode({
+          'state': 'RECEIVED',
+          'frame': frame,
+          'source': source,
+          'receivedAt': DateTime.now().toUtc().toIso8601String(),
+        }),
+      );
+      accepted = true;
+    });
+    if (!accepted) return false;
+    await _recoverJournal();
+    return true;
+  }
+
+  Future<bool> recordPushFromBackground(Map<String, dynamic> data) async {
+    if (!await _api.matchesPushAudience(data)) return false;
+    final eventId = data['eventId']?.toString();
+    if (eventId == null || eventId.isEmpty) return false;
+    var accepted = false;
+    await _withJournalLock(() async {
+      final asyncPrefs = SharedPreferencesAsync();
+      final key = '$_journalPrefix$eventId';
+      if (await asyncPrefs.containsKey(key)) return;
+      await asyncPrefs.setString(
+        key,
+        jsonEncode({
+          'state': 'RECEIVED',
+          'source': 'fcm',
+          'receivedAt': DateTime.now().toUtc().toIso8601String(),
+          'frame': {
+            'schemaVersion': 1,
+            'eventId': eventId,
+            'type': 'PushInvalidation',
+            'aggregate': {'type': 'unknown', 'id': 'unknown', 'version': 0},
+            'changeKinds': const <String>[],
+            'queryKeys': const <String>['*'],
+            'occurredAt': DateTime.now().toUtc().toIso8601String(),
+          },
+        }),
+      );
+      accepted = true;
+    });
+    return accepted;
+  }
+
+  Future<void> _recoverJournal() async {
+    await _withJournalLock(_recoverJournalLocked);
+  }
+
+  Future<void> _recoverJournalLocked() async {
+    if (_resyncing) {
+      _recoveryRequested = true;
+      return;
+    }
+    if (_processing) {
+      _recoveryRequested = true;
+      return;
+    }
+    _processing = true;
+    try {
+      do {
+        _recoveryRequested = false;
+        final prefs = await SharedPreferences.getInstance();
+        final asyncPrefs = SharedPreferencesAsync();
+        final watermarks = _readMap(prefs.getString(_watermarksKey));
+        final cutoff = DateTime.now().toUtc().subtract(const Duration(days: 7));
+        final journalKeys = (await asyncPrefs.getKeys())
+            .where((key) => key.startsWith(_journalPrefix))
+            .toList();
+        for (final journalKey in journalKeys) {
+          final record = _readMap(await asyncPrefs.getString(journalKey));
+          if (record['state'] == 'APPLIED') {
+            final appliedAt = DateTime.tryParse('${record['appliedAt'] ?? ''}');
+            if (appliedAt != null && appliedAt.isBefore(cutoff)) {
+              await asyncPrefs.remove(journalKey);
+            }
+            continue;
+          }
+          if (record['frame'] is! Map) continue;
+          try {
+            final frame = Map<String, dynamic>.from(record['frame'] as Map);
+            record['state'] = 'PENDING';
+            await asyncPrefs.setString(journalKey, jsonEncode(record));
+            final keys = ((frame['queryKeys'] as List?) ?? const [])
+                .map((e) => e.toString())
+                .toSet();
+            await _invalidate(keys, keys.contains('*'));
+            record['state'] = 'INVALIDATIONS_APPLIED';
+            await asyncPrefs.setString(journalKey, jsonEncode(record));
+            final aggregate = frame['aggregate'];
+            if (aggregate is Map) {
+              final key = '${aggregate['type']}:${aggregate['id']}';
+              final version = aggregate['version'] as int? ?? 0;
+              final previous = watermarks[key] as int? ?? 0;
+              if (version > previous + 1) await _invalidateAll();
+              if (version > previous) watermarks[key] = version;
+            }
+            record['state'] = 'APPLIED';
+            record['appliedAt'] = DateTime.now().toUtc().toIso8601String();
+            record.remove('lastError');
+            await prefs.setString(_watermarksKey, jsonEncode(watermarks));
+            await asyncPrefs.setString(journalKey, jsonEncode(record));
+          } catch (error) {
+            record['lastError'] = error.toString();
+            await asyncPrefs.setString(journalKey, jsonEncode(record));
+            break;
+          }
+        }
+      } while (_recoveryRequested);
+    } finally {
+      _processing = false;
+    }
+  }
+
+  Future<T> _withJournalLock<T>(Future<T> Function() action) {
+    final operation = _journalQueue.then<T>((_) => action());
+    _journalQueue = operation.then<void>((_) {}, onError: (_, __) {});
+    return operation;
+  }
+
+  Future<void> _invalidateAll() => _invalidate(const {'*'}, true);
+
+  Future<void> _invalidate(Set<String> keys, bool dirtyAll) async {
+    final invalidators = _invalidators.values.toList();
+    for (var index = 0; index < invalidators.length; index += 4) {
+      final end = (index + 4 < invalidators.length)
+          ? index + 4
+          : invalidators.length;
+      await Future.wait(
+        invalidators.sublist(index, end).map((fn) => fn(keys, dirtyAll)),
+      );
+    }
+  }
+
+  Future<void> _clearSensitiveState() async {
+    for (final clearer in _cacheClearers.values.toList()) {
+      await clearer();
+    }
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('map_pisos_cache');
+  }
+
+  Map<String, dynamic> _readMap(String? value) {
+    if (value == null) return <String, dynamic>{};
+    try {
+      return Map<String, dynamic>.from(jsonDecode(value) as Map);
+    } catch (_) {
+      return <String, dynamic>{};
+    }
+  }
+}

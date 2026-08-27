@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, AlertCircle, Send, Cpu, Edit3 } from 'lucide-react';
-import { getApiUrl } from '../config/api';
-import { getRealtimeClient } from '../lib/realtime';
+import { invoke } from '../lib/ipc';
 
 interface TipoFalla {
   id: number;
@@ -34,7 +33,6 @@ interface ReporteFallaModalProps {
   slots?: Slot[]; // Para modo múltiple
   onClose: () => void;
   onSuccess: () => void;
-  userToken?: string;
   tiposFallaCache?: TipoFalla[];
 }
 
@@ -44,8 +42,7 @@ interface EquipoFalla {
   descripcion: string;
 }
 
-function ReporteFallaModal({ slot, slots, onClose, onSuccess, userToken, tiposFallaCache = [] }: ReporteFallaModalProps) {
-  const API_URL = getApiUrl();
+function ReporteFallaModal({ slot, slots, onClose, onSuccess, tiposFallaCache = [] }: ReporteFallaModalProps) {
   const [tiposFalla, setTiposFalla] = useState<TipoFalla[]>(tiposFallaCache);
   const [loadingTipos, setLoadingTipos] = useState(tiposFallaCache.length === 0);
   const [submitting, setSubmitting] = useState(false);
@@ -85,11 +82,7 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, userToken, tiposFa
       }
 
       try {
-        const response = await fetch(`${API_URL}/api/tipos-falla`);
-        if (response.ok) {
-          const data = await response.json();
-          setTiposFalla(data);
-        }
+        setTiposFalla(await invoke<TipoFalla[]>('catalog.failureTypes.list'));
       } catch (err) {
         console.error('Error al cargar tipos de falla:', err);
       } finally {
@@ -98,7 +91,7 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, userToken, tiposFa
     }
 
     fetchTiposFalla();
-  }, [API_URL, tiposFallaCache]);
+  }, [tiposFallaCache]);
 
   const updateEquipoFalla = (index: number, field: keyof EquipoFalla, value: any) => {
     setEquiposFallas(prev => {
@@ -116,43 +109,11 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, userToken, tiposFa
       setSubmitting(true);
 
       try {
-        const headers: HeadersInit = {
-          'Content-Type': 'application/json',
-        };
-
-        if (userToken) {
-          headers['Authorization'] = `Bearer ${userToken}`;
-        }
-
-        const response = await fetch(`${API_URL}/api/tickets`, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({
+        await invoke('ticket.create', { body: {
             equipos: equiposFallas,
             titulo: tituloTicket.trim(),
             descripcionGeneral: descripcionGeneral.trim(),
-          }),
-        });
-
-        if (!response.ok) {
-          const errorData = await response.json();
-          const errorMsg = errorData.details
-            ? `${errorData.error}: ${errorData.details}`
-            : (errorData.error || 'Error al crear el reporte');
-          throw new Error(errorMsg);
-        }
-
-        // Éxito! Emitir evento de actualización
-        try {
-          const realtimeClient = getRealtimeClient();
-          realtimeClient.publish('equipos-updated', {
-            type: 'ticket-created',
-            timestamp: Date.now()
-          });
-          console.log('📢 Desktop: Evento publicado - ticket creado');
-        } catch (e) {
-          console.warn('No se pudo publicar evento:', e);
-        }
+          } });
 
         onSuccess();
         onClose();
@@ -167,45 +128,13 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, userToken, tiposFa
       setSubmitting(true);
 
       try {
-        const headers: HeadersInit = {
-          'Content-Type': 'application/json',
-        };
-
-        if (userToken) {
-          headers['Authorization'] = `Bearer ${userToken}`;
-        }
-
-        const response = await fetch(`${API_URL}/api/tickets`, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({
+        await invoke('ticket.create', { body: {
             equipos: [{
               equipoId: equipo!.id,
               tipoFallaId,
               descripcion: descripcion.trim(),
             }],
-          }),
-        });
-
-        if (!response.ok) {
-          const errorData = await response.json();
-          const errorMsg = errorData.details
-            ? `${errorData.error}: ${errorData.details}`
-            : (errorData.error || 'Error al crear el reporte');
-          throw new Error(errorMsg);
-        }
-
-        // Éxito! Emitir evento de actualización
-        try {
-          const realtimeClient = getRealtimeClient();
-          realtimeClient.publish('equipos-updated', {
-            type: 'ticket-created',
-            timestamp: Date.now()
-          });
-          console.log('📢 Desktop: Evento publicado - ticket creado (individual)');
-        } catch (e) {
-          console.warn('No se pudo publicar evento:', e);
-        }
+          } });
 
         onSuccess();
         onClose();
@@ -624,4 +553,3 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, userToken, tiposFa
 }
 
 export default ReporteFallaModal;
-

@@ -1,0 +1,626 @@
+{
+  "$schema": "./semantic-validator-schema-v1.json",
+  "schemaVersion": 1,
+  "validatorId": "realtime-acceptance-semantic-v1",
+  "command": [
+    "node",
+    "acceptance/validate-realtime-manifest.mjs",
+    "--manifest",
+    "artifacts/realtime-websocket-migration/acceptance-manifest/manifest-v1.json",
+    "--catalog",
+    "artifacts/realtime-websocket-migration/acceptance-manifest/operation-fixtures-v1.json",
+    "--evidence-dir",
+    "evidence",
+    "--rules",
+    "artifacts/realtime-websocket-migration/acceptance-manifest/semantic-validator-v1.json",
+    "--run-negative-fixtures",
+    "--output",
+    "evidence/semantic-validation.json"
+  ],
+  "successExitCode": 0,
+  "failureExitCode": 1,
+  "rules": [
+    {
+      "id": "GLOBAL_ORDER_CANONICAL",
+      "inputs": [
+        "manifest.requestSchedule.globalOrder",
+        "expanded-requests.json"
+      ],
+      "requirement": "globalOrder equals the literal canonical comparator and expansion is sorted by that comparator"
+    },
+    {
+      "id": "IDENTIFIERS_UNIQUE_RESOLVABLE",
+      "inputs": [
+        "manifest-v1.json",
+        "operation-fixtures-v1.json",
+        "manifest.namespaceRegistry",
+        "producer outputs[]"
+      ],
+      "requirement": "all action/checkpoint/program ids, refs, commandRefs, sourceRequests, handles, faultHandles, afterAction, afterEvidence and canonical output refs are unique where declared, resolve exactly once, and consume a compatible declared type"
+    },
+    {
+      "id": "OUTPUT_PRODUCERS_TYPED",
+      "inputs": [
+        "manifest.namespaceRegistry",
+        "manifest.systemScenarios.actions.outputs",
+        "manifest.checkpoints.outputs",
+        "manifest.hmacFixtures"
+      ],
+      "requirement": "enumerate every canonical producer/output; harness, checkpoint and HTTP outputs required by a consumer exist exactly once, use a closed output type, match literal/domain/hash contracts, and no consumer reads an undeclared field; every derivation declares kind identity or sha256 and its resolved source type is admitted by namespaceRegistry.derivationCompatibility for that kind, so identity copies an equal-typed value and sha256 recomputes lowercase-hex SHA-256 over source bytes"
+    },
+    {
+      "id": "CHECKPOINTS_CLOSED",
+      "inputs": [
+        "manifest.checkpoints",
+        "manifest.systemScenarios",
+        "manifest.faults"
+      ],
+      "requirement": "every afterEvidence and raw.faultHandle resolves to exactly one checkpoint id whose target is the consuming action/request"
+    },
+    {
+      "id": "ORDINALS_CONTIGUOUS",
+      "inputs": [
+        "expanded-requests.json",
+        "timeline.jsonl"
+      ],
+      "requirement": "globalPhysicalOrdinal is unique and exactly 1..271; each HTTP timeline row maps one-to-one to an expanded request"
+    },
+    {
+      "id": "HTTP_OUTCOME_EXCLUSIVE",
+      "inputs": [
+        "expanded-requests.json",
+        "timeline.jsonl"
+      ],
+      "requirement": "every HTTP row has exactly one of status or transport and matches the corresponding expected status/transport"
+    },
+    {
+      "id": "TIMESTAMPS_MONOTONIC",
+      "inputs": [
+        "timeline.jsonl"
+      ],
+      "requirement": "scheduledAtMillis <= startedAtMillis <= finishedAtMillis per HTTP/action and global evidence seals are monotonic"
+    },
+    {
+      "id": "EXPECTATIONS_PASSED",
+      "inputs": [
+        "timeline.jsonl"
+      ],
+      "requirement": "every HTTP expectedMatched is true and every assertion passed is true"
+    },
+    {
+      "id": "PASS_REQUIRES_COMPLETE_EVIDENCE",
+      "inputs": [
+        "result.json",
+        "manifest.requiredEvidence",
+        "timeline.jsonl"
+      ],
+      "requirement": "result PASS requires evidenceComplete true and one sealed valid artifact for every required/scenario evidence declaration"
+    },
+    {
+      "id": "COUNTS_AND_DELTAS_RECONCILE",
+      "inputs": [
+        "manifest.expectedCounts",
+        "expanded-requests.json",
+        "timeline.jsonl",
+        "reconciliation.json"
+      ],
+      "requirement": "lane counts, HTTP totals, stateMutationDelta=201, commandOutcomeDelta=210, command2xx=201 and command4xx=9 reconcile exactly; auth.renew and auth.logout each contribute one 2xx outcome and one committed session mutation and their Idempotency-Key replays contribute zero"
+    },
+    {
+      "id": "DELIVERY_MULTISET_EXACT",
+      "inputs": [
+        "expected-deliveries.json",
+        "reconciliation.json"
+      ],
+      "requirement": "actual and expected multisets of (eventRef,eventId,sink,destinationKey,orderingKey) are equal with no missing or extra rows, including authorized destinations"
+    },
+    {
+      "id": "NO_MISSING_EVIDENCE",
+      "inputs": [
+        "manifest-v1.json",
+        "timeline.jsonl",
+        "result.json"
+      ],
+      "requirement": "no required action, assertion, checkpoint observation, HTTP row, expected delivery, schema validation or evidence file is absent"
+    },
+    {
+      "id": "ACTION_EXIT_CODES_MATCH_EXPECTED",
+      "inputs": [
+        "manifest.systemScenarios.actions",
+        "manifest.setupActions",
+        "manifest.cleanupActions",
+        "timeline.jsonl"
+      ],
+      "requirement": "every runHarness/runFixture timeline row carries expectedExitCode equal to the expectedExitCode declared by its resolved manifest action and an exitCode equal to that expectedExitCode; any mismatch fails the run regardless of outcome, HTTP status or assertion results"
+    },
+    {
+      "id": "EVENT_MULTISET_EXACT",
+      "inputs": [
+        "expected-events.json",
+        "actual-events.json",
+        "reconciliation.json",
+        "manifest.expectedEventsOracle"
+      ],
+      "requirement": "consume the immutable oracle seal: expected-events.json.events and actual-events.json.events each hold exactly 355 closed rows; recompute every row's eventFrameSha256 on BOTH sides from the RFC8785 canonical EventFrame built from that row's own fields and reject any row whose stored hash differs; canonicalize each row as RFC8785 JSON UTF-8 plus LF sorted by eventRef,eventId,type,aggregate.type,aggregate.id,aggregate.version and SHA-256 the concatenation preserving duplicates; the two multisets are equal field by field including type, aggregate.version, changeKinds, queryKeys, occurredAt and eventFrameSha256, with reconciliation.eventMultiset.missing=[], extra=[], expectedSha256=actualSha256, frameHashesRecomputed=true, oracleSealSha256 equal to expected-events.json.sealSha256 and exact=true"
+    },
+    {
+      "id": "EXPECTED_ORACLE_PRESEALED",
+      "inputs": [
+        "manifest.expectedEventsOracle",
+        "operation-fixtures-v1.json",
+        "seed-fixture-v1.json",
+        "expected-events.json",
+        "actual-events.json",
+        "timeline.jsonl",
+        "reconciliation.json"
+      ],
+      "requirement": "expected-events.json.provenance.source is pre-sealed-oracle with observedInputsUsed=0, sealedInPhase=setupActionsAndBaseline and sealedAtMillis strictly earlier than the first soak command in timeline.jsonl; its four input digests equal the actual SHA-256 of manifest, catalog, seed and the baseline version snapshot; sealSha256 recomputes from the sealed events array; the validator INDEPENDENTLY re-derives all 355 rows from manifest.expectedEventsOracle.allowedInputs using the declared fieldProvenance rules and requires byte equality with the sealed array, publishing the result as reconciliation.eventMultiset.oracleRederivedSha256, so a runner cannot project observed rows into the expected side even when it mutates both sides identically; actual-events.json.provenance.source is postgres-outbox-and-accept-ledger with extractedAfterPhase=soak, frameHashRecomputed=true and extractedAtMillis after the last soak command; any forbiddenInputs read while building the expected side fails the run"
+    }
+  ],
+  "negativeFixtures": [
+    {
+      "id": "negative.global-order-mutated",
+      "mutation": {
+        "op": "replace",
+        "target": "manifest.requestSchedule.globalOrder",
+        "value": "source order"
+      },
+      "expectedErrors": [
+        "GLOBAL_ORDER_CANONICAL"
+      ]
+    },
+    {
+      "id": "negative.duplicate-ordinal",
+      "mutation": {
+        "op": "copy",
+        "target": "expanded-requests[1].globalPhysicalOrdinal",
+        "from": "expanded-requests[0].globalPhysicalOrdinal"
+      },
+      "expectedErrors": [
+        "ORDINALS_CONTIGUOUS"
+      ]
+    },
+    {
+      "id": "negative.unresolved-checkpoint",
+      "mutation": {
+        "op": "replace",
+        "target": "manifest.systemScenarios[2].actions[1].raw.faultHandle",
+        "value": "checkpoint.missing"
+      },
+      "expectedErrors": [
+        "IDENTIFIERS_UNIQUE_RESOLVABLE",
+        "CHECKPOINTS_CLOSED"
+      ]
+    },
+    {
+      "id": "negative.dual-http-outcome",
+      "mutation": {
+        "op": "add",
+        "target": "timeline.http[0].transport",
+        "value": "timeout"
+      },
+      "expectedErrors": [
+        "HTTP_OUTCOME_EXCLUSIVE"
+      ]
+    },
+    {
+      "id": "negative.timestamp-regression",
+      "mutation": {
+        "op": "replace",
+        "target": "timeline.http[0].finishedAtMillis",
+        "value": -1
+      },
+      "expectedErrors": [
+        "TIMESTAMPS_MONOTONIC"
+      ]
+    },
+    {
+      "id": "negative.expected-mismatch",
+      "mutation": {
+        "op": "replace",
+        "target": "timeline.http[0].expectedMatched",
+        "value": false
+      },
+      "expectedErrors": [
+        "EXPECTATIONS_PASSED"
+      ]
+    },
+    {
+      "id": "negative.assertion-failed",
+      "mutation": {
+        "op": "replace",
+        "target": "timeline.assertion[0].passed",
+        "value": false
+      },
+      "expectedErrors": [
+        "EXPECTATIONS_PASSED"
+      ]
+    },
+    {
+      "id": "negative.pass-incomplete",
+      "mutation": {
+        "op": "replace",
+        "target": "result.evidenceComplete",
+        "value": false
+      },
+      "expectedErrors": [
+        "PASS_REQUIRES_COMPLETE_EVIDENCE"
+      ]
+    },
+    {
+      "id": "negative.count-delta",
+      "mutation": {
+        "op": "replace",
+        "target": "reconciliation.commandOutcomes",
+        "value": 207
+      },
+      "expectedErrors": [
+        "COUNTS_AND_DELTAS_RECONCILE"
+      ]
+    },
+    {
+      "id": "negative.missing-evidence",
+      "mutation": {
+        "op": "remove",
+        "target": "sealedEvidence.expected-deliveries.json"
+      },
+      "expectedErrors": [
+        "PASS_REQUIRES_COMPLETE_EVIDENCE",
+        "NO_MISSING_EVIDENCE"
+      ]
+    },
+    {
+      "id": "negative.extra-authorized-delivery",
+      "mutation": {
+        "op": "add",
+        "target": "actualDeliveries[-]",
+        "value": {
+          "eventRef": "program.1.event.1",
+          "eventId": "00000000-0000-4000-8000-000000000001",
+          "sink": "socket",
+          "destinationKey": "role:admin",
+          "orderingKey": "TICKET:00000000-0000-4000-8000-000000000002"
+        }
+      },
+      "expectedErrors": [
+        "DELIVERY_MULTISET_EXACT"
+      ]
+    },
+    {
+      "id": "negative.harness-output-missing",
+      "mutation": {
+        "op": "remove",
+        "target": "manifest.systemScenarios[id=resync.dirtyAll-client-journal-crash].actions[id=client.inject-order].outputs[name=eventV8]"
+      },
+      "expectedErrors": [
+        "IDENTIFIERS_UNIQUE_RESOLVABLE",
+        "OUTPUT_PRODUCERS_TYPED"
+      ]
+    },
+    {
+      "id": "negative.harness-output-wrong-type",
+      "mutation": {
+        "op": "replace",
+        "target": "manifest.systemScenarios[id=resync.dirtyAll-client-journal-crash].actions[id=client.inject-order].outputs[name=eventV8].type",
+        "value": "binaryResponseBody"
+      },
+      "expectedErrors": [
+        "OUTPUT_PRODUCERS_TYPED"
+      ]
+    },
+    {
+      "id": "negative.checkpoint-output-missing",
+      "mutation": {
+        "op": "remove",
+        "target": "manifest.checkpoints[id=checkpoint.socket-emitted-before-mark].outputs[name=eventFrameBytes]"
+      },
+      "expectedErrors": [
+        "IDENTIFIERS_UNIQUE_RESOLVABLE",
+        "OUTPUT_PRODUCERS_TYPED"
+      ]
+    },
+    {
+      "id": "negative.checkpoint-output-wrong-type",
+      "mutation": {
+        "op": "replace",
+        "target": "manifest.checkpoints[id=checkpoint.socket-emitted-before-mark].outputs[name=eventFrameBytes].type",
+        "value": "uuid"
+      },
+      "expectedErrors": [
+        "OUTPUT_PRODUCERS_TYPED"
+      ]
+    },
+    {
+      "id": "negative.http-output-missing",
+      "mutation": {
+        "op": "remove",
+        "target": "manifest.systemScenarios[id=qr.multi-equipment-cas-replay].actions[id=qr.retry].outputs[name=response]"
+      },
+      "expectedErrors": [
+        "IDENTIFIERS_UNIQUE_RESOLVABLE",
+        "OUTPUT_PRODUCERS_TYPED"
+      ]
+    },
+    {
+      "id": "negative.http-output-wrong-type",
+      "mutation": {
+        "op": "replace",
+        "target": "manifest.systemScenarios[id=qr.multi-equipment-cas-replay].actions[id=qr.retry].outputs[name=response].type",
+        "value": "httpHeaders"
+      },
+      "expectedErrors": [
+        "OUTPUT_PRODUCERS_TYPED"
+      ]
+    },
+    {
+      "id": "negative.derivation-kind-unknown",
+      "mutation": {
+        "op": "replace",
+        "target": "manifest.systemScenarios[id=qr.multi-equipment-cas-replay].actions[id=qr.retry].outputs[name=responseSha256].derivation.kind",
+        "value": "copy"
+      },
+      "expectedErrors": [
+        "OUTPUT_PRODUCERS_TYPED"
+      ]
+    },
+    {
+      "id": "negative.derivation-identity-on-hashed-source",
+      "mutation": {
+        "op": "replace",
+        "target": "manifest.systemScenarios[id=qr.multi-equipment-cas-replay].actions[id=qr.retry].outputs[name=responseSha256].derivation.kind",
+        "value": "identity"
+      },
+      "expectedErrors": [
+        "OUTPUT_PRODUCERS_TYPED"
+      ]
+    },
+    {
+      "id": "negative.derivation-sha256-on-sha256-source",
+      "mutation": {
+        "op": "replace",
+        "target": "manifest.checkpoints[id=checkpoint.socket-emitted-before-mark].outputs[name=eventFrameSha256].derivation.kind",
+        "value": "sha256"
+      },
+      "expectedErrors": [
+        "OUTPUT_PRODUCERS_TYPED"
+      ]
+    },
+    {
+      "id": "negative.harness-exit-mismatch",
+      "mutation": {
+        "op": "replace",
+        "target": "timeline.action[sourceRef=android.fcm-data-only-no-realtime.firebase.gate-fixtures].exitCode",
+        "value": 1
+      },
+      "expectedErrors": [
+        "ACTION_EXIT_CODES_MATCH_EXPECTED"
+      ]
+    },
+    {
+      "id": "negative.event-type-mismatch",
+      "mutation": {
+        "op": "replace",
+        "target": "actualEvents[0].type",
+        "value": "TicketChanged"
+      },
+      "expectedErrors": [
+        "EVENT_MULTISET_EXACT"
+      ]
+    },
+    {
+      "id": "negative.event-version-mismatch",
+      "mutation": {
+        "op": "replace",
+        "target": "actualEvents[0].aggregate.version",
+        "value": 99
+      },
+      "expectedErrors": [
+        "EVENT_MULTISET_EXACT"
+      ]
+    },
+    {
+      "id": "negative.event-change-kinds-mismatch",
+      "mutation": {
+        "op": "replace",
+        "target": "actualEvents[0].changeKinds",
+        "value": [
+          "status"
+        ]
+      },
+      "expectedErrors": [
+        "EVENT_MULTISET_EXACT"
+      ]
+    },
+    {
+      "id": "negative.event-query-keys-mismatch",
+      "mutation": {
+        "op": "replace",
+        "target": "actualEvents[0].queryKeys",
+        "value": [
+          "tickets:list"
+        ]
+      },
+      "expectedErrors": [
+        "EVENT_MULTISET_EXACT"
+      ]
+    },
+    {
+      "id": "negative.event-frame-hash-mismatch",
+      "mutation": {
+        "op": "replace",
+        "target": "actualEvents[0].eventFrameSha256",
+        "value": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "expectedErrors": [
+        "EVENT_MULTISET_EXACT"
+      ]
+    },
+    {
+      "id": "negative.oracle-common-mode-mutation",
+      "mutation": {
+        "op": "replace",
+        "target": "expectedEvents.events[0].queryKeys AND actualEvents.events[0].queryKeys",
+        "value": [
+          "tickets:list"
+        ]
+      },
+      "expectedErrors": [
+        "EXPECTED_ORACLE_PRESEALED"
+      ]
+    },
+    {
+      "id": "negative.oracle-wrong-provenance",
+      "mutation": {
+        "op": "replace",
+        "target": "expectedEvents.provenance.source",
+        "value": "postgres-outbox-and-accept-ledger"
+      },
+      "expectedErrors": [
+        "EXPECTED_ORACLE_PRESEALED"
+      ]
+    },
+    {
+      "id": "negative.oracle-observed-inputs-used",
+      "mutation": {
+        "op": "replace",
+        "target": "expectedEvents.provenance.observedInputsUsed",
+        "value": 1
+      },
+      "expectedErrors": [
+        "EXPECTED_ORACLE_PRESEALED"
+      ]
+    },
+    {
+      "id": "negative.oracle-changed-after-baseline",
+      "mutation": {
+        "op": "replace",
+        "target": "expectedEvents.sealedAtMillis",
+        "value": 1800000
+      },
+      "expectedErrors": [
+        "EXPECTED_ORACLE_PRESEALED"
+      ]
+    },
+    {
+      "id": "negative.oracle-bad-frame-hash",
+      "mutation": {
+        "op": "replace",
+        "target": "expectedEvents.events[0].eventFrameSha256 AND actualEvents.events[0].eventFrameSha256",
+        "value": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "expectedErrors": [
+        "EXPECTED_ORACLE_PRESEALED",
+        "EVENT_MULTISET_EXACT"
+      ]
+    },
+    {
+      "id": "negative.actual-provenance-not-persisted",
+      "mutation": {
+        "op": "replace",
+        "target": "actualEvents.provenance.frameHashRecomputed",
+        "value": false
+      },
+      "expectedErrors": [
+        "EXPECTED_ORACLE_PRESEALED"
+      ]
+    }
+  ],
+  "evidenceSchemaNegativeFixtures": [
+    {
+      "id": "evidence.expanded-neither-outcome",
+      "definition": "expandedRequest",
+      "mutation": "remove expectedStatus and expectedTransport",
+      "expectedValid": false
+    },
+    {
+      "id": "evidence.expanded-dual-outcome",
+      "definition": "expandedRequest",
+      "mutation": "set expectedStatus=200 and expectedTransport=timeout",
+      "expectedValid": false
+    },
+    {
+      "id": "evidence.timeline-null-status",
+      "definition": "timelineHttp",
+      "mutation": "set actualStatus=null",
+      "expectedValid": false
+    },
+    {
+      "id": "evidence.await-null-exit",
+      "definition": "timelineAction",
+      "mutation": "set awaitMailbox exitCode=null",
+      "expectedValid": false
+    },
+    {
+      "id": "evidence.assertion-false",
+      "definition": "timelineAssertion",
+      "mutation": "set passed=false",
+      "expectedValid": false
+    },
+    {
+      "id": "evidence.pass-incomplete",
+      "definition": "result",
+      "mutation": "set status=PASS and evidenceComplete=false",
+      "expectedValid": false
+    },
+    {
+      "id": "evidence.harness-missing-expected-exit",
+      "definition": "timelineAction",
+      "mutation": "remove expectedExitCode from a runHarness row",
+      "expectedValid": false
+    },
+    {
+      "id": "evidence.fault-carries-expected-exit",
+      "definition": "timelineAction",
+      "mutation": "add expectedExitCode to an injectFault row",
+      "expectedValid": false
+    },
+    {
+      "id": "evidence.expected-events-short",
+      "definition": "expectedEvents",
+      "mutation": "drop one row so the array holds 354 rows",
+      "expectedValid": false
+    },
+    {
+      "id": "evidence.actual-events-extra",
+      "definition": "actualEvents",
+      "mutation": "append one row so the array holds 356 rows",
+      "expectedValid": false
+    },
+    {
+      "id": "evidence.event-row-unknown-field",
+      "definition": "eventRow",
+      "mutation": "add an undeclared payload property to a row",
+      "expectedValid": false
+    },
+    {
+      "id": "evidence.event-multiset-inexact",
+      "definition": "eventMultiset",
+      "mutation": "set exact=false with a non-empty missing array",
+      "expectedValid": false
+    },
+    {
+      "id": "evidence.expected-events-unsealed",
+      "definition": "expectedEvents",
+      "mutation": "remove sealSha256 from the expected oracle wrapper",
+      "expectedValid": false
+    },
+    {
+      "id": "evidence.expected-events-observed-inputs",
+      "definition": "expectedEvents",
+      "mutation": "set provenance.observedInputsUsed=1",
+      "expectedValid": false
+    },
+    {
+      "id": "evidence.actual-events-wrong-source",
+      "definition": "actualEvents",
+      "mutation": "set provenance.source=pre-sealed-oracle",
+      "expectedValid": false
+    },
+    {
+      "id": "evidence.event-multiset-not-recomputed",
+      "definition": "eventMultiset",
+      "mutation": "set frameHashesRecomputed=false",
+      "expectedValid": false
+    }
+  ]
+}

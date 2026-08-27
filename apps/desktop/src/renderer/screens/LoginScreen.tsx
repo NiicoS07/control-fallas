@@ -1,7 +1,6 @@
 ﻿import React, { useState } from 'react';
-import { Settings, Eye, EyeOff, Fingerprint, LogIn } from 'lucide-react';
-import { getApiUrl } from '../config/api';
-import ServerConfigModal from '../components/ServerConfigModal';
+import { Eye, EyeOff, Fingerprint, LogIn } from 'lucide-react';
+import { invoke } from '../lib/ipc';
 
 interface LoginScreenProps {
   onLogin: (user: any) => void;
@@ -15,8 +14,6 @@ function LoginScreen({ onLogin }: LoginScreenProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [showServerConfig, setShowServerConfig] = useState(false);
-  const [apiUrl, setApiUrlState] = useState(getApiUrl());
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -24,36 +21,12 @@ function LoginScreen({ onLogin }: LoginScreenProps) {
     setIsLoading(true);
 
     try {
-      const response = await fetch(`${apiUrl}/api/auth/login-desktop`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Idempotency-Key': crypto.randomUUID(),
-        },
-        body: JSON.stringify({
+      const userData: any = await invoke('auth.desktopLogin', {
+        body: {
           username: formData.username,
           password: formData.password,
-        }),
+        },
       });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.error?.message || 'Error al iniciar sesión');
-      }
-
-      const data = await response.json();
-
-      const userData = {
-        id: data.data.credential.id,
-        username: data.data.credential.username,
-        descripcion: data.data.credential.descripcion,
-        equiposAsignados: data.data.credential.equiposAsignados,
-        token: data.data.session.accessToken,
-        sessionId: data.data.session.sessionId,
-        authEpoch: data.data.session.authEpoch,
-        tenantSlug: data.data.tenantSlug,
-        type: 'DESKTOP_CREDENTIAL',
-      };
 
       console.log('Login exitoso:', userData.username);
       onLogin(userData);
@@ -64,11 +37,6 @@ function LoginScreen({ onLogin }: LoginScreenProps) {
     }
   };
 
-  function handleServerConfigSave() {
-    setApiUrlState(getApiUrl());
-    setShowServerConfig(false);
-  }
-
   return (
     <section className="relative min-h-screen w-full overflow-hidden bg-gray-100">
       <div className="absolute inset-0">
@@ -78,14 +46,6 @@ function LoginScreen({ onLogin }: LoginScreenProps) {
       </div>
 
       <div className="relative z-10 mx-auto flex min-h-screen w-full max-w-6xl flex-col items-center justify-center px-6 py-16">
-        <button
-          onClick={() => setShowServerConfig(true)}
-          className="absolute right-6 top-6 inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-600 shadow-md transition hover:bg-gray-50 hover:text-red-600"
-          title="Configurar servidor"
-        >
-          <Settings className="h-4 w-4" />
-          Servidor
-        </button>
 
         <div className="grid w-full max-w-5xl gap-8 lg:grid-cols-[1.05fr_0.95fr]">
           <div className="flex h-full flex-col justify-between rounded-3xl border border-gray-200 bg-white/85 p-8 text-gray-700 shadow-xl">
@@ -204,7 +164,7 @@ function LoginScreen({ onLogin }: LoginScreenProps) {
             </form>
 
             <div className="mt-6 rounded-2xl border border-gray-200/80 bg-gray-50 px-4 py-3 text-xs text-gray-500 shadow-sm">
-              Servidor actual: <span className="font-mono text-gray-700">{apiUrl}</span>
+              Servidor institucional: <span className="font-mono text-gray-700">control-fallas.dev</span>
             </div>
           </div>
         </div>
@@ -214,12 +174,6 @@ function LoginScreen({ onLogin }: LoginScreenProps) {
         </p>
       </div>
 
-      {showServerConfig && (
-        <ServerConfigModal
-          onClose={() => setShowServerConfig(false)}
-          onSave={handleServerConfigSave}
-        />
-      )}
     </section>
   );
 }

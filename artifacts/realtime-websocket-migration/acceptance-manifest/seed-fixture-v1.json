@@ -1,0 +1,241 @@
+{
+  "$schema": "./fixture-schema-v1.json",
+  "schemaVersion": 1,
+  "kind": "seedFixture",
+  "idDerivation": "UUIDv5('control-fallas-realtime-v1', naturalKey); numeric Prisma IDs resolve by unique naturalKey and unresolved aliases hard-fail",
+  "tenants": {
+    "alpha": {
+      "naturalKey": "acceptance-alpha"
+    },
+    "beta": {
+      "naturalKey": "acceptance-beta"
+    }
+  },
+  "actors": {
+    "admin.primary": {
+      "naturalKey": "admin-primary@acceptance.invalid",
+      "role": "ADMIN",
+      "active": true
+    },
+    "admin.secondary": {
+      "naturalKey": "admin-secondary@acceptance.invalid",
+      "role": "ADMIN",
+      "active": true
+    },
+    "support.alpha": {
+      "naturalKey": "support-alpha@acceptance.invalid",
+      "role": "SOPORTE_TECNICO",
+      "active": true
+    },
+    "support.beta": {
+      "naturalKey": "support-beta@acceptance.invalid",
+      "role": "SOPORTE_TECNICO",
+      "active": true
+    },
+    "support.inactive": {
+      "naturalKey": "support-inactive@acceptance.invalid",
+      "role": "SOPORTE_TECNICO",
+      "active": false
+    },
+    "credential.alpha": {
+      "naturalKey": "teacher-alpha",
+      "active": true
+    },
+    "credential.beta": {
+      "naturalKey": "teacher-beta",
+      "active": true
+    },
+    "credential.inactive": {
+      "naturalKey": "teacher-inactive",
+      "active": false
+    },
+    "anonymous": {
+      "naturalKey": "anonymous"
+    }
+  },
+  "ranges": {
+    "equipment.{i}": {
+      "from": 1,
+      "to": 24,
+      "naturalKeyTemplate": "ACCEPT-EQ-{i}",
+      "owner": "credential.alpha",
+      "lab": "lab.1",
+      "floor": "floor.1",
+      "qrTemplate": "ACCEPT-QR-{i}"
+    }
+  },
+  "resources": {
+    "floor.1": {
+      "naturalKey": "ACCEPT-FLOOR-1"
+    },
+    "floor.2": {
+      "naturalKey": "ACCEPT-FLOOR-2"
+    },
+    "floor.3": {
+      "naturalKey": "ACCEPT-FLOOR-3"
+    },
+    "lab.1": {
+      "naturalKey": "ACCEPT-LAB-1",
+      "floor": "floor.1"
+    },
+    "lab.2": {
+      "naturalKey": "ACCEPT-LAB-2",
+      "floor": "floor.2"
+    },
+    "lab.3": {
+      "naturalKey": "ACCEPT-LAB-3",
+      "floor": "floor.3"
+    },
+    "classroom.1": {
+      "naturalKey": "ACCEPT-ROOM-1",
+      "floor": "floor.1"
+    },
+    "classroom.2": {
+      "naturalKey": "ACCEPT-ROOM-2",
+      "floor": "floor.2"
+    },
+    "classroom.3": {
+      "naturalKey": "ACCEPT-ROOM-3",
+      "floor": "floor.3"
+    },
+    "failureType.hardware": {
+      "naturalKey": "Hardware"
+    },
+    "equipmentType.computer": {
+      "naturalKey": "Computador"
+    },
+    "equipment.acceptance.single": {
+      "createAlias": true
+    },
+    "equipment.acceptance.batch": {
+      "createAlias": true
+    },
+    "equipment.qrPair": {
+      "setup": "existing equipment.1 and equipment.2 with render snapshot captured by qr scenario"
+    },
+    "equipment.denied.1": {
+      "createAlias": true
+    },
+    "lab.acceptance": {
+      "createAlias": true
+    },
+    "lab.denied.1": {
+      "createAlias": true
+    },
+    "classroom.acceptance": {
+      "createAlias": true
+    },
+    "floor.acceptance": {
+      "createAlias": true
+    },
+    "config.realtime": {
+      "naturalKey": "realtime-v1"
+    },
+    "user.acceptance": {
+      "createAlias": true,
+      "email": "accept-user@acceptance.invalid"
+    },
+    "user.denied.1": {
+      "createAlias": true,
+      "email": "denied-user@acceptance.invalid"
+    },
+    "user.activationExpired": {
+      "naturalKey": "activation-expired@acceptance.invalid",
+      "email": "activation-expired@acceptance.invalid",
+      "setup": "AuthCredential activation hash from secret expiresAt=T0-1s"
+    },
+    "user.resetExpired": {
+      "naturalKey": "reset-expired@acceptance.invalid",
+      "email": "reset-expired@acceptance.invalid",
+      "setup": "active AuthCredential reset hash from secret expiresAt=T0-1s"
+    },
+    "credential.acceptance": {
+      "createAlias": true
+    },
+    "android.alpha": {
+      "naturalKey": "00000000-0000-5000-8000-0000000000a1",
+      "owner": "support.alpha",
+      "state": "ACTIVE",
+      "generation": 1,
+      "rowVersion": 1,
+      "deviceId": "00000000-0000-5000-8000-0000000000d1"
+    },
+    "android.beta": {
+      "naturalKey": "00000000-0000-5000-8000-0000000000a2",
+      "owner": "support.beta",
+      "state": "ACTIVE",
+      "generation": 1,
+      "rowVersion": 1,
+      "deviceId": "00000000-0000-5000-8000-0000000000d2"
+    },
+    "android.acceptance": {
+      "naturalKey": "00000000-0000-5000-8000-0000000000aa",
+      "state": "ABSENT",
+      "generation": null,
+      "rowVersion": null
+    },
+    "android.userAcceptance": {
+      "naturalKey": "00000000-0000-5000-8000-0000000000ab",
+      "state": "ABSENT",
+      "generation": null,
+      "rowVersion": null
+    },
+    "android.race.1": {
+      "naturalKey": "00000000-0000-5000-8000-0000000000b1",
+      "provision": "pre-baseline",
+      "owner": "support.alpha",
+      "state": "ACTIVE",
+      "generation": 1,
+      "rowVersion": 1,
+      "deviceId": "00000000-0000-5000-8000-0000000000d3"
+    },
+    "android.race.2": {
+      "naturalKey": "00000000-0000-5000-8000-0000000000b2",
+      "provision": "pre-baseline",
+      "state": "ABSENT",
+      "generation": null,
+      "rowVersion": null
+    },
+    "android.race.3": {
+      "naturalKey": "00000000-0000-5000-8000-0000000000b3",
+      "provision": "pre-baseline",
+      "owner": "support.alpha",
+      "state": "ACTIVE",
+      "generation": 1,
+      "rowVersion": 1,
+      "deviceId": "00000000-0000-5000-8000-0000000000d4"
+    },
+    "android.race.4": {
+      "naturalKey": "00000000-0000-5000-8000-0000000000b4",
+      "provision": "pre-baseline",
+      "owner": "support.beta",
+      "state": "ACTIVE",
+      "generation": 1,
+      "rowVersion": 1,
+      "deviceId": "00000000-0000-5000-8000-0000000000d5"
+    },
+    "ticket.race.1": {
+      "setup": "pre-baseline PENDIENTE unassigned, reporter credential.alpha, item equipment.24"
+    }
+  },
+  "secretBindings": {
+    "admin.primary.password": "env:ACCEPT_ADMIN_PASSWORD",
+    "support.alpha.password": "env:ACCEPT_SUPPORT_ALPHA_PASSWORD",
+    "support.beta.password": "env:ACCEPT_SUPPORT_BETA_PASSWORD",
+    "credential.alpha.password": "env:ACCEPT_CREDENTIAL_ALPHA_PASSWORD",
+    "credential.beta.password": "env:ACCEPT_CREDENTIAL_BETA_PASSWORD",
+    "android.acceptance.token.1": "env:ACCEPT_FCM_TOKEN_1",
+    "android.acceptance.token.2": "env:ACCEPT_FCM_TOKEN_2",
+    "android.userAcceptance.token": "env:ACCEPT_FCM_TOKEN_USER",
+    "android.race.sharedToken": "env:ACCEPT_SHARED_FCM_TOKEN",
+    "android.race.registerRevokeToken": "env:ACCEPT_RACE_TOKEN_REGISTER_REVOKE",
+    "android.race.alphaToken": "env:ACCEPT_RACE_TOKEN_ALPHA",
+    "android.race.betaToken": "env:ACCEPT_RACE_TOKEN_BETA",
+    "user.acceptance.password.new": "env:ACCEPT_NEW_USER_PASSWORD",
+    "user.acceptance.password.changed": "env:ACCEPT_CHANGED_USER_PASSWORD",
+    "user.acceptance.password.reset": "env:ACCEPT_RESET_USER_PASSWORD",
+    "user.activationExpired.token": "env:ACCEPT_EXPIRED_ACTIVATION_TOKEN",
+    "user.resetExpired.token": "env:ACCEPT_EXPIRED_RESET_TOKEN",
+    "credential.acceptance.password": "env:ACCEPT_NEW_CREDENTIAL_PASSWORD"
+  }
+}

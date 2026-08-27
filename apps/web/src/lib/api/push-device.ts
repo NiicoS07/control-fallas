@@ -1,4 +1,4 @@
-import { createCipheriv, createHash, randomBytes } from 'crypto';
+import { createCipheriv, createHash, createHmac, randomBytes } from 'crypto';
 import { PushDeviceState, RolUsuario } from '@prisma/client';
 import { ApiError } from './rest';
 import type { AuthenticatedPrincipal } from '@/lib/auth/session';
@@ -36,7 +36,9 @@ export function validateToken(value: unknown): string {
 }
 
 export function tokenFingerprint(token: string): string {
-  return createHash('sha256').update(token, 'utf8').digest('hex');
+  const dedupeKey = process.env.PUSH_DEVICE_DEDUPE_KEY || process.env.PUSH_DEVICE_ENCRYPTION_KEY || process.env.NEXTAUTH_SECRET;
+  if (!dedupeKey) throw new Error('PUSH_DEVICE_DEDUPE_KEY no esta configurado');
+  return createHmac('sha256', dedupeKey).update(token, 'utf8').digest('hex');
 }
 
 export function encryptPushToken(token: string): { ciphertext: string; keyGeneration: number } {

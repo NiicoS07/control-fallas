@@ -951,6 +951,11 @@ model EventDelivery {
   orderingKey    String
   pushDeviceId   String?
   pushDevice     PushDevice?    @relation(fields: [pushDeviceId], references: [id])
+  // Immutable eligibility snapshot for FCM. The realtime worker revalidates
+  // every value before handing a token to Firebase.
+  pushExpectedUserId       String?
+  pushRegistrationGeneration Int?
+  pushAuthEpoch            Int?
   expiresAt      DateTime?
   status         DeliveryStatus @default(PENDING)
   attempts       Int            @default(0)

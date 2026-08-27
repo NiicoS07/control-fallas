@@ -3,7 +3,7 @@
 /**
  * Socket.IO realtime provider for the web app.
  *
- * Talks to apps/websocket/src/index.js: authenticated handshake (bearer
+ * Talks to apps/realtime-worker/src/index.js: authenticated handshake (bearer
  * token minted from the existing NextAuth session), `scope.subscribe` /
  * `scope.unsubscribe` acks that hand back a server-computed
  * `canonicalScope` (never built client-side), and `domain.event` frames

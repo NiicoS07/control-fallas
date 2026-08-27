@@ -1,28 +1,38 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
+const operations = new Set(['system.health', 'auth.desktopLogin', 'auth.session', 'auth.logout', 'catalog.failureTypes.list', 'lab.desktopDetail', 'lab.detail', 'equipment.detail', 'ticket.listMine', 'ticket.detail', 'ticket.create', 'ticket.edit', 'ticket.cancel', 'ticket.reopen', 'ticket.comment', 'realtime.config.get', 'realtime.status', 'realtime.applied']);
+function invoke(operationId: string, input: unknown = {}) {
+  if (!operations.has(operationId) || !input || typeof input !== 'object' || Array.isArray(input)) return Promise.reject(new Error('INVALID_OPERATION'));
+  return ipcRenderer.invoke('control-fallas:invoke', operationId, input);
+}
+
 // Exponer API segura al renderer process
-contextBridge.exposeInMainWorld('electronAPI', {
-  // Store operations
-  store: {
-    set: (key: string, value: any) => ipcRenderer.invoke('store:set', key, value),
-    get: (key: string) => ipcRenderer.invoke('store:get', key),
-    delete: (key: string) => ipcRenderer.invoke('store:delete', key),
-    clear: () => ipcRenderer.invoke('store:clear'),
+contextBridge.exposeInMainWorld('controlFallas', {
+  invoke,
+  onInvalidation: (listener: (frame: unknown) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, frame: unknown) => listener(frame);
+    ipcRenderer.on('control-fallas:invalidation', handler);
+    return () => ipcRenderer.removeListener('control-fallas:invalidation', handler);
+  },
+  onRealtimeStatus: (listener: (status: unknown) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, status: unknown) => listener(status);
+    ipcRenderer.on('control-fallas:realtime-status', handler);
+    return () => ipcRenderer.removeListener('control-fallas:realtime-status', handler);
+  },
+  onSessionRevoked: (listener: () => void) => {
+    const handler = () => listener();
+    ipcRenderer.on('control-fallas:session-revoked', handler);
+    return () => ipcRenderer.removeListener('control-fallas:session-revoked', handler);
   },
 });
 
-// Declaración de tipos para TypeScript
-export interface ElectronAPI {
-  store: {
-    set: (key: string, value: any) => Promise<boolean>;
-    get: (key: string) => Promise<any>;
-    delete: (key: string) => Promise<boolean>;
-    clear: () => Promise<boolean>;
-  };
-}
-
 declare global {
   interface Window {
-    electronAPI: ElectronAPI;
+    controlFallas: {
+      invoke(operationId: string, input?: unknown): Promise<unknown>;
+      onInvalidation(listener: (frame: unknown) => void): () => void;
+      onRealtimeStatus(listener: (status: unknown) => void): () => void;
+      onSessionRevoked(listener: () => void): () => void;
+    };
   }
 }

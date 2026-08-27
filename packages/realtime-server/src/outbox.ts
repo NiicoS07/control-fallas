@@ -147,7 +147,7 @@ export async function appendDomainEvents(
     for (const target of draft.fcmTargets ?? []) {
       const device = await tx.pushDevice.findUnique({
         where: { id: target.pushDeviceId },
-        include: { expectedUser: { select: { tenantId: true, activo: true, rol: true } } },
+        include: { expectedUser: { select: { tenantId: true, activo: true, rol: true, authEpoch: true } } },
       });
       if (!device) {
         throw new TenantMismatchError(
@@ -180,6 +180,9 @@ export async function appendDomainEvents(
           destinationKey,
           orderingKey,
           pushDeviceId: device.id,
+          pushExpectedUserId: device.expectedUserId,
+          pushRegistrationGeneration: device.generation,
+          pushAuthEpoch: device.expectedUser.authEpoch,
           expiresAt: target.expiresAt,
         },
       });

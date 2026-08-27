@@ -23,13 +23,15 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
 
     // Procesar mensaje pendiente si la app se abrió desde una notificación
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      NotificationService().processPendingMessage();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final ticketsProvider = Provider.of<TicketsProvider>(
+        context,
+        listen: false,
+      );
+      await NotificationService().processPendingMessage();
 
-      // Cargar tickets e iniciar polling
-      final ticketsProvider = Provider.of<TicketsProvider>(context, listen: false);
+      // Cargar snapshot inicial; realtime_service gobierna Socket/rest_only.
       ticketsProvider.loadTickets();
-      ticketsProvider.startPolling();
     });
   }
 
@@ -116,9 +118,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
-          border: Border(
-            top: BorderSide(color: palette.border, width: 1),
-          ),
+          border: Border(top: BorderSide(color: palette.border, width: 1)),
         ),
         child: NavigationBar(
           backgroundColor: palette.background,
@@ -130,12 +130,18 @@ class _HomeScreenState extends State<HomeScreen> {
           labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
           destinations: [
             NavigationDestination(
-              icon: Icon(Icons.assignment_outlined, color: palette.mutedForeground),
+              icon: Icon(
+                Icons.assignment_outlined,
+                color: palette.mutedForeground,
+              ),
               selectedIcon: Icon(Icons.assignment, color: palette.foreground),
               label: 'Disponibles',
             ),
             NavigationDestination(
-              icon: Icon(Icons.history_outlined, color: palette.mutedForeground),
+              icon: Icon(
+                Icons.history_outlined,
+                color: palette.mutedForeground,
+              ),
               selectedIcon: Icon(Icons.history, color: palette.foreground),
               label: 'Mis Tickets',
             ),

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, AlertCircle, Save, Plus, Trash2, AlertTriangle, Cpu, Edit3 } from 'lucide-react';
-import { getApiUrl } from '../config/api';
+import { invoke } from '../lib/ipc';
 import SelectEquipoMapModal from './SelectEquipoMapModal';
 
 interface TipoFalla {
@@ -38,7 +38,6 @@ interface EditTicketModalProps {
   onClose: () => void;
   onSuccess: () => void;
   onCancel?: (ticketId: number) => Promise<void>;
-  userToken?: string;
   laboratorioId?: number;
   tiposFallaCache?: TipoFalla[];
 }
@@ -51,8 +50,7 @@ interface ItemEquipoEdit {
   isNew?: boolean; // Para identificar equipos recién agregados
 }
 
-function EditTicketModal({ ticket, onClose, onSuccess, onCancel, userToken, laboratorioId, tiposFallaCache = [] }: EditTicketModalProps) {
-  const API_URL = getApiUrl();
+function EditTicketModal({ ticket, onClose, onSuccess, onCancel, laboratorioId, tiposFallaCache = [] }: EditTicketModalProps) {
   const [tiposFalla, setTiposFalla] = useState<TipoFalla[]>(tiposFallaCache);
   const [loadingTipos, setLoadingTipos] = useState(tiposFallaCache.length === 0);
   const [submitting, setSubmitting] = useState(false);
@@ -90,11 +88,7 @@ function EditTicketModal({ ticket, onClose, onSuccess, onCancel, userToken, labo
       }
 
       try {
-        const response = await fetch(`${API_URL}/api/tipos-falla`);
-        if (response.ok) {
-          const data = await response.json();
-          setTiposFalla(data);
-        }
+        setTiposFalla(await invoke<TipoFalla[]>('catalog.failureTypes.list'));
       } catch (err) {
         console.error('Error al cargar tipos de falla:', err);
       } finally {
@@ -103,7 +97,7 @@ function EditTicketModal({ ticket, onClose, onSuccess, onCancel, userToken, labo
     }
 
     fetchTiposFalla();
-  }, [API_URL, tiposFallaCache]);
+  }, [tiposFallaCache]);
 
   const updateItemEquipo = (index: number, field: keyof ItemEquipoEdit, value: any) => {
     setItemsEquipo(prev => {
@@ -117,14 +111,7 @@ function EditTicketModal({ ticket, onClose, onSuccess, onCancel, userToken, labo
   const handleSelectEquipoFromMap = async (equipoId: number) => {
     // Fetch equipment data
     try {
-      const headers: HeadersInit = {};
-      if (userToken) {
-        headers['Authorization'] = `Bearer ${userToken}`;
-      }
-
-      const response = await fetch(`${API_URL}/api/equipos/${equipoId}`, { headers });
-      if (response.ok) {
-        const equipoData = await response.json();
+      const equipoData = await invoke<any>('equipment.detail', { id: equipoId });
 
         const newItem: ItemEquipoEdit = {
           id: Date.now(), // Temporary ID for new items
@@ -138,7 +125,6 @@ function EditTicketModal({ ticket, onClose, onSuccess, onCancel, userToken, labo
 
         // Store equipment data for display
         setEquiposPendingData(prev => new Map(prev).set(equipoId, equipoData));
-      }
     } catch (err) {
       console.error('Error al cargar equipo:', err);
     }
@@ -159,19 +145,11 @@ function EditTicketModal({ ticket, onClose, onSuccess, onCancel, userToken, labo
 
     // Luego cargar los datos de los equipos en segundo plano
     try {
-      const headers: HeadersInit = {};
-      if (userToken) {
-        headers['Authorization'] = `Bearer ${userToken}`;
-      }
-
       // Cargar datos de todos los equipos seleccionados en paralelo
       const equiposDataPromises = equipoIds.map(async (equipoId) => {
         try {
-          const response = await fetch(`${API_URL}/api/equipos/${equipoId}`, { headers });
-          if (response.ok) {
-            const equipoData = await response.json();
-            return { equipoId, equipoData };
-          }
+          const equipoData = await invoke<any>('equipment.detail', { id: equipoId });
+          return { equipoId, equipoData };
         } catch (err) {
           console.error(`Error al cargar equipo ${equipoId}:`, err);
         }
@@ -250,23 +228,12 @@ function EditTicketModal({ ticket, onClose, onSuccess, onCancel, userToken, labo
     setSubmitting(true);
 
     try {
-      const headers: HeadersInit = {
-        'Content-Type': 'application/json',
-      };
-
-      if (userToken) {
-        headers['Authorization'] = `Bearer ${userToken}`;
-      }
-
       // Separate new items and existing items
       const existingItems = itemsEquipo.filter(item => !item.isNew);
       const newItems = itemsEquipo.filter(item => item.isNew);
 
       // Endpoint para editar ticket
-      const response = await fetch(`${API_URL}/api/tickets/${ticket.id}/editar`, {
-        method: 'PATCH',
-        headers,
-        body: JSON.stringify({
+      await invoke('ticket.edit', { id: ticket.id, body: {
           titulo: titulo.trim() || undefined,
           descripcion: descripcionGeneral.trim() || undefined,
           itemsEquipo: existingItems.map(item => ({
@@ -282,13 +249,7 @@ function EditTicketModal({ ticket, onClose, onSuccess, onCancel, userToken, labo
           })),
           // Send IDs of removed equipment
           itemsARemover: removedItemIds,
-        }),
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || 'Error al actualizar el ticket');
-      }
+        } });
 
       console.log('✅ Ticket actualizado correctamente');
       onSuccess();
@@ -545,7 +506,6 @@ function EditTicketModal({ ticket, onClose, onSuccess, onCancel, userToken, labo
           onSelectEquipo={handleSelectEquipoFromMap}
           onSelectMultipleEquipos={handleSelectMultipleEquipos}
           excludeEquipoIds={itemsEquipo.map(item => item.equipoId)}
-          userToken={userToken}
           laboratorioId={laboratorioId}
           multipleSelection={true}
         />

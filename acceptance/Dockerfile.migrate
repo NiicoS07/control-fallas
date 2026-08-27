@@ -1,0 +1,26 @@
+FROM node:20-bookworm
+
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends openssl ca-certificates \
+  && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+COPY apps/web/package.json ./apps/web/package.json
+COPY apps/desktop/package.json ./apps/desktop/package.json
+COPY apps/realtime-worker/package.json ./apps/realtime-worker/package.json
+COPY packages/shared/package.json ./packages/shared/package.json
+COPY packages/realtime-server/package.json ./packages/realtime-server/package.json
+COPY prisma ./prisma
+
+RUN npm ci --include-workspace-root \
+  && npm exec -- prisma generate --schema=prisma/schema.prisma
+
+COPY acceptance ./acceptance
+COPY packages/realtime-server ./packages/realtime-server
+COPY packages/shared ./packages/shared
+RUN chmod 0755 /app/acceptance/cf-migrate-entrypoint.sh
+
+ENTRYPOINT ["/app/acceptance/cf-migrate-entrypoint.sh"]
+CMD ["inspect"]

@@ -5,7 +5,6 @@ import '../providers/auth_provider.dart';
 import '../providers/theme_provider.dart';
 import '../theme/app_theme.dart';
 import '../utils/message_helper.dart';
-import 'home_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({Key? key}) : super(key: key);
@@ -37,11 +36,7 @@ class _LoginScreenState extends State<LoginScreen> {
       _passwordController.text,
     );
 
-    if (success && mounted) {
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const HomeScreen()),
-      );
-    } else if (mounted) {
+    if (!success && mounted) {
       MessageHelper.showErrorFromException(
         context,
         authProvider.error ?? 'Error al iniciar sesión',
@@ -67,10 +62,7 @@ class _LoginScreenState extends State<LoginScreen> {
         padding: const EdgeInsets.only(left: 12, right: 8),
         child: Icon(icon, color: palette.mutedForeground, size: 20),
       ),
-      prefixIconConstraints: const BoxConstraints(
-        minWidth: 40,
-        minHeight: 48,
-      ),
+      prefixIconConstraints: const BoxConstraints(minWidth: 40, minHeight: 48),
       suffixIcon: suffixIcon,
       filled: true,
       fillColor: palette.secondary,
@@ -78,10 +70,7 @@ class _LoginScreenState extends State<LoginScreen> {
       border: baseBorder,
       enabledBorder: baseBorder,
       focusedBorder: baseBorder.copyWith(
-        borderSide: BorderSide(
-          color: palette.primary,
-          width: 2,
-        ),
+        borderSide: BorderSide(color: palette.primary, width: 2),
       ),
     );
   }
@@ -110,106 +99,107 @@ class _LoginScreenState extends State<LoginScreen> {
                         size: 80,
                         color: palette.primary,
                       ),
-                  const SizedBox(height: 24),
-                  Text(
-                    'Control de Fallas',
-                    style: textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: palette.foreground,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Sistema de Soporte Técnico',
-                    style: textTheme.bodyLarge?.copyWith(
-                      color: palette.mutedForeground,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 48),
-                  TextFormField(
-                    controller: _emailController,
-                    keyboardType: TextInputType.emailAddress,
-                    style: TextStyle(color: palette.foreground),
-                    decoration: _buildInputDecoration(
-                      palette: palette,
-                      label: 'Correo electrónico',
-                      icon: Icons.email_outlined,
-                    ),
-                    validator: (value) {
-                      if (value == null || value.isEmpty) {
-                        return 'Por favor ingresa tu correo';
-                      }
-                      if (!value.contains('@')) {
-                        return 'Por favor ingresa un correo valido';
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: _passwordController,
-                    obscureText: _obscurePassword,
-                    style: TextStyle(color: palette.foreground),
-                    decoration: _buildInputDecoration(
-                      palette: palette,
-                      label: 'Contraseña',
-                      icon: Icons.lock_outline,
-                      suffixIcon: IconButton(
-                        icon: Icon(
-                          _obscurePassword
-                              ? Icons.visibility_outlined
-                              : Icons.visibility_off_outlined,
+                      const SizedBox(height: 24),
+                      Text(
+                        'Control de Fallas',
+                        style: textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.bold,
+                          color: palette.foreground,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Sistema de Soporte Técnico',
+                        style: textTheme.bodyLarge?.copyWith(
                           color: palette.mutedForeground,
                         ),
-                        onPressed: () {
-                          setState(() {
-                            _obscurePassword = !_obscurePassword;
-                          });
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 48),
+                      TextFormField(
+                        controller: _emailController,
+                        keyboardType: TextInputType.emailAddress,
+                        style: TextStyle(color: palette.foreground),
+                        decoration: _buildInputDecoration(
+                          palette: palette,
+                          label: 'Correo electrónico',
+                          icon: Icons.email_outlined,
+                        ),
+                        validator: (value) {
+                          if (value == null || value.isEmpty) {
+                            return 'Por favor ingresa tu correo';
+                          }
+                          if (!value.contains('@')) {
+                            return 'Por favor ingresa un correo valido';
+                          }
+                          return null;
                         },
                       ),
-                    ),
-                    validator: (value) {
-                      if (value == null || value.isEmpty) {
-                        return 'Por favor ingresa tu contraseña';
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 32),
-                  Consumer<AuthProvider>(
-                    builder: (context, authProvider, child) {
-                      return ElevatedButton(
-                        onPressed:
-                            authProvider.isLoading ? () {} : _handleLogin,
-                        style: ElevatedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 16),
-                          backgroundColor: authProvider.isLoading
-                              ? palette.primary
-                              : null,
+                      const SizedBox(height: 16),
+                      TextFormField(
+                        controller: _passwordController,
+                        obscureText: _obscurePassword,
+                        style: TextStyle(color: palette.foreground),
+                        decoration: _buildInputDecoration(
+                          palette: palette,
+                          label: 'Contraseña',
+                          icon: Icons.lock_outline,
+                          suffixIcon: IconButton(
+                            icon: Icon(
+                              _obscurePassword
+                                  ? Icons.visibility_outlined
+                                  : Icons.visibility_off_outlined,
+                              color: palette.mutedForeground,
+                            ),
+                            onPressed: () {
+                              setState(() {
+                                _obscurePassword = !_obscurePassword;
+                              });
+                            },
+                          ),
                         ),
-                        child: authProvider.isLoading
-                            ? SizedBox(
-                                height: 20,
-                                width: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2.5,
-                                  valueColor: AlwaysStoppedAnimation<Color>(
-                                    palette.primaryForeground,
+                        validator: (value) {
+                          if (value == null || value.isEmpty) {
+                            return 'Por favor ingresa tu contraseña';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 32),
+                      Consumer<AuthProvider>(
+                        builder: (context, authProvider, child) {
+                          return ElevatedButton(
+                            onPressed: authProvider.isLoading
+                                ? () {}
+                                : _handleLogin,
+                            style: ElevatedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(vertical: 16),
+                              backgroundColor: authProvider.isLoading
+                                  ? palette.primary
+                                  : null,
+                            ),
+                            child: authProvider.isLoading
+                                ? SizedBox(
+                                    height: 20,
+                                    width: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.5,
+                                      valueColor: AlwaysStoppedAnimation<Color>(
+                                        palette.primaryForeground,
+                                      ),
+                                    ),
+                                  )
+                                : const Text(
+                                    'Iniciar Sesión',
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.bold,
+                                    ),
                                   ),
-                                ),
-                              )
-                            : const Text(
-                                'Iniciar Sesión',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                      );
-                    },
-                  ),
+                          );
+                        },
+                      ),
                     ],
                   ),
                 ),

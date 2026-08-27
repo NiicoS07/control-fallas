@@ -5,6 +5,9 @@ node_modules
 apps/*/node_modules
 packages/*/node_modules
 apps/desktop
+!apps/desktop/
+apps/desktop/*
+!apps/desktop/package.json
 apps/mobile_flutter
 nginx
 docker-compose.yml

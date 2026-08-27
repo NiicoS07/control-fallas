@@ -1,0 +1,737 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "control-fallas-realtime-fixture-v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "$schema",
+    "schemaVersion",
+    "kind"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "./fixture-schema-v1.json"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "kind": {
+      "enum": [
+        "seedFixture",
+        "operationCatalog"
+      ]
+    },
+    "idDerivation": {
+      "type": "string",
+      "minLength": 1
+    },
+    "actors": {
+      "$ref": "#/definitions/actors"
+    },
+    "ranges": {
+      "$ref": "#/definitions/ranges"
+    },
+    "resources": {
+      "$ref": "#/definitions/resources"
+    },
+    "secretBindings": {
+      "$ref": "#/definitions/secretBindings"
+    },
+    "tenants": {
+      "$ref": "#/definitions/tenants"
+    },
+    "templateSemantics": {
+      "$ref": "#/definitions/templateSemantics"
+    },
+    "operations": {
+      "type": "object",
+      "minProperties": 39,
+      "additionalProperties": {
+        "$ref": "#/definitions/operation"
+      }
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "kind": {
+          "const": "seedFixture"
+        }
+      },
+      "required": [
+        "idDerivation",
+        "actors",
+        "ranges",
+        "resources",
+        "secretBindings",
+        "tenants"
+      ],
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "templateSemantics"
+            ]
+          },
+          {
+            "required": [
+              "operations"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "operationCatalog"
+        }
+      },
+      "required": [
+        "templateSemantics",
+        "operations"
+      ],
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "idDerivation"
+            ]
+          },
+          {
+            "required": [
+              "actors"
+            ]
+          },
+          {
+            "required": [
+              "ranges"
+            ]
+          },
+          {
+            "required": [
+              "resources"
+            ]
+          },
+          {
+            "required": [
+              "secretBindings"
+            ]
+          },
+          {
+            "required": [
+              "tenants"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "definitions": {
+    "nonEmpty": {
+      "type": "string",
+      "minLength": 1
+    },
+    "userActor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "naturalKey",
+        "role",
+        "active"
+      ],
+      "properties": {
+        "naturalKey": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "role": {
+          "enum": [
+            "ADMIN",
+            "SOPORTE_TECNICO"
+          ]
+        },
+        "active": {
+          "type": "boolean"
+        }
+      }
+    },
+    "credentialActor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "naturalKey",
+        "active"
+      ],
+      "properties": {
+        "naturalKey": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "active": {
+          "type": "boolean"
+        }
+      }
+    },
+    "anonymousActor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "naturalKey"
+      ],
+      "properties": {
+        "naturalKey": {
+          "const": "anonymous"
+        }
+      }
+    },
+    "actors": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "admin.primary",
+        "admin.secondary",
+        "support.alpha",
+        "support.beta",
+        "support.inactive",
+        "credential.alpha",
+        "credential.beta",
+        "credential.inactive",
+        "anonymous"
+      ],
+      "properties": {
+        "admin.primary": {
+          "$ref": "#/definitions/userActor"
+        },
+        "admin.secondary": {
+          "$ref": "#/definitions/userActor"
+        },
+        "support.alpha": {
+          "$ref": "#/definitions/userActor"
+        },
+        "support.beta": {
+          "$ref": "#/definitions/userActor"
+        },
+        "support.inactive": {
+          "$ref": "#/definitions/userActor"
+        },
+        "credential.alpha": {
+          "$ref": "#/definitions/credentialActor"
+        },
+        "credential.beta": {
+          "$ref": "#/definitions/credentialActor"
+        },
+        "credential.inactive": {
+          "$ref": "#/definitions/credentialActor"
+        },
+        "anonymous": {
+          "$ref": "#/definitions/anonymousActor"
+        }
+      }
+    },
+    "range": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "from",
+        "to",
+        "naturalKeyTemplate",
+        "owner",
+        "lab",
+        "floor",
+        "qrTemplate"
+      ],
+      "properties": {
+        "from": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "to": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "naturalKeyTemplate": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "owner": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "lab": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "floor": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "qrTemplate": {
+          "$ref": "#/definitions/nonEmpty"
+        }
+      }
+    },
+    "ranges": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "equipment.{i}"
+      ],
+      "properties": {
+        "equipment.{i}": {
+          "$ref": "#/definitions/range"
+        }
+      }
+    },
+    "resource": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "naturalKey": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "createAlias": {
+          "const": true
+        },
+        "email": {
+          "type": "string",
+          "format": "email"
+        },
+        "floor": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "owner": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "state": {
+          "enum": [
+            "ABSENT",
+            "ACTIVE",
+            "REVOKED",
+            "EXPIRED"
+          ]
+        },
+        "generation": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "rowVersion": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "provision": {
+          "enum": [
+            "pre-baseline"
+          ]
+        },
+        "setup": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "deviceId": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "naturalKey"
+          ]
+        },
+        {
+          "required": [
+            "createAlias"
+          ]
+        },
+        {
+          "required": [
+            "setup"
+          ]
+        }
+      ]
+    },
+    "resources": {
+      "type": "object",
+      "minProperties": 30,
+      "additionalProperties": {
+        "$ref": "#/definitions/resource"
+      }
+    },
+    "secretBindings": {
+      "type": "object",
+      "minProperties": 14,
+      "propertyNames": {
+        "pattern": "^[A-Za-z0-9_.-]+$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^env:[A-Z0-9_]+$"
+      }
+    },
+    "tenantAlias": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "naturalKey"
+      ],
+      "properties": {
+        "naturalKey": {
+          "$ref": "#/definitions/nonEmpty"
+        }
+      }
+    },
+    "tenants": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "alpha",
+        "beta"
+      ],
+      "properties": {
+        "alpha": {
+          "$ref": "#/definitions/tenantAlias"
+        },
+        "beta": {
+          "$ref": "#/definitions/tenantAlias"
+        }
+      }
+    },
+    "templateSemantics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "interpolation",
+        "headers",
+        "auth",
+        "events",
+        "expectedDeliveries",
+        "responseAliasRefresh",
+        "noImplicitDefaults",
+        "deliveryMultisetCanonicalization"
+      ],
+      "properties": {
+        "interpolation": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "headers": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "Content-Type",
+            "Idempotency-Key"
+          ],
+          "properties": {
+            "Content-Type": {
+              "const": "application/json"
+            },
+            "Idempotency-Key": {
+              "$ref": "#/definitions/nonEmpty"
+            }
+          }
+        },
+        "auth": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "events": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "responseAliasRefresh": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "noImplicitDefaults": {
+          "const": true
+        },
+        "expectedDeliveries": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "deliveryMultisetCanonicalization": {
+          "$ref": "#/definitions/nonEmpty"
+        }
+      }
+    },
+    "bindingMap": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "minLength": 1
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^\\$\\."
+      }
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "eventRef",
+        "type",
+        "aggregate",
+        "changeKinds",
+        "scopes",
+        "queryKeys",
+        "destinations",
+        "destinationKeys",
+        "orderingKey",
+        "fcm"
+      ],
+      "properties": {
+        "eventRef": {
+          "type": "string",
+          "pattern": "^[a-z0-9.-]+$"
+        },
+        "type": {
+          "enum": [
+            "TicketChanged",
+            "TicketItemChanged",
+            "EquipmentChanged",
+            "LaboratoryChanged",
+            "ClassroomChanged",
+            "FloorChanged",
+            "UserChanged",
+            "CredentialChanged"
+          ]
+        },
+        "aggregate": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "changeKinds": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/nonEmpty"
+          }
+        },
+        "scopes": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/nonEmpty"
+          }
+        },
+        "queryKeys": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/nonEmpty"
+          }
+        },
+        "destinations": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "socket",
+              "fcm"
+            ]
+          }
+        },
+        "destinationKeys": {
+          "$ref": "#/definitions/destinationKeys"
+        },
+        "orderingKey": {
+          "type": "string",
+          "pattern": "^(TICKET|TICKET_ITEM|EQUIPMENT|LABORATORY|CLASSROOM|FLOOR|USER|CREDENTIAL):"
+        },
+        "fcm": {
+          "enum": [
+            "none",
+            "all-active-support",
+            "assigned-support",
+            "assigned-or-all-active-support"
+          ]
+        },
+        "payload": {
+          "type": "object"
+        },
+        "beforeScopes": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/nonEmpty"
+          }
+        },
+        "afterScopes": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/nonEmpty"
+          }
+        }
+      }
+    },
+    "expectedNoEvents": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "events"
+      ],
+      "properties": {
+        "status": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 599
+        },
+        "events": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "control": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "body": {}
+      }
+    },
+    "expectedExactEvents": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "events"
+      ],
+      "properties": {
+        "status": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 599
+        },
+        "events": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/event"
+          }
+        },
+        "mediaType": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "control": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "body": {}
+      }
+    },
+    "expected": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/expectedNoEvents"
+        },
+        {
+          "$ref": "#/definitions/expectedExactEvents"
+        }
+      ]
+    },
+    "variant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "body",
+        "expected"
+      ],
+      "properties": {
+        "body": {},
+        "bind": {
+          "$ref": "#/definitions/bindingMap"
+        },
+        "expected": {
+          "$ref": "#/definitions/expected"
+        }
+      }
+    },
+    "operation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "method",
+        "path",
+        "tenantId"
+      ],
+      "properties": {
+        "method": {
+          "enum": [
+            "GET",
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "pattern": "^/"
+        },
+        "tenantId": {
+          "$ref": "#/definitions/nonEmpty"
+        },
+        "body": {},
+        "bind": {
+          "$ref": "#/definitions/bindingMap"
+        },
+        "expected": {
+          "$ref": "#/definitions/expected"
+        },
+        "variants": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "$ref": "#/definitions/variant"
+          }
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "expected"
+          ],
+          "not": {
+            "required": [
+              "variants"
+            ]
+          }
+        },
+        {
+          "required": [
+            "variants"
+          ],
+          "not": {
+            "required": [
+              "expected"
+            ]
+          }
+        }
+      ]
+    },
+    "destinationKeys": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "socket",
+        "fcm"
+      ],
+      "properties": {
+        "socket": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/nonEmpty"
+          }
+        },
+        "fcm": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/nonEmpty"
+          }
+        }
+      }
+    }
+  }
+}

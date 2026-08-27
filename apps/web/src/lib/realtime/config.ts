@@ -1,6 +1,6 @@
 /**
  * Durable realtime config fetched from the websocket worker's
- * `GET /realtime/config` endpoint (see apps/websocket/src/index.js).
+ * `GET /realtime/config` endpoint (see apps/realtime-worker/src/index.js).
  *
  * Governs the socket <-> rest_only mode switch: cached for at most 5
  * minutes, ignores stale (lower) configVersions, and computes a

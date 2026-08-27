@@ -8,6 +8,7 @@ import '../screens/ticket_detail_screen.dart';
 import '../models/ticket_model.dart';
 import '../theme/app_theme.dart';
 import 'api_service.dart';
+import 'realtime_service.dart';
 
 class NotificationService {
   static final NotificationService _instance = NotificationService._internal();
@@ -47,12 +48,15 @@ class NotificationService {
       await _initializeLocalNotifications();
 
       // Obtener FCM token
-      await _firebaseMessaging.getToken();
+      final token = await _firebaseMessaging.getToken();
+      if (token != null)
+        await ApiService().registerOrRenewPushDevice(refreshedToken: token);
 
       // Escuchar cuando cambia el token
-      _firebaseMessaging.onTokenRefresh.listen((newToken) {
-        // TODO: Enviar el token al backend para guardarlo
-      });
+      _firebaseMessaging.onTokenRefresh.listen(
+        (newToken) =>
+            ApiService().registerOrRenewPushDevice(refreshedToken: newToken),
+      );
 
       // Manejar mensajes cuando la app está en foreground
       FirebaseMessaging.onMessage.listen(_handleForegroundMessage);
@@ -61,10 +65,10 @@ class NotificationService {
       FirebaseMessaging.onMessageOpenedApp.listen(_handleMessageOpenedApp);
 
       // Verificar si la app se abrió desde una notificación
-      RemoteMessage? initialMessage =
-          await _firebaseMessaging.getInitialMessage();
+      RemoteMessage? initialMessage = await _firebaseMessaging
+          .getInitialMessage();
       if (initialMessage != null) {
-        _handleMessageOpenedApp(initialMessage);
+        await _handleMessageOpenedApp(initialMessage);
       }
 
       _initialized = true;
@@ -78,16 +82,16 @@ class NotificationService {
 
     const DarwinInitializationSettings initializationSettingsDarwin =
         DarwinInitializationSettings(
-      requestSoundPermission: true,
-      requestBadgePermission: true,
-      requestAlertPermission: true,
-    );
+          requestSoundPermission: true,
+          requestBadgePermission: true,
+          requestAlertPermission: true,
+        );
 
     const InitializationSettings initializationSettings =
         InitializationSettings(
-      android: initializationSettingsAndroid,
-      iOS: initializationSettingsDarwin,
-    );
+          android: initializationSettingsAndroid,
+          iOS: initializationSettingsDarwin,
+        );
 
     await _localNotifications.initialize(
       initializationSettings,
@@ -96,24 +100,23 @@ class NotificationService {
   }
 
   /// Manejar mensajes en foreground
-  void _handleForegroundMessage(RemoteMessage message) {
+  Future<void> _handleForegroundMessage(RemoteMessage message) async {
+    final accepted = await RealtimeService.instance.ingestPushData(
+      message.data,
+    );
+    if (!accepted) return;
     // Verificar si es un mensaje del ticket actualmente en vista
     final String? ticketId = message.data['ticketId'];
     if (ticketId != null && ticketId == _currentActiveTicketId) {
       return; // No mostrar notificación si el usuario está en ese chat
     }
 
-    RemoteNotification? notification = message.notification;
-    AndroidNotification? android = message.notification?.android;
-
-    // Mostrar notificación local
-    if (notification != null && android != null) {
-      _showLocalNotification(
-        notification.title ?? 'Nuevo mensaje',
-        notification.body ?? '',
-        message.data,
-      );
-    }
+    await _showLocalNotification(
+      message.data['title'] ?? 'Control de Fallas',
+      message.data['body'] ??
+          'Hay novedades disponibles. Toca para actualizar.',
+      message.data,
+    );
 
     // Disparar callback si es un nuevo ticket
     final String? type = message.data['type'];
@@ -130,13 +133,13 @@ class NotificationService {
   ) async {
     const AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
-      'default_channel',
-      'Notificaciones Generales',
-      channelDescription: 'Notificaciones de la app',
-      importance: Importance.max,
-      priority: Priority.high,
-      showWhen: true,
-    );
+          'default_channel',
+          'Notificaciones Generales',
+          channelDescription: 'Notificaciones de la app',
+          importance: Importance.max,
+          priority: Priority.high,
+          showWhen: true,
+        );
 
     const DarwinNotificationDetails iOSDetails = DarwinNotificationDetails();
 
@@ -158,11 +161,12 @@ class NotificationService {
   }
 
   /// Manejar cuando se toca una notificación
-  void _handleMessageOpenedApp(RemoteMessage message) {
+  Future<void> _handleMessageOpenedApp(RemoteMessage message) async {
     if (_navigatorKey?.currentContext == null) {
       _pendingMessage = message;
       return;
     }
+    await RealtimeService.instance.ingestPushData(message.data);
 
     // Disparar callback si es un nuevo ticket
     final String? type = message.data['type'];
@@ -175,8 +179,9 @@ class NotificationService {
   }
 
   /// Procesar mensaje pendiente (llamar cuando la navegación esté lista)
-  void processPendingMessage() {
+  Future<void> processPendingMessage() async {
     if (_pendingMessage != null && _navigatorKey?.currentContext != null) {
+      await RealtimeService.instance.ingestPushData(_pendingMessage!.data);
       _navigateToScreen(_pendingMessage!.data);
       _pendingMessage = null;
     }
@@ -225,11 +230,7 @@ class NotificationService {
       context: context,
       barrierDismissible: false,
       builder: (context) => Center(
-        child: SpinKitRing(
-          color: palette.primary,
-          size: 50.0,
-          lineWidth: 3,
-        ),
+        child: SpinKitRing(color: palette.primary, size: 50.0, lineWidth: 3),
       ),
     );
 
@@ -279,14 +280,17 @@ class NotificationService {
             ),
           );
         }
-      } else if (type == 'new-ticket' || (ticketEstado == 'PENDIENTE' && ticketObj.asignado == null)) {
+      } else if (type == 'new-ticket' ||
+          (ticketEstado == 'PENDIENTE' && ticketObj.asignado == null)) {
         // Ticket nuevo o disponible → navegar a detalle del ticket disponible
         Navigator.of(context).push(
           MaterialPageRoute(
             builder: (_) => TicketDetailScreen(ticket: ticketObj),
           ),
         );
-      } else if (type == 'ticket-assigned' || type == 'ticket-reopened' || isAssignedToMe) {
+      } else if (type == 'ticket-assigned' ||
+          type == 'ticket-reopened' ||
+          isAssignedToMe) {
         // Ticket asignado/reabierto o asignado al usuario → navegar al detalle con chat
         Navigator.of(context).push(
           MaterialPageRoute(
@@ -330,20 +334,41 @@ class NotificationService {
   Future<String?> getToken() async {
     return await _firebaseMessaging.getToken();
   }
-
-  /// Suscribirse a un topic
-  Future<void> subscribeToTopic(String topic) async {
-    await _firebaseMessaging.subscribeToTopic(topic);
-  }
-
-  /// Desuscribirse de un topic
-  Future<void> unsubscribeFromTopic(String topic) async {
-    await _firebaseMessaging.unsubscribeFromTopic(topic);
-  }
 }
 
 /// Handler para mensajes en background (debe ser función top-level)
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
-  // Mensaje recibido en background
+  await handleFirebaseBackgroundMessage(message);
+}
+
+@pragma('vm:entry-point')
+Future<void> handleFirebaseBackgroundMessage(RemoteMessage message) async {
+  final accepted = await RealtimeService.instance.recordPushFromBackground(
+    message.data,
+  );
+  if (!accepted) return;
+  final notifications = FlutterLocalNotificationsPlugin();
+  const initialization = InitializationSettings(
+    android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+    iOS: DarwinInitializationSettings(),
+  );
+  await notifications.initialize(initialization);
+  const details = NotificationDetails(
+    android: AndroidNotificationDetails(
+      'default_channel',
+      'Notificaciones Generales',
+      channelDescription: 'Notificaciones de la app',
+      importance: Importance.max,
+      priority: Priority.high,
+    ),
+    iOS: DarwinNotificationDetails(),
+  );
+  await notifications.show(
+    message.data['eventId'].hashCode,
+    'Control de Fallas',
+    'Hay novedades disponibles. Toca para actualizar.',
+    details,
+    payload: jsonEncode(message.data),
+  );
 }

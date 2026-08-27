@@ -1,9 +1,9 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../services/api_service.dart';
+import '../services/realtime_service.dart';
 import '../models/ticket_model.dart';
 import '../theme/app_theme.dart';
 import '../utils/message_helper.dart';
@@ -16,10 +16,7 @@ import 'ticket_chat_screen.dart';
 class TicketDetailScreen extends StatefulWidget {
   final Ticket ticket;
 
-  const TicketDetailScreen({
-    Key? key,
-    required this.ticket,
-  }) : super(key: key);
+  const TicketDetailScreen({Key? key, required this.ticket}) : super(key: key);
 
   @override
   State<TicketDetailScreen> createState() => _TicketDetailScreenState();
@@ -30,9 +27,9 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
   late Ticket _ticket;
   bool _isLoading = false;
   Map<int, TextEditingController> _notesControllers = {};
-  Timer? _pollingTimer;
   String? _currentUserId;
   bool _isOwner = false;
+  int _reloadSequence = 0;
 
   @override
   void initState() {
@@ -45,16 +42,28 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     // Inicializar controladores para cada equipo EN_REVISION
     for (var item in _ticket.itemsEquipo) {
       if (item.estado == 'EN_REVISION') {
-        _notesControllers[item.id] = TextEditingController(text: item.notasTecnico ?? '');
+        _notesControllers[item.id] = TextEditingController(
+          text: item.notasTecnico ?? '',
+        );
       }
     }
 
-    // Iniciar polling automático cada 5 segundos para actualizar el ticket (en segundo plano)
-    _pollingTimer = Timer.periodic(const Duration(seconds: 5), (timer) {
-      if (mounted) {
-        _reloadTicket(showLoading: false); // Polling silencioso sin spinner
-      }
-    });
+    RealtimeService.instance.registerInvalidator(
+      'ticket-detail-${widget.ticket.id}',
+      (queryKeys, dirtyAll) async {
+        if (dirtyAll ||
+            queryKeys.any(
+              (key) => key.endsWith(':ticket:${widget.ticket.id}'),
+            )) {
+          await _reloadTicket(showLoading: false);
+        }
+      },
+    );
+    RealtimeService.instance.registerScope(
+      'ticket-detail-${widget.ticket.id}',
+      'ticket',
+      resourceId: widget.ticket.id.toString(),
+    );
   }
 
   // Cargar usuario actual y verificar si es propietario del ticket
@@ -65,7 +74,8 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
 
       setState(() {
         _currentUserId = userId.toString();
-        _isOwner = _ticket.asignado != null && _currentUserId == _ticket.asignado!.id;
+        _isOwner =
+            _ticket.asignado != null && _currentUserId == _ticket.asignado!.id;
       });
     } catch (e) {
       // Error al cargar usuario actual
@@ -74,8 +84,12 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
 
   @override
   void dispose() {
-    // Cancelar polling timer
-    _pollingTimer?.cancel();
+    RealtimeService.instance.unregisterInvalidator(
+      'ticket-detail-${widget.ticket.id}',
+    );
+    RealtimeService.instance.unregisterScope(
+      'ticket-detail-${widget.ticket.id}',
+    );
     // Liberar controladores
     for (var controller in _notesControllers.values) {
       controller.dispose();
@@ -117,6 +131,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
 
   // Recargar ticket desde el servidor
   Future<void> _reloadTicket({bool showLoading = true}) async {
+    final reloadSequence = ++_reloadSequence;
     if (showLoading) {
       setState(() {
         _isLoading = true;
@@ -125,6 +140,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
 
     try {
       final tickets = await _apiService.getAssignedTickets();
+      if (!mounted || reloadSequence != _reloadSequence) return;
       final updatedTicket = tickets.firstWhere(
         (t) => t['id'].toString() == _ticket.id.toString(),
         orElse: () => null,
@@ -134,7 +150,9 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
         setState(() {
           _ticket = Ticket.fromJson(updatedTicket);
           // Recalcular si es propietario cuando se actualiza el ticket
-          _isOwner = _ticket.asignado != null && _currentUserId == _ticket.asignado!.id;
+          _isOwner =
+              _ticket.asignado != null &&
+              _currentUserId == _ticket.asignado!.id;
           if (showLoading) {
             _isLoading = false;
           }
@@ -142,8 +160,11 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
 
         // Actualizar controladores de notas
         for (var item in _ticket.itemsEquipo) {
-          if (item.estado == 'EN_REVISION' && !_notesControllers.containsKey(item.id)) {
-            _notesControllers[item.id] = TextEditingController(text: item.notasTecnico ?? '');
+          if (item.estado == 'EN_REVISION' &&
+              !_notesControllers.containsKey(item.id)) {
+            _notesControllers[item.id] = TextEditingController(
+              text: item.notasTecnico ?? '',
+            );
           }
         }
       } else {
@@ -295,10 +316,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
       }
     } catch (e) {
       if (mounted) {
-        MessageHelper.showErrorFromException(
-          context,
-          e,
-        );
+        MessageHelper.showErrorFromException(context, e);
       }
       return;
     }
@@ -310,10 +328,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
         backgroundColor: palette.card,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
-          side: BorderSide(
-            color: palette.border,
-            width: 1,
-          ),
+          side: BorderSide(color: palette.border, width: 1),
         ),
         title: Row(
           children: [
@@ -373,20 +388,14 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
             _isLoading = false;
           });
 
-          MessageHelper.showSuccess(
-            context,
-            'Ticket liberado exitosamente',
-          );
+          MessageHelper.showSuccess(context, 'Ticket liberado exitosamente');
         }
       } catch (e) {
         setState(() {
           _isLoading = false;
         });
         if (mounted) {
-          MessageHelper.showErrorFromException(
-            context,
-            e,
-          );
+          MessageHelper.showErrorFromException(context, e);
         }
       }
     }
@@ -404,10 +413,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
         backgroundColor: palette.card,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
-          side: BorderSide(
-            color: palette.border,
-            width: 1,
-          ),
+          side: BorderSide(color: palette.border, width: 1),
         ),
         title: Row(
           children: [
@@ -472,7 +478,10 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
           final ticket = Ticket.fromJson(updatedTicket);
 
           // Refrescar lista de tickets
-          final ticketsProvider = Provider.of<TicketsProvider>(context, listen: false);
+          final ticketsProvider = Provider.of<TicketsProvider>(
+            context,
+            listen: false,
+          );
           ticketsProvider.refreshTickets();
 
           // Apagar el loading antes de navegar
@@ -490,10 +499,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
             ),
           );
 
-          MessageHelper.showSuccess(
-            context,
-            'Ticket asignado exitosamente',
-          );
+          MessageHelper.showSuccess(context, 'Ticket asignado exitosamente');
         } else {
           // Si no se encontró el ticket actualizado
           setState(() {
@@ -511,11 +517,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
         _isLoading = false;
       });
       if (mounted) {
-        MessageHelper.showErrorFromException(
-          context,
-          e,
-          onRetry: _tomarTicket,
-        );
+        MessageHelper.showErrorFromException(context, e, onRetry: _tomarTicket);
       }
     }
   }
@@ -534,10 +536,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
             backgroundColor: palette.card,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(20),
-              side: BorderSide(
-                color: palette.border,
-                width: 1,
-              ),
+              side: BorderSide(color: palette.border, width: 1),
             ),
             title: Row(
               children: [
@@ -577,10 +576,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
         backgroundColor: palette.card,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
-          side: BorderSide(
-            color: palette.border,
-            width: 1,
-          ),
+          side: BorderSide(color: palette.border, width: 1),
         ),
         title: Text(
           '¿Cerrar ticket?',
@@ -631,13 +627,13 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
 
         if (mounted) {
           // Refrescar lista de tickets
-          final ticketsProvider = Provider.of<TicketsProvider>(context, listen: false);
+          final ticketsProvider = Provider.of<TicketsProvider>(
+            context,
+            listen: false,
+          );
           ticketsProvider.refreshTickets();
 
-          MessageHelper.showSuccess(
-            context,
-            'Ticket cerrado exitosamente',
-          );
+          MessageHelper.showSuccess(context, 'Ticket cerrado exitosamente');
           // Volver a la pantalla anterior
           Navigator.of(context).pop();
         }
@@ -675,12 +671,17 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     final palette = context.palette;
     final textTheme = Theme.of(context).textTheme;
     // Verificar si todos los items están REPARADO
-    final allItemsResolved = _ticket.itemsEquipo.isNotEmpty &&
+    final allItemsResolved =
+        _ticket.itemsEquipo.isNotEmpty &&
         _ticket.itemsEquipo.every((item) => item.estado == 'REPARADO');
 
     // Verificar si hay equipos en reparación activa o ya reparados
-    final hasItemsInRepair = _ticket.itemsEquipo.any((item) => item.estado == 'EN_REVISION');
-    final hasItemsRepaired = _ticket.itemsEquipo.any((item) => item.estado == 'REPARADO');
+    final hasItemsInRepair = _ticket.itemsEquipo.any(
+      (item) => item.estado == 'EN_REVISION',
+    );
+    final hasItemsRepaired = _ticket.itemsEquipo.any(
+      (item) => item.estado == 'REPARADO',
+    );
     final hasAnyWorkDone = hasItemsInRepair || hasItemsRepaired;
 
     return Scaffold(
@@ -725,25 +726,29 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                   // Header compacto con título y estado
                   Hero(
                     tag: 'ticket-${_ticket.id}',
-                    flightShuttleBuilder: (flightContext, animation, flightDirection, fromHeroContext, toHeroContext) {
-                      return Material(
-                        type: MaterialType.transparency,
-                        child: SingleChildScrollView(
-                          physics: const NeverScrollableScrollPhysics(),
-                          child: toHeroContext.widget,
-                        ),
-                      );
-                    },
+                    flightShuttleBuilder:
+                        (
+                          flightContext,
+                          animation,
+                          flightDirection,
+                          fromHeroContext,
+                          toHeroContext,
+                        ) {
+                          return Material(
+                            type: MaterialType.transparency,
+                            child: SingleChildScrollView(
+                              physics: const NeverScrollableScrollPhysics(),
+                              child: toHeroContext.widget,
+                            ),
+                          );
+                        },
                     child: Material(
                       color: Colors.transparent,
                       child: Card(
                         color: palette.card,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),
-                          side: BorderSide(
-                            color: palette.border,
-                            width: 1,
-                          ),
+                          side: BorderSide(color: palette.border, width: 1),
                         ),
                         child: Padding(
                           padding: const EdgeInsets.all(16),
@@ -772,7 +777,10 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                                       vertical: 5,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: _getStatusColor(palette, _ticket.estado),
+                                      color: _getStatusColor(
+                                        palette,
+                                        _ticket.estado,
+                                      ),
                                       borderRadius: BorderRadius.circular(8),
                                     ),
                                     child: Text(
@@ -794,7 +802,8 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                                 children: [
                                   _buildInfoChip(
                                     icon: Icons.access_time,
-                                    label: '${_ticket.fechaCreacion.day}/${_ticket.fechaCreacion.month}/${_ticket.fechaCreacion.year}',
+                                    label:
+                                        '${_ticket.fechaCreacion.day}/${_ticket.fechaCreacion.month}/${_ticket.fechaCreacion.year}',
                                     palette: palette,
                                   ),
                                   if (_ticket.reportadoPorNombre != null)
@@ -805,7 +814,8 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                                     ),
                                   _buildInfoChip(
                                     icon: Icons.devices,
-                                    label: '${_ticket.itemsEquipo.length} equipo${_ticket.itemsEquipo.length != 1 ? 's' : ''}',
+                                    label:
+                                        '${_ticket.itemsEquipo.length} equipo${_ticket.itemsEquipo.length != 1 ? 's' : ''}',
                                     palette: palette,
                                   ),
                                 ],
@@ -820,7 +830,8 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                   SizedBox(height: 16),
 
                   // Resumen visual de progreso (solo si el ticket ya está tomado)
-                  if (_ticket.itemsEquipo.isNotEmpty && _ticket.asignado != null)
+                  if (_ticket.itemsEquipo.isNotEmpty &&
+                      _ticket.asignado != null)
                     Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
@@ -850,12 +861,18 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                                 CircularProgressIndicator(
                                   value: _ticket.itemsEquipo.isEmpty
                                       ? 0
-                                      : _ticket.itemsEquipo.where((i) => i.estado == 'REPARADO').length /
-                                          _ticket.itemsEquipo.length,
+                                      : _ticket.itemsEquipo
+                                                .where(
+                                                  (i) => i.estado == 'REPARADO',
+                                                )
+                                                .length /
+                                            _ticket.itemsEquipo.length,
                                   strokeWidth: 6,
                                   backgroundColor: palette.border,
                                   valueColor: AlwaysStoppedAnimation(
-                                    allItemsResolved ? Colors.green.shade600 : palette.primary,
+                                    allItemsResolved
+                                        ? Colors.green.shade600
+                                        : palette.primary,
                                   ),
                                 ),
                                 Center(
@@ -910,7 +927,8 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                       ),
                     ),
 
-                  if (_ticket.itemsEquipo.isNotEmpty && _ticket.asignado != null)
+                  if (_ticket.itemsEquipo.isNotEmpty &&
+                      _ticket.asignado != null)
                     SizedBox(height: 16),
 
                   // Banner informativo si NO es propietario
@@ -968,10 +986,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                       color: palette.card,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16),
-                        side: BorderSide(
-                          color: palette.border,
-                          width: 1,
-                        ),
+                        side: BorderSide(color: palette.border, width: 1),
                       ),
                       child: Padding(
                         padding: const EdgeInsets.all(16),
@@ -1008,10 +1023,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                       color: palette.card,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16),
-                        side: BorderSide(
-                          color: palette.border,
-                          width: 1,
-                        ),
+                        side: BorderSide(color: palette.border, width: 1),
                       ),
                       child: Padding(
                         padding: const EdgeInsets.all(16),
@@ -1061,7 +1073,8 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                               shrinkWrap: true,
                               physics: NeverScrollableScrollPhysics(),
                               itemCount: _ticket.reaperturas.length,
-                              separatorBuilder: (context, index) => SizedBox(height: 12),
+                              separatorBuilder: (context, index) =>
+                                  SizedBox(height: 12),
                               itemBuilder: (context, index) {
                                 final reapertura = _ticket.reaperturas[index];
                                 return Container(
@@ -1075,22 +1088,26 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                                     ),
                                   ),
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       // Header con número y fecha
                                       Row(
-                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceBetween,
                                         children: [
                                           Row(
                                             children: [
                                               Container(
-                                                padding: const EdgeInsets.symmetric(
-                                                  horizontal: 10,
-                                                  vertical: 4,
-                                                ),
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 10,
+                                                      vertical: 4,
+                                                    ),
                                                 decoration: BoxDecoration(
                                                   color: Colors.orange[700],
-                                                  borderRadius: BorderRadius.circular(6),
+                                                  borderRadius:
+                                                      BorderRadius.circular(6),
                                                 ),
                                                 child: Text(
                                                   'Reapertura #${index + 1}',
@@ -1150,13 +1167,16 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                                         padding: const EdgeInsets.all(10),
                                         decoration: BoxDecoration(
                                           color: Colors.white,
-                                          borderRadius: BorderRadius.circular(8),
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
                                           border: Border.all(
                                             color: Colors.orange[200]!,
                                           ),
                                         ),
                                         child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
                                           children: [
                                             Text(
                                               'MOTIVO:',
@@ -1209,8 +1229,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                       ),
                     ),
 
-                  if (_ticket.reaperturas.isNotEmpty)
-                    SizedBox(height: 16),
+                  if (_ticket.reaperturas.isNotEmpty) SizedBox(height: 16),
 
                   // EQUIPOS con seguimiento individual
                   if (_ticket.itemsEquipo.isNotEmpty)
@@ -1218,10 +1237,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                       color: palette.card,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16),
-                        side: BorderSide(
-                          color: palette.border,
-                          width: 1,
-                        ),
+                        side: BorderSide(color: palette.border, width: 1),
                       ),
                       child: Padding(
                         padding: const EdgeInsets.all(16),
@@ -1282,10 +1298,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                       color: palette.card,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16),
-                        side: BorderSide(
-                          color: palette.border,
-                          width: 1,
-                        ),
+                        side: BorderSide(color: palette.border, width: 1),
                       ),
                       child: InkWell(
                         onTap: () {
@@ -1296,59 +1309,59 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                           );
                           // No es necesario recargar: el polling ya mantiene actualizado el ticket
                         },
-                      borderRadius: BorderRadius.circular(16),
-                      child: Padding(
-                        padding: const EdgeInsets.all(20),
-                        child: Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: palette.secondary,
-                                borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(16),
+                        child: Padding(
+                          padding: const EdgeInsets.all(20),
+                          child: Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: palette.secondary,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Icon(
+                                  Icons.chat_bubble_outline,
+                                  color: palette.foreground,
+                                  size: 24,
+                                ),
                               ),
-                              child: Icon(
-                                Icons.chat_bubble_outline,
-                                color: palette.foreground,
-                                size: 24,
-                              ),
-                            ),
-                            SizedBox(width: 16),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Chat con Profesor',
-                                    style: TextStyle(
-                                      color: palette.foreground,
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.bold,
+                              SizedBox(width: 16),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Chat con Profesor',
+                                      style: TextStyle(
+                                        color: palette.foreground,
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.bold,
+                                      ),
                                     ),
-                                  ),
-                                  SizedBox(height: 4),
-                                  Text(
-                                    _ticket.comentarios.isNotEmpty
-                                        ? '${_ticket.comentarios.length} mensaje${_ticket.comentarios.length == 1 ? '' : 's'}'
-                                        : 'Sin mensajes aún',
-                                    style: TextStyle(
-                                      color: palette.mutedForeground,
-                                      fontSize: 14,
+                                    SizedBox(height: 4),
+                                    Text(
+                                      _ticket.comentarios.isNotEmpty
+                                          ? '${_ticket.comentarios.length} mensaje${_ticket.comentarios.length == 1 ? '' : 's'}'
+                                          : 'Sin mensajes aún',
+                                      style: TextStyle(
+                                        color: palette.mutedForeground,
+                                        fontSize: 14,
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
-                            ),
-                            Icon(
-                              Icons.arrow_forward_ios,
-                              color: palette.mutedForeground,
-                              size: 16,
-                            ),
-                          ],
+                              Icon(
+                                Icons.arrow_forward_ios,
+                                color: palette.mutedForeground,
+                                size: 16,
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
 
                   SizedBox(height: 16),
 
@@ -1358,10 +1371,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                       color: palette.secondary,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
-                        side: BorderSide(
-                          color: palette.border,
-                          width: 1,
-                        ),
+                        side: BorderSide(color: palette.border, width: 1),
                       ),
                       child: InkWell(
                         onTap: _viewEquipmentOnMap,
@@ -1373,8 +1383,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                               Container(
                                 padding: const EdgeInsets.all(12),
                                 decoration: BoxDecoration(
-                                  color: palette.primary
-                                      .withOpacity(0.2),
+                                  color: palette.primary.withOpacity(0.2),
                                   borderRadius: BorderRadius.circular(12),
                                 ),
                                 child: Icon(
@@ -1435,9 +1444,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                             foregroundColor: Colors.white,
                             disabledBackgroundColor: palette.chart2,
                             disabledForegroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(
-                              vertical: 14,
-                            ),
+                            padding: const EdgeInsets.symmetric(vertical: 14),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(10),
                             ),
@@ -1447,7 +1454,9 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                     ),
 
                   // Botón cerrar ticket (solo si soy propietario y todos están REPARADO)
-                  if (_isOwner && allItemsResolved && _ticket.estado != 'CERRADO')
+                  if (_isOwner &&
+                      allItemsResolved &&
+                      _ticket.estado != 'CERRADO')
                     SizedBox(
                       width: double.infinity,
                       child: AnimatedScaleButton(
@@ -1461,9 +1470,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                             foregroundColor: Colors.white,
                             disabledBackgroundColor: Colors.green,
                             disabledForegroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(
-                              vertical: 14,
-                            ),
+                            padding: const EdgeInsets.symmetric(vertical: 14),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(10),
                             ),
@@ -1473,7 +1480,11 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                     ),
 
                   // Botón liberar ticket (solo si soy propietario, no está cerrado, NO todos reparados, y NO hay trabajo realizado)
-                  if (_isOwner && _ticket.estado != 'CERRADO' && _ticket.estado != 'CANCELADO' && !allItemsResolved && !hasAnyWorkDone) ...[
+                  if (_isOwner &&
+                      _ticket.estado != 'CERRADO' &&
+                      _ticket.estado != 'CANCELADO' &&
+                      !allItemsResolved &&
+                      !hasAnyWorkDone) ...[
                     SizedBox(height: 12),
                     SizedBox(
                       width: double.infinity,
@@ -1487,9 +1498,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                             foregroundColor: Colors.orange[700],
                             disabledForegroundColor: Colors.orange[700],
                             side: BorderSide(color: Colors.orange[700]!),
-                            padding: const EdgeInsets.symmetric(
-                              vertical: 14,
-                            ),
+                            padding: const EdgeInsets.symmetric(vertical: 14),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(10),
                             ),
@@ -1550,10 +1559,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
       decoration: BoxDecoration(
         color: palette.card,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: palette.border,
-          width: 1,
-        ),
+        border: Border.all(color: palette.border, width: 1),
         boxShadow: [
           BoxShadow(
             color: statusColor.withOpacity(0.1),
@@ -1593,11 +1599,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Center(
-                    child: Icon(
-                      Icons.computer,
-                      color: Colors.white,
-                      size: 20,
-                    ),
+                    child: Icon(Icons.computer, color: Colors.white, size: 20),
                   ),
                 ),
                 SizedBox(width: 10),
@@ -1614,11 +1616,13 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                           fontWeight: FontWeight.bold,
                         ),
                       ),
-                      if (item.equipo?.marca != null || item.equipo?.modelo != null)
+                      if (item.equipo?.marca != null ||
+                          item.equipo?.modelo != null)
                         Text(
-                          [item.equipo?.marca, item.equipo?.modelo]
-                              .where((e) => e != null)
-                              .join(' • '),
+                          [
+                            item.equipo?.marca,
+                            item.equipo?.modelo,
+                          ].where((e) => e != null).join(' • '),
                           style: TextStyle(
                             color: palette.mutedForeground,
                             fontSize: 11,
@@ -1725,9 +1729,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                           foregroundColor: palette.primaryForeground,
                           disabledBackgroundColor: palette.primary,
                           disabledForegroundColor: palette.primaryForeground,
-                          padding: const EdgeInsets.symmetric(
-                            vertical: 12,
-                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(8),
                           ),
@@ -1752,11 +1754,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                       children: [
                         Row(
                           children: [
-                            Icon(
-                              Icons.build,
-                              color: Colors.blue,
-                              size: 18,
-                            ),
+                            Icon(Icons.build, color: Colors.blue, size: 18),
                             SizedBox(width: 8),
                             Text(
                               'Notas del Técnico',
@@ -1774,8 +1772,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                           maxLines: 3,
                           style: TextStyle(color: palette.foreground),
                           decoration: InputDecoration(
-                            hintText:
-                                'Describe las acciones realizadas...',
+                            hintText: 'Describe las acciones realizadas...',
                             hintStyle: TextStyle(
                               color: palette.mutedForeground,
                               fontSize: 13,
@@ -1784,15 +1781,11 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                             fillColor: palette.secondary,
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
-                              borderSide: BorderSide(
-                                color: palette.border,
-                              ),
+                              borderSide: BorderSide(color: palette.border),
                             ),
                             enabledBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
-                              borderSide: BorderSide(
-                                color: palette.border,
-                              ),
+                              borderSide: BorderSide(color: palette.border),
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
@@ -1820,9 +1813,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                           foregroundColor: Colors.white,
                           disabledBackgroundColor: Colors.green.shade600,
                           disabledForegroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(
-                            vertical: 12,
-                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(8),
                           ),
@@ -1830,7 +1821,8 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                       ),
                     ),
                   ),
-                ] else if (item.estado == 'REPARADO' || item.estado == 'CERRADO') ...[
+                ] else if (item.estado == 'REPARADO' ||
+                    item.estado == 'CERRADO') ...[
                   // Mostrar check verde y notas si existen
                   Container(
                     padding: const EdgeInsets.all(12),
@@ -1844,15 +1836,13 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                     ),
                     child: Row(
                       children: [
-                        Icon(
-                          Icons.check_circle,
-                          color: Colors.green,
-                          size: 24,
-                        ),
+                        Icon(Icons.check_circle, color: Colors.green, size: 24),
                         SizedBox(width: 12),
                         Expanded(
                           child: Text(
-                            item.estado == 'CERRADO' ? 'Equipo Cerrado' : 'Equipo Reparado',
+                            item.estado == 'CERRADO'
+                                ? 'Equipo Cerrado'
+                                : 'Equipo Reparado',
                             style: TextStyle(
                               color: Colors.green,
                               fontSize: 16,

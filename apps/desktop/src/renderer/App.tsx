@@ -4,10 +4,13 @@ import MainScreen from './screens/MainScreen';
 
 interface User {
   id: string;
-  email: string;
-  name: string;
-  rol: string;
-  token: string;
+  username?: string;
+  email?: string;
+  name?: string;
+  descripcion?: string;
+  rol?: string;
+  type?: string;
+  equiposAsignados?: any[];
 }
 
 function App() {
@@ -16,7 +19,7 @@ function App() {
 
   const checkSavedSession = useCallback(async () => {
     try {
-      const savedUser = await window.electronAPI.store.get('user');
+      const savedUser = await window.controlFallas.invoke('auth.session') as User | null;
       if (savedUser) {
         console.log(
           '[App] sesion guardada encontrada:',
@@ -35,13 +38,14 @@ function App() {
     checkSavedSession();
   }, [checkSavedSession]);
 
+  useEffect(() => window.controlFallas.onSessionRevoked(() => setUser(null)), []);
+
   const handleLogin = useCallback(async (userData: User) => {
-    await window.electronAPI.store.set('user', userData);
     setUser(userData);
   }, []);
 
   const handleLogout = useCallback(async () => {
-    await window.electronAPI.store.delete('user');
+    await window.controlFallas.invoke('auth.logout', {});
     setUser(null);
   }, []);
 

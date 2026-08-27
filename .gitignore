@@ -209,3 +209,10 @@ aulas-pagination-components.txt
 *.md
 !README.md
 !MONOREPO.md
+!docs/realtime-cold-cutover-runbook.md
+.acceptance-manifest/
+evidence/
+
+# Scratch screenshots/UI dumps from manual acceptance/Android debugging sessions
+acceptance/*.png
+acceptance/*.xml

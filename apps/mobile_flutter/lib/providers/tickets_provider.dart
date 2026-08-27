@@ -1,25 +1,23 @@
-import 'dart:async';
 import 'package:flutter/foundation.dart';
-import 'package:firebase_database/firebase_database.dart';
 import '../models/ticket_model.dart';
 import '../services/api_service.dart';
 import '../services/notification_service.dart';
+import '../services/realtime_service.dart';
 
 class TicketsProvider with ChangeNotifier {
   final ApiService _apiService = ApiService();
   final NotificationService _notificationService = NotificationService();
-  Timer? _pollingTimer;
-  StreamSubscription<DatabaseEvent>? _firebaseSubscription;
 
   // Cache de tickets
   List<Ticket> _tickets = [];
   bool _isLoading = false;
   String? _error;
   DateTime? _lastFetch;
+  int _cacheEpoch = 0;
+  int _requestSequence = 0;
 
   // Configuración de cache y polling
   final Duration _cacheDuration = const Duration(minutes: 2);
-  final Duration _pollingInterval = const Duration(seconds: 30);
 
   // Getters
   List<Ticket> get tickets => _tickets;
@@ -33,17 +31,29 @@ class TicketsProvider with ChangeNotifier {
 
   // Constructor para iniciar polling si es necesario
   TicketsProvider() {
-    // No iniciamos polling automáticamente para evitar consumo innecesario
-    // Se debe llamar a startPolling() cuando la app esté activa
-    _setupFirebaseListener();
     _setupNotificationListener();
+    RealtimeService.instance.registerInvalidator('tickets', (
+      queryKeys,
+      dirtyAll,
+    ) async {
+      if (dirtyAll ||
+          queryKeys.any(
+            (key) => key.contains(':tickets:') || key.contains(':ticket:'),
+          )) {
+        await loadTickets(forceRefresh: true, silent: true);
+      }
+    });
+    RealtimeService.instance.registerCacheClearer(
+      'tickets',
+      () async => clearCache(),
+    );
   }
 
   @override
   void dispose() {
-    stopPolling();
-    _firebaseSubscription?.cancel();
     _notificationService.clearOnNewTicketCallback();
+    RealtimeService.instance.unregisterInvalidator('tickets');
+    RealtimeService.instance.unregisterCacheClearer('tickets');
     super.dispose();
   }
 
@@ -55,73 +65,34 @@ class TicketsProvider with ChangeNotifier {
     });
   }
 
-  // Configurar listener de Firebase para eventos en tiempo real
-  void _setupFirebaseListener() {
-    try {
-      final database = FirebaseDatabase.instance;
-      final ref = database.ref('tickets-updated');
-
-      _firebaseSubscription = ref.onValue.listen((event) {
-        final data = event.snapshot.value as Map<dynamic, dynamic>?;
-        if (data != null) {
-          final type = data['type'];
-
-          // Cualquier evento relacionado con tickets debe actualizar
-          if (type == 'ticket-created' ||
-              type == 'ticket-updated' ||
-              type == 'ticket-assigned' ||
-              type == 'ticket-released' ||
-              type == 'ticket-reopened' ||
-              type == 'ticket-closed' ||
-              type == 'ticket-repair-started' ||
-              type == 'ticket-repaired' ||
-              type == 'ticket-cancelled') {
-            // Recargar tickets silenciosamente sin mostrar loading
-            loadTickets(forceRefresh: true, silent: true);
-          }
-        }
-      });
-    } catch (e) {
-      // Continuar sin tiempo real si Firebase no está disponible
-    }
-  }
-
-  // Iniciar polling de datos
-  void startPolling() {
-    stopPolling(); // Detener anterior si existe
-    _pollingTimer = Timer.periodic(_pollingInterval, (_) {
-      loadTickets(forceRefresh: true, silent: true);
-    });
-  }
-
-  // Detener polling
-  void stopPolling() {
-    if (_pollingTimer != null) {
-      _pollingTimer!.cancel();
-      _pollingTimer = null;
-    }
-  }
-
   // Getters filtrados
   List<Ticket> get availableTickets {
-    return _tickets.where((t) => 
-      t.estado == 'PENDIENTE' && t.asignado == null
-    ).toList();
+    return _tickets
+        .where((t) => t.estado == 'PENDIENTE' && t.asignado == null)
+        .toList();
   }
 
   List<Ticket> get myTickets {
     // Filtramos tickets asignados al usuario o que ya están siendo trabajados
     // Asumimos que la API devuelve los tickets relevantes
-    return _tickets.where((t) => 
-      t.asignado != null || 
-      ['EN_REVISION', 'REPARADO', 'CERRADO'].contains(t.estado)
-    ).toList();
+    return _tickets
+        .where(
+          (t) =>
+              t.asignado != null ||
+              ['EN_REVISION', 'REPARADO', 'CERRADO'].contains(t.estado),
+        )
+        .toList();
   }
 
   /// Cargar tickets (usa cache si es válido)
   /// [forceRefresh] fuerza la recarga desde el servidor
   /// [silent] si es true, no muestra indicador de carga (útil para polling)
-  Future<void> loadTickets({bool forceRefresh = false, bool silent = false}) async {
+  Future<void> loadTickets({
+    bool forceRefresh = false,
+    bool silent = false,
+  }) async {
+    final requestEpoch = _cacheEpoch;
+    final requestSequence = ++_requestSequence;
     // Si el cache es válido y no se fuerza refresh, no hacer nada
     if (!forceRefresh && isCacheValid && _tickets.isNotEmpty) {
       return;
@@ -135,8 +106,11 @@ class TicketsProvider with ChangeNotifier {
 
     try {
       final response = await _apiService.getAssignedTickets();
+      if (requestEpoch != _cacheEpoch || requestSequence != _requestSequence) {
+        return;
+      }
       final newTickets = response.map((json) => Ticket.fromJson(json)).toList();
-      
+
       // Verificar si hubo cambios reales antes de notificar
       if (!_areTicketListsEqual(_tickets, newTickets)) {
         _tickets = newTickets;
@@ -206,9 +180,10 @@ class TicketsProvider with ChangeNotifier {
     }
   }
 
-  /// Limpiar cache y detener polling
+  /// Limpiar cache de la sesión.
   void clearCache() {
-    stopPolling();
+    _cacheEpoch++;
+    _requestSequence++;
     _tickets = [];
     _lastFetch = null;
     _error = null;

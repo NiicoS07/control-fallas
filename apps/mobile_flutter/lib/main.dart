@@ -12,6 +12,7 @@ import 'screens/home_screen.dart';
 import 'package:flutter/services.dart';
 import 'theme/app_theme.dart';
 import 'services/notification_service.dart';
+import 'services/realtime_service.dart';
 
 // NavigatorKey global para navegación desde notificaciones
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
@@ -20,12 +21,13 @@ final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 @pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-  // Notificación recibida en background
+  await handleFirebaseBackgroundMessage(message);
 }
 
 void main() async {
   // Asegurar que los widgets estén inicializados
   WidgetsFlutterBinding.ensureInitialized();
+  await RealtimeService.instance.initialize();
 
   // Inicializar Firebase
   try {
@@ -49,9 +51,7 @@ void main() async {
   ]);
 
   // Habilitar modo edge-to-edge para mejor rendimiento visual
-  SystemChrome.setEnabledSystemUIMode(
-    SystemUiMode.edgeToEdge,
-  );
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
 
   runApp(const MyApp());
 }
@@ -65,7 +65,7 @@ class MyApp extends StatelessWidget {
       providers: [
         ChangeNotifierProvider(create: (_) => AuthProvider()),
         ChangeNotifierProvider(create: (_) => ThemeProvider()),
-        ChangeNotifierProvider(create: (_) => TicketsProvider()),
+        ChangeNotifierProvider(create: (_) => TicketsProvider(), lazy: false),
         ChangeNotifierProvider(create: (_) => AccessibilityProvider()),
       ],
       child: Consumer2<ThemeProvider, AccessibilityProvider>(
@@ -74,15 +74,21 @@ class MyApp extends StatelessWidget {
             title: 'Control de Fallas',
             debugShowCheckedModeBanner: false,
             navigatorKey: navigatorKey,
-            theme: AppTheme.getLightTheme(accessibilityProvider.minButtonHeight),
-            darkTheme: AppTheme.getDarkTheme(accessibilityProvider.minButtonHeight),
+            theme: AppTheme.getLightTheme(
+              accessibilityProvider.minButtonHeight,
+            ),
+            darkTheme: AppTheme.getDarkTheme(
+              accessibilityProvider.minButtonHeight,
+            ),
             themeMode: themeProvider.mode,
-            home: const SplashScreen(),
+            home: const _AuthGate(),
             builder: (context, child) {
               // Aplicar textScale globalmente
               return MediaQuery(
                 data: MediaQuery.of(context).copyWith(
-                  textScaler: TextScaler.linear(accessibilityProvider.textScale),
+                  textScaler: TextScaler.linear(
+                    accessibilityProvider.textScale,
+                  ),
                 ),
                 child: child!,
               );
@@ -91,6 +97,46 @@ class MyApp extends StatelessWidget {
         },
       ),
     );
+  }
+}
+
+/// Raíz reactiva del Navigator. `MaterialApp.home` sólo fija la ruta inicial
+/// una vez: por eso el enrutamiento por sesión debe vivir dentro de un único
+/// widget de contenido fijo, no reconstruyendo MaterialApp con una key.
+class _AuthGate extends StatefulWidget {
+  const _AuthGate();
+
+  @override
+  State<_AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<_AuthGate> {
+  int? _lastEpoch;
+  bool? _lastAuthenticated;
+
+  @override
+  Widget build(BuildContext context) {
+    final authProvider = context.watch<AuthProvider>();
+
+    // Ante logout/revocación (o cambio de sesión) hay que descartar
+    // cualquier pantalla apilada (detalle de ticket, chat, mapa, etc.)
+    // y no sólo cambiar el contenido de la ruta raíz.
+    final shouldReset =
+        authProvider.sessionChecked &&
+        (_lastAuthenticated == true && !authProvider.isAuthenticated ||
+            (_lastEpoch != null && _lastEpoch != authProvider.sessionEpoch));
+    _lastAuthenticated = authProvider.isAuthenticated;
+    _lastEpoch = authProvider.sessionEpoch;
+    if (shouldReset) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        navigatorKey.currentState?.popUntil((route) => route.isFirst);
+      });
+    }
+
+    if (!authProvider.sessionChecked) return const SplashScreen();
+    return authProvider.isAuthenticated
+        ? const HomeScreen()
+        : const LoginScreen();
   }
 }
 
@@ -110,12 +156,22 @@ class _SplashScreenState extends State<SplashScreen> {
 
   Future<void> _checkAuth() async {
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
-    final accessibilityProvider = Provider.of<AccessibilityProvider>(context, listen: false);
+    final accessibilityProvider = Provider.of<AccessibilityProvider>(
+      context,
+      listen: false,
+    );
 
     // Inicializar preferencias de accesibilidad
-    await accessibilityProvider.initialize();
+    try {
+      await accessibilityProvider.initialize().timeout(
+        const Duration(seconds: 5),
+      );
+    } catch (_) {
+      // Prefer defaults over trapping the user on the splash screen when the
+      // platform preferences channel is temporarily unavailable.
+    }
 
-    final isAuthenticated = await authProvider.checkAuth();
+    await authProvider.checkAuth();
 
     // Si hay notificación pendiente, no esperar el splash
     final hasPendingNotification = NotificationService().hasPendingMessage();
@@ -125,14 +181,7 @@ class _SplashScreenState extends State<SplashScreen> {
       await Future.delayed(const Duration(seconds: 1));
     }
 
-    if (mounted) {
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) =>
-              isAuthenticated ? const HomeScreen() : const LoginScreen(),
-        ),
-      );
-    }
+    // El AuthProvider reconstruye el root autenticado y descarta rutas sensibles.
   }
 
   @override
@@ -141,10 +190,16 @@ class _SplashScreenState extends State<SplashScreen> {
     final palette = Theme.of(context).extension<AppColorPalette>();
 
     // Fallback colors si palette no está disponible
-    final bgColor = palette?.background ?? (isDark ? const Color(0xFF09090B) : const Color(0xFFFFFFFF));
+    final bgColor =
+        palette?.background ??
+        (isDark ? const Color(0xFF09090B) : const Color(0xFFFFFFFF));
     final primaryColor = palette?.primary ?? const Color(0xFFDC2626);
-    final foregroundColor = palette?.foreground ?? (isDark ? const Color(0xFFFAFAFA) : const Color(0xFF09090B));
-    final mutedForeground = palette?.mutedForeground ?? (isDark ? const Color(0xFFA1A1AA) : const Color(0xFF71717A));
+    final foregroundColor =
+        palette?.foreground ??
+        (isDark ? const Color(0xFFFAFAFA) : const Color(0xFF09090B));
+    final mutedForeground =
+        palette?.mutedForeground ??
+        (isDark ? const Color(0xFFA1A1AA) : const Color(0xFF71717A));
 
     return Scaffold(
       backgroundColor: bgColor,
@@ -158,11 +213,7 @@ class _SplashScreenState extends State<SplashScreen> {
                 color: primaryColor.withOpacity(0.1),
                 shape: BoxShape.circle,
               ),
-              child: Icon(
-                Icons.build_circle,
-                size: 80,
-                color: primaryColor,
-              ),
+              child: Icon(Icons.build_circle, size: 80, color: primaryColor),
             ),
             const SizedBox(height: 24),
             Text(
@@ -176,10 +227,7 @@ class _SplashScreenState extends State<SplashScreen> {
             const SizedBox(height: 8),
             Text(
               'Sistema de Soporte Técnico',
-              style: TextStyle(
-                fontSize: 16,
-                color: mutedForeground,
-              ),
+              style: TextStyle(fontSize: 16, color: mutedForeground),
             ),
             const SizedBox(height: 48),
             SizedBox(

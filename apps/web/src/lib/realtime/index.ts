@@ -1,19 +1,19 @@
 /**
  * Factory para crear el cliente de tiempo real
- * Decide entre Firebase o BroadcastChannel según configuración
+ * Uses Socket.IO when realtime is enabled, with a local BroadcastChannel
+ * fallback for development and offline UI behavior.
  */
 
 import type { RealtimeClient, FirebaseProvider } from "./types";
 import { createBroadcastClient } from "./broadcast";
-import { createFirebaseProvider } from "./providers/firebase";
 import { createSocketProvider } from "./providers/socket";
 
 let clientInstance: RealtimeClient | FirebaseProvider | null = null;
-let providerName: "socket" | "firebase" | "broadcast" = "broadcast";
+let providerName: "socket" | "broadcast" = "broadcast";
 
 /**
  * Obtiene el cliente de tiempo real (singleton)
- * Por defecto usa Firebase, fallback a BroadcastChannel
+ * Socket.IO is the only network realtime transport.
  */
 export function getRealtimeClient(): RealtimeClient | FirebaseProvider {
   if (clientInstance) {
@@ -34,12 +34,6 @@ export function getRealtimeClient(): RealtimeClient | FirebaseProvider {
       clientInstance = createSocketProvider();
       providerName = "socket";
       console.log("✅ Cliente Socket.IO inicializado correctamente");
-    } else if (provider === "firebase") {
-      console.log("✅ Modo seleccionado: FIREBASE (sincronización multi-dispositivo)");
-      console.log("🔥 Inicializando cliente Firebase...");
-      clientInstance = createFirebaseProvider();
-      providerName = "firebase";
-      console.log("✅ Cliente Firebase inicializado correctamente");
     } else {
       console.log("✅ Modo seleccionado: BROADCAST (sincronización local entre tabs)");
       console.log("📡 Inicializando cliente BroadcastChannel...");
@@ -65,7 +59,7 @@ export function getRealtimeClient(): RealtimeClient | FirebaseProvider {
 export function isFirebaseProvider(
   client: RealtimeClient | FirebaseProvider
 ): client is FirebaseProvider {
-  return "onEquiposByLab" in client;
+  return false;
 }
 
 /**
@@ -75,7 +69,7 @@ export function isFirebaseProvider(
  * `queryKeys` reales (`tenant:{tenantId}:...`), mientras que `broadcast`
  * sigue usando los nombres de canal legacy (`"equipos-updated"`, etc.).
  */
-export function getRealtimeProviderName(): "socket" | "firebase" | "broadcast" {
+export function getRealtimeProviderName(): "socket" | "broadcast" {
   if (!clientInstance) {
     getRealtimeClient();
   }

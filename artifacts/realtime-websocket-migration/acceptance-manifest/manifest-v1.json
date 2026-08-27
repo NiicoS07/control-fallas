@@ -1,0 +1,3191 @@
+{
+  "$schema": "./manifest-schema-v1.json",
+  "schemaVersion": 1,
+  "manifestId": "realtime-v1",
+  "baseCommit": "f2dcfa76b79b344dff8081ad7ba2fd043d0945ca",
+  "origin": "https://control-fallas.dev",
+  "catalogFile": "./operation-fixtures-v1.json",
+  "seedFile": "./seed-fixture-v1.json",
+  "evidenceSchemaFile": "./evidence-schema-v1.json",
+  "durationSeconds": 1800,
+  "executionPhases": [
+    "preSoakScenarios",
+    "setupActionsAndBaseline",
+    "soak",
+    "terminalAssertionsAndEvidence",
+    "cleanupActions"
+  ],
+  "requestSchedule": {
+    "firstAtSeconds": 30,
+    "intervalSeconds": 6,
+    "mainSlotOrder": "programs in array/repeat/operation order; insert hooks at their edge in hook array/step order; then standaloneCases; then raceCases",
+    "raceMembersShareSlot": true,
+    "scenarioOrder": "preSoak scenarios complete before setup/T0; soak scenarios use atSeconds ascending, scenario array order, action array order",
+    "globalOrder": "scheduledAtMillis ASC; laneRank(main=0,scenario=1) ASC; sourceOrdinal ASC; raceMemberOrder ASC",
+    "expandedId": "{sourceId}.{requestId}",
+    "lastMainSlotAtSeconds": 1512,
+    "drainSeconds": 288
+  },
+  "derivation": {
+    "idempotencyKey": "UUIDv5(manifestId, physicalRequestId)",
+    "commandId": "UUIDv5('command', idempotencyKey)",
+    "requestId": "acceptance-v1-{globalPhysicalOrdinal}",
+    "correlationId": "UUIDv5(manifestId, idempotencyKey)",
+    "interpolation": "catalog templateSemantics; unresolved alias, variant, JSONPath, secret or reference hard-fails",
+    "clock": "T0 is captured after setup and baseline; scheduledAtMillis=T0+offset; no implicit delays or retries"
+  },
+  "setupActions": [
+    {
+      "kind": "runFixture",
+      "id": "setup.seed",
+      "profile": "ops",
+      "fixtureId": "seed.realtime-v1",
+      "timeoutMs": 120000,
+      "expectedExitCode": 0
+    },
+    {
+      "kind": "runFixture",
+      "id": "setup.auth-expired",
+      "profile": "ops",
+      "fixtureId": "auth.expired-one-shot",
+      "timeoutMs": 10000,
+      "expectedExitCode": 0
+    },
+    {
+      "kind": "runFixture",
+      "id": "setup.races",
+      "profile": "ops",
+      "fixtureId": "races.realtime-v1",
+      "timeoutMs": 10000,
+      "expectedExitCode": 0
+    },
+    {
+      "kind": "runHarness",
+      "id": "setup.baseline",
+      "profile": "ops",
+      "script": "acceptance/capture-baseline.mjs",
+      "args": [
+        "--run-id",
+        "${run.id}",
+        "--output",
+        "evidence/baseline.json"
+      ],
+      "timeoutMs": 10000,
+      "expectedExitCode": 0
+    }
+  ],
+  "cleanupActions": [
+    {
+      "kind": "runFixture",
+      "id": "cleanup.run-tag",
+      "profile": "ops",
+      "fixtureId": "cleanup.${run.id}",
+      "timeoutMs": 30000,
+      "expectedExitCode": 0
+    }
+  ],
+  "countingPolicy": {
+    "unit": "physical-http-request",
+    "includes": "every public, internal, health and scenario HTTP attempt declared in programs, hooks, standaloneCases, raceCases and systemScenarios",
+    "excludes": "setupActions, cleanupActions, Socket frames, client actions, process faults, polling performed by await actions and SQL evidence queries",
+    "setupBoundary": "all setup completes before T0/baseline; cleanup starts only after terminal SQL and report are sealed",
+    "mutationDefinition": "one idempotent application command whose new command outcome is 2xx and commits domain, AuthCredential, session or PushDevice state; transport, email, outbox and accept ledgers are evidence, not counted mutations; aggregate/event fan-out does not multiply it",
+    "commandOutcomeDefinition": "new durable idempotency command row; replay/collision/authz/read/health/internal-ledger requests declare zero",
+    "controlCommandOutcomeRule": "authentication precedes idempotency with no pre-auth exception: signature, expiry, active session and authEpoch are validated before any Idempotency-Key or command outcome lookup, so a revoked or expired bearer is rejected before the stored outcome is reachable and no lookup can leak data to it. A control command that passes transport and authz and then reaches the idempotent command handler records exactly one new command outcome row whether the handler answers 2xx or 4xx; auth.renew 200 and auth.logout 204 each record one 2xx outcome and one committed session mutation. A replay of the same Idempotency-Key records zero and returns the stored response bytes only while the principal and the target session are still authorized; a self-revoking control command destroys that authorization at commit, so its own key replay answers 401 AUTH_REVOKED and records zero. 401/403 rejected before the handler, pure reads, health and /internal/events ledger traffic record zero."
+  },
+  "programs": [
+    {
+      "id": "ticketCanonical",
+      "repeat": 15,
+      "outcomePerRequest": {
+        "stateMutationDelta": 1,
+        "commandOutcomeDelta": 1
+      },
+      "operations": [
+        {
+          "id": "create",
+          "operationId": "ticket.create",
+          "actor": "credential.alpha",
+          "resource": "equipment.{i}",
+          "bind": {
+            "ticket": "ticket.canonical.{i}",
+            "item": "ticket.canonical.{i}.item.1"
+          }
+        },
+        {
+          "id": "assign",
+          "operationId": "ticket.assign",
+          "actor": "support.alpha",
+          "resource": "ticket.canonical.{i}"
+        },
+        {
+          "id": "start",
+          "operationId": "ticket.startRepair",
+          "actor": "support.alpha",
+          "resource": "ticket.canonical.{i}"
+        },
+        {
+          "id": "item",
+          "operationId": "ticket.item.update",
+          "actor": "support.alpha",
+          "resource": "ticket.canonical.{i}.item.1"
+        },
+        {
+          "id": "comment",
+          "operationId": "ticket.comment",
+          "actor": "credential.alpha",
+          "resource": "ticket.canonical.{i}"
+        },
+        {
+          "id": "close1",
+          "operationId": "ticket.close",
+          "actor": "support.alpha",
+          "resource": "ticket.canonical.{i}"
+        },
+        {
+          "id": "reopen",
+          "operationId": "ticket.reopen",
+          "actor": "credential.alpha",
+          "resource": "ticket.canonical.{i}"
+        }
+      ]
+    },
+    {
+      "id": "ticketEditCancel",
+      "repeat": 7,
+      "outcomePerRequest": {
+        "stateMutationDelta": 1,
+        "commandOutcomeDelta": 1
+      },
+      "operations": [
+        {
+          "id": "create",
+          "operationId": "ticket.create",
+          "actor": "credential.alpha",
+          "resource": "equipment.{i}",
+          "bind": {
+            "ticket": "ticket.edit.{i}",
+            "item": "ticket.edit.{i}.item.1"
+          }
+        },
+        {
+          "id": "edit",
+          "operationId": "ticket.edit",
+          "actor": "credential.alpha",
+          "resource": "ticket.edit.{i}"
+        },
+        {
+          "id": "cancel",
+          "operationId": "ticket.cancel",
+          "actor": "credential.alpha",
+          "resource": "ticket.edit.{i}"
+        }
+      ]
+    },
+    {
+      "id": "ticketReleaseReassign",
+      "repeat": 8,
+      "outcomePerRequest": {
+        "stateMutationDelta": 1,
+        "commandOutcomeDelta": 1
+      },
+      "operations": [
+        {
+          "id": "create",
+          "operationId": "ticket.create",
+          "actor": "credential.alpha",
+          "resource": "equipment.{i}",
+          "bind": {
+            "ticket": "ticket.reassign.{i}",
+            "item": "ticket.reassign.{i}.item.1"
+          }
+        },
+        {
+          "id": "assign1",
+          "operationId": "ticket.assign",
+          "actor": "support.alpha",
+          "resource": "ticket.reassign.{i}"
+        },
+        {
+          "id": "release",
+          "operationId": "ticket.release",
+          "actor": "support.alpha",
+          "resource": "ticket.reassign.{i}"
+        },
+        {
+          "id": "assign2",
+          "operationId": "ticket.assign",
+          "actor": "support.beta",
+          "resource": "ticket.reassign.{i}"
+        }
+      ]
+    },
+    {
+      "id": "systemMutations",
+      "repeat": 1,
+      "outcomePerRequest": {
+        "stateMutationDelta": 1,
+        "commandOutcomeDelta": 1
+      },
+      "operations": [
+        {
+          "id": "equipmentCreate",
+          "operationId": "equipment.create",
+          "actor": "admin.primary",
+          "resource": "equipment.acceptance.single"
+        },
+        {
+          "id": "equipmentBatch",
+          "operationId": "equipment.batchCreate",
+          "actor": "admin.primary",
+          "resource": "equipment.acceptance.batch"
+        },
+        {
+          "id": "equipmentDescription",
+          "operationId": "equipment.update",
+          "variant": "description",
+          "actor": "admin.primary",
+          "resource": "equipment.acceptance.single"
+        },
+        {
+          "id": "equipmentStatus",
+          "operationId": "equipment.status",
+          "actor": "support.alpha",
+          "resource": "equipment.acceptance.single"
+        },
+        {
+          "id": "equipmentMove",
+          "operationId": "equipment.update",
+          "variant": "move",
+          "actor": "admin.primary",
+          "resource": "equipment.acceptance.single"
+        },
+        {
+          "id": "equipmentOwner",
+          "operationId": "equipment.update",
+          "variant": "owner",
+          "actor": "admin.primary",
+          "resource": "equipment.acceptance.single"
+        },
+        {
+          "id": "equipmentQr",
+          "operationId": "equipment.qrPdf",
+          "variant": "single",
+          "actor": "admin.primary",
+          "resource": "equipment.acceptance.single"
+        },
+        {
+          "id": "equipmentDelete",
+          "operationId": "equipment.delete",
+          "actor": "admin.primary",
+          "resource": "equipment.acceptance.single"
+        },
+        {
+          "id": "labCreate",
+          "operationId": "lab.create",
+          "actor": "admin.primary",
+          "resource": "lab.acceptance"
+        },
+        {
+          "id": "labUpdate",
+          "operationId": "lab.update",
+          "actor": "admin.primary",
+          "resource": "lab.acceptance"
+        },
+        {
+          "id": "labDelete",
+          "operationId": "lab.delete",
+          "actor": "admin.primary",
+          "resource": "lab.acceptance"
+        },
+        {
+          "id": "classroomCreate",
+          "operationId": "classroom.create",
+          "actor": "admin.primary",
+          "resource": "classroom.acceptance"
+        },
+        {
+          "id": "classroomUpdate",
+          "operationId": "classroom.update",
+          "actor": "admin.primary",
+          "resource": "classroom.acceptance"
+        },
+        {
+          "id": "classroomDelete",
+          "operationId": "classroom.delete",
+          "actor": "admin.primary",
+          "resource": "classroom.acceptance"
+        },
+        {
+          "id": "floorCreate",
+          "operationId": "floor.create",
+          "actor": "admin.primary",
+          "resource": "floor.acceptance"
+        },
+        {
+          "id": "floorUpdate",
+          "operationId": "floor.update",
+          "actor": "admin.primary",
+          "resource": "floor.acceptance"
+        },
+        {
+          "id": "floorDelete",
+          "operationId": "floor.delete",
+          "actor": "admin.primary",
+          "resource": "floor.acceptance"
+        },
+        {
+          "id": "userCreate",
+          "operationId": "user.create",
+          "actor": "admin.primary",
+          "resource": "user.acceptance"
+        },
+        {
+          "id": "resendActivation",
+          "operationId": "user.resendActivation",
+          "actor": "admin.primary",
+          "resource": "user.acceptance"
+        },
+        {
+          "id": "activate",
+          "operationId": "auth.activate",
+          "actor": "anonymous",
+          "resource": "user.acceptance"
+        },
+        {
+          "id": "userName",
+          "operationId": "user.update",
+          "variant": "name",
+          "actor": "admin.primary",
+          "resource": "user.acceptance"
+        },
+        {
+          "id": "changePassword",
+          "operationId": "auth.changePassword",
+          "actor": "session.initial",
+          "resource": "user.acceptance"
+        },
+        {
+          "id": "forgotPassword1",
+          "operationId": "auth.forgotPassword",
+          "actor": "anonymous",
+          "resource": "user.acceptance"
+        },
+        {
+          "id": "forgotPassword2",
+          "operationId": "auth.forgotPassword",
+          "actor": "anonymous",
+          "resource": "user.acceptance"
+        },
+        {
+          "id": "resetPassword",
+          "operationId": "auth.resetPassword",
+          "actor": "anonymous",
+          "resource": "user.acceptance"
+        },
+        {
+          "id": "pushRegisterUser",
+          "operationId": "push.register",
+          "actor": "session.reset",
+          "resource": "android.userAcceptance",
+          "overrideBody": {
+            "token": "env:ACCEPT_FCM_TOKEN_USER"
+          }
+        },
+        {
+          "id": "userRole",
+          "operationId": "user.update",
+          "variant": "role",
+          "actor": "admin.primary",
+          "resource": "user.acceptance"
+        },
+        {
+          "id": "userDeactivate",
+          "operationId": "user.update",
+          "variant": "deactivate",
+          "actor": "admin.primary",
+          "resource": "user.acceptance"
+        },
+        {
+          "id": "userDelete",
+          "operationId": "user.delete",
+          "actor": "admin.primary",
+          "resource": "user.acceptance"
+        },
+        {
+          "id": "credentialCreate",
+          "operationId": "credential.create",
+          "actor": "admin.primary",
+          "resource": "credential.acceptance"
+        },
+        {
+          "id": "credentialOff",
+          "operationId": "credential.setActive",
+          "variant": "false",
+          "actor": "admin.primary",
+          "resource": "credential.acceptance"
+        },
+        {
+          "id": "credentialOn",
+          "operationId": "credential.setActive",
+          "variant": "true",
+          "actor": "admin.primary",
+          "resource": "credential.acceptance"
+        },
+        {
+          "id": "pushRegister",
+          "operationId": "push.register",
+          "actor": "support.alpha",
+          "resource": "android.acceptance"
+        },
+        {
+          "id": "pushRenew",
+          "operationId": "push.renew",
+          "actor": "support.alpha",
+          "resource": "android.acceptance"
+        },
+        {
+          "id": "pushRotate",
+          "operationId": "push.rotateToken",
+          "actor": "support.alpha",
+          "resource": "android.acceptance"
+        },
+        {
+          "id": "pushRevoke",
+          "operationId": "push.revoke",
+          "actor": "support.alpha",
+          "resource": "android.acceptance"
+        }
+      ]
+    }
+  ],
+  "hooks": [
+    {
+      "id": "auth.capture-activation-1",
+      "afterRequest": "systemMutations.1.userCreate",
+      "beforeRequest": "systemMutations.1.resendActivation",
+      "steps": [
+        {
+          "kind": "awaitMailbox",
+          "id": "mail.activation.1",
+          "commandRef": "systemMutations.1.userCreate",
+          "template": "activation",
+          "recipient": "accept-user@acceptance.invalid",
+          "pollEveryMs": 250,
+          "timeoutMs": 5000,
+          "bindTokenAs": "user.acceptance.activationToken1"
+        }
+      ]
+    },
+    {
+      "id": "auth.activation-stale-current",
+      "afterRequest": "systemMutations.1.resendActivation",
+      "beforeRequest": "systemMutations.1.activate",
+      "steps": [
+        {
+          "kind": "awaitMailbox",
+          "id": "mail.activation.2",
+          "commandRef": "systemMutations.1.resendActivation",
+          "template": "activation",
+          "recipient": "accept-user@acceptance.invalid",
+          "pollEveryMs": 250,
+          "timeoutMs": 5000,
+          "bindTokenAs": "user.acceptance.activationToken"
+        },
+        {
+          "kind": "http",
+          "id": "activation.stale",
+          "request": {
+            "operationId": "auth.verifyActivationToken",
+            "actor": "anonymous",
+            "resource": "user.acceptance",
+            "overrideBody": {
+              "token": "${user.acceptance.activationToken1}"
+            }
+          },
+          "expected": {
+            "status": 200,
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 0,
+            "bodyEquals": {
+              "valid": false
+            }
+          }
+        },
+        {
+          "kind": "http",
+          "id": "activation.current",
+          "request": {
+            "operationId": "auth.verifyActivationToken",
+            "actor": "anonymous",
+            "resource": "user.acceptance"
+          },
+          "expected": {
+            "status": 200,
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 0,
+            "bodyEquals": {
+              "valid": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "auth.activation-one-shot",
+      "afterRequest": "systemMutations.1.activate",
+      "beforeRequest": "systemMutations.1.userName",
+      "steps": [
+        {
+          "kind": "http",
+          "id": "activation.replay",
+          "request": {
+            "reuseRequest": "systemMutations.1.activate",
+            "mode": "same"
+          },
+          "expected": {
+            "status": 200,
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 0,
+            "responseBytes": "byte-identical"
+          }
+        },
+        {
+          "kind": "http",
+          "id": "activation.consumed",
+          "request": {
+            "operationId": "auth.activate",
+            "actor": "anonymous",
+            "resource": "user.acceptance"
+          },
+          "expected": {
+            "status": 409,
+            "errorCode": "TOKEN_CONSUMED",
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 1
+          }
+        },
+        {
+          "kind": "http",
+          "id": "activation.expired-read",
+          "request": {
+            "operationId": "auth.verifyActivationToken",
+            "actor": "anonymous",
+            "resource": "user.activationExpired"
+          },
+          "expected": {
+            "status": 200,
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 0,
+            "bodyEquals": {
+              "valid": false
+            }
+          }
+        },
+        {
+          "kind": "http",
+          "id": "activation.expired-write",
+          "request": {
+            "operationId": "auth.activate",
+            "actor": "anonymous",
+            "resource": "user.activationExpired"
+          },
+          "expected": {
+            "status": 410,
+            "errorCode": "TOKEN_EXPIRED",
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "auth.login-before-change",
+      "afterRequest": "systemMutations.1.userName",
+      "beforeRequest": "systemMutations.1.changePassword",
+      "steps": [
+        {
+          "kind": "http",
+          "id": "login.initial",
+          "request": {
+            "operationId": "auth.mobileLogin",
+            "variant": "newPassword",
+            "actor": "anonymous",
+            "resource": "user.acceptance",
+            "bind": {
+              "session.initial": "$.data.session"
+            }
+          },
+          "expected": {
+            "status": 200,
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "auth.change-revokes-and-relogin",
+      "afterRequest": "systemMutations.1.changePassword",
+      "beforeRequest": "systemMutations.1.forgotPassword1",
+      "steps": [
+        {
+          "kind": "http",
+          "id": "session.initial.revoked",
+          "request": {
+            "operationId": "auth.session",
+            "actor": "session.initial",
+            "resource": "user.acceptance"
+          },
+          "expected": {
+            "status": 401,
+            "errorCode": "AUTH_REVOKED",
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 0
+          }
+        },
+        {
+          "kind": "http",
+          "id": "login.changed",
+          "request": {
+            "operationId": "auth.mobileLogin",
+            "variant": "changedPassword",
+            "actor": "anonymous",
+            "resource": "user.acceptance",
+            "bind": {
+              "session.changed": "$.data.session"
+            }
+          },
+          "expected": {
+            "status": 200,
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "auth.capture-reset-1",
+      "afterRequest": "systemMutations.1.forgotPassword1",
+      "beforeRequest": "systemMutations.1.forgotPassword2",
+      "steps": [
+        {
+          "kind": "awaitMailbox",
+          "id": "mail.reset.1",
+          "commandRef": "systemMutations.1.forgotPassword1",
+          "template": "reset",
+          "recipient": "accept-user@acceptance.invalid",
+          "pollEveryMs": 250,
+          "timeoutMs": 5000,
+          "bindTokenAs": "user.acceptance.resetToken1"
+        }
+      ]
+    },
+    {
+      "id": "auth.reset-stale-current",
+      "afterRequest": "systemMutations.1.forgotPassword2",
+      "beforeRequest": "systemMutations.1.resetPassword",
+      "steps": [
+        {
+          "kind": "awaitMailbox",
+          "id": "mail.reset.2",
+          "commandRef": "systemMutations.1.forgotPassword2",
+          "template": "reset",
+          "recipient": "accept-user@acceptance.invalid",
+          "pollEveryMs": 250,
+          "timeoutMs": 5000,
+          "bindTokenAs": "user.acceptance.resetToken"
+        },
+        {
+          "kind": "http",
+          "id": "reset.stale",
+          "request": {
+            "operationId": "auth.validateResetToken",
+            "actor": "anonymous",
+            "resource": "user.acceptance",
+            "overrideBody": {
+              "token": "${user.acceptance.resetToken1}"
+            }
+          },
+          "expected": {
+            "status": 200,
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 0,
+            "bodyEquals": {
+              "valid": false
+            }
+          }
+        },
+        {
+          "kind": "http",
+          "id": "reset.current",
+          "request": {
+            "operationId": "auth.validateResetToken",
+            "actor": "anonymous",
+            "resource": "user.acceptance"
+          },
+          "expected": {
+            "status": 200,
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 0,
+            "bodyEquals": {
+              "valid": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "auth.reset-one-shot-and-final-login",
+      "afterRequest": "systemMutations.1.resetPassword",
+      "beforeRequest": "systemMutations.1.pushRegisterUser",
+      "steps": [
+        {
+          "kind": "http",
+          "id": "reset.replay",
+          "request": {
+            "reuseRequest": "systemMutations.1.resetPassword",
+            "mode": "same"
+          },
+          "expected": {
+            "status": 200,
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 0,
+            "responseBytes": "byte-identical"
+          }
+        },
+        {
+          "kind": "http",
+          "id": "reset.consumed",
+          "request": {
+            "operationId": "auth.resetPassword",
+            "actor": "anonymous",
+            "resource": "user.acceptance"
+          },
+          "expected": {
+            "status": 409,
+            "errorCode": "TOKEN_CONSUMED",
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 1
+          }
+        },
+        {
+          "kind": "http",
+          "id": "reset.expired-read",
+          "request": {
+            "operationId": "auth.validateResetToken",
+            "actor": "anonymous",
+            "resource": "user.resetExpired"
+          },
+          "expected": {
+            "status": 200,
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 0,
+            "bodyEquals": {
+              "valid": false
+            }
+          }
+        },
+        {
+          "kind": "http",
+          "id": "reset.expired-write",
+          "request": {
+            "operationId": "auth.resetPassword",
+            "actor": "anonymous",
+            "resource": "user.resetExpired"
+          },
+          "expected": {
+            "status": 410,
+            "errorCode": "TOKEN_EXPIRED",
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 1
+          }
+        },
+        {
+          "kind": "http",
+          "id": "session.changed.revoked",
+          "request": {
+            "operationId": "auth.session",
+            "actor": "session.changed",
+            "resource": "user.acceptance"
+          },
+          "expected": {
+            "status": 401,
+            "errorCode": "AUTH_REVOKED",
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 0
+          }
+        },
+        {
+          "kind": "http",
+          "id": "login.reset",
+          "request": {
+            "operationId": "auth.mobileLogin",
+            "variant": "resetPassword",
+            "actor": "anonymous",
+            "resource": "user.acceptance",
+            "bind": {
+              "session.reset": "$.data.session"
+            }
+          },
+          "expected": {
+            "status": 200,
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "auth.renew-logout-session-scope",
+      "afterRequest": "systemMutations.1.pushRegisterUser",
+      "beforeRequest": "systemMutations.1.userRole",
+      "steps": [
+        {
+          "kind": "http",
+          "id": "login.renewBase",
+          "request": {
+            "operationId": "auth.mobileLogin",
+            "actor": "anonymous",
+            "resource": "user.acceptance",
+            "variant": "resetPassword",
+            "bind": {
+              "session.renewBase": "$.data.session"
+            }
+          },
+          "expected": {
+            "status": 200,
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 0
+          }
+        },
+        {
+          "kind": "http",
+          "id": "login.parallel",
+          "request": {
+            "operationId": "auth.mobileLogin",
+            "actor": "anonymous",
+            "resource": "user.acceptance",
+            "variant": "resetPassword",
+            "bind": {
+              "session.parallel": "$.data.session"
+            }
+          },
+          "expected": {
+            "status": 200,
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 0
+          }
+        },
+        {
+          "kind": "http",
+          "id": "renew.rotate",
+          "request": {
+            "operationId": "auth.renew",
+            "actor": "session.renewBase",
+            "resource": "user.acceptance",
+            "bind": {
+              "session.renewed": "$.data.session"
+            }
+          },
+          "expected": {
+            "status": 200,
+            "stateMutationDelta": 1,
+            "commandOutcomeDelta": 1
+          }
+        },
+        {
+          "kind": "http",
+          "id": "renew.replay-key-revoked",
+          "request": {
+            "reuseRequest": "auth.renew-logout-session-scope.renew.rotate",
+            "mode": "same"
+          },
+          "expected": {
+            "status": 401,
+            "errorCode": "AUTH_REVOKED",
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 0
+          }
+        },
+        {
+          "kind": "http",
+          "id": "renew.old-session-revoked",
+          "request": {
+            "operationId": "auth.session",
+            "actor": "session.renewBase",
+            "resource": "user.acceptance"
+          },
+          "expected": {
+            "status": 401,
+            "errorCode": "AUTH_REVOKED",
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 0
+          }
+        },
+        {
+          "kind": "http",
+          "id": "renew.new-session-valid",
+          "request": {
+            "operationId": "auth.session",
+            "actor": "session.renewed",
+            "resource": "user.acceptance"
+          },
+          "expected": {
+            "status": 200,
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 0
+          }
+        },
+        {
+          "kind": "http",
+          "id": "logout.current",
+          "request": {
+            "operationId": "auth.logout",
+            "actor": "session.renewed",
+            "resource": "user.acceptance"
+          },
+          "expected": {
+            "status": 204,
+            "stateMutationDelta": 1,
+            "commandOutcomeDelta": 1
+          }
+        },
+        {
+          "kind": "http",
+          "id": "logout.replay-key-revoked",
+          "request": {
+            "reuseRequest": "auth.renew-logout-session-scope.logout.current",
+            "mode": "same"
+          },
+          "expected": {
+            "status": 401,
+            "errorCode": "AUTH_REVOKED",
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 0
+          }
+        },
+        {
+          "kind": "http",
+          "id": "logout.current-session-revoked",
+          "request": {
+            "operationId": "auth.session",
+            "actor": "session.renewed",
+            "resource": "user.acceptance"
+          },
+          "expected": {
+            "status": 401,
+            "errorCode": "AUTH_REVOKED",
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 0
+          }
+        },
+        {
+          "kind": "http",
+          "id": "logout.old-session-revoked",
+          "request": {
+            "operationId": "auth.session",
+            "actor": "session.renewBase",
+            "resource": "user.acceptance"
+          },
+          "expected": {
+            "status": 401,
+            "errorCode": "AUTH_REVOKED",
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 0
+          }
+        },
+        {
+          "kind": "http",
+          "id": "logout.parallel-session-valid",
+          "request": {
+            "operationId": "auth.session",
+            "actor": "session.parallel",
+            "resource": "user.acceptance"
+          },
+          "expected": {
+            "status": 200,
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "auth.role-revokes-device",
+      "afterRequest": "systemMutations.1.userRole",
+      "beforeRequest": "systemMutations.1.userDeactivate",
+      "steps": [
+        {
+          "kind": "http",
+          "id": "session.reset.revoked",
+          "request": {
+            "operationId": "auth.session",
+            "actor": "session.reset",
+            "resource": "user.acceptance"
+          },
+          "expected": {
+            "status": 401,
+            "errorCode": "AUTH_REVOKED",
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 0
+          }
+        },
+        {
+          "kind": "http",
+          "id": "device.user.revoked",
+          "request": {
+            "operationId": "push.renew",
+            "actor": "session.reset",
+            "resource": "android.userAcceptance"
+          },
+          "expected": {
+            "status": 401,
+            "errorCode": "AUTH_REVOKED",
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 0
+          }
+        }
+      ]
+    }
+  ],
+  "standaloneCases": [
+    {
+      "kind": "request",
+      "id": "authz.supportCreateUser",
+      "request": {
+        "operationId": "user.create",
+        "actor": "support.alpha",
+        "resource": "user.denied.1"
+      },
+      "expected": {
+        "status": 403,
+        "stateMutationDelta": 0,
+        "commandOutcomeDelta": 0
+      }
+    },
+    {
+      "kind": "request",
+      "id": "authz.credentialCreateEquipment",
+      "request": {
+        "operationId": "equipment.create",
+        "actor": "credential.alpha",
+        "resource": "equipment.denied.1"
+      },
+      "expected": {
+        "status": 403,
+        "stateMutationDelta": 0,
+        "commandOutcomeDelta": 0
+      }
+    },
+    {
+      "kind": "request",
+      "id": "authz.wrongEquipmentOwner",
+      "request": {
+        "operationId": "ticket.create",
+        "actor": "credential.beta",
+        "resource": "equipment.1"
+      },
+      "expected": {
+        "status": 403,
+        "stateMutationDelta": 0,
+        "commandOutcomeDelta": 0
+      }
+    },
+    {
+      "kind": "request",
+      "id": "authz.wrongAssignedSupport",
+      "request": {
+        "operationId": "ticket.close",
+        "actor": "support.beta",
+        "resource": "ticket.canonical.1"
+      },
+      "expected": {
+        "status": 403,
+        "stateMutationDelta": 0,
+        "commandOutcomeDelta": 0
+      }
+    },
+    {
+      "kind": "request",
+      "id": "authz.inactiveSupport",
+      "request": {
+        "operationId": "ticket.assign",
+        "actor": "support.inactive",
+        "resource": "ticket.reassign.1"
+      },
+      "expected": {
+        "status": 401,
+        "stateMutationDelta": 0,
+        "commandOutcomeDelta": 0
+      }
+    },
+    {
+      "kind": "request",
+      "id": "authz.inactiveCredential",
+      "request": {
+        "operationId": "ticket.create",
+        "actor": "credential.inactive",
+        "resource": "equipment.1"
+      },
+      "expected": {
+        "status": 401,
+        "stateMutationDelta": 0,
+        "commandOutcomeDelta": 0
+      }
+    },
+    {
+      "kind": "request",
+      "id": "authz.anonymousStatus",
+      "request": {
+        "operationId": "equipment.status",
+        "actor": "anonymous",
+        "resource": "equipment.1"
+      },
+      "expected": {
+        "status": 401,
+        "stateMutationDelta": 0,
+        "commandOutcomeDelta": 0
+      }
+    },
+    {
+      "kind": "request",
+      "id": "authz.supportCreateLab",
+      "request": {
+        "operationId": "lab.create",
+        "actor": "support.alpha",
+        "resource": "lab.denied.1"
+      },
+      "expected": {
+        "status": 403,
+        "stateMutationDelta": 0,
+        "commandOutcomeDelta": 0
+      }
+    },
+    {
+      "kind": "raw",
+      "id": "retired.put1",
+      "raw": {
+        "method": "PUT",
+        "path": "/api/tickets/${ticket.canonical.1.id}",
+        "actor": "admin.primary",
+        "body": {}
+      },
+      "expected": {
+        "status": 410,
+        "errorCode": "ENDPOINT_RETIRED",
+        "stateMutationDelta": 0,
+        "commandOutcomeDelta": 0
+      }
+    },
+    {
+      "kind": "raw",
+      "id": "retired.status1",
+      "raw": {
+        "method": "PATCH",
+        "path": "/api/tickets/${ticket.canonical.1.id}/status",
+        "actor": "admin.primary",
+        "body": {
+          "estado": "CERRADO"
+        }
+      },
+      "expected": {
+        "status": 410,
+        "errorCode": "ENDPOINT_RETIRED",
+        "stateMutationDelta": 0,
+        "commandOutcomeDelta": 0
+      }
+    },
+    {
+      "kind": "raw",
+      "id": "retired.put2",
+      "raw": {
+        "method": "PUT",
+        "path": "/api/tickets/${ticket.canonical.2.id}",
+        "actor": "support.alpha",
+        "body": {}
+      },
+      "expected": {
+        "status": 410,
+        "errorCode": "ENDPOINT_RETIRED",
+        "stateMutationDelta": 0,
+        "commandOutcomeDelta": 0
+      }
+    },
+    {
+      "kind": "raw",
+      "id": "retired.status2",
+      "raw": {
+        "method": "PATCH",
+        "path": "/api/tickets/${ticket.canonical.2.id}/status",
+        "actor": "support.alpha",
+        "body": {
+          "estado": "CERRADO"
+        }
+      },
+      "expected": {
+        "status": 410,
+        "errorCode": "ENDPOINT_RETIRED",
+        "stateMutationDelta": 0,
+        "commandOutcomeDelta": 0
+      }
+    },
+    {
+      "kind": "reuse",
+      "id": "replay.ticketCreate",
+      "sourceRequest": "ticketCanonical.1.create",
+      "mode": "same",
+      "expected": {
+        "status": 201,
+        "stateMutationDelta": 0,
+        "commandOutcomeDelta": 0,
+        "responseBytes": "byte-identical"
+      }
+    },
+    {
+      "kind": "reuse",
+      "id": "replay.qr",
+      "sourceRequest": "systemMutations.1.equipmentQr",
+      "mode": "same",
+      "expected": {
+        "status": 200,
+        "stateMutationDelta": 0,
+        "commandOutcomeDelta": 0,
+        "responseBytes": "byte-identical"
+      }
+    },
+    {
+      "kind": "reuse",
+      "id": "replay.userCreate",
+      "sourceRequest": "systemMutations.1.userCreate",
+      "mode": "same",
+      "expected": {
+        "status": 201,
+        "stateMutationDelta": 0,
+        "commandOutcomeDelta": 0,
+        "responseBytes": "byte-identical"
+      }
+    },
+    {
+      "kind": "reuse",
+      "id": "replay.pushRegister",
+      "sourceRequest": "systemMutations.1.pushRegister",
+      "mode": "same",
+      "expected": {
+        "status": 201,
+        "stateMutationDelta": 0,
+        "commandOutcomeDelta": 0,
+        "responseBytes": "byte-identical"
+      }
+    },
+    {
+      "kind": "reuse",
+      "id": "collision.ticketCreate",
+      "sourceRequest": "ticketCanonical.2.create",
+      "mode": "override",
+      "overrideBody": {
+        "titulo": "collision"
+      },
+      "expected": {
+        "status": 409,
+        "errorCode": "IDEMPOTENCY_KEY_REUSED",
+        "stateMutationDelta": 0,
+        "commandOutcomeDelta": 0
+      }
+    },
+    {
+      "kind": "reuse",
+      "id": "collision.qr",
+      "sourceRequest": "systemMutations.1.equipmentQr",
+      "mode": "override",
+      "overrideBody": {
+        "equipoIds": [
+          999999
+        ]
+      },
+      "expected": {
+        "status": 409,
+        "errorCode": "IDEMPOTENCY_KEY_REUSED",
+        "stateMutationDelta": 0,
+        "commandOutcomeDelta": 0
+      }
+    },
+    {
+      "kind": "reuse",
+      "id": "collision.userCreate",
+      "sourceRequest": "systemMutations.1.userCreate",
+      "mode": "override",
+      "overrideBody": {
+        "nombre": "collision"
+      },
+      "expected": {
+        "status": 409,
+        "errorCode": "IDEMPOTENCY_KEY_REUSED",
+        "stateMutationDelta": 0,
+        "commandOutcomeDelta": 0
+      }
+    },
+    {
+      "kind": "reuse",
+      "id": "collision.pushRegister",
+      "sourceRequest": "systemMutations.1.pushRegister",
+      "mode": "override",
+      "overrideBody": {
+        "appVersion": "collision"
+      },
+      "expected": {
+        "status": 409,
+        "errorCode": "IDEMPOTENCY_KEY_REUSED",
+        "stateMutationDelta": 0,
+        "commandOutcomeDelta": 0
+      }
+    }
+  ],
+  "raceCases": [
+    {
+      "kind": "race",
+      "id": "concurrency.registerVsRevoke",
+      "barrier": "barrier.push.1",
+      "timeoutMs": 5000,
+      "members": [
+        {
+          "id": "register",
+          "operationId": "push.register",
+          "actor": "support.alpha",
+          "resource": "android.race.1",
+          "overrideBody": {
+            "token": "env:ACCEPT_RACE_TOKEN_REGISTER_REVOKE"
+          }
+        },
+        {
+          "id": "revoke",
+          "operationId": "push.revoke",
+          "actor": "support.alpha",
+          "resource": "android.race.1"
+        }
+      ],
+      "expected": {
+        "memberStatuses": [
+          200,
+          204,
+          409
+        ],
+        "successCount": 1,
+        "loserCount": 1,
+        "loserErrorCodes": [
+          "DEVICE_VERSION_CONFLICT"
+        ],
+        "stateMutationDelta": 1,
+        "commandOutcomeDelta": 2,
+        "sqlAssertionId": "race.push-register-revoke"
+      }
+    },
+    {
+      "kind": "race",
+      "id": "concurrency.crossOwnerRegister",
+      "barrier": "barrier.push.2",
+      "timeoutMs": 5000,
+      "members": [
+        {
+          "id": "alpha",
+          "operationId": "push.register",
+          "actor": "support.alpha",
+          "resource": "android.race.2",
+          "overrideBody": {
+            "token": "env:ACCEPT_RACE_TOKEN_ALPHA"
+          }
+        },
+        {
+          "id": "beta",
+          "operationId": "push.register",
+          "actor": "support.beta",
+          "resource": "android.race.2",
+          "overrideBody": {
+            "token": "env:ACCEPT_RACE_TOKEN_BETA"
+          }
+        }
+      ],
+      "expected": {
+        "memberStatuses": [
+          201,
+          409
+        ],
+        "successCount": 1,
+        "loserCount": 1,
+        "loserErrorCodes": [
+          "DEVICE_VERSION_CONFLICT"
+        ],
+        "stateMutationDelta": 1,
+        "commandOutcomeDelta": 2,
+        "sqlAssertionId": "race.push-cross-owner"
+      }
+    },
+    {
+      "kind": "race",
+      "id": "concurrency.duplicateToken",
+      "barrier": "barrier.push.3",
+      "timeoutMs": 5000,
+      "members": [
+        {
+          "id": "alpha",
+          "operationId": "push.rotateToken",
+          "actor": "support.alpha",
+          "resource": "android.race.3",
+          "overrideBody": {
+            "token": "env:ACCEPT_SHARED_FCM_TOKEN"
+          }
+        },
+        {
+          "id": "beta",
+          "operationId": "push.rotateToken",
+          "actor": "support.beta",
+          "resource": "android.race.4",
+          "overrideBody": {
+            "token": "env:ACCEPT_SHARED_FCM_TOKEN"
+          }
+        }
+      ],
+      "expected": {
+        "memberStatuses": [
+          200,
+          409
+        ],
+        "successCount": 1,
+        "loserCount": 1,
+        "loserErrorCodes": [
+          "TOKEN_OWNED"
+        ],
+        "stateMutationDelta": 1,
+        "commandOutcomeDelta": 2,
+        "sqlAssertionId": "race.push-token-owner"
+      }
+    },
+    {
+      "kind": "race",
+      "id": "concurrency.ticketAssign",
+      "barrier": "barrier.ticket.1",
+      "timeoutMs": 5000,
+      "members": [
+        {
+          "id": "alpha",
+          "operationId": "ticket.assign",
+          "actor": "support.alpha",
+          "resource": "ticket.race.1"
+        },
+        {
+          "id": "beta",
+          "operationId": "ticket.assign",
+          "actor": "support.beta",
+          "resource": "ticket.race.1"
+        }
+      ],
+      "expected": {
+        "memberStatuses": [
+          200,
+          409
+        ],
+        "successCount": 1,
+        "loserCount": 1,
+        "loserErrorCodes": [
+          "TICKET_VERSION_CONFLICT"
+        ],
+        "stateMutationDelta": 1,
+        "commandOutcomeDelta": 2,
+        "sqlAssertionId": "race.ticket-single-assignee-event"
+      }
+    }
+  ],
+  "expectedCounts": {
+    "programHttpRequests": 194,
+    "hookHttpRequests": 30,
+    "standaloneHttpRequests": 20,
+    "raceCases": 4,
+    "raceHttpRequests": 8,
+    "scenarioHttpRequests": 19,
+    "mainScheduleSlots": 248,
+    "totalHttpRequests": 271,
+    "committedStateMutations": 201,
+    "nonMutatingHttpOutcomes": 70,
+    "newCommandOutcomes": 210,
+    "systemScenarios": 9,
+    "domainEvents": 355,
+    "expectedDeliveries": 2269
+  },
+  "faults": [
+    {
+      "kind": "injectFault",
+      "id": "fault.socket-pause",
+      "trigger": {
+        "afterCommittedMutationOrdinal": 60
+      },
+      "handle": "socket-pause-60",
+      "target": "websocket",
+      "mode": "pause",
+      "durationMs": 30000,
+      "timeoutMs": 35000
+    },
+    {
+      "kind": "injectFault",
+      "id": "fault.worker-restart",
+      "trigger": {
+        "afterCommittedMutationOrdinal": 100
+      },
+      "handle": "worker-restart-100",
+      "target": "realtime-worker",
+      "mode": "restart",
+      "durationMs": 0,
+      "timeoutMs": 60000
+    },
+    {
+      "kind": "injectFault",
+      "id": "fault.websocket-restart",
+      "trigger": {
+        "afterCommittedMutationOrdinal": 140
+      },
+      "handle": "websocket-restart-140",
+      "target": "websocket",
+      "mode": "restart",
+      "durationMs": 0,
+      "timeoutMs": 60000
+    },
+    {
+      "kind": "injectFault",
+      "id": "fault.android-offline",
+      "trigger": {
+        "afterCommittedMutationOrdinal": 170
+      },
+      "handle": "android-offline-170",
+      "target": "android-device",
+      "mode": "network-offline",
+      "durationMs": 60000,
+      "timeoutMs": 65000
+    },
+    {
+      "kind": "injectFault",
+      "id": "fault.push-generation",
+      "trigger": {
+        "afterCommittedMutationOrdinal": 190
+      },
+      "handle": "push-generation-190",
+      "target": "android-device",
+      "mode": "rotate-generation",
+      "durationMs": 0,
+      "timeoutMs": 10000
+    }
+  ],
+  "hmacFixtures": {
+    "internal-event-equipment-v1": {
+      "key": "test-secret-v1",
+      "eventFrame": "{\"aggregate\":{\"id\":\"42\",\"type\":\"EQUIPMENT\",\"version\":7},\"changeKinds\":[\"status\"],\"eventId\":\"018f0000-0000-7000-8000-000000000001\",\"occurredAt\":\"2026-07-29T12:00:00.000Z\",\"queryKeys\":[\"equipment:detail:42\"],\"schemaVersion\":1,\"type\":\"EquipmentChanged\"}",
+      "eventFrameBase64": "eyJhZ2dyZWdhdGUiOnsiaWQiOiI0MiIsInR5cGUiOiJFUVVJUE1FTlQiLCJ2ZXJzaW9uIjo3fSwiY2hhbmdlS2luZHMiOlsic3RhdHVzIl0sImV2ZW50SWQiOiIwMThmMDAwMC0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJvY2N1cnJlZEF0IjoiMjAyNi0wNy0yOVQxMjowMDowMC4wMDBaIiwicXVlcnlLZXlzIjpbImVxdWlwbWVudDpkZXRhaWw6NDIiXSwic2NoZW1hVmVyc2lvbiI6MSwidHlwZSI6IkVxdWlwbWVudENoYW5nZWQifQ==",
+      "eventFrameSha256": "7d1ab2f8cde102f5c34bc8f34c3558bfadb9a66878790c33f4ed70e6cc30140b",
+      "requestBody": "{\"destinationKey\":\"equipment:42\",\"eventFrameBase64\":\"eyJhZ2dyZWdhdGUiOnsiaWQiOiI0MiIsInR5cGUiOiJFUVVJUE1FTlQiLCJ2ZXJzaW9uIjo3fSwiY2hhbmdlS2luZHMiOlsic3RhdHVzIl0sImV2ZW50SWQiOiIwMThmMDAwMC0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJvY2N1cnJlZEF0IjoiMjAyNi0wNy0yOVQxMjowMDowMC4wMDBaIiwicXVlcnlLZXlzIjpbImVxdWlwbWVudDpkZXRhaWw6NDIiXSwic2NoZW1hVmVyc2lvbiI6MSwidHlwZSI6IkVxdWlwbWVudENoYW5nZWQifQ==\",\"eventFrameSha256\":\"7d1ab2f8cde102f5c34bc8f34c3558bfadb9a66878790c33f4ed70e6cc30140b\",\"eventId\":\"018f0000-0000-7000-8000-000000000001\",\"orderingKey\":\"EQUIPMENT:42\",\"schemaVersion\":1}",
+      "requestBodySha256": "42915e844e71c4dcff77ea0b64c57c74a828aeb8e3dd576720e323518af87269",
+      "headerProfiles": {
+        "primary": {
+          "timestamp": "1785326400",
+          "nonce": "000102030405060708090a0b0c0d0e0f",
+          "signature": "a90055ba99904047dedb41a1bf8c1d0d08b5bdd805b0231021afca8392c0e4fb"
+        },
+        "badSignature": {
+          "timestamp": "1785326400",
+          "nonce": "000102030405060708090a0b0c0d0e0f",
+          "signature": "0000000000000000000000000000000000000000000000000000000000000000"
+        },
+        "retry": {
+          "timestamp": "1785326401",
+          "nonce": "101112131415161718191a1b1c1d1e1f",
+          "signature": "b22cdcd2d836a80097e1c84ba77a68ed2086b4eaa49764f19e441d719f141885"
+        }
+      },
+      "eventId": "018f0000-0000-7000-8000-000000000001"
+    }
+  },
+  "systemScenarios": [
+    {
+      "id": "config.stale-effectiveAt-restOnly",
+      "phase": "soak",
+      "atSeconds": 120,
+      "timeoutMs": 90000,
+      "actions": [
+        {
+          "kind": "runHarness",
+          "id": "config.publish-lower",
+          "profile": "ops",
+          "script": "acceptance/config-control.mjs",
+          "args": [
+            "publish",
+            "--version",
+            "41",
+            "--mode",
+            "socket",
+            "--effective-at",
+            "T0+120s"
+          ],
+          "timeoutMs": 5000,
+          "expectedExitCode": 0
+        },
+        {
+          "kind": "http",
+          "id": "config.read-lower",
+          "request": {
+            "operationId": "realtime.config.get",
+            "actor": "support.alpha",
+            "resource": "config.realtime"
+          },
+          "expected": {
+            "status": 200,
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 0
+          }
+        },
+        {
+          "kind": "runHarness",
+          "id": "config.publish-rest",
+          "profile": "ops",
+          "script": "acceptance/config-control.mjs",
+          "args": [
+            "publish",
+            "--version",
+            "43",
+            "--mode",
+            "rest_only",
+            "--effective-at",
+            "T0+150s",
+            "--set-client-cache-age-seconds",
+            "301"
+          ],
+          "timeoutMs": 5000,
+          "expectedExitCode": 0
+        },
+        {
+          "kind": "http",
+          "id": "config.read-rest",
+          "request": {
+            "operationId": "realtime.config.get",
+            "actor": "support.alpha",
+            "resource": "config.realtime"
+          },
+          "expected": {
+            "status": 200,
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 0
+          }
+        },
+        {
+          "kind": "runHarness",
+          "id": "config.restore-socket",
+          "profile": "ops",
+          "script": "acceptance/config-control.mjs",
+          "args": [
+            "publish",
+            "--version",
+            "44",
+            "--mode",
+            "socket",
+            "--effective-at",
+            "T0+180s",
+            "--await-client-mode",
+            "socket"
+          ],
+          "timeoutMs": 30000,
+          "expectedExitCode": 0
+        }
+      ],
+      "assertions": [
+        {
+          "kind": "jsonEquals",
+          "evidenceRef": "evidence/config-client.json",
+          "path": "$.lowerVersionIgnored",
+          "expected": true
+        },
+        {
+          "kind": "deadline",
+          "evidenceRef": "evidence/config-client.json",
+          "startPath": "$.publishedAt",
+          "endPath": "$.restOnlyAt",
+          "maxMs": 30000
+        },
+        {
+          "kind": "deadline",
+          "evidenceRef": "evidence/config-client.json",
+          "startPath": "$.restOnlyAt",
+          "endPath": "$.restoredSocketAt",
+          "maxMs": 60000
+        }
+      ],
+      "evidence": [
+        {
+          "kind": "jsonArtifact",
+          "file": "evidence/config-client.json",
+          "schemaRef": "./evidence-schema-v1.json#/definitions/configClient"
+        }
+      ]
+    },
+    {
+      "id": "resync.dirtyAll-client-journal-crash",
+      "phase": "soak",
+      "atSeconds": 300,
+      "timeoutMs": 90000,
+      "actions": [
+        {
+          "kind": "runHarness",
+          "id": "client.inject-order",
+          "profile": "client-web",
+          "script": "acceptance/client-journal.mjs",
+          "args": [
+            "--client",
+            "web",
+            "--managed-target",
+            "client-web",
+            "--session",
+            "journal-crash",
+            "--inject",
+            "equipment-v8-then-move-v7",
+            "--query-keys",
+            "1001",
+            "--return-after-checkpoint",
+            "checkpoint.client-journal-pending"
+          ],
+          "timeoutMs": 30000,
+          "expectedExitCode": 0,
+          "outputs": [
+            {
+              "name": "eventV8",
+              "type": "domainEventFrame",
+              "eventId": "018f0000-0000-7000-8000-000000000008",
+              "eventType": "EquipmentChanged",
+              "aggregate": {
+                "type": "EQUIPMENT",
+                "id": "42",
+                "version": 8
+              },
+              "changeKinds": [
+                "status"
+              ],
+              "queryKeys": [
+                "equipment:list",
+                "equipment:detail:42"
+              ],
+              "occurredAt": "2026-08-24T12:00:08.000Z",
+              "frameCanonicalJson": "{\"aggregate\":{\"id\":\"42\",\"type\":\"EQUIPMENT\",\"version\":8},\"changeKinds\":[\"status\"],\"eventId\":\"018f0000-0000-7000-8000-000000000008\",\"occurredAt\":\"2026-08-24T12:00:08.000Z\",\"queryKeys\":[\"equipment:list\",\"equipment:detail:42\"],\"schemaVersion\":1,\"type\":\"EquipmentChanged\"}",
+              "frameSha256": "142bc3b9cb9cff88bd1fc2323095a148b5217bb1c6b045c6afc6f47ebf91bbee"
+            },
+            {
+              "name": "eventV7",
+              "type": "domainEventFrame",
+              "eventId": "018f0000-0000-7000-8000-000000000007",
+              "eventType": "EquipmentChanged",
+              "aggregate": {
+                "type": "EQUIPMENT",
+                "id": "42",
+                "version": 7
+              },
+              "changeKinds": [
+                "updated",
+                "moved"
+              ],
+              "queryKeys": [
+                "equipment:list",
+                "equipment:detail:42",
+                "lab:1:layout",
+                "lab:2:layout",
+                "map:global"
+              ],
+              "occurredAt": "2026-08-24T12:00:07.000Z",
+              "frameCanonicalJson": "{\"aggregate\":{\"id\":\"42\",\"type\":\"EQUIPMENT\",\"version\":7},\"changeKinds\":[\"updated\",\"moved\"],\"eventId\":\"018f0000-0000-7000-8000-000000000007\",\"occurredAt\":\"2026-08-24T12:00:07.000Z\",\"queryKeys\":[\"equipment:list\",\"equipment:detail:42\",\"lab:1:layout\",\"lab:2:layout\",\"map:global\"],\"schemaVersion\":1,\"type\":\"EquipmentChanged\"}",
+              "frameSha256": "b0582824eb12112f5b42045a2bdb232228d54e29722583e3cbf09178e40f02ab"
+            }
+          ]
+        },
+        {
+          "kind": "injectFault",
+          "id": "client.kill-after-persist",
+          "trigger": {
+            "afterEvidence": "checkpoint.client-journal-pending"
+          },
+          "handle": "client-kill-after-persist",
+          "target": "client-web",
+          "mode": "kill",
+          "durationMs": 0,
+          "timeoutMs": 10000
+        },
+        {
+          "kind": "runHarness",
+          "id": "client.recover-and-overflow",
+          "profile": "client-web",
+          "script": "acceptance/client-journal.mjs",
+          "args": [
+            "--client",
+            "web",
+            "--managed-target",
+            "client-web",
+            "--session",
+            "journal-crash",
+            "--restart",
+            "--recover-pending",
+            "--repeat-overflow"
+          ],
+          "timeoutMs": 30000,
+          "expectedExitCode": 0
+        },
+        {
+          "kind": "http",
+          "id": "client.final-rest",
+          "raw": {
+            "method": "GET",
+            "path": "/api/equipos_api?limit=100",
+            "actor": "support.alpha",
+            "body": null
+          },
+          "expected": {
+            "status": 200,
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 0
+          }
+        }
+      ],
+      "assertions": [
+        {
+          "kind": "jsonEquals",
+          "evidenceRef": "evidence/client-journal.json",
+          "path": "$.pendingRecovered",
+          "expected": true
+        },
+        {
+          "kind": "jsonEquals",
+          "evidenceRef": "evidence/client-journal.json",
+          "path": "$.appliedCount",
+          "expected": 1
+        },
+        {
+          "kind": "jsonEquals",
+          "evidenceRef": "evidence/client-journal.json",
+          "path": "$.restEqualsDatabase",
+          "expected": true
+        }
+      ],
+      "evidence": [
+        {
+          "kind": "jsonArtifact",
+          "file": "evidence/client-journal.json",
+          "schemaRef": "./evidence-schema-v1.json#/definitions/clientJournal"
+        }
+      ]
+    },
+    {
+      "id": "internal.hmac-replay-timeout-restart",
+      "phase": "soak",
+      "atSeconds": 480,
+      "timeoutMs": 120000,
+      "actions": [
+        {
+          "kind": "http",
+          "id": "hmac.bad-signature",
+          "raw": {
+            "method": "POST",
+            "path": "http://cf_websocket:3001/internal/events",
+            "actor": "internal",
+            "headerProfileRef": "hmacFixtures::internal-event-equipment-v1::headerProfiles.badSignature",
+            "bodyRef": "hmacFixtures::internal-event-equipment-v1::requestBody"
+          },
+          "expected": {
+            "status": 401,
+            "errorCode": "HMAC_INVALID",
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 0
+          }
+        },
+        {
+          "kind": "http",
+          "id": "hmac.timeout-after-received",
+          "raw": {
+            "method": "POST",
+            "path": "http://cf_websocket:3001/internal/events",
+            "actor": "internal",
+            "headerProfileRef": "hmacFixtures::internal-event-equipment-v1::headerProfiles.primary",
+            "bodyRef": "hmacFixtures::internal-event-equipment-v1::requestBody",
+            "faultHandle": "checkpoint.socket-ledger-received"
+          },
+          "expected": {
+            "transport": "timeout",
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 0
+          }
+        },
+        {
+          "kind": "http",
+          "id": "hmac.replay-nonce",
+          "raw": {
+            "method": "POST",
+            "path": "http://cf_websocket:3001/internal/events",
+            "actor": "internal",
+            "headerProfileRef": "hmacFixtures::internal-event-equipment-v1::headerProfiles.primary",
+            "bodyRef": "hmacFixtures::internal-event-equipment-v1::requestBody"
+          },
+          "expected": {
+            "status": 401,
+            "errorCode": "NONCE_REPLAY",
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 0
+          }
+        },
+        {
+          "kind": "injectFault",
+          "id": "hmac.restart-before-emit",
+          "trigger": {
+            "afterAction": "hmac.timeout-after-received"
+          },
+          "handle": "restart-before-emit",
+          "target": "websocket",
+          "mode": "restart",
+          "durationMs": 0,
+          "timeoutMs": 60000
+        },
+        {
+          "kind": "http",
+          "id": "hmac.duplicate-after-recovery",
+          "raw": {
+            "method": "POST",
+            "path": "http://cf_websocket:3001/internal/events",
+            "actor": "internal",
+            "headerProfileRef": "hmacFixtures::internal-event-equipment-v1::headerProfiles.retry",
+            "bodyRef": "hmacFixtures::internal-event-equipment-v1::requestBody"
+          },
+          "expected": {
+            "status": 200,
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 0
+          }
+        },
+        {
+          "kind": "injectFault",
+          "id": "hmac.restart-after-emit",
+          "trigger": {
+            "afterEvidence": "checkpoint.socket-emitted-before-mark"
+          },
+          "handle": "restart-after-emit",
+          "target": "websocket",
+          "mode": "restart",
+          "durationMs": 0,
+          "timeoutMs": 60000
+        }
+      ],
+      "assertions": [
+        {
+          "kind": "bytesEqual",
+          "leftRef": "hmacFixtures::internal-event-equipment-v1::eventFrame",
+          "rightRef": "checkpoint::checkpoint.socket-emitted-before-mark::eventFrameBytes"
+        },
+        {
+          "kind": "jsonEquals",
+          "evidenceRef": "evidence/hmac-recovery.json",
+          "path": "$.clientAppliedCount",
+          "expected": 1
+        }
+      ],
+      "evidence": [
+        {
+          "kind": "binaryArtifact",
+          "file": "evidence/emitted-event-frame.bin",
+          "sha256Ref": "hmacFixtures::internal-event-equipment-v1::eventFrameSha256"
+        },
+        {
+          "kind": "jsonArtifact",
+          "file": "evidence/hmac-recovery.json",
+          "schemaRef": "./evidence-schema-v1.json#/definitions/hmacRecovery"
+        }
+      ]
+    },
+    {
+      "id": "health.readiness-dependency-loss",
+      "phase": "soak",
+      "atSeconds": 660,
+      "timeoutMs": 90000,
+      "actions": [
+        {
+          "kind": "runHarness",
+          "id": "health.remove-key",
+          "profile": "ops",
+          "script": "acceptance/fault-control.mjs",
+          "args": [
+            "remove",
+            "--target",
+            "socket-hmac-key"
+          ],
+          "timeoutMs": 5000,
+          "expectedExitCode": 0
+        },
+        {
+          "kind": "http",
+          "id": "health.key.live",
+          "raw": {
+            "method": "GET",
+            "path": "http://cf_websocket:3001/livez",
+            "actor": "anonymous",
+            "body": null
+          },
+          "expected": {
+            "status": 200,
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 0
+          }
+        },
+        {
+          "kind": "http",
+          "id": "health.key.ready",
+          "raw": {
+            "method": "GET",
+            "path": "http://cf_websocket:3001/readyz",
+            "actor": "anonymous",
+            "body": null
+          },
+          "expected": {
+            "status": 503,
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 0
+          }
+        },
+        {
+          "kind": "runHarness",
+          "id": "health.restore-key",
+          "profile": "ops",
+          "script": "acceptance/fault-control.mjs",
+          "args": [
+            "restore",
+            "--target",
+            "socket-hmac-key"
+          ],
+          "timeoutMs": 5000,
+          "expectedExitCode": 0
+        },
+        {
+          "kind": "http",
+          "id": "health.key.recovered",
+          "raw": {
+            "method": "GET",
+            "path": "http://cf_websocket:3001/readyz",
+            "actor": "anonymous",
+            "body": null
+          },
+          "expected": {
+            "status": 200,
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 0
+          }
+        },
+        {
+          "kind": "runHarness",
+          "id": "health.stop-ledger",
+          "profile": "ops",
+          "script": "acceptance/fault-control.mjs",
+          "args": [
+            "remove",
+            "--target",
+            "socket-ledger-db"
+          ],
+          "timeoutMs": 5000,
+          "expectedExitCode": 0
+        },
+        {
+          "kind": "http",
+          "id": "health.ledger.live",
+          "raw": {
+            "method": "GET",
+            "path": "http://cf_websocket:3001/livez",
+            "actor": "anonymous",
+            "body": null
+          },
+          "expected": {
+            "status": 200,
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 0
+          }
+        },
+        {
+          "kind": "http",
+          "id": "health.ledger.ready",
+          "raw": {
+            "method": "GET",
+            "path": "http://cf_websocket:3001/readyz",
+            "actor": "anonymous",
+            "body": null
+          },
+          "expected": {
+            "status": 503,
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 0
+          }
+        },
+        {
+          "kind": "runHarness",
+          "id": "health.restore-ledger",
+          "profile": "ops",
+          "script": "acceptance/fault-control.mjs",
+          "args": [
+            "restore",
+            "--target",
+            "socket-ledger-db"
+          ],
+          "timeoutMs": 5000,
+          "expectedExitCode": 0
+        },
+        {
+          "kind": "http",
+          "id": "health.ledger.recovered",
+          "raw": {
+            "method": "GET",
+            "path": "http://cf_websocket:3001/readyz",
+            "actor": "anonymous",
+            "body": null
+          },
+          "expected": {
+            "status": 200,
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 0
+          }
+        }
+      ],
+      "assertions": [
+        {
+          "kind": "jsonEquals",
+          "evidenceRef": "evidence/health.json",
+          "path": "$.secretsExposed",
+          "expected": false
+        }
+      ],
+      "evidence": [
+        {
+          "kind": "jsonArtifact",
+          "file": "evidence/health.json",
+          "schemaRef": "./evidence-schema-v1.json#/definitions/health"
+        }
+      ]
+    },
+    {
+      "id": "revocation.journal-role-device",
+      "phase": "soak",
+      "atSeconds": 1240,
+      "timeoutMs": 210000,
+      "actions": [
+        {
+          "kind": "runHarness",
+          "id": "revocation.await-program",
+          "profile": "ops",
+          "script": "acceptance/await-request.mjs",
+          "args": [
+            "--request",
+            "systemMutations.1.userRole",
+            "--timeout-ms",
+            "120000"
+          ],
+          "timeoutMs": 125000,
+          "expectedExitCode": 0
+        },
+        {
+          "kind": "injectFault",
+          "id": "revocation.restart-before-disconnect",
+          "trigger": {
+            "afterEvidence": "checkpoint.revocation-journal-claimed"
+          },
+          "handle": "revocation-restart-before-disconnect",
+          "target": "websocket",
+          "mode": "restart",
+          "durationMs": 0,
+          "timeoutMs": 60000
+        },
+        {
+          "kind": "runHarness",
+          "id": "revocation.verify",
+          "profile": "ops",
+          "script": "acceptance/revocation-evidence.mjs",
+          "args": [
+            "--principal",
+            "${user.acceptance.id}",
+            "--device",
+            "${android.userAcceptance.deviceId}"
+          ],
+          "timeoutMs": 10000,
+          "expectedExitCode": 0
+        }
+      ],
+      "assertions": [
+        {
+          "kind": "deadline",
+          "evidenceRef": "evidence/revocation.json",
+          "startPath": "$.committedAt",
+          "endPath": "$.disconnectedAt",
+          "maxMs": 60000
+        },
+        {
+          "kind": "sqlScalar",
+          "profile": "ops",
+          "queryId": "revocation.user-role-device",
+          "expected": 1
+        }
+      ],
+      "evidence": [
+        {
+          "kind": "jsonArtifact",
+          "file": "evidence/revocation.json",
+          "schemaRef": "./evidence-schema-v1.json#/definitions/revocation"
+        }
+      ]
+    },
+    {
+      "id": "reset.end-to-end-lock",
+      "phase": "preSoak",
+      "atSeconds": 0,
+      "timeoutMs": 180000,
+      "actions": [
+        {
+          "kind": "runHarness",
+          "id": "reset.matrix",
+          "profile": "ops",
+          "script": "acceptance/reset-guard-matrix.mjs",
+          "args": [
+            "--cases",
+            "wrong-db,clone-fingerprint,expired-permit,reused-permit,sha-changed,concurrent-inspect,crash-recovery"
+          ],
+          "timeoutMs": 170000,
+          "expectedExitCode": 0
+        }
+      ],
+      "assertions": [
+        {
+          "kind": "jsonEquals",
+          "evidenceRef": "evidence/reset.json",
+          "path": "$.wrongDb.exitCode",
+          "expected": 20
+        },
+        {
+          "kind": "jsonEquals",
+          "evidenceRef": "evidence/reset.json",
+          "path": "$.concurrentInspect.exitCode",
+          "expected": 21
+        },
+        {
+          "kind": "jsonEquals",
+          "evidenceRef": "evidence/reset.json",
+          "path": "$.expiredPermit.exitCode",
+          "expected": 22
+        },
+        {
+          "kind": "jsonEquals",
+          "evidenceRef": "evidence/reset.json",
+          "path": "$.crash.status",
+          "expected": "RECOVERY_REQUIRED"
+        }
+      ],
+      "evidence": [
+        {
+          "kind": "jsonArtifact",
+          "file": "evidence/reset.json",
+          "schemaRef": "./evidence-schema-v1.json#/definitions/reset"
+        }
+      ]
+    },
+    {
+      "id": "electron.packaged-cors-ipc",
+      "phase": "soak",
+      "atSeconds": 1020,
+      "timeoutMs": 120000,
+      "actions": [
+        {
+          "kind": "http",
+          "id": "electron.health",
+          "raw": {
+            "method": "GET",
+            "path": "/api/health",
+            "actor": "anonymous",
+            "body": null
+          },
+          "expected": {
+            "status": 200,
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 0
+          }
+        },
+        {
+          "kind": "http",
+          "id": "electron.login",
+          "request": {
+            "operationId": "auth.desktopLogin",
+            "actor": "anonymous",
+            "resource": "credential.alpha",
+            "bind": {
+              "session.electron": "$.data.session"
+            }
+          },
+          "expected": {
+            "status": 200,
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 0
+          }
+        },
+        {
+          "kind": "http",
+          "id": "electron.ticket-query",
+          "raw": {
+            "method": "GET",
+            "path": "/api/tickets?reportadoPor=self",
+            "actor": "session.electron",
+            "body": null
+          },
+          "expected": {
+            "status": 200,
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 0
+          }
+        },
+        {
+          "kind": "runHarness",
+          "id": "electron.packaged",
+          "profile": "client-electron",
+          "script": "acceptance/electron-packaged.mjs",
+          "args": [
+            "--entry",
+            "@//",
+            "--origin-null-status",
+            "403",
+            "--assert-renderer-fetch",
+            "absent"
+          ],
+          "timeoutMs": 90000,
+          "expectedExitCode": 0
+        }
+      ],
+      "assertions": [
+        {
+          "kind": "jsonEquals",
+          "evidenceRef": "evidence/electron.json",
+          "path": "$.rendererObservedBearer",
+          "expected": false
+        }
+      ],
+      "evidence": [
+        {
+          "kind": "jsonArtifact",
+          "file": "evidence/electron.json",
+          "schemaRef": "./evidence-schema-v1.json#/definitions/electron"
+        }
+      ]
+    },
+    {
+      "id": "qr.multi-equipment-cas-replay",
+      "phase": "soak",
+      "atSeconds": 1200,
+      "timeoutMs": 90000,
+      "actions": [
+        {
+          "kind": "runHarness",
+          "id": "qr.prepare-stale",
+          "profile": "ops",
+          "script": "acceptance/qr-cas.mjs",
+          "args": [
+            "prepare",
+            "--equipment",
+            "1,2",
+            "--mutate-render-field",
+            "2"
+          ],
+          "timeoutMs": 10000,
+          "expectedExitCode": 0
+        },
+        {
+          "kind": "http",
+          "id": "qr.stale",
+          "request": {
+            "operationId": "equipment.qrPdf",
+            "variant": "pair",
+            "actor": "admin.primary",
+            "resource": "equipment.qrPair"
+          },
+          "expected": {
+            "status": 409,
+            "errorCode": "QR_RENDER_STALE",
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 1
+          }
+        },
+        {
+          "kind": "http",
+          "id": "qr.retry",
+          "request": {
+            "operationId": "equipment.qrPdf",
+            "variant": "pair",
+            "actor": "admin.primary",
+            "resource": "equipment.qrPair"
+          },
+          "expected": {
+            "status": 200,
+            "stateMutationDelta": 1,
+            "commandOutcomeDelta": 1
+          },
+          "outputs": [
+            {
+              "name": "response",
+              "type": "binaryResponseBody",
+              "mediaType": "application/pdf"
+            },
+            {
+              "name": "responseSha256",
+              "type": "sha256",
+              "derivation": {
+                "kind": "sha256",
+                "sourceRef": "action::qr.retry::response"
+              }
+            },
+            {
+              "name": "responseHeaders",
+              "type": "httpHeaders",
+              "requiredNames": [
+                "content-type",
+                "content-length",
+                "content-disposition",
+                "etag"
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "http",
+          "id": "qr.replay",
+          "request": {
+            "reuseRequest": "qr.retry",
+            "mode": "same"
+          },
+          "expected": {
+            "status": 200,
+            "stateMutationDelta": 0,
+            "commandOutcomeDelta": 0,
+            "responseBytes": "byte-and-headers-identical"
+          },
+          "outputs": [
+            {
+              "name": "response",
+              "type": "binaryResponseBody",
+              "derivation": {
+                "kind": "identity",
+                "sourceRef": "action::qr.retry::response"
+              },
+              "mediaType": "application/pdf"
+            },
+            {
+              "name": "responseSha256",
+              "type": "sha256",
+              "derivation": {
+                "kind": "sha256",
+                "sourceRef": "action::qr.replay::response"
+              }
+            },
+            {
+              "name": "responseHeaders",
+              "type": "httpHeaders",
+              "derivation": {
+                "kind": "identity",
+                "sourceRef": "action::qr.retry::responseHeaders"
+              },
+              "requiredNames": [
+                "content-type",
+                "content-length",
+                "content-disposition",
+                "etag"
+              ]
+            }
+          ]
+        }
+      ],
+      "assertions": [
+        {
+          "kind": "sqlScalar",
+          "profile": "ops",
+          "queryId": "qr.stale-zero-events-updates",
+          "expected": 0
+        },
+        {
+          "kind": "bytesEqual",
+          "leftRef": "action::qr.retry::response",
+          "rightRef": "action::qr.replay::response"
+        },
+        {
+          "kind": "valueEqual",
+          "leftRef": "action::qr.retry::responseHeaders",
+          "rightRef": "action::qr.replay::responseHeaders"
+        }
+      ],
+      "evidence": [
+        {
+          "kind": "binaryArtifact",
+          "file": "evidence/qr-retry.pdf",
+          "sha256Ref": "action::qr.retry::responseSha256"
+        }
+      ]
+    },
+    {
+      "id": "android.fcm-data-only-no-realtime",
+      "phase": "soak",
+      "atSeconds": 1380,
+      "timeoutMs": 210000,
+      "actions": [
+        {
+          "kind": "runHarness",
+          "id": "firebase.gate-fixtures",
+          "profile": "ops",
+          "script": "acceptance/firebase-gate/run-fixtures.mjs",
+          "args": [
+            "--gate",
+            "acceptance/firebase-gate/verify-boundary.mjs",
+            "--policy",
+            "artifacts/realtime-websocket-migration/firebase-seam-inventory/firebase-boundary-policy-v1.json",
+            "--expected",
+            "allowed-fcm:0,forbidden-package-root:1,forbidden-realtime:1,forbidden-manifest-lock:1,forbidden-mixed-line:1,forbidden-computed-import:1,forbidden-wrong-app-name:1,forbidden-correct-plus-wrong-named:1,forbidden-default-app:1,forbidden-cloud-firestore:1,forbidden-env-example:1,forbidden-pubspec-lock:1,forbidden-flutter-lookalike:1,forbidden-rest-firestore:1,forbidden-rest-firebaseio:1,forbidden-topic-api-flutter:1,forbidden-worker-topic-send:1,forbidden-condition-payload:1,forbidden-notification-payload:1,forbidden-non-string-data:1",
+            "--expect-findings",
+            "artifacts/realtime-websocket-migration/firebase-seam-inventory/firebase-boundary-policy-v1.json#/fixtures/*/expectedFindingIds",
+            "--run-runner-negatives"
+          ],
+          "timeoutMs": 30000,
+          "expectedExitCode": 0
+        },
+        {
+          "kind": "runHarness",
+          "id": "android.device",
+          "profile": "client-android",
+          "script": "acceptance/android-device.mjs",
+          "args": [
+            "--device",
+            "physical",
+            "--firestore",
+            "absent",
+            "--rtdb",
+            "absent",
+            "--flows",
+            "foreground,background,tap,refresh,rotation,logout,duplicate"
+          ],
+          "timeoutMs": 170000,
+          "expectedExitCode": 0
+        }
+      ],
+      "assertions": [
+        {
+          "kind": "jsonEquals",
+          "evidenceRef": "evidence/android.json",
+          "path": "$.notificationCountPerEvent",
+          "expected": 1
+        },
+        {
+          "kind": "jsonEquals",
+          "evidenceRef": "evidence/android.json",
+          "path": "$.firestoreOrRtdbLoaded",
+          "expected": false
+        },
+        {
+          "kind": "jsonEquals",
+          "evidenceRef": "evidence/android.json",
+          "path": "$.firebaseGateFixtureExits",
+          "expected": {
+            "allowed-fcm": 0,
+            "forbidden-package-root": 1,
+            "forbidden-realtime": 1,
+            "forbidden-manifest-lock": 1,
+            "forbidden-mixed-line": 1,
+            "forbidden-computed-import": 1,
+            "forbidden-wrong-app-name": 1,
+            "forbidden-correct-plus-wrong-named": 1,
+            "forbidden-default-app": 1,
+            "forbidden-cloud-firestore": 1,
+            "forbidden-env-example": 1,
+            "forbidden-pubspec-lock": 1,
+            "forbidden-flutter-lookalike": 1,
+            "forbidden-rest-firestore": 1,
+            "forbidden-rest-firebaseio": 1,
+            "forbidden-topic-api-flutter": 1,
+            "forbidden-worker-topic-send": 1,
+            "forbidden-condition-payload": 1,
+            "forbidden-notification-payload": 1,
+            "forbidden-non-string-data": 1
+          }
+        },
+        {
+          "kind": "jsonEquals",
+          "evidenceRef": "evidence/android.json",
+          "path": "$.workerNamedAppCount",
+          "expected": 1
+        },
+        {
+          "kind": "jsonEquals",
+          "evidenceRef": "evidence/android.json",
+          "path": "$.defaultAdminAppCount",
+          "expected": 0
+        },
+        {
+          "kind": "jsonEquals",
+          "evidenceRef": "evidence/android.json",
+          "path": "$.workerAdminInitializeTotal",
+          "expected": 1
+        },
+        {
+          "kind": "jsonEquals",
+          "evidenceRef": "evidence/android.json",
+          "path": "$.wrongNamedAdminAppCount",
+          "expected": 0
+        },
+        {
+          "kind": "jsonEquals",
+          "evidenceRef": "evidence/android.json",
+          "path": "$.topicSubscriptionCount",
+          "expected": 0
+        },
+        {
+          "kind": "jsonEquals",
+          "evidenceRef": "evidence/android.json",
+          "path": "$.topicPayloadCount",
+          "expected": 0
+        },
+        {
+          "kind": "jsonEquals",
+          "evidenceRef": "evidence/android.json",
+          "path": "$.conditionPayloadCount",
+          "expected": 0
+        },
+        {
+          "kind": "jsonEquals",
+          "evidenceRef": "evidence/android.json",
+          "path": "$.notificationPayloadCount",
+          "expected": 0
+        },
+        {
+          "kind": "jsonEquals",
+          "evidenceRef": "evidence/android.json",
+          "path": "$.everyDataValueIsString",
+          "expected": true
+        },
+        {
+          "kind": "jsonEquals",
+          "evidenceRef": "evidence/android.json",
+          "path": "$.tokenAudienceOnly",
+          "expected": true
+        },
+        {
+          "kind": "jsonEquals",
+          "evidenceRef": "evidence/android.json",
+          "path": "$.firebaseGateFixtureFindings",
+          "expected": {
+            "allowed-fcm": [],
+            "forbidden-package-root": [
+              "import-denied-module"
+            ],
+            "forbidden-realtime": [
+              "import-denied-module"
+            ],
+            "forbidden-manifest-lock": [
+              "lock-denied-dependency"
+            ],
+            "forbidden-mixed-line": [
+              "import-denied-module"
+            ],
+            "forbidden-computed-import": [
+              "import-computed-specifier"
+            ],
+            "forbidden-wrong-app-name": [
+              "no-wrong-named-admin-app",
+              "worker-named-fcm-app-exactly-once"
+            ],
+            "forbidden-correct-plus-wrong-named": [
+              "no-wrong-named-admin-app",
+              "worker-admin-initialize-total-exactly-once"
+            ],
+            "forbidden-default-app": [
+              "no-default-admin-app",
+              "worker-named-fcm-app-exactly-once"
+            ],
+            "forbidden-cloud-firestore": [
+              "forbidden-text-pattern:cloud_firestore",
+              "import-not-allowlisted-dart-package"
+            ],
+            "forbidden-env-example": [
+              "forbidden-text-pattern:FIREBASE_DATABASE_URL"
+            ],
+            "forbidden-pubspec-lock": [
+              "dependency-not-allowlisted-dart-package",
+              "forbidden-text-pattern:firebase_database"
+            ],
+            "forbidden-flutter-lookalike": [
+              "dependency-not-allowlisted-dart-package"
+            ],
+            "forbidden-rest-firestore": [
+              "forbidden-url-pattern:firestore-rest-host",
+              "forbidden-url-pattern:firestore-rest-path"
+            ],
+            "forbidden-rest-firebaseio": [
+              "forbidden-url-pattern:rtdb-firebaseio-host",
+              "forbidden-url-pattern:rtdb-rest-path"
+            ],
+            "forbidden-topic-api-flutter": [
+              "forbidden-api-pattern:flutter-subscribe-topic"
+            ],
+            "forbidden-worker-topic-send": [
+              "fcm-outbound-schema-violation"
+            ],
+            "forbidden-condition-payload": [
+              "fcm-outbound-schema-violation"
+            ],
+            "forbidden-notification-payload": [
+              "fcm-outbound-schema-violation"
+            ],
+            "forbidden-non-string-data": [
+              "fcm-outbound-schema-violation"
+            ]
+          }
+        }
+      ],
+      "evidence": [
+        {
+          "kind": "jsonArtifact",
+          "file": "evidence/android.json",
+          "schemaRef": "./evidence-schema-v1.json#/definitions/android"
+        },
+        {
+          "kind": "logArtifact",
+          "file": "evidence/android-device.log",
+          "source": "physical-android-logcat"
+        }
+      ]
+    }
+  ],
+  "terminalAssertions": [
+    {
+      "kind": "sqlScalar",
+      "profile": "ops",
+      "queryId": "acceptance.new-command-outcomes",
+      "expected": 210
+    },
+    {
+      "kind": "sqlScalar",
+      "profile": "ops",
+      "queryId": "acceptance.committed-state-mutations",
+      "expected": 201
+    },
+    {
+      "kind": "sqlScalar",
+      "profile": "ops",
+      "queryId": "acceptance.domain-events",
+      "expected": 355
+    },
+    {
+      "kind": "jsonEquals",
+      "evidenceRef": "expected-events.json",
+      "path": "$.events.length",
+      "expected": 355
+    },
+    {
+      "kind": "jsonEquals",
+      "evidenceRef": "actual-events.json",
+      "path": "$.events.length",
+      "expected": 355
+    },
+    {
+      "kind": "jsonEquals",
+      "evidenceRef": "expected-deliveries.json",
+      "path": "$.length",
+      "expected": 2269
+    },
+    {
+      "kind": "sqlScalar",
+      "profile": "ops",
+      "queryId": "acceptance.pending-processing-failed-dead",
+      "expected": 0
+    },
+    {
+      "kind": "jsonEquals",
+      "evidenceRef": "expanded-requests.json",
+      "path": "$.length",
+      "expected": 271
+    },
+    {
+      "kind": "jsonEquals",
+      "evidenceRef": "reconciliation.json",
+      "path": "$.clientsRestEqualDatabase",
+      "expected": true
+    },
+    {
+      "kind": "jsonEquals",
+      "evidenceRef": "reconciliation.json",
+      "path": "$.eventMultiset.frameHashesRecomputed",
+      "expected": true
+    },
+    {
+      "kind": "jsonEquals",
+      "evidenceRef": "reconciliation.json",
+      "path": "$.eventMultiset.exact",
+      "expected": true
+    },
+    {
+      "kind": "jsonEquals",
+      "evidenceRef": "reconciliation.json",
+      "path": "$.deliveryMultiset.exact",
+      "expected": true
+    },
+    {
+      "kind": "jsonEquals",
+      "evidenceRef": "semantic-validation.json",
+      "path": "$.valid",
+      "expected": true
+    }
+  ],
+  "requiredEvidence": [
+    {
+      "kind": "jsonArtifact",
+      "file": "result.json",
+      "schemaRef": "./evidence-schema-v1.json#/definitions/result"
+    },
+    {
+      "kind": "jsonArtifact",
+      "file": "expanded-requests.json",
+      "schemaRef": "./evidence-schema-v1.json#/definitions/expandedRequests"
+    },
+    {
+      "kind": "jsonlArtifact",
+      "file": "timeline.jsonl",
+      "source": "runner-global-timeline",
+      "recordSchemaRef": "./evidence-schema-v1.json#/definitions/timelineRecord"
+    },
+    {
+      "kind": "jsonArtifact",
+      "file": "expected-events.json",
+      "schemaRef": "./evidence-schema-v1.json#/definitions/expectedEvents"
+    },
+    {
+      "kind": "jsonArtifact",
+      "file": "actual-events.json",
+      "schemaRef": "./evidence-schema-v1.json#/definitions/actualEvents"
+    },
+    {
+      "kind": "jsonArtifact",
+      "file": "expected-deliveries.json",
+      "schemaRef": "./evidence-schema-v1.json#/definitions/expectedDeliveries"
+    },
+    {
+      "kind": "jsonArtifact",
+      "file": "semantic-validation.json",
+      "schemaRef": "./evidence-schema-v1.json#/definitions/semanticValidation"
+    },
+    {
+      "kind": "jsonArtifact",
+      "file": "reconciliation.json",
+      "schemaRef": "./evidence-schema-v1.json#/definitions/reconciliation"
+    },
+    {
+      "kind": "logArtifact",
+      "file": "report.md",
+      "source": "runner-report"
+    },
+    {
+      "kind": "jsonArtifact",
+      "file": "evidence/firebase-boundary.json",
+      "schemaRef": "../firebase-seam-inventory/firebase-boundary-evidence-schema-v1.json"
+    }
+  ],
+  "semanticValidatorFile": "./semantic-validator-v1.json",
+  "checkpoints": [
+    {
+      "id": "checkpoint.socket-ledger-received",
+      "producer": {
+        "kind": "ledgerTransition",
+        "table": "socket_acceptances",
+        "sourceRef": "hmac.timeout-after-received",
+        "toState": "RECEIVED"
+      },
+      "target": "hmac.timeout-after-received",
+      "observableCondition": {
+        "kind": "sqlScalar",
+        "profile": "ops",
+        "queryId": "checkpoint.socket-ledger-received",
+        "expected": 1
+      },
+      "timeoutMs": 5000,
+      "outputs": [
+        {
+          "name": "acceptedEventId",
+          "type": "uuid",
+          "derivation": {
+            "kind": "identity",
+            "sourceRef": "hmacFixtures::internal-event-equipment-v1::eventId"
+          }
+        },
+        {
+          "name": "requestBodySha256",
+          "type": "sha256",
+          "derivation": {
+            "kind": "identity",
+            "sourceRef": "hmacFixtures::internal-event-equipment-v1::requestBodySha256"
+          }
+        }
+      ]
+    },
+    {
+      "id": "checkpoint.socket-emitted-before-mark",
+      "producer": {
+        "kind": "emitterTransition",
+        "eventRef": "hmacFixtures::internal-event-equipment-v1::eventId",
+        "toState": "FRAME_EMITTED_BEFORE_MARK"
+      },
+      "target": "hmac.restart-after-emit",
+      "observableCondition": {
+        "kind": "sqlScalar",
+        "profile": "ops",
+        "queryId": "checkpoint.socket-emitted-before-mark",
+        "expected": 1
+      },
+      "timeoutMs": 10000,
+      "outputs": [
+        {
+          "name": "eventFrameBytes",
+          "type": "utf8Bytes",
+          "derivation": {
+            "kind": "identity",
+            "sourceRef": "hmacFixtures::internal-event-equipment-v1::eventFrame"
+          },
+          "sha256Ref": "hmacFixtures::internal-event-equipment-v1::eventFrameSha256"
+        },
+        {
+          "name": "eventFrameSha256",
+          "type": "sha256",
+          "derivation": {
+            "kind": "identity",
+            "sourceRef": "hmacFixtures::internal-event-equipment-v1::eventFrameSha256"
+          }
+        }
+      ]
+    },
+    {
+      "id": "checkpoint.revocation-journal-claimed",
+      "producer": {
+        "kind": "revocationJournalTransition",
+        "controlRef": "systemMutations.1.userRole",
+        "toState": "PROCESSING"
+      },
+      "target": "revocation.restart-before-disconnect",
+      "observableCondition": {
+        "kind": "sqlScalar",
+        "profile": "ops",
+        "queryId": "checkpoint.revocation-journal-claimed",
+        "expected": 1
+      },
+      "timeoutMs": 10000,
+      "outputs": [
+        {
+          "name": "journalState",
+          "type": "enumValue",
+          "value": "PROCESSING"
+        }
+      ]
+    },
+    {
+      "id": "checkpoint.client-journal-pending",
+      "producer": {
+        "kind": "clientJournalTransition",
+        "client": "web",
+        "eventRef": "action::client.inject-order::eventV8",
+        "toState": "PENDING"
+      },
+      "target": "client.kill-after-persist",
+      "observableCondition": {
+        "kind": "clientJournalState",
+        "profile": "client-web",
+        "eventRef": "action::client.inject-order::eventV8",
+        "expected": "PENDING"
+      },
+      "timeoutMs": 10000,
+      "outputs": [
+        {
+          "name": "journalState",
+          "type": "enumValue",
+          "value": "PENDING"
+        }
+      ]
+    }
+  ],
+  "namespaceRegistry": {
+    "schemaVersion": 1,
+    "refSyntax": "{namespace}::{producerId}::{outputName}",
+    "namespaces": [
+      {
+        "id": "hmacFixtures",
+        "producerKinds": [
+          "manifestFixture"
+        ],
+        "producerSelector": "$.hmacFixtures",
+        "outputDeclaration": "fixture-schema-v1 hmacFixture fields; dotted outputName is an exact declared property path"
+      },
+      {
+        "id": "action",
+        "producerKinds": [
+          "runHarness",
+          "http"
+        ],
+        "producerSelector": "$.systemScenarios[*].actions[*]",
+        "outputDeclaration": "producer outputs[]; outputName is the exact outputs[].name"
+      },
+      {
+        "id": "checkpoint",
+        "producerKinds": [
+          "checkpoint"
+        ],
+        "producerSelector": "$.checkpoints[*]",
+        "outputDeclaration": "producer outputs[]; outputName is the exact outputs[].name"
+      }
+    ],
+    "typeCompatibility": {
+      "bytesEqual": [
+        "utf8Bytes",
+        "binaryResponseBody"
+      ],
+      "valueEqual": [
+        "httpHeaders"
+      ],
+      "sha256Ref": [
+        "sha256"
+      ],
+      "eventRef": [
+        "domainEventFrame",
+        "uuid"
+      ]
+    },
+    "resolution": "Every namespace, producer and output resolves exactly once; undeclared producer/output, duplicate canonical ref, field projection outside hmacFixtures, unknown derivation kind, or a derivation whose resolved source type is not admitted by derivationCompatibility hard-fails before execution",
+    "hmacFixtureOutputTypes": {
+      "eventFrame": "utf8Bytes",
+      "eventFrameBase64": "base64",
+      "eventFrameSha256": "sha256",
+      "requestBody": "utf8Bytes",
+      "requestBodySha256": "sha256",
+      "eventId": "uuid",
+      "headerProfiles.primary": "hmacHeaderProfile",
+      "headerProfiles.badSignature": "hmacHeaderProfile",
+      "headerProfiles.retry": "hmacHeaderProfile",
+      "key": "secret"
+    },
+    "derivationCompatibility": {
+      "kinds": [
+        "identity",
+        "sha256"
+      ],
+      "identity": {
+        "sourceTypes": [
+          "utf8Bytes",
+          "base64",
+          "sha256",
+          "uuid",
+          "binaryResponseBody",
+          "httpHeaders",
+          "domainEventFrame",
+          "hmacHeaderProfile",
+          "enumValue"
+        ],
+        "rule": "the resolved source output type must equal the consuming output type exactly; the runner copies the value and asserts equality; it never hashes, encodes or reformats"
+      },
+      "sha256": {
+        "sourceTypes": [
+          "utf8Bytes",
+          "binaryResponseBody"
+        ],
+        "outputType": "sha256",
+        "rule": "the runner computes lowercase-hex SHA-256 over the resolved source bytes; a sha256, uuid, base64, httpHeaders, hmacHeaderProfile, enumValue or domainEventFrame source is rejected"
+      },
+      "closure": "every output that declares derivation must declare exactly one kind; an output without derivation is produced natively by its producer; no other derivation kind, implicit hashing, encoding or projection exists"
+    }
+  },
+  "tenants": [
+    { "id": "tenant_acceptance_alpha", "slug": "acceptance-alpha" },
+    { "id": "tenant_acceptance_beta", "slug": "acceptance-beta" }
+  ],
+  "expectedEventsOracle": {
+    "schemaVersion": 1,
+    "sealedInPhase": "setupActionsAndBaseline",
+    "sealedBefore": "soak",
+    "allowedInputs": [
+      "manifest-v1.json",
+      "operation-fixtures-v1.json",
+      "seed-fixture-v1.json",
+      "baseline-version-snapshot (aggregate versions read during setup, before T0)",
+      "the frozen physical order produced by requestSchedule.globalOrder",
+      "manifest.derivation deterministic rules"
+    ],
+    "forbiddenInputs": [
+      "any database read performed after the first soak command commits",
+      "outbox rows",
+      "socket accept ledger rows",
+      "emitted Socket frames",
+      "actual-events.json",
+      "reconciliation.json",
+      "any HTTP response body observed during soak"
+    ],
+    "fieldProvenance": [
+      {
+        "field": "type",
+        "source": "catalog",
+        "rule": "operation-fixtures events[].type of the resolved operationId/variant; normative and never observed"
+      },
+      {
+        "field": "changeKinds",
+        "source": "catalog",
+        "rule": "operation-fixtures events[].changeKinds verbatim; normative and never observed"
+      },
+      {
+        "field": "queryKeys",
+        "source": "catalog",
+        "rule": "operation-fixtures events[].queryKeys verbatim; normative and never observed"
+      },
+      {
+        "field": "aggregate.type",
+        "source": "catalog",
+        "rule": "operation-fixtures events[].aggregate.type verbatim"
+      },
+      {
+        "field": "aggregate.id",
+        "source": "seed",
+        "rule": "seed-fixture resource resolution plus the alias bindings declared by earlier physical requests in the frozen order"
+      },
+      {
+        "field": "aggregate.version",
+        "source": "derived",
+        "rule": "baseline-version-snapshot value for that aggregate plus the count of earlier committed mutations to the same aggregate in the frozen physical order; contiguous from the baseline"
+      },
+      {
+        "field": "eventRef",
+        "source": "derived",
+        "rule": "physicalId of the producing request joined to the catalog-local eventRef"
+      },
+      {
+        "field": "eventId",
+        "source": "derived",
+        "rule": "UUIDv5('event', commandId + ':' + localEventOrdinal) where commandId is manifest.derivation.commandId and localEventOrdinal is the 1-based index of the event inside the catalog events[] list; the server derives the same value, so a command replay cannot mint a second eventId"
+      },
+      {
+        "field": "occurredAt",
+        "source": "derived",
+        "rule": "the acceptance deterministic clock: T0 plus the scheduledAtMillis of the producing physical request, plus localEventOrdinal-1 milliseconds; the run sets ACCEPTANCE_DETERMINISTIC_EVENT_CLOCK=1 during setup so the domain stamps occurredAt from the scheduled instant instead of wall time"
+      },
+      {
+        "field": "eventFrameSha256",
+        "source": "recomputed",
+        "rule": "SHA-256 over the RFC8785 canonical EventFrame {schemaVersion,eventId,type,aggregate{type,id,version},changeKinds,queryKeys,occurredAt} built from this row's own fields; never copied from a stored hash on either side"
+      }
+    ],
+    "actualProvenance": {
+      "source": "postgres-outbox-and-accept-ledger",
+      "extractedAfterPhase": "soak",
+      "rule": "actual-events.json is projected exclusively from PostgreSQL outbox rows joined to socket accept ledger rows after soak drains; eventFrameSha256 is recomputed from the persisted EventFrame bytes and compared with the stored column, never trusted as a self-consistent string"
+    },
+    "seal": {
+      "algorithm": "SHA-256 over the RFC8785 canonical events array plus LF, in the frozen order",
+      "inputDigests": [
+        "manifestSha256",
+        "catalogSha256",
+        "seedSha256",
+        "baselineVersionSnapshotSha256"
+      ],
+      "rule": "the seal and its input digests are written before the first soak command; the semantic validator independently re-derives the 355 rows from the allowed inputs and requires byte equality with the sealed array, so a runner cannot project observed rows into the expected side"
+    }
+  }
+}

@@ -1,18 +1,41 @@
 import 'dart:convert';
 import 'dart:math';
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, TargetPlatform;
 import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+bool isExpectedPushAudience(
+  Map<String, dynamic> data, {
+  required String installationId,
+  required int generation,
+}) {
+  return data['installationId']?.toString() == installationId &&
+      int.tryParse('${data['generation'] ?? ''}') == generation;
+}
+
+enum SessionRenewResult { renewed, revoked, retryableFailure }
+
 class ApiService {
-  static const String baseUrl = 'https://control-fallas.dev/api';
+  static const String publicOrigin = String.fromEnvironment(
+    'CF_API_ORIGIN',
+    defaultValue: 'https://control-fallas.dev',
+  );
+  static const String baseUrl = '$publicOrigin/api';
+  static Future<void> _pushQueue = Future<void>.value();
   final FlutterSecureStorage _storage = const FlutterSecureStorage();
+  String? _realtimeEtag;
+  Map<String, dynamic>? _realtimeConfigCache;
+  DateTime? _realtimeConfigFetchedAt;
 
   String _idempotencyKey() {
     final random = Random.secure();
     final bytes = List<int>.generate(16, (_) => random.nextInt(256));
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    final hex = bytes.map((value) => value.toRadixString(16).padLeft(2, '0')).join();
+    final hex = bytes
+        .map((value) => value.toRadixString(16).padLeft(2, '0'))
+        .join();
     return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
   }
 
@@ -24,6 +47,14 @@ class ApiService {
   // Guardar token
   Future<void> saveToken(String token) async {
     await _storage.write(key: 'auth_token', value: token);
+  }
+
+  Future<String> getInstallationId() async {
+    final existing = await _storage.read(key: 'installation_id');
+    if (existing != null) return existing;
+    final created = _idempotencyKey();
+    await _storage.write(key: 'installation_id', value: created);
+    return created;
   }
 
   // Guardar información del usuario
@@ -64,10 +95,7 @@ class ApiService {
           'Content-Type': 'application/json',
           'Idempotency-Key': _idempotencyKey(),
         },
-        body: jsonEncode({
-          'email': email,
-          'password': password,
-        }),
+        body: jsonEncode({'email': email, 'password': password}),
       );
 
       if (response.statusCode == 200) {
@@ -85,15 +113,245 @@ class ApiService {
           'tenantSlug': data['tenantSlug'],
           'authEpoch': session['authEpoch'],
           'sessionId': session['sessionId'],
+          'expiresAt': session['expiresAt'],
         });
 
         return data;
       } else {
         final errorData = jsonDecode(response.body);
-        throw Exception(errorData['error']?['message'] ?? 'Error de autenticación: ${response.statusCode}');
+        throw Exception(
+          errorData['error']?['message'] ??
+              'Error de autenticación: ${response.statusCode}',
+        );
       }
     } catch (e) {
       throw Exception('Error al iniciar sesión: $e');
+    }
+  }
+
+  Future<Map<String, dynamic>> getRealtimeConfig() async {
+    try {
+      // Nginx proxies this path straight to the realtime worker, unlike the
+      // rest of the API which lives under /api — it is not under baseUrl.
+      final response = await http.get(
+        Uri.parse('$publicOrigin/realtime/config'),
+        headers: {
+          ...await _getHeaders(),
+          if (_realtimeEtag != null) 'If-None-Match': _realtimeEtag!,
+        },
+      );
+      if (response.statusCode == 304 && _realtimeConfigCache != null) {
+        _realtimeConfigFetchedAt = DateTime.now().toUtc();
+        return {..._realtimeConfigCache!, '_notModified': true};
+      }
+      if (response.statusCode != 200)
+        throw Exception('Realtime config ${response.statusCode}');
+      final decoded = jsonDecode(response.body);
+      final config = Map<String, dynamic>.from(
+        decoded is Map && decoded['data'] is Map ? decoded['data'] : decoded,
+      );
+      _realtimeEtag = response.headers['etag'];
+      _realtimeConfigCache = config;
+      _realtimeConfigFetchedAt = DateTime.now().toUtc();
+      return Map<String, dynamic>.from(config);
+    } catch (_) {
+      final fetchedAt = _realtimeConfigFetchedAt;
+      if (_realtimeConfigCache != null &&
+          fetchedAt != null &&
+          DateTime.now().toUtc().difference(fetchedAt) <=
+              const Duration(minutes: 5)) {
+        return {..._realtimeConfigCache!, '_notModified': true};
+      }
+      rethrow;
+    }
+  }
+
+  Future<bool> validateSession() async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/auth/session-state'),
+      headers: await _getHeaders(),
+    );
+    return response.statusCode == 200;
+  }
+
+  Future<SessionRenewResult> renewSession() async {
+    final info = await getUserInfo();
+    final response = await http.post(
+      Uri.parse('$baseUrl/auth/renew'),
+      headers: {...await _getHeaders(), 'Idempotency-Key': _idempotencyKey()},
+      body: '{}',
+    );
+    if (response.statusCode == 401 || response.statusCode == 403) {
+      return SessionRenewResult.revoked;
+    }
+    if (response.statusCode != 200) return SessionRenewResult.retryableFailure;
+    final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+    final data = decoded['data'] as Map<String, dynamic>;
+    final session = data['session'] as Map<String, dynamic>;
+    await saveToken(session['accessToken'] as String);
+    await saveUserInfo({...?info, ...session});
+    return SessionRenewResult.renewed;
+  }
+
+  Future<void> logoutRemote() async {
+    final token = await getToken();
+    if (token == null) return;
+    await http.post(
+      Uri.parse('$baseUrl/auth/logout'),
+      headers: {...await _getHeaders(), 'Idempotency-Key': _idempotencyKey()},
+      body: '{}',
+    );
+  }
+
+  Future<void> registerOrRenewPushDevice({String? refreshedToken}) async {
+    final operation = _pushQueue.then(
+      (_) => _registerOrRenewPushDevice(refreshedToken: refreshedToken),
+    );
+    _pushQueue = operation.then<void>((_) {}, onError: (_, __) {});
+    return operation;
+  }
+
+  Future<void> _registerOrRenewPushDevice({
+    String? refreshedToken,
+    bool retried = false,
+  }) async {
+    final token =
+        refreshedToken ?? await _storage.read(key: 'pending_fcm_token');
+    if (token == null) return;
+    await _storage.write(key: 'pending_fcm_token', value: token);
+    if (await getToken() == null) return;
+    final installationId = await getInstallationId();
+    final generation = int.tryParse(
+      await _storage.read(key: 'push_generation') ?? '',
+    );
+    final rowVersion = int.tryParse(
+      await _storage.read(key: 'push_row_version') ?? '',
+    );
+    http.Response response;
+    if (generation == null || rowVersion == null) {
+      response = await http.post(
+        Uri.parse('$baseUrl/push-devices'),
+        headers: {...await _getHeaders(), 'Idempotency-Key': _idempotencyKey()},
+        body: jsonEncode({
+          'installationId': installationId,
+          'platform': defaultTargetPlatform == TargetPlatform.iOS
+              ? 'ios'
+              : 'android',
+          'token': token,
+          'appVersion': '1.0.0',
+          'expectedGeneration': generation,
+          'expectedRowVersion': rowVersion,
+        }),
+      );
+    } else if (refreshedToken != null) {
+      response = await http.put(
+        Uri.parse('$baseUrl/push-devices/$installationId/token'),
+        headers: {...await _getHeaders(), 'Idempotency-Key': _idempotencyKey()},
+        body: jsonEncode({
+          'expectedGeneration': generation,
+          'expectedRowVersion': rowVersion,
+          'token': token,
+        }),
+      );
+    } else {
+      response = await http.put(
+        Uri.parse('$baseUrl/push-devices/$installationId/lease'),
+        headers: {...await _getHeaders(), 'Idempotency-Key': _idempotencyKey()},
+        body: jsonEncode({
+          'expectedGeneration': generation,
+          'expectedRowVersion': rowVersion,
+        }),
+      );
+    }
+    if (response.statusCode >= 200 &&
+        response.statusCode < 300 &&
+        response.body.isNotEmpty) {
+      final decoded = jsonDecode(response.body);
+      final data = decoded is Map && decoded['data'] is Map
+          ? decoded['data'] as Map
+          : decoded as Map;
+      await _storage.write(
+        key: 'push_generation',
+        value: '${data['generation']}',
+      );
+      await _storage.write(
+        key: 'push_row_version',
+        value: '${data['rowVersion']}',
+      );
+      await _storage.write(key: 'pending_fcm_token', value: token);
+      return;
+    }
+    if (!retried &&
+        response.statusCode == 409 &&
+        await _applyConflictSnapshot(response)) {
+      return _registerOrRenewPushDevice(
+        refreshedToken: refreshedToken,
+        retried: true,
+      );
+    }
+    throw Exception('PushDevice ${response.statusCode}');
+  }
+
+  Future<bool> matchesPushAudience(Map<String, dynamic> data) async {
+    final generation = int.tryParse(
+      await _storage.read(key: 'push_generation') ?? '',
+    );
+    if (generation == null) return false;
+    return isExpectedPushAudience(
+      data,
+      installationId: await getInstallationId(),
+      generation: generation,
+    );
+  }
+
+  Future<void> revokePushDevice() async {
+    final operation = _pushQueue.then((_) => _revokePushDevice());
+    _pushQueue = operation.then<void>((_) {}, onError: (_, __) {});
+    return operation;
+  }
+
+  Future<void> _revokePushDevice({bool retried = false}) async {
+    final generation = int.tryParse(
+      await _storage.read(key: 'push_generation') ?? '',
+    );
+    final rowVersion = int.tryParse(
+      await _storage.read(key: 'push_row_version') ?? '',
+    );
+    if (generation == null || rowVersion == null) return;
+    final installationId = await getInstallationId();
+    final response = await http.delete(
+      Uri.parse('$baseUrl/push-devices/$installationId'),
+      headers: {...await _getHeaders(), 'Idempotency-Key': _idempotencyKey()},
+      body: jsonEncode({
+        'expectedGeneration': generation,
+        'expectedRowVersion': rowVersion,
+      }),
+    );
+    if (response.statusCode == 204) {
+      await _storage.delete(key: 'push_generation');
+      await _storage.delete(key: 'push_row_version');
+      return;
+    }
+    if (!retried &&
+        response.statusCode == 409 &&
+        await _applyConflictSnapshot(response)) {
+      return _revokePushDevice(retried: true);
+    }
+    throw Exception('PushDevice revoke ${response.statusCode}');
+  }
+
+  Future<bool> _applyConflictSnapshot(http.Response response) async {
+    try {
+      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+      final details = decoded['error']?['details'] as Map<String, dynamic>?;
+      final generation = details?['generation'] as int?;
+      final rowVersion = details?['rowVersion'] as int?;
+      if (generation == null || rowVersion == null) return false;
+      await _storage.write(key: 'push_generation', value: '$generation');
+      await _storage.write(key: 'push_row_version', value: '$rowVersion');
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -178,7 +436,8 @@ class ApiService {
           errorMsg = errorData['error'] ?? errorMsg;
         } catch (e) {
           // No es JSON, probablemente HTML
-          errorMsg = 'El servidor retornó HTML (error 404 o 500). Código: ${response.statusCode}';
+          errorMsg =
+              'El servidor retornó HTML (error 404 o 500). Código: ${response.statusCode}';
         }
         throw Exception(errorMsg);
       }
@@ -202,8 +461,7 @@ class ApiService {
       if (response.statusCode == 200) {
         return jsonDecode(response.body);
       } else {
-        throw Exception(
-            'Error al actualizar estado: ${response.statusCode}');
+        throw Exception('Error al actualizar estado: ${response.statusCode}');
       }
     } catch (e) {
       throw Exception('Error al actualizar estado: $e');
@@ -226,7 +484,10 @@ class ApiService {
         return jsonDecode(response.body);
       } else {
         final errorData = jsonDecode(response.body);
-        throw Exception(errorData['error'] ?? 'Error al agregar comentario: ${response.statusCode}');
+        throw Exception(
+          errorData['error'] ??
+              'Error al agregar comentario: ${response.statusCode}',
+        );
       }
     } catch (e) {
       throw Exception('Error al agregar comentario: $e');
@@ -245,7 +506,10 @@ class ApiService {
         return jsonDecode(response.body);
       } else {
         final errorData = jsonDecode(response.body);
-        throw Exception(errorData['error'] ?? 'Error al asignar ticket: ${response.statusCode}');
+        throw Exception(
+          errorData['error'] ??
+              'Error al asignar ticket: ${response.statusCode}',
+        );
       }
     } catch (e) {
       throw Exception('Error al asignar ticket: $e');
@@ -264,7 +528,10 @@ class ApiService {
         return jsonDecode(response.body);
       } else {
         final errorData = jsonDecode(response.body);
-        throw Exception(errorData['error'] ?? 'Error al liberar ticket: ${response.statusCode}');
+        throw Exception(
+          errorData['error'] ??
+              'Error al liberar ticket: ${response.statusCode}',
+        );
       }
     } catch (e) {
       throw Exception('Error al liberar ticket: $e');
@@ -272,12 +539,16 @@ class ApiService {
   }
 
   // Cerrar ticket con comentario opcional
-  Future<Map<String, dynamic>> closeTicket(String ticketId, {String? comentario}) async {
+  Future<Map<String, dynamic>> closeTicket(
+    String ticketId, {
+    String? comentario,
+  }) async {
     try {
       final url = '$baseUrl/tickets/$ticketId/close';
       final headers = await _getHeaders();
       final bodyData = {
-        if (comentario != null && comentario.isNotEmpty) 'comentario': comentario,
+        if (comentario != null && comentario.isNotEmpty)
+          'comentario': comentario,
       };
 
       final response = await http.post(
@@ -392,7 +663,8 @@ class ApiService {
           final errorData = jsonDecode(response.body);
           errorMsg = errorData['error'] ?? errorMsg;
         } catch (e) {
-          errorMsg = 'El servidor retornó un error (${response.statusCode}). Body: ${response.body.substring(0, response.body.length > 100 ? 100 : response.body.length)}';
+          errorMsg =
+              'El servidor retornó un error (${response.statusCode}). Body: ${response.body.substring(0, response.body.length > 100 ? 100 : response.body.length)}';
         }
         throw Exception(errorMsg);
       }
@@ -414,10 +686,7 @@ class ApiService {
       final response = await http.patch(
         Uri.parse(url),
         headers: await _getHeaders(),
-        body: jsonEncode({
-          'action': 'start_repair',
-          'qrCode': qrCode,
-        }),
+        body: jsonEncode({'action': 'start_repair', 'qrCode': qrCode}),
       );
 
       if (response.statusCode == 200) {

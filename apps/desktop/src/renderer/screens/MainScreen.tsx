@@ -10,6 +10,7 @@ import LabMapView from "../components/LabMapView";
 import ReporteFallaModal from "../components/ReporteFallaModal";
 import TicketDetailModal from "../components/TicketDetailModal";
 import EditTicketModal from "../components/EditTicketModal";
+import { invoke } from "../lib/ipc";
 import {
   MapPin,
   AlertCircle,
@@ -27,7 +28,6 @@ import {
   Clock,
   LogOut,
 } from "lucide-react";
-import { getApiUrl } from "../config/api";
 import { getRealtimeClient } from "../lib/realtime";
 import logoInacap from "../../../assets/images/inacap_logo_app_sin_borde.png";
 import NotificationCenter, { type Notification } from "../components/NotificationCenter";
@@ -41,7 +41,6 @@ interface MainScreenProps {
     descripcion?: string;
     rol?: string;
     type?: string;
-    token?: string;
     equiposAsignados?: any[];
   };
   onLogout: () => void;
@@ -208,7 +207,6 @@ function formatDateTime(input?: string | null) {
 }
 
 function MainScreen({ user, onLogout }: MainScreenProps) {
-  const API_URL = getApiUrl();
   const [laboratorio, setLaboratorio] = useState<Laboratorio | null>(null);
   const [loadingLab, setLoadingLab] = useState(true);
   const [errorLab, setErrorLab] = useState<string | null>(null);
@@ -231,7 +229,6 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
   const [tiposFallaCache, setTiposFallaCache] = useState<any[]>([]);
 
   const userRef = useRef(user);
-  const apiUrlRef = useRef(API_URL);
   const ticketsRef = useRef<Ticket[]>([]);
 
   // Estado para manejar notificaciones pendientes de abrir
@@ -242,32 +239,26 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
 
   useEffect(() => {
     userRef.current = user;
-    apiUrlRef.current = API_URL;
-  }, [user, API_URL]);
+  }, [user]);
 
   // Cargar tipos de falla al montar el componente (caché)
   useEffect(() => {
     async function fetchTiposFalla() {
       try {
-        const response = await fetch(`${API_URL}/api/tipos-falla`);
-        if (response.ok) {
-          const data = await response.json();
-          setTiposFallaCache(data);
-        }
+        setTiposFallaCache(await invoke('catalog.failureTypes.list'));
       } catch (err) {
         console.error('Error al cargar tipos de falla en caché:', err);
       }
     }
 
     fetchTiposFalla();
-  }, [API_URL]);
+  }, []);
 
   const fetchLaboratorio = useCallback(async () => {
     setLoadingLab(true);
 
     try {
       const currentUser = userRef.current;
-      const currentApiUrl = apiUrlRef.current;
 
       if (!currentUser.equiposAsignados || currentUser.equiposAsignados.length === 0) {
         setErrorLab("No tienes equipos asignados. Contacta al administrador.");
@@ -285,24 +276,7 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
 
       const labId = primerEquipo.laboratorio.id;
 
-      const headers: HeadersInit = {
-        "Content-Type": "application/json",
-      };
-
-      if (currentUser.token) {
-        headers.Authorization = `Bearer ${currentUser.token}`;
-      }
-
-      const response = await fetch(`${currentApiUrl}/api/laboratorios/desktop/${labId}`, {
-        cache: "no-store",
-        headers,
-      });
-
-      if (!response.ok) {
-        throw new Error("Error al obtener el laboratorio");
-      }
-
-      const data = await response.json();
+      const data = await invoke<Laboratorio>('lab.desktopDetail', { id: labId });
       setLaboratorio(data);
       setErrorLab(null);
     } catch (error: any) {
@@ -315,7 +289,6 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
 
   const fetchTickets = useCallback(async () => {
     const currentUser = userRef.current;
-    const currentApiUrl = apiUrlRef.current;
 
     if (!currentUser?.id) {
       ticketsRef.current = [];
@@ -336,27 +309,7 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
     }
 
     try {
-      const headers: HeadersInit = {
-        "Content-Type": "application/json",
-      };
-
-      if (currentUser.token) {
-        headers.Authorization = `Bearer ${currentUser.token}`;
-      }
-
-      const url = new URL(`${currentApiUrl}/api/tickets`);
-      url.searchParams.set("reportadoPor", currentUser.id);
-
-      const response = await fetch(url.toString(), {
-        cache: "no-store",
-        headers,
-      });
-
-      if (!response.ok) {
-        throw new Error("No se pudieron cargar tus tickets");
-      }
-
-      const data = await response.json();
+      const data = await invoke('ticket.listMine');
       const parsed: Ticket[] = Array.isArray(data) ? data : [];
 
       ticketsRef.current = parsed;
@@ -427,24 +380,9 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
   // Función para actualizar solo un ticket específico
   const updateTicket = useCallback(async (ticketId: number) => {
     try {
-      const currentUser = userRef.current;
-      const currentApiUrl = apiUrlRef.current;
-
-      if (!currentUser.token) return;
-
-      const headers: HeadersInit = {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${currentUser.token}`,
-      };
-
-      const response = await fetch(`${currentApiUrl}/api/tickets/${ticketId}`, {
-        cache: "no-store",
-        headers,
-      });
-
-      if (!response.ok) return;
-
-      const ticketActualizado = await response.json();
+      const result = await invoke<Ticket | Ticket[]>('ticket.detail', { id: ticketId });
+      const ticketActualizado = Array.isArray(result) ? result[0] : result;
+      if (!ticketActualizado) return;
 
       setTickets((prev) => {
         const index = prev.findIndex((t) => t.id === ticketId);
@@ -516,8 +454,15 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
   useEffect(() => {
     const realtimeClient = getRealtimeClient();
 
-    const unsubscribe = realtimeClient.subscribe("equipos-updated", (data: any) => {
+    const unsubscribe = realtimeClient.subscribe("query-keys", async (data: any) => {
       console.log(`🔔 [Realtime] Evento recibido:`, data);
+
+      // EventFrame v1 carries canonical tenant-prefixed query keys. The
+      // renderer never reconstructs tenant routing or legacy channel names.
+      if (Array.isArray(data?.queryKeys)) {
+        await Promise.all([fetchTickets(), fetchLaboratorio()]);
+        return;
+      }
 
       // Si no hay data o type, solo logueamos y no hacemos nada
       if (!data || !data.type) {
@@ -672,6 +617,20 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
       unsubscribe();
     };
   }, [fetchLaboratorio, fetchTickets, updateEquipoInLayout, updateTicket, addNotification]);
+
+  useEffect(() => {
+    let restOnlyTimer: ReturnType<typeof setInterval> | null = null;
+    const refetchAll = () => void Promise.all([fetchTickets(), fetchLaboratorio()]);
+    const applyStatus = (value: any) => {
+      if (restOnlyTimer) { clearInterval(restOnlyTimer); restOnlyTimer = null; }
+      if (value?.status === 'REST_ONLY') { refetchAll(); restOnlyTimer = setInterval(refetchAll, 30_000); }
+    };
+    const unsubscribeStatus = window.controlFallas.onRealtimeStatus(applyStatus);
+    void window.controlFallas.invoke('realtime.status').then(applyStatus);
+    const onFocus = () => refetchAll();
+    window.addEventListener('focus', onFocus);
+    return () => { unsubscribeStatus(); if (restOnlyTimer) clearInterval(restOnlyTimer); window.removeEventListener('focus', onFocus); };
+  }, [fetchTickets, fetchLaboratorio]);
 
   // Efecto para abrir ticket cuando se hace clic en una notificación
   useEffect(() => {
@@ -925,27 +884,7 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
   const isTicketsSkeleton = loadingTickets && tickets.length === 0;
 
   const handleCancelTicket = useCallback(async (ticketId: number) => {
-    const currentUser = userRef.current;
-    const currentApiUrl = apiUrlRef.current;
-
-    if (!currentUser.token) {
-      throw new Error('No hay token de autenticación');
-    }
-
-    const headers: HeadersInit = {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${currentUser.token}`,
-    };
-
-    const response = await fetch(`${currentApiUrl}/api/tickets/${ticketId}/cancelar`, {
-      method: 'PATCH',
-      headers,
-    });
-
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      throw new Error(errorData.error || 'No se pudo cancelar el ticket');
-    }
+    await invoke('ticket.cancel', { id: ticketId, body: {} });
 
     // Recargar todo para asegurar sincronización
     await Promise.all([
@@ -1345,7 +1284,6 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
           slot={selectedSlot}
           onClose={handleCloseModal}
           onSuccess={handleReporteSuccess}
-          userToken={user.token}
           tiposFallaCache={tiposFallaCache}
         />
       )}
@@ -1355,7 +1293,6 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
           slots={selectedSlots}
           onClose={handleCloseModal}
           onSuccess={handleReporteSuccess}
-          userToken={user.token}
           tiposFallaCache={tiposFallaCache}
         />
       )}
@@ -1367,7 +1304,6 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
           onCancel={handleCancelTicket}
           onEdit={handleEditTicket}
           onMessageSent={handleMessageSent}
-          userToken={user.token}
           openChat={shouldOpenChat}
           onChatOpened={() => {
             // Limpiar notificaciones de este ticket cuando se abre el chat
@@ -1383,7 +1319,6 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
           onClose={handleCloseEditModal}
           onSuccess={handleEditSuccess}
           onCancel={handleCancelTicket}
-          userToken={user.token}
           laboratorioId={laboratorio?.id}
           tiposFallaCache={tiposFallaCache}
         />

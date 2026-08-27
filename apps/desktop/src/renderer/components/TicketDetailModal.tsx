@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { X, Clock, Cpu, Users, MessageSquare, Edit3, XCircle, AlertTriangle, AlertCircle, Send, Check, CheckCheck, RotateCcw } from 'lucide-react';
-import { getApiUrl } from '../config/api';
 import { getRealtimeClient } from '../lib/realtime';
+import { invoke } from '../lib/ipc';
 
 interface Ticket {
   id: number;
@@ -47,7 +47,6 @@ interface TicketDetailModalProps {
   onCancel?: (ticketId: number) => Promise<void>;
   onEdit?: (ticketId: number) => void;
   onMessageSent?: () => void; // Callback para actualizar el ticket después de enviar mensaje
-  userToken?: string;
   openChat?: boolean; // Nueva prop para abrir el chat automáticamente
   onChatOpened?: () => void; // Callback para limpiar notificaciones cuando se abre el chat
 }
@@ -136,8 +135,7 @@ function formatRelativeTime(input?: string | number | Date | null) {
     : `En ${years} año${yearSuffix}`;
 }
 
-function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, userToken, openChat = false, onChatOpened }: TicketDetailModalProps) {
-  const API_URL = getApiUrl();
+function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, openChat = false, onChatOpened }: TicketDetailModalProps) {
   const [cancelling, setCancelling] = useState(false);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
@@ -217,11 +215,6 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
 
   // RF029: Reabrir ticket cerrado
   const handleReopenTicket = async () => {
-    if (!userToken) {
-      setReopenError('No hay token de autenticación disponible');
-      return;
-    }
-
     if (selectedEquipos.length === 0) {
       setReopenError('Debe seleccionar al menos un equipo para reabrir');
       return;
@@ -237,25 +230,11 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
         nuevaDescripcion: equipoFallas[itemId]?.descripcion || undefined
       }));
 
-      const response = await fetch(`${API_URL}/api/tickets/${localTicket.id}/reabrir`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${userToken}`,
-        },
-        body: JSON.stringify({
+      const result = await invoke('ticket.reopen', { id: localTicket.id, body: {
           motivo: reopenMotivo.trim() || 'El problema persiste',
           equiposSeleccionados: selectedEquipos, // IDs de TicketEquipoItem seleccionados (mantener para compatibilidad)
           equiposData, // Nuevos datos con descripciones de falla
-        }),
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || 'Error al reabrir ticket');
-      }
-
-      const result = await response.json();
+        } });
       console.log('✅ Ticket reabierto correctamente:', result);
 
       // Actualizar el ticket local con el estado reabierto
@@ -375,32 +354,6 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
         onChatOpened();
       }
 
-      // TODO: Reactivar feature de mensajes leídos después de optimizar polling
-      // Deshabilitado temporalmente para evitar sobrecarga de requests
-      /*
-      if (userToken && !hasMarkedAsReadRef.current) {
-        hasMarkedAsReadRef.current = true;
-
-        (async () => {
-          try {
-            const response = await fetch(`${API_URL}/api/tickets/${ticket.id}/comentarios`, {
-              method: 'PATCH',
-              headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${userToken}`,
-              },
-            });
-
-            if (response.ok) {
-              const result = await response.json();
-              console.log(`✅ Marcados ${result.markedAsRead} mensajes como leídos`);
-            }
-          } catch (error) {
-            console.error('Error al marcar mensajes como leídos:', error);
-          }
-        })();
-      }
-      */
     }
 
     // Resetear la bandera cuando se cierra el chat
@@ -411,18 +364,13 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
 
   // Fetch inicial cuando se abre desde notificación
   useEffect(() => {
-    if (openChat && !hasInitialFetchRef.current && userToken) {
+    if (openChat && !hasInitialFetchRef.current) {
       hasInitialFetchRef.current = true;
       console.log('🔔 [Chat] Abriendo desde notificación, haciendo fetch inicial...');
 
       (async () => {
         try {
-          const response = await fetch(`${API_URL}/api/tickets?ticketId=${localTicket.id}`, {
-            headers: { 'Authorization': `Bearer ${userToken}` },
-          });
-
-          if (response.ok) {
-            const tickets = await response.json();
+          const tickets: any = await invoke('ticket.detail', { id: localTicket.id });
             if (tickets && tickets.length > 0) {
               console.log('✅ [Chat] Fetch inicial completado, comentarios:', tickets[0].comentarios?.length);
               setLocalTicket(prevTicket => ({
@@ -435,19 +383,26 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
               // Limpiar mensajes optimistas pendientes
               setPendingComments([]);
             }
-          }
         } catch (error) {
           console.error('❌ [Chat] Error en fetch inicial:', error);
         }
       })();
     }
-  }, [openChat, userToken, API_URL, localTicket.id]);
+  }, [openChat, localTicket.id]);
 
   // Realtime: Escuchar eventos de comentarios nuevos y mensajes leídos
   useEffect(() => {
     const realtimeClient = getRealtimeClient();
 
-    const unsubscribe = realtimeClient.subscribe("equipos-updated", (data: any) => {
+    const unsubscribe = realtimeClient.subscribe("query-keys", async (data: any) => {
+      if (Array.isArray(data?.queryKeys)) {
+        const tickets = await invoke<any>('ticket.detail', { id: localTicket.id });
+        const fresh = Array.isArray(tickets) ? tickets[0] : tickets;
+        if (!fresh) return;
+        setLocalTicket({ ...fresh, comentarios: fresh.comentarios ? [...fresh.comentarios].sort((a: any, b: any) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()) : [] });
+        setPendingComments([]);
+        return;
+      }
       if (!data || !data.type) return;
 
       // Evento de comentario nuevo
@@ -456,14 +411,7 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
         const fetchStartTime = Date.now();
 
         // Recargar el ticket completo para obtener el comentario actualizado
-        fetch(`${API_URL}/api/tickets?ticketId=${localTicket.id}`, {
-          headers: userToken ? { 'Authorization': `Bearer ${userToken}` } : {},
-        })
-          .then(res => {
-            const fetchDuration = Date.now() - fetchStartTime;
-            console.log(`⏱️ [Chat Realtime] Fetch completado en ${fetchDuration}ms`);
-            return res.json();
-          })
+        invoke<any>('ticket.detail', { id: localTicket.id })
           .then(tickets => {
             if (tickets && tickets.length > 0) {
               console.log('✅ [Chat Realtime] Ticket actualizado, comentarios:', tickets[0].comentarios?.length);
@@ -515,18 +463,13 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
     return () => {
       unsubscribe();
     };
-  }, [localTicket.id, API_URL, userToken]);
+  }, [localTicket.id]);
 
   // Polling de respaldo para actualizar el ticket cada 15 segundos (reducido para disminuir carga)
   useEffect(() => {
     const interval = setInterval(async () => {
       try {
-        const response = await fetch(`${API_URL}/api/tickets?ticketId=${localTicket.id}`, {
-          headers: userToken ? { 'Authorization': `Bearer ${userToken}` } : {},
-        });
-
-        if (response.ok) {
-          const tickets = await response.json();
+        const tickets: any = await invoke('ticket.detail', { id: localTicket.id });
           if (tickets && tickets.length > 0) {
             setLocalTicket(prevTicket => ({
               ...tickets[0],
@@ -535,7 +478,6 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
               ) : []
             }));
           }
-        }
       } catch (error) {
         console.error('Error al actualizar ticket:', error);
         // Silenciar errores de polling para no interrumpir la UX
@@ -543,13 +485,13 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
     }, 15000); // Actualizar cada 15 segundos (reducido de 5s para disminuir carga en Vercel)
 
     return () => clearInterval(interval);
-  }, [localTicket.id, API_URL, userToken]);
+  }, [localTicket.id]);
 
   const handleEnviarMensaje = async (e: React.FormEvent) => {
     e.preventDefault();
 
     const mensaje = mensajeNuevo.trim();
-    if (!mensaje || !userToken) return;
+    if (!mensaje) return;
 
     // Limpiar input inmediatamente para UX fluida
     setMensajeNuevo('');
@@ -572,24 +514,10 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
     // Enviar al servidor sin bloquear UI
     (async () => {
       try {
-        const response = await fetch(`${API_URL}/api/tickets/${localTicket.id}/comentarios`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${userToken}`,
-          },
-          body: JSON.stringify({ mensaje }),
-        });
-
-        if (!response.ok) {
-          const errorData = await response.json();
-          throw new Error(errorData.error || 'Error al enviar mensaje');
-        }
-
-        const comentarioReal = await response.json();
+        const comentarioReal = await invoke('ticket.comment', { id: localTicket.id, body: { mensaje } });
 
         // Marcar mensaje optimista como enviado (no eliminarlo)
-        // Se mantendrá visible hasta que llegue el mensaje real del servidor vía Firebase o polling
+        // Se mantendrá visible hasta que llegue la invalidación canónica o el polling
         setPendingComments(prev => prev.map(c =>
           c.id === tempId ? { ...c, status: 'sent' as const } : c
         ));
@@ -1295,7 +1223,7 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, u
               )}
 
               {/* Botón Reabrir - RF029 */}
-              {isCerrado && userToken && (
+              {isCerrado && (
                 <button
                   onClick={() => {
                     setShowReopenConfirm(true);

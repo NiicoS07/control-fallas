@@ -2,20 +2,20 @@ FROM node:20-alpine
 
 WORKDIR /app
 
-COPY apps/websocket/package.json ./
+COPY apps/realtime-worker/package.json ./
 
 RUN npm install --omit=dev
 
 COPY prisma ./prisma
 RUN npx prisma generate --schema prisma/schema.prisma
 
-COPY apps/websocket/src ./src
+COPY apps/realtime-worker/src ./src
 
 RUN addgroup --system --gid 1001 nodejs \
- && adduser --system --uid 1001 wsuser \
- && chown -R wsuser:nodejs /app
+ && adduser --system --uid 1001 workeruser \
+ && chown -R workeruser:nodejs /app
 
-USER wsuser
+USER workeruser
 
 EXPOSE 3001
 
