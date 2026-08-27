@@ -3,9 +3,10 @@ import { PrincipalKind } from '@prisma/client';
 import { withIdempotency } from '@/lib/api/idempotency';
 import { ApiError, jsonError, successOutcome, toApiError } from '@/lib/api/rest';
 import { numericId, principalName } from '@/lib/api/ticket-command';
+import { spaceCredentialId, spaceRefOf } from '@/lib/api/equipment-command';
 import {
   AggregateType, DomainEventType, actorFromPrincipal, emitDomainEvents,
-  equipmentQueryKeys, equipmentScopes, ticketItemQueryKeys, ticketQueryKeys, ticketScopes,
+  equipmentQueryKeys, equipmentScopes, scopes, ticketItemQueryKeys, ticketQueryKeys, ticketScopes,
 } from '@/lib/api/realtime-events';
 import { authorize, requireTenant } from '@/lib/auth/authorize';
 import { authenticateRequest } from '@/lib/auth/session';
@@ -25,6 +26,14 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
         const events: any[] = [];
         const actor = actorFromPrincipal(principal);
+        // The docente credential that owns this equipo's space (lab/aula) is
+        // the one who can report on and must hear about every equipo in it —
+        // not necessarily this equipo's own credencialDocenteId. The actor
+        // here is support/admin, so equipmentScopes() alone would never
+        // reach that docente.
+        const spaceCredId = await spaceCredentialId(tx, tenantId, spaceRefOf(item.equipo));
+        const equipmentScopesFor = (eq: Parameters<typeof equipmentScopes>[0]) =>
+          [...equipmentScopes(eq), ...(spaceCredId ? [scopes.credential(spaceCredId)] : [])];
 
         if (body.action === 'start_repair') {
           if (item.estado !== 'PENDIENTE' || !['PENDIENTE', 'EN_REVISION'].includes(item.ticket.estado)) {
@@ -53,7 +62,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
             events.push({
               aggregateType: AggregateType.EQUIPMENT, aggregateId: String(updatedEquipo.id), aggregateVersion: updatedEquipo.version,
               type: DomainEventType.EquipmentChanged, changeKinds: ['status'],
-              beforeScopes: equipmentScopes(updatedEquipo), afterScopes: equipmentScopes(updatedEquipo),
+              beforeScopes: equipmentScopesFor(updatedEquipo), afterScopes: equipmentScopesFor(updatedEquipo),
               queryKeys: equipmentQueryKeys(tenantId, updatedEquipo), payload: { equipoId: updatedEquipo.id, estadoTecnico: updatedEquipo.estadoTecnico },
             });
           }
@@ -112,7 +121,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
           events.push({
             aggregateType: AggregateType.EQUIPMENT, aggregateId: String(updatedEquipo.id), aggregateVersion: updatedEquipo.version,
             type: DomainEventType.EquipmentChanged, changeKinds: ['status'],
-            beforeScopes: equipmentScopes(updatedEquipo), afterScopes: equipmentScopes(updatedEquipo),
+            beforeScopes: equipmentScopesFor(updatedEquipo), afterScopes: equipmentScopesFor(updatedEquipo),
             queryKeys: equipmentQueryKeys(tenantId, updatedEquipo), payload: { equipoId: updatedEquipo.id, estadoTecnico: updatedEquipo.estadoTecnico },
           });
         }

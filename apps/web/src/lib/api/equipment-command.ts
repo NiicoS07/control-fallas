@@ -31,6 +31,29 @@ export function sameSpace(a: SpaceRef | null, b: SpaceRef | null): boolean {
 }
 
 /**
+ * A single Equipo per lab/aula carries the docente CredencialDocente used to
+ * log into the desktop app; that credential reports on (and must hear about)
+ * every equipo in its space, not just the one it's attached to. Resolves
+ * that owning credential id for a given space, or null if none is set.
+ */
+export async function spaceCredentialId(
+  tx: { equipo: { findFirst: (args: any) => Promise<{ credencialDocenteId: string | null } | null> } },
+  tenantId: string,
+  space: SpaceRef | null,
+): Promise<string | null> {
+  if (!space) return null;
+  const owner = await tx.equipo.findFirst({
+    where: {
+      tenantId,
+      credencialDocenteId: { not: null },
+      ...(space.kind === 'lab' ? { laboratorioId: space.id } : { aulaId: space.id }),
+    },
+    select: { credencialDocenteId: true },
+  });
+  return owner?.credencialDocenteId ?? null;
+}
+
+/**
  * Deterministic lock order for the space rows a single command touches, so two
  * concurrent equipment moves between the same pair of spaces can never deadlock
  * inside their Serializable transactions.

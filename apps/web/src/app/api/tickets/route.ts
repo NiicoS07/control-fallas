@@ -15,6 +15,7 @@ import {
   emitDomainEvents,
   equipmentQueryKeys,
   equipmentScopes,
+  scopes,
   ticketItemQueryKeys,
   ticketQueryKeys,
   ticketScopes,
@@ -177,8 +178,12 @@ export async function POST(req: NextRequest) {
             aggregateVersion: eq.version,
             type: DomainEventType.EquipmentChanged,
             changeKinds: ['status'],
-            beforeScopes: equipmentScopes(eq),
-            afterScopes: equipmentScopes(eq),
+            // equipmentScopes() only routes to the equipo's own
+            // credencialDocenteId, but a single docente credential reports on
+            // every equipo in its space — already verified via sameSpace()
+            // above — so it must hear about all of them here too.
+            beforeScopes: [...equipmentScopes(eq), scopes.credential(principal.id)],
+            afterScopes: [...equipmentScopes(eq), scopes.credential(principal.id)],
             queryKeys: equipmentQueryKeys(principal.tenantId, eq),
             payload: { equipo: eq },
           })),
