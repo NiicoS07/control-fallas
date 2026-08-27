@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { PrincipalKind } from '@prisma/client';
 import { withIdempotency } from '@/lib/api/idempotency';
+import { sameSpace, spaceRefOf } from '@/lib/api/equipment-command';
 import { ApiError, jsonError, successOutcome, toApiError } from '@/lib/api/rest';
 import { authorize } from '@/lib/auth/authorize';
 import { authenticateRequest } from '@/lib/auth/session';
@@ -66,8 +67,12 @@ export async function POST(req: NextRequest) {
             throw new ApiError(404, 'NOT_FOUND', 'Tipo de falla no encontrado');
           }
         }
-        const [credential, equipment] = await Promise.all([
+        const [credential, ownEquipo, equipment] = await Promise.all([
           tx.credencialDocente.findUnique({ where: { id: principal.id } }),
+          tx.equipo.findFirst({
+            where: { tenantId: principal.tenantId, credencialDocenteId: principal.id },
+            select: { laboratorioId: true, aulaId: true },
+          }),
           tx.equipo.findMany({
             where: { tenantId: principal.tenantId, id: { in: ids } },
             include: { laboratorio: true, aula: true },
@@ -76,8 +81,12 @@ export async function POST(req: NextRequest) {
         if (!credential || equipment.length !== ids.length) {
           throw new ApiError(404, 'NOT_FOUND', 'Equipo no encontrado');
         }
-        if (equipment.some((item) => item.credencialDocenteId !== principal.id)) {
-          throw new ApiError(403, 'FORBIDDEN', 'Solo puedes reportar equipos asignados a tu credencial');
+        // One equipo per space carries the docente credential; that credential
+        // reports failures for the whole space (lab/aula), not just its own
+        // equipo.
+        const ownSpace = ownEquipo ? spaceRefOf(ownEquipo) : null;
+        if (!ownSpace || equipment.some((item) => !sameSpace(spaceRefOf(item), ownSpace))) {
+          throw new ApiError(403, 'FORBIDDEN', 'Solo puedes reportar equipos del espacio asignado a tu credencial');
         }
         const activeItems = await tx.ticketEquipoItem.count({
           where: {
