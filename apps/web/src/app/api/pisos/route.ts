@@ -16,7 +16,10 @@ export async function GET(req: NextRequest) {
     return jsonSuccess(await prisma.piso.findMany({ where: { tenantId: principal.tenantId, ...(principal.kind === 'DESKTOP_CREDENTIAL' ? { OR: [
       { laboratorios: { some: { equipos: { some: { credencialDocenteId: principal.id } } } } },
       { aulas: { some: { equipos: { some: { credencialDocenteId: principal.id } } } } },
-    ] } : {}) }, include: { laboratorios: true, aulas: true }, orderBy: { numero: 'asc' } }));
+    ] } : {}) }, include: {
+      laboratorios: { include: { equipos: { select: { id: true, estadoTecnico: true, estadoOperativo: true } } } },
+      aulas: { include: { equipos: { select: { id: true, estadoTecnico: true, estadoOperativo: true } } } },
+    }, orderBy: { numero: 'asc' } }));
   } catch (error) { return jsonError(toApiError(error)); }
 }
 
