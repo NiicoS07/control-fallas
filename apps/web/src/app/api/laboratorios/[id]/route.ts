@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { PrincipalKind } from '@prisma/client';
 import { withIdempotency } from '@/lib/api/idempotency';
 import { ApiError, emptyOutcome, jsonError, jsonSuccess, successOutcome, toApiError } from '@/lib/api/rest';
-import { applyAuthoritativeEquipmentLayout, cleanFloorLayoutReference } from '@/lib/api/equipment-command';
+import { applyAuthoritativeEquipmentLayout, cleanFloorLayoutReference, hydrateLayoutEquipos } from '@/lib/api/equipment-command';
 import {
   AggregateType, DomainEventType, type DomainEventDraft, actorFromPrincipal, emitDomainEvents,
   spaceQueryKeys, spaceScopes, spaceTransitionQueryKeys,
@@ -20,8 +20,13 @@ async function authorizeLaboratoryCommand(tenantId: string, id: number) {
 }
 
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
-  try { const principal = await authenticateRequest(req); const id = numericId(params.id); const item = await prisma.laboratorio.findUnique({ where: { id }, include: { piso: true, equipos: true } });
-    if (!item) throw new ApiError(404, 'NOT_FOUND', 'Laboratorio no encontrado'); authorize(principal, 'SPACE_READ', { ...item, credentialIds: item.equipos.map((equipment) => equipment.credencialDocenteId).filter((id): id is string => Boolean(id)) }); return jsonSuccess(item);
+  try { const principal = await authenticateRequest(req); const id = numericId(params.id); const item = await prisma.laboratorio.findUnique({ where: { id }, include: {
+      piso: true,
+      equipos: { include: { tipo: true, marca: true, modelo: true, credencialDocente: { select: { id: true, username: true } } } },
+    } });
+    if (!item) throw new ApiError(404, 'NOT_FOUND', 'Laboratorio no encontrado'); authorize(principal, 'SPACE_READ', { ...item, credentialIds: item.equipos.map((equipment) => equipment.credencialDocenteId).filter((id): id is string => Boolean(id)) });
+    const equiposById = new Map(item.equipos.map((equipo) => [equipo.id, equipo]));
+    return jsonSuccess({ ...item, layoutJson: hydrateLayoutEquipos(item.layoutJson, equiposById) });
   } catch (error) { return jsonError(toApiError(error)); }
 }
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {

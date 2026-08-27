@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { hydrateLayoutEquipos } from '@/lib/api/equipment-command';
 import { ApiError, jsonError, jsonSuccess, toApiError } from '@/lib/api/rest';
 import { numericId } from '@/lib/api/ticket-command';
 import { authorize } from '@/lib/auth/authorize';
@@ -19,6 +20,8 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     const equipment = principal.kind === 'DESKTOP_CREDENTIAL'
       ? lab.equipos.filter(({ credencialDocenteId }) => credencialDocenteId === principal.id)
       : lab.equipos;
-    return jsonSuccess({ ...lab, equipos: equipment });
+    const equiposById = new Map(lab.equipos.map((equipo) => [equipo.id, equipo]));
+    const layoutJson = hydrateLayoutEquipos(lab.layoutJson, equiposById);
+    return jsonSuccess({ ...lab, layoutJson, equipos: equipment });
   } catch (error) { return jsonError(toApiError(error)); }
 }

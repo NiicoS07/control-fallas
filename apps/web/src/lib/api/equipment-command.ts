@@ -31,6 +31,29 @@ export function sameSpace(a: SpaceRef | null, b: SpaceRef | null): boolean {
 }
 
 /**
+ * `layoutJson` embeds a full snapshot of each slot's `equipo` (including
+ * estadoTecnico/estadoOperativo) as of whenever the layout was last saved
+ * from the editor — it is never re-synced when the equipo changes through
+ * any other path (tickets, repairs, etc). Reading it verbatim serves stale
+ * status forever. Replace each slot's embedded equipo with the live row
+ * (keyed by slot.equipoId) before returning the layout to any client.
+ */
+export function hydrateLayoutEquipos(layoutJson: unknown, equiposById: Map<number, unknown>): unknown {
+  if (!Array.isArray(layoutJson)) return layoutJson;
+  return layoutJson.map((row) =>
+    Array.isArray(row)
+      ? row.map((slot) => {
+          if (slot && typeof slot === 'object' && 'equipoId' in slot && (slot as any).equipoId != null) {
+            const fresh = equiposById.get(Number((slot as any).equipoId));
+            if (fresh) return { ...slot, equipo: fresh };
+          }
+          return slot;
+        })
+      : row,
+  );
+}
+
+/**
  * A single Equipo per lab/aula carries the docente CredencialDocente used to
  * log into the desktop app; that credential reports on (and must hear about)
  * every equipo in its space, not just the one it's attached to. Resolves
