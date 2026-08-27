@@ -250,38 +250,49 @@ class MessageHelper {
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   if (onRetry != null) ...[
-                    TextButton(
-                      onPressed: () {
-                        Navigator.of(context).pop();
-                      },
-                      child: Text(
-                        'Cancelar',
-                        style: TextStyle(color: palette.mutedForeground),
+                    Flexible(
+                      child: TextButton(
+                        onPressed: () {
+                          Navigator.of(context).pop();
+                        },
+                        child: Text(
+                          'Cancelar',
+                          style: TextStyle(color: palette.mutedForeground),
+                        ),
                       ),
                     ),
                     const SizedBox(width: 8),
-                    FilledButton.icon(
-                      onPressed: () {
-                        Navigator.of(context).pop();
-                        onRetry();
-                      },
-                      icon: const Icon(Icons.refresh, size: 18),
-                      label: const Text('Reintentar'),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: palette.primary,
-                        foregroundColor: palette.primaryForeground,
+                    // FilledButton (Material 3) can throw "BoxConstraints
+                    // forces an infinite width" when it's a bare Row child
+                    // with no Expanded/Flexible sibling to bound it — wrap it
+                    // even though this branch has a sibling, for consistency
+                    // with the single-button branch below where it's load-bearing.
+                    Flexible(
+                      child: FilledButton.icon(
+                        onPressed: () {
+                          Navigator.of(context).pop();
+                          onRetry();
+                        },
+                        icon: const Icon(Icons.refresh, size: 18),
+                        label: const Text('Reintentar'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: palette.primary,
+                          foregroundColor: palette.primaryForeground,
+                        ),
                       ),
                     ),
                   ] else
-                    FilledButton(
-                      onPressed: () {
-                        Navigator.of(context).pop();
-                      },
-                      style: FilledButton.styleFrom(
-                        backgroundColor: palette.primary,
-                        foregroundColor: palette.primaryForeground,
+                    Flexible(
+                      child: FilledButton(
+                        onPressed: () {
+                          Navigator.of(context).pop();
+                        },
+                        style: FilledButton.styleFrom(
+                          backgroundColor: palette.primary,
+                          foregroundColor: palette.primaryForeground,
+                        ),
+                        child: const Text('Aceptar'),
                       ),
-                      child: const Text('Aceptar'),
                     ),
                 ],
               ),
@@ -388,29 +399,33 @@ class MessageHelper {
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  TextButton(
-                    onPressed: () {
-                      Navigator.of(context).pop(false);
-                    },
-                    child: Text(
-                      cancelText,
-                      style: TextStyle(color: palette.mutedForeground),
+                  Flexible(
+                    child: TextButton(
+                      onPressed: () {
+                        Navigator.of(context).pop(false);
+                      },
+                      child: Text(
+                        cancelText,
+                        style: TextStyle(color: palette.mutedForeground),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
-                  FilledButton(
-                    onPressed: () {
-                      Navigator.of(context).pop(true);
-                    },
-                    style: FilledButton.styleFrom(
-                      backgroundColor: isDangerous
-                          ? palette.destructive
-                          : palette.primary,
-                      foregroundColor: isDangerous
-                          ? palette.destructiveForeground
-                          : palette.primaryForeground,
+                  Flexible(
+                    child: FilledButton(
+                      onPressed: () {
+                        Navigator.of(context).pop(true);
+                      },
+                      style: FilledButton.styleFrom(
+                        backgroundColor: isDangerous
+                            ? palette.destructive
+                            : palette.primary,
+                        foregroundColor: isDangerous
+                            ? palette.destructiveForeground
+                            : palette.primaryForeground,
+                      ),
+                      child: Text(confirmText),
                     ),
-                    child: Text(confirmText),
                   ),
                 ],
               ),

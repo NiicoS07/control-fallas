@@ -85,10 +85,14 @@ class ErrorMapper {
 
     // Error genérico pero amigable
     if (errorMsg.contains('exception:')) {
-      // Extraer el mensaje después de "exception:"
+      // ApiService methods wrap their own thrown Exception again in an outer
+      // catch (e.g. "Exception: Error al asignar ticket: Exception: <razón
+      // real>"), so the real reason is the LAST "exception:" segment, not the
+      // second one — taking parts[1] surfaced the generic wrapper text
+      // instead of what actually went wrong.
       final parts = errorMsg.split('exception:');
       if (parts.length > 1) {
-        return parts[1].trim().replaceAll('_', ' ');
+        return parts.last.trim().replaceAll('_', ' ');
       }
     }
 

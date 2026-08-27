@@ -454,7 +454,7 @@ class ApiService {
     try {
       final response = await http.patch(
         Uri.parse('$baseUrl/tickets/$ticketId/status'),
-        headers: await _getHeaders(),
+        headers: {...await _getHeaders(), 'Idempotency-Key': _idempotencyKey()},
         body: jsonEncode({'status': newStatus}),
       );
 
@@ -476,7 +476,7 @@ class ApiService {
     try {
       final response = await http.post(
         Uri.parse('$baseUrl/tickets/$ticketId/comentarios'),
-        headers: await _getHeaders(),
+        headers: {...await _getHeaders(), 'Idempotency-Key': _idempotencyKey()},
         body: jsonEncode({'mensaje': mensaje}),
       );
 
@@ -499,18 +499,21 @@ class ApiService {
     try {
       final response = await http.patch(
         Uri.parse('$baseUrl/tickets/$ticketId/asignar'),
-        headers: await _getHeaders(),
+        headers: {...await _getHeaders(), 'Idempotency-Key': _idempotencyKey()},
       );
 
       if (response.statusCode == 200) {
         return jsonDecode(response.body);
       } else {
         final errorData = jsonDecode(response.body);
-        throw Exception(
-          errorData['error'] ??
-              'Error al asignar ticket: ${response.statusCode}',
-        );
+        // error is { code, message }, not a plain string — grab .message so
+        // the real backend reason (e.g. "El ticket ya fue asignado") reaches
+        // the UI instead of a Map's toString().
+        final message = errorData['error']?['message'] as String?;
+        throw Exception(message ?? 'Error al asignar ticket: ${response.statusCode}');
       }
+    } on Exception {
+      rethrow;
     } catch (e) {
       throw Exception('Error al asignar ticket: $e');
     }
@@ -521,7 +524,7 @@ class ApiService {
     try {
       final response = await http.patch(
         Uri.parse('$baseUrl/tickets/$ticketId/liberar'),
-        headers: await _getHeaders(),
+        headers: {...await _getHeaders(), 'Idempotency-Key': _idempotencyKey()},
       );
 
       if (response.statusCode == 200) {
@@ -545,7 +548,7 @@ class ApiService {
   }) async {
     try {
       final url = '$baseUrl/tickets/$ticketId/close';
-      final headers = await _getHeaders();
+      final headers = {...await _getHeaders(), 'Idempotency-Key': _idempotencyKey()};
       final bodyData = {
         if (comentario != null && comentario.isNotEmpty)
           'comentario': comentario,
@@ -620,7 +623,7 @@ class ApiService {
 
       final response = await http.patch(
         Uri.parse(url),
-        headers: await _getHeaders(),
+        headers: {...await _getHeaders(), 'Idempotency-Key': _idempotencyKey()},
         body: jsonEncode({'estado': newStatus}),
       );
 
@@ -651,7 +654,7 @@ class ApiService {
 
       final response = await http.post(
         Uri.parse(url),
-        headers: await _getHeaders(),
+        headers: {...await _getHeaders(), 'Idempotency-Key': _idempotencyKey()},
         body: jsonEncode({'qrCode': qrCode}),
       );
 
@@ -685,7 +688,7 @@ class ApiService {
 
       final response = await http.patch(
         Uri.parse(url),
-        headers: await _getHeaders(),
+        headers: {...await _getHeaders(), 'Idempotency-Key': _idempotencyKey()},
         body: jsonEncode({'action': 'start_repair', 'qrCode': qrCode}),
       );
 
@@ -716,7 +719,7 @@ class ApiService {
 
       final response = await http.patch(
         Uri.parse(url),
-        headers: await _getHeaders(),
+        headers: {...await _getHeaders(), 'Idempotency-Key': _idempotencyKey()},
         body: jsonEncode({
           'action': 'mark_resolved',
           if (notasTecnico != null && notasTecnico.isNotEmpty)

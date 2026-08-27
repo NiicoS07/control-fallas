@@ -374,16 +374,22 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
                                 ),
                               ),
                               // Cancel button
-                              ElevatedButton.icon(
-                                onPressed: () => Navigator.of(context).pop(),
-                                icon: Icon(Icons.close),
-                                label: Text('Cancelar'),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: Colors.white,
-                                  foregroundColor: Colors.black,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 24,
-                                    vertical: 12,
+                              // A Material 3 button as a bare Row child (no
+                              // Expanded/Flexible) can throw "BoxConstraints
+                              // forces an infinite width" — same root cause
+                              // fixed in message_helper.dart's dialogs.
+                              Flexible(
+                                child: ElevatedButton.icon(
+                                  onPressed: () => Navigator.of(context).pop(),
+                                  icon: Icon(Icons.close),
+                                  label: Text('Cancelar'),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: Colors.white,
+                                    foregroundColor: Colors.black,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 24,
+                                      vertical: 12,
+                                    ),
                                   ),
                                 ),
                               ),

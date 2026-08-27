@@ -467,49 +467,25 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
       await _apiService.asignarTicket(_ticket.id.toString());
 
       if (mounted) {
-        // Obtener el ticket actualizado
-        final tickets = await _apiService.getAssignedTickets();
-        final updatedTicket = tickets.firstWhere(
-          (t) => t['id'].toString() == _ticket.id.toString(),
-          orElse: () => null,
+        // Refrescar lista de tickets
+        final ticketsProvider = Provider.of<TicketsProvider>(
+          context,
+          listen: false,
         );
+        ticketsProvider.refreshTickets();
 
-        if (updatedTicket != null) {
-          final ticket = Ticket.fromJson(updatedTicket);
+        // Actualizar este mismo ticket en la pantalla actual, sin cerrarla ni
+        // abrir una nueva instancia: hacer pop() y luego reusar el mismo
+        // BuildContext para push()/showSnackBar() opera sobre un widget que
+        // ya se está desmontando y deja la app en un estado inconsistente
+        // (overlays que no responden a toques).
+        await _reloadTicket(showLoading: false);
+        setState(() {
+          _isLoading = false;
+        });
 
-          // Refrescar lista de tickets
-          final ticketsProvider = Provider.of<TicketsProvider>(
-            context,
-            listen: false,
-          );
-          ticketsProvider.refreshTickets();
-
-          // Apagar el loading antes de navegar
-          setState(() {
-            _isLoading = false;
-          });
-
-          // Cerrar la pantalla actual (volver a la lista)
-          Navigator.of(context).pop();
-
-          // Navegar a la nueva pantalla con el ticket asignado
-          Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => TicketDetailScreen(ticket: ticket),
-            ),
-          );
-
+        if (mounted) {
           MessageHelper.showSuccess(context, 'Ticket asignado exitosamente');
-        } else {
-          // Si no se encontró el ticket actualizado
-          setState(() {
-            _isLoading = false;
-          });
-          MessageHelper.showError(
-            context,
-            'Error',
-            'No se pudo obtener el ticket actualizado',
-          );
         }
       }
     } catch (e) {
