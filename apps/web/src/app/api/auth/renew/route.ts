@@ -1,8 +1,10 @@
 import { NextRequest } from 'next/server';
 import { RevocationReason } from '@prisma/client';
+import { prisma } from '@/lib/prisma';
 import { withIdempotency } from '@/lib/api/idempotency';
 import { ApiError, jsonError, successOutcome, toApiError } from '@/lib/api/rest';
 import {
+  assertTenantAccessible,
   authenticateRequest,
   issueAccessSession,
   principalKind,
@@ -10,7 +12,19 @@ import {
 
 export async function POST(request: NextRequest) {
   try {
+    // authenticateRequest already re-validates tenant status/epoch as of the
+    // request, but re-checks here too: nothing must be able to mint a fresh,
+    // longer-lived token from data staler than "right now".
     const principal = await authenticateRequest(request, { bearerOnly: true });
+    const tenant = principal.tenantId
+      ? await prisma.tenant.findUnique({
+          where: { id: principal.tenantId },
+          select: { status: true, accessEpoch: true },
+        })
+      : null;
+    if (principal.tenantId) {
+      assertTenantAccessible({ tokenTenantAccessEpoch: principal.tenantAccessEpoch, tenant });
+    }
     let body: Record<string, unknown>;
     try {
       body = await request.json();
@@ -33,6 +47,7 @@ export async function POST(request: NextRequest) {
                 kind: 'USER',
                 id: principal.id,
                 tenantId: principal.tenantId,
+                tenantAccessEpoch: tenant?.accessEpoch ?? null,
                 role: principal.role,
                 authEpoch: principal.authEpoch,
                 email: principal.email,
@@ -41,6 +56,7 @@ export async function POST(request: NextRequest) {
                 kind: 'DESKTOP_CREDENTIAL',
                 id: principal.id,
                 tenantId: principal.tenantId,
+                tenantAccessEpoch: tenant!.accessEpoch,
                 role: 'DESKTOP_CREDENTIAL',
                 authEpoch: principal.authEpoch,
                 username: principal.username,

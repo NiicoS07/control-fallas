@@ -30,7 +30,7 @@ export async function POST(request: NextRequest) {
   const [tenant, equipment] = await Promise.all([
     prisma.tenant.findUnique({
       where: { id: credential.tenantId },
-      select: { slug: true, activo: true },
+      select: { slug: true, status: true, accessEpoch: true },
     }),
     prisma.equipo.findMany({
       where: { tenantId: credential.tenantId, credencialDocenteId: credential.id },
@@ -41,7 +41,7 @@ export async function POST(request: NextRequest) {
       },
     }),
   ]);
-  if (!credential.activo || !tenant?.activo) {
+  if (!credential.activo || tenant?.status !== 'ACTIVE') {
     return jsonError(new ApiError(401, 'PRINCIPAL_INACTIVE', 'Credenciales incorrectas'));
   }
 
@@ -56,6 +56,7 @@ export async function POST(request: NextRequest) {
         kind: 'DESKTOP_CREDENTIAL',
         id: credential.id,
         tenantId: credential.tenantId,
+        tenantAccessEpoch: tenant.accessEpoch,
         role: 'DESKTOP_CREDENTIAL',
         authEpoch: credential.authEpoch,
         username: credential.username,

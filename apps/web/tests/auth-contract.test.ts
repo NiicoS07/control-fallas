@@ -12,6 +12,7 @@ const admin: AuthenticatedPrincipal = {
   kind: 'USER',
   id: 'admin-a',
   tenantId: 'tenant-a',
+  tenantAccessEpoch: 0,
   role: RolUsuario.ADMIN,
   authEpoch: 2,
   sessionId: 'session-admin',

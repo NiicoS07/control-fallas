@@ -47,11 +47,16 @@ async function authenticate(socket, next) {
     const id = token?.id || token?.sub; const sessionId = token?.sessionId || token?.jti;
     if (!id || !sessionId || !['USER', 'DESKTOP_CREDENTIAL'].includes(token?.principalKind)) throw new Error('AUTH_REQUIRED');
     const user = token.principalKind === 'USER'
-      ? await prisma.usuario.findUnique({ where: { id: String(id) }, select: { id:true, tenantId:true, rol:true, activo:true, authEpoch:true, emailVerificado:true } })
+      ? await prisma.usuario.findUnique({ where: { id: String(id) }, select: { id:true, tenantId:true, rol:true, accountState:true, authEpoch:true, emailVerificado:true } })
       : await prisma.credencialDocente.findUnique({ where: { id: String(id) }, select: { id:true, tenantId:true, activo:true, authEpoch:true } });
     const revoked = await prisma.sessionRevocation.findUnique({ where: { sessionId: String(sessionId) } });
-    if (!user?.activo || (token.principalKind === 'USER' && !user.emailVerificado)) throw new Error('PRINCIPAL_INACTIVE');
+    const active = token.principalKind === 'USER' ? user?.accountState === 'ACTIVE' : user?.activo;
+    if (!active || (token.principalKind === 'USER' && !user.emailVerificado)) throw new Error('PRINCIPAL_INACTIVE');
     if (!user.tenantId || user.authEpoch !== token.authEpoch || revoked) throw new Error('AUTH_REVOKED');
+    const tenant = await prisma.tenant.findUnique({ where: { id: user.tenantId }, select: { status:true, accessEpoch:true } });
+    const tokenTenantAccessEpoch = typeof token.tenantAccessEpoch === 'number' ? token.tenantAccessEpoch : null;
+    if (!tenant || tenant.status !== 'ACTIVE') throw new Error('TENANT_SUSPENDED');
+    if (tenant.accessEpoch !== tokenTenantAccessEpoch) throw new Error('TENANT_ACCESS_STALE');
     socket.data.principal = { id:user.id, tenantId:user.tenantId, role:user.rol, kind:token.principalKind, authEpoch:user.authEpoch, sessionId:String(sessionId) };
     next();
   } catch (error) { next(Object.assign(new Error(error.message || 'AUTH_REQUIRED'), { data: { code: error.message || 'AUTH_REQUIRED' } })); }
@@ -224,11 +229,17 @@ async function dispatchFcm() {
         where: { id: row.id },
         include: {
           event: { select: { eventId: true, tenantId: true } },
-          pushDevice: { include: { expectedUser: { select: { tenantId: true, activo: true, rol: true, authEpoch: true } } } },
+          pushDevice: { include: { expectedUser: { select: { tenantId: true, accountState: true, rol: true, authEpoch: true } } } },
         },
       });
       const device = delivery?.pushDevice;
       const user = device?.expectedUser;
+      // Re-checked at send time (not just at delivery-creation time), same as
+      // every other eligibility field here: a tenant suspended after the
+      // EventDelivery row was written must not still receive the push.
+      const tenant = user?.tenantId
+        ? await prisma.tenant.findUnique({ where: { id: user.tenantId }, select: { status: true } })
+        : null;
       if (
         !delivery?.event || !device || !user ||
         delivery.tenantId !== delivery.event.tenantId ||
@@ -236,7 +247,8 @@ async function dispatchFcm() {
         device.state !== 'ACTIVE' || device.leaseExpiresAt <= new Date() ||
         device.expectedUserId !== delivery.pushExpectedUserId ||
         device.generation !== delivery.pushRegistrationGeneration ||
-        user.authEpoch !== delivery.pushAuthEpoch || !user.activo || user.rol !== 'SOPORTE_TECNICO'
+        user.authEpoch !== delivery.pushAuthEpoch || user.accountState !== 'ACTIVE' || user.rol !== 'SOPORTE_TECNICO' ||
+        tenant?.status !== 'ACTIVE'
       ) {
         await expireFcmDelivery(row.id, owner, 'FCM_ELIGIBILITY_CHANGED');
         continue;

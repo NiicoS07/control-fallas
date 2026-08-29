@@ -38,14 +38,14 @@ export const authOptions: NextAuthOptions = {
         const tenant = user.tenantId
           ? await prisma.tenant.findUnique({
               where: { id: user.tenantId },
-              select: { slug: true, activo: true },
+              select: { slug: true, status: true, accessEpoch: true },
             })
           : null;
         // Password already verified above: distinguishing account status here
         // does not enable email/password enumeration.
-        if (!user.activo) throw new Error('ACCOUNT_DEACTIVATED');
+        if (user.accountState !== 'ACTIVE') throw new Error('ACCOUNT_DEACTIVATED');
         if (!user.emailVerificado) throw new Error('ACCOUNT_UNVERIFIED');
-        if (user.tenantId && !tenant?.activo) throw new Error('TENANT_INACTIVE');
+        if (user.tenantId && tenant?.status !== 'ACTIVE') throw new Error('TENANT_INACTIVE');
 
         await prisma.usuario.update({ where: { id: user.id }, data: { ultimoAcceso: new Date() } });
         return {
@@ -55,6 +55,7 @@ export const authOptions: NextAuthOptions = {
           rol: user.rol,
           tenantId: user.tenantId,
           tenantSlug: tenant?.slug ?? null,
+          tenantAccessEpoch: tenant?.accessEpoch ?? null,
           authEpoch: user.authEpoch,
           sessionId: randomUUID(),
         } as never;
@@ -71,6 +72,7 @@ export const authOptions: NextAuthOptions = {
         token.name = user.name;
         token.tenantId = source.tenantId;
         token.tenantSlug = source.tenantSlug;
+        token.tenantAccessEpoch = source.tenantAccessEpoch;
         token.authEpoch = source.authEpoch;
         token.sessionId = source.sessionId;
         token.jti = source.sessionId as string;
@@ -89,16 +91,21 @@ export const authOptions: NextAuthOptions = {
       const [current, revoked] = await Promise.all([
         prisma.usuario.findUnique({
           where: { id: userId },
-          include: { tenant: { select: { slug: true, activo: true } } },
+          include: { tenant: { select: { slug: true, status: true, accessEpoch: true } } },
         }),
         prisma.sessionRevocation.findUnique({ where: { sessionId }, select: { controlId: true } }),
       ]);
 
+      const tokenTenantAccessEpoch =
+        typeof token.tenantAccessEpoch === 'number' ? token.tenantAccessEpoch : null;
+
       if (
         !current ||
-        !current.activo ||
+        current.accountState !== 'ACTIVE' ||
         !current.emailVerificado ||
-        (current.tenant && !current.tenant.activo) ||
+        // SUPERADMIN (current.tenantId === null) is exempt from tenant
+        // status/epoch checks; every tenant-scoped role must pass them.
+        (current.tenant && (current.tenant.status !== 'ACTIVE' || current.tenant.accessEpoch !== tokenTenantAccessEpoch)) ||
         revoked ||
         current.authEpoch !== token.authEpoch ||
         current.tenantId !== token.tenantId
@@ -108,6 +115,7 @@ export const authOptions: NextAuthOptions = {
 
       token.rol = current.rol;
       token.tenantSlug = current.tenant?.slug ?? null;
+      token.tenantAccessEpoch = current.tenant?.accessEpoch ?? null;
       return token;
     },
     async session({ session, token }) {
@@ -117,6 +125,7 @@ export const authOptions: NextAuthOptions = {
       target.rol = token.rol;
       target.tenantId = token.tenantId;
       target.tenantSlug = token.tenantSlug;
+      target.tenantAccessEpoch = token.tenantAccessEpoch;
       target.authEpoch = token.authEpoch;
       target.sessionId = token.sessionId;
       return session;

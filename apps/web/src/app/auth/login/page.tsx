@@ -7,6 +7,16 @@ import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import Image from 'next/image';
 
+// SUPERADMIN is a platform identity (tenantId null) and must never land on a
+// tenant-scoped route; every other role always carries a tenantSlug once
+// authenticated.
+function postLoginRedirect(session: Awaited<ReturnType<typeof getSession>>): string {
+  const user = session?.user as any;
+  if (user?.rol === 'SUPERADMIN') return '/platform';
+  const tenantSlug = user?.tenantSlug as string | null | undefined;
+  return tenantSlug ? `/${tenantSlug}` : '/inicio';
+}
+
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -27,6 +37,21 @@ function LoginForm() {
       setFormData((prev) => ({ ...prev, email: savedEmail }));
       setRememberMe(true);
     }
+  }, []);
+
+  // Middleware already redirects most authenticated visits away from
+  // /auth/login, but it resolves the target role-agnostically (see
+  // middleware.ts); this resolves the same session role-aware so a
+  // SUPERADMIN never falls through to /inicio or a tenant /admin layout.
+  useEffect(() => {
+    let cancelled = false;
+    getSession().then((session) => {
+      if (cancelled || !session?.user) return;
+      window.location.href = postLoginRedirect(session);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
@@ -83,9 +108,7 @@ function LoginForm() {
         toast.success('¡Bienvenido!');
         await new Promise((resolve) => setTimeout(resolve, 300));
         const authenticatedSession = await getSession();
-        const tenantSlug = (authenticatedSession?.user as any)?.tenantSlug as string | null | undefined;
-        const finalUrl = tenantSlug ? `/${tenantSlug}` : result.url || callbackUrl;
-        window.location.href = finalUrl;
+        window.location.href = postLoginRedirect(authenticatedSession);
         return;
       }
 

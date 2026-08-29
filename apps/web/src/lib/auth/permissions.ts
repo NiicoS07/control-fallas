@@ -14,9 +14,10 @@ const ADMIN_PERMISSIONS = {
   accesoCompleto: true,
 } as const;
 
-// Define los permisos de cada rol
+// SUPERADMIN no participa de este mapa: es una identidad de plataforma
+// (tenantId null) gobernada exclusivamente por requireSuperadmin() en
+// ./superadmin.ts, nunca por los permisos tenant-scoped de abajo.
 export const PERMISSIONS = {
-  [RolUsuario.SUPERADMIN]: ADMIN_PERMISSIONS,
   [RolUsuario.ADMIN]: ADMIN_PERMISSIONS,
   [RolUsuario.SOPORTE_TECNICO]: {
     // Gestión de usuarios
@@ -48,7 +49,7 @@ export const PERMISSIONS = {
 type PermissionKey = keyof typeof ADMIN_PERMISSIONS;
 
 export function hasPermission(rol: RolUsuario, permiso: PermissionKey): boolean {
-  return PERMISSIONS[rol]?.[permiso] ?? false;
+  return (PERMISSIONS as Partial<Record<RolUsuario, typeof ADMIN_PERMISSIONS>>)[rol]?.[permiso] ?? false;
 }
 
 /**

@@ -51,8 +51,17 @@ export async function middleware(request: NextRequest) {
   }
 
   const token = await getToken({ req: request, secret: process.env.NEXTAUTH_SECRET });
+  // Role-aware post-login landing: SUPERADMIN is a platform identity with no
+  // tenant, so it must never resolve to /inicio or a tenant-scoped layout.
+  const postLoginPath = () =>
+    token?.rol === RolUsuario.SUPERADMIN
+      ? '/platform'
+      : typeof token?.tenantSlug === 'string' && token.tenantSlug
+        ? `/${token.tenantSlug}`
+        : '/inicio';
+
   if (token && pathname.startsWith('/auth/login')) {
-    return NextResponse.redirect(new URL('/inicio', request.url));
+    return NextResponse.redirect(new URL(postLoginPath(), request.url));
   }
   if (publicRoutes.some((route) => pathname.startsWith(route))) return NextResponse.next();
   if (!token) {
@@ -61,13 +70,21 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
+  // UX-only gate: the real authority is each /api/platform/** handler's own
+  // requireSuperadmin() guard (ticket 3+), not this middleware.
+  if (pathname.startsWith('/platform') && token.rol !== RolUsuario.SUPERADMIN) {
+    return NextResponse.redirect(new URL(postLoginPath(), request.url));
+  }
+  if (!pathname.startsWith('/platform') && token.rol === RolUsuario.SUPERADMIN) {
+    return NextResponse.redirect(new URL('/platform', request.url));
+  }
   if (pathname.startsWith('/admin') && token.rol !== RolUsuario.ADMIN) {
     return NextResponse.redirect(new URL('/inicio', request.url));
   }
   if (typeof token.tenantSlug === 'string' && pathname === `/${token.tenantSlug}`) {
     return NextResponse.rewrite(new URL('/inicio', request.url));
   }
-  if (pathname === '/') return NextResponse.redirect(new URL('/inicio', request.url));
+  if (pathname === '/') return NextResponse.redirect(new URL(postLoginPath(), request.url));
   return NextResponse.next();
 }
 

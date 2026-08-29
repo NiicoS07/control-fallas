@@ -14,7 +14,7 @@ const testDir = path.dirname(fileURLToPath(import.meta.url));
 loadEnv({ path: path.resolve(testDir, '../.env.local') });
 loadEnv({ path: path.resolve(testDir, '../.env') });
 
-import { AuthMailTemplate, PrincipalKind, RevocationReason, RolUsuario } from '@prisma/client';
+import { AuthMailTemplate, PrincipalKind, RevocationReason, RolUsuario, TenantStatus, UserAccountState } from '@prisma/client';
 import { NextRequest } from 'next/server';
 import { cleanupExpiredIdempotencyRecords, withIdempotency } from '../src/lib/api/idempotency';
 import { successOutcome } from '../src/lib/api/rest';
@@ -71,7 +71,7 @@ import {
 test('database-backed replay, collision, in-flight, mail dedupe and revocation semantics', async () => {
   const suffix = `${Date.now()}-${process.pid}`;
   const tenant = await prisma.tenant.create({
-    data: { slug: `auth-int-${suffix}`, nombre: `Auth integration ${suffix}` },
+    data: { status: TenantStatus.ACTIVE, slug: `auth-int-${suffix}`, nombre: `Auth integration ${suffix}` },
   });
   const user = await prisma.usuario.create({
     data: {
@@ -81,7 +81,7 @@ test('database-backed replay, collision, in-flight, mail dedupe and revocation s
       nombre: 'Support',
       rut: `AUTH-${suffix}`,
       telefono: '000000000',
-      activo: true,
+      activo: true, accountState: UserAccountState.ACTIVE,
       emailVerificado: true,
       authCredential: { create: { passwordHash: 'integration-not-used' } },
     },
@@ -94,7 +94,7 @@ test('database-backed replay, collision, in-flight, mail dedupe and revocation s
       nombre: 'Second Support',
       rut: `AUTH-2-${suffix}`,
       telefono: '000000001',
-      activo: true,
+      activo: true, accountState: UserAccountState.ACTIVE,
       emailVerificado: true,
       authCredential: { create: { passwordHash: 'integration-not-used' } },
     },
@@ -246,7 +246,7 @@ test('database-backed replay, collision, in-flight, mail dedupe and revocation s
     const sessionOne = await issueAccessSession({
       kind: 'USER',
       id: user.id,
-      tenantId: tenant.id,
+      tenantId: tenant.id, tenantAccessEpoch: 0,
       role: user.rol,
       authEpoch: user.authEpoch,
       email: user.email,
@@ -254,7 +254,7 @@ test('database-backed replay, collision, in-flight, mail dedupe and revocation s
     const sessionTwo = await issueAccessSession({
       kind: 'USER',
       id: user.id,
-      tenantId: tenant.id,
+      tenantId: tenant.id, tenantAccessEpoch: 0,
       role: user.rol,
       authEpoch: user.authEpoch,
       email: user.email,
@@ -286,11 +286,11 @@ test('database-backed replay, collision, in-flight, mail dedupe and revocation s
       data: { tenantId: tenant.id, titulo: 'Assignment race integration' },
     });
     const firstRaceSession = await issueAccessSession({
-      kind: 'USER', id: user.id, tenantId: tenant.id, role: user.rol,
+      kind: 'USER', id: user.id, tenantId: tenant.id, tenantAccessEpoch: 0, role: user.rol,
       authEpoch: user.authEpoch + 1, email: user.email,
     });
     const secondRaceSession = await issueAccessSession({
-      kind: 'USER', id: secondUser.id, tenantId: tenant.id, role: secondUser.rol,
+      kind: 'USER', id: secondUser.id, tenantId: tenant.id, tenantAccessEpoch: 0, role: secondUser.rol,
       authEpoch: secondUser.authEpoch, email: secondUser.email,
     });
     const assignmentRequest = (token: string, key: string) => new NextRequest(
@@ -356,7 +356,7 @@ test('database-backed replay, collision, in-flight, mail dedupe and revocation s
     assert.equal((await retired.json()).error.code, 'ENDPOINT_RETIRED');
     assert.equal((await prisma.ticket.findUniqueOrThrow({ where: { id: raceTicket.id } })).estado, beforeLegacyStatus.estado);
 
-    const otherTenant = await prisma.tenant.create({ data: { slug: `other-${suffix}`, nombre: 'Other tenant' } });
+    const otherTenant = await prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: `other-${suffix}`, nombre: 'Other tenant' } });
     const otherTicket = await prisma.ticket.create({ data: { tenantId: otherTenant.id, titulo: 'Hidden ticket' } });
     const crossTenant = await assignTicket(
       assignmentRequest(firstRaceSession.accessToken, randomUUID()),
@@ -392,24 +392,24 @@ test('database-backed replay, collision, in-flight, mail dedupe and revocation s
 
 test('one-shot activation/reset replay and password credential CAS are durable', async () => {
   const suffix = `auth-one-shot-${Date.now()}-${process.pid}`;
-  const tenant = await prisma.tenant.create({ data: { slug: suffix, nombre: suffix } });
+  const tenant = await prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: suffix, nombre: suffix } });
   const activationToken = randomBytes(32).toString('hex');
   const resetToken = randomBytes(32).toString('hex');
   const currentPassword = 'Current1!Password';
   const users = await Promise.all([
     prisma.usuario.create({ data: {
       tenantId: tenant.id, email: `activate-${suffix}@example.test`, nombre: 'Activate', rut: `A-${suffix}`,
-      telefono: '1', rol: RolUsuario.ADMIN, activo: false, emailVerificado: false,
+      telefono: '1', rol: RolUsuario.ADMIN, activo: false, accountState: UserAccountState.DISABLED, emailVerificado: false,
       authCredential: { create: { passwordHash: await hashPassword('Temporary1!'), activationTokenHash: hashAuthToken(activationToken), activationExpiresAt: new Date(Date.now() + 60_000) } },
     } }),
     prisma.usuario.create({ data: {
       tenantId: tenant.id, email: `reset-${suffix}@example.test`, nombre: 'Reset', rut: `R-${suffix}`,
-      telefono: '2', rol: RolUsuario.ADMIN, activo: true, emailVerificado: true,
+      telefono: '2', rol: RolUsuario.ADMIN, activo: true, accountState: UserAccountState.ACTIVE, emailVerificado: true,
       authCredential: { create: { passwordHash: await hashPassword('OldReset1!'), resetTokenHash: hashAuthToken(resetToken), resetExpiresAt: new Date(Date.now() + 60_000) } },
     } }),
     prisma.usuario.create({ data: {
       tenantId: tenant.id, email: `cas-${suffix}@example.test`, nombre: 'CAS', rut: `C-${suffix}`,
-      telefono: '3', rol: RolUsuario.ADMIN, activo: true, emailVerificado: true,
+      telefono: '3', rol: RolUsuario.ADMIN, activo: true, accountState: UserAccountState.ACTIVE, emailVerificado: true,
       authCredential: { create: { passwordHash: await hashPassword(currentPassword) } },
     } }),
   ]);
@@ -443,8 +443,8 @@ test('one-shot activation/reset replay and password credential CAS are durable',
     assert.deepEqual(Buffer.from(await resetReplay.arrayBuffer()), resetBytes);
     assert.equal((await resetPassword(jsonRequest('http://localhost/api/auth/reset-password', resetBody, randomUUID()))).status, 401);
 
-    const sessionOne = await issueAccessSession({ kind: 'USER', id: casUser.id, tenantId: tenant.id, role: casUser.rol, authEpoch: 0, email: casUser.email });
-    const sessionTwo = await issueAccessSession({ kind: 'USER', id: casUser.id, tenantId: tenant.id, role: casUser.rol, authEpoch: 0, email: casUser.email });
+    const sessionOne = await issueAccessSession({ kind: 'USER', id: casUser.id, tenantId: tenant.id, tenantAccessEpoch: 0, role: casUser.rol, authEpoch: 0, email: casUser.email });
+    const sessionTwo = await issueAccessSession({ kind: 'USER', id: casUser.id, tenantId: tenant.id, tenantAccessEpoch: 0, role: casUser.rol, authEpoch: 0, email: casUser.email });
     const [changeOne, changeTwo] = await Promise.all([
       changePassword(jsonRequest('http://localhost/api/auth/change-password', { currentPassword, newPassword: 'WinnerOne1!' }, randomUUID(), sessionOne.accessToken)),
       changePassword(jsonRequest('http://localhost/api/auth/change-password', { currentPassword, newPassword: 'WinnerTwo2!' }, randomUUID(), sessionTwo.accessToken)),
@@ -471,12 +471,12 @@ test('one-shot activation/reset replay and password credential CAS are durable',
 test('direct GET resources hide cross-tenant equipment, spaces and tickets', async () => {
   const suffix = `read-scope-${Date.now()}-${process.pid}`;
   const [ownTenant, foreignTenant] = await Promise.all([
-    prisma.tenant.create({ data: { slug: `own-${suffix}`, nombre: 'Own' } }),
-    prisma.tenant.create({ data: { slug: `foreign-${suffix}`, nombre: 'Foreign' } }),
+    prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: `own-${suffix}`, nombre: 'Own' } }),
+    prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: `foreign-${suffix}`, nombre: 'Foreign' } }),
   ]);
   const support = await prisma.usuario.create({ data: {
     tenantId: ownTenant.id, email: `reader-${suffix}@example.test`, nombre: 'Reader', rut: `READ-${suffix}`,
-    telefono: '4', rol: RolUsuario.SOPORTE_TECNICO, activo: true, emailVerificado: true,
+    telefono: '4', rol: RolUsuario.SOPORTE_TECNICO, activo: true, accountState: UserAccountState.ACTIVE, emailVerificado: true,
     authCredential: { create: { passwordHash: await hashPassword('Reader1!Password') } },
   } });
   const floor = await prisma.piso.create({ data: { tenantId: foreignTenant.id, numero: 9, tipo: 'LABORATORIO', nombre: 'Hidden floor' } });
@@ -488,7 +488,7 @@ test('direct GET resources hide cross-tenant equipment, spaces and tickets', asy
   await prisma.historialEquipo.create({ data: { tenantId: foreignTenant.id, equipoId: equipment.id, accion: 'CREADO' } });
   const ticket = await prisma.ticket.create({ data: { tenantId: foreignTenant.id, titulo: 'Hidden ticket', asignadoA: support.id } });
   const session = await issueAccessSession({
-    kind: 'USER', id: support.id, tenantId: ownTenant.id, role: support.rol,
+    kind: 'USER', id: support.id, tenantId: ownTenant.id, tenantAccessEpoch: 0, role: support.rol,
     authEpoch: support.authEpoch, email: support.email,
   });
   const request = (path: string) => new NextRequest(`http://localhost${path}`, {
@@ -517,10 +517,10 @@ test('direct GET resources hide cross-tenant equipment, spaces and tickets', asy
 
 test('ticket release and item transitions reject invalid source states', async () => {
   const suffix = `state-machine-${Date.now()}-${process.pid}`;
-  const tenant = await prisma.tenant.create({ data: { slug: suffix, nombre: suffix } });
+  const tenant = await prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: suffix, nombre: suffix } });
   const support = await prisma.usuario.create({ data: {
     tenantId: tenant.id, email: `state-${suffix}@example.test`, nombre: 'State support', rut: `STATE-${suffix}`,
-    telefono: '5', rol: RolUsuario.SOPORTE_TECNICO, activo: true, emailVerificado: true,
+    telefono: '5', rol: RolUsuario.SOPORTE_TECNICO, activo: true, accountState: UserAccountState.ACTIVE, emailVerificado: true,
     authCredential: { create: { passwordHash: await hashPassword('State1!Password') } },
   } });
   const equipmentType = await prisma.tipoEquipo.create({ data: { tenantId: tenant.id, nombre: `State type ${suffix}` } });
@@ -531,7 +531,7 @@ test('ticket release and item transitions reject invalid source states', async (
   const item = await prisma.ticketEquipoItem.create({ data: {
     tenantId: tenant.id, ticketId: ticket.id, equipoId: equipment.id, descripcionFalla: 'Test', estado: 'PENDIENTE',
   } });
-  const session = await issueAccessSession({ kind: 'USER', id: support.id, tenantId: tenant.id, role: support.rol, authEpoch: 0, email: support.email });
+  const session = await issueAccessSession({ kind: 'USER', id: support.id, tenantId: tenant.id, tenantAccessEpoch: 0, role: support.rol, authEpoch: 0, email: support.email });
   const mutation = (path: string, body: unknown) => new NextRequest(`http://localhost${path}`, {
     method: 'PATCH', headers: { authorization: `Bearer ${session.accessToken}`, 'content-type': 'application/json', 'idempotency-key': randomUUID() },
     body: JSON.stringify(body),
@@ -567,12 +567,12 @@ test('ticket release and item transitions reject invalid source states', async (
 test('ticket.item.update emits an ordered item/equipment event pair and rejects a foreign item', async () => {
   const suffix = `item-events-${Date.now()}-${process.pid}`;
   const [tenant, foreignTenant] = await Promise.all([
-    prisma.tenant.create({ data: { slug: `item-${suffix}`, nombre: suffix } }),
-    prisma.tenant.create({ data: { slug: `item-foreign-${suffix}`, nombre: `Foreign ${suffix}` } }),
+    prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: `item-${suffix}`, nombre: suffix } }),
+    prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: `item-foreign-${suffix}`, nombre: `Foreign ${suffix}` } }),
   ]);
   const support = await prisma.usuario.create({ data: {
     tenantId: tenant.id, email: `item-${suffix}@example.test`, nombre: 'Item support', rut: `ITEM-${suffix}`,
-    telefono: '9', rol: RolUsuario.SOPORTE_TECNICO, activo: true, emailVerificado: true,
+    telefono: '9', rol: RolUsuario.SOPORTE_TECNICO, activo: true, accountState: UserAccountState.ACTIVE, emailVerificado: true,
     authCredential: { create: { passwordHash: 'integration-not-used' } },
   } });
   const type = await prisma.tipoEquipo.create({ data: { tenantId: tenant.id, nombre: `Item type ${suffix}` } });
@@ -583,7 +583,7 @@ test('ticket.item.update emits an ordered item/equipment event pair and rejects 
   const foreignEquipment = await prisma.equipo.create({ data: { tenantId: foreignTenant.id, tipoId: foreignType.id, codigoQR: `FOREIGN-ITEM-${suffix}` } });
   const foreignTicket = await prisma.ticket.create({ data: { tenantId: foreignTenant.id, titulo: 'Foreign item' } });
   const foreignItem = await prisma.ticketEquipoItem.create({ data: { tenantId: foreignTenant.id, ticketId: foreignTicket.id, equipoId: foreignEquipment.id, descripcionFalla: 'Foreign' } });
-  const session = await issueAccessSession({ kind: 'USER', id: support.id, tenantId: tenant.id, role: support.rol, authEpoch: support.authEpoch, email: support.email });
+  const session = await issueAccessSession({ kind: 'USER', id: support.id, tenantId: tenant.id, tenantAccessEpoch: 0, role: support.rol, authEpoch: support.authEpoch, email: support.email });
   const request = (id: number, body: unknown) => new NextRequest(`http://localhost/api/tickets/items/${id}`, {
     method: 'PATCH', headers: { authorization: `Bearer ${session.accessToken}`, 'content-type': 'application/json', 'idempotency-key': randomUUID() }, body: JSON.stringify(body),
   });
@@ -640,13 +640,13 @@ test('ticket.item.update emits an ordered item/equipment event pair and rejects 
 
 test('ticket.edit rejects an item present in both the update and delete sets before writing', async () => {
   const suffix = `edit-overlap-${Date.now()}-${process.pid}`;
-  const tenant = await prisma.tenant.create({ data: { slug: suffix, nombre: suffix } });
+  const tenant = await prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: suffix, nombre: suffix } });
   const credential = await prisma.credencialDocente.create({ data: { tenantId: tenant.id, username: `edit-${suffix}`, passwordHash: 'integration-not-used' } });
   const type = await prisma.tipoEquipo.create({ data: { tenantId: tenant.id, nombre: `Edit type ${suffix}` } });
   const equipment = await prisma.equipo.create({ data: { tenantId: tenant.id, tipoId: type.id, codigoQR: `EDIT-${suffix}`, credencialDocenteId: credential.id, estadoTecnico: 'FALLA_REPORTADA' } });
   const ticket = await prisma.ticket.create({ data: { tenantId: tenant.id, titulo: 'Edit overlap', reportadoPor: credential.id } });
   const item = await prisma.ticketEquipoItem.create({ data: { tenantId: tenant.id, ticketId: ticket.id, equipoId: equipment.id, descripcionFalla: 'Broken' } });
-  const session = await issueAccessSession({ kind: 'DESKTOP_CREDENTIAL', id: credential.id, tenantId: tenant.id, role: 'DESKTOP_CREDENTIAL', authEpoch: credential.authEpoch, username: credential.username });
+  const session = await issueAccessSession({ kind: 'DESKTOP_CREDENTIAL', id: credential.id, tenantId: tenant.id, tenantAccessEpoch: 0, role: 'DESKTOP_CREDENTIAL', authEpoch: credential.authEpoch, username: credential.username });
   try {
     const response = await editTicket(new NextRequest(`http://localhost/api/tickets/${ticket.id}/editar`, {
       method: 'PATCH', headers: { authorization: `Bearer ${session.accessToken}`, 'content-type': 'application/json', 'idempotency-key': randomUUID() },
@@ -667,16 +667,16 @@ test('ticket.edit rejects an item present in both the update and delete sets bef
 
 test('ticket.release delivers the invalidation to the former assignee', async () => {
   const suffix = `release-events-${Date.now()}-${process.pid}`;
-  const tenant = await prisma.tenant.create({ data: { slug: suffix, nombre: suffix } });
+  const tenant = await prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: suffix, nombre: suffix } });
   const support = await prisma.usuario.create({ data: {
     tenantId: tenant.id, email: `release-${suffix}@example.test`, nombre: 'Release support', rut: `RELEASE-${suffix}`,
-    telefono: '10', rol: RolUsuario.SOPORTE_TECNICO, activo: true, emailVerificado: true,
+    telefono: '10', rol: RolUsuario.SOPORTE_TECNICO, activo: true, accountState: UserAccountState.ACTIVE, emailVerificado: true,
     authCredential: { create: { passwordHash: 'integration-not-used' } },
   } });
   const ticket = await prisma.ticket.create({ data: {
     tenantId: tenant.id, titulo: 'Release event', estado: 'EN_REVISION', asignadoA: support.id, asignadoANombre: support.nombre,
   } });
-  const session = await issueAccessSession({ kind: 'USER', id: support.id, tenantId: tenant.id, role: support.rol, authEpoch: support.authEpoch, email: support.email });
+  const session = await issueAccessSession({ kind: 'USER', id: support.id, tenantId: tenant.id, tenantAccessEpoch: 0, role: support.rol, authEpoch: support.authEpoch, email: support.email });
   try {
     const response = await releaseTicket(new NextRequest(`http://localhost/api/tickets/${ticket.id}/liberar`, {
       method: 'PATCH', headers: { authorization: `Bearer ${session.accessToken}`, 'idempotency-key': randomUUID() },
@@ -712,10 +712,10 @@ test('ticket.release delivers the invalidation to the former assignee', async ()
 
 test('ticket.assign rejects ADMIN and returns an immutable no-op for the current support assignee', async () => {
   const suffix = `assign-policy-${Date.now()}-${process.pid}`;
-  const tenant = await prisma.tenant.create({ data: { slug: suffix, nombre: suffix } });
+  const tenant = await prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: suffix, nombre: suffix } });
   const makeUser = (label: string, rol: RolUsuario) => prisma.usuario.create({ data: {
     tenantId: tenant.id, email: `${label}-${suffix}@example.test`, nombre: label, rut: `${label}-${suffix}`,
-    telefono: '14', rol, activo: true, emailVerificado: true,
+    telefono: '14', rol, activo: true, accountState: UserAccountState.ACTIVE, emailVerificado: true,
     authCredential: { create: { passwordHash: 'integration-not-used' } },
   } });
   const [support, admin] = await Promise.all([
@@ -727,8 +727,8 @@ test('ticket.assign rejects ADMIN and returns an immutable no-op for the current
     asignadoA: support.id, asignadoANombre: support.nombre,
   } });
   const [supportSession, adminSession] = await Promise.all([
-    issueAccessSession({ kind: 'USER', id: support.id, tenantId: tenant.id, role: support.rol, authEpoch: support.authEpoch, email: support.email }),
-    issueAccessSession({ kind: 'USER', id: admin.id, tenantId: tenant.id, role: admin.rol, authEpoch: admin.authEpoch, email: admin.email }),
+    issueAccessSession({ kind: 'USER', id: support.id, tenantId: tenant.id, tenantAccessEpoch: 0, role: support.rol, authEpoch: support.authEpoch, email: support.email }),
+    issueAccessSession({ kind: 'USER', id: admin.id, tenantId: tenant.id, tenantAccessEpoch: 0, role: admin.rol, authEpoch: admin.authEpoch, email: admin.email }),
   ]);
   const request = (token: string) => new NextRequest(`http://localhost/api/tickets/${ticket.id}/asignar`, {
     method: 'PATCH', headers: { authorization: `Bearer ${token}`, 'idempotency-key': randomUUID() },
@@ -772,12 +772,12 @@ test('ticket.assign rejects ADMIN and returns an immutable no-op for the current
 test('ticket.create emits Ticket+Item+Equipment DomainEvents and rejects cross-tenant equipoId', async () => {
   const suffix = `create-${Date.now()}-${process.pid}`;
   const [tenant, foreignTenant] = await Promise.all([
-    prisma.tenant.create({ data: { slug: `create-${suffix}`, nombre: 'Create tenant' } }),
-    prisma.tenant.create({ data: { slug: `create-foreign-${suffix}`, nombre: 'Foreign' } }),
+    prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: `create-${suffix}`, nombre: 'Create tenant' } }),
+    prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: `create-foreign-${suffix}`, nombre: 'Foreign' } }),
   ]);
   const support = await prisma.usuario.create({ data: {
     tenantId: tenant.id, email: `create-support-${suffix}@example.test`, nombre: 'Create support', rut: `CREATE-${suffix}`,
-    telefono: '6', rol: RolUsuario.SOPORTE_TECNICO, activo: true, emailVerificado: true,
+    telefono: '6', rol: RolUsuario.SOPORTE_TECNICO, activo: true, accountState: UserAccountState.ACTIVE, emailVerificado: true,
     authCredential: { create: { passwordHash: 'integration-not-used' } },
   } });
   const equipmentType = await prisma.tipoEquipo.create({ data: { tenantId: tenant.id, nombre: `Create type ${suffix}` } });
@@ -792,7 +792,7 @@ test('ticket.create emits Ticket+Item+Equipment DomainEvents and rejects cross-t
   const foreignEquipment = await prisma.equipo.create({ data: { tenantId: foreignTenant.id, tipoId: foreignType.id, codigoQR: `FOREIGN-${suffix}` } });
 
   const session = await issueAccessSession({
-    kind: 'DESKTOP_CREDENTIAL', id: credential.id, tenantId: tenant.id, role: 'DESKTOP_CREDENTIAL',
+    kind: 'DESKTOP_CREDENTIAL', id: credential.id, tenantId: tenant.id, tenantAccessEpoch: 0, role: 'DESKTOP_CREDENTIAL',
     authEpoch: credential.authEpoch, username: credential.username,
   });
   const createRequest = (equipoId: number, idempotencyKey = randomUUID()) => new NextRequest('http://localhost/api/tickets', {
@@ -891,12 +891,12 @@ test('ticket.create emits Ticket+Item+Equipment DomainEvents and rejects cross-t
 test('remaining ticket producers emit the exact aggregate multiset and reject cross-tenant resources atomically', async () => {
   const suffix = `ticket-producers-${Date.now()}-${process.pid}`;
   const [tenant, foreignTenant] = await Promise.all([
-    prisma.tenant.create({ data: { slug: suffix, nombre: suffix } }),
-    prisma.tenant.create({ data: { slug: `foreign-${suffix}`, nombre: `Foreign ${suffix}` } }),
+    prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: suffix, nombre: suffix } }),
+    prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: `foreign-${suffix}`, nombre: `Foreign ${suffix}` } }),
   ]);
   const admin = await prisma.usuario.create({ data: {
     tenantId: tenant.id, email: `${suffix}@example.test`, nombre: 'Producer admin', rut: `PROD-${suffix}`,
-    telefono: '11', rol: RolUsuario.ADMIN, activo: true, emailVerificado: true,
+    telefono: '11', rol: RolUsuario.ADMIN, activo: true, accountState: UserAccountState.ACTIVE, emailVerificado: true,
     authCredential: { create: { passwordHash: 'integration-not-used' } },
   } });
   const [type, foreignType] = await Promise.all([
@@ -935,7 +935,7 @@ test('remaining ticket producers emit the exact aggregate multiset and reject cr
     prisma.ticketEquipoItem.create({ data: { tenantId: tenant.id, ticketId: edit.id, equipoId: removeEquipment.id, descripcionFalla: 'Remove' } }),
     prisma.ticketEquipoItem.create({ data: { tenantId: foreignTenant.id, ticketId: foreign.id, equipoId: foreignEquipment.id, descripcionFalla: 'Foreign' } }),
   ]);
-  const session = await issueAccessSession({ kind: 'USER', id: admin.id, tenantId: tenant.id, role: admin.rol, authEpoch: admin.authEpoch, email: admin.email });
+  const session = await issueAccessSession({ kind: 'USER', id: admin.id, tenantId: tenant.id, tenantAccessEpoch: 0, role: admin.rol, authEpoch: admin.authEpoch, email: admin.email });
   const request = (path: string, method: string, body: unknown = {}) => new NextRequest(`http://localhost${path}`, {
     method,
     headers: { authorization: `Bearer ${session.accessToken}`, 'content-type': 'application/json', 'idempotency-key': randomUUID() },
@@ -1115,13 +1115,13 @@ test('remaining ticket producers emit the exact aggregate multiset and reject cr
 
 test('ticket FCM audience excludes stale principals/devices and persists the 15m/30m delivery deadline', async () => {
   const suffix = `ticket-fcm-${Date.now()}-${process.pid}`;
-  const tenant = await prisma.tenant.create({ data: { slug: suffix, nombre: suffix } });
+  const tenant = await prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: suffix, nombre: suffix } });
   const credential = await prisma.credencialDocente.create({ data: {
     tenantId: tenant.id, username: `fcm-cred-${suffix}`, passwordHash: 'integration-not-used', descripcion: 'FCM reporter',
   } });
   const makeUser = (label: string, rol: RolUsuario, activo: boolean) => prisma.usuario.create({ data: {
     tenantId: tenant.id, email: `${label}-${suffix}@example.test`, nombre: label, rut: `${label}-${suffix}`,
-    telefono: '12', rol, activo, emailVerificado: true, authCredential: { create: { passwordHash: 'integration-not-used' } },
+    telefono: '12', rol, activo, accountState: activo ? UserAccountState.ACTIVE : UserAccountState.DISABLED, emailVerificado: true, authCredential: { create: { passwordHash: 'integration-not-used' } },
   } });
   const [support, inactiveSupport, roleChanged] = await Promise.all([
     makeUser('valid', RolUsuario.SOPORTE_TECNICO, true),
@@ -1145,7 +1145,7 @@ test('ticket FCM audience excludes stale principals/devices and persists the 15m
     device('role', roleChanged.id, new Date(now + 60 * 60_000)),
   ]);
   const session = await issueAccessSession({
-    kind: 'DESKTOP_CREDENTIAL', id: credential.id, tenantId: tenant.id, role: 'DESKTOP_CREDENTIAL',
+    kind: 'DESKTOP_CREDENTIAL', id: credential.id, tenantId: tenant.id, tenantAccessEpoch: 0, role: 'DESKTOP_CREDENTIAL',
     authEpoch: credential.authEpoch, username: credential.username,
   });
   const command = (path: string, body: unknown) => new NextRequest(`http://localhost${path}`, {
@@ -1207,10 +1207,10 @@ test('ticket FCM audience excludes stale principals/devices and persists the 15m
 
 test('semantic 4xx ticket commands are ledgered and replayed byte-identically for every producer family', async () => {
   const suffix = `ticket-4xx-${Date.now()}-${process.pid}`;
-  const tenant = await prisma.tenant.create({ data: { slug: suffix, nombre: suffix } });
+  const tenant = await prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: suffix, nombre: suffix } });
   const admin = await prisma.usuario.create({ data: {
     tenantId: tenant.id, email: `${suffix}@example.test`, nombre: '4xx admin', rut: `4XX-${suffix}`,
-    telefono: '13', rol: RolUsuario.ADMIN, activo: true, emailVerificado: true,
+    telefono: '13', rol: RolUsuario.ADMIN, activo: true, accountState: UserAccountState.ACTIVE, emailVerificado: true,
     authCredential: { create: { passwordHash: 'integration-not-used' } },
   } });
   const credential = await prisma.credencialDocente.create({ data: {
@@ -1224,8 +1224,8 @@ test('semantic 4xx ticket commands are ledgered and replayed byte-identically fo
   ]);
   const item = await prisma.ticketEquipoItem.create({ data: { tenantId: tenant.id, ticketId: pendingTicket.id, equipoId: equipment.id, descripcionFalla: '4xx' } });
   const [adminSession, credentialSession] = await Promise.all([
-    issueAccessSession({ kind: 'USER', id: admin.id, tenantId: tenant.id, role: admin.rol, authEpoch: admin.authEpoch, email: admin.email }),
-    issueAccessSession({ kind: 'DESKTOP_CREDENTIAL', id: credential.id, tenantId: tenant.id, role: 'DESKTOP_CREDENTIAL', authEpoch: credential.authEpoch, username: credential.username }),
+    issueAccessSession({ kind: 'USER', id: admin.id, tenantId: tenant.id, tenantAccessEpoch: 0, role: admin.rol, authEpoch: admin.authEpoch, email: admin.email }),
+    issueAccessSession({ kind: 'DESKTOP_CREDENTIAL', id: credential.id, tenantId: tenant.id, tenantAccessEpoch: 0, role: 'DESKTOP_CREDENTIAL', authEpoch: credential.authEpoch, username: credential.username }),
   ]);
   type InvalidCase = {
     routeId: string;
@@ -1310,12 +1310,12 @@ test('semantic 4xx ticket commands are ledgered and replayed byte-identically fo
 test('equipment producers emit the exact aggregate multiset, move/delete layout events and reject cross-tenant references', async () => {
   const suffix = `equipment-producers-${Date.now()}-${process.pid}`;
   const [tenant, foreignTenant] = await Promise.all([
-    prisma.tenant.create({ data: { slug: suffix, nombre: suffix } }),
-    prisma.tenant.create({ data: { slug: `foreign-${suffix}`, nombre: `Foreign ${suffix}` } }),
+    prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: suffix, nombre: suffix } }),
+    prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: `foreign-${suffix}`, nombre: `Foreign ${suffix}` } }),
   ]);
   const admin = await prisma.usuario.create({ data: {
     tenantId: tenant.id, email: `${suffix}@example.test`, nombre: 'Equipment admin', rut: `EQP-${suffix}`,
-    telefono: '21', rol: RolUsuario.ADMIN, activo: true, emailVerificado: true,
+    telefono: '21', rol: RolUsuario.ADMIN, activo: true, accountState: UserAccountState.ACTIVE, emailVerificado: true,
     authCredential: { create: { passwordHash: 'integration-not-used' } },
   } });
   const [floorOne, floorTwo] = await Promise.all([
@@ -1335,7 +1335,7 @@ test('equipment producers emit the exact aggregate multiset, move/delete layout 
   const foreignCredential = await prisma.credencialDocente.create({ data: { tenantId: foreignTenant.id, username: `foreign-${suffix}`, passwordHash: 'integration-not-used' } });
   const foreignEquipment = await prisma.equipo.create({ data: { tenantId: foreignTenant.id, tipoId: foreignType.id, codigoQR: `FOREIGN-EQP-${suffix}` } });
 
-  const session = await issueAccessSession({ kind: 'USER', id: admin.id, tenantId: tenant.id, role: admin.rol, authEpoch: admin.authEpoch, email: admin.email });
+  const session = await issueAccessSession({ kind: 'USER', id: admin.id, tenantId: tenant.id, tenantAccessEpoch: 0, role: admin.rol, authEpoch: admin.authEpoch, email: admin.email });
   const request = (path: string, method: string, body: unknown = {}, key = randomUUID()) => new NextRequest(`http://localhost${path}`, {
     method,
     headers: { authorization: `Bearer ${session.accessToken}`, 'content-type': 'application/json', 'idempotency-key': key },
@@ -1567,19 +1567,19 @@ test('equipment producers emit the exact aggregate multiset, move/delete layout 
 test('space producers emit created/updated/deleted with floor reparenting and reject cross-tenant references', async () => {
   const suffix = `space-producers-${Date.now()}-${process.pid}`;
   const [tenant, foreignTenant] = await Promise.all([
-    prisma.tenant.create({ data: { slug: suffix, nombre: suffix } }),
-    prisma.tenant.create({ data: { slug: `foreign-${suffix}`, nombre: `Foreign ${suffix}` } }),
+    prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: suffix, nombre: suffix } }),
+    prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: `foreign-${suffix}`, nombre: `Foreign ${suffix}` } }),
   ]);
   const admin = await prisma.usuario.create({ data: {
     tenantId: tenant.id, email: `${suffix}@example.test`, nombre: 'Space admin', rut: `SPC-${suffix}`,
-    telefono: '22', rol: RolUsuario.ADMIN, activo: true, emailVerificado: true,
+    telefono: '22', rol: RolUsuario.ADMIN, activo: true, accountState: UserAccountState.ACTIVE, emailVerificado: true,
     authCredential: { create: { passwordHash: 'integration-not-used' } },
   } });
   const foreignFloor = await prisma.piso.create({ data: { tenantId: foreignTenant.id, nombre: 'FF', numero: 9, tipo: 'LABORATORIO' } });
   const foreignLab = await prisma.laboratorio.create({ data: { tenantId: foreignTenant.id, nombre: 'Foreign lab' } });
   const foreignClassroom = await prisma.aula.create({ data: { tenantId: foreignTenant.id, nombre: 'Foreign room' } });
 
-  const session = await issueAccessSession({ kind: 'USER', id: admin.id, tenantId: tenant.id, role: admin.rol, authEpoch: admin.authEpoch, email: admin.email });
+  const session = await issueAccessSession({ kind: 'USER', id: admin.id, tenantId: tenant.id, tenantAccessEpoch: 0, role: admin.rol, authEpoch: admin.authEpoch, email: admin.email });
   const request = (path: string, method: string, body: unknown = {}) => new NextRequest(`http://localhost${path}`, {
     method,
     headers: { authorization: `Bearer ${session.accessToken}`, 'content-type': 'application/json', 'idempotency-key': randomUUID() },
@@ -1715,10 +1715,10 @@ test('space producers emit created/updated/deleted with floor reparenting and re
 
 test('semantic 4xx equipment and space commands are ledgered and replayed byte-identically', async () => {
   const suffix = `space-4xx-${Date.now()}-${process.pid}`;
-  const tenant = await prisma.tenant.create({ data: { slug: suffix, nombre: suffix } });
+  const tenant = await prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: suffix, nombre: suffix } });
   const admin = await prisma.usuario.create({ data: {
     tenantId: tenant.id, email: `${suffix}@example.test`, nombre: '4xx space admin', rut: `S4XX-${suffix}`,
-    telefono: '23', rol: RolUsuario.ADMIN, activo: true, emailVerificado: true,
+    telefono: '23', rol: RolUsuario.ADMIN, activo: true, accountState: UserAccountState.ACTIVE, emailVerificado: true,
     authCredential: { create: { passwordHash: 'integration-not-used' } },
   } });
   const type = await prisma.tipoEquipo.create({ data: { tenantId: tenant.id, nombre: `4xx space type ${suffix}` } });
@@ -1726,7 +1726,7 @@ test('semantic 4xx equipment and space commands are ledgered and replayed byte-i
   const lab = await prisma.laboratorio.create({ data: { tenantId: tenant.id, nombre: '4xx lab' } });
   const classroom = await prisma.aula.create({ data: { tenantId: tenant.id, nombre: '4xx room' } });
   const floor = await prisma.piso.create({ data: { tenantId: tenant.id, nombre: '4xx floor', numero: 7, tipo: 'LABORATORIO' } });
-  const session = await issueAccessSession({ kind: 'USER', id: admin.id, tenantId: tenant.id, role: admin.rol, authEpoch: admin.authEpoch, email: admin.email });
+  const session = await issueAccessSession({ kind: 'USER', id: admin.id, tenantId: tenant.id, tenantAccessEpoch: 0, role: admin.rol, authEpoch: admin.authEpoch, email: admin.email });
   const req = (path: string, method: string, key: string | null, body: unknown) => new NextRequest(`http://localhost${path}`, {
     method,
     headers: { authorization: `Bearer ${session.accessToken}`, 'content-type': 'application/json', ...(key ? { 'idempotency-key': key } : {}) },
@@ -1812,10 +1812,10 @@ test('semantic 4xx equipment and space commands are ledgered and replayed byte-i
 
 test('the frozen systemMutations sequence reproduces operation-fixtures verbatim for all fifteen equipment/space operations', async () => {
   const suffix = `oracle-${Date.now()}-${process.pid}`;
-  const tenant = await prisma.tenant.create({ data: { slug: suffix, nombre: suffix } });
+  const tenant = await prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: suffix, nombre: suffix } });
   const admin = await prisma.usuario.create({ data: {
     tenantId: tenant.id, email: `${suffix}@example.test`, nombre: 'Oracle admin', rut: `ORC-${suffix}`,
-    telefono: '31', rol: RolUsuario.ADMIN, activo: true, emailVerificado: true,
+    telefono: '31', rol: RolUsuario.ADMIN, activo: true, accountState: UserAccountState.ACTIVE, emailVerificado: true,
     authCredential: { create: { passwordHash: 'integration-not-used' } },
   } });
   const [floorOne, floorTwo] = await Promise.all([
@@ -1829,7 +1829,7 @@ test('the frozen systemMutations sequence reproduces operation-fixtures verbatim
     prisma.credencialDocente.create({ data: { tenantId: tenant.id, username: `oracle-beta-${suffix}`, passwordHash: 'integration-not-used' } }),
   ]);
   const computer = await prisma.tipoEquipo.create({ data: { tenantId: tenant.id, nombre: `Oracle computer ${suffix}` } });
-  const session = await issueAccessSession({ kind: 'USER', id: admin.id, tenantId: tenant.id, role: admin.rol, authEpoch: admin.authEpoch, email: admin.email });
+  const session = await issueAccessSession({ kind: 'USER', id: admin.id, tenantId: tenant.id, tenantAccessEpoch: 0, role: admin.rol, authEpoch: admin.authEpoch, email: admin.email });
 
   // Seed aliases the catalogue references directly.
   const aliases = new Map<string, string | number>([
@@ -2132,16 +2132,16 @@ test('the frozen systemMutations sequence reproduces operation-fixtures verbatim
 
 test('equipment and space commands clean real layoutJson references atomically and authorize before the ledger', async () => {
   const suffix = `layout-authz-${Date.now()}-${process.pid}`;
-  const tenant = await prisma.tenant.create({ data: { slug: suffix, nombre: suffix } });
+  const tenant = await prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: suffix, nombre: suffix } });
   const [admin, support] = await Promise.all([
     prisma.usuario.create({ data: {
       tenantId: tenant.id, email: `admin-${suffix}@example.test`, nombre: 'Layout admin', rut: `LAY-${suffix}`,
-      telefono: '32', rol: RolUsuario.ADMIN, activo: true, emailVerificado: true,
+      telefono: '32', rol: RolUsuario.ADMIN, activo: true, accountState: UserAccountState.ACTIVE, emailVerificado: true,
       authCredential: { create: { passwordHash: 'integration-not-used' } },
     } }),
     prisma.usuario.create({ data: {
       tenantId: tenant.id, email: `support-${suffix}@example.test`, nombre: 'Layout support', rut: `LAYS-${suffix}`,
-      telefono: '33', rol: RolUsuario.SOPORTE_TECNICO, activo: true, emailVerificado: true,
+      telefono: '33', rol: RolUsuario.SOPORTE_TECNICO, activo: true, accountState: UserAccountState.ACTIVE, emailVerificado: true,
       authCredential: { create: { passwordHash: 'integration-not-used' } },
     } }),
   ]);
@@ -2168,10 +2168,10 @@ test('equipment and space commands clean real layoutJson references atomically a
     ]],
   } });
   const [adminSession, supportSession, deniedSession] = await Promise.all([
-    issueAccessSession({ kind: 'USER', id: admin.id, tenantId: tenant.id, role: admin.rol, authEpoch: admin.authEpoch, email: admin.email }),
-    issueAccessSession({ kind: 'USER', id: support.id, tenantId: tenant.id, role: support.rol, authEpoch: support.authEpoch, email: support.email }),
+    issueAccessSession({ kind: 'USER', id: admin.id, tenantId: tenant.id, tenantAccessEpoch: 0, role: admin.rol, authEpoch: admin.authEpoch, email: admin.email }),
+    issueAccessSession({ kind: 'USER', id: support.id, tenantId: tenant.id, tenantAccessEpoch: 0, role: support.rol, authEpoch: support.authEpoch, email: support.email }),
     issueAccessSession({
-      kind: 'DESKTOP_CREDENTIAL', id: deniedCredential.id, tenantId: tenant.id,
+      kind: 'DESKTOP_CREDENTIAL', id: deniedCredential.id, tenantId: tenant.id, tenantAccessEpoch: 0,
       role: 'DESKTOP_CREDENTIAL', authEpoch: deniedCredential.authEpoch, username: deniedCredential.username,
     }),
   ]);
@@ -2283,11 +2283,11 @@ test('equipment and space commands clean real layoutJson references atomically a
 
 test('lab.update with layoutJson is the authoritative atomic layout command: FK/status reconciliation, cross-space cleanup and all-or-nothing failure', async () => {
   const suffix = `atomic-layout-${Date.now()}-${process.pid}`;
-  const tenant = await prisma.tenant.create({ data: { slug: suffix, nombre: suffix } });
-  const foreignTenant = await prisma.tenant.create({ data: { slug: `${suffix}-foreign`, nombre: `${suffix}-foreign` } });
+  const tenant = await prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: suffix, nombre: suffix } });
+  const foreignTenant = await prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: `${suffix}-foreign`, nombre: `${suffix}-foreign` } });
   const admin = await prisma.usuario.create({ data: {
     tenantId: tenant.id, email: `${suffix}@example.test`, nombre: 'Atomic admin', rut: `ATL-${suffix}`,
-    telefono: '35', rol: RolUsuario.ADMIN, activo: true, emailVerificado: true,
+    telefono: '35', rol: RolUsuario.ADMIN, activo: true, accountState: UserAccountState.ACTIVE, emailVerificado: true,
     authCredential: { create: { passwordHash: 'integration-not-used' } },
   } });
   const type = await prisma.tipoEquipo.create({ data: { tenantId: tenant.id, nombre: `Atomic type ${suffix}` } });
@@ -2311,7 +2311,7 @@ test('lab.update with layoutJson is the authoritative atomic layout command: FK/
   await prisma.laboratorio.update({ where: { id: labB.id }, data: {
     layoutJson: [[{ id: 'b0', x: 0, y: 0, type: 'ESTUDIANTE' }]],
   } });
-  const session = await issueAccessSession({ kind: 'USER', id: admin.id, tenantId: tenant.id, role: admin.rol, authEpoch: admin.authEpoch, email: admin.email });
+  const session = await issueAccessSession({ kind: 'USER', id: admin.id, tenantId: tenant.id, tenantAccessEpoch: 0, role: admin.rol, authEpoch: admin.authEpoch, email: admin.email });
   const request = (path: string, body: unknown) => new NextRequest(`http://localhost${path}`, {
     method: 'PUT',
     headers: { authorization: `Bearer ${session.accessToken}`, 'content-type': 'application/json', 'idempotency-key': randomUUID() },
@@ -2425,10 +2425,10 @@ test('lab.update with layoutJson is the authoritative atomic layout command: FK/
 
 test('equipment.qrPdf rejects a stale render when a catalogue field changes or one member of a pair moves', async () => {
   const suffix = `qr-stale-${Date.now()}-${process.pid}`;
-  const tenant = await prisma.tenant.create({ data: { slug: suffix, nombre: suffix } });
+  const tenant = await prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: suffix, nombre: suffix } });
   const admin = await prisma.usuario.create({ data: {
     tenantId: tenant.id, email: `${suffix}@example.test`, nombre: 'QR admin', rut: `QRS-${suffix}`,
-    telefono: '34', rol: RolUsuario.ADMIN, activo: true, emailVerificado: true,
+    telefono: '34', rol: RolUsuario.ADMIN, activo: true, accountState: UserAccountState.ACTIVE, emailVerificado: true,
     authCredential: { create: { passwordHash: 'integration-not-used' } },
   } });
   const type = await prisma.tipoEquipo.create({ data: { tenantId: tenant.id, nombre: `QR type ${suffix}` } });
@@ -2436,7 +2436,7 @@ test('equipment.qrPdf rejects a stale render when a catalogue field changes or o
     prisma.equipo.create({ data: { tenantId: tenant.id, tipoId: type.id, codigoQR: `QR1-${suffix}` } }),
     prisma.equipo.create({ data: { tenantId: tenant.id, tipoId: type.id, codigoQR: `QR2-${suffix}` } }),
   ]);
-  const session = await issueAccessSession({ kind: 'USER', id: admin.id, tenantId: tenant.id, role: admin.rol, authEpoch: admin.authEpoch, email: admin.email });
+  const session = await issueAccessSession({ kind: 'USER', id: admin.id, tenantId: tenant.id, tenantAccessEpoch: 0, role: admin.rol, authEpoch: admin.authEpoch, email: admin.email });
   const qrRequest = (ids: number[]) => new NextRequest('http://localhost/api/equipos_api/generar-qr-pdf', {
     method: 'POST',
     headers: { authorization: `Bearer ${session.accessToken}`, 'content-type': 'application/json', 'idempotency-key': randomUUID() },
@@ -2508,17 +2508,17 @@ test('equipment.qrPdf rejects a stale render when a catalogue field changes or o
 test('user and credential producers emit UserChanged/CredentialChanged with authorization scope transitions, revoke PushDevices and reject cross-tenant references', async () => {
   const suffix = `user-cred-${Date.now()}-${process.pid}`;
   const [tenant, foreignTenant] = await Promise.all([
-    prisma.tenant.create({ data: { slug: suffix, nombre: suffix } }),
-    prisma.tenant.create({ data: { slug: `${suffix}-foreign`, nombre: `${suffix}-foreign` } }),
+    prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: suffix, nombre: suffix } }),
+    prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: `${suffix}-foreign`, nombre: `${suffix}-foreign` } }),
   ]);
   const admin = await prisma.usuario.create({ data: {
     tenantId: tenant.id, email: `admin-${suffix}@example.test`, nombre: 'UC admin', rut: `UCA-${suffix}`,
-    telefono: '40', rol: RolUsuario.ADMIN, activo: true, emailVerificado: true,
+    telefono: '40', rol: RolUsuario.ADMIN, activo: true, accountState: UserAccountState.ACTIVE, emailVerificado: true,
     authCredential: { create: { passwordHash: 'integration-not-used' } },
   } });
   const foreignTarget = await prisma.usuario.create({ data: {
     tenantId: foreignTenant.id, email: `target-${suffix}-foreign@example.test`, nombre: 'Foreign target', rut: `UCTF-${suffix}`,
-    telefono: '42', rol: RolUsuario.SOPORTE_TECNICO, activo: true, emailVerificado: true,
+    telefono: '42', rol: RolUsuario.SOPORTE_TECNICO, activo: true, accountState: UserAccountState.ACTIVE, emailVerificado: true,
     authCredential: { create: { passwordHash: 'integration-not-used' } },
   } });
   const foreignCredential = await prisma.credencialDocente.create({
@@ -2527,10 +2527,10 @@ test('user and credential producers emit UserChanged/CredentialChanged with auth
   const activationToken = randomBytes(32).toString('hex');
   const activationUser = await prisma.usuario.create({ data: {
     tenantId: tenant.id, email: `activate-${suffix}@example.test`, nombre: 'Activate', rut: `UCACT-${suffix}`,
-    telefono: '44', rol: RolUsuario.SOPORTE_TECNICO, activo: false, emailVerificado: false,
+    telefono: '44', rol: RolUsuario.SOPORTE_TECNICO, activo: false, accountState: UserAccountState.DISABLED, emailVerificado: false,
     authCredential: { create: { passwordHash: null, activationTokenHash: hashAuthToken(activationToken), activationExpiresAt: new Date(Date.now() + 60_000) } },
   } });
-  const session = await issueAccessSession({ kind: 'USER', id: admin.id, tenantId: tenant.id, role: admin.rol, authEpoch: admin.authEpoch, email: admin.email });
+  const session = await issueAccessSession({ kind: 'USER', id: admin.id, tenantId: tenant.id, tenantAccessEpoch: 0, role: admin.rol, authEpoch: admin.authEpoch, email: admin.email });
   const request = (path: string, method: string, body?: unknown, token = session.accessToken) => new NextRequest(`http://localhost${path}`, {
     method,
     headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), 'content-type': 'application/json', 'idempotency-key': randomUUID() },

@@ -80,6 +80,22 @@ enum RevocationReason {
   LOGOUT
   RENEW
   ACTIVATED
+  TENANT_SUSPENDED
+}
+
+// Ciclo de vida operativo de una institución (Dashboard Super Admin).
+enum TenantStatus {
+  PREPARATION
+  ACTIVE
+  SUSPENDED
+  ARCHIVED
+}
+
+// Ciclo de vida de una cuenta de usuario, independiente de emailVerificado.
+enum UserAccountState {
+  INVITED
+  ACTIVE
+  DISABLED
 }
 
 enum SocketAcceptanceStatus {
@@ -139,12 +155,36 @@ enum PushDeviceState {
  * ─────────── MODELOS BASE ───────────
  */
 model Tenant {
-  id        String   @id @default(cuid())
-  slug      String   @unique
-  nombre    String
-  activo    Boolean  @default(true)
+  id     String  @id @default(cuid())
+  slug   String  @unique
+  nombre String
+  /// Legacy: reemplazado por `status`. Columna muerta, ya no se escribe;
+  /// se retira en un ticket posterior una vez migrados todos los lectores.
+  activo Boolean @default(true)
+
+  status           TenantStatus @default(PREPARATION)
+  /// CAS para identidad, estado y administrador principal.
+  version          Int          @default(1)
+  /// Sólo incrementa; invalida para siempre los tokens tenant-scoped
+  /// emitidos antes de una suspensión.
+  accessEpoch      Int          @default(0)
+  primaryAdminId   String?
+  provisionedAt    DateTime?
+  firstActivatedAt DateTime?
+  statusChangedAt  DateTime     @default(now())
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  /// NOTA: no se usa una FK compuesta [id, primaryAdminId] -> Usuario(tenantId, id)
+  /// para forzar "mismo tenant" a nivel de DB: reutilizar Tenant.id (la PK) como
+  /// campo de esta relación rompe la generación client-side del default cuid()
+  /// de Tenant.id en el cliente Prisma generado (confirmado por bisección; no
+  /// reproduce en el schema previo a este ticket). Por eso el administrador
+  /// principal pertenece al mismo tenant, tiene rol ADMIN y estado INVITED|ACTIVE
+  /// se valida a nivel de aplicación en el ticket 3, tal como permite el ticket
+  /// como alternativa a un constraint de DB.
+  primaryAdmin Usuario? @relation("TenantPrimaryAdmin", fields: [primaryAdminId], references: [id], onDelete: Restrict)
 
   usuarios            Usuario[]
   credencialesDocente CredencialDocente[]
@@ -167,6 +207,15 @@ model Tenant {
   pushDevices         PushDevice[]
   domainEvents        DomainEvent[]
   eventDeliveries     EventDelivery[]
+
+  branding          TenantBranding?
+  brandingAssets    TenantBrandingAsset[]
+  quota             TenantQuota?
+  onboarding        TenantOnboarding?
+  platformAuditLogs PlatformAuditLog[]
+  tenantRevocations TenantRevocation[]
+
+  @@index([status])
 }
 
 /**
@@ -187,7 +236,10 @@ model Usuario {
   emailVerificado Boolean @default(false)
 
   // Control de acceso
+  /// Legacy: reemplazado por `accountState`. Columna muerta, ya no se
+  /// escribe; se retira en un ticket posterior.
   activo       Boolean   @default(true)
+  accountState UserAccountState @default(INVITED)
   authEpoch    Int       @default(0)
   version      Int       @default(1)
   ultimoAcceso DateTime?
@@ -203,10 +255,13 @@ model Usuario {
   authCredential AuthCredential?
   pushDevices    PushDevice[]
 
+  primaryAdminOfTenant Tenant[] @relation("TenantPrimaryAdmin")
+
   @@unique([tenantId, rut])
   @@unique([tenantId, id])
   @@index([email])
   @@index([tenantId, rol])
+  @@index([tenantId, accountState])
 }
 
 // Modelos de NextAuth
@@ -380,6 +435,124 @@ model PrincipalRevocation {
   @@index([status, leaseExpiresAt])
   @@index([createdAt])
   @@map("principal_revocations")
+}
+
+/**
+ * ─────────── DASHBOARD SUPER ADMIN: LIFECYCLE DE INSTITUCIONES ───────────
+ */
+
+/// Snapshot de branding publicado de una institución. Sin borrador
+/// server-side: una publicación reemplaza atómicamente el snapshot vigente.
+model TenantBranding {
+  tenantId     String   @id
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  primaryColor String
+  accentColor  String
+  logoAssetId  String?
+  logoAsset    TenantBrandingAsset? @relation(fields: [tenantId, logoAssetId], references: [tenantId, id])
+  version      Int      @default(1)
+  publishedAt  DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("tenant_brandings")
+}
+
+/// Logo publicado, almacenado content-addressed (sha256) e inmutable.
+/// Publicar un hash ya conocido reutiliza la fila; nunca se purgan en v1.
+model TenantBrandingAsset {
+  id         String   @id @default(cuid())
+  tenantId   String
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  sha256     String
+  mimeType   String
+  bytes      Bytes
+  byteLength Int
+  createdAt  DateTime @default(now())
+
+  brandings TenantBranding[]
+
+  @@unique([tenantId, sha256])
+  @@unique([tenantId, id])
+  @@map("tenant_branding_assets")
+}
+
+/// Cuotas explícitas por institución. Sin NULL/0/ilimitado: el consumo se
+/// calcula desde las tablas canónicas, nunca se persiste aquí.
+model TenantQuota {
+  tenantId        String   @id
+  tenant          Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  maxAdmins       Int
+  maxSupportUsers Int
+  maxEquipment    Int
+  maxSpaces       Int
+  version         Int      @default(1)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@map("tenant_quotas")
+}
+
+/// Staging exclusivo de PREPARATION para el primer administrador. Se
+/// transfiere a Usuario y se elimina al activar, en la misma transacción.
+model TenantOnboarding {
+  tenantId  String   @id
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  email     String
+  nombre    String
+  apellido  String
+  rut       String
+  telefono  String
+  version   Int      @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  updatedBy String?
+
+  @@map("tenant_onboardings")
+}
+
+/// Bitácora de plataforma append-only para acciones SUPERADMIN. No hay
+/// endpoints de update/delete. Distinta de AuditLog (tenant-scoped operacional).
+model PlatformAuditLog {
+  id             String   @id @default(cuid())
+  createdAt      DateTime @default(now())
+  tenantId       String
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  actorUserId    String
+  actorName      String
+  actorEmail     String
+  commandId      String   @unique
+  action         String
+  entityType     String
+  entityId       String
+  reason         String?
+  beforeSnapshot Json?
+  afterSnapshot  Json?
+  metadata       Json?
+
+  @@index([tenantId, createdAt])
+  @@index([actorUserId])
+  @@map("platform_audit_logs")
+}
+
+/// Journal de control tenant-scoped: mismo protocolo claim/lease/retry que
+/// SessionRevocation/PrincipalRevocation, copiado literalmente y adaptado.
+model TenantRevocation {
+  controlId      String           @id @default(cuid())
+  tenantId       String
+  tenant         Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  accessEpoch    Int
+  reason         RevocationReason
+  status         RevocationStatus @default(PENDING)
+  attempts       Int              @default(0)
+  leaseOwner     String?
+  leaseExpiresAt DateTime?
+  processedAt    DateTime?
+  createdAt      DateTime         @default(now())
+
+  @@unique([tenantId, accessEpoch])
+  @@index([status, leaseExpiresAt])
+  @@index([createdAt])
+  @@map("tenant_revocations")
 }
 
 // Infraestructura

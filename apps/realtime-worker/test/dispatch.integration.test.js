@@ -17,10 +17,10 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const within = (promise, ms, label) => Promise.race([promise, sleep(ms).then(() => { throw new Error(label); })]);
 
 async function token(user) {
-  return encode({ secret: authSecret, token: { id: user.id, sub: user.id, tenantId: user.tenantId, authEpoch: user.authEpoch, sessionId: `session-${user.id}`, jti: `session-${user.id}`, principalKind: 'USER' } });
+  return encode({ secret: authSecret, token: { id: user.id, sub: user.id, tenantId: user.tenantId, tenantAccessEpoch: 0, authEpoch: user.authEpoch, sessionId: `session-${user.id}`, jti: `session-${user.id}`, principalKind: 'USER' } });
 }
 async function makeUser(tenant, suffix) {
-  return prisma.usuario.create({ data: { tenantId: tenant.id, email: `${suffix}@example.test`, rut: `r-${suffix}`, rol: RolUsuario.ADMIN, nombre: suffix, telefono: '1', emailVerificado: true } });
+  return prisma.usuario.create({ data: { tenantId: tenant.id, email: `${suffix}@example.test`, rut: `r-${suffix}`, rol: RolUsuario.ADMIN, nombre: suffix, telefono: '1', emailVerificado: true, accountState: 'ACTIVE' } });
 }
 async function connect(accessToken) {
   const socket = io(base, { path: '/socket.io/', transports: ['websocket'], auth: { token: accessToken }, reconnection: false });
@@ -66,7 +66,7 @@ test.after(async () => { if (worker && !worker.killed) { const exited = once(wor
 
 test('a materialized EventDelivery is dispatched to /internal/events and reaches a subscribed socket', async () => {
   const suffix = `${Date.now()}-dispatch`;
-  const tenant = await prisma.tenant.create({ data: { slug: `dispatch-${suffix}`, nombre: 'Dispatch' } });
+  const tenant = await prisma.tenant.create({ data: { status: 'ACTIVE', slug: `dispatch-${suffix}`, nombre: 'Dispatch' } });
   const user = await makeUser(tenant, suffix);
   const socket = await connect(await token(user));
   const ack = await subscribe(socket, { schemaVersion: 1, requestId: 'sub-1', scopeType: 'tickets' });
@@ -94,7 +94,7 @@ test('a materialized EventDelivery is dispatched to /internal/events and reaches
 
 test('a 409 from /internal/events (malformed destinationKey) is a terminal error and dead-letters immediately, without retrying', async () => {
   const suffix = `${Date.now()}-terminal`;
-  const tenant = await prisma.tenant.create({ data: { slug: `terminal-${suffix}`, nombre: 'Terminal' } });
+  const tenant = await prisma.tenant.create({ data: { status: 'ACTIVE', slug: `terminal-${suffix}`, nombre: 'Terminal' } });
   // destinationKey/orderingKey must be unique per run: a DEAD_LETTER row
   // permanently blocks its (sink,destinationKey,orderingKey) group (by
   // design, see claimDeliveries), so a fixed literal here would only pass
@@ -114,7 +114,7 @@ test('a 409 from /internal/events (malformed destinationKey) is a terminal error
 
 test('a later ordering key in the same group is blocked while an earlier version is undelivered, and does not block other groups', async () => {
   const suffix = `${Date.now()}-fifo`;
-  const tenant = await prisma.tenant.create({ data: { slug: `fifo-${suffix}`, nombre: 'FIFO' } });
+  const tenant = await prisma.tenant.create({ data: { status: 'ACTIVE', slug: `fifo-${suffix}`, nombre: 'FIFO' } });
   const destinationKey = `tenant:${tenant.id}:tickets`;
 
   const first = await makeOutboxRow(tenant, { suffix: `${suffix}-1`, version: 1, destinationKey, orderingKey: 'TICKET:fifo' });

@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import { PrismaClient, RolUsuario } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 
@@ -7,6 +8,7 @@ import {
   DEFAULT_TENANT_SLUG,
 } from '../packages/realtime-server/src/constants';
 import { seedBaseCatalog } from '../packages/realtime-server/src/catalog-template';
+import { solidColorPng1x1 } from '../packages/realtime-server/src/branding-seed-assets';
 
 const prisma = new PrismaClient();
 
@@ -33,6 +35,39 @@ async function main() {
       nombre: DEFAULT_TENANT_NAME,
       activo: true,
     },
+  });
+
+  // Identidad visual INACAP publicada y cuotas explícitas para el tenant por
+  // defecto (Dashboard Super Admin: TenantBranding/TenantQuota nunca ilimitados).
+  // El logo se genera in-process (bootstrap controlado), nunca desde una ruta
+  // de filesystem leída en runtime.
+  const defaultLogoBytes = solidColorPng1x1(0xdc, 0x26, 0x26);
+  const defaultLogoSha256 = createHash('sha256').update(defaultLogoBytes).digest('hex');
+  const defaultLogoAsset = await prisma.tenantBrandingAsset.upsert({
+    where: { tenantId_sha256: { tenantId: tenant.id, sha256: defaultLogoSha256 } },
+    update: {},
+    create: {
+      tenantId: tenant.id,
+      sha256: defaultLogoSha256,
+      mimeType: 'image/png',
+      bytes: defaultLogoBytes,
+      byteLength: defaultLogoBytes.length,
+    },
+  });
+  await prisma.tenantBranding.upsert({
+    where: { tenantId: tenant.id },
+    update: {},
+    create: {
+      tenantId: tenant.id,
+      primaryColor: '#DC2626',
+      accentColor: '#1F2937',
+      logoAssetId: defaultLogoAsset.id,
+    },
+  });
+  await prisma.tenantQuota.upsert({
+    where: { tenantId: tenant.id },
+    update: {},
+    create: { tenantId: tenant.id, maxAdmins: 5, maxSupportUsers: 10, maxEquipment: 500, maxSpaces: 50 },
   });
 
   const adminExistente = await prisma.usuario.findFirst({

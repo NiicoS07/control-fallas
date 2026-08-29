@@ -1,12 +1,18 @@
+import { createHash } from 'crypto';
 import { PrismaClient } from '@prisma/client';
 
 import { seedBaseCatalog } from '../packages/realtime-server/src/catalog-template';
+import { solidColorPng1x1 } from '../packages/realtime-server/src/branding-seed-assets';
 
 const prisma = new PrismaClient();
 
 const ACCEPTANCE_TENANTS = [
-  { id: 'tenant_acceptance_alpha', slug: 'acceptance-alpha', nombre: 'Acceptance Alpha' },
-  { id: 'tenant_acceptance_beta', slug: 'acceptance-beta', nombre: 'Acceptance Beta' },
+  {
+    id: 'tenant_acceptance_alpha', slug: 'acceptance-alpha', nombre: 'Acceptance Alpha', logoColor: [0x1f, 0x29, 0x37] as const,
+  },
+  {
+    id: 'tenant_acceptance_beta', slug: 'acceptance-beta', nombre: 'Acceptance Beta', logoColor: [0x0e, 0x76, 0x49] as const,
+  },
 ] as const;
 
 async function catalogSnapshot(tenantId: string) {
@@ -37,7 +43,39 @@ async function main() {
     await prisma.tenant.upsert({
       where: { id: tenant.id },
       update: { slug: tenant.slug, nombre: tenant.nombre, activo: true },
-      create: { ...tenant, activo: true },
+      create: { id: tenant.id, slug: tenant.slug, nombre: tenant.nombre, activo: true },
+    });
+    // Branding/cuotas propios por tenant de aceptación, distintos del tenant
+    // por defecto, para probar aislamiento (Dashboard Super Admin). El logo se
+    // genera in-process (bootstrap controlado), con hash distinto por tenant.
+    const [r, g, b] = tenant.logoColor;
+    const logoBytes = solidColorPng1x1(r, g, b);
+    const logoSha256 = createHash('sha256').update(logoBytes).digest('hex');
+    const logoAsset = await prisma.tenantBrandingAsset.upsert({
+      where: { tenantId_sha256: { tenantId: tenant.id, sha256: logoSha256 } },
+      update: {},
+      create: {
+        tenantId: tenant.id,
+        sha256: logoSha256,
+        mimeType: 'image/png',
+        bytes: logoBytes,
+        byteLength: logoBytes.length,
+      },
+    });
+    await prisma.tenantBranding.upsert({
+      where: { tenantId: tenant.id },
+      update: {},
+      create: {
+        tenantId: tenant.id,
+        primaryColor: '#1F2937',
+        accentColor: '#DC2626',
+        logoAssetId: logoAsset.id,
+      },
+    });
+    await prisma.tenantQuota.upsert({
+      where: { tenantId: tenant.id },
+      update: {},
+      create: { tenantId: tenant.id, maxAdmins: 3, maxSupportUsers: 5, maxEquipment: 100, maxSpaces: 20 },
     });
     await prisma.$transaction((tx) => seedBaseCatalog(tx, tenant.id));
   }

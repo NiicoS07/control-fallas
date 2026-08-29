@@ -34,9 +34,9 @@ export async function POST(request: NextRequest) {
     return jsonError(new ApiError(401, 'AUTH_REQUIRED', 'Credenciales incorrectas'));
   }
   const tenant = user.tenantId
-    ? await prisma.tenant.findUnique({ where: { id: user.tenantId }, select: { slug: true, activo: true } })
+    ? await prisma.tenant.findUnique({ where: { id: user.tenantId }, select: { slug: true, status: true, accessEpoch: true } })
     : null;
-  if (!user.activo || !user.emailVerificado || !tenant?.activo) {
+  if (user.accountState !== 'ACTIVE' || !user.emailVerificado || tenant?.status !== 'ACTIVE') {
     return jsonError(new ApiError(401, 'PRINCIPAL_INACTIVE', 'Credenciales incorrectas'));
   }
 
@@ -51,6 +51,7 @@ export async function POST(request: NextRequest) {
         kind: 'USER',
         id: user.id,
         tenantId: user.tenantId,
+        tenantAccessEpoch: tenant.accessEpoch,
         role: user.rol,
         authEpoch: user.authEpoch,
         email: user.email,
