@@ -3,6 +3,14 @@ import * as path from 'path';
 import Store from 'electron-store';
 import { io, Socket } from 'socket.io-client';
 import { randomUUID } from 'crypto';
+import * as dotenv from 'dotenv';
+
+// The renderer bundle reads .env at webpack build time; the main process
+// only sees real OS environment variables unless it loads .env itself.
+// Without this, CONTROL_FALLAS_API_URL silently falls back to the dev
+// default (localhost:3000) even when .env sets it, since nothing else in
+// this process ever parses the file.
+dotenv.config({ path: path.join(__dirname, '..', '..', '.env') });
 
 // Configurar store para persistencia
 const store = new Store();
@@ -150,7 +158,11 @@ ipcMain.handle('control-fallas:invoke', async (_event, operationId: string, inpu
     return principal;
   }
   if (operationId === 'auth.logout') { realtimeSocket?.disconnect(); clearSession(); }
-  return payload;
+  // Most REST routes wrap their body as { data, meta } (jsonSuccess/successOutcome);
+  // a few (e.g. GET /api/tickets) return a raw array. Unwrap the envelope so the
+  // renderer sees the same shape regardless of which helper the route used.
+  const isEnvelope = payload && typeof payload === 'object' && !Array.isArray(payload) && 'data' in payload && 'meta' in payload;
+  return isEnvelope ? payload.data : payload;
 });
 
 function createWindow() {
