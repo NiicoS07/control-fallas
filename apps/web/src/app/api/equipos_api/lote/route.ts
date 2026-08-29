@@ -8,6 +8,7 @@ import {
 } from '@/lib/api/realtime-events';
 import { authorize, requireTenant } from '@/lib/auth/authorize';
 import { authenticateRequest } from '@/lib/auth/session';
+import { assertQuotaAvailable } from '@/lib/platform/quotas';
 import { generarCodigoQR } from '@/lib/qr';
 
 export async function POST(req: NextRequest) {
@@ -42,6 +43,8 @@ export async function POST(req: NextRequest) {
           const count = await tx.equipo.count({ where: { tenantId, tipoId, aulaId } });
           if (count + cantidad > type.maxPorAula) throw new ApiError(409, 'CONFLICT', 'Cupo de aula excedido');
         }
+        await assertQuotaAvailable(tx, { tenantId, dimension: 'EQUIPMENT', delta: cantidad });
+
         const batch = await tx.loteRegistro.create({ data: { tenantId, etiqueta: `L-${context.commandId}` } });
         const records = Array.from({ length: cantidad }, (_, index) => ({ tenantId, tipoId, marcaId, modeloId,
           estadoOperativo: Object.values(EstadoOperativo).includes(body.estadoOperativo) ? body.estadoOperativo : EstadoOperativo.INACTIVO,

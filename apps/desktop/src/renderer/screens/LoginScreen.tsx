@@ -4,9 +4,10 @@ import { invoke } from '../lib/ipc';
 
 interface LoginScreenProps {
   onLogin: (user: any) => void;
+  notice?: string | null;
 }
 
-function LoginScreen({ onLogin }: LoginScreenProps) {
+function LoginScreen({ onLogin, notice }: LoginScreenProps) {
   const [formData, setFormData] = useState({
     username: '',
     password: '',
@@ -138,9 +139,9 @@ function LoginScreen({ onLogin }: LoginScreenProps) {
                 </div>
               </div>
 
-              {error && (
+              {(error || notice) && (
                 <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 shadow-sm">
-                  {error}
+                  {error || notice}
                 </div>
               )}
 

@@ -9,7 +9,7 @@ import 'api_service.dart';
 
 typedef QueryInvalidator =
     Future<void> Function(Set<String> queryKeys, bool dirtyAll);
-typedef SessionRevokedHandler = Future<void> Function();
+typedef SessionRevokedHandler = Future<void> Function(String? reason);
 typedef SensitiveCacheClearer = Future<void> Function();
 
 class _ScopeRegistration {
@@ -255,10 +255,16 @@ class RealtimeService with WidgetsBindingObserver {
         );
     });
     socket.on('session.revoked', (payload) {
-      if (payload is List && payload.isNotEmpty && payload.last is Function) {
-        (payload.last as Function).call({'schemaVersion': 1, 'received': true});
+      Map? data;
+      if (payload is List && payload.isNotEmpty) {
+        if (payload.last is Function) {
+          (payload.last as Function).call({'schemaVersion': 1, 'received': true});
+        }
+        if (payload.first is Map) data = payload.first as Map;
+      } else if (payload is Map) {
+        data = payload;
       }
-      unawaited(_handleSessionRevoked());
+      unawaited(_handleSessionRevoked(data?['reason'] as String?));
     });
     socket.on('realtime.config.changed', (_) => unawaited(refreshConfig()));
     socket.onConnectError((error) {
@@ -374,9 +380,9 @@ class RealtimeService with WidgetsBindingObserver {
     socket?.dispose();
   }
 
-  Future<void> _handleSessionRevoked() async {
+  Future<void> _handleSessionRevoked([String? reason]) async {
     await endSession();
-    await _sessionRevokedHandler?.call();
+    await _sessionRevokedHandler?.call(reason);
   }
 
   void _startRestPolling() {

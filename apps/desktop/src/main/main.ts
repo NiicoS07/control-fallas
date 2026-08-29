@@ -101,7 +101,7 @@ function connectRealtime() {
       mainWindow?.webContents.send('control-fallas:invalidation', frame);
     } catch { emitStatus('ERROR', 'INVALID_EVENT_FRAME'); }
   });
-  realtimeSocket.on('session.revoked', () => { clearSession(); realtimeSocket?.disconnect(); mainWindow?.webContents.send('control-fallas:session-revoked'); });
+  realtimeSocket.on('session.revoked', (payload: any) => { clearSession(); realtimeSocket?.disconnect(); mainWindow?.webContents.send('control-fallas:session-revoked', payload?.reason === 'TENANT_SUSPENDED' ? 'TENANT_SUSPENDED' : 'REVOKED'); });
 }
 
 async function refreshLifecycle() {

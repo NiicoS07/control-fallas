@@ -19,8 +19,8 @@ contextBridge.exposeInMainWorld('controlFallas', {
     ipcRenderer.on('control-fallas:realtime-status', handler);
     return () => ipcRenderer.removeListener('control-fallas:realtime-status', handler);
   },
-  onSessionRevoked: (listener: () => void) => {
-    const handler = () => listener();
+  onSessionRevoked: (listener: (reason: 'TENANT_SUSPENDED' | 'REVOKED') => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, reason: 'TENANT_SUSPENDED' | 'REVOKED') => listener(reason);
     ipcRenderer.on('control-fallas:session-revoked', handler);
     return () => ipcRenderer.removeListener('control-fallas:session-revoked', handler);
   },
@@ -32,7 +32,7 @@ declare global {
       invoke(operationId: string, input?: unknown): Promise<unknown>;
       onInvalidation(listener: (frame: unknown) => void): () => void;
       onRealtimeStatus(listener: (status: unknown) => void): () => void;
-      onSessionRevoked(listener: () => void): () => void;
+      onSessionRevoked(listener: (reason: 'TENANT_SUSPENDED' | 'REVOKED') => void): () => void;
     };
   }
 }

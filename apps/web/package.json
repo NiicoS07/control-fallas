@@ -16,7 +16,8 @@
     "test:auth-integration": "cross-env NODE_ENV=test tsx --test tests/auth-integration.test.ts",
     "test:realtime-journal": "cross-env NODE_ENV=test tsx --test tests/realtime-journal.test.ts",
     "test:platform-state-machine": "cross-env NODE_ENV=test tsx --test tests/platform-state-machine.test.ts",
-    "test:branding-integration": "cross-env NODE_ENV=test tsx --test tests/branding-integration.test.ts"
+    "test:branding-integration": "cross-env NODE_ENV=test tsx --test tests/branding-integration.test.ts",
+    "test:quota-guard": "cross-env NODE_ENV=test tsx --test tests/quota-guard.test.ts"
   },
   "prisma": {
     "seed": "tsx ../../prisma/seed.ts"

@@ -10,6 +10,7 @@ import { authorize, requireTenant } from '@/lib/auth/authorize';
 import { hashAuthToken, normalizeEmail } from '@/lib/auth/crypto';
 import { materializeAuthMail } from '@/lib/auth/mail-delivery';
 import { authenticateRequest } from '@/lib/auth/session';
+import { assertQuotaAvailable } from '@/lib/platform/quotas';
 import { prisma } from '@/lib/prisma';
 
 export async function GET(request: NextRequest) {
@@ -78,6 +79,12 @@ export async function POST(request: NextRequest) {
         ) {
           throw new ApiError(409, 'CONFLICT', 'Ya existe un usuario con este RUT');
         }
+
+        await assertQuotaAvailable(tx, {
+          tenantId,
+          dimension: rol === RolUsuario.ADMIN ? 'ADMINS' : 'SUPPORT_USERS',
+          delta: 1,
+        });
 
         const token = randomBytes(32).toString('hex');
         const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000);

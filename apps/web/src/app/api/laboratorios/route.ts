@@ -7,6 +7,7 @@ import {
 } from '@/lib/api/realtime-events';
 import { authorize, requireTenant } from '@/lib/auth/authorize';
 import { authenticateRequest } from '@/lib/auth/session';
+import { assertQuotaAvailable } from '@/lib/platform/quotas';
 import { prisma } from '@/lib/prisma';
 
 export const dynamic = 'force-dynamic';
@@ -23,6 +24,7 @@ export async function POST(req: NextRequest) {
     return withIdempotency({ request: req, routeId: 'lab.create', principalKind: PrincipalKind.USER, principalId: principal.id, body,
       execute: async (tx, context) => {
         if (typeof body.nombre !== 'string' || !body.nombre.trim()) throw new ApiError(400, 'BAD_REQUEST', 'nombre es obligatorio');
+        await assertQuotaAvailable(tx, { tenantId, dimension: 'SPACES', delta: 1 });
         const created = await tx.laboratorio.create({ data: { tenantId, nombre: body.nombre.trim(), numero: body.numero ? String(body.numero) : null } });
         await emitDomainEvents(tx, tenantId, context, actorFromPrincipal(principal), [{
           aggregateType: AggregateType.LABORATORY, aggregateId: String(created.id), aggregateVersion: created.version,

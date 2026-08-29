@@ -78,6 +78,33 @@ test('revocation records the ack and disconnects the matching session', async ()
   assert.equal((await prisma.sessionRevocation.findUniqueOrThrow({where:{controlId:revocation.controlId}})).status,'PROCESSED');
 });
 
+test('a tenant revocation disconnects every socket for that tenant and none from another tenant', async () => {
+  const suffix=`${Date.now()}-tenant-revoke`;
+  const [tenantA,tenantB]=await Promise.all(['a','b'].map(name=>prisma.tenant.create({data:{status:'ACTIVE',slug:`ws-tr-${name}-${suffix}`,nombre:name}})));
+  const [userA1,userA2,userB]=await Promise.all([makeUser(tenantA,`a1-${suffix}`),makeUser(tenantA,`a2-${suffix}`),makeUser(tenantB,`b-${suffix}`)]);
+  const [socketA1,socketA2,socketB]=await Promise.all([connect(await token(userA1)),connect(await token(userA2)),connect(await token(userB))]);
+  let revokedPayload; socketA1.on('session.revoked',(frame,ack)=>{revokedPayload=frame; ack();}); socketA2.on('session.revoked',(_frame,ack)=>ack());
+  const disconnectedA1=once(socketA1,'disconnect'); const disconnectedA2=once(socketA2,'disconnect');
+  let disconnectedB=false; socketB.once('disconnect',()=>{disconnectedB=true;});
+  const revocation=await prisma.tenantRevocation.create({data:{tenantId:tenantA.id,accessEpoch:1,reason:'TENANT_SUSPENDED'}});
+  await within(disconnectedA1,4_000,'tenant A socket 1 was not disconnected'); await within(disconnectedA2,4_000,'tenant A socket 2 was not disconnected');
+  await sleep(500); assert.equal(disconnectedB,false); socketB.close();
+  assert.equal(revokedPayload.reason,'TENANT_SUSPENDED'); assert.equal(revokedPayload.tenantAccessEpoch,1); assert.equal(revokedPayload.schemaVersion,1);
+  let result; for(let i=0;i<30 && !result;i++){ result=await prisma.socketRevocationResult.findUnique({where:{controlId_sessionId:{controlId:revocation.controlId,sessionId:`session-${userA1.id}`}}}); if(!result) await sleep(100); } assert.ok(result?.ackedAt); assert.ok(result?.disconnectedAt);
+  assert.equal((await prisma.tenantRevocation.findUniqueOrThrow({where:{controlId:revocation.controlId}})).status,'PROCESSED');
+});
+
+test('worker processes a tenant revocation exactly once even if inserted while claimed by a stale lease', async () => {
+  const suffix=`${Date.now()}-tenant-idempotent`; const tenant=await prisma.tenant.create({data:{status:'ACTIVE',slug:`ws-tri-${suffix}`,nombre:'Idem'}}); const user=await makeUser(tenant,suffix); const socket=await connect(await token(user));
+  socket.on('session.revoked',(_frame,ack)=>ack()); const disconnected=once(socket,'disconnect');
+  const revocation=await prisma.tenantRevocation.create({data:{tenantId:tenant.id,accessEpoch:1,reason:'TENANT_SUSPENDED',status:'PROCESSING',leaseOwner:'crashed-worker',leaseExpiresAt:new Date(Date.now()-1_000)}});
+  await within(disconnected,4_000,'revoked socket was not disconnected');
+  await sleep(1_500);
+  const results=await prisma.socketRevocationResult.findMany({where:{controlId:revocation.controlId}});
+  assert.equal(results.length,1);
+  assert.equal((await prisma.tenantRevocation.findUniqueOrThrow({where:{controlId:revocation.controlId}})).status,'PROCESSED');
+});
+
 test('rest_only respects effectiveAt and resumes when durable config switches to socket', async () => {
   const suffix=`${Date.now()}-config`; const tenant=await prisma.tenant.create({data:{ status: 'ACTIVE',slug:`ws-${suffix}`,nombre:'Config'}}); const user=await makeUser(tenant,suffix); const socket=await connect(await token(user)); await subscribe(socket,{schemaVersion:1,requestId:'config-sub',scopeType:'tickets'});
   await setConfig('rest_only',new Date(Date.now()+3_000)); const future=envelopeFor(tenant.id,`future-${suffix}`,1); const beforeEffectiveAt=within(once(socket,'domain.event'),3_000,'future effectiveAt blocked dispatch'); assert.equal((await sendEnvelope(future.envelope)).status,202); await beforeEffectiveAt;

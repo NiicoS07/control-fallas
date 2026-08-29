@@ -16,6 +16,7 @@ interface User {
 function App() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const checkSavedSession = useCallback(async () => {
     try {
@@ -38,9 +39,13 @@ function App() {
     checkSavedSession();
   }, [checkSavedSession]);
 
-  useEffect(() => window.controlFallas.onSessionRevoked(() => setUser(null)), []);
+  useEffect(() => window.controlFallas.onSessionRevoked((reason) => {
+    setUser(null);
+    setNotice(reason === 'TENANT_SUSPENDED' ? 'Institución no disponible' : null);
+  }), []);
 
   const handleLogin = useCallback(async (userData: User) => {
+    setNotice(null);
     setUser(userData);
   }, []);
 
@@ -82,7 +87,7 @@ function App() {
       {user ? (
         <MainScreen key={user.id} user={user} onLogout={handleLogout} />
       ) : (
-        <LoginScreen onLogin={handleLogin} />
+        <LoginScreen onLogin={handleLogin} notice={notice} />
       )}
     </div>
   );

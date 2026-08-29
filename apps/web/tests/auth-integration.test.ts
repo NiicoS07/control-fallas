@@ -28,6 +28,7 @@ import { prisma } from '../src/lib/prisma';
 import { PATCH as assignTicket } from '../src/app/api/tickets/[id]/asignar/route';
 import { POST as createTicket } from '../src/app/api/tickets/route';
 import { POST as activateAccount } from '../src/app/api/auth/activate/route';
+import { POST as renewRoute } from '../src/app/api/auth/renew/route';
 import { POST as resetPassword } from '../src/app/api/auth/reset-password/route';
 import { POST as changePassword } from '../src/app/api/auth/change-password/route';
 import { PATCH as legacyTicketStatus } from '../src/app/api/tickets/[id]/status/route';
@@ -386,6 +387,70 @@ test('database-backed replay, collision, in-flight, mail dedupe and revocation s
     await prisma.ticket.deleteMany({ where: { tenantId: tenant.id } });
     await prisma.auditLog.deleteMany({ where: { tenantId: tenant.id } });
     await prisma.usuario.deleteMany({ where: { id: { in: [user.id, secondUser.id] } } });
+    await prisma.tenant.delete({ where: { id: tenant.id } });
+  }
+});
+
+test('a suspended tenant blocks renew via REST immediately, independent of the realtime worker', async () => {
+  // No realtime-worker process is started anywhere in this suite: the worker
+  // only cuts sockets that are already connected. This proves the REST
+  // boundary itself (ticket 2's assertTenantAccessible, exercised through the
+  // real /api/auth/renew route) rejects a suspended tenant on its own, with
+  // nothing running that could be mistaken for the worker doing the blocking.
+  const suffix = `auth-tenant-suspend-${Date.now()}-${process.pid}`;
+  const tenant = await prisma.tenant.create({
+    data: { status: TenantStatus.ACTIVE, slug: `auth-ts-${suffix}`, nombre: `Suspend ${suffix}` },
+  });
+  const user = await prisma.usuario.create({
+    data: {
+      tenantId: tenant.id,
+      email: `${suffix}@example.test`,
+      rut: `rut-${suffix}`,
+      rol: RolUsuario.ADMIN,
+      nombre: suffix,
+      telefono: '1',
+      emailVerificado: true,
+      accountState: UserAccountState.ACTIVE,
+    },
+  });
+  try {
+    const issueSession = () => issueAccessSession({
+      kind: 'USER',
+      id: user.id,
+      tenantId: tenant.id,
+      tenantAccessEpoch: 0,
+      role: user.rol,
+      authEpoch: user.authEpoch,
+      email: user.email,
+    });
+    const renewRequest = (accessToken: string) => new NextRequest('http://localhost/api/auth/renew', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json', 'idempotency-key': randomUUID() },
+      body: '{}',
+    });
+    const activeSession = await issueSession();
+    assert.equal((await renewRoute(renewRequest(activeSession.accessToken))).status, 200);
+
+    await prisma.tenant.update({ where: { id: tenant.id }, data: { status: TenantStatus.SUSPENDED, accessEpoch: { increment: 1 } } });
+    const suspendedSession = await issueSession();
+    const suspended = await renewRoute(renewRequest(suspendedSession.accessToken));
+    assert.equal(suspended.status, 401);
+    assert.equal((await suspended.json()).error?.code, 'TENANT_SUSPENDED');
+
+    await prisma.tenant.update({ where: { id: tenant.id }, data: { status: TenantStatus.ACTIVE } });
+    // suspendedSession was minted with tenantAccessEpoch 0, which is now stale
+    // (the SUSPENDED update above bumped accessEpoch) — reactivating the
+    // tenant must not let that stale token slip back in.
+    const staleEpoch = await renewRoute(renewRequest(suspendedSession.accessToken));
+    assert.equal(staleEpoch.status, 401);
+    assert.equal((await staleEpoch.json()).error?.code, 'TENANT_ACCESS_STALE');
+  } finally {
+    await prisma.idempotencyRecord.deleteMany({ where: { principalId: user.id } });
+    await prisma.sessionRevocation.deleteMany({ where: { principalId: user.id } });
+    await prisma.eventDelivery.deleteMany({ where: { event: { tenantId: tenant.id } } });
+    await prisma.domainEvent.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.auditLog.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.usuario.delete({ where: { id: user.id } });
     await prisma.tenant.delete({ where: { id: tenant.id } });
   }
 });

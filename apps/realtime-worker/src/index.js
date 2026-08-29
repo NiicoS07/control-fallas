@@ -23,10 +23,11 @@ const dispatchUrl = process.env.CF_INTERNAL_EVENTS_URL || `http://localhost:${po
 const dispatchLeaseMs = 15_000;
 const dispatchBatchSize = 25;
 const socketsByPrincipal = new Map();
+const socketsByTenant = new Map();
 let ready = false;
 let currentConfig;
 let dispatchWarned = false;
-let metrics = { accepted: 0, rejected: 0, emitted: 0, retries: 0, revocations: 0, dispatched: 0, dispatchRetries: 0, dispatchDeadLetter: 0, backlog: {} };
+let metrics = { accepted: 0, rejected: 0, emitted: 0, retries: 0, revocations: 0, tenantRevocations: 0, dispatched: 0, dispatchRetries: 0, dispatchDeadLetter: 0, backlog: {} };
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 const room = (tenantId, scope, resourceId) => resourceId ? `tenant:${tenantId}:${scope}:${resourceId}` : `tenant:${tenantId}:${scope}`;
@@ -99,9 +100,10 @@ io.use(authenticate);
 io.on('connection', socket => {
   const p=socket.data.principal; const automatic=[p.role==='ADMIN' ? room(p.tenantId,'role','admin') : p.role==='SOPORTE_TECNICO' ? room(p.tenantId,'role','support') : null, room(p.tenantId,p.kind==='USER'?'user':'credential',p.id)].filter(Boolean); socket.join(automatic);
   const principalKey=`${p.tenantId}:${p.kind}:${p.id}`; if (!socketsByPrincipal.has(principalKey)) socketsByPrincipal.set(principalKey,new Set()); socketsByPrincipal.get(principalKey).add(socket);
+  if (!socketsByTenant.has(p.tenantId)) socketsByTenant.set(p.tenantId,new Set()); socketsByTenant.get(p.tenantId).add(socket);
   socket.on('scope.subscribe', async (message, ack=()=>{}) => { try { if (!message || message.schemaVersion!==1 || !allowed.has(message.scopeType) || (resourceScopes.has(message.scopeType) !== Boolean(message.resourceId))) return ack({schemaVersion:1,requestId:message?.requestId,accepted:false,required:false,queryKeys:[],reason:'BAD_REQUEST'}); if (message.resourceId && !await resourceExists(p.tenantId,message.scopeType,String(message.resourceId))) return ack({schemaVersion:1,requestId:message.requestId,accepted:false,required:false,queryKeys:[],reason:'NOT_FOUND'}); const canonicalScope=room(p.tenantId,message.scopeType,message.resourceId); socket.join(canonicalScope); ack({schemaVersion:1,requestId:message.requestId,accepted:true,canonicalScope,required:false,queryKeys:[]}); } catch { ack({schemaVersion:1,requestId:message?.requestId,accepted:false,required:false,queryKeys:[],reason:'BAD_REQUEST'}); } });
   socket.on('scope.unsubscribe',(m,ack=()=>{}) => { const prefix=`tenant:${p.tenantId}:`; if (!m || m.schemaVersion!==1 || typeof m.canonicalScope!=='string' || !m.canonicalScope.startsWith(prefix)) return ack({schemaVersion:1,requestId:m?.requestId,accepted:false,reason:'BAD_REQUEST'}); socket.leave(m.canonicalScope); ack({schemaVersion:1,requestId:m.requestId,accepted:true}); });
-  socket.on('disconnect',()=>{ const set=socketsByPrincipal.get(principalKey); set?.delete(socket); if (!set?.size) socketsByPrincipal.delete(principalKey); });
+  socket.on('disconnect',()=>{ const set=socketsByPrincipal.get(principalKey); set?.delete(socket); if (!set?.size) socketsByPrincipal.delete(principalKey); const tenantSet=socketsByTenant.get(p.tenantId); tenantSet?.delete(socket); if (!tenantSet?.size) socketsByTenant.delete(p.tenantId); });
 });
 
 async function emitBatch() { if (currentConfig?.mode === 'rest_only' && currentConfig.effectiveAt <= new Date()) return; const owner=randomUUID(); const rows=await prisma.$queryRawUnsafe(`WITH c AS (
@@ -125,6 +127,14 @@ async function emitBatch() { if (currentConfig?.mode === 'rest_only' && currentC
 // like deactivation) killed every socket for the user on every renewal,
 // including the one already reconnected under the brand-new session.
 async function revoke() { const owner=randomUUID(); for (const table of ['sessionRevocation','principalRevocation']) { const rows=await prisma[table].findMany({where:{OR:[{status:'PENDING'},{status:'PROCESSING',leaseExpiresAt:{lt:new Date()}}]},take:25}); for(const r of rows){ await prisma[table].update({where:{controlId:r.controlId},data:{status:'PROCESSING',attempts:{increment:1},leaseOwner:owner,leaseExpiresAt:new Date(Date.now()+leaseMs)}}); const key=`${r.tenantId}:${r.principalKind}:${r.principalId}`; const targets=[...(socketsByPrincipal.get(key)||[])].filter(socket=>table!=='sessionRevocation'||socket.data.principal.sessionId===r.sessionId); for(const socket of targets){ const ackedAt=await new Promise(resolve=>socket.timeout(2000).emit('session.revoked',{schemaVersion:1,controlId:r.controlId,authEpoch:r.authEpoch,reason:r.reason},error=>resolve(error?null:new Date()))); socket.disconnect(true); await prisma.socketRevocationResult.upsert({where:{controlId_sessionId:{controlId:r.controlId,sessionId:socket.data.principal.sessionId}},create:{controlId:r.controlId,sessionId:socket.data.principal.sessionId,ackedAt,disconnectedAt:new Date()},update:{ackedAt,disconnectedAt:new Date()}}); } await prisma[table].update({where:{controlId:r.controlId},data:{status:'PROCESSED',processedAt:new Date(),leaseOwner:null,leaseExpiresAt:null}}); metrics.revocations++; } } }
+
+// TenantRevocation: same claim/lease/retry protocol as sessionRevocation /
+// principalRevocation above, copied literally, but the fan-out target is
+// every socket for the tenant (via socketsByTenant) across ALL principals —
+// closer to principalRevocation's "disconnect everything" semantics, just
+// scoped by tenantId instead of a single principalId. One row revokes the
+// whole tenant: no per-user authEpoch bump, no N revocation rows.
+async function revokeTenants() { const owner=randomUUID(); const rows=await prisma.tenantRevocation.findMany({where:{OR:[{status:'PENDING'},{status:'PROCESSING',leaseExpiresAt:{lt:new Date()}}]},take:25}); for(const r of rows){ await prisma.tenantRevocation.update({where:{controlId:r.controlId},data:{status:'PROCESSING',attempts:{increment:1},leaseOwner:owner,leaseExpiresAt:new Date(Date.now()+leaseMs)}}); const targets=[...(socketsByTenant.get(r.tenantId)||[])]; for(const socket of targets){ const p=socket.data.principal; const ackedAt=await new Promise(resolve=>socket.timeout(2000).emit('session.revoked',{schemaVersion:1,controlId:r.controlId,authEpoch:p.authEpoch,reason:r.reason,tenantAccessEpoch:r.accessEpoch},error=>resolve(error?null:new Date()))); socket.disconnect(true); await prisma.socketRevocationResult.upsert({where:{controlId_sessionId:{controlId:r.controlId,sessionId:p.sessionId}},create:{controlId:r.controlId,sessionId:p.sessionId,ackedAt,disconnectedAt:new Date()},update:{ackedAt,disconnectedAt:new Date()}}); } await prisma.tenantRevocation.update({where:{controlId:r.controlId},data:{status:'PROCESSED',processedAt:new Date(),leaseOwner:null,leaseExpiresAt:null}}); metrics.tenantRevocations++; metrics.tenantRevocationLagMs=Date.now()-new Date(r.createdAt).getTime(); if(r.attempts>1) metrics.tenantRevocationRetries=(metrics.tenantRevocationRetries||0)+1; } }
 
 // Outbox -> POST /internal/events bridge (ticket 10): claims materialized
 // EventDelivery rows (written by mutation producers, ticket 3) the same way
@@ -274,7 +284,7 @@ async function refreshBacklogMetrics() {
   for (const r of rows) { backlog[r.sink] = backlog[r.sink] || {}; backlog[r.sink][r.status] = r._count._all; }
   metrics.backlog = backlog;
 }
-async function tick(){ try { await prisma.$queryRaw`SELECT 1`; currentConfig=await prisma.realtimeConfig.upsert({where:{id:'default'},create:{id:'default',configVersion,mode:realtimeMode,effectiveAt:new Date(effectiveAt)},update:{}}); ready=true; await emitBatch(); await revoke(); await dispatchOutbox('SOCKET'); const fcmBacklog=await prisma.eventDelivery.count({where:{sink:'FCM',status:{in:['PENDING','PROCESSING']}}}); if(fcmBacklog>0&&!hasFcmCredentials()) throw new Error('FCM_CREDENTIALS_MISSING'); await dispatchFcm(); await refreshBacklogMetrics(); await prisma.socketNonce.deleteMany({where:{expiresAt:{lt:new Date()}}}); } catch (error) { ready=false; console.error('realtime loop unavailable', error?.code || error?.message || 'UNKNOWN'); } }
+async function tick(){ try { await prisma.$queryRaw`SELECT 1`; currentConfig=await prisma.realtimeConfig.upsert({where:{id:'default'},create:{id:'default',configVersion,mode:realtimeMode,effectiveAt:new Date(effectiveAt)},update:{}}); ready=true; await emitBatch(); await revoke(); await revokeTenants(); await dispatchOutbox('SOCKET'); const fcmBacklog=await prisma.eventDelivery.count({where:{sink:'FCM',status:{in:['PENDING','PROCESSING']}}}); if(fcmBacklog>0&&!hasFcmCredentials()) throw new Error('FCM_CREDENTIALS_MISSING'); await dispatchFcm(); await refreshBacklogMetrics(); await prisma.socketNonce.deleteMany({where:{expiresAt:{lt:new Date()}}}); } catch (error) { ready=false; console.error('realtime loop unavailable', error?.code || error?.message || 'UNKNOWN'); } }
 const tickTimer=setInterval(tick, 1000); tickTimer.unref(); tick();
 httpServer.listen(port,()=>console.log(`realtime worker listening on ${port}`));
 process.on('SIGTERM',async()=>{ clearInterval(tickTimer); io.close(); await prisma.$disconnect(); httpServer.close(()=>process.exit(0)); setTimeout(()=>process.exit(0),1_000).unref(); });

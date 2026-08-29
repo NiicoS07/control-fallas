@@ -9,6 +9,7 @@ import {
 import { numericId, principalName } from '@/lib/api/ticket-command';
 import { authorize, requireTenant } from '@/lib/auth/authorize';
 import { authenticateRequest } from '@/lib/auth/session';
+import { assertQuotaAvailable } from '@/lib/platform/quotas';
 import { prisma } from '@/lib/prisma';
 import { validarCambioEstadoOperativo, ErrorValidacionEquipo } from '@/lib/validaciones-equipo';
 
@@ -39,6 +40,13 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
         if (body.estadoOperativo !== undefined) try {
           validarCambioEstadoOperativo(equipment.estadoOperativo, body.estadoOperativo, equipment.estadoTecnico);
         } catch (error) { if (error instanceof ErrorValidacionEquipo) throw new ApiError(409, 'CONFLICT', error.message); throw error; }
+        if (
+          equipment.estadoOperativo === EstadoOperativo.DADO_BAJA
+          && body.estadoOperativo !== undefined
+          && body.estadoOperativo !== EstadoOperativo.DADO_BAJA
+        ) {
+          await assertQuotaAvailable(tx, { tenantId, dimension: 'EQUIPMENT', delta: 1 });
+        }
         const cas = await tx.equipo.updateMany({ where: { tenantId, id: equipmentId, version: equipment.version }, data: {
           version: { increment: 1 },
           ...(body.estadoOperativo !== undefined ? { estadoOperativo: body.estadoOperativo } : {}),

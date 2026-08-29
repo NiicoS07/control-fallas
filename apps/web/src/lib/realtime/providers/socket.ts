@@ -339,9 +339,9 @@ export function createSocketProvider(): RealtimeClient {
         void handleAuthRejected();
       }
     });
-    s.on('session.revoked', () => {
+    s.on('session.revoked', (payload: any) => {
       if (epoch !== sessionEpoch || disposed) return;
-      void handleAuthRejected();
+      void handleAuthRejected(payload?.reason === 'TENANT_SUSPENDED' ? 'tenant-suspended' : 'revoked');
     });
     s.on('domain.event', (payload: any) => {
       if (epoch !== sessionEpoch || disposed) return;
@@ -349,7 +349,7 @@ export function createSocketProvider(): RealtimeClient {
     });
   }
 
-  async function handleAuthRejected(): Promise<void> {
+  async function handleAuthRejected(reason: 'revoked' | 'tenant-suspended' = 'revoked'): Promise<void> {
     sessionEpoch++;
     clearJournal();
     subscribers.clear();
@@ -360,6 +360,11 @@ export function createSocketProvider(): RealtimeClient {
       socket = null;
     }
     await enterRestOnly('auth-rejected');
+    if (typeof window !== 'undefined') {
+      const [{ toast }, { signOut }] = await Promise.all([import('sonner'), import('next-auth/react')]);
+      toast.error(reason === 'tenant-suspended' ? 'Institución no disponible' : 'Tu sesión ya no es válida');
+      await signOut({ callbackUrl: '/auth/login' });
+    }
   }
 
   function applyConfig(config: RealtimeConfig) {

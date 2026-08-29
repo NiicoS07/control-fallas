@@ -7,6 +7,7 @@ import {
 } from '@/lib/api/realtime-events';
 import { authorize } from '@/lib/auth/authorize';
 import { authenticateRequest } from '@/lib/auth/session';
+import { assertQuotaAvailable } from '@/lib/platform/quotas';
 import { prisma } from '@/lib/prisma';
 
 /** True once a user stops being an active SOPORTE_TECNICO — the point at which their PushDevices must be revoked. */
@@ -76,6 +77,16 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
             where: { tenantId: current.tenantId, rol: RolUsuario.ADMIN, activo: true },
           });
           if (activeAdmins <= 1) throw new ApiError(409, 'LAST_ADMIN', 'No se puede degradar al ultimo admin');
+        }
+        // Role change moves the account between quota dimensions: the origin
+        // side frees up implicitly once this write lands (next canonical read
+        // reflects it), so only the destination needs validating up front.
+        if (body.rol !== undefined && body.rol !== current.rol) {
+          await assertQuotaAvailable(tx, {
+            tenantId: current.tenantId!,
+            dimension: body.rol === RolUsuario.ADMIN ? 'ADMINS' : 'SUPPORT_USERS',
+            delta: 1,
+          });
         }
         const cas = await tx.usuario.updateMany({
           where: { tenantId: current.tenantId!, id: current.id, version: current.version },

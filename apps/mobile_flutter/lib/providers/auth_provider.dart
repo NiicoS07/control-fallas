@@ -19,11 +19,12 @@ class AuthProvider with ChangeNotifier {
   int get sessionEpoch => _sessionEpoch;
 
   AuthProvider() {
-    RealtimeService.instance.setSessionRevokedHandler(() async {
+    RealtimeService.instance.setSessionRevokedHandler((reason) async {
       await _apiService.deleteToken();
       _user = null;
       _sessionChecked = true;
       _sessionEpoch++;
+      _error = reason == 'TENANT_SUSPENDED' ? 'Institución no disponible' : null;
       notifyListeners();
     });
   }

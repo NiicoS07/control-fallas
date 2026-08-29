@@ -18,6 +18,23 @@ class _LoginScreenState extends State<LoginScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
+  bool _shownRevocationNotice = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Revocación por suspensión de tenant llega vía sessionRevokedHandler,
+    // no vía un intento de login fallido: se muestra al aterrizar aquí,
+    // no como si fuera "credenciales incorrectas".
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _shownRevocationNotice) return;
+      final authProvider = Provider.of<AuthProvider>(context, listen: false);
+      if (authProvider.error != null) {
+        _shownRevocationNotice = true;
+        MessageHelper.showInfo(context, authProvider.error!);
+      }
+    });
+  }
 
   @override
   void dispose() {

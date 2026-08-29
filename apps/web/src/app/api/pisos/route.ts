@@ -7,6 +7,7 @@ import {
 } from '@/lib/api/realtime-events';
 import { authorize, requireTenant } from '@/lib/auth/authorize';
 import { authenticateRequest } from '@/lib/auth/session';
+import { assertQuotaAvailable } from '@/lib/platform/quotas';
 import { prisma } from '@/lib/prisma';
 
 export const dynamic = 'force-dynamic';
@@ -30,6 +31,7 @@ export async function POST(req: NextRequest) {
       execute: async (tx, context) => {
         const numero = Number(body.numero);
         if (typeof body.nombre !== 'string' || !body.nombre.trim() || !Number.isInteger(numero) || !Object.values(TipoPisoEnum).includes(body.tipo)) throw new ApiError(400, 'BAD_REQUEST', 'Datos de piso invalidos');
+        await assertQuotaAvailable(tx, { tenantId, dimension: 'SPACES', delta: 1 });
         const created = await tx.piso.create({ data: { tenantId, nombre: body.nombre.trim(), numero, tipo: body.tipo } });
         await emitDomainEvents(tx, tenantId, context, actorFromPrincipal(principal), [{
           aggregateType: AggregateType.FLOOR, aggregateId: String(created.id), aggregateVersion: created.version,

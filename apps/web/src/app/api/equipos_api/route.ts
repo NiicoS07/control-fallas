@@ -9,6 +9,7 @@ import {
 } from '@/lib/api/realtime-events';
 import { authorize, requireTenant } from '@/lib/auth/authorize';
 import { authenticateRequest } from '@/lib/auth/session';
+import { assertQuotaAvailable } from '@/lib/platform/quotas';
 import { generarCodigoQR } from '@/lib/qr';
 
 // Opcional pero útil cuando hay dudas de runtime
@@ -187,6 +188,8 @@ export async function POST(req: NextRequest) {
         if (!tipo || (marcaId && !marca) || (modeloId && !modelo) || (laboratorioId && !laboratorio) || (aulaId && !aula) || (credencialDocenteId && !credential)) {
           throw new ApiError(404, 'NOT_FOUND', 'Referencia de equipo no encontrada');
         }
+        await assertQuotaAvailable(tx, { tenantId, dimension: 'EQUIPMENT', delta: 1 });
+
         const equipment = await tx.equipo.create({
           data: {
             tenantId,
