@@ -2,6 +2,22 @@
 import LoginScreen from './screens/LoginScreen';
 import MainScreen from './screens/MainScreen';
 
+export interface Branding {
+  displayName?: string | null;
+  availability?: 'AVAILABLE' | 'SUSPENDED';
+  primaryColor?: string | null;
+  accentColor?: string | null;
+  logoUrl?: string | null;
+  offline?: boolean;
+  stale?: boolean;
+}
+
+function applyBranding(branding: Branding | null) {
+  const root = document.documentElement.style;
+  if (branding?.primaryColor) root.setProperty('--color-primary', branding.primaryColor);
+  if (branding?.accentColor) root.setProperty('--color-primary-hover', branding.accentColor);
+}
+
 interface User {
   id: string;
   username?: string;
@@ -17,6 +33,17 @@ function App() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
+  const [branding, setBranding] = useState<Branding | null>(null);
+
+  const refreshBranding = useCallback(async () => {
+    try {
+      const snapshot = await window.controlFallas.invoke('tenant.branding.get') as Branding;
+      setBranding(snapshot);
+      applyBranding(snapshot);
+    } catch (error) {
+      console.error('Error al obtener la marca del tenant:', error);
+    }
+  }, []);
 
   const checkSavedSession = useCallback(async () => {
     try {
@@ -37,12 +64,19 @@ function App() {
 
   useEffect(() => {
     checkSavedSession();
-  }, [checkSavedSession]);
+    refreshBranding();
+  }, [checkSavedSession, refreshBranding]);
+
+  useEffect(() => window.controlFallas.onBrandingUpdated((snapshot) => {
+    setBranding(snapshot as Branding);
+    applyBranding(snapshot as Branding);
+  }), []);
 
   useEffect(() => window.controlFallas.onSessionRevoked((reason) => {
     setUser(null);
-    setNotice(reason === 'TENANT_SUSPENDED' ? 'Institución no disponible' : null);
-  }), []);
+    setNotice(reason === 'TENANT_SUSPENDED' ? 'Institución no disponible temporalmente' : null);
+    if (reason === 'TENANT_SUSPENDED') void refreshBranding();
+  }), [refreshBranding]);
 
   const handleLogin = useCallback(async (userData: User) => {
     setNotice(null);
@@ -85,9 +119,9 @@ function App() {
   return (
     <div className="w-full h-full">
       {user ? (
-        <MainScreen key={user.id} user={user} onLogout={handleLogout} />
+        <MainScreen key={user.id} user={user} onLogout={handleLogout} branding={branding} />
       ) : (
-        <LoginScreen onLogin={handleLogin} notice={notice} />
+        <LoginScreen onLogin={handleLogin} notice={notice} branding={branding} />
       )}
     </div>
   );

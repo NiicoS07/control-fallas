@@ -1,13 +1,16 @@
 ﻿import React, { useState } from 'react';
 import { Eye, EyeOff, Fingerprint, LogIn } from 'lucide-react';
 import { invoke } from '../lib/ipc';
+import type { Branding } from '../App';
 
 interface LoginScreenProps {
   onLogin: (user: any) => void;
   notice?: string | null;
+  branding?: Branding | null;
 }
 
-function LoginScreen({ onLogin, notice }: LoginScreenProps) {
+function LoginScreen({ onLogin, notice, branding }: LoginScreenProps) {
+  const brandName = branding?.displayName || 'Institución';
   const [formData, setFormData] = useState({
     username: '',
     password: '',
@@ -52,8 +55,12 @@ function LoginScreen({ onLogin, notice }: LoginScreenProps) {
           <div className="flex h-full flex-col justify-between rounded-3xl border border-gray-200 bg-white/85 p-8 text-gray-700 shadow-xl">
             <div>
               <span className="inline-flex items-center gap-2 rounded-full border border-red-100 bg-red-50 px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em] text-red-600">
-                <Fingerprint className="h-4 w-4" />
-                Inacap
+                {branding?.logoUrl ? (
+                  <img src={branding.logoUrl} alt={brandName} className="h-4 w-4 object-contain" />
+                ) : (
+                  <Fingerprint className="h-4 w-4" />
+                )}
+                {brandName}
               </span>
               <h1 className="mt-6 text-3xl font-semibold leading-tight text-gray-900 lg:text-4xl">
                 Controla el estado de tu laboratorio sin perder tiempo.
@@ -142,6 +149,12 @@ function LoginScreen({ onLogin, notice }: LoginScreenProps) {
               {(error || notice) && (
                 <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 shadow-sm">
                   {error || notice}
+                  {notice && branding?.availability === 'SUSPENDED' && (
+                    <div className="mt-2 flex items-center gap-2 text-xs text-red-600">
+                      {branding.logoUrl && <img src={branding.logoUrl} alt={brandName} className="h-6 w-6 object-contain" />}
+                      <span>{brandName}{branding.offline ? ' — sin conexión, mostrando marca guardada' : ''}</span>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -171,7 +184,7 @@ function LoginScreen({ onLogin, notice }: LoginScreenProps) {
         </div>
 
         <p className="mt-12 text-xs text-gray-400">
-          {`Copyright ${new Date().getFullYear()} Inacap. Todos los derechos reservados.`}
+          {`Copyright ${new Date().getFullYear()} ${brandName}. Todos los derechos reservados.`}
         </p>
       </div>
 

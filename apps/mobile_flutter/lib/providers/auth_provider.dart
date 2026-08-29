@@ -2,9 +2,14 @@ import 'package:flutter/foundation.dart';
 import '../models/user_model.dart';
 import '../services/api_service.dart';
 import '../services/realtime_service.dart';
+import 'branding_provider.dart';
 
 class AuthProvider with ChangeNotifier {
   final ApiService _apiService = ApiService();
+  // Ticket 8: opcional para no romper construcciones existentes de
+  // AuthProvider() sin branding (tests, etc.) -- si es null, el fetch de
+  // branding en login()/checkAuth() simplemente se omite.
+  final BrandingProvider? _brandingProvider;
   User? _user;
   bool _isLoading = false;
   String? _error;
@@ -17,8 +22,13 @@ class AuthProvider with ChangeNotifier {
   bool get isAuthenticated => _user != null;
   bool get sessionChecked => _sessionChecked;
   int get sessionEpoch => _sessionEpoch;
+  // Snapshot cacheado disponible aunque la sesión haya sido revocada por
+  // TENANT_SUSPENDED, para que la pantalla de error pueda mostrar el nombre
+  // color de la institución en vez de caer al genérico.
+  BrandingSnapshot? get cachedBranding => _brandingProvider?.snapshot;
 
-  AuthProvider() {
+  AuthProvider({BrandingProvider? brandingProvider})
+    : _brandingProvider = brandingProvider {
     RealtimeService.instance.setSessionRevokedHandler((reason) async {
       await _apiService.deleteToken();
       _user = null;
@@ -27,6 +37,23 @@ class AuthProvider with ChangeNotifier {
       _error = reason == 'TENANT_SUSPENDED' ? 'Institución no disponible' : null;
       notifyListeners();
     });
+  }
+
+  /// Descarga el branding público de la institución cuya sesión acaba de
+  /// abrirse/reanudarse. Nunca debe tumbar login/resume: cualquier error se
+  /// traga aquí (BrandingProvider.refresh ya no lanza, pero se blinda por
+  /// si acaso cambia en el futuro).
+  Future<void> _refreshBrandingSilently() async {
+    final brandingProvider = _brandingProvider;
+    if (brandingProvider == null) return;
+    try {
+      final info = await _apiService.getUserInfo();
+      final tenantSlug = info?['tenantSlug'] as String?;
+      if (tenantSlug == null || tenantSlug.isEmpty) return;
+      await brandingProvider.refresh(tenantSlug);
+    } catch (_) {
+      // Nunca debe impedir que login/checkAuth terminen exitosamente.
+    }
   }
 
   @override
@@ -48,6 +75,7 @@ class AuthProvider with ChangeNotifier {
       final userResponse = await _apiService.getCurrentUser();
       _user = User.fromJson(userResponse);
       await RealtimeService.instance.startSession();
+      await _refreshBrandingSilently();
       _sessionChecked = true;
       _sessionEpoch++;
 
@@ -105,6 +133,7 @@ class AuthProvider with ChangeNotifier {
       final userResponse = await _apiService.getCurrentUser();
       _user = User.fromJson(userResponse);
       await RealtimeService.instance.startSession();
+      await _refreshBrandingSilently();
       _sessionChecked = true;
 
       notifyListeners();

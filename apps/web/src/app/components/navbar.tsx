@@ -25,11 +25,13 @@ import {
   Search
 } from "lucide-react";
 import { useTheme } from "@/contexts/ThemeContext";
+import { useBranding } from "@/contexts/BrandingContext";
 
 export default function Navbar() {
   const { data: session, status } = useSession();
   const pathname = usePathname();
   const { theme, toggleTheme } = useTheme();
+  const branding = useBranding();
 
   useEffect(() => {
     // Inicializar Flowbite dinámicamente
@@ -56,7 +58,7 @@ export default function Navbar() {
   return (
     <>
       {/* NAVBAR SUPERIOR */}
-      <nav className="bg-red-700 fixed w-full z-30 top-0 start-0 border-b border-red-800 shadow">
+      <nav className="bg-[var(--brand-primary)] fixed w-full z-30 top-0 start-0 border-b border-[var(--brand-accent)] shadow">
         <div className="max-w-screen-xl flex flex-wrap items-center justify-between mx-auto p-4">
           {/* BOTÓN MENU (solo móvil) */}
           <button
@@ -64,7 +66,7 @@ export default function Navbar() {
             data-drawer-show="mobile-menu"
             aria-controls="mobile-menu"
             type="button"
-            className="inline-flex items-center p-2 w-10 h-10 justify-center text-white rounded-lg md:hidden hover:bg-red-800 focus:outline-none focus:ring-2 focus:ring-gray-200"
+            className="inline-flex items-center p-2 w-10 h-10 justify-center text-white rounded-lg md:hidden hover:bg-[var(--brand-accent)] focus:outline-none focus:ring-2 focus:ring-gray-200"
           >
             <svg
               className="w-5 h-5"
@@ -88,13 +90,19 @@ export default function Navbar() {
             href="/inicio"
             className="flex items-center space-x-3 rtl:space-x-reverse"
           >
-            <Image
-              src="/logos/logo_inacap_v2.png"
-              alt="Logo Inacap"
-              width={512}
-              height={512}
-              className="h-8 w-auto"
-            />
+            {branding.logoUrl ? (
+              <Image
+                src={branding.logoUrl}
+                alt={`Logo ${branding.displayName}`}
+                width={512}
+                height={512}
+                className="h-8 w-auto"
+              />
+            ) : (
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-sm font-bold text-[var(--brand-primary)]">
+                {branding.displayName.charAt(0).toUpperCase()}
+              </span>
+            )}
           </a>
 
           {/* CONTROLES DERECHA */}
@@ -102,7 +110,7 @@ export default function Navbar() {
             <button
               onClick={toggleTheme}
               aria-label={`Cambiar a modo ${theme === "dark" ? "claro" : "oscuro"}`}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-red-200 bg-white text-red-700 shadow-sm transition hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-200 dark:border-zinc-700 dark:bg-zinc-800 dark:text-amber-300 dark:hover:bg-zinc-700 dark:focus:ring-zinc-600"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-gray-200 bg-white text-[var(--brand-primary)] shadow-sm transition hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-gray-200 dark:border-zinc-700 dark:bg-zinc-800 dark:text-amber-300 dark:hover:bg-zinc-700 dark:focus:ring-zinc-600"
               type="button"
             >
               {theme === "dark" ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
@@ -111,7 +119,7 @@ export default function Navbar() {
               id="dropdownUserButton"
               data-dropdown-toggle="dropdownUser"
               aria-label="Menú de perfil"
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-white text-red-700 shadow-sm transition hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-gray-200 dark:bg-zinc-700 dark:text-white dark:hover:bg-zinc-600 dark:focus:ring-zinc-600 px-3"
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-white text-[var(--brand-primary)] shadow-sm transition hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-gray-200 dark:bg-zinc-700 dark:text-white dark:hover:bg-zinc-600 dark:focus:ring-zinc-600 px-3"
               type="button"
             >
               <UserRound className="w-5 h-5" />
@@ -174,7 +182,7 @@ export default function Navbar() {
             className="items-center justify-between hidden w-full md:flex md:w-auto md:order-1"
             id="navbar-sticky"
           >
-            <ul className="flex flex-col p-4 md:p-0 mt-4 font-medium border border-red-600 rounded-lg bg-red-600 md:space-x-6 rtl:space-x-reverse md:flex-row md:mt-0 md:border-0 md:bg-transparent">
+            <ul className="flex flex-col p-4 md:p-0 mt-4 font-medium border border-[var(--brand-accent)] rounded-lg bg-[var(--brand-accent)] md:space-x-6 rtl:space-x-reverse md:flex-row md:mt-0 md:border-0 md:bg-transparent">
               {/* Inicio */}
               <li>
                 <a
@@ -416,16 +424,16 @@ export default function Navbar() {
       {/* SIDEBAR (solo móvil) */}
       <div
         id="mobile-menu"
-        className="fixed top-0 left-0 z-40 w-72 h-screen transition-transform -translate-x-full bg-red-700 dark:bg-red-600 shadow-xl overflow-y-auto"
+        className="fixed top-0 left-0 z-40 w-72 h-screen transition-transform -translate-x-full bg-[var(--brand-primary)] dark:bg-[var(--brand-accent)] shadow-xl overflow-y-auto"
         tabIndex={-1}
         aria-labelledby="drawer-label"
       >
-        <div className="flex items-center justify-between p-4 border-b border-red-800/70">
+        <div className="flex items-center justify-between p-4 border-b border-[var(--brand-accent)]/70">
           <div className="text-white font-semibold text-lg">Menú</div>
           <button
             data-drawer-hide="mobile-menu"
             aria-controls="mobile-menu"
-            className="text-white hover:bg-red-800/80 rounded-lg p-2 transition-colors"
+            className="text-white hover:bg-[var(--brand-accent)]/80 rounded-lg p-2 transition-colors"
           >
             <svg
               className="w-5 h-5"
@@ -445,7 +453,7 @@ export default function Navbar() {
               <a
                 href="/inicio"
                 className={`flex items-center gap-2 py-2.5 px-3 rounded-lg transition-colors ${
-                  isActive('/inicio') ? 'bg-red-800/90' : 'hover:bg-red-800/80'
+                  isActive('/inicio') ? 'bg-[var(--brand-accent)]/90' : 'hover:bg-[var(--brand-accent)]/80'
                 }`}
               >
                 <Home className="w-4 h-4" />
@@ -457,7 +465,7 @@ export default function Navbar() {
               <button
                 id="dropdownMonitoreoMobile"
                 data-dropdown-toggle="dropdownMenuMonitoreoMobile"
-                className="flex items-center gap-2 justify-between w-full py-2.5 px-3 rounded-lg hover:bg-red-800/80 transition-colors"
+                className="flex items-center gap-2 justify-between w-full py-2.5 px-3 rounded-lg hover:bg-[var(--brand-accent)]/80 transition-colors"
               >
                 <div className="flex items-center gap-2">
                   <Activity className="w-4 h-4" />
@@ -469,7 +477,7 @@ export default function Navbar() {
               </button>
               <div
                 id="dropdownMenuMonitoreoMobile"
-                className="hidden mt-2 rounded-lg border border-red-600/30 bg-white/95 p-2 shadow-lg text-gray-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-gray-100"
+                className="hidden mt-2 rounded-lg border border-[var(--brand-accent)]/30 bg-white/95 p-2 shadow-lg text-gray-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-gray-100"
               >
                 <ul className="space-y-1">
                   <li>
@@ -516,7 +524,7 @@ export default function Navbar() {
               <button
                 id="dropdownEspaciosMobile"
                 data-dropdown-toggle="dropdownMenuEspaciosMobile"
-                className="flex items-center gap-2 justify-between w-full py-2.5 px-3 rounded-lg hover:bg-red-800/80 transition-colors"
+                className="flex items-center gap-2 justify-between w-full py-2.5 px-3 rounded-lg hover:bg-[var(--brand-accent)]/80 transition-colors"
               >
                 <div className="flex items-center gap-2">
                   <Building2 className="w-4 h-4" />
@@ -528,7 +536,7 @@ export default function Navbar() {
               </button>
               <div
                 id="dropdownMenuEspaciosMobile"
-                className="hidden mt-2 rounded-lg border border-red-600/30 bg-white/95 p-2 shadow-lg text-gray-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-gray-100"
+                className="hidden mt-2 rounded-lg border border-[var(--brand-accent)]/30 bg-white/95 p-2 shadow-lg text-gray-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-gray-100"
               >
                 <ul className="space-y-1">
                   <li>
@@ -541,7 +549,7 @@ export default function Navbar() {
                     </a>
                   </li>
                   <li className="pt-2">
-                    <div className="px-3 py-1 text-xs font-semibold text-red-700 dark:text-red-200 uppercase">Laboratorios</div>
+                    <div className="px-3 py-1 text-xs font-semibold text-[var(--brand-primary)] dark:text-red-200 uppercase">Laboratorios</div>
                   </li>
                   <li>
                     <a
@@ -571,7 +579,7 @@ export default function Navbar() {
                     </a>
                   </li>
                   <li className="pt-2">
-                    <div className="px-3 py-1 text-xs font-semibold text-red-700 dark:text-red-200 uppercase">Aulas</div>
+                    <div className="px-3 py-1 text-xs font-semibold text-[var(--brand-primary)] dark:text-red-200 uppercase">Aulas</div>
                   </li>
                   <li>
                     <a
@@ -608,7 +616,7 @@ export default function Navbar() {
               <a
                 href="/admin/equipos"
                 className={`flex items-center gap-2 py-2.5 px-3 rounded-lg transition-colors ${
-                  isActive('/admin/equipos') ? 'bg-red-800/90' : 'hover:bg-red-800/80'
+                  isActive('/admin/equipos') ? 'bg-[var(--brand-accent)]/90' : 'hover:bg-[var(--brand-accent)]/80'
                 }`}
               >
                 <Monitor className="w-4 h-4" />
@@ -621,7 +629,7 @@ export default function Navbar() {
                 <button
                   id="dropdownAdminMobile"
                   data-dropdown-toggle="dropdownMenuAdminMobile"
-                  className="flex items-center gap-2 justify-between w-full py-2.5 px-3 rounded-lg hover:bg-red-800/80 transition-colors"
+                  className="flex items-center gap-2 justify-between w-full py-2.5 px-3 rounded-lg hover:bg-[var(--brand-accent)]/80 transition-colors"
                 >
                   <div className="flex items-center gap-2">
                     <Settings className="w-4 h-4" />
@@ -633,7 +641,7 @@ export default function Navbar() {
                 </button>
                 <div
                   id="dropdownMenuAdminMobile"
-                  className="hidden mt-2 rounded-lg border border-red-600/30 bg-white/95 p-2 shadow-lg text-gray-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-gray-100"
+                  className="hidden mt-2 rounded-lg border border-[var(--brand-accent)]/30 bg-white/95 p-2 shadow-lg text-gray-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-gray-100"
                 >
                   <ul className="space-y-1">
                     <li>

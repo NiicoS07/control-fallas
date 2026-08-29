@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import Image from 'next/image';
+import { useBranding } from '@/contexts/BrandingContext';
 
 // SUPERADMIN is a platform identity (tenantId null) and must never land on a
 // tenant-scoped route; every other role always carries a tenantSlug once
@@ -18,6 +19,7 @@ function postLoginRedirect(session: Awaited<ReturnType<typeof getSession>>): str
 }
 
 function LoginForm() {
+  const branding = useBranding();
   const router = useRouter();
   const searchParams = useSearchParams();
   const rawCallbackUrl = searchParams.get('callbackUrl') || '/inicio';
@@ -166,7 +168,7 @@ function LoginForm() {
                   <h1 className="text-3xl font-semibold text-gray-900 dark:text-gray-50">Inicia sesión</h1>
                 </div>
                 <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
-                  Usa tu correo para ingresar al sistema de control de fallas de Inacap.
+                  Usa tu correo para ingresar al sistema de control de fallas.
                 </p>
               </div>
 
@@ -260,7 +262,7 @@ function LoginForm() {
             </div>
 
             <p className="text-center text-sm text-gray-400">
-              © {new Date().getFullYear()} Inacap. Todos los derechos reservados
+              © {new Date().getFullYear()} {branding.displayName}. Todos los derechos reservados
             </p>
           </div>
         </div>

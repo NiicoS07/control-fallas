@@ -3,6 +3,8 @@ import { useEffect } from 'react';
 import { useSession, signOut } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 
+const TENANT_UNAVAILABLE_CODES = new Set(['TENANT_SUSPENDED', 'TENANT_ACCESS_STALE']);
+
 export function useSessionValidation() {
   const { data: session, status } = useSession();
   const router = useRouter();
@@ -20,8 +22,18 @@ export function useSessionValidation() {
 
         if (!res.ok) {
           console.error('Sesión inválida, cerrando sesión...');
+          const payload = await res.clone().json().catch(() => null) as { code?: string } | null;
+          // Tenant got suspended (or its access epoch rotated) mid-session: keep
+          // the tenant slug we still have client-side (from the now-stale
+          // session) so the unavailability screen can render that tenant's own
+          // branding instead of dropping straight to the generic login page.
+          const tenantSlug = (session.user as { tenantSlug?: string | null })?.tenantSlug;
           await signOut({ redirect: false });
-          router.push('/auth/login?error=session-expired');
+          if (payload?.code && TENANT_UNAVAILABLE_CODES.has(payload.code) && tenantSlug) {
+            router.push(`/institucion-suspendida?slug=${encodeURIComponent(tenantSlug)}`);
+          } else {
+            router.push('/auth/login?error=session-expired');
+          }
         }
       } catch (error) {
         console.error('Error validando sesión:', error);

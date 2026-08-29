@@ -5,13 +5,16 @@ import Image from "next/image";
 import Navbar from "./navbar";
 import Breadcrumbs from "./Breadcrumbs";
 import { ThemeProvider } from "@/contexts/ThemeContext";
+import { useBranding } from "@/contexts/BrandingContext";
 
 export default function LayoutContent({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const isAuthPage = pathname?.startsWith("/auth");
+  const isPlatformPage = pathname?.startsWith("/platform");
+  const branding = useBranding();
 
-  // Si es página de autenticación, solo renderizar el contenido sin navbar ni footer
-  if (isAuthPage) {
+  // Auth y plataforma tienen su propio chrome (o ninguno): sin navbar/footer tenant-scoped.
+  if (isAuthPage || isPlatformPage) {
     return <>{children}</>;
   }
 
@@ -32,28 +35,36 @@ export default function LayoutContent({ children }: { children: React.ReactNode 
       {/* FOOTER */}
       <footer className="w-full bg-zinc-800 dark:bg-zinc-900 mt-auto shadow px-4 sm:px-6 lg:px-8 py-6">
         <div className="sm:flex sm:items-center sm:justify-between">
-          <p className="mb-4 text-sm text-center text-red-100 dark:text-gray-300 sm:mb-0">
-            © {new Date().getFullYear()} Inacap · Control de Fallas. Todos los derechos reservados.
+          <p className="mb-4 text-sm text-center text-gray-300 sm:mb-0">
+            © {new Date().getFullYear()} {branding.displayName} · Control de Fallas. Todos los derechos reservados.
           </p>
           <div className="flex justify-center items-center space-x-3">
             <a
-              target="_blank"
-              href="https://www.inacap.cl"
-              className="text-red-100 dark:text-gray-300 hover:text-white dark:hover:text-white transition p-2 rounded-lg hover:bg-red-600 dark:hover:bg-zinc-700"
+              href="/inicio"
+              className="text-gray-300 hover:text-white transition p-2 rounded-lg hover:bg-[var(--brand-primary)] dark:hover:bg-zinc-700"
             >
-              <span className="sr-only">Inacap</span>
-              <Image
-                className="h-6 w-auto"
-                src="/logos/logo_inacap.png"
-                alt="Logo Inacap"
-                width={512}
-                height={512}
-              />
+              <span className="sr-only">{branding.displayName}</span>
+              {branding.logoUrl ? (
+                <Image
+                  className="h-6 w-auto"
+                  src={branding.logoUrl}
+                  alt={`Logo ${branding.displayName}`}
+                  width={512}
+                  height={512}
+                />
+              ) : (
+                <span
+                  className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--brand-primary)] text-[10px] font-bold text-white"
+                  aria-hidden="true"
+                >
+                  {branding.displayName.charAt(0).toUpperCase()}
+                </span>
+              )}
             </a>
             <a
               href="https://github.com/NiicoS07/control-fallas"
               target="_blank"
-              className="text-red-100 dark:text-gray-300 hover:text-white dark:hover:text-white transition p-2 rounded-lg hover:bg-slate-700 dark:hover:bg-zinc-700"
+              className="text-gray-300 hover:text-white transition p-2 rounded-lg hover:bg-slate-700 dark:hover:bg-zinc-700"
             >
               <span className="sr-only">GitHub</span>
               <svg

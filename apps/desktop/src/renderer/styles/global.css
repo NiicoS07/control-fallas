@@ -31,12 +31,12 @@ body {
   overflow: hidden;
 }
 
-/* Colores de INACAP (mismo esquema que la web) */
+/* Colores de marca por defecto; sobrescritos en runtime por la marca del tenant (ver App.tsx) */
 :root {
-  --color-primary: #dc2626; /* red-600 */
-  --color-primary-hover: #b91c1c; /* red-700 */
-  --color-primary-light: #fee2e2; /* red-100 */
-  --color-primary-soft: #fef2f2;
+  --color-primary: #2563eb; /* fallback: blue-600 */
+  --color-primary-hover: #1d4ed8; /* fallback: blue-700 */
+  --color-primary-light: #dbeafe; /* fallback: blue-100 */
+  --color-primary-soft: #eff6ff;
 
   --color-gray-50: #f8fafc;
   --color-gray-100: #f1f5f9;
@@ -256,7 +256,7 @@ select:disabled {
 }
 
 .btn-primary {
-  background: linear-gradient(135deg, #dc2626, #b91c1c);
+  background: linear-gradient(135deg, var(--color-primary), var(--color-primary-hover));
   color: #ffffff;
   box-shadow: 0 18px 35px -20px rgba(220, 38, 38, 0.7);
 }

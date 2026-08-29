@@ -16,6 +16,18 @@ bool isExpectedPushAudience(
 
 enum SessionRenewResult { renewed, revoked, retryableFailure }
 
+/// Resultado de una consulta al endpoint público de branding (ticket 8).
+/// `notModified` es true cuando el backend respondió 304 (el ETag cacheado
+/// sigue vigente) -- en ese caso `data` viene null y el llamador debe
+/// conservar el snapshot que ya tenía persistido.
+class BrandingFetchResult {
+  final bool notModified;
+  final Map<String, dynamic>? data;
+  final String? etag;
+
+  const BrandingFetchResult({required this.notModified, this.data, this.etag});
+}
+
 class ApiService {
   static const String publicOrigin = String.fromEnvironment(
     'CF_API_ORIGIN',
@@ -191,6 +203,38 @@ class ApiService {
     await saveToken(session['accessToken'] as String);
     await saveUserInfo({...?info, ...session});
     return SessionRenewResult.renewed;
+  }
+
+  /// Branding público de la institución (ticket 8). No requiere auth y
+  /// nunca debe tumbar login/resume: los errores se devuelven como
+  /// excepción para que el llamador decida conservar el snapshot cacheado.
+  Future<BrandingFetchResult> fetchBranding(
+    String tenantSlug, {
+    String? etag,
+  }) async {
+    final response = await http.get(
+      Uri.parse(
+        '$publicOrigin/api/public/institutions/$tenantSlug/branding',
+      ),
+      headers: {if (etag != null) 'If-None-Match': etag},
+    );
+
+    if (response.statusCode == 304) {
+      return BrandingFetchResult(notModified: true, etag: etag);
+    }
+    if (response.statusCode != 200) {
+      throw Exception('Branding ${response.statusCode}');
+    }
+
+    final decoded = jsonDecode(response.body);
+    final data = Map<String, dynamic>.from(
+      decoded is Map && decoded['data'] is Map ? decoded['data'] : decoded,
+    );
+    return BrandingFetchResult(
+      notModified: false,
+      data: data,
+      etag: response.headers['etag'],
+    );
   }
 
   Future<void> logoutRemote() async {

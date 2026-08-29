@@ -3,6 +3,8 @@ import "flowbite";
 import LayoutContent from "./components/LayoutContent";
 import SessionProvider from "@/components/providers/SessionProvider";
 import { SessionValidator } from "@/components/SessionValidator";
+import { BrandingProvider, DEFAULT_BRANDING } from "@/contexts/BrandingContext";
+import { getTenantBrandingForSession } from "@/lib/branding/getTenantBranding";
 
 const themeScript = `
 (function() {
@@ -24,16 +26,31 @@ export const metadata = {
   description: "Prototipo con Next.js + Tailwind + Flowbite",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // Server-side fetch of the authenticated session's tenant branding avoids a
+  // client-side waterfall: the public branding endpoint needs no auth, but
+  // the tenant slug that selects it comes from the session (login/platform
+  // pages resolve no tenantSlug and fall back to DEFAULT_BRANDING below).
+  const branding = await getTenantBrandingForSession();
+  const brandCssVars = {
+    "--brand-primary": branding?.primaryColor ?? DEFAULT_BRANDING.primaryColor,
+    "--brand-accent": branding?.accentColor ?? DEFAULT_BRANDING.accentColor,
+  } as React.CSSProperties;
+
   return (
     <html lang="es" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
-      <body className="bg-slate-50 dark:bg-zinc-900 flex flex-col min-h-dvh transition-colors">
+      <body
+        className="bg-slate-50 dark:bg-zinc-900 flex flex-col min-h-dvh transition-colors"
+        style={brandCssVars}
+      >
         <SessionProvider>
-          <SessionValidator />
-          <LayoutContent>{children}</LayoutContent>
+          <BrandingProvider branding={branding}>
+            <SessionValidator />
+            <LayoutContent>{children}</LayoutContent>
+          </BrandingProvider>
         </SessionProvider>
       </body>
     </html>

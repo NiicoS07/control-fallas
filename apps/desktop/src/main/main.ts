@@ -19,6 +19,7 @@ let mainWindow: BrowserWindow | null = null;
 let realtimeSocket: Socket | null = null;
 let lifecycleTimer: NodeJS.Timeout | null = null;
 let currentRealtimeStatus: { status: string; detail?: string } = { status: 'DISCONNECTED' };
+let brandingOffline = false;
 
 const allowedOperations: Record<string, { method: string; path: (input: any) => string; auth?: boolean }> = {
   'system.health': { method: 'GET', path: () => '/api/health' },
@@ -104,7 +105,46 @@ function connectRealtime() {
   realtimeSocket.on('session.revoked', (payload: any) => { clearSession(); realtimeSocket?.disconnect(); mainWindow?.webContents.send('control-fallas:session-revoked', payload?.reason === 'TENANT_SUSPENDED' ? 'TENANT_SUSPENDED' : 'REVOKED'); });
 }
 
+function brandingSnapshot() {
+  const snapshot = (store.get('brandingSnapshot') as any) || null;
+  return { ...(snapshot || {}), offline: brandingOffline, stale: brandingOffline && !!snapshot };
+}
+
+async function refreshBranding() {
+  const principal = store.get('principal') as any;
+  const slug = principal?.tenantSlug;
+  if (!slug) return;
+  try {
+    const etag = store.get('brandingEtag') as string | undefined;
+    const headers: Record<string, string> = {};
+    if (etag) headers['if-none-match'] = etag;
+    const response = await fetch(`${apiBase()}/api/public/institutions/${encodeURIComponent(slug)}/branding`, { headers });
+    if (response.status === 304) { brandingOffline = false; return; }
+    if (!response.ok) { brandingOffline = true; return; }
+    const payload: any = await response.json();
+    const data = payload?.data ?? payload;
+    const snapshot = {
+      schemaVersion: data.schemaVersion,
+      slug: data.slug,
+      displayName: data.displayName,
+      availability: data.availability,
+      primaryColor: data.primaryColor,
+      accentColor: data.accentColor,
+      logoUrl: data.logoUrl ? `${apiBase()}${data.logoUrl}` : null,
+      brandingVersion: data.brandingVersion,
+    };
+    store.set('brandingSnapshot', snapshot);
+    const newEtag = response.headers.get('etag');
+    if (newEtag) store.set('brandingEtag', newEtag);
+    brandingOffline = false;
+    mainWindow?.webContents.send('control-fallas:branding-updated', brandingSnapshot());
+  } catch {
+    brandingOffline = true;
+  }
+}
+
 async function refreshLifecycle() {
+  void refreshBranding();
   const current = session();
   if (!current?.accessToken) return;
   try {
@@ -127,6 +167,7 @@ async function refreshLifecycle() {
 ipcMain.handle('control-fallas:invoke', async (_event, operationId: string, input: any = {}) => {
   if (operationId === 'auth.session') return session() ? (store.get('principal') || null) : null;
   if (operationId === 'realtime.status') return currentRealtimeStatus;
+  if (operationId === 'tenant.branding.get') return brandingSnapshot();
   if (operationId === 'realtime.applied') {
     if (!input || typeof input.eventId !== 'string' || Object.keys(input).length !== 1) throw new Error('INVALID_INPUT');
     const pending = ((store.get('realtimePendingInvalidations') as Record<string, any> | undefined) || {});
@@ -155,6 +196,7 @@ ipcMain.handle('control-fallas:invoke', async (_event, operationId: string, inpu
     writeSession({ accessToken: s.accessToken, sessionId: s.sessionId, authEpoch: s.authEpoch, expiresAt: s.expiresAt });
     store.set('principal', principal);
     connectRealtime();
+    void refreshBranding();
     return principal;
   }
   if (operationId === 'auth.logout') { realtimeSocket?.disconnect(); clearSession(); }
@@ -222,6 +264,7 @@ function createWindow() {
 app.whenReady().then(() => {
   createWindow();
   connectRealtime();
+  void refreshBranding();
   lifecycleTimer = setInterval(refreshLifecycle, 60_000);
   lifecycleTimer.unref();
   void refreshLifecycle();

@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/auth_provider.dart';
+import '../providers/branding_provider.dart';
 import '../providers/theme_provider.dart';
 import '../theme/app_theme.dart';
 import '../utils/message_helper.dart';
+import '../widgets/brand_logo.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({Key? key}) : super(key: key);
@@ -96,6 +98,8 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final textTheme = Theme.of(context).textTheme;
+    // Ticket 8: color/logo/nombre de marca de la institución.
+    final branding = context.watch<BrandingProvider>().snapshot;
 
     return Scaffold(
       backgroundColor: palette.background,
@@ -111,14 +115,14 @@ class _LoginScreenState extends State<LoginScreen> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Icon(
-                        Icons.build_circle,
+                      BrandLogo(
+                        logoUrl: branding.logoUrl,
                         size: 80,
-                        color: palette.primary,
+                        fallbackColor: branding.primaryColor,
                       ),
                       const SizedBox(height: 24),
                       Text(
-                        'Control de Fallas',
+                        branding.displayName,
                         style: textTheme.headlineSmall?.copyWith(
                           fontWeight: FontWeight.bold,
                           color: palette.foreground,

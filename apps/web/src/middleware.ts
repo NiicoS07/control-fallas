@@ -3,7 +3,7 @@ import type { NextRequest } from 'next/server';
 import { getToken } from 'next-auth/jwt';
 import { RolUsuario } from '@prisma/client';
 
-const publicRoutes = ['/auth/login', '/auth/activate', '/auth/forgot-password', '/auth/reset-password'];
+const publicRoutes = ['/auth/login', '/auth/activate', '/auth/forgot-password', '/auth/reset-password', '/institucion-suspendida'];
 const allowedOrigins = new Set([
   'https://control-fallas.dev',
   'http://localhost:3000',

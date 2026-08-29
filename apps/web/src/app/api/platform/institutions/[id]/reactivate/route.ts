@@ -6,6 +6,7 @@ import { authenticateRequest } from '@/lib/auth/session';
 import { requireSuperadmin } from '@/lib/auth/superadmin';
 import { assertTenantVersion, loadTenantForCommand } from '@/lib/platform/queries';
 import { tenantSnapshot, writePlatformAuditLog } from '@/lib/platform/audit';
+import { requireReason } from '@/lib/platform/reason';
 import { assertValidTransition } from '@/lib/platform/state-machine';
 
 type RouteParams = { params: Promise<{ id: string }> };
@@ -21,13 +22,14 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     if (typeof expectedTenantVersion !== 'number') {
       throw new ApiError(400, 'BAD_REQUEST', 'expectedTenantVersion es requerido');
     }
+    const reason = requireReason(body);
 
     return withIdempotency({
       request,
       routeId: 'platform.tenant.reactivate',
       principalKind: PrincipalKind.USER,
       principalId: superadmin.id,
-      body: { id, expectedTenantVersion },
+      body: { id, expectedTenantVersion, reason },
       execute: async (tx, context) => {
         const before = await loadTenantForCommand(tx, id);
         assertValidTransition('reactivate', before.status);
@@ -46,6 +48,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
           action: 'platform.tenant.reactivate',
           entityType: 'Tenant',
           entityId: id,
+          reason,
           beforeSnapshot: tenantSnapshot(before),
           afterSnapshot: tenantSnapshot(reactivated),
         });

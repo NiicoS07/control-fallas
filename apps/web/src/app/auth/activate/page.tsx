@@ -6,9 +6,11 @@ import Image from 'next/image';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Eye, EyeOff, CheckCircle2, AlertCircle, Loader2, Lock } from 'lucide-react';
 import { toast } from 'sonner';
+import { useBranding } from '@/contexts/BrandingContext';
 import { validatePassword } from '@/lib/auth/password';
 
 function AuthLayout({ children }: { children: ReactNode }) {
+  const branding = useBranding();
   return (
     <section className="min-h-screen bg-gradient-to-br from-gray-50 via-white to-gray-100 dark:bg-zinc-900 dark:from-zinc-950 dark:via-zinc-900 dark:to-zinc-900">
       <div className="grid min-h-screen lg:grid-cols-[1.15fr_0.85fr]">
@@ -41,7 +43,7 @@ function AuthLayout({ children }: { children: ReactNode }) {
           <div className="w-full max-w-md space-y-8">
             {children}
             <p className="text-center text-sm text-gray-400 dark:text-gray-500">
-              &copy; {new Date().getFullYear()} Inacap. Todos los derechos reservados
+              &copy; {new Date().getFullYear()} {branding.displayName}. Todos los derechos reservados
             </p>
           </div>
         </div>
@@ -71,6 +73,7 @@ function RequirementItem({ text, complete }: { text: string; complete: boolean }
 }
 
 function ActivateContent() {
+  const branding = useBranding();
   const router = useRouter();
   const searchParams = useSearchParams();
   const token = searchParams.get('token');
@@ -250,7 +253,7 @@ function ActivateContent() {
               />
             </div>
             <div className="text-left">
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-red-600 dark:text-red-400">Inacap</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-red-600 dark:text-red-400">{branding.displayName}</p>
               <h1 className="text-2xl font-semibold text-gray-900 dark:text-gray-50">Activa tu cuenta</h1>
             </div>
           </div>

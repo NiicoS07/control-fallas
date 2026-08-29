@@ -6,7 +6,7 @@ import { classifyIdempotencyRecord } from '../src/lib/api/idempotency';
 import { apiFetch } from '../src/lib/api/client';
 import { ApiError, createRequestMeta, successOutcome } from '../src/lib/api/rest';
 import { authorize } from '../src/lib/auth/authorize';
-import { assertSessionFresh, type AuthenticatedPrincipal } from '../src/lib/auth/session';
+import { assertSessionFresh, assertTenantAccessible, type AuthenticatedPrincipal } from '../src/lib/auth/session';
 
 const admin: AuthenticatedPrincipal = {
   kind: 'USER',
@@ -84,6 +84,42 @@ test('sessionId revocation is scoped to one parallel session while authEpoch rev
         active: true,
       }),
     (error: unknown) => error instanceof ApiError && error.code === 'AUTH_REVOKED',
+  );
+});
+
+test('assertTenantAccessible is the single gate REST, NextAuth and the socket handshake all share: suspended tenant or stale epoch is rejected immediately, independent of the worker', () => {
+  // Suspended tenant: rejected regardless of epoch match, with no dependency
+  // on the realtime worker having processed anything -- this check reads
+  // straight from the tenant row loaded in the same request/session callback.
+  assert.throws(
+    () =>
+      assertTenantAccessible({
+        tokenTenantAccessEpoch: 3,
+        tenant: { status: 'SUSPENDED', accessEpoch: 3 },
+      }),
+    (error: unknown) => error instanceof ApiError && error.status === 401 && error.code === 'TENANT_SUSPENDED',
+  );
+  // No tenant row (e.g. hard-deleted) is treated the same as suspended.
+  assert.throws(
+    () => assertTenantAccessible({ tokenTenantAccessEpoch: 0, tenant: null }),
+    (error: unknown) => error instanceof ApiError && error.code === 'TENANT_SUSPENDED',
+  );
+  // Tenant reactivated (ACTIVE again) but the token still carries the epoch
+  // minted before suspension: reactivation must not revive old tokens.
+  assert.throws(
+    () =>
+      assertTenantAccessible({
+        tokenTenantAccessEpoch: 3,
+        tenant: { status: 'ACTIVE', accessEpoch: 4 },
+      }),
+    (error: unknown) => error instanceof ApiError && error.status === 401 && error.code === 'TENANT_ACCESS_STALE',
+  );
+  // A freshly issued token (current epoch, ACTIVE tenant) passes.
+  assert.doesNotThrow(() =>
+    assertTenantAccessible({
+      tokenTenantAccessEpoch: 4,
+      tenant: { status: 'ACTIVE', accessEpoch: 4 },
+    }),
   );
 });
 

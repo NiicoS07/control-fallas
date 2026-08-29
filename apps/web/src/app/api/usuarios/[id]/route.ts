@@ -73,8 +73,12 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
           current.rol === RolUsuario.ADMIN &&
           ((body.rol !== undefined && body.rol !== RolUsuario.ADMIN) || body.activo === false);
         if (losesAdmin) {
+          const tenant = await tx.tenant.findUnique({ where: { id: current.tenantId! }, select: { primaryAdminId: true } });
+          if (tenant?.primaryAdminId === current.id) {
+            throw new ApiError(409, 'PRIMARY_ADMIN_REQUIRED', 'No se puede modificar al administrador principal, reasigna primero');
+          }
           const activeAdmins = await tx.usuario.count({
-            where: { tenantId: current.tenantId, rol: RolUsuario.ADMIN, activo: true },
+            where: { tenantId: current.tenantId, rol: RolUsuario.ADMIN, accountState: 'ACTIVE' },
           });
           if (activeAdmins <= 1) throw new ApiError(409, 'LAST_ADMIN', 'No se puede degradar al ultimo admin');
         }
@@ -159,9 +163,15 @@ export async function DELETE(request: NextRequest, { params }: { params: { id: s
       body: {},
       execute: async (tx, context) => {
         const current = await tx.usuario.findUniqueOrThrow({ where: { tenantId_id: { tenantId: user.tenantId!, id: user.id } } });
-        if (current.rol === RolUsuario.ADMIN && current.activo) {
+        if (current.rol === RolUsuario.ADMIN) {
+          const tenant = await tx.tenant.findUnique({ where: { id: current.tenantId! }, select: { primaryAdminId: true } });
+          if (tenant?.primaryAdminId === current.id) {
+            throw new ApiError(409, 'PRIMARY_ADMIN_REQUIRED', 'No se puede eliminar al administrador principal, reasigna primero');
+          }
+        }
+        if (current.rol === RolUsuario.ADMIN && current.accountState === 'ACTIVE') {
           const activeAdmins = await tx.usuario.count({
-            where: { tenantId: current.tenantId, rol: RolUsuario.ADMIN, activo: true },
+            where: { tenantId: current.tenantId, rol: RolUsuario.ADMIN, accountState: 'ACTIVE' },
           });
           if (activeAdmins <= 1) throw new ApiError(409, 'LAST_ADMIN', 'No se puede eliminar al ultimo admin');
         }

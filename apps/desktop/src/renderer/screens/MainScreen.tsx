@@ -29,8 +29,8 @@ import {
   LogOut,
 } from "lucide-react";
 import { getRealtimeClient } from "../lib/realtime";
-import logoInacap from "../../../assets/images/inacap_logo_app_sin_borde.png";
 import NotificationCenter, { type Notification } from "../components/NotificationCenter";
+import type { Branding } from "../App";
 
 interface MainScreenProps {
   user: {
@@ -44,6 +44,7 @@ interface MainScreenProps {
     equiposAsignados?: any[];
   };
   onLogout: () => void;
+  branding?: Branding | null;
 }
 
 interface Laboratorio {
@@ -206,7 +207,8 @@ function formatDateTime(input?: string | null) {
   });
 }
 
-function MainScreen({ user, onLogout }: MainScreenProps) {
+function MainScreen({ user, onLogout, branding }: MainScreenProps) {
+  const brandName = branding?.displayName || 'Institución';
   const [laboratorio, setLaboratorio] = useState<Laboratorio | null>(null);
   const [loadingLab, setLoadingLab] = useState(true);
   const [errorLab, setErrorLab] = useState<string | null>(null);
@@ -944,17 +946,33 @@ function MainScreen({ user, onLogout }: MainScreenProps) {
         <div className="pointer-events-none absolute right-[-10%] bottom-[-18%] h-96 w-96 rounded-full bg-gray-400/15 blur-3xl" />
       </div>
 
-      <header className="sticky top-0 z-20 border-b border-red-800/40 bg-gradient-to-r from-red-700 via-red-600 to-red-600 text-white shadow-lg shadow-red-900/20 backdrop-blur">
+      <header
+        className="sticky top-0 z-20 border-b text-white shadow-lg backdrop-blur"
+        style={{
+          borderColor: 'color-mix(in srgb, var(--color-primary-hover) 40%, transparent)',
+          background: 'linear-gradient(to right, var(--color-primary), var(--color-primary-hover), var(--color-primary-hover))',
+          boxShadow: '0 10px 15px -3px color-mix(in srgb, var(--color-primary-hover) 20%, transparent)',
+        }}
+      >
         <div className="mx-auto flex w-full max-w-[95%] items-center justify-between px-4 py-3">
           <div className="flex items-center gap-4">
-<img
-  src={logoInacap}
-  alt="Inacap"
-  className="h-[4.5rem] w-auto object-contain drop-shadow"
-/>
+            {branding?.logoUrl ? (
+              <img
+                src={branding.logoUrl}
+                alt={brandName}
+                className="h-[4.5rem] w-auto object-contain drop-shadow"
+              />
+            ) : (
+              <div
+                className="flex h-[3.5rem] w-[3.5rem] items-center justify-center rounded-xl bg-white/15 text-xl font-bold text-white"
+                aria-hidden="true"
+              >
+                {brandName.slice(0, 1).toUpperCase()}
+              </div>
+            )}
 
             <div>
-              <p className="text-[0.7rem] font-semibold uppercase tracking-[0.35em] text-red-100/80">
+              <p className="text-[0.7rem] font-semibold uppercase tracking-[0.35em] text-white/80">
                 {"APLICACI\u00D3N DE ESCRITORIO"}
               </p>
               <h1 className="text-lg font-semibold text-white">Control de Fallas</h1>

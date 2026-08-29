@@ -7,12 +7,14 @@ import 'providers/auth_provider.dart';
 import 'providers/theme_provider.dart';
 import 'providers/tickets_provider.dart';
 import 'providers/accessibility_provider.dart';
+import 'providers/branding_provider.dart';
 import 'screens/login_screen.dart';
 import 'screens/home_screen.dart';
 import 'package:flutter/services.dart';
 import 'theme/app_theme.dart';
 import 'services/notification_service.dart';
 import 'services/realtime_service.dart';
+import 'widgets/brand_logo.dart';
 
 // NavigatorKey global para navegación desde notificaciones
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
@@ -63,7 +65,14 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => AuthProvider()),
+        // BrandingProvider primero: AuthProvider lo lee via context.read
+        // en su propio create callback para inyectarlo (ticket 8).
+        ChangeNotifierProvider(create: (_) => BrandingProvider()),
+        ChangeNotifierProvider(
+          create: (context) => AuthProvider(
+            brandingProvider: context.read<BrandingProvider>(),
+          ),
+        ),
         ChangeNotifierProvider(create: (_) => ThemeProvider()),
         ChangeNotifierProvider(create: (_) => TicketsProvider(), lazy: false),
         ChangeNotifierProvider(create: (_) => AccessibilityProvider()),
@@ -160,6 +169,10 @@ class _SplashScreenState extends State<SplashScreen> {
       context,
       listen: false,
     );
+    final brandingProvider = Provider.of<BrandingProvider>(
+      context,
+      listen: false,
+    );
 
     // Inicializar preferencias de accesibilidad
     try {
@@ -169,6 +182,16 @@ class _SplashScreenState extends State<SplashScreen> {
     } catch (_) {
       // Prefer defaults over trapping the user on the splash screen when the
       // platform preferences channel is temporarily unavailable.
+    }
+
+    // Cargar el snapshot de branding persistido (ticket 8) antes de
+    // checkAuth, para que si hay sesión activa el refresh en checkAuth()
+    // ya tenga un ETag cacheado y, si no la hay, la pantalla de login
+    // pinte con el último branding conocido en vez del genérico.
+    try {
+      await brandingProvider.initialize().timeout(const Duration(seconds: 5));
+    } catch (_) {
+      // Se queda con el fallback genérico si SharedPreferences no responde.
     }
 
     await authProvider.checkAuth();
@@ -188,12 +211,16 @@ class _SplashScreenState extends State<SplashScreen> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final palette = Theme.of(context).extension<AppColorPalette>();
+    // Ticket 8: el color de marca de la institución pisa el primary
+    // genérico del tema una vez que hay un snapshot descargado; el resto
+    // de la paleta (fondo, texto) sigue viniendo del tema claro/oscuro.
+    final branding = context.watch<BrandingProvider>().snapshot;
 
     // Fallback colors si palette no está disponible
     final bgColor =
         palette?.background ??
         (isDark ? const Color(0xFF09090B) : const Color(0xFFFFFFFF));
-    final primaryColor = palette?.primary ?? const Color(0xFFDC2626);
+    final primaryColor = branding.primaryColor;
     final foregroundColor =
         palette?.foreground ??
         (isDark ? const Color(0xFFFAFAFA) : const Color(0xFF09090B));
@@ -213,11 +240,15 @@ class _SplashScreenState extends State<SplashScreen> {
                 color: primaryColor.withOpacity(0.1),
                 shape: BoxShape.circle,
               ),
-              child: Icon(Icons.build_circle, size: 80, color: primaryColor),
+              child: BrandLogo(
+                logoUrl: branding.logoUrl,
+                size: 80,
+                fallbackColor: primaryColor,
+              ),
             ),
             const SizedBox(height: 24),
             Text(
-              'Control de Fallas',
+              branding.displayName,
               style: TextStyle(
                 fontSize: 32,
                 fontWeight: FontWeight.bold,
@@ -244,3 +275,4 @@ class _SplashScreenState extends State<SplashScreen> {
     );
   }
 }
+

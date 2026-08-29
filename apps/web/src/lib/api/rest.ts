@@ -35,6 +35,7 @@ export type ErrorCode =
   | 'BRANDING_VERSION_CONFLICT'
   | 'ONBOARDING_VERSION_CONFLICT'
   | 'PRIMARY_ADMIN_REQUIRED'
+  | 'USER_VERSION_CONFLICT'
   | 'INTERNAL_ERROR';
 
 export class ApiError extends Error {

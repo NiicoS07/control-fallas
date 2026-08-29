@@ -105,6 +105,37 @@ test('worker processes a tenant revocation exactly once even if inserted while c
   assert.equal((await prisma.tenantRevocation.findUniqueOrThrow({where:{controlId:revocation.controlId}})).status,'PROCESSED');
 });
 
+test('socket handshake rejects a suspended tenant and a stale tenant access epoch at connect time (not just after connecting)', async () => {
+  const suffix = `${Date.now()}-handshake-stale`;
+  const tenant = await prisma.tenant.create({ data: { status: 'ACTIVE', slug: `ws-hs-${suffix}`, nombre: 'Handshake' } });
+  const user = await makeUser(tenant, suffix);
+
+  // Baseline: a fresh token (epoch 0, tenant ACTIVE) connects fine.
+  const okSocket = await connect(await token(user));
+  okSocket.close();
+
+  // Suspend the tenant (bump accessEpoch, flip status) the same way ticket 2's
+  // command does, then attempt a brand-new connection with a token minted
+  // for the old epoch/ACTIVE status: the handshake itself must reject it,
+  // proving this is a handshake-layer check independent of any already
+  // connected socket or of tenant-revocation journal processing.
+  await prisma.tenant.update({ where: { id: tenant.id }, data: { status: 'SUSPENDED', accessEpoch: { increment: 1 } } });
+  const staleEpochToken = await token(user); // still carries tenantAccessEpoch: 0
+  const rejectedSuspended = io(base, { path: '/socket.io/', transports: ['websocket'], auth: { token: staleEpochToken }, reconnection: false });
+  const [suspendedError] = await within(once(rejectedSuspended, 'connect_error'), 3_000, 'suspended tenant handshake was not rejected');
+  assert.equal(suspendedError.data?.code, 'TENANT_SUSPENDED');
+  rejectedSuspended.close();
+
+  // Reactivate: status is ACTIVE again but accessEpoch stayed bumped, so the
+  // same stale-epoch token must still be rejected (reactivation must not
+  // revive tokens minted before the suspension).
+  await prisma.tenant.update({ where: { id: tenant.id }, data: { status: 'ACTIVE' } });
+  const rejectedStaleEpoch = io(base, { path: '/socket.io/', transports: ['websocket'], auth: { token: staleEpochToken }, reconnection: false });
+  const [staleEpochError] = await within(once(rejectedStaleEpoch, 'connect_error'), 3_000, 'stale-epoch handshake was not rejected after reactivation');
+  assert.equal(staleEpochError.data?.code, 'TENANT_ACCESS_STALE');
+  rejectedStaleEpoch.close();
+});
+
 test('rest_only respects effectiveAt and resumes when durable config switches to socket', async () => {
   const suffix=`${Date.now()}-config`; const tenant=await prisma.tenant.create({data:{ status: 'ACTIVE',slug:`ws-${suffix}`,nombre:'Config'}}); const user=await makeUser(tenant,suffix); const socket=await connect(await token(user)); await subscribe(socket,{schemaVersion:1,requestId:'config-sub',scopeType:'tickets'});
   await setConfig('rest_only',new Date(Date.now()+3_000)); const future=envelopeFor(tenant.id,`future-${suffix}`,1); const beforeEffectiveAt=within(once(socket,'domain.event'),3_000,'future effectiveAt blocked dispatch'); assert.equal((await sendEnvelope(future.envelope)).status,202); await beforeEffectiveAt;

@@ -1,0 +1,189 @@
+import { apiFetch, apiJson, RestClientError } from '@/lib/api/client';
+import type { InstitutionDetail, InstitutionListResponse, QuotaLimits, TenantStatus } from './types';
+
+export { RestClientError };
+
+export type ListFilters = {
+  search?: string;
+  status?: TenantStatus;
+  quotaAlert?: string;
+  primaryAdminState?: string;
+  cursor?: string;
+};
+
+export function listInstitutions(filters: ListFilters): Promise<InstitutionListResponse> {
+  const params = new URLSearchParams();
+  if (filters.search) params.set('search', filters.search);
+  if (filters.status) params.set('status', filters.status);
+  if (filters.quotaAlert) params.set('quotaAlert', filters.quotaAlert);
+  if (filters.primaryAdminState) params.set('primaryAdminState', filters.primaryAdminState);
+  if (filters.cursor) params.set('cursor', filters.cursor);
+  const qs = params.toString();
+  return apiJson<InstitutionListResponse>(`/api/platform/institutions${qs ? `?${qs}` : ''}`);
+}
+
+export function getInstitution(id: string): Promise<InstitutionDetail> {
+  return apiJson<InstitutionDetail>(`/api/platform/institutions/${id}`);
+}
+
+export function createInstitution(input: { nombre: string; slug: string }) {
+  return apiJson<{ id: string; slug: string; nombre: string; status: TenantStatus; version: number }>(
+    '/api/platform/institutions',
+    { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) },
+  );
+}
+
+export function updateIdentity(id: string, input: { expectedTenantVersion: number; nombre?: string; slug?: string }) {
+  return apiJson<{ id: string; slug: string; nombre: string; version: number }>(
+    `/api/platform/institutions/${id}`,
+    { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) },
+  );
+}
+
+export function saveOnboarding(id: string, input: {
+  expectedOnboardingVersion: number | null;
+  admin: { email: string; nombre: string; apellido: string; rut: string; telefono: string };
+}) {
+  return apiJson<{ tenantId: string; version: number }>(
+    `/api/platform/institutions/${id}/onboarding`,
+    { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) },
+  );
+}
+
+export function saveQuotas(id: string, input: { expectedQuotaVersion: number | null; limits: QuotaLimits; reason: string }) {
+  return apiJson<{ tenantId: string; version: number; limits: QuotaLimits }>(
+    `/api/platform/institutions/${id}/quotas`,
+    { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) },
+  );
+}
+
+export async function publishBranding(id: string, input: {
+  expectedBrandingVersion: number | null;
+  primaryColor: string;
+  accentColor: string;
+  logo: File | null;
+}) {
+  const form = new FormData();
+  form.set('expectedBrandingVersion', input.expectedBrandingVersion === null ? 'null' : String(input.expectedBrandingVersion));
+  form.set('primaryColor', input.primaryColor);
+  form.set('accentColor', input.accentColor);
+  if (input.logo) form.set('logo', input.logo);
+  return apiJson<{ tenantId: string; version: number; primaryColor: string; accentColor: string; logoAssetId: string | null }>(
+    `/api/platform/institutions/${id}/branding`,
+    { method: 'PUT', body: form },
+  );
+}
+
+export function activateInstitution(id: string, expectedTenantVersion: number) {
+  return apiJson<{ id: string; status: TenantStatus; version: number; primaryAdminId: string; primaryAdminState: string }>(
+    `/api/platform/institutions/${id}/activate`,
+    { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ expectedTenantVersion }) },
+  );
+}
+
+export function suspendInstitution(id: string, expectedTenantVersion: number, reason: string) {
+  return apiJson<{ id: string; status: TenantStatus; version: number; accessEpoch: number }>(
+    `/api/platform/institutions/${id}/suspend`,
+    { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ expectedTenantVersion, reason }) },
+  );
+}
+
+export function reactivateInstitution(id: string, expectedTenantVersion: number, reason: string) {
+  return apiJson<{ id: string; status: TenantStatus; version: number }>(
+    `/api/platform/institutions/${id}/reactivate`,
+    { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ expectedTenantVersion, reason }) },
+  );
+}
+
+export function archiveInstitution(id: string, expectedTenantVersion: number, reason: string) {
+  return apiJson<{ id: string; status: TenantStatus; version: number }>(
+    `/api/platform/institutions/${id}/archive`,
+    { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ expectedTenantVersion, reason }) },
+  );
+}
+
+export function restoreInstitution(id: string, expectedTenantVersion: number, reason: string) {
+  return apiJson<{ id: string; status: TenantStatus; version: number }>(
+    `/api/platform/institutions/${id}/restore`,
+    { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ expectedTenantVersion, reason }) },
+  );
+}
+
+export function resendAdminInvite(tenantId: string, userId: string) {
+  return apiFetch(`/api/platform/institutions/${tenantId}/admins/${userId}/resend`, { method: 'POST' });
+}
+
+export function listAdmins(tenantId: string) {
+  return apiJson<import('./types').AdminsResponse>(`/api/platform/institutions/${tenantId}/admins`);
+}
+
+export function inviteAdmin(tenantId: string, input: {
+  expectedTenantVersion: number;
+  email: string;
+  nombre: string;
+  apellido?: string;
+  rut: string;
+  telefono: string;
+}) {
+  return apiJson<{ id: string; email: string; nombre: string; accountState: string; version: number }>(
+    `/api/platform/institutions/${tenantId}/admins`,
+    { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) },
+  );
+}
+
+export function setAdminState(tenantId: string, userId: string, input: {
+  expectedUserVersion: number;
+  state: 'ACTIVE' | 'DISABLED';
+  reason?: string;
+}) {
+  return apiJson<{ id: string; accountState: string; version: number; authEpoch: number }>(
+    `/api/platform/institutions/${tenantId}/admins/${userId}/state`,
+    { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) },
+  );
+}
+
+export function setPrimaryAdmin(tenantId: string, input: {
+  expectedTenantVersion: number;
+  userId: string;
+  reason: string;
+}) {
+  return apiJson<{ id: string; primaryAdminId: string; version: number }>(
+    `/api/platform/institutions/${tenantId}/primary-admin`,
+    { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) },
+  );
+}
+
+export function getQuotas(tenantId: string) {
+  return apiJson<import('./types').QuotasResponse>(`/api/platform/institutions/${tenantId}/quotas`);
+}
+
+export type ActivityFilters = {
+  tenantId?: string;
+  actorUserId?: string;
+  action?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  cursor?: string;
+};
+
+function activitySearchParams(filters: ActivityFilters): URLSearchParams {
+  const params = new URLSearchParams();
+  if (filters.tenantId) params.set('tenantId', filters.tenantId);
+  if (filters.actorUserId) params.set('actorUserId', filters.actorUserId);
+  if (filters.action) params.set('action', filters.action);
+  if (filters.dateFrom) params.set('dateFrom', filters.dateFrom);
+  if (filters.dateTo) params.set('dateTo', filters.dateTo);
+  if (filters.cursor) params.set('cursor', filters.cursor);
+  return params;
+}
+
+export function listActivity(filters: ActivityFilters) {
+  const qs = activitySearchParams(filters).toString();
+  return apiJson<import('./types').ActivityListResponse>(`/api/platform/activity${qs ? `?${qs}` : ''}`);
+}
+
+/** Used as the href for the "Exportar" button/anchor — a plain browser navigation triggers the file download. */
+export function activityExportUrl(filters: ActivityFilters): string {
+  const qs = activitySearchParams(filters).toString();
+  return `/api/platform/activity/export.csv${qs ? `?${qs}` : ''}`;
+}
