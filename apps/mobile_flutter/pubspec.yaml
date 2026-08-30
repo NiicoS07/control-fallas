@@ -46,7 +46,7 @@ dependencies:
   flutter_secure_storage: ^9.2.2
 
   # QR Code scanner
-  mobile_scanner: ^5.2.3
+  mobile_scanner: ^7.0.0
 
   # Permission handling
   permission_handler: ^11.3.1
