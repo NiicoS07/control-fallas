@@ -118,7 +118,7 @@ async function main() {
       update: { passwordHash, passwordChangedAt: now, credentialVersion: { increment: 1 } },
       create: { userId: superadminId, passwordHash, passwordChangedAt: now },
     });
-  });
+  }, { maxWait: 20_000, timeout: 120_000 });
 }
 
 async function ensureDuoc() {
