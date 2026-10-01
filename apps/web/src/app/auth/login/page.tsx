@@ -3,9 +3,9 @@
 import { useState, useEffect, Suspense, FormEvent } from 'react';
 import { getSession, signIn } from 'next-auth/react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Eye, EyeOff, Loader2, Wrench } from 'lucide-react';
+import { Eye, EyeOff, Loader2 } from 'lucide-react';
+import Image from 'next/image';
 import { toast } from 'sonner';
-import { useBranding } from '@/contexts/BrandingContext';
 
 // SUPERADMIN is a platform identity (tenantId null) and must never land on a
 // tenant-scoped route; every other role always carries a tenantSlug once
@@ -18,7 +18,6 @@ function postLoginRedirect(session: Awaited<ReturnType<typeof getSession>>): str
 }
 
 function LoginForm() {
-  const branding = useBranding();
   const router = useRouter();
   const searchParams = useSearchParams();
   const rawCallbackUrl = searchParams.get('callbackUrl') || '/inicio';
@@ -123,34 +122,63 @@ function LoginForm() {
   };
 
   return (
-    <section className="min-h-screen bg-gradient-to-br from-gray-50 via-white to-gray-100 dark:bg-zinc-900 dark:from-zinc-950 dark:via-zinc-900 dark:to-zinc-900">
+    <section className="min-h-screen bg-[var(--cf-fondo)] text-[var(--cf-tinta)]">
       <div className="grid min-h-screen lg:grid-cols-[1.15fr_0.85fr]">
-        <div className="relative hidden overflow-hidden bg-gradient-to-br from-[var(--brand-primary)] to-[var(--brand-accent)] lg:block">
-          <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-black/10 to-transparent" />
+        {/* Panel de marca: azul profundo en tema claro, fondo oscuro en tema oscuro */}
+        <div className="relative hidden items-center justify-center bg-[var(--cf-azul-profundo)] lg:flex dark:bg-[var(--cf-superficie)]">
+          <Image
+            src="/brand/simbolo/simbolo-sobre-azul.svg"
+            alt=""
+            width={192}
+            height={192}
+            priority
+            unoptimized
+            className="block dark:hidden"
+          />
+          <Image
+            src="/brand/simbolo/simbolo-sobre-oscuro.svg"
+            alt=""
+            width={192}
+            height={192}
+            priority
+            unoptimized
+            className="hidden dark:block"
+          />
         </div>
 
         <div className="flex flex-col items-center justify-center px-4 py-12 sm:px-6 lg:px-12">
-          <div className="mb-10 w-full max-w-md overflow-hidden rounded-3xl border border-gray-200 bg-gray-900/70 text-white shadow-lg backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/70 lg:hidden">
-            <div className="relative h-48 w-full bg-gradient-to-br from-[var(--brand-primary)] to-[var(--brand-accent)] sm:h-56" />
-          </div>
-
           <div className="w-full max-w-md space-y-8">
-            <div className="rounded-3xl border border-gray-100 bg-white/90 p-8 shadow-xl backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/90">
+            <div className="rounded-3xl border border-[var(--cf-borde)] bg-[var(--cf-superficie)] p-8 shadow-xl">
               <div className="mb-8 text-center">
-                <div className="mb-4 flex items-center justify-center gap-3">
-                  <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border border-[var(--brand-primary)]/30 bg-white shadow-sm dark:border-[var(--brand-primary)]/60 dark:bg-zinc-900">
-                    <Wrench className="h-5 w-5 text-[var(--brand-primary)]" aria-hidden="true" />
-                  </div>
-                  <h1 className="text-3xl font-semibold text-gray-900 dark:text-gray-50">Inicia sesión</h1>
+                <div className="mb-6 flex justify-center">
+                  <Image
+                    src="/brand/imagotipo/imagotipo-original-con-descriptor.svg"
+                    alt="Control de Fallas — Gestión de incidencias en laboratorios"
+                    width={280}
+                    height={60}
+                    priority
+                    unoptimized
+                    className="block h-auto w-[280px] max-w-full dark:hidden"
+                  />
+                  <Image
+                    src="/brand/imagotipo/imagotipo-sobre-oscuro-con-descriptor.svg"
+                    alt="Control de Fallas — Gestión de incidencias en laboratorios"
+                    width={280}
+                    height={60}
+                    priority
+                    unoptimized
+                    className="hidden h-auto w-[280px] max-w-full dark:block"
+                  />
                 </div>
-                <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
+                <h1 className="text-3xl font-semibold text-[var(--cf-tinta)]">Inicia sesión</h1>
+                <p className="mt-2 text-sm text-[var(--cf-gris-texto)]">
                   Usa tu correo para ingresar al sistema de control de fallas.
                 </p>
               </div>
 
               <form className="space-y-5" onSubmit={handleSubmit}>
                 <div className="space-y-2">
-                  <label htmlFor="email" className="text-sm font-semibold text-gray-700 dark:text-gray-200">
+                  <label htmlFor="email" className="text-sm font-semibold text-[var(--cf-tinta)]">
                     Correo institucional
                   </label>
                   <input
@@ -160,7 +188,7 @@ function LoginForm() {
                     autoComplete="email"
                     value={formData.email}
                     onChange={(e) => setFormData((prev) => ({ ...prev, email: e.target.value }))}
-                    className="w-full rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm font-medium text-gray-900 placeholder:text-gray-400 shadow-sm transition focus:border-[var(--brand-primary)] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)]/20 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-gray-100 dark:placeholder:text-zinc-500 dark:focus:border-[var(--brand-accent)] dark:focus:bg-transparent dark:focus:ring-[var(--brand-accent)]/20"
+                    className="w-full rounded-2xl border border-[var(--cf-borde)] bg-[var(--cf-fondo)] px-4 py-3 text-sm font-medium text-[var(--cf-tinta)] placeholder:text-[var(--cf-gris-texto)] shadow-sm transition focus:border-[var(--cf-boton)] focus:outline-none focus:ring-2 focus:ring-[var(--cf-boton)]/25 disabled:opacity-60"
                     placeholder="correo@institucion.cl"
                     required
                     disabled={isLoading}
@@ -168,11 +196,11 @@ function LoginForm() {
                 </div>
 
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between text-sm font-semibold text-gray-700 dark:text-gray-200">
+                  <div className="flex items-center justify-between text-sm font-semibold text-[var(--cf-tinta)]">
                     <label htmlFor="password">Contraseña</label>
                     <button
                       type="button"
-                      className="text-xs font-semibold text-[var(--brand-primary)] hover:text-[var(--brand-accent)] dark:text-[var(--brand-accent)] dark:hover:text-[var(--brand-accent)]"
+                      className="text-xs font-semibold text-[var(--cf-boton)] hover:underline"
                       onClick={() => router.push('/auth/forgot-password')}
                     >
                       ¿Olvidaste tu contraseña?
@@ -186,7 +214,7 @@ function LoginForm() {
                       autoComplete="current-password"
                       value={formData.password}
                       onChange={(e) => setFormData((prev) => ({ ...prev, password: e.target.value }))}
-                      className="w-full rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 pr-12 text-sm font-medium text-gray-900 placeholder:text-gray-400 shadow-sm transition focus:border-[var(--brand-primary)] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)]/20 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-gray-100 dark:placeholder:text-zinc-500 dark:focus:border-[var(--brand-accent)] dark:focus:bg-transparent dark:focus:ring-[var(--brand-accent)]/20"
+                      className="w-full rounded-2xl border border-[var(--cf-borde)] bg-[var(--cf-fondo)] px-4 py-3 pr-12 text-sm font-medium text-[var(--cf-tinta)] placeholder:text-[var(--cf-gris-texto)] shadow-sm transition focus:border-[var(--cf-boton)] focus:outline-none focus:ring-2 focus:ring-[var(--cf-boton)]/25 disabled:opacity-60"
                       required
                       disabled={isLoading}
                     />
@@ -197,9 +225,10 @@ function LoginForm() {
                         e.stopPropagation();
                         setShowPassword(!showPassword);
                       }}
-                      className="absolute inset-y-0 right-3 inline-flex items-center justify-center px-2 text-gray-400 transition hover:text-gray-700 dark:text-gray-500 dark:hover:text-gray-200"
+                      className="absolute inset-y-0 right-3 inline-flex items-center justify-center px-2 text-[var(--cf-gris-texto)] transition hover:text-[var(--cf-tinta)]"
                       disabled={isLoading}
                       tabIndex={-1}
+                      aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
                     >
                       {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
                     </button>
@@ -207,13 +236,13 @@ function LoginForm() {
                 </div>
 
                 <div className="flex items-center justify-between text-sm">
-                  <label className="inline-flex items-center gap-2 text-gray-600 dark:text-gray-300">
+                  <label className="inline-flex items-center gap-2 text-[var(--cf-gris-texto)]">
                     <input
                       id="remember"
                       type="checkbox"
                       checked={rememberMe}
                       onChange={(e) => setRememberMe(e.target.checked)}
-                    className="h-4 w-4 rounded border-gray-300 text-[var(--brand-primary)] focus:ring-[var(--brand-primary)] dark:border-zinc-600 dark:bg-zinc-900"
+                      className="h-4 w-4 rounded border-[var(--cf-borde)] accent-[var(--cf-boton)] focus:ring-[var(--cf-boton)]"
                       disabled={isLoading}
                     />
                     Recordarme en este equipo
@@ -223,7 +252,7 @@ function LoginForm() {
                 <button
                   type="submit"
                   disabled={isLoading}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[var(--brand-primary)] to-[var(--brand-accent)] px-4 py-3 text-base font-semibold text-white shadow-lg shadow-[var(--brand-primary)]/30 transition hover:from-[var(--brand-accent)] hover:to-[var(--brand-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)]/40 focus:ring-offset-2 focus:ring-offset-white disabled:cursor-not-allowed disabled:opacity-60 dark:shadow-[var(--brand-accent)]/40 dark:focus:ring-offset-zinc-900"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--cf-boton)] px-4 py-3 text-base font-semibold text-[var(--cf-boton-texto)] shadow-lg transition hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-[var(--cf-boton)]/40 focus:ring-offset-2 focus:ring-offset-[var(--cf-superficie)] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {isLoading ? (
                     <>
@@ -237,8 +266,8 @@ function LoginForm() {
               </form>
             </div>
 
-            <p className="text-center text-sm text-gray-400">
-              © {new Date().getFullYear()} {branding.displayName}. Todos los derechos reservados
+            <p className="text-center text-sm text-[var(--cf-gris-texto)]">
+              © {new Date().getFullYear()} Control de Fallas. Todos los derechos reservados
             </p>
           </div>
         </div>
@@ -252,7 +281,7 @@ export default function LoginPage() {
     <Suspense
       fallback={
         <div className="flex min-h-screen items-center justify-center">
-          <Loader2 className="h-8 w-8 animate-spin text-[var(--brand-primary)]" />
+          <Loader2 className="h-8 w-8 animate-spin text-[var(--cf-boton)]" />
         </div>
       }
     >
