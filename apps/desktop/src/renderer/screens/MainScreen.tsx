@@ -424,6 +424,78 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
     setNotifications(prev => [newNotification, ...prev].slice(0, 50)); // Mantener máximo 50
   }, []);
 
+  // EventIds ya convertidos en notificación de campanita. El worker puede
+  // reenviar el mismo frame hasta recibir `realtime.applied`, así que se
+  // deduplica aquí para no encender la campanita dos veces.
+  const notifiedEventIdsRef = useRef<Set<string>>(new Set());
+
+  /**
+   * RF014: deriva la alerta visual al profesor directamente del `EventFrame`
+   * v1 (que ya no transporta `payload`). Antes esto vivía en el `switch
+   * (data.type)` de más abajo, hoy inalcanzable porque todo frame trae
+   * `queryKeys[]` y el handler retorna antes.
+   */
+  const notifyFromEventFrame = useCallback(async (frame: any) => {
+    const eventId: unknown = frame?.eventId;
+    const aggregate = frame?.aggregate;
+    if (typeof eventId !== 'string' || !eventId) return;
+    if (frame?.type !== 'TicketChanged' || aggregate?.type !== 'TICKET') return;
+    if (notifiedEventIdsRef.current.has(eventId)) return;
+
+    const ticketId = Number(aggregate?.id);
+    if (!Number.isFinite(ticketId)) return;
+
+    const changeKinds: string[] = Array.isArray(frame?.changeKinds) ? frame.changeKinds : [];
+
+    const remember = () => {
+      notifiedEventIdsRef.current.add(eventId);
+      if (notifiedEventIdsRef.current.size > 200) {
+        notifiedEventIdsRef.current = new Set(
+          Array.from(notifiedEventIdsRef.current).slice(-200)
+        );
+      }
+    };
+
+    if (changeKinds.includes('commented')) {
+      try {
+        const result = await invoke<Ticket | Ticket[]>('ticket.detail', { id: ticketId });
+        const ticket = Array.isArray(result) ? result[0] : result;
+        const comentarios = ticket?.comentarios ?? [];
+        const ultimo = comentarios[comentarios.length - 1];
+        // Solo avisamos de mensajes de soporte: los del propio profesor
+        // llegan con autorTipo 'DOCENTE' (ver principalAuthorType en web).
+        if (ultimo && ultimo.autorTipo === 'SOPORTE_TECNICO') {
+          const autor = ultimo.autorNombre || 'Soporte técnico';
+          const texto = ultimo.mensaje ?? '';
+          remember();
+          addNotification(
+            'message',
+            `💬 Nuevo mensaje de ${autor}`,
+            texto.length > 100 ? `${texto.slice(0, 100)}…` : texto,
+            ticketId,
+            true // abrir el chat directamente
+          );
+        }
+      } catch (error) {
+        console.error('[MainScreen] No se pudo derivar la notificación de comentario:', error);
+      }
+      return;
+    }
+
+    const updateLabels: Record<string, string> = {
+      closed: 'Tu ticket fue cerrado',
+      cancelled: 'Tu ticket fue cancelado',
+      reopened: 'Tu ticket fue reabierto',
+      assigned: 'Tu ticket fue tomado por soporte',
+      status: 'El estado de tu ticket cambió',
+    };
+    const kind = changeKinds.find((value) => value in updateLabels);
+    if (kind) {
+      remember();
+      addNotification('ticket-updated', updateLabels[kind], `Ticket #${ticketId}`, ticketId, false);
+    }
+  }, [addNotification]);
+
   // Manejar clic en notificación
   const handleNotificationClick = useCallback((notification: Notification) => {
     // Abrir el modal inmediatamente (el polling ya mantiene los datos actualizados)
@@ -463,6 +535,7 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
       // renderer never reconstructs tenant routing or legacy channel names.
       if (Array.isArray(data?.queryKeys)) {
         await Promise.all([fetchTickets(), fetchLaboratorio()]);
+        await notifyFromEventFrame(data);
         return;
       }
 
@@ -618,7 +691,7 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
     return () => {
       unsubscribe();
     };
-  }, [fetchLaboratorio, fetchTickets, updateEquipoInLayout, updateTicket, addNotification]);
+  }, [fetchLaboratorio, fetchTickets, updateEquipoInLayout, updateTicket, addNotification, notifyFromEventFrame]);
 
   useEffect(() => {
     let restOnlyTimer: ReturnType<typeof setInterval> | null = null;
