@@ -38,6 +38,7 @@
     "bcryptjs": "^3.0.2",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "fast-xml-parser": "4.5.3",
     "flowbite": "^3.1.2",
     "jspdf": "^3.0.3",
     "lucide-react": "^0.545.0",
