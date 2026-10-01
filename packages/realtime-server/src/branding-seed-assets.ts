@@ -17,7 +17,7 @@ function chunk(type: string, data: Buffer): Buffer {
  * in-process — seed data for branding logos must come from a controlled
  * bootstrap step, never a runtime filesystem read.
  */
-export function solidColorPng1x1(r: number, g: number, b: number): Buffer {
+export function solidColorPng1x1(r: number, g: number, b: number): Uint8Array<ArrayBuffer> {
   const ihdrData = Buffer.alloc(13);
   ihdrData.writeUInt32BE(1, 0); // width
   ihdrData.writeUInt32BE(1, 4); // height
@@ -30,10 +30,15 @@ export function solidColorPng1x1(r: number, g: number, b: number): Buffer {
   const raw = Buffer.from([0, r, g, b]); // filter byte 0 + one RGB pixel
   const idatData = deflateSync(raw);
 
-  return Buffer.concat([
+  const png = Buffer.concat([
     PNG_SIGNATURE,
     chunk('IHDR', ihdrData),
     chunk('IDAT', idatData),
     chunk('IEND', Buffer.alloc(0)),
   ]);
+
+  // Prisma's `Bytes` fields are typed as Uint8Array<ArrayBuffer>; Buffer's
+  // backing ArrayBufferLike (which also covers SharedArrayBuffer) doesn't
+  // satisfy that, so copy into a plain Uint8Array with its own ArrayBuffer.
+  return new Uint8Array(png);
 }

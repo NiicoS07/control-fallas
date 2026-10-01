@@ -46,7 +46,7 @@ function publishRequest(tenantId: string, token: string, form: FormData, idempot
   });
 }
 
-function pngFile(bytes: Buffer, name = 'logo.png') {
+function pngFile(bytes: Uint8Array, name = 'logo.png') {
   return new File([new Uint8Array(bytes)], name, { type: 'image/png' });
 }
 
