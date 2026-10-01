@@ -50,7 +50,7 @@ function pngFile(bytes: Uint8Array, name = 'logo.png') {
   return new File([new Uint8Array(bytes)], name, { type: 'image/png' });
 }
 
-test('publish/dedupe/version-conflict/oversize/svg-rejection for PUT branding', async () => {
+test('publish/dedupe/version-conflict/oversize/svg-sanitization/secondary-color for PUT branding', async () => {
   const suffix = `${Date.now()}-${process.pid}`;
   const { token } = await createSuperadmin(suffix);
   const tenant = await prisma.tenant.create({
@@ -70,6 +70,7 @@ test('publish/dedupe/version-conflict/oversize/svg-rejection for PUT branding', 
     assert.equal(createResponse.status, 200);
     const created = await createResponse.json();
     assert.equal(created.data.version, 1);
+    assert.equal(created.data.secondaryColor, '#112233', 'sin secondaryColor, por defecto igual al primario');
     assert.ok(created.data.logoAssetId);
     const firstAssetId = created.data.logoAssetId;
 
@@ -88,29 +89,51 @@ test('publish/dedupe/version-conflict/oversize/svg-rejection for PUT branding', 
     republishForm.set('expectedBrandingVersion', '1');
     republishForm.set('primaryColor', '#654321');
     republishForm.set('accentColor', '#123456');
+    republishForm.set('secondaryColor', '#abcdef');
     republishForm.set('logo', pngFile(logoBytes));
     const republishResponse = await publishBrandingRoute(publishRequest(tenant.id, token, republishForm), { params: Promise.resolve({ id: tenant.id }) });
     assert.equal(republishResponse.status, 200);
     const republished = await republishResponse.json();
     assert.equal(republished.data.version, 2);
+    assert.equal(republished.data.secondaryColor, '#abcdef');
     assert.equal(republished.data.logoAssetId, firstAssetId, 'same logo hash must dedupe to the existing asset');
 
     const assetCount = await prisma.tenantBrandingAsset.count({ where: { tenantId: tenant.id } });
     assert.equal(assetCount, 1, 'no duplicate asset row for an already-known hash');
 
-    // SVG rejected: PNG magic bytes absent
+    // SVG accepted but sanitized: scripts/handlers never reach storage or the served bytes
     const svgForm = new FormData();
     svgForm.set('expectedBrandingVersion', '2');
     svgForm.set('primaryColor', '#111111');
     svgForm.set('accentColor', '#222222');
-    svgForm.set('logo', new File([new TextEncoder().encode('<svg><script>alert(1)</script></svg>')], 'logo.svg', { type: 'image/svg+xml' }));
+    svgForm.set('logo', new File([new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4" onload="alert(1)"><script>alert(1)</script><rect width="4" height="4" fill="#1D3A6B"/></svg>')], 'logo.svg', { type: 'image/svg+xml' }));
     const svgResponse = await publishBrandingRoute(publishRequest(tenant.id, token, svgForm), { params: Promise.resolve({ id: tenant.id }) });
-    assert.equal(svgResponse.status, 400);
+    assert.equal(svgResponse.status, 200);
+    const svgSaved = await svgResponse.json();
+    assert.equal(svgSaved.data.secondaryColor, '#111111');
+    const svgAsset = await prisma.tenantBrandingAsset.findUniqueOrThrow({ where: { id: svgSaved.data.logoAssetId } });
+    assert.equal(svgAsset.mimeType, 'image/svg+xml');
+    const storedSvg = Buffer.from(svgAsset.bytes).toString('utf8');
+    assert.ok(!/script|alert|onload/.test(storedSvg), `SVG almacenado debe estar saneado: ${storedSvg}`);
+    assert.ok(storedSvg.includes('<rect'));
+    const svgServed = await publicAssetRoute(new NextRequest(`http://localhost/api/public/branding-assets/${svgAsset.id}`), { params: Promise.resolve({ assetId: svgAsset.id }) });
+    assert.equal(svgServed.status, 200);
+    assert.equal(svgServed.headers.get('content-type'), 'image/svg+xml');
+    assert.match(svgServed.headers.get('content-security-policy') ?? '', /default-src 'none'/);
+
+    // Non-image content (e.g. HTML) is still rejected
+    const htmlForm = new FormData();
+    htmlForm.set('expectedBrandingVersion', '3');
+    htmlForm.set('primaryColor', '#111111');
+    htmlForm.set('accentColor', '#222222');
+    htmlForm.set('logo', new File([new TextEncoder().encode('<html><script>alert(1)</script></html>')], 'logo.png', { type: 'image/png' }));
+    const htmlResponse = await publishBrandingRoute(publishRequest(tenant.id, token, htmlForm), { params: Promise.resolve({ id: tenant.id }) });
+    assert.equal(htmlResponse.status, 400);
 
     // Oversized logo rejected
     const oversized = Buffer.concat([logoBytes, Buffer.alloc(513 * 1024, 0)]);
     const oversizeForm = new FormData();
-    oversizeForm.set('expectedBrandingVersion', '2');
+    oversizeForm.set('expectedBrandingVersion', '3');
     oversizeForm.set('primaryColor', '#111111');
     oversizeForm.set('accentColor', '#222222');
     oversizeForm.set('logo', pngFile(oversized));
@@ -136,7 +159,7 @@ test('public branding endpoint: ACTIVE/SUSPENDED expose branding, PREPARATION/AR
         data: { tenantId: tenant.id, sha256: `sha-${tenant.id}`, mimeType: 'image/png', bytes: new Uint8Array(logoBytes), byteLength: logoBytes.length },
       });
       await prisma.tenantBranding.create({
-        data: { tenantId: tenant.id, primaryColor: '#DC2626', accentColor: '#1F2937', logoAssetId: asset.id },
+        data: { tenantId: tenant.id, primaryColor: '#DC2626', accentColor: '#1F2937', secondaryColor: '#DC2626', logoAssetId: asset.id },
       });
     }
     return tenant;
@@ -185,7 +208,7 @@ test('public branding endpoint: ACTIVE/SUSPENDED expose branding, PREPARATION/AR
     assert.equal(assetResponse.headers.get('x-content-type-options'), 'nosniff');
     assert.equal(assetResponse.headers.get('cache-control'), 'public, max-age=31536000, immutable');
     const assetBytes = Buffer.from(await assetResponse.arrayBuffer());
-    assert.deepEqual(assetBytes, logoBytes);
+    assert.deepEqual(new Uint8Array(assetBytes), logoBytes);
 
     // Slug change must not invalidate the already-resolved asset URL.
     await prisma.tenant.update({ where: { id: active.id }, data: { slug: `${active.slug}-renamed` } });

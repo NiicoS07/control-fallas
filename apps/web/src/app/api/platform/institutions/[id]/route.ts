@@ -67,6 +67,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
         ? {
           primaryColor: tenant.branding.primaryColor,
           accentColor: tenant.branding.accentColor,
+          secondaryColor: tenant.branding.secondaryColor,
           logoAssetId: tenant.branding.logoAssetId,
           version: tenant.branding.version,
           publishedAt: tenant.branding.publishedAt,

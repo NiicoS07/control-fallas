@@ -32,6 +32,11 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     );
     const primaryColor = validateHexColor(form.get('primaryColor'), 'primaryColor');
     const accentColor = validateHexColor(form.get('accentColor'), 'accentColor');
+    // Clientes anteriores no envían secondaryColor: por defecto igual al primario.
+    const secondaryRaw = form.get('secondaryColor');
+    const secondaryColor = secondaryRaw === null || String(secondaryRaw).trim() === ''
+      ? primaryColor
+      : validateHexColor(secondaryRaw, 'secondaryColor');
 
     const logoField = form.get('logo');
     const logo = logoField instanceof File && logoField.size > 0
@@ -49,6 +54,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       expectedBrandingVersion,
       primaryColor,
       accentColor,
+      secondaryColor,
       logoSha256: logo?.sha256 ?? null,
     });
 
@@ -64,6 +70,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
           expectedBrandingVersion,
           primaryColor,
           accentColor,
+          secondaryColor,
           logo,
           actor: superadmin,
           actorName,

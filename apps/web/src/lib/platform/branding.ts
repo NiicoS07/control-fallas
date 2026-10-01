@@ -3,17 +3,19 @@ import { Prisma } from '@prisma/client';
 import { ApiError } from '@/lib/api/rest';
 import type { CommandContext } from '@/lib/api/idempotency';
 import type { SuperadminPrincipal } from '@/lib/auth/superadmin';
+import { looksLikeSvg, sanitizeSvg, SvgSanitizeError } from './svg-sanitizer';
 
 const MAX_LOGO_BYTES = 512 * 1024;
 
-const ALLOWED_MIME_TYPES = new Set(['image/png', 'image/webp']);
+const ALLOWED_MIME_TYPES = new Set(['image/png', 'image/webp', 'image/svg+xml']);
 
 const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 
 /**
- * Magic-byte sniffing, not trusted client Content-Type: PNG/WebP are the
- * only formats allowed (SVG carries script/content surface and is rejected
- * explicitly), so the stored mimeType must reflect what the bytes actually are.
+ * Magic-byte sniffing, not trusted client Content-Type: PNG/WebP/SVG are the
+ * allowed formats, so the stored mimeType must reflect what the bytes actually
+ * are. SVG carries script/content surface, so it is never stored as uploaded:
+ * validateLogoFile() runs it through the allowlist sanitizer first.
  */
 function detectImageMimeType(bytes: Uint8Array): string | null {
   if (
@@ -30,6 +32,7 @@ function detectImageMimeType(bytes: Uint8Array): string | null {
   ) {
     return 'image/webp';
   }
+  if (looksLikeSvg(bytes)) return 'image/svg+xml';
   return null;
 }
 
@@ -65,10 +68,20 @@ export async function validateLogoFile(file: File): Promise<ValidatedLogo> {
   }
   const detected = detectImageMimeType(bytes);
   if (!detected || !ALLOWED_MIME_TYPES.has(detected)) {
-    throw new ApiError(400, 'BAD_REQUEST', 'El logo debe ser PNG o WebP. SVG y otros formatos no estan permitidos');
+    throw new ApiError(400, 'BAD_REQUEST', 'El logo debe ser PNG, WebP o SVG');
   }
-  const sha256 = createHash('sha256').update(bytes).digest('hex');
-  return { bytes, mimeType: detected, sha256, byteLength: bytes.length };
+  let finalBytes: Uint8Array = bytes;
+  if (detected === 'image/svg+xml') {
+    try {
+      finalBytes = sanitizeSvg(bytes);
+    } catch (error) {
+      if (error instanceof SvgSanitizeError) throw new ApiError(400, 'BAD_REQUEST', `SVG no valido: ${error.message}`);
+      throw error;
+    }
+  }
+  // The hash covers the stored (sanitized) bytes so dedupe and idempotency match what is served.
+  const sha256 = createHash('sha256').update(finalBytes).digest('hex');
+  return { bytes: finalBytes, mimeType: detected, sha256, byteLength: finalBytes.length };
 }
 
 /**
@@ -80,12 +93,14 @@ export function canonicalBrandingBody(input: {
   expectedBrandingVersion: number | null;
   primaryColor: string;
   accentColor: string;
+  secondaryColor: string;
   logoSha256: string | null;
 }) {
   return {
     expectedBrandingVersion: input.expectedBrandingVersion,
     primaryColor: input.primaryColor,
     accentColor: input.accentColor,
+    secondaryColor: input.secondaryColor,
     logoSha256: input.logoSha256,
   };
 }
@@ -95,6 +110,7 @@ export type PublishBrandingInput = {
   expectedBrandingVersion: number | null;
   primaryColor: string;
   accentColor: string;
+  secondaryColor: string;
   logo: ValidatedLogo | null;
   actor: SuperadminPrincipal;
   actorName: string;
@@ -145,6 +161,7 @@ export async function publishBranding(
     ? {
       primaryColor: existing.primaryColor,
       accentColor: existing.accentColor,
+      secondaryColor: existing.secondaryColor,
       logoSha256: existing.logoAssetId
         ? (await tx.tenantBrandingAsset.findUnique({ where: { id: existing.logoAssetId }, select: { sha256: true } }))?.sha256 ?? null
         : null,
@@ -158,12 +175,14 @@ export async function publishBranding(
       tenantId: input.tenantId,
       primaryColor: input.primaryColor,
       accentColor: input.accentColor,
+      secondaryColor: input.secondaryColor,
       logoAssetId,
       version: 1,
     },
     update: {
       primaryColor: input.primaryColor,
       accentColor: input.accentColor,
+      secondaryColor: input.secondaryColor,
       logoAssetId,
       version: { increment: 1 },
     },
@@ -172,6 +191,7 @@ export async function publishBranding(
   const afterSnapshot = {
     primaryColor: saved.primaryColor,
     accentColor: saved.accentColor,
+    secondaryColor: saved.secondaryColor,
     logoSha256: input.logo?.sha256 ?? beforeSnapshot?.logoSha256 ?? null,
     version: saved.version,
   };

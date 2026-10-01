@@ -136,7 +136,7 @@ test('lifecycle: create -> onboard -> activate -> suspend -> reactivate -> archi
 
     // 3a. Branding must exist before activation is ready.
     await prisma.tenantBranding.create({
-      data: { tenantId, primaryColor: '#123456', accentColor: '#654321' },
+      data: { tenantId, primaryColor: '#123456', accentColor: '#654321', secondaryColor: '#123456' },
     });
 
     // 3. Quotas must exist before activation is ready.
@@ -262,7 +262,7 @@ test('comandos: replaying an activation with the same Idempotency-Key produces e
       data: { tenantId: tenant.id, email: `replay-admin-${suffix}@example.test`, nombre: 'R', apellido: 'A', rut: `ra-${suffix}`, telefono: '900000010', version: 1 },
     });
     await prisma.tenantQuota.create({ data: { tenantId: tenant.id, maxAdmins: 1, maxSupportUsers: 1, maxEquipment: 1, maxSpaces: 1 } });
-    await prisma.tenantBranding.create({ data: { tenantId: tenant.id, primaryColor: '#111111', accentColor: '#222222' } });
+    await prisma.tenantBranding.create({ data: { tenantId: tenant.id, primaryColor: '#111111', accentColor: '#222222', secondaryColor: '#111111' } });
 
     const idempotencyKey = randomUUID();
     const first = await activateTenant(

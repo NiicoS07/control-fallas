@@ -61,6 +61,7 @@ async function main() {
       tenantId: tenant.id,
       primaryColor: '#1D3A6B',
       accentColor: '#2F5FB8',
+      secondaryColor: '#1D3A6B',
       logoAssetId: defaultLogoAsset.id,
     },
   });

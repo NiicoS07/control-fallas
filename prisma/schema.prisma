@@ -448,6 +448,8 @@ model TenantBranding {
   tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   primaryColor String
   accentColor  String
+  /// Color de los botones secundarios (contorno); por defecto igual al primario.
+  secondaryColor String
   logoAssetId  String?
   logoAsset    TenantBrandingAsset? @relation(fields: [tenantId, logoAssetId], references: [tenantId, id])
   version      Int      @default(1)

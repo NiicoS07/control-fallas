@@ -14,7 +14,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
     const { slug } = await params;
     const tenant = await prisma.tenant.findUnique({
       where: { slug },
-      select: { id: true, nombre: true, status: true, branding: { select: { primaryColor: true, accentColor: true, logoAssetId: true, version: true } } },
+      select: { id: true, nombre: true, status: true, branding: { select: { primaryColor: true, accentColor: true, secondaryColor: true, logoAssetId: true, version: true } } },
     });
 
     // PREPARATION/ARCHIVED (and unknown slugs) must not leak existence.
@@ -38,6 +38,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
       availability: tenant.status === TenantStatus.ACTIVE ? 'AVAILABLE' : 'SUSPENDED',
       primaryColor: tenant.branding.primaryColor,
       accentColor: tenant.branding.accentColor,
+      secondaryColor: tenant.branding.secondaryColor,
       logoUrl: tenant.branding.logoAssetId ? `/api/public/branding-assets/${tenant.branding.logoAssetId}` : null,
       brandingVersion: tenant.branding.version,
     };

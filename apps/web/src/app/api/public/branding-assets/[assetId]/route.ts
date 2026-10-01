@@ -4,7 +4,7 @@ import { prisma } from '@/lib/prisma';
 
 export const dynamic = 'force-dynamic';
 
-const ALLOWED_MIME_TYPES = new Set(['image/png', 'image/webp']);
+const ALLOWED_MIME_TYPES = new Set(['image/png', 'image/webp', 'image/svg+xml']);
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ assetId: string }> }) {
   try {
@@ -22,6 +22,9 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ ass
       headers: {
         'Content-Type': asset.mimeType,
         'X-Content-Type-Options': 'nosniff',
+        // Defense in depth for SVG (already sanitized on upload): if the URL is ever
+        // opened directly, nothing can execute or load from it.
+        'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
         'Cache-Control': 'public, max-age=31536000, immutable',
       },
     });

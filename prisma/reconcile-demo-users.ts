@@ -58,7 +58,7 @@ async function main() {
       await tx.tenantBranding.upsert({
         where: { tenantId: tenant.id },
         update: {},
-        create: { tenantId: tenant.id, primaryColor: '#1D3A6B', accentColor: '#2F5FB8', logoAssetId: asset.id },
+        create: { tenantId: tenant.id, primaryColor: '#1D3A6B', accentColor: '#2F5FB8', secondaryColor: '#1D3A6B', logoAssetId: asset.id },
       });
       await tx.tenantQuota.upsert({
         where: { tenantId: tenant.id },
