@@ -367,10 +367,8 @@ test('cuotas: DADO_BAJA equipment frees its quota slot; role transition to ACTIV
   try {
     await prisma.tenantQuota.create({ data: { tenantId: tenant.id, maxAdmins: 2, maxSupportUsers: 1, maxEquipment: 1, maxSpaces: 3 } });
     const type = await prisma.tipoEquipo.create({ data: { tenantId: tenant.id, nombre: `Type ${suffix}` } });
-    const equipo = await prisma.equipo.create({ data: { tenantId: tenant.id, tipoId: type.id, estadoOperativo: EstadoOperativo.OPERATIVO } });
+    const equipo = await prisma.equipo.create({ data: { tenantId: tenant.id, tipoId: type.id, estadoOperativo: EstadoOperativo.ACTIVO } });
 
-    const { computeQuotaUsage } = await import('../src/lib/platform/quotas');
-    void computeQuotaUsage;
     const { computeQuotaUsage: usageFn } = await import('../src/lib/platform/quota-usage');
     const before = await usageFn(prisma, tenant.id);
     assert.equal(before.equipment, 1);
