@@ -3,7 +3,8 @@ import "flowbite";
 import LayoutContent from "./components/LayoutContent";
 import SessionProvider from "@/components/providers/SessionProvider";
 import { SessionValidator } from "@/components/SessionValidator";
-import { BrandingProvider, DEFAULT_BRANDING } from "@/contexts/BrandingContext";
+import { BrandingProvider } from "@/contexts/BrandingContext";
+import { DEFAULT_BRANDING } from "@/lib/branding/defaults";
 import { getTenantBrandingForSession } from "@/lib/branding/getTenantBranding";
 
 const themeScript = `

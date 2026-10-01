@@ -1,23 +1,10 @@
 "use client";
 
 import { createContext, useContext } from "react";
+import { DEFAULT_BRANDING, type TenantBrandingView } from "@/lib/branding/defaults";
 
-export type TenantBrandingView = {
-  displayName: string;
-  logoUrl: string | null;
-  primaryColor: string;
-  accentColor: string;
-};
-
-// Mirrors the historical hardcoded INACAP look, used whenever no tenant
-// branding is available (platform/superadmin views, unauthenticated pages,
-// fetch failures).
-export const DEFAULT_BRANDING: TenantBrandingView = {
-  displayName: "Control de Fallas",
-  logoUrl: null,
-  primaryColor: "#b91c1c",
-  accentColor: "#dc2626",
-};
+export type { TenantBrandingView };
+export { DEFAULT_BRANDING };
 
 const BrandingContext = createContext<TenantBrandingView>(DEFAULT_BRANDING);
 
