@@ -61,56 +61,56 @@ export default function ActivityBrowser({ fixedTenantId }: { fixedTenantId?: str
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-white p-4">
+      <div className="flex flex-wrap items-end gap-3 rounded-lg border border-[var(--cf-borde)] bg-[var(--cf-superficie)] p-4">
         {!fixedTenantId && (
           <label className="text-sm">
-            <span className="mb-1 block text-slate-600">Institución (ID)</span>
+            <span className="mb-1 block text-[var(--cf-gris-texto)]">Institución (ID)</span>
             <input
               defaultValue={tenantId ?? ''}
               onBlur={(e) => setParam('tenantId', e.target.value.trim() || null)}
-              className="rounded-md border border-slate-300 px-2 py-1"
+              className="rounded-md border border-[var(--cf-borde)] px-2 py-1"
               placeholder="tenantId"
             />
           </label>
         )}
         <label className="text-sm">
-          <span className="mb-1 block text-slate-600">Actor (userId)</span>
+          <span className="mb-1 block text-[var(--cf-gris-texto)]">Actor (userId)</span>
           <input
             defaultValue={actorUserId ?? ''}
             onBlur={(e) => setParam('actorUserId', e.target.value.trim() || null)}
-            className="rounded-md border border-slate-300 px-2 py-1"
+            className="rounded-md border border-[var(--cf-borde)] px-2 py-1"
           />
         </label>
         <label className="text-sm">
-          <span className="mb-1 block text-slate-600">Acción</span>
+          <span className="mb-1 block text-[var(--cf-gris-texto)]">Acción</span>
           <input
             defaultValue={action ?? ''}
             onBlur={(e) => setParam('action', e.target.value.trim() || null)}
-            className="rounded-md border border-slate-300 px-2 py-1"
+            className="rounded-md border border-[var(--cf-borde)] px-2 py-1"
             placeholder="platform.tenant.suspend"
           />
         </label>
         <label className="text-sm">
-          <span className="mb-1 block text-slate-600">Desde</span>
+          <span className="mb-1 block text-[var(--cf-gris-texto)]">Desde</span>
           <input
             type="date"
             defaultValue={dateFrom ?? ''}
             onChange={(e) => setParam('dateFrom', e.target.value || null)}
-            className="rounded-md border border-slate-300 px-2 py-1"
+            className="rounded-md border border-[var(--cf-borde)] px-2 py-1"
           />
         </label>
         <label className="text-sm">
-          <span className="mb-1 block text-slate-600">Hasta</span>
+          <span className="mb-1 block text-[var(--cf-gris-texto)]">Hasta</span>
           <input
             type="date"
             defaultValue={dateTo ?? ''}
             onChange={(e) => setParam('dateTo', e.target.value || null)}
-            className="rounded-md border border-slate-300 px-2 py-1"
+            className="rounded-md border border-[var(--cf-borde)] px-2 py-1"
           />
         </label>
         <a
           href={activityExportUrl(filters)}
-          className="ml-auto rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-700"
+          className="ml-auto rounded-md bg-[var(--cf-boton)] px-3 py-1.5 text-sm font-medium text-white hover:brightness-110"
         >
           Exportar CSV
         </a>
@@ -118,9 +118,9 @@ export default function ActivityBrowser({ fixedTenantId }: { fixedTenantId?: str
 
       {error && <div className="rounded-md bg-red-50 px-4 py-2 text-sm text-red-700">{error}</div>}
 
-      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+      <div className="overflow-x-auto rounded-lg border border-[var(--cf-borde)] bg-[var(--cf-superficie)]">
         <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-left text-slate-500">
+          <thead className="bg-[var(--cf-fondo)] text-left text-[var(--cf-gris-texto)]">
             <tr>
               <th className="px-4 py-2">Fecha</th>
               {!fixedTenantId && <th className="px-4 py-2">Institución</th>}
@@ -129,22 +129,22 @@ export default function ActivityBrowser({ fixedTenantId }: { fixedTenantId?: str
               <th className="px-4 py-2">Motivo</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-[var(--cf-borde)]">
             {items.map((row) => (
               <tr
                 key={row.id}
-                className="cursor-pointer hover:bg-slate-50"
+                className="cursor-pointer hover:bg-[var(--cf-fondo)]"
                 onClick={() => setParam('entry', row.id)}
               >
                 <td className="px-4 py-2 whitespace-nowrap">{new Date(row.createdAt).toLocaleString('es-CL')}</td>
                 {!fixedTenantId && <td className="px-4 py-2">{row.tenantNombre ?? row.tenantId}</td>}
-                <td className="px-4 py-2">{row.actorName} <span className="text-slate-400">({row.actorEmail})</span></td>
+                <td className="px-4 py-2">{row.actorName} <span className="text-[var(--cf-gris-texto)]">({row.actorEmail})</span></td>
                 <td className="px-4 py-2 font-mono text-xs">{row.action}</td>
-                <td className="px-4 py-2 text-slate-500">{row.reason ?? '—'}</td>
+                <td className="px-4 py-2 text-[var(--cf-gris-texto)]">{row.reason ?? '—'}</td>
               </tr>
             ))}
             {!loading && items.length === 0 && (
-              <tr><td colSpan={5} className="px-4 py-6 text-center text-slate-400">Sin actividad para estos filtros</td></tr>
+              <tr><td colSpan={5} className="px-4 py-6 text-center text-[var(--cf-gris-texto)]">Sin actividad para estos filtros</td></tr>
             )}
           </tbody>
         </table>
@@ -155,7 +155,7 @@ export default function ActivityBrowser({ fixedTenantId }: { fixedTenantId?: str
           <button
             type="button"
             onClick={() => setParam('cursor', nextCursor)}
-            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+            className="rounded-md border border-[var(--cf-borde)] px-3 py-1.5 text-sm"
           >
             Ver más
           </button>
@@ -164,8 +164,8 @@ export default function ActivityBrowser({ fixedTenantId }: { fixedTenantId?: str
 
       {selected && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setParam('entry', null)}>
-          <div className="w-full max-w-lg rounded-lg bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
-            <h3 className="mb-3 text-lg font-semibold text-slate-900">{selected.action}</h3>
+          <div className="w-full max-w-lg rounded-lg bg-[var(--cf-superficie)] p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <h3 className="mb-3 text-lg font-semibold text-[var(--cf-tinta)]">{selected.action}</h3>
             <dl className="space-y-2 text-sm">
               <Row label="Institución" value={selected.tenantNombre ?? selected.tenantId} />
               <Row label="Actor" value={`${selected.actorName} (${selected.actorEmail})`} />
@@ -173,16 +173,16 @@ export default function ActivityBrowser({ fixedTenantId }: { fixedTenantId?: str
               <Row label="Entidad" value={`${selected.entityType} · ${selected.entityId}`} />
               <Row label="Motivo" value={selected.reason ?? '—'} />
               <div>
-                <dt className="text-slate-500">Antes</dt>
-                <dd><pre className="mt-1 max-h-40 overflow-auto rounded bg-slate-50 p-2 text-xs">{JSON.stringify(selected.beforeSnapshot, null, 2)}</pre></dd>
+                <dt className="text-[var(--cf-gris-texto)]">Antes</dt>
+                <dd><pre className="mt-1 max-h-40 overflow-auto rounded bg-[var(--cf-fondo)] p-2 text-xs">{JSON.stringify(selected.beforeSnapshot, null, 2)}</pre></dd>
               </div>
               <div>
-                <dt className="text-slate-500">Después</dt>
-                <dd><pre className="mt-1 max-h-40 overflow-auto rounded bg-slate-50 p-2 text-xs">{JSON.stringify(selected.afterSnapshot, null, 2)}</pre></dd>
+                <dt className="text-[var(--cf-gris-texto)]">Después</dt>
+                <dd><pre className="mt-1 max-h-40 overflow-auto rounded bg-[var(--cf-fondo)] p-2 text-xs">{JSON.stringify(selected.afterSnapshot, null, 2)}</pre></dd>
               </div>
             </dl>
             <div className="mt-4 flex justify-end">
-              <button type="button" onClick={() => setParam('entry', null)} className="rounded-md border border-slate-300 px-3 py-1.5 text-sm">Cerrar</button>
+              <button type="button" onClick={() => setParam('entry', null)} className="rounded-md border border-[var(--cf-borde)] px-3 py-1.5 text-sm">Cerrar</button>
             </div>
           </div>
         </div>
@@ -194,8 +194,8 @@ export default function ActivityBrowser({ fixedTenantId }: { fixedTenantId?: str
 function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex justify-between gap-4">
-      <dt className="text-slate-500">{label}</dt>
-      <dd className="text-right font-medium text-slate-900">{value}</dd>
+      <dt className="text-[var(--cf-gris-texto)]">{label}</dt>
+      <dd className="text-right font-medium text-[var(--cf-tinta)]">{value}</dd>
     </div>
   );
 }

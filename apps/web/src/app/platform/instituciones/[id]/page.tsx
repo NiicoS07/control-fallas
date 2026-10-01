@@ -75,33 +75,33 @@ export default function InstitucionResumenPage() {
   }
 
   if (error && !detail) return <p className="rounded-md bg-red-50 p-4 text-sm text-red-700">{error}</p>;
-  if (!detail) return <p className="text-sm text-slate-500">Cargando…</p>;
+  if (!detail) return <p className="text-sm text-[var(--cf-gris-texto)]">Cargando…</p>;
 
   return (
     <div className="space-y-6">
       {error && <p className="rounded-md bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
-      <div className="rounded-lg border border-slate-200 bg-white p-6">
+      <div className="rounded-lg border border-[var(--cf-borde)] bg-[var(--cf-superficie)] p-6">
         <div className="flex items-start justify-between">
           <div>
-            <p className="text-xs uppercase text-slate-500">{STATUS_LABELS[detail.status]}</p>
+            <p className="text-xs uppercase text-[var(--cf-gris-texto)]">{STATUS_LABELS[detail.status]}</p>
             {!editing ? (
               <>
                 <h1 className="text-xl font-semibold">{detail.nombre}</h1>
-                <p className="text-sm text-slate-500">/{detail.slug}</p>
+                <p className="text-sm text-[var(--cf-gris-texto)]">/{detail.slug}</p>
               </>
             ) : (
               <div className="mt-2 space-y-2">
                 <input
                   value={form.nombre}
                   onChange={(e) => setForm((f) => ({ ...f, nombre: e.target.value }))}
-                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                  className="w-full rounded-md border border-[var(--cf-borde)] px-3 py-2 text-sm"
                   placeholder="Nombre"
                 />
                 <input
                   value={form.slug}
                   onChange={(e) => setForm((f) => ({ ...f, slug: e.target.value.toLowerCase() }))}
-                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                  className="w-full rounded-md border border-[var(--cf-borde)] px-3 py-2 text-sm"
                   placeholder="slug"
                 />
                 <p className="text-xs text-amber-700">Cambiar el slug modifica la dirección pública de la institución.</p>
@@ -112,7 +112,7 @@ export default function InstitucionResumenPage() {
             <button
               type="button"
               onClick={() => setEditing(true)}
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100"
+              className="rounded-md border border-[var(--cf-borde)] px-3 py-1.5 text-sm hover:bg-[var(--cf-fondo)]"
             >
               Editar
             </button>
@@ -124,7 +124,7 @@ export default function InstitucionResumenPage() {
                   setEditing(false);
                   setForm({ nombre: detail.nombre, slug: detail.slug });
                 }}
-                className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100"
+                className="rounded-md border border-[var(--cf-borde)] px-3 py-1.5 text-sm hover:bg-[var(--cf-fondo)]"
               >
                 Cancelar
               </button>
@@ -132,7 +132,7 @@ export default function InstitucionResumenPage() {
                 type="button"
                 disabled={saving}
                 onClick={handleSaveIdentity}
-                className="rounded-md bg-slate-900 px-3 py-1.5 text-sm text-white hover:bg-slate-800 disabled:opacity-50"
+                className="rounded-md bg-[var(--cf-boton)] px-3 py-1.5 text-sm text-white hover:brightness-110 disabled:opacity-50"
               >
                 {saving ? "Guardando…" : "Guardar"}
               </button>
@@ -156,23 +156,23 @@ export default function InstitucionResumenPage() {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <div className="rounded-lg border border-slate-200 bg-white p-4">
-          <p className="text-xs uppercase text-slate-500">Administrador principal</p>
+        <div className="rounded-lg border border-[var(--cf-borde)] bg-[var(--cf-superficie)] p-4">
+          <p className="text-xs uppercase text-[var(--cf-gris-texto)]">Administrador principal</p>
           {detail.primaryAdmin ? (
             <>
               <p className="mt-1 font-medium">{detail.primaryAdmin.nombre} {detail.primaryAdmin.apellido}</p>
-              <p className="text-sm text-slate-500">{detail.primaryAdmin.email}</p>
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-[var(--cf-gris-texto)]">{detail.primaryAdmin.email}</p>
+              <p className="text-sm text-[var(--cf-gris-texto)]">
                 {PRIMARY_ADMIN_STATE_LABELS[detail.primaryAdmin.accountState as keyof typeof PRIMARY_ADMIN_STATE_LABELS] ?? detail.primaryAdmin.accountState}
               </p>
             </>
           ) : (
-            <p className="mt-1 text-sm text-slate-500">Sin administrador designado</p>
+            <p className="mt-1 text-sm text-[var(--cf-gris-texto)]">Sin administrador designado</p>
           )}
         </div>
 
-        <div className="rounded-lg border border-slate-200 bg-white p-4">
-          <p className="text-xs uppercase text-slate-500">Consumo de cuotas</p>
+        <div className="rounded-lg border border-[var(--cf-borde)] bg-[var(--cf-superficie)] p-4">
+          <p className="text-xs uppercase text-[var(--cf-gris-texto)]">Consumo de cuotas</p>
           {detail.quotas ? (
             <ul className="mt-1 space-y-1 text-sm">
               <li>Administradores: {detail.quotas.usage.admins}/{detail.quotas.maxAdmins} ({detail.quotas.alerts.admins})</li>
@@ -181,21 +181,21 @@ export default function InstitucionResumenPage() {
               <li>Espacios: {detail.quotas.usage.spaces}/{detail.quotas.maxSpaces} ({detail.quotas.alerts.spaces})</li>
             </ul>
           ) : (
-            <p className="mt-1 text-sm text-slate-500">Sin cuotas configuradas</p>
+            <p className="mt-1 text-sm text-[var(--cf-gris-texto)]">Sin cuotas configuradas</p>
           )}
         </div>
       </div>
 
-      <div className="rounded-lg border border-slate-200 bg-white p-4">
-        <p className="mb-2 text-xs uppercase text-slate-500">Cambios recientes</p>
+      <div className="rounded-lg border border-[var(--cf-borde)] bg-[var(--cf-superficie)] p-4">
+        <p className="mb-2 text-xs uppercase text-[var(--cf-gris-texto)]">Cambios recientes</p>
         {activity.length === 0 ? (
-          <p className="text-sm text-slate-500">Sin actividad registrada.</p>
+          <p className="text-sm text-[var(--cf-gris-texto)]">Sin actividad registrada.</p>
         ) : (
           <ul className="space-y-2 text-sm">
             {activity.map((row) => (
-              <li key={row.id} className="flex justify-between border-b border-slate-100 pb-2 last:border-0">
+              <li key={row.id} className="flex justify-between border-b border-[var(--cf-borde)] pb-2 last:border-0">
                 <span>{row.action}</span>
-                <span className="text-slate-500">{formatDate(row.createdAt)}</span>
+                <span className="text-[var(--cf-gris-texto)]">{formatDate(row.createdAt)}</span>
               </li>
             ))}
           </ul>
@@ -203,7 +203,7 @@ export default function InstitucionResumenPage() {
       </div>
 
       <div className="flex justify-end">
-        <button type="button" onClick={() => router.push("/platform")} className="text-sm text-slate-600 hover:underline">
+        <button type="button" onClick={() => router.push("/platform")} className="text-sm text-[var(--cf-gris-texto)] hover:underline">
           Volver al dashboard
         </button>
       </div>

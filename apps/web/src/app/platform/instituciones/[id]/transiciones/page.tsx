@@ -54,7 +54,7 @@ export default function InstitucionTransicionesPage() {
   }, [id]);
 
   if (error && !detail) return <p className="rounded-md bg-red-50 p-4 text-sm text-red-700">{error}</p>;
-  if (!detail) return <p className="text-sm text-slate-500">Cargando…</p>;
+  if (!detail) return <p className="text-sm text-[var(--cf-gris-texto)]">Cargando…</p>;
 
   const availableActions: Action[] = (() => {
     switch (detail.status) {
@@ -118,8 +118,8 @@ export default function InstitucionTransicionesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="rounded-lg border border-slate-200 bg-white p-4">
-        <p className="text-xs uppercase text-slate-500">Estado actual</p>
+      <div className="rounded-lg border border-[var(--cf-borde)] bg-[var(--cf-superficie)] p-4">
+        <p className="text-xs uppercase text-[var(--cf-gris-texto)]">Estado actual</p>
         <p className="text-lg font-semibold">{STATUS_LABELS[detail.status]}</p>
       </div>
 
@@ -132,7 +132,7 @@ export default function InstitucionTransicionesPage() {
       )}
 
       {availableActions.length === 0 && (
-        <p className="text-sm text-slate-500">No hay transiciones disponibles para el estado actual.</p>
+        <p className="text-sm text-[var(--cf-gris-texto)]">No hay transiciones disponibles para el estado actual.</p>
       )}
 
       <div className="flex flex-wrap gap-3">
@@ -146,7 +146,7 @@ export default function InstitucionTransicionesPage() {
               setError(null);
             }}
             className={`rounded-md px-4 py-2 text-sm font-medium text-white hover:opacity-90 ${
-              action === "suspend" || action === "archive" ? "bg-red-700" : "bg-slate-900"
+              action === "suspend" || action === "archive" ? "bg-red-700" : "bg-[var(--cf-boton)]"
             }`}
           >
             {ACTION_LABELS[action]}
@@ -156,9 +156,9 @@ export default function InstitucionTransicionesPage() {
 
       {pending && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-lg bg-white p-6">
+          <div className="w-full max-w-md rounded-lg bg-[var(--cf-superficie)] p-6">
             <h3 className="text-lg font-semibold">{ACTION_LABELS[pending]}</h3>
-            <p className="mt-2 text-sm text-slate-600">
+            <p className="mt-2 text-sm text-[var(--cf-gris-texto)]">
               {pending === "suspend" && "Se cortarán las sesiones vigentes y se impedirán nuevos accesos en web, escritorio y móvil. Los datos y la configuración se conservan."}
               {pending === "reactivate" && `La institución volverá a estar disponible.${detail.quotas && Object.values(detail.quotas.alerts).includes("OVER_QUOTA") ? " Sigue sobrecuota: se conserva todo lo existente pero las altas de esa dimensión seguirán bloqueadas." : ""}`}
               {pending === "archive" && "Es una baja retentiva, no un borrado: la institución desaparece de la lista operativa por defecto pero conserva ficha, configuración y actividad."}
@@ -172,19 +172,19 @@ export default function InstitucionTransicionesPage() {
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
                   rows={3}
-                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-md border border-[var(--cf-borde)] px-3 py-2 text-sm"
                 />
               </div>
             )}
             <div className="mt-6 flex justify-end gap-2">
-              <button type="button" onClick={() => setPending(null)} className="rounded-md border border-slate-300 px-4 py-2 text-sm hover:bg-slate-100">
+              <button type="button" onClick={() => setPending(null)} className="rounded-md border border-[var(--cf-borde)] px-4 py-2 text-sm hover:bg-[var(--cf-fondo)]">
                 Cancelar
               </button>
               <button
                 type="button"
                 disabled={busy}
                 onClick={confirm}
-                className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+                className="rounded-md bg-[var(--cf-boton)] px-4 py-2 text-sm font-medium text-white hover:brightness-110 disabled:opacity-50"
               >
                 {busy ? "Procesando…" : "Confirmar"}
               </button>
@@ -194,7 +194,7 @@ export default function InstitucionTransicionesPage() {
       )}
 
       <div className="flex justify-end">
-        <button type="button" onClick={() => router.push("/platform")} className="text-sm text-slate-600 hover:underline">
+        <button type="button" onClick={() => router.push("/platform")} className="text-sm text-[var(--cf-gris-texto)] hover:underline">
           Volver al dashboard
         </button>
       </div>

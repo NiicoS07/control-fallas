@@ -53,7 +53,7 @@ export default function CuotasPage() {
 
   useEffect(() => { reload(); }, [reload]);
 
-  if (loading && !data) return <p className="text-sm text-slate-500">Cargando cuotas…</p>;
+  if (loading && !data) return <p className="text-sm text-[var(--cf-gris-texto)]">Cargando cuotas…</p>;
   if (!data) return null;
 
   const reducesBelowUsage = DIMENSIONS.some((d) => form[d.key] < data.usage[d.usageKey]);
@@ -92,9 +92,9 @@ export default function CuotasPage() {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-4 rounded-lg border border-slate-200 bg-white p-4">
+      <form onSubmit={handleSubmit} className="space-y-4 rounded-lg border border-[var(--cf-borde)] bg-[var(--cf-superficie)] p-4">
         <table className="w-full text-sm">
-          <thead className="text-left text-slate-500">
+          <thead className="text-left text-[var(--cf-gris-texto)]">
             <tr>
               <th className="py-1">Dimensión</th>
               <th className="py-1">Uso actual</th>
@@ -109,7 +109,7 @@ export default function CuotasPage() {
               const currentLimit = data.limits ? data.limits[d.key] : null;
               const projected = alertLevel(usage, form[d.key]);
               return (
-                <tr key={d.key} className="border-t border-slate-100">
+                <tr key={d.key} className="border-t border-[var(--cf-borde)]">
                   <td className="py-2 font-medium">{d.label}</td>
                   <td className="py-2">{usage}</td>
                   <td className="py-2">{currentLimit ?? '—'}</td>
@@ -119,7 +119,7 @@ export default function CuotasPage() {
                       min={1}
                       value={form[d.key]}
                       onChange={(e) => setForm({ ...form, [d.key]: Number(e.target.value) })}
-                      className="w-24 rounded-md border border-slate-300 px-2 py-1"
+                      className="w-24 rounded-md border border-[var(--cf-borde)] px-2 py-1"
                     />
                   </td>
                   <td className={`py-2 font-medium ${ALERT_STYLES[projected]}`}>
@@ -132,12 +132,12 @@ export default function CuotasPage() {
         </table>
 
         <label className="block text-sm">
-          <span className="mb-1 block text-slate-600">Motivo del cambio *</span>
+          <span className="mb-1 block text-[var(--cf-gris-texto)]">Motivo del cambio *</span>
           <textarea
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             rows={2}
-            className="w-full rounded-md border border-slate-300 px-3 py-2"
+            className="w-full rounded-md border border-[var(--cf-borde)] px-3 py-2"
             placeholder="Por qué se ajustan estos límites"
           />
         </label>
@@ -147,7 +147,7 @@ export default function CuotasPage() {
             Estás reduciendo un límite por debajo del uso actual. No se eliminará ni desactivará nada, pero la
             institución quedará en sobrecuota para esa dimensión hasta que el uso baje o el límite vuelva a subir.
             <div className="mt-2 flex gap-2">
-              <button type="button" onClick={() => setConfirmDowngrade(false)} className="rounded-md border border-slate-300 px-3 py-1 text-sm">Cancelar</button>
+              <button type="button" onClick={() => setConfirmDowngrade(false)} className="rounded-md border border-[var(--cf-borde)] px-3 py-1 text-sm">Cancelar</button>
               <button type="button" onClick={doSave} disabled={saving} className="rounded-md bg-amber-700 px-3 py-1 text-sm text-white disabled:opacity-50">
                 Confirmar de todas formas
               </button>
@@ -160,7 +160,7 @@ export default function CuotasPage() {
             <button
               type="submit"
               disabled={saving || !reason.trim()}
-              className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+              className="rounded-md bg-[var(--cf-boton)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
             >
               {saving ? 'Guardando…' : 'Guardar cuotas'}
             </button>

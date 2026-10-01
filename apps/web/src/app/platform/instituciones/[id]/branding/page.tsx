@@ -82,7 +82,7 @@ export default function InstitucionBrandingPage() {
     }
   }
 
-  if (!detail || !draft) return <p className="text-sm text-slate-500">Cargando…</p>;
+  if (!detail || !draft) return <p className="text-sm text-[var(--cf-gris-texto)]">Cargando…</p>;
 
   const hasChanges = detail.branding
     ? draft.primaryColor !== detail.branding.primaryColor || draft.accentColor !== detail.branding.accentColor || draft.logo !== null
@@ -94,7 +94,7 @@ export default function InstitucionBrandingPage() {
       {success && <p className="rounded-md bg-emerald-50 p-3 text-sm text-emerald-800">Branding publicado correctamente.</p>}
 
       <div className="grid gap-6 sm:grid-cols-2">
-        <div className="space-y-4 rounded-lg border border-slate-200 bg-white p-6">
+        <div className="space-y-4 rounded-lg border border-[var(--cf-borde)] bg-[var(--cf-superficie)] p-6">
           <h2 className="text-sm font-semibold">Edición local</h2>
           <div>
             <label className="block text-sm font-medium">Color principal</label>
@@ -102,7 +102,7 @@ export default function InstitucionBrandingPage() {
               type="color"
               value={draft.primaryColor}
               onChange={(e) => setDraft((d) => (d ? { ...d, primaryColor: e.target.value } : d))}
-              className="mt-1 h-10 w-full rounded-md border border-slate-300"
+              className="mt-1 h-10 w-full rounded-md border border-[var(--cf-borde)]"
             />
           </div>
           <div>
@@ -111,7 +111,7 @@ export default function InstitucionBrandingPage() {
               type="color"
               value={draft.accentColor}
               onChange={(e) => setDraft((d) => (d ? { ...d, accentColor: e.target.value } : d))}
-              className="mt-1 h-10 w-full rounded-md border border-slate-300"
+              className="mt-1 h-10 w-full rounded-md border border-[var(--cf-borde)]"
             />
           </div>
           <div>
@@ -131,7 +131,7 @@ export default function InstitucionBrandingPage() {
               type="button"
               onClick={discard}
               disabled={!hasChanges}
-              className="rounded-md border border-slate-300 px-4 py-2 text-sm hover:bg-slate-100 disabled:opacity-50"
+              className="rounded-md border border-[var(--cf-borde)] px-4 py-2 text-sm hover:bg-[var(--cf-fondo)] disabled:opacity-50"
             >
               Descartar
             </button>
@@ -139,20 +139,20 @@ export default function InstitucionBrandingPage() {
               type="button"
               onClick={() => setConfirming(true)}
               disabled={!hasChanges || publishing}
-              className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+              className="rounded-md bg-[var(--cf-boton)] px-4 py-2 text-sm font-medium text-white hover:brightness-110 disabled:opacity-50"
             >
               Publicar
             </button>
           </div>
         </div>
 
-        <div className="space-y-4 rounded-lg border border-slate-200 bg-white p-6">
+        <div className="space-y-4 rounded-lg border border-[var(--cf-borde)] bg-[var(--cf-superficie)] p-6">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold">Vista previa (no afecta usuarios reales)</h2>
             <select
               value={surface}
               onChange={(e) => setSurface(e.target.value as PreviewSurface)}
-              className="rounded-md border border-slate-300 px-2 py-1 text-xs"
+              className="rounded-md border border-[var(--cf-borde)] px-2 py-1 text-xs"
             >
               <option value="web">Web</option>
               <option value="escritorio">Escritorio</option>
@@ -165,7 +165,7 @@ export default function InstitucionBrandingPage() {
           >
             {draft.logoPreviewUrl && (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={draft.logoPreviewUrl} alt="Logo" className="h-8 w-8 rounded object-contain bg-white p-1" />
+              <img src={draft.logoPreviewUrl} alt="Logo" className="h-8 w-8 rounded object-contain bg-[var(--cf-superficie)] p-1" />
             )}
             <span className="rounded px-2 py-1 text-xs font-medium" style={{ backgroundColor: draft.accentColor }}>
               {draft.nombre}
@@ -174,34 +174,34 @@ export default function InstitucionBrandingPage() {
         </div>
       </div>
 
-      <div className="rounded-lg border border-slate-200 bg-white p-4">
-        <p className="text-xs uppercase text-slate-500">Publicado actualmente</p>
+      <div className="rounded-lg border border-[var(--cf-borde)] bg-[var(--cf-superficie)] p-4">
+        <p className="text-xs uppercase text-[var(--cf-gris-texto)]">Publicado actualmente</p>
         {detail.branding ? (
           <div className="mt-2 flex items-center gap-3 text-sm">
             <span className="h-4 w-4 rounded" style={{ backgroundColor: detail.branding.primaryColor }} />
             <span className="h-4 w-4 rounded" style={{ backgroundColor: detail.branding.accentColor }} />
-            <span className="text-slate-500">versión {detail.branding.version}</span>
+            <span className="text-[var(--cf-gris-texto)]">versión {detail.branding.version}</span>
           </div>
         ) : (
-          <p className="mt-1 text-sm text-slate-500">Sin branding publicado todavía.</p>
+          <p className="mt-1 text-sm text-[var(--cf-gris-texto)]">Sin branding publicado todavía.</p>
         )}
       </div>
 
       {confirming && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-lg bg-white p-6">
+          <div className="w-full max-w-md rounded-lg bg-[var(--cf-superficie)] p-6">
             <h3 className="text-lg font-semibold">Confirmar publicación</h3>
-            <p className="mt-2 text-sm text-slate-600">Se reemplazará la identidad visible por los clientes web, escritorio y móvil.</p>
+            <p className="mt-2 text-sm text-[var(--cf-gris-texto)]">Se reemplazará la identidad visible por los clientes web, escritorio y móvil.</p>
             <div className="mt-4 grid grid-cols-2 gap-4 text-sm">
               <div>
-                <p className="text-xs uppercase text-slate-500">Antes</p>
+                <p className="text-xs uppercase text-[var(--cf-gris-texto)]">Antes</p>
                 <div className="mt-1 flex gap-2">
                   <span className="h-6 w-6 rounded" style={{ backgroundColor: detail.branding?.primaryColor ?? "#e2e8f0" }} />
                   <span className="h-6 w-6 rounded" style={{ backgroundColor: detail.branding?.accentColor ?? "#e2e8f0" }} />
                 </div>
               </div>
               <div>
-                <p className="text-xs uppercase text-slate-500">Después</p>
+                <p className="text-xs uppercase text-[var(--cf-gris-texto)]">Después</p>
                 <div className="mt-1 flex gap-2">
                   <span className="h-6 w-6 rounded" style={{ backgroundColor: draft.primaryColor }} />
                   <span className="h-6 w-6 rounded" style={{ backgroundColor: draft.accentColor }} />
@@ -209,14 +209,14 @@ export default function InstitucionBrandingPage() {
               </div>
             </div>
             <div className="mt-6 flex justify-end gap-2">
-              <button type="button" onClick={() => setConfirming(false)} className="rounded-md border border-slate-300 px-4 py-2 text-sm hover:bg-slate-100">
+              <button type="button" onClick={() => setConfirming(false)} className="rounded-md border border-[var(--cf-borde)] px-4 py-2 text-sm hover:bg-[var(--cf-fondo)]">
                 Cancelar
               </button>
               <button
                 type="button"
                 disabled={publishing}
                 onClick={handlePublish}
-                className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+                className="rounded-md bg-[var(--cf-boton)] px-4 py-2 text-sm font-medium text-white hover:brightness-110 disabled:opacity-50"
               >
                 {publishing ? "Publicando…" : "Confirmar publicación"}
               </button>

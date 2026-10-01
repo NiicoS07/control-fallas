@@ -157,7 +157,7 @@ export default function AdministradoresPage() {
     }
   }
 
-  if (loading && !data) return <p className="text-sm text-slate-500">Cargando administradores…</p>;
+  if (loading && !data) return <p className="text-sm text-[var(--cf-gris-texto)]">Cargando administradores…</p>;
   if (!data) return null;
 
   const quotaFull = data.quota.limit !== null && data.quota.usage >= data.quota.limit;
@@ -170,37 +170,37 @@ export default function AdministradoresPage() {
     <div className="space-y-4">
       {banner && (
         <div className={`rounded-md px-4 py-2 text-sm ${
-          banner.tone === 'error' ? 'bg-red-50 text-red-700' : banner.tone === 'success' ? 'bg-green-50 text-green-700' : 'bg-slate-100 text-slate-700'
+          banner.tone === 'error' ? 'bg-red-50 text-red-700' : banner.tone === 'success' ? 'bg-green-50 text-green-700' : 'bg-[var(--cf-fondo)] text-[var(--cf-tinta)]'
         }`}
         >
           {banner.text}
         </div>
       )}
 
-      <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-white p-4">
-        <div className="text-sm text-slate-600">
-          Consumo de administradores: <span className="font-semibold text-slate-900">{data.quota.usage}</span>
+      <div className="flex items-center justify-between rounded-lg border border-[var(--cf-borde)] bg-[var(--cf-superficie)] p-4">
+        <div className="text-sm text-[var(--cf-gris-texto)]">
+          Consumo de administradores: <span className="font-semibold text-[var(--cf-tinta)]">{data.quota.usage}</span>
           {' / '}
-          <span className="font-semibold text-slate-900">{data.quota.limit ?? 'sin límite'}</span>
+          <span className="font-semibold text-[var(--cf-tinta)]">{data.quota.limit ?? 'sin límite'}</span>
           {quotaFull && <span className="ml-2 text-red-600 font-medium">Cuota completa</span>}
         </div>
         <div className="flex items-center gap-3">
-          <Link href={`/platform/instituciones/${tenantId}/cuotas`} className="text-sm text-slate-500 underline">
+          <Link href={`/platform/instituciones/${tenantId}/cuotas`} className="text-sm text-[var(--cf-gris-texto)] underline">
             Ver cuotas
           </Link>
           <button
             type="button"
             onClick={() => setShowInvite(true)}
-            className="rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-700"
+            className="rounded-md bg-[var(--cf-boton)] px-3 py-1.5 text-sm font-medium text-white hover:brightness-110"
           >
             Invitar administrador
           </button>
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+      <div className="overflow-x-auto rounded-lg border border-[var(--cf-borde)] bg-[var(--cf-superficie)]">
         <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-left text-slate-500">
+          <thead className="bg-[var(--cf-fondo)] text-left text-[var(--cf-gris-texto)]">
             <tr>
               <th className="px-4 py-2">Nombre</th>
               <th className="px-4 py-2">Email</th>
@@ -209,18 +209,18 @@ export default function AdministradoresPage() {
               <th className="px-4 py-2 text-right">Acciones</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-[var(--cf-borde)]">
             {data.admins.map((admin) => {
               const visible = adminVisibleState(admin);
               const isBusy = busyId === admin.id;
               return (
                 <tr key={admin.id}>
                   <td className="px-4 py-2">{admin.nombre} {admin.apellido ?? ''}</td>
-                  <td className="px-4 py-2 text-slate-600">{admin.email}</td>
+                  <td className="px-4 py-2 text-[var(--cf-gris-texto)]">{admin.email}</td>
                   <td className="px-4 py-2">
                     <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${
                       visible === 'ACTIVE' ? 'bg-green-100 text-green-700'
-                        : visible === 'DISABLED' ? 'bg-slate-200 text-slate-600'
+                        : visible === 'DISABLED' ? 'bg-[var(--cf-fondo)] text-[var(--cf-gris-texto)]'
                         : visible === 'EXPIRED' ? 'bg-amber-100 text-amber-700'
                         : 'bg-blue-100 text-blue-700'
                     }`}
@@ -262,7 +262,7 @@ export default function AdministradoresPage() {
                         </button>
                       )}
                       {visible !== 'DISABLED' && admin.isPrimary && (
-                        <span className="text-xs text-slate-400" title="Elige otro principal antes de desactivar esta cuenta">
+                        <span className="text-xs text-[var(--cf-gris-texto)]" title="Elige otro principal antes de desactivar esta cuenta">
                           Desactivar (elige otro principal primero)
                         </span>
                       )}
@@ -271,7 +271,7 @@ export default function AdministradoresPage() {
                           type="button"
                           disabled={isBusy}
                           onClick={() => setPrimaryTarget(admin)}
-                          className="text-slate-600 hover:underline disabled:opacity-50"
+                          className="text-[var(--cf-gris-texto)] hover:underline disabled:opacity-50"
                         >
                           Hacer principal
                         </button>
@@ -282,7 +282,7 @@ export default function AdministradoresPage() {
               );
             })}
             {data.admins.length === 0 && (
-              <tr><td colSpan={5} className="px-4 py-6 text-center text-slate-400">Sin administradores todavía</td></tr>
+              <tr><td colSpan={5} className="px-4 py-6 text-center text-[var(--cf-gris-texto)]">Sin administradores todavía</td></tr>
             )}
           </tbody>
         </table>
@@ -302,8 +302,8 @@ export default function AdministradoresPage() {
               </p>
             )}
             <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setShowInvite(false)} className="rounded-md border border-slate-300 px-3 py-1.5 text-sm">Cancelar</button>
-              <button type="submit" disabled={inviting} className="rounded-md bg-slate-900 px-3 py-1.5 text-sm text-white disabled:opacity-50">
+              <button type="button" onClick={() => setShowInvite(false)} className="rounded-md border border-[var(--cf-borde)] px-3 py-1.5 text-sm">Cancelar</button>
+              <button type="submit" disabled={inviting} className="rounded-md bg-[var(--cf-boton)] px-3 py-1.5 text-sm text-white disabled:opacity-50">
                 {inviting ? 'Enviando…' : 'Invitar'}
               </button>
             </div>
@@ -314,16 +314,16 @@ export default function AdministradoresPage() {
       {disableTarget && (
         <Modal onClose={() => setDisableTarget(null)} title={`Desactivar a ${disableTarget.email}`}>
           <div className="space-y-3">
-            <p className="text-sm text-slate-600">Esto corta sus accesos y libera su cupo de administrador. Requiere un motivo.</p>
+            <p className="text-sm text-[var(--cf-gris-texto)]">Esto corta sus accesos y libera su cupo de administrador. Requiere un motivo.</p>
             <textarea
               value={disableReason}
               onChange={(e) => setDisableReason(e.target.value)}
               rows={3}
-              className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+              className="w-full rounded-md border border-[var(--cf-borde)] px-3 py-2 text-sm"
               placeholder="Motivo de la desactivación"
             />
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setDisableTarget(null)} className="rounded-md border border-slate-300 px-3 py-1.5 text-sm">Cancelar</button>
+              <button type="button" onClick={() => setDisableTarget(null)} className="rounded-md border border-[var(--cf-borde)] px-3 py-1.5 text-sm">Cancelar</button>
               <button
                 type="button"
                 onClick={confirmDisable}
@@ -346,16 +346,16 @@ export default function AdministradoresPage() {
               value={primaryReason}
               onChange={(e) => setPrimaryReason(e.target.value)}
               rows={3}
-              className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+              className="w-full rounded-md border border-[var(--cf-borde)] px-3 py-2 text-sm"
               placeholder="Motivo del cambio"
             />
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setPrimaryTarget(null)} className="rounded-md border border-slate-300 px-3 py-1.5 text-sm">Cancelar</button>
+              <button type="button" onClick={() => setPrimaryTarget(null)} className="rounded-md border border-[var(--cf-borde)] px-3 py-1.5 text-sm">Cancelar</button>
               <button
                 type="button"
                 onClick={confirmPrimary}
                 disabled={!primaryReason.trim() || busyId === primaryTarget.id}
-                className="rounded-md bg-slate-900 px-3 py-1.5 text-sm text-white disabled:opacity-50"
+                className="rounded-md bg-[var(--cf-boton)] px-3 py-1.5 text-sm text-white disabled:opacity-50"
               >
                 Confirmar
               </button>
@@ -365,7 +365,7 @@ export default function AdministradoresPage() {
       )}
 
       {eligibleForPrimary.length === 0 && data.admins.length > 0 && (
-        <p className="text-xs text-slate-400">No hay otra cuenta pendiente/activa disponible para designarla principal.</p>
+        <p className="text-xs text-[var(--cf-gris-texto)]">No hay otra cuenta pendiente/activa disponible para designarla principal.</p>
       )}
     </div>
   );
@@ -376,13 +376,13 @@ function Field({ label, value, onChange, type = 'text', required = false }: {
 }) {
   return (
     <label className="block text-sm">
-      <span className="mb-1 block text-slate-600">{label}{required && ' *'}</span>
+      <span className="mb-1 block text-[var(--cf-gris-texto)]">{label}{required && ' *'}</span>
       <input
         type={type}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         required={required}
-        className="w-full rounded-md border border-slate-300 px-3 py-1.5"
+        className="w-full rounded-md border border-[var(--cf-borde)] px-3 py-1.5"
       />
     </label>
   );
@@ -391,8 +391,8 @@ function Field({ label, value, onChange, type = 'text', required = false }: {
 function Modal({ title, children, onClose }: { title: string; children: React.ReactNode; onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
-      <div className="w-full max-w-md rounded-lg bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <h3 className="mb-3 text-lg font-semibold text-slate-900">{title}</h3>
+      <div className="w-full max-w-md rounded-lg bg-[var(--cf-superficie)] p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <h3 className="mb-3 text-lg font-semibold text-[var(--cf-tinta)]">{title}</h3>
         {children}
       </div>
     </div>

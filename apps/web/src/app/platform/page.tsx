@@ -27,7 +27,7 @@ function StatusBadge({ status }: { status: TenantStatus }) {
     PREPARATION: "bg-amber-100 text-amber-800",
     ACTIVE: "bg-emerald-100 text-emerald-800",
     SUSPENDED: "bg-red-100 text-red-800",
-    ARCHIVED: "bg-slate-200 text-slate-700",
+    ARCHIVED: "bg-[var(--cf-fondo)] text-[var(--cf-tinta)]",
   };
   return (
     <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${styles[status]}`}>
@@ -53,7 +53,7 @@ function QuotaBadge({ alert }: { alert: QuotaAlertLevel | null }) {
 
 export default function PlatformDashboardPage() {
   return (
-    <Suspense fallback={<p className="text-sm text-slate-500">Cargando…</p>}>
+    <Suspense fallback={<p className="text-sm text-[var(--cf-gris-texto)]">Cargando…</p>}>
       <PlatformDashboardContent />
     </Suspense>
   );
@@ -148,7 +148,7 @@ function PlatformDashboardContent() {
         <h1 className="text-2xl font-semibold">Instituciones</h1>
         <Link
           href="/platform/instituciones/nueva"
-          className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+          className="rounded-md bg-[var(--cf-boton)] px-4 py-2 text-sm font-medium text-white hover:brightness-110"
         >
           Crear institución
         </Link>
@@ -157,24 +157,24 @@ function PlatformDashboardContent() {
       {summary && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {STATUS_OPTIONS.filter((s) => s !== "ARCHIVED").map((s) => (
-            <div key={s} className="rounded-lg border border-slate-200 bg-white p-4">
-              <p className="text-xs text-slate-500">{STATUS_LABELS[s]}</p>
+            <div key={s} className="rounded-lg border border-[var(--cf-borde)] bg-[var(--cf-superficie)] p-4">
+              <p className="text-xs text-[var(--cf-gris-texto)]">{STATUS_LABELS[s]}</p>
               <p className="text-2xl font-semibold">{summary.byStatus[s]}</p>
             </div>
           ))}
-          <div className="rounded-lg border border-slate-200 bg-white p-4">
-            <p className="text-xs text-slate-500">Sobrecuota</p>
-            <p className="text-2xl font-semibold text-red-700">{summary.overQuota}</p>
+          <div className="rounded-lg border border-[var(--cf-borde)] bg-[var(--cf-superficie)] p-4">
+            <p className="text-xs text-[var(--cf-gris-texto)]">Sobrecuota</p>
+            <p className="text-2xl font-semibold text-red-700 dark:text-red-400">{summary.overQuota}</p>
           </div>
-          <div className="rounded-lg border border-slate-200 bg-white p-4">
-            <p className="text-xs text-slate-500">Admin. principal pendiente</p>
-            <p className="text-2xl font-semibold text-amber-700">{summary.pendingPrimaryAdmin}</p>
+          <div className="rounded-lg border border-[var(--cf-borde)] bg-[var(--cf-superficie)] p-4">
+            <p className="text-xs text-[var(--cf-gris-texto)]">Admin. principal pendiente</p>
+            <p className="text-2xl font-semibold text-amber-700 dark:text-amber-400">{summary.pendingPrimaryAdmin}</p>
           </div>
         </div>
       )}
 
       <form
-        className="flex flex-wrap gap-3 rounded-lg border border-slate-200 bg-white p-4"
+        className="flex flex-wrap gap-3 rounded-lg border border-[var(--cf-borde)] bg-[var(--cf-superficie)] p-4"
         onSubmit={(e) => {
           e.preventDefault();
           updateParams({ search: searchInput });
@@ -185,12 +185,12 @@ function PlatformDashboardContent() {
           value={searchInput}
           onChange={(e) => setSearchInput(e.target.value)}
           placeholder="Buscar por nombre o slug"
-          className="min-w-[220px] flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm"
+          className="min-w-[220px] flex-1 rounded-md border border-[var(--cf-borde)] px-3 py-2 text-sm"
         />
         <select
           value={status}
           onChange={(e) => updateParams({ status: e.target.value })}
-          className="rounded-md border border-slate-300 px-3 py-2 text-sm"
+          className="rounded-md border border-[var(--cf-borde)] px-3 py-2 text-sm"
         >
           <option value="">Todos los estados (sin archivadas)</option>
           {STATUS_OPTIONS.map((s) => (
@@ -200,7 +200,7 @@ function PlatformDashboardContent() {
         <select
           value={quotaAlert}
           onChange={(e) => updateParams({ quotaAlert: e.target.value })}
-          className="rounded-md border border-slate-300 px-3 py-2 text-sm"
+          className="rounded-md border border-[var(--cf-borde)] px-3 py-2 text-sm"
         >
           <option value="">Toda alerta de cuota</option>
           {QUOTA_OPTIONS.map((q) => (
@@ -210,14 +210,14 @@ function PlatformDashboardContent() {
         <select
           value={primaryAdminState}
           onChange={(e) => updateParams({ primaryAdminState: e.target.value })}
-          className="rounded-md border border-slate-300 px-3 py-2 text-sm"
+          className="rounded-md border border-[var(--cf-borde)] px-3 py-2 text-sm"
         >
           <option value="">Toda situación de admin. principal</option>
           {ADMIN_STATE_OPTIONS.map((a) => (
             <option key={a} value={a}>{PRIMARY_ADMIN_STATE_LABELS[a]}</option>
           ))}
         </select>
-        <button type="submit" className="rounded-md border border-slate-300 px-4 py-2 text-sm hover:bg-slate-100">
+        <button type="submit" className="rounded-md border border-[var(--cf-borde)] px-4 py-2 text-sm hover:bg-[var(--cf-fondo)]">
           Buscar
         </button>
         {hasFilters && (
@@ -227,7 +227,7 @@ function PlatformDashboardContent() {
               setSearchInput("");
               router.replace("/platform");
             }}
-            className="rounded-md px-4 py-2 text-sm text-slate-600 hover:underline"
+            className="rounded-md px-4 py-2 text-sm text-[var(--cf-gris-texto)] hover:underline"
           >
             Limpiar filtros
           </button>
@@ -236,31 +236,31 @@ function PlatformDashboardContent() {
 
       {error && <p className="rounded-md bg-red-50 p-4 text-sm text-red-700">{error}</p>}
 
-      {!error && loading && <p className="text-sm text-slate-500">Cargando…</p>}
+      {!error && loading && <p className="text-sm text-[var(--cf-gris-texto)]">Cargando…</p>}
 
       {!error && !loading && items && items.length === 0 && (
-        <div className="rounded-lg border border-dashed border-slate-300 bg-white p-8 text-center">
+        <div className="rounded-lg border border-dashed border-[var(--cf-borde)] bg-[var(--cf-superficie)] p-8 text-center">
           {totalUnfiltered === 0 ? (
             <>
               <p className="text-lg font-medium">Todavía no hay instituciones</p>
-              <p className="mt-1 text-sm text-slate-500">Crea la primera institución para comenzar a operar la plataforma.</p>
+              <p className="mt-1 text-sm text-[var(--cf-gris-texto)]">Crea la primera institución para comenzar a operar la plataforma.</p>
               <Link
                 href="/platform/instituciones/nueva"
-                className="mt-4 inline-block rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+                className="mt-4 inline-block rounded-md bg-[var(--cf-boton)] px-4 py-2 text-sm font-medium text-white hover:brightness-110"
               >
                 Crear institución
               </Link>
             </>
           ) : (
-            <p className="text-sm text-slate-500">Ninguna institución coincide con los filtros aplicados.</p>
+            <p className="text-sm text-[var(--cf-gris-texto)]">Ninguna institución coincide con los filtros aplicados.</p>
           )}
         </div>
       )}
 
       {!error && !loading && items && items.length > 0 && (
-        <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
-          <table className="min-w-full divide-y divide-slate-200 text-sm">
-            <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
+        <div className="overflow-hidden rounded-lg border border-[var(--cf-borde)] bg-[var(--cf-superficie)]">
+          <table className="min-w-full divide-y divide-[var(--cf-borde)] text-sm">
+            <thead className="bg-[var(--cf-fondo)] text-left text-xs uppercase text-[var(--cf-gris-texto)]">
               <tr>
                 <th className="px-4 py-3">Institución</th>
                 <th className="px-4 py-3">Estado</th>
@@ -269,24 +269,24 @@ function PlatformDashboardContent() {
                 <th className="px-4 py-3">Última modificación</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-[var(--cf-borde)]">
               {items.map((item) => (
                 <tr
                   key={item.id}
-                  className="cursor-pointer hover:bg-slate-50"
+                  className="cursor-pointer hover:bg-[var(--cf-fondo)]"
                   onClick={() => router.push(`/platform/instituciones/${item.id}`)}
                 >
                   <td className="px-4 py-3">
-                    <p className="font-medium text-slate-900">{item.nombre}</p>
-                    <p className="text-xs text-slate-500">/{item.slug}</p>
+                    <p className="font-medium text-[var(--cf-tinta)]">{item.nombre}</p>
+                    <p className="text-xs text-[var(--cf-gris-texto)]">/{item.slug}</p>
                   </td>
                   <td className="px-4 py-3"><StatusBadge status={item.status} /></td>
                   <td className="px-4 py-3">
                     <p>{item.primaryAdmin?.nombre ?? "—"}</p>
-                    <p className="text-xs text-slate-500">{PRIMARY_ADMIN_STATE_LABELS[item.primaryAdminState]}</p>
+                    <p className="text-xs text-[var(--cf-gris-texto)]">{PRIMARY_ADMIN_STATE_LABELS[item.primaryAdminState]}</p>
                   </td>
                   <td className="px-4 py-3"><QuotaBadge alert={item.quotaAlert} /></td>
-                  <td className="px-4 py-3 text-slate-500">{formatDate(item.updatedAt)}</td>
+                  <td className="px-4 py-3 text-[var(--cf-gris-texto)]">{formatDate(item.updatedAt)}</td>
                 </tr>
               ))}
             </tbody>

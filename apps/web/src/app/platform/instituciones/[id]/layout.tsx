@@ -25,7 +25,7 @@ export default function InstitucionLayout({ children }: { children: React.ReactN
 
   return (
     <div className="space-y-4">
-      <nav className="flex flex-wrap gap-1 border-b border-slate-200">
+      <nav className="flex flex-wrap gap-1 border-b border-[var(--cf-borde)]">
         {TABS.map((tab) => {
           const href = `${base}${tab.href}`;
           const active = pathname === href || (tab.href === '' && pathname === base);
@@ -35,8 +35,8 @@ export default function InstitucionLayout({ children }: { children: React.ReactN
               href={href}
               className={`px-3 py-2 text-sm font-medium rounded-t-md border-b-2 transition-colors ${
                 active
-                  ? 'border-slate-900 text-slate-900'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
+                  ? 'border-[var(--cf-boton)] text-[var(--cf-boton)]'
+                  : 'border-transparent text-[var(--cf-gris-texto)] hover:text-[var(--cf-tinta)]'
               }`}
             >
               {tab.label}
