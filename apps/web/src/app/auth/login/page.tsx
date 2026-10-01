@@ -4,7 +4,7 @@ import { useState, useEffect, Suspense, FormEvent } from 'react';
 import { getSession, signIn } from 'next-auth/react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Eye, EyeOff, Loader2 } from 'lucide-react';
-import Image from 'next/image';
+import { AuthBrand, AuthCard, AuthLayout, authIconButtonClass, authInputClass, authPrimaryButtonClass } from '../_components/AuthShell';
 import { toast } from 'sonner';
 
 // SUPERADMIN is a platform identity (tenantId null) and must never land on a
@@ -122,157 +122,106 @@ function LoginForm() {
   };
 
   return (
-    <section className="min-h-screen bg-[var(--cf-fondo)] text-[var(--cf-tinta)]">
-      <div className="grid min-h-screen lg:grid-cols-[1.15fr_0.85fr]">
-        {/* Panel de marca: azul profundo en tema claro, fondo oscuro en tema oscuro */}
-        <div className="relative hidden items-center justify-center bg-[var(--cf-azul-profundo)] lg:flex dark:bg-[var(--cf-superficie)]">
-          <Image
-            src="/brand/simbolo/simbolo-sobre-azul.svg"
-            alt=""
-            width={192}
-            height={192}
-            priority
-            unoptimized
-            className="block dark:hidden"
-          />
-          <Image
-            src="/brand/simbolo/simbolo-sobre-oscuro.svg"
-            alt=""
-            width={192}
-            height={192}
-            priority
-            unoptimized
-            className="hidden dark:block"
+    <AuthLayout>
+    <AuthCard>
+      <div className="mb-8 text-center">
+        <AuthBrand />
+        <h1 className="text-3xl font-semibold text-[var(--cf-tinta)]">Inicia sesión</h1>
+        <p className="mt-2 text-sm text-[var(--cf-gris-texto)]">
+          Usa tu correo para ingresar al sistema de control de fallas.
+        </p>
+      </div>
+
+      <form className="space-y-5" onSubmit={handleSubmit}>
+        <div className="space-y-2">
+          <label htmlFor="email" className="text-sm font-semibold text-[var(--cf-tinta)]">
+            Correo institucional
+          </label>
+          <input
+            type="email"
+            name="email"
+            id="email"
+            autoComplete="email"
+            value={formData.email}
+            onChange={(e) => setFormData((prev) => ({ ...prev, email: e.target.value }))}
+            className={authInputClass}
+            placeholder="correo@institucion.cl"
+            required
+            disabled={isLoading}
           />
         </div>
 
-        <div className="flex flex-col items-center justify-center px-4 py-12 sm:px-6 lg:px-12">
-          <div className="w-full max-w-md space-y-8">
-            <div className="rounded-3xl border border-[var(--cf-borde)] bg-[var(--cf-superficie)] p-8 shadow-xl">
-              <div className="mb-8 text-center">
-                <div className="mb-6 flex justify-center">
-                  <Image
-                    src="/brand/imagotipo/imagotipo-original-con-descriptor.svg"
-                    alt="Control de Fallas — Gestión de incidencias en laboratorios"
-                    width={280}
-                    height={60}
-                    priority
-                    unoptimized
-                    className="block h-auto w-[280px] max-w-full dark:hidden"
-                  />
-                  <Image
-                    src="/brand/imagotipo/imagotipo-sobre-oscuro-con-descriptor.svg"
-                    alt="Control de Fallas — Gestión de incidencias en laboratorios"
-                    width={280}
-                    height={60}
-                    priority
-                    unoptimized
-                    className="hidden h-auto w-[280px] max-w-full dark:block"
-                  />
-                </div>
-                <h1 className="text-3xl font-semibold text-[var(--cf-tinta)]">Inicia sesión</h1>
-                <p className="mt-2 text-sm text-[var(--cf-gris-texto)]">
-                  Usa tu correo para ingresar al sistema de control de fallas.
-                </p>
-              </div>
-
-              <form className="space-y-5" onSubmit={handleSubmit}>
-                <div className="space-y-2">
-                  <label htmlFor="email" className="text-sm font-semibold text-[var(--cf-tinta)]">
-                    Correo institucional
-                  </label>
-                  <input
-                    type="email"
-                    name="email"
-                    id="email"
-                    autoComplete="email"
-                    value={formData.email}
-                    onChange={(e) => setFormData((prev) => ({ ...prev, email: e.target.value }))}
-                    className="w-full rounded-2xl border border-[var(--cf-borde)] bg-[var(--cf-fondo)] px-4 py-3 text-sm font-medium text-[var(--cf-tinta)] placeholder:text-[var(--cf-gris-texto)] shadow-sm transition focus:border-[var(--cf-boton)] focus:outline-none focus:ring-2 focus:ring-[var(--cf-boton)]/25 disabled:opacity-60"
-                    placeholder="correo@institucion.cl"
-                    required
-                    disabled={isLoading}
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between text-sm font-semibold text-[var(--cf-tinta)]">
-                    <label htmlFor="password">Contraseña</label>
-                    <button
-                      type="button"
-                      className="text-xs font-semibold text-[var(--cf-boton)] hover:underline"
-                      onClick={() => router.push('/auth/forgot-password')}
-                    >
-                      ¿Olvidaste tu contraseña?
-                    </button>
-                  </div>
-                  <div className="relative">
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      name="password"
-                      id="password"
-                      autoComplete="current-password"
-                      value={formData.password}
-                      onChange={(e) => setFormData((prev) => ({ ...prev, password: e.target.value }))}
-                      className="w-full rounded-2xl border border-[var(--cf-borde)] bg-[var(--cf-fondo)] px-4 py-3 pr-12 text-sm font-medium text-[var(--cf-tinta)] placeholder:text-[var(--cf-gris-texto)] shadow-sm transition focus:border-[var(--cf-boton)] focus:outline-none focus:ring-2 focus:ring-[var(--cf-boton)]/25 disabled:opacity-60"
-                      required
-                      disabled={isLoading}
-                    />
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        setShowPassword(!showPassword);
-                      }}
-                      className="absolute inset-y-0 right-3 inline-flex items-center justify-center px-2 text-[var(--cf-gris-texto)] transition hover:text-[var(--cf-tinta)]"
-                      disabled={isLoading}
-                      tabIndex={-1}
-                      aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-                    >
-                      {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
-                    </button>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between text-sm">
-                  <label className="inline-flex items-center gap-2 text-[var(--cf-gris-texto)]">
-                    <input
-                      id="remember"
-                      type="checkbox"
-                      checked={rememberMe}
-                      onChange={(e) => setRememberMe(e.target.checked)}
-                      className="h-4 w-4 rounded border-[var(--cf-borde)] accent-[var(--cf-boton)] focus:ring-[var(--cf-boton)]"
-                      disabled={isLoading}
-                    />
-                    Recordarme en este equipo
-                  </label>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={isLoading}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--cf-boton)] px-4 py-3 text-base font-semibold text-[var(--cf-boton-texto)] shadow-lg transition hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-[var(--cf-boton)]/40 focus:ring-offset-2 focus:ring-offset-[var(--cf-superficie)] disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {isLoading ? (
-                    <>
-                      <Loader2 className="h-5 w-5 animate-spin" />
-                      Validando credenciales...
-                    </>
-                  ) : (
-                    'Ingresar'
-                  )}
-                </button>
-              </form>
-            </div>
-
-            <p className="text-center text-sm text-[var(--cf-gris-texto)]">
-              © {new Date().getFullYear()} Control de Fallas. Todos los derechos reservados
-            </p>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between text-sm font-semibold text-[var(--cf-tinta)]">
+            <label htmlFor="password">Contraseña</label>
+            <button
+              type="button"
+              className="text-xs font-semibold text-[var(--cf-boton)] hover:underline"
+              onClick={() => router.push('/auth/forgot-password')}
+            >
+              ¿Olvidaste tu contraseña?
+            </button>
+          </div>
+          <div className="relative">
+            <input
+              type={showPassword ? 'text' : 'password'}
+              name="password"
+              id="password"
+              autoComplete="current-password"
+              value={formData.password}
+              onChange={(e) => setFormData((prev) => ({ ...prev, password: e.target.value }))}
+              className={`${authInputClass} pr-12`}
+              required
+              disabled={isLoading}
+            />
+            <button
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setShowPassword(!showPassword);
+              }}
+              className={authIconButtonClass}
+              disabled={isLoading}
+              tabIndex={-1}
+              aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+            >
+              {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+            </button>
           </div>
         </div>
-      </div>
-    </section>
+
+        <div className="flex items-center justify-between text-sm">
+          <label className="inline-flex items-center gap-2 text-[var(--cf-gris-texto)]">
+            <input
+              id="remember"
+              type="checkbox"
+              checked={rememberMe}
+              onChange={(e) => setRememberMe(e.target.checked)}
+              className="h-4 w-4 rounded border-[var(--cf-borde)] accent-[var(--cf-boton)] focus:ring-[var(--cf-boton)]"
+              disabled={isLoading}
+            />
+            Recordarme en este equipo
+          </label>
+        </div>
+
+        <button
+          type="submit"
+          disabled={isLoading}
+          className={authPrimaryButtonClass}
+        >
+          {isLoading ? (
+            <>
+              <Loader2 className="h-5 w-5 animate-spin" />
+              Validando credenciales...
+            </>
+          ) : (
+            'Ingresar'
+          )}
+        </button>
+      </form>
+    </AuthCard>
+    </AuthLayout>
   );
 }
 

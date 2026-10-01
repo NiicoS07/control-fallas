@@ -1,45 +1,19 @@
 'use client';
 import { apiFetch } from "@/lib/api/client";
 
-import { useState, useEffect, Suspense, type ReactNode } from 'react';
+import { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Eye, EyeOff, CheckCircle2, AlertCircle, Loader2, Lock, Wrench } from 'lucide-react';
+import { Eye, EyeOff, CheckCircle2, AlertCircle, Loader2, Lock } from 'lucide-react';
 import { toast } from 'sonner';
-import { useBranding } from '@/contexts/BrandingContext';
+import {
+  AuthBrand,
+  AuthCard,
+  AuthLayout,
+  authIconButtonClass,
+  authInputClass,
+  authPrimaryButtonClass,
+} from '../_components/AuthShell';
 import { validatePassword } from '@/lib/auth/password';
-
-function AuthLayout({ children }: { children: ReactNode }) {
-  const branding = useBranding();
-  return (
-    <section className="min-h-screen bg-gradient-to-br from-gray-50 via-white to-gray-100 dark:bg-zinc-900 dark:from-zinc-950 dark:via-zinc-900 dark:to-zinc-900">
-      <div className="grid min-h-screen lg:grid-cols-[1.15fr_0.85fr]">
-        <div className="relative hidden overflow-hidden bg-gradient-to-br from-[var(--brand-primary)] to-[var(--brand-accent)] lg:block">
-          <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-black/10 to-transparent" />
-        </div>
-
-        <div className="flex flex-col items-center justify-center px-4 py-12 sm:px-6 lg:px-12">
-          <div className="mb-10 w-full max-w-md overflow-hidden rounded-3xl border border-gray-200 bg-gray-900/70 text-white shadow-lg backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/70 lg:hidden">
-            <div className="relative h-48 w-full bg-gradient-to-br from-[var(--brand-primary)] to-[var(--brand-accent)] sm:h-56" />
-          </div>
-
-          <div className="w-full max-w-md space-y-8">
-            {children}
-            <p className="text-center text-sm text-gray-400 dark:text-gray-500">
-              &copy; {new Date().getFullYear()} {branding.displayName}. Todos los derechos reservados
-            </p>
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-const cardBaseClasses =
-  'rounded-3xl border border-gray-100 bg-white/90 p-8 shadow-xl backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/90';
-
-function AuthCard({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <div className={className ? `${cardBaseClasses} ${className}` : cardBaseClasses}>{children}</div>;
-}
 
 function RequirementItem({ text, complete }: { text: string; complete: boolean }) {
   return (
@@ -47,15 +21,14 @@ function RequirementItem({ text, complete }: { text: string; complete: boolean }
       {complete ? (
         <CheckCircle2 className="h-4 w-4 text-green-600" />
       ) : (
-        <div className="h-4 w-4 rounded-full border-2 border-gray-300" />
+        <div className="h-4 w-4 rounded-full border-2 border-[var(--cf-borde)]" />
       )}
-      <span className={complete ? 'text-green-700' : 'text-gray-600'}>{text}</span>
+      <span className={complete ? 'text-green-700' : 'text-[var(--cf-gris-texto)]'}>{text}</span>
     </li>
   );
 }
 
 function ActivateContent() {
-  const branding = useBranding();
   const router = useRouter();
   const searchParams = useSearchParams();
   const token = searchParams.get('token');
@@ -161,10 +134,10 @@ function ActivateContent() {
     return (
       <AuthLayout>
         <AuthCard className="text-center">
-          <div className="flex flex-col items-center gap-3 text-gray-600 dark:text-gray-300">
-            <Loader2 className="h-8 w-8 animate-spin text-[var(--brand-primary)]" />
-            <p className="text-sm font-medium text-gray-900 dark:text-gray-50">Verificando token...</p>
-            <p className="text-xs text-gray-500 dark:text-gray-400">Esto tomara solo un momento</p>
+          <div className="flex flex-col items-center gap-3 text-[var(--cf-gris-texto)]">
+            <Loader2 className="h-8 w-8 animate-spin text-[var(--cf-boton)]" />
+            <p className="text-sm font-medium text-[var(--cf-tinta)]">Verificando token...</p>
+            <p className="text-xs text-[var(--cf-gris-texto)]">Esto tomara solo un momento</p>
           </div>
         </AuthCard>
       </AuthLayout>
@@ -178,12 +151,12 @@ function ActivateContent() {
           <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-red-100 dark:bg-red-950/60">
             <AlertCircle className="h-8 w-8 text-red-600 dark:text-red-300" />
           </div>
-          <h1 className="text-2xl font-semibold text-gray-900 dark:text-gray-50">Error de activacion</h1>
-          <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">{errorMessage}</p>
+          <h1 className="text-2xl font-semibold text-[var(--cf-tinta)]">Error de activacion</h1>
+          <p className="mt-2 text-sm text-[var(--cf-gris-texto)]">{errorMessage}</p>
           <button
             type="button"
             onClick={() => router.push('/auth/login')}
-            className="mt-6 inline-flex w-full items-center justify-center rounded-2xl bg-gradient-to-r from-[var(--brand-primary)] to-[var(--brand-accent)] px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-[var(--brand-primary)]/30 transition hover:from-[var(--brand-accent)] hover:to-[var(--brand-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)]/40 focus:ring-offset-2 focus:ring-offset-white dark:shadow-[var(--brand-accent)]/40 dark:focus:ring-offset-zinc-900"
+            className={`${authPrimaryButtonClass} mt-6`}
           >
             Volver al login
           </button>
@@ -199,12 +172,12 @@ function ActivateContent() {
           <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-green-100 dark:bg-green-950/50">
             <CheckCircle2 className="h-8 w-8 text-green-600 dark:text-green-300" />
           </div>
-          <h1 className="text-2xl font-semibold text-gray-900 dark:text-gray-50">Cuenta activada</h1>
-          <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
+          <h1 className="text-2xl font-semibold text-[var(--cf-tinta)]">Cuenta activada</h1>
+          <p className="mt-2 text-sm text-[var(--cf-gris-texto)]">
             Tu cuenta esta lista. Te redirigiremos al inicio de sesion en segundos.
           </p>
-          <div className="mt-6 flex items-center justify-center gap-2 text-gray-600 dark:text-gray-300">
-            <Loader2 className="h-5 w-5 animate-spin text-[var(--brand-primary)]" />
+          <div className="mt-6 flex items-center justify-center gap-2 text-[var(--cf-gris-texto)]">
+            <Loader2 className="h-5 w-5 animate-spin text-[var(--cf-boton)]" />
             <span className="text-sm font-medium">Preparando redireccion...</span>
           </div>
         </AuthCard>
@@ -224,48 +197,41 @@ function ActivateContent() {
     <AuthLayout>
       <AuthCard>
         <div className="mb-8 text-center">
-          <div className="mb-4 flex items-center justify-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border border-[var(--brand-primary)]/30 bg-white shadow-sm dark:border-[var(--brand-primary)]/60 dark:bg-zinc-900">
-              <Wrench className="h-5 w-5 text-[var(--brand-primary)]" aria-hidden="true" />
-            </div>
-            <div className="text-left">
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--brand-primary)] dark:text-[var(--brand-accent)]">{branding.displayName}</p>
-              <h1 className="text-2xl font-semibold text-gray-900 dark:text-gray-50">Activa tu cuenta</h1>
-            </div>
-          </div>
-          <p className="text-sm text-gray-500 dark:text-gray-400">
+          <AuthBrand />
+          <h1 className="mb-2 text-2xl font-semibold text-[var(--cf-tinta)]">Activa tu cuenta</h1>
+          <p className="text-sm text-[var(--cf-gris-texto)]">
             Crea una contrasena segura para comenzar a utilizar el sistema de control de fallas.
           </p>
         </div>
 
         <form className="space-y-5" onSubmit={handleSubmit}>
           <div className="space-y-2">
-            <label htmlFor="password" className="text-sm font-semibold text-gray-700 dark:text-gray-200">
+            <label htmlFor="password" className="text-sm font-semibold text-[var(--cf-tinta)]">
               Nueva contrasena
             </label>
             <div className="relative">
-              <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+              <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--cf-gris-texto)]" />
               <input
                 id="password"
                 type={showPassword ? 'text' : 'password'}
                 value={formData.password}
                 onChange={(e) => handlePasswordChange(e.target.value)}
-                className="w-full rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 pl-10 pr-12 text-sm font-medium text-gray-900 placeholder:text-gray-400 shadow-sm transition focus:border-[var(--brand-primary)] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)]/20 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-gray-100 dark:placeholder:text-zinc-500 dark:focus:border-[var(--brand-accent)] dark:focus:bg-transparent dark:focus:ring-[var(--brand-accent)]/20"
+                className={`${authInputClass} pl-10 pr-12`}
                 placeholder="********"
                 disabled={isSubmitting}
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
-                className="absolute inset-y-0 right-3 inline-flex items-center justify-center px-2 text-gray-400 transition hover:text-gray-700 dark:text-gray-500 dark:hover:text-gray-200"
+                className={authIconButtonClass}
               >
                 {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
               </button>
             </div>
           </div>
 
-          <div className="rounded-2xl border border-gray-100 bg-gray-50/80 p-4 shadow-inner dark:border-zinc-700 dark:bg-zinc-900/70">
-            <p className="text-sm font-semibold text-gray-700 dark:text-gray-200 mb-2">Requisitos de la contrasena</p>
+          <div className="rounded-2xl border border-[var(--cf-borde)] bg-[var(--cf-fondo)] p-4">
+            <p className="text-sm font-semibold text-[var(--cf-tinta)] mb-2">Requisitos de la contrasena</p>
             <ul className="space-y-1 text-sm">
               {requirements.map((req) => (
                 <RequirementItem key={req.text} text={req.text} complete={req.complete} />
@@ -274,30 +240,30 @@ function ActivateContent() {
           </div>
 
           <div className="space-y-2">
-            <label htmlFor="confirmPassword" className="text-sm font-semibold text-gray-700 dark:text-gray-200">
+            <label htmlFor="confirmPassword" className="text-sm font-semibold text-[var(--cf-tinta)]">
               Confirmar contrasena
             </label>
             <div className="relative">
-              <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+              <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--cf-gris-texto)]" />
               <input
                 id="confirmPassword"
                 type={showConfirmPassword ? 'text' : 'password'}
                 value={formData.confirmPassword}
                 onChange={(e) => setFormData((prev) => ({ ...prev, confirmPassword: e.target.value }))}
-                className="w-full rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 pl-10 pr-12 text-sm font-medium text-gray-900 placeholder:text-gray-400 shadow-sm transition focus:border-[var(--brand-primary)] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)]/20 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-gray-100 dark:placeholder:text-zinc-500 dark:focus:border-[var(--brand-accent)] dark:focus:bg-transparent dark:focus:ring-[var(--brand-accent)]/20"
+                className={`${authInputClass} pl-10 pr-12`}
                 placeholder="********"
                 disabled={isSubmitting}
               />
               <button
                 type="button"
                 onClick={() => setShowConfirmPassword((prev) => !prev)}
-                className="absolute inset-y-0 right-3 inline-flex items-center justify-center px-2 text-gray-400 transition hover:text-gray-700 dark:text-gray-500 dark:hover:text-gray-200"
+                className={authIconButtonClass}
               >
                 {showConfirmPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
               </button>
             </div>
             {formData.confirmPassword && formData.password !== formData.confirmPassword && (
-              <p className="flex items-center gap-2 text-sm text-[var(--brand-primary)] dark:text-[var(--brand-accent)]">
+              <p className="flex items-center gap-2 text-sm text-[var(--cf-boton)]">
                 <AlertCircle className="h-4 w-4" />
                 Las contrasenas no coinciden
               </p>
@@ -309,7 +275,7 @@ function ActivateContent() {
             disabled={
               isSubmitting || !passwordStrength.valid || formData.password !== formData.confirmPassword
             }
-            className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[var(--brand-primary)] to-[var(--brand-accent)] px-4 py-3 text-base font-semibold text-white shadow-lg shadow-[var(--brand-primary)]/30 transition hover:from-[var(--brand-accent)] hover:to-[var(--brand-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)]/40 focus:ring-offset-2 focus:ring-offset-white disabled:cursor-not-allowed disabled:opacity-60 dark:shadow-[var(--brand-accent)]/40 dark:focus:ring-offset-zinc-900"
+            className={`${authPrimaryButtonClass}`}
           >
             {isSubmitting ? (
               <>
@@ -335,9 +301,9 @@ export default function ActivatePage() {
       fallback={
         <AuthLayout>
           <AuthCard className="text-center">
-            <div className="flex flex-col items-center gap-3 text-gray-600 dark:text-gray-300">
-              <Loader2 className="h-8 w-8 animate-spin text-[var(--brand-primary)]" />
-              <p className="text-sm font-medium text-gray-900 dark:text-gray-50">Cargando activacion...</p>
+            <div className="flex flex-col items-center gap-3 text-[var(--cf-gris-texto)]">
+              <Loader2 className="h-8 w-8 animate-spin text-[var(--cf-boton)]" />
+              <p className="text-sm font-medium text-[var(--cf-tinta)]">Cargando activacion...</p>
             </div>
           </AuthCard>
         </AuthLayout>

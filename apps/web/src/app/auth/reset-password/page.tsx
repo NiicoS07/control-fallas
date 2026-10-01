@@ -1,47 +1,20 @@
 'use client';
 import { apiFetch } from "@/lib/api/client";
 
-import { useState, useEffect, Suspense, type ReactNode } from 'react';
+import { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Eye, EyeOff, Lock, Loader2, CheckCircle, XCircle, Wrench } from 'lucide-react';
+import { Eye, EyeOff, Lock, Loader2, CheckCircle, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
-import { useBranding } from '@/contexts/BrandingContext';
-
-function AuthLayout({ children }: { children: ReactNode }) {
-  const branding = useBranding();
-  return (
-    <section className="min-h-screen bg-gradient-to-br from-gray-50 via-white to-gray-100 dark:bg-zinc-900 dark:from-zinc-950 dark:via-zinc-900 dark:to-zinc-900">
-      <div className="grid min-h-screen lg:grid-cols-[1.15fr_0.85fr]">
-        <div className="relative hidden overflow-hidden bg-gradient-to-br from-[var(--brand-primary)] to-[var(--brand-accent)] lg:block">
-          <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-black/10 to-transparent" />
-        </div>
-
-        <div className="flex flex-col items-center justify-center px-4 py-12 sm:px-6 lg:px-12">
-          <div className="mb-10 w-full max-w-md overflow-hidden rounded-3xl border border-gray-200 bg-gray-900/70 text-white shadow-lg backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/70 lg:hidden">
-            <div className="relative h-48 w-full bg-gradient-to-br from-[var(--brand-primary)] to-[var(--brand-accent)] sm:h-56" />
-          </div>
-
-          <div className="w-full max-w-md space-y-8">
-            {children}
-            <p className="text-center text-sm text-gray-400 dark:text-gray-500">
-              &copy; {new Date().getFullYear()} {branding.displayName}. Todos los derechos reservados
-            </p>
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-const cardBaseClasses =
-  'rounded-3xl border border-gray-100 bg-white/90 p-8 shadow-xl backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/90';
-
-function AuthCard({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <div className={className ? `${cardBaseClasses} ${className}` : cardBaseClasses}>{children}</div>;
-}
+import {
+  AuthBrand,
+  AuthCard,
+  AuthLayout,
+  authIconButtonClass,
+  authInputClass,
+  authPrimaryButtonClass,
+} from '../_components/AuthShell';
 
 function ResetPasswordForm() {
-  const branding = useBranding();
   const router = useRouter();
   const searchParams = useSearchParams();
   const token = searchParams.get('token');
@@ -151,11 +124,11 @@ function ResetPasswordForm() {
     return (
       <AuthLayout>
         <AuthCard className="text-center">
-          <div className="flex flex-col items-center gap-4 text-gray-600 dark:text-gray-300">
-            <Loader2 className="h-8 w-8 animate-spin text-[var(--brand-primary)]" />
+          <div className="flex flex-col items-center gap-4 text-[var(--cf-gris-texto)]">
+            <Loader2 className="h-8 w-8 animate-spin text-[var(--cf-boton)]" />
             <div>
-              <p className="text-lg font-semibold text-gray-900 dark:text-gray-50">Validando enlace...</p>
-              <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Estamos comprobando la solicitud.</p>
+              <p className="text-lg font-semibold text-[var(--cf-tinta)]">Validando enlace...</p>
+              <p className="mt-1 text-sm text-[var(--cf-gris-texto)]">Estamos comprobando la solicitud.</p>
             </div>
           </div>
         </AuthCard>
@@ -170,14 +143,14 @@ function ResetPasswordForm() {
           <div className="mx-auto mb-6 flex h-14 w-14 items-center justify-center rounded-full bg-red-100 dark:bg-red-950/60">
             <XCircle className="h-7 w-7 text-red-600 dark:text-red-300" />
           </div>
-          <h1 className="text-2xl font-semibold text-gray-900 dark:text-gray-50">Enlace invalido o expirado</h1>
-          <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
+          <h1 className="text-2xl font-semibold text-[var(--cf-tinta)]">Enlace invalido o expirado</h1>
+          <p className="mt-2 text-sm text-[var(--cf-gris-texto)]">
             El enlace de restablecimiento ya no es valido o ha sido utilizado. Solicita uno nuevo para continuar.
           </p>
           <button
             type="button"
             onClick={() => router.push('/auth/forgot-password')}
-            className="mt-6 inline-flex w-full items-center justify-center rounded-2xl bg-gradient-to-r from-[var(--brand-primary)] to-[var(--brand-accent)] px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-[var(--brand-primary)]/30 transition hover:from-[var(--brand-accent)] hover:to-[var(--brand-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)]/40 focus:ring-offset-2 focus:ring-offset-white dark:shadow-[var(--brand-accent)]/40 dark:focus:ring-offset-zinc-900"
+            className={`${authPrimaryButtonClass} mt-6`}
           >
             Solicitar nuevo enlace
           </button>
@@ -193,12 +166,12 @@ function ResetPasswordForm() {
           <div className="mx-auto mb-6 flex h-14 w-14 items-center justify-center rounded-full bg-green-100 dark:bg-green-950/50">
             <CheckCircle className="h-7 w-7 text-green-600 dark:text-green-300" />
           </div>
-          <h1 className="text-2xl font-semibold text-gray-900 dark:text-gray-50">Contrasena restablecida</h1>
-          <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
+          <h1 className="text-2xl font-semibold text-[var(--cf-tinta)]">Contrasena restablecida</h1>
+          <p className="mt-2 text-sm text-[var(--cf-gris-texto)]">
             Tu contrasena ha sido actualizada exitosamente. Te redirigiremos al inicio de sesion en unos instantes.
           </p>
-          <div className="mt-6 flex items-center justify-center gap-2 text-gray-600 dark:text-gray-300">
-            <Loader2 className="h-5 w-5 animate-spin text-[var(--brand-primary)]" />
+          <div className="mt-6 flex items-center justify-center gap-2 text-[var(--cf-gris-texto)]">
+            <Loader2 className="h-5 w-5 animate-spin text-[var(--cf-boton)]" />
             <span className="text-sm font-medium">Redirigiendo...</span>
           </div>
         </AuthCard>
@@ -210,23 +183,16 @@ function ResetPasswordForm() {
     <AuthLayout>
       <AuthCard>
         <div className="mb-8 text-center">
-          <div className="mb-4 flex items-center justify-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border border-[var(--brand-primary)]/30 bg-white shadow-sm dark:border-[var(--brand-primary)]/60 dark:bg-zinc-900">
-              <Wrench className="h-5 w-5 text-[var(--brand-primary)]" aria-hidden="true" />
-            </div>
-            <div className="text-left">
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--brand-primary)] dark:text-[var(--brand-accent)]">{branding.displayName}</p>
-              <h1 className="text-2xl font-semibold text-gray-900 dark:text-gray-50">Restablece tu contrasena</h1>
-            </div>
-          </div>
-          <p className="text-sm text-gray-500 dark:text-gray-400">
+          <AuthBrand />
+          <h1 className="mb-2 text-2xl font-semibold text-[var(--cf-tinta)]">Restablece tu contrasena</h1>
+          <p className="text-sm text-[var(--cf-gris-texto)]">
             Ingresa una nueva contrasena segura. Debe tener al menos 8 caracteres.
           </p>
         </div>
 
         <form className="space-y-5" onSubmit={handleSubmit}>
           <div className="space-y-2">
-            <label htmlFor="password" className="text-sm font-semibold text-gray-700 dark:text-gray-200">
+            <label htmlFor="password" className="text-sm font-semibold text-[var(--cf-tinta)]">
               Nueva contrasena
             </label>
             <div className="relative">
@@ -237,7 +203,7 @@ function ResetPasswordForm() {
                 value={formData.password}
                 onChange={(e) => setFormData((prev) => ({ ...prev, password: e.target.value }))}
                 placeholder="********"
-                className="w-full rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 pr-12 text-sm font-medium text-gray-900 placeholder:text-gray-400 shadow-sm transition focus:border-[var(--brand-primary)] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)]/20 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-gray-100 dark:placeholder:text-zinc-500 dark:focus:border-[var(--brand-accent)] dark:focus:bg-transparent dark:focus:ring-[var(--brand-accent)]/20"
+                className={`${authInputClass} pr-12`}
                 required
                 disabled={isLoading}
                 minLength={8}
@@ -245,7 +211,7 @@ function ResetPasswordForm() {
               <button
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
-                className="absolute inset-y-0 right-3 inline-flex items-center justify-center px-2 text-gray-400 transition hover:text-gray-700 dark:text-gray-500 dark:hover:text-gray-200"
+                className={authIconButtonClass}
                 disabled={isLoading}
                 tabIndex={-1}
               >
@@ -255,7 +221,7 @@ function ResetPasswordForm() {
           </div>
 
           <div className="space-y-2">
-            <label htmlFor="confirmPassword" className="text-sm font-semibold text-gray-700 dark:text-gray-200">
+            <label htmlFor="confirmPassword" className="text-sm font-semibold text-[var(--cf-tinta)]">
               Confirmar contrasena
             </label>
             <div className="relative">
@@ -266,7 +232,7 @@ function ResetPasswordForm() {
                 value={formData.confirmPassword}
                 onChange={(e) => setFormData((prev) => ({ ...prev, confirmPassword: e.target.value }))}
                 placeholder="********"
-                className="w-full rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 pr-12 text-sm font-medium text-gray-900 placeholder:text-gray-400 shadow-sm transition focus:border-[var(--brand-primary)] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)]/20 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-gray-100 dark:placeholder:text-zinc-500 dark:focus:border-[var(--brand-accent)] dark:focus:bg-transparent dark:focus:ring-[var(--brand-accent)]/20"
+                className={`${authInputClass} pr-12`}
                 required
                 disabled={isLoading}
                 minLength={8}
@@ -274,7 +240,7 @@ function ResetPasswordForm() {
               <button
                 type="button"
                 onClick={() => setShowConfirmPassword((prev) => !prev)}
-                className="absolute inset-y-0 right-3 inline-flex items-center justify-center px-2 text-gray-400 transition hover:text-gray-700 dark:text-gray-500 dark:hover:text-gray-200"
+                className={authIconButtonClass}
                 disabled={isLoading}
                 tabIndex={-1}
               >
@@ -291,7 +257,7 @@ function ResetPasswordForm() {
                   Las contrasenas coinciden
                 </p>
               ) : (
-                <p className="flex items-center gap-2 text-[var(--brand-primary)] dark:text-[var(--brand-accent)]">
+                <p className="flex items-center gap-2 text-[var(--cf-boton)]">
                   <XCircle className="h-4 w-4" />
                   Las contrasenas no coinciden
                 </p>
@@ -302,7 +268,7 @@ function ResetPasswordForm() {
           <button
             type="submit"
             disabled={isLoading || formData.password !== formData.confirmPassword}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[var(--brand-primary)] to-[var(--brand-accent)] px-4 py-3 text-base font-semibold text-white shadow-lg shadow-[var(--brand-primary)]/30 transition hover:from-[var(--brand-accent)] hover:to-[var(--brand-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)]/40 focus:ring-offset-2 focus:ring-offset-white disabled:cursor-not-allowed disabled:opacity-60 dark:shadow-[var(--brand-accent)]/40 dark:focus:ring-offset-zinc-900"
+            className={`${authPrimaryButtonClass}`}
           >
             {isLoading ? (
               <>
@@ -328,10 +294,10 @@ export default function ResetPasswordPage() {
       fallback={
         <AuthLayout>
           <AuthCard className="text-center">
-            <div className="flex flex-col items-center gap-3 text-gray-600 dark:text-gray-300">
-              <Loader2 className="h-8 w-8 animate-spin text-[var(--brand-primary)]" />
-              <p className="text-sm font-medium text-gray-900 dark:text-gray-50">Cargando...</p>
-              <p className="text-xs text-gray-500 dark:text-gray-400">Preparando el formulario</p>
+            <div className="flex flex-col items-center gap-3 text-[var(--cf-gris-texto)]">
+              <Loader2 className="h-8 w-8 animate-spin text-[var(--cf-boton)]" />
+              <p className="text-sm font-medium text-[var(--cf-tinta)]">Cargando...</p>
+              <p className="text-xs text-[var(--cf-gris-texto)]">Preparando el formulario</p>
             </div>
           </AuthCard>
         </AuthLayout>
