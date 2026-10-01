@@ -8,12 +8,12 @@ export type TenantBrandingView = {
   accentColor: string;
 };
 
-// Mirrors the historical hardcoded INACAP look, used whenever no tenant
-// branding is available (platform/superadmin views, unauthenticated pages,
-// fetch failures).
+// Control de Fallas brand palette (identidad visual kit), used whenever no
+// tenant branding is available (platform/superadmin views, unauthenticated
+// pages, fetch failures). primary = azul profundo, accent = azul de hover.
 export const DEFAULT_BRANDING: TenantBrandingView = {
   displayName: "Control de Fallas",
   logoUrl: null,
-  primaryColor: "#b91c1c",
-  accentColor: "#dc2626",
+  primaryColor: "#1D3A6B",
+  accentColor: "#2F5FB8",
 };

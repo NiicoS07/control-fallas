@@ -24,7 +24,9 @@ const themeScript = `
 
 export const metadata = {
   title: "Control de Fallas",
-  description: "Prototipo con Next.js + Tailwind + Flowbite",
+  description: "Gestión de incidencias en laboratorios",
+  // icon.svg, favicon.ico and apple-icon.png in this folder are picked up by
+  // the Next.js file conventions; the SVG switches to the dark variant itself.
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {

@@ -2,6 +2,30 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Control de Fallas — tokens de marca (public/brand/README.md). Dark mode usa
+   la clase .dark, no [data-theme]. */
+:root {
+  --cf-azul-profundo: #1D3A6B;
+  --cf-azul-claro: #9CC3F5;
+  --cf-tinta: #0F1F3D;
+  --cf-gris-texto: #5B6B66;
+  --cf-fondo: #F4F6F8;
+  --cf-superficie: #FFFFFF;
+  --cf-borde: #E2E8F0;
+  --cf-boton: #1D3A6B;
+  --cf-boton-texto: #FFFFFF;
+}
+.dark {
+  --cf-simbolo-fondo: #2F5FB8;
+  --cf-azul-claro: #BBD6FA;
+  --cf-tinta: #F1F5F9;
+  --cf-gris-texto: #8FA3C7;
+  --cf-fondo: #0A1020;
+  --cf-superficie: #121A2B;
+  --cf-borde: #1F2A44;
+  --cf-boton: #3B6FD1;
+}
+
 @layer base {
   :root {
     --background: 0 0% 100%;

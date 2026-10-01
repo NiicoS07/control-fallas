@@ -1,6 +1,7 @@
 import "server-only";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth/config";
+import { DEFAULT_BRANDING } from "@/lib/branding/defaults";
 
 export type TenantBranding = {
   slug: string;
@@ -11,10 +12,10 @@ export type TenantBranding = {
   logoUrl: string | null;
 };
 
-// Matches the pre-branding INACAP look, so tenants without a configured
-// branding row (or any fetch failure) fall back to the historical palette.
-export const DEFAULT_BRAND_PRIMARY = "#b91c1c"; // tailwind red-700
-export const DEFAULT_BRAND_ACCENT = "#dc2626"; // tailwind red-600
+// Tenants without a configured branding row (or any fetch failure) fall back
+// to the Control de Fallas brand palette (see defaults.ts).
+export const DEFAULT_BRAND_PRIMARY = DEFAULT_BRANDING.primaryColor;
+export const DEFAULT_BRAND_ACCENT = DEFAULT_BRANDING.accentColor;
 
 function baseUrl(): string {
   return process.env.NEXTAUTH_URL || "http://localhost:3000";
