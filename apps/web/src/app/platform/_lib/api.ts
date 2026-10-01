@@ -61,14 +61,16 @@ export async function publishBranding(id: string, input: {
   expectedBrandingVersion: number | null;
   primaryColor: string;
   accentColor: string;
+  secondaryColor: string;
   logo: File | null;
 }) {
   const form = new FormData();
   form.set('expectedBrandingVersion', input.expectedBrandingVersion === null ? 'null' : String(input.expectedBrandingVersion));
   form.set('primaryColor', input.primaryColor);
   form.set('accentColor', input.accentColor);
+  form.set('secondaryColor', input.secondaryColor);
   if (input.logo) form.set('logo', input.logo);
-  return apiJson<{ tenantId: string; version: number; primaryColor: string; accentColor: string; logoAssetId: string | null }>(
+  return apiJson<{ tenantId: string; version: number; primaryColor: string; accentColor: string; secondaryColor: string; logoAssetId: string | null }>(
     `/api/platform/institutions/${id}/branding`,
     { method: 'PUT', body: form },
   );

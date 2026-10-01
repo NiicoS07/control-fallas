@@ -9,6 +9,7 @@ export type TenantBranding = {
   availability: "AVAILABLE" | "SUSPENDED";
   primaryColor: string;
   accentColor: string;
+  secondaryColor: string;
   logoUrl: string | null;
 };
 
@@ -46,6 +47,7 @@ export async function fetchTenantBranding(slug: string): Promise<TenantBranding 
       availability: data.availability === "SUSPENDED" ? "SUSPENDED" : "AVAILABLE",
       primaryColor: data.primaryColor || DEFAULT_BRAND_PRIMARY,
       accentColor: data.accentColor || DEFAULT_BRAND_ACCENT,
+      secondaryColor: data.secondaryColor || data.primaryColor || DEFAULT_BRANDING.secondaryColor,
       logoUrl: data.logoUrl ?? null,
     };
   } catch {

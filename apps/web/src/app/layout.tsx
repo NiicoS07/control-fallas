@@ -38,6 +38,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const brandCssVars = {
     "--brand-primary": branding?.primaryColor ?? DEFAULT_BRANDING.primaryColor,
     "--brand-accent": branding?.accentColor ?? DEFAULT_BRANDING.accentColor,
+    "--brand-secondary": branding?.secondaryColor ?? DEFAULT_BRANDING.secondaryColor,
   } as React.CSSProperties;
 
   return (

@@ -53,7 +53,7 @@ function Modal({
         <div className="px-5 py-4 text-sm text-gray-700">{description}</div>
         <div className="flex items-center justify-end gap-2 px-5 py-4 border-t">
           {cancelText && (
-            <button onClick={onClose} className="h-9 rounded-lg border px-3 text-sm hover:bg-gray-50">
+            <button onClick={onClose} className="btn-secondary h-9 rounded-lg px-3 text-sm">
               {cancelText}
             </button>
           )}
@@ -420,7 +420,7 @@ export default function TiposFallaPage() {
             <div className="flex items-center justify-end gap-2 px-5 py-4 border-t">
               <button
                 onClick={cerrarModal}
-                className="h-9 rounded-lg border px-4 text-sm hover:bg-gray-50"
+                className="btn-secondary h-9 rounded-lg px-4 text-sm"
                 disabled={saving}
               >
                 Cancelar

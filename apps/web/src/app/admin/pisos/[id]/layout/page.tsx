@@ -476,7 +476,7 @@ export default function PisoLayoutGeneratorPage() {
               <div className="flex justify-end gap-2">
                 <button
                   onClick={() => setModalCelda(null)}
-                  className="px-4 py-2 text-sm border border-gray-300 hover:bg-gray-50 rounded-lg transition"
+                  className="btn-secondary px-4 py-2 text-sm rounded-lg transition"
                 >
                   Cancelar
                 </button>

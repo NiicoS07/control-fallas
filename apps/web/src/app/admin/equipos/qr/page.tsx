@@ -65,7 +65,7 @@ function Modal({
         <div className="px-5 py-4 text-sm text-gray-700">{description}</div>
         <div className="flex items-center justify-end gap-2 px-5 py-4 border-t">
           {cancelText && (
-            <button onClick={onClose} className="h-9 rounded-lg border px-3 text-sm hover:bg-gray-50">
+            <button onClick={onClose} className="btn-secondary h-9 rounded-lg px-3 text-sm">
               {cancelText}
             </button>
           )}
@@ -719,7 +719,7 @@ export default function QREquiposPage() {
                     setModalLabOpen(false);
                     setLaboratorioDescarga("");
                   }}
-                  className="h-9 px-3 rounded-lg border border-gray-300 dark:border-zinc-700 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-zinc-800"
+                  className="btn-secondary h-9 px-3 rounded-lg text-sm"
                 >
                   Cancelar
                 </button>

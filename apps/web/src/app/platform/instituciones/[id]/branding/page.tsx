@@ -11,6 +11,7 @@ type LocalDraft = {
   nombre: string;
   primaryColor: string;
   accentColor: string;
+  secondaryColor: string;
   logo: File | null;
   logoPreviewUrl: string | null;
 };
@@ -33,6 +34,7 @@ export default function InstitucionBrandingPage() {
         nombre: d.nombre,
         primaryColor: d.branding?.primaryColor ?? "#0f172a",
         accentColor: d.branding?.accentColor ?? "#2563eb",
+        secondaryColor: d.branding?.secondaryColor ?? d.branding?.primaryColor ?? "#0f172a",
         logo: null,
         logoPreviewUrl: null,
       });
@@ -50,6 +52,7 @@ export default function InstitucionBrandingPage() {
       nombre: detail.nombre,
       primaryColor: detail.branding?.primaryColor ?? "#0f172a",
       accentColor: detail.branding?.accentColor ?? "#2563eb",
+      secondaryColor: detail.branding?.secondaryColor ?? detail.branding?.primaryColor ?? "#0f172a",
       logo: null,
       logoPreviewUrl: null,
     });
@@ -66,6 +69,7 @@ export default function InstitucionBrandingPage() {
         expectedBrandingVersion: detail.branding?.version ?? null,
         primaryColor: draft.primaryColor,
         accentColor: draft.accentColor,
+        secondaryColor: draft.secondaryColor,
         logo: draft.logo,
       });
       setSuccess(true);
@@ -85,7 +89,7 @@ export default function InstitucionBrandingPage() {
   if (!detail || !draft) return <p className="text-sm text-[var(--cf-gris-texto)]">Cargando…</p>;
 
   const hasChanges = detail.branding
-    ? draft.primaryColor !== detail.branding.primaryColor || draft.accentColor !== detail.branding.accentColor || draft.logo !== null
+    ? draft.primaryColor !== detail.branding.primaryColor || draft.accentColor !== detail.branding.accentColor || draft.secondaryColor !== detail.branding.secondaryColor || draft.logo !== null
     : true;
 
   return (
@@ -115,10 +119,19 @@ export default function InstitucionBrandingPage() {
             />
           </div>
           <div>
-            <label className="block text-sm font-medium">Logo (PNG o WebP)</label>
+            <label className="block text-sm font-medium">Color de botones secundarios</label>
+            <input
+              type="color"
+              value={draft.secondaryColor}
+              onChange={(e) => setDraft((d) => (d ? { ...d, secondaryColor: e.target.value } : d))}
+              className="mt-1 h-10 w-full rounded-md border border-[var(--cf-borde)]"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium">Logo (PNG, WebP o SVG)</label>
             <input
               type="file"
-              accept="image/png,image/webp"
+              accept="image/png,image/webp,image/svg+xml,.svg"
               onChange={(e) => {
                 const file = e.target.files?.[0] ?? null;
                 setDraft((d) => (d ? { ...d, logo: file, logoPreviewUrl: file ? URL.createObjectURL(file) : null } : d));
@@ -171,6 +184,18 @@ export default function InstitucionBrandingPage() {
               {draft.nombre}
             </span>
           </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-md px-3 py-1.5 text-xs font-medium text-white" style={{ backgroundColor: draft.primaryColor }}>
+              Botón principal
+            </span>
+            <span
+              className="rounded-md border px-3 py-1.5 text-xs font-medium"
+              style={{ borderColor: draft.secondaryColor, color: draft.secondaryColor }}
+            >
+              Botón secundario
+            </span>
+          </div>
+          <p className="text-xs text-[var(--cf-gris-texto)]">Los SVG se sanean al publicar: se eliminan scripts, eventos y referencias externas.</p>
         </div>
       </div>
 
@@ -180,6 +205,7 @@ export default function InstitucionBrandingPage() {
           <div className="mt-2 flex items-center gap-3 text-sm">
             <span className="h-4 w-4 rounded" style={{ backgroundColor: detail.branding.primaryColor }} />
             <span className="h-4 w-4 rounded" style={{ backgroundColor: detail.branding.accentColor }} />
+            <span className="h-4 w-4 rounded" style={{ backgroundColor: detail.branding.secondaryColor }} />
             <span className="text-[var(--cf-gris-texto)]">versión {detail.branding.version}</span>
           </div>
         ) : (
@@ -198,6 +224,7 @@ export default function InstitucionBrandingPage() {
                 <div className="mt-1 flex gap-2">
                   <span className="h-6 w-6 rounded" style={{ backgroundColor: detail.branding?.primaryColor ?? "#e2e8f0" }} />
                   <span className="h-6 w-6 rounded" style={{ backgroundColor: detail.branding?.accentColor ?? "#e2e8f0" }} />
+                  <span className="h-6 w-6 rounded" style={{ backgroundColor: detail.branding?.secondaryColor ?? "#e2e8f0" }} />
                 </div>
               </div>
               <div>
@@ -205,6 +232,7 @@ export default function InstitucionBrandingPage() {
                 <div className="mt-1 flex gap-2">
                   <span className="h-6 w-6 rounded" style={{ backgroundColor: draft.primaryColor }} />
                   <span className="h-6 w-6 rounded" style={{ backgroundColor: draft.accentColor }} />
+                  <span className="h-6 w-6 rounded" style={{ backgroundColor: draft.secondaryColor }} />
                 </div>
               </div>
             </div>

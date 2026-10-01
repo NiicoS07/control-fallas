@@ -271,7 +271,7 @@ export default function CambiarContrasenaPage() {
               <button
                 type="button"
                 onClick={() => router.back()}
-                className="flex-1 px-4 py-2.5 border border-gray-300 dark:border-zinc-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-zinc-700 transition-colors"
+                className="btn-secondary flex-1 px-4 py-2.5 rounded-lg transition-colors"
               >
                 Cancelar
               </button>

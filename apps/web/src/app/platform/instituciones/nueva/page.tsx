@@ -30,6 +30,7 @@ type Draft = {
   slug: string;
   primaryColor: string;
   accentColor: string;
+  secondaryColor: string;
   logo: File | null;
   brandingVersion: number | null;
   quotas: QuotaLimits;
@@ -43,8 +44,9 @@ const EMPTY_DRAFT: Draft = {
   version: 1,
   nombre: "",
   slug: "",
-  primaryColor: "#0f172a",
-  accentColor: "#2563eb",
+  primaryColor: "#1D3A6B",
+  accentColor: "#2F5FB8",
+  secondaryColor: "#1D3A6B",
   logo: null,
   brandingVersion: null,
   quotas: { maxAdmins: 3, maxSupportUsers: 5, maxEquipment: 100, maxSpaces: 20 },
@@ -115,6 +117,7 @@ export default function NewInstitutionWizardPage() {
       slug: detail.slug,
       primaryColor: detail.branding?.primaryColor ?? d.primaryColor,
       accentColor: detail.branding?.accentColor ?? d.accentColor,
+      secondaryColor: detail.branding?.secondaryColor ?? d.secondaryColor,
       brandingVersion: detail.branding?.version ?? null,
       quotas: detail.quotas
         ? { maxAdmins: detail.quotas.maxAdmins, maxSupportUsers: detail.quotas.maxSupportUsers, maxEquipment: detail.quotas.maxEquipment, maxSpaces: detail.quotas.maxSpaces }
@@ -136,6 +139,7 @@ export default function NewInstitutionWizardPage() {
         expectedBrandingVersion: draft.brandingVersion,
         primaryColor: draft.primaryColor,
         accentColor: draft.accentColor,
+        secondaryColor: draft.secondaryColor,
         logo: draft.logo,
       });
       setDraft((d) => ({ ...d, brandingVersion: saved.version, logo: null }));
@@ -307,7 +311,7 @@ export default function NewInstitutionWizardPage() {
 
       {step === "branding" && (
         <div className="space-y-4 rounded-lg border border-[var(--cf-borde)] bg-[var(--cf-superficie)] p-6">
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-3 gap-4">
             <div>
               <label className="block text-sm font-medium">Color principal</label>
               <input
@@ -326,12 +330,21 @@ export default function NewInstitutionWizardPage() {
                 className="mt-1 h-10 w-full rounded-md border border-[var(--cf-borde)]"
               />
             </div>
+            <div>
+              <label className="block text-sm font-medium">Botones secundarios</label>
+              <input
+                type="color"
+                value={draft.secondaryColor}
+                onChange={(e) => setDraft((d) => ({ ...d, secondaryColor: e.target.value }))}
+                className="mt-1 h-10 w-full rounded-md border border-[var(--cf-borde)]"
+              />
+            </div>
           </div>
           <div>
-            <label className="block text-sm font-medium">Logo (PNG o WebP, opcional)</label>
+            <label className="block text-sm font-medium">Logo (PNG, WebP o SVG, opcional)</label>
             <input
               type="file"
-              accept="image/png,image/webp"
+              accept="image/png,image/webp,image/svg+xml,.svg"
               onChange={(e) => setDraft((d) => ({ ...d, logo: e.target.files?.[0] ?? null }))}
               className="mt-1 w-full text-sm"
             />
@@ -345,6 +358,10 @@ export default function NewInstitutionWizardPage() {
               <span className="rounded px-2 py-1 text-xs" style={{ backgroundColor: draft.accentColor }}>
                 {draft.nombre || "Nombre de la institución"}
               </span>
+            </div>
+            <div className="mt-3 flex gap-2">
+              <span className="rounded-md px-3 py-1.5 text-xs font-medium text-white" style={{ backgroundColor: draft.primaryColor }}>Botón principal</span>
+              <span className="rounded-md border px-3 py-1.5 text-xs font-medium" style={{ borderColor: draft.secondaryColor, color: draft.secondaryColor }}>Botón secundario</span>
             </div>
           </div>
           <div className="flex justify-between">
@@ -444,6 +461,7 @@ export default function NewInstitutionWizardPage() {
             <dd className="flex gap-2">
               <span className="h-4 w-4 rounded" style={{ backgroundColor: draft.primaryColor }} />
               <span className="h-4 w-4 rounded" style={{ backgroundColor: draft.accentColor }} />
+              <span className="h-4 w-4 rounded" style={{ backgroundColor: draft.secondaryColor }} />
             </dd>
             <dt className="text-[var(--cf-gris-texto)]">Cuotas</dt>
             <dd>

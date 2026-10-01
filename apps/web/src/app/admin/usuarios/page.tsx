@@ -864,7 +864,7 @@ export default function UsuariosPage() {
                 <button
                   type="button"
                   onClick={() => setShowNewUserModal(false)}
-                  className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors"
+                  className="btn-secondary flex-1 px-4 py-2 rounded-lg transition-colors"
                 >
                   Cancelar
                 </button>
@@ -973,7 +973,7 @@ export default function UsuariosPage() {
                 <button
                   type="button"
                   onClick={() => setShowNewCredentialModal(false)}
-                  className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors"
+                  className="btn-secondary flex-1 px-4 py-2 rounded-lg transition-colors"
                 >
                   Cancelar
                 </button>
@@ -1023,7 +1023,7 @@ export default function UsuariosPage() {
                 <button
                   type="button"
                   onClick={() => setShowDeleteModal(false)}
-                  className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors"
+                  className="btn-secondary flex-1 px-4 py-2 rounded-lg transition-colors"
                 >
                   Cancelar
                 </button>

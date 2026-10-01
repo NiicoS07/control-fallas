@@ -56,6 +56,7 @@ export type InstitutionDetail = {
   branding: {
     primaryColor: string;
     accentColor: string;
+    secondaryColor: string;
     logoAssetId: string | null;
     version: number;
     publishedAt: string;

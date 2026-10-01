@@ -544,7 +544,7 @@ export default function GestionPisosPage() {
             <div className="flex justify-end gap-2 mt-5">
               <button
                 onClick={() => setEditando(null)}
-                className="px-4 py-2 text-sm bg-gray-100 hover:bg-gray-200 rounded"
+                className="btn-secondary px-4 py-2 text-sm rounded"
               >
                 Cancelar
               </button>
@@ -604,7 +604,7 @@ export default function GestionPisosPage() {
                 <div className="flex justify-end gap-2">
                   <button
                     onClick={() => setConfirmDelete({ show: false, piso: null })}
-                    className="px-4 py-2 text-sm bg-gray-100 hover:bg-gray-200 rounded"
+                    className="btn-secondary px-4 py-2 text-sm rounded"
                   >
                     Cancelar
                   </button>

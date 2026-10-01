@@ -1723,7 +1723,7 @@ export default function AsignarEquiposPage() {
                     resetAutoAssignSelection();
                   }
                 }}
-                className="px-4 py-2 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 transition"
+                className="btn-secondary px-4 py-2 text-sm rounded-lg transition"
                 disabled={autoAssigning}
               >
                 Cancelar
@@ -1806,7 +1806,7 @@ export default function AsignarEquiposPage() {
                 onClick={() => {
                   if (!removingAll) resetRemoveAllModal();
                 }}
-                className="px-4 py-2 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 transition"
+                className="btn-secondary px-4 py-2 text-sm rounded-lg transition"
                 disabled={removingAll}
               >
                 Cancelar

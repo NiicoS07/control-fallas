@@ -93,7 +93,7 @@ function Modal({
           <div className="px-5 py-4 text-sm text-gray-700 dark:text-gray-300">{description}</div>
           <div className="flex items-center justify-end gap-2 px-5 py-4 border-t border-gray-200 dark:border-zinc-700">
             {cancelText && (
-              <button onClick={onClose} className="h-9 rounded-lg border border-gray-300 dark:border-zinc-600 px-3 text-sm hover:bg-gray-50 dark:hover:bg-zinc-800">
+              <button onClick={onClose} className="btn-secondary h-9 rounded-lg px-3 text-sm">
                 {cancelText}
               </button>
             )}
@@ -1008,7 +1008,7 @@ export default function GestionEquiposPage() {
               <div className="flex items-center justify-end gap-2 px-5 py-4 border-t border-gray-200 dark:border-zinc-700">
                 <button
                   onClick={() => setEditando(null)}
-                  className="h-9 rounded-lg border border-gray-300 dark:border-zinc-600 px-4 text-sm hover:bg-gray-50 dark:hover:bg-zinc-800"
+                  className="btn-secondary h-9 rounded-lg px-4 text-sm"
                   disabled={saving}
                 >
                   Cancelar

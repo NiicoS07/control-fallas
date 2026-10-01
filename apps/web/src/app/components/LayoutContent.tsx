@@ -48,6 +48,7 @@ export default function LayoutContent({ children }: { children: React.ReactNode 
                 <Image
                   className="h-6 w-auto"
                   src={branding.logoUrl}
+                  unoptimized // el logo puede ser SVG; el optimizador de next/image no lo acepta
                   alt={`Logo ${branding.displayName}`}
                   width={512}
                   height={512}

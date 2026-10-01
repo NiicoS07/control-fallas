@@ -247,3 +247,19 @@
     animation-delay: 4s;
   }
 }
+
+/* Botón secundario del branding de la institución (contorno con --brand-secondary). */
+@layer components {
+  .btn-secondary {
+    border: 1px solid var(--brand-secondary, #1D3A6B);
+    color: var(--brand-secondary, #1D3A6B);
+    background-color: transparent;
+  }
+  .btn-secondary:hover:not(:disabled) {
+    background-color: color-mix(in srgb, var(--brand-secondary, #1D3A6B) 10%, transparent);
+  }
+  .dark .btn-secondary {
+    color: color-mix(in srgb, var(--brand-secondary, #1D3A6B) 55%, white);
+    border-color: color-mix(in srgb, var(--brand-secondary, #1D3A6B) 55%, white);
+  }
+}

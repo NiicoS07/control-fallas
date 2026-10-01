@@ -24,6 +24,7 @@ export default async function InstitucionSuspendidaPage({
       {branding?.logoUrl ? (
         <Image
           src={branding.logoUrl}
+          unoptimized // el logo puede ser SVG; el optimizador de next/image no lo acepta
           alt={`Logo ${displayName}`}
           width={96}
           height={96}
