@@ -37,11 +37,11 @@ async function main() {
     },
   });
 
-  // Identidad visual INACAP publicada y cuotas explícitas para el tenant por
+  // Identidad visual por defecto (azul de marca Control de Fallas) publicada y cuotas explícitas para el tenant por
   // defecto (Dashboard Super Admin: TenantBranding/TenantQuota nunca ilimitados).
   // El logo se genera in-process (bootstrap controlado), nunca desde una ruta
   // de filesystem leída en runtime.
-  const defaultLogoBytes = solidColorPng1x1(0xdc, 0x26, 0x26);
+  const defaultLogoBytes = solidColorPng1x1(0x1d, 0x3a, 0x6b);
   const defaultLogoSha256 = createHash('sha256').update(defaultLogoBytes).digest('hex');
   const defaultLogoAsset = await prisma.tenantBrandingAsset.upsert({
     where: { tenantId_sha256: { tenantId: tenant.id, sha256: defaultLogoSha256 } },
@@ -59,8 +59,8 @@ async function main() {
     update: {},
     create: {
       tenantId: tenant.id,
-      primaryColor: '#DC2626',
-      accentColor: '#1F2937',
+      primaryColor: '#1D3A6B',
+      accentColor: '#2F5FB8',
       logoAssetId: defaultLogoAsset.id,
     },
   });

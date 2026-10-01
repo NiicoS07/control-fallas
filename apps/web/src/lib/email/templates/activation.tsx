@@ -28,7 +28,7 @@ export const ActivationEmail: React.FC<ActivationEmailProps> = ({
           padding: 30px;
         }
         .header {
-          background-color: #dc2626;
+          background-color: #1D3A6B;
           color: white;
           padding: 20px;
           border-radius: 8px 8px 0 0;
@@ -41,7 +41,7 @@ export const ActivationEmail: React.FC<ActivationEmailProps> = ({
         }
         .button {
           display: inline-block;
-          background-color: #dc2626;
+          background-color: #1D3A6B;
           color: white;
           padding: 12px 30px;
           text-decoration: none;
@@ -70,7 +70,7 @@ export const ActivationEmail: React.FC<ActivationEmailProps> = ({
         <div className="header">
           <h1>¡Bienvenido!</h1>
           <p style={{ fontSize: '18px', marginTop: '10px', opacity: 0.9 }}>
-            Sistema de Control de Fallas - Inacap
+            Control de Fallas
           </p>
         </div>
         <div className="content">
@@ -105,7 +105,7 @@ export const ActivationEmail: React.FC<ActivationEmailProps> = ({
         </div>
         <div className="footer">
           <p>Este es un correo automático, por favor no respondas a este mensaje.</p>
-          <p>Sistema de Control de Fallas - Inacap © {new Date().getFullYear()}</p>
+          <p>Control de Fallas © {new Date().getFullYear()}</p>
         </div>
       </div>
     </body>

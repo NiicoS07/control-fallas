@@ -16,4 +16,4 @@ export const transporter = nodemailer.createTransport({
   },
 });
 
-export const EMAIL_FROM = `"Control de Fallas - Inacap" <${process.env.GMAIL_USER}>`;
+export const EMAIL_FROM = `"Control de Fallas" <${process.env.GMAIL_USER}>`;
