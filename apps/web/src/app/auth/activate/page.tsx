@@ -2,9 +2,8 @@
 import { apiFetch } from "@/lib/api/client";
 
 import { useState, useEffect, Suspense, type ReactNode } from 'react';
-import Image from 'next/image';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Eye, EyeOff, CheckCircle2, AlertCircle, Loader2, Lock } from 'lucide-react';
+import { Eye, EyeOff, CheckCircle2, AlertCircle, Loader2, Lock, Wrench } from 'lucide-react';
 import { toast } from 'sonner';
 import { useBranding } from '@/contexts/BrandingContext';
 import { validatePassword } from '@/lib/auth/password';
@@ -14,30 +13,13 @@ function AuthLayout({ children }: { children: ReactNode }) {
   return (
     <section className="min-h-screen bg-gradient-to-br from-gray-50 via-white to-gray-100 dark:bg-zinc-900 dark:from-zinc-950 dark:via-zinc-900 dark:to-zinc-900">
       <div className="grid min-h-screen lg:grid-cols-[1.15fr_0.85fr]">
-        <div className="relative hidden overflow-hidden lg:block">
-          <Image
-            src="/imagenes/fondo_inacap.jpg"
-            alt="Campus Inacap"
-            fill
-            priority
-            sizes="(max-width: 1024px) 0px, 60vw"
-            className="object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/55 to-black/35" />
+        <div className="relative hidden overflow-hidden bg-gradient-to-br from-[var(--brand-primary)] to-[var(--brand-accent)] lg:block">
+          <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-black/10 to-transparent" />
         </div>
 
         <div className="flex flex-col items-center justify-center px-4 py-12 sm:px-6 lg:px-12">
           <div className="mb-10 w-full max-w-md overflow-hidden rounded-3xl border border-gray-200 bg-gray-900/70 text-white shadow-lg backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/70 lg:hidden">
-            <div className="relative h-48 w-full sm:h-56">
-              <Image
-                src="/imagenes/fondo_inacap.jpg"
-                alt="Campus Inacap"
-                fill
-                sizes="100vw"
-                className="object-cover"
-              />
-              <div className="absolute inset-0 bg-black/55" />
-            </div>
+            <div className="relative h-48 w-full bg-gradient-to-br from-[var(--brand-primary)] to-[var(--brand-accent)] sm:h-56" />
           </div>
 
           <div className="w-full max-w-md space-y-8">
@@ -180,7 +162,7 @@ function ActivateContent() {
       <AuthLayout>
         <AuthCard className="text-center">
           <div className="flex flex-col items-center gap-3 text-gray-600 dark:text-gray-300">
-            <Loader2 className="h-8 w-8 animate-spin text-red-600" />
+            <Loader2 className="h-8 w-8 animate-spin text-[var(--brand-primary)]" />
             <p className="text-sm font-medium text-gray-900 dark:text-gray-50">Verificando token...</p>
             <p className="text-xs text-gray-500 dark:text-gray-400">Esto tomara solo un momento</p>
           </div>
@@ -201,7 +183,7 @@ function ActivateContent() {
           <button
             type="button"
             onClick={() => router.push('/auth/login')}
-            className="mt-6 inline-flex w-full items-center justify-center rounded-2xl bg-gradient-to-r from-red-600 to-red-500 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-red-500/30 transition hover:from-red-500 hover:to-red-500 focus:outline-none focus:ring-2 focus:ring-red-500/40 focus:ring-offset-2 focus:ring-offset-white dark:shadow-red-900/40 dark:focus:ring-offset-zinc-900"
+            className="mt-6 inline-flex w-full items-center justify-center rounded-2xl bg-gradient-to-r from-[var(--brand-primary)] to-[var(--brand-accent)] px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-[var(--brand-primary)]/30 transition hover:from-[var(--brand-accent)] hover:to-[var(--brand-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)]/40 focus:ring-offset-2 focus:ring-offset-white dark:shadow-[var(--brand-accent)]/40 dark:focus:ring-offset-zinc-900"
           >
             Volver al login
           </button>
@@ -222,7 +204,7 @@ function ActivateContent() {
             Tu cuenta esta lista. Te redirigiremos al inicio de sesion en segundos.
           </p>
           <div className="mt-6 flex items-center justify-center gap-2 text-gray-600 dark:text-gray-300">
-            <Loader2 className="h-5 w-5 animate-spin text-red-600" />
+            <Loader2 className="h-5 w-5 animate-spin text-[var(--brand-primary)]" />
             <span className="text-sm font-medium">Preparando redireccion...</span>
           </div>
         </AuthCard>
@@ -243,17 +225,11 @@ function ActivateContent() {
       <AuthCard>
         <div className="mb-8 text-center">
           <div className="mb-4 flex items-center justify-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center overflow-hidden border border-red-200 bg-white shadow-sm dark:border-red-500/70 dark:bg-zinc-900">
-              <Image
-                src="/imagenes/inacap_logo_simbolo.png"
-                alt="Logo Inacap"
-                width={40}
-                height={40}
-                className="h-full w-full object-cover"
-              />
+            <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border border-[var(--brand-primary)]/30 bg-white shadow-sm dark:border-[var(--brand-primary)]/60 dark:bg-zinc-900">
+              <Wrench className="h-5 w-5 text-[var(--brand-primary)]" aria-hidden="true" />
             </div>
             <div className="text-left">
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-red-600 dark:text-red-400">{branding.displayName}</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--brand-primary)] dark:text-[var(--brand-accent)]">{branding.displayName}</p>
               <h1 className="text-2xl font-semibold text-gray-900 dark:text-gray-50">Activa tu cuenta</h1>
             </div>
           </div>
@@ -274,7 +250,7 @@ function ActivateContent() {
                 type={showPassword ? 'text' : 'password'}
                 value={formData.password}
                 onChange={(e) => handlePasswordChange(e.target.value)}
-                className="w-full rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 pl-10 pr-12 text-sm font-medium text-gray-900 placeholder:text-gray-400 shadow-sm transition focus:border-red-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-red-500/20 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-gray-100 dark:placeholder:text-zinc-500 dark:focus:border-red-400 dark:focus:bg-transparent dark:focus:ring-red-400/20"
+                className="w-full rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 pl-10 pr-12 text-sm font-medium text-gray-900 placeholder:text-gray-400 shadow-sm transition focus:border-red-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)]/20 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-gray-100 dark:placeholder:text-zinc-500 dark:focus:border-red-400 dark:focus:bg-transparent dark:focus:ring-red-400/20"
                 placeholder="********"
                 disabled={isSubmitting}
               />
@@ -308,7 +284,7 @@ function ActivateContent() {
                 type={showConfirmPassword ? 'text' : 'password'}
                 value={formData.confirmPassword}
                 onChange={(e) => setFormData((prev) => ({ ...prev, confirmPassword: e.target.value }))}
-                className="w-full rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 pl-10 pr-12 text-sm font-medium text-gray-900 placeholder:text-gray-400 shadow-sm transition focus:border-red-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-red-500/20 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-gray-100 dark:placeholder:text-zinc-500 dark:focus:border-red-400 dark:focus:bg-transparent dark:focus:ring-red-400/20"
+                className="w-full rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 pl-10 pr-12 text-sm font-medium text-gray-900 placeholder:text-gray-400 shadow-sm transition focus:border-red-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)]/20 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-gray-100 dark:placeholder:text-zinc-500 dark:focus:border-red-400 dark:focus:bg-transparent dark:focus:ring-red-400/20"
                 placeholder="********"
                 disabled={isSubmitting}
               />
@@ -321,7 +297,7 @@ function ActivateContent() {
               </button>
             </div>
             {formData.confirmPassword && formData.password !== formData.confirmPassword && (
-              <p className="flex items-center gap-2 text-sm text-red-600 dark:text-red-400">
+              <p className="flex items-center gap-2 text-sm text-[var(--brand-primary)] dark:text-[var(--brand-accent)]">
                 <AlertCircle className="h-4 w-4" />
                 Las contrasenas no coinciden
               </p>
@@ -333,7 +309,7 @@ function ActivateContent() {
             disabled={
               isSubmitting || !passwordStrength.valid || formData.password !== formData.confirmPassword
             }
-            className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-red-600 to-red-500 px-4 py-3 text-base font-semibold text-white shadow-lg shadow-red-500/30 transition hover:from-red-500 hover:to-red-500 focus:outline-none focus:ring-2 focus:ring-red-500/40 focus:ring-offset-2 focus:ring-offset-white disabled:cursor-not-allowed disabled:opacity-60 dark:shadow-red-900/40 dark:focus:ring-offset-zinc-900"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[var(--brand-primary)] to-[var(--brand-accent)] px-4 py-3 text-base font-semibold text-white shadow-lg shadow-[var(--brand-primary)]/30 transition hover:from-[var(--brand-accent)] hover:to-[var(--brand-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)]/40 focus:ring-offset-2 focus:ring-offset-white disabled:cursor-not-allowed disabled:opacity-60 dark:shadow-[var(--brand-accent)]/40 dark:focus:ring-offset-zinc-900"
           >
             {isSubmitting ? (
               <>
@@ -360,7 +336,7 @@ export default function ActivatePage() {
         <AuthLayout>
           <AuthCard className="text-center">
             <div className="flex flex-col items-center gap-3 text-gray-600 dark:text-gray-300">
-              <Loader2 className="h-8 w-8 animate-spin text-red-600" />
+              <Loader2 className="h-8 w-8 animate-spin text-[var(--brand-primary)]" />
               <p className="text-sm font-medium text-gray-900 dark:text-gray-50">Cargando activacion...</p>
             </div>
           </AuthCard>

@@ -3,9 +3,8 @@
 import { useState, useEffect, Suspense, FormEvent } from 'react';
 import { getSession, signIn } from 'next-auth/react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Eye, EyeOff, Loader2 } from 'lucide-react';
+import { Eye, EyeOff, Loader2, Wrench } from 'lucide-react';
 import { toast } from 'sonner';
-import Image from 'next/image';
 import { useBranding } from '@/contexts/BrandingContext';
 
 // SUPERADMIN is a platform identity (tenantId null) and must never land on a
@@ -126,44 +125,21 @@ function LoginForm() {
   return (
     <section className="min-h-screen bg-gradient-to-br from-gray-50 via-white to-gray-100 dark:bg-zinc-900 dark:from-zinc-950 dark:via-zinc-900 dark:to-zinc-900">
       <div className="grid min-h-screen lg:grid-cols-[1.15fr_0.85fr]">
-        <div className="relative hidden overflow-hidden lg:block">
-          <Image
-            src="/imagenes/fondo_inacap.jpg"
-            alt="Campus Inacap"
-            fill
-            priority
-            sizes="(max-width: 1024px) 0px, 60vw"
-            className="object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/55 to-black/35" />
+        <div className="relative hidden overflow-hidden bg-gradient-to-br from-[var(--brand-primary)] to-[var(--brand-accent)] lg:block">
+          <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-black/10 to-transparent" />
         </div>
 
         <div className="flex flex-col items-center justify-center px-4 py-12 sm:px-6 lg:px-12">
           <div className="mb-10 w-full max-w-md overflow-hidden rounded-3xl border border-gray-200 bg-gray-900/70 text-white shadow-lg backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/70 lg:hidden">
-            <div className="relative h-48 w-full sm:h-56">
-              <Image
-                src="/imagenes/fondo_inacap.jpg"
-                alt="Campus Inacap"
-                fill
-                sizes="100vw"
-                className="object-cover"
-              />
-              <div className="absolute inset-0 bg-black/55" />
-            </div>
+            <div className="relative h-48 w-full bg-gradient-to-br from-[var(--brand-primary)] to-[var(--brand-accent)] sm:h-56" />
           </div>
 
           <div className="w-full max-w-md space-y-8">
             <div className="rounded-3xl border border-gray-100 bg-white/90 p-8 shadow-xl backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/90">
               <div className="mb-8 text-center">
                 <div className="mb-4 flex items-center justify-center gap-3">
-                  <div className="flex h-9 w-9 items-center justify-center overflow-hidden  border-red-200 bg-white shadow-sm dark:border-red-500/70 dark:bg-zinc-900">
-                    <Image
-                      src="/imagenes/inacap_logo_simbolo.png"
-                      alt="Logo Inacap"
-                      width={42}
-                      height={42}
-                      className="h-full w-full object-cover"
-                    />
+                  <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border border-[var(--brand-primary)]/30 bg-white shadow-sm dark:border-[var(--brand-primary)]/60 dark:bg-zinc-900">
+                    <Wrench className="h-5 w-5 text-[var(--brand-primary)]" aria-hidden="true" />
                   </div>
                   <h1 className="text-3xl font-semibold text-gray-900 dark:text-gray-50">Inicia sesión</h1>
                 </div>
@@ -184,7 +160,7 @@ function LoginForm() {
                     autoComplete="email"
                     value={formData.email}
                     onChange={(e) => setFormData((prev) => ({ ...prev, email: e.target.value }))}
-                    className="w-full rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm font-medium text-gray-900 placeholder:text-gray-400 shadow-sm transition focus:border-red-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-red-500/20 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-gray-100 dark:placeholder:text-zinc-500 dark:focus:border-red-400 dark:focus:bg-transparent dark:focus:ring-red-400/20"
+                    className="w-full rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm font-medium text-gray-900 placeholder:text-gray-400 shadow-sm transition focus:border-red-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)]/20 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-gray-100 dark:placeholder:text-zinc-500 dark:focus:border-red-400 dark:focus:bg-transparent dark:focus:ring-red-400/20"
                     placeholder="nombre.apellido@inacap.cl"
                     required
                     disabled={isLoading}
@@ -196,7 +172,7 @@ function LoginForm() {
                     <label htmlFor="password">Contraseña</label>
                     <button
                       type="button"
-                      className="text-xs font-semibold text-red-600 hover:text-red-500 dark:text-red-400 dark:hover:text-red-300"
+                      className="text-xs font-semibold text-[var(--brand-primary)] hover:text-[var(--brand-accent)] dark:text-[var(--brand-accent)] dark:hover:text-[var(--brand-accent)]"
                       onClick={() => router.push('/auth/forgot-password')}
                     >
                       ¿Olvidaste tu contraseña?
@@ -210,7 +186,7 @@ function LoginForm() {
                       autoComplete="current-password"
                       value={formData.password}
                       onChange={(e) => setFormData((prev) => ({ ...prev, password: e.target.value }))}
-                      className="w-full rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 pr-12 text-sm font-medium text-gray-900 placeholder:text-gray-400 shadow-sm transition focus:border-red-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-red-500/20 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-gray-100 dark:placeholder:text-zinc-500 dark:focus:border-red-400 dark:focus:bg-transparent dark:focus:ring-red-400/20"
+                      className="w-full rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 pr-12 text-sm font-medium text-gray-900 placeholder:text-gray-400 shadow-sm transition focus:border-red-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)]/20 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-gray-100 dark:placeholder:text-zinc-500 dark:focus:border-red-400 dark:focus:bg-transparent dark:focus:ring-red-400/20"
                       required
                       disabled={isLoading}
                     />
@@ -237,7 +213,7 @@ function LoginForm() {
                       type="checkbox"
                       checked={rememberMe}
                       onChange={(e) => setRememberMe(e.target.checked)}
-                    className="h-4 w-4 rounded border-gray-300 text-red-600 focus:ring-red-500 dark:border-zinc-600 dark:bg-zinc-900"
+                    className="h-4 w-4 rounded border-gray-300 text-[var(--brand-primary)] focus:ring-[var(--brand-primary)] dark:border-zinc-600 dark:bg-zinc-900"
                       disabled={isLoading}
                     />
                     Recordarme en este equipo
@@ -247,7 +223,7 @@ function LoginForm() {
                 <button
                   type="submit"
                   disabled={isLoading}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-red-600 to-red-500 px-4 py-3 text-base font-semibold text-white shadow-lg shadow-red-500/30 transition hover:from-red-500 hover:to-red-500 focus:outline-none focus:ring-2 focus:ring-red-500/40 focus:ring-offset-2 focus:ring-offset-white disabled:cursor-not-allowed disabled:opacity-60 dark:shadow-red-900/40 dark:focus:ring-offset-zinc-900"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[var(--brand-primary)] to-[var(--brand-accent)] px-4 py-3 text-base font-semibold text-white shadow-lg shadow-[var(--brand-primary)]/30 transition hover:from-[var(--brand-accent)] hover:to-[var(--brand-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)]/40 focus:ring-offset-2 focus:ring-offset-white disabled:cursor-not-allowed disabled:opacity-60 dark:shadow-[var(--brand-accent)]/40 dark:focus:ring-offset-zinc-900"
                 >
                   {isLoading ? (
                     <>
@@ -276,7 +252,7 @@ export default function LoginPage() {
     <Suspense
       fallback={
         <div className="flex min-h-screen items-center justify-center">
-          <Loader2 className="h-8 w-8 animate-spin text-red-600" />
+          <Loader2 className="h-8 w-8 animate-spin text-[var(--brand-primary)]" />
         </div>
       }
     >

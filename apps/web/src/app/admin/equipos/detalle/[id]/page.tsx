@@ -181,7 +181,7 @@ export default function EquipoDetallePage() {
       <div className="min-h-screen bg-gray-50 dark:bg-zinc-900 px-4 pb-8">
         <div className="max-w-7xl mx-auto">
           <div className="flex items-center justify-center py-12">
-            <RefreshCcw className="w-8 h-8 text-red-600 animate-spin" />
+            <RefreshCcw className="w-8 h-8 text-[var(--brand-primary)] animate-spin" />
           </div>
         </div>
       </div>
@@ -199,7 +199,7 @@ export default function EquipoDetallePage() {
             </p>
             <Link
               href="/admin/historial-equipos"
-              className="inline-flex items-center gap-2 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2 bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white rounded-lg transition-colors"
             >
               <ArrowLeft className="w-4 h-4" />
               Volver al listado

@@ -405,7 +405,7 @@ export default function AsignarEquiposAulaPage() {
     return (
       <div className="flex items-center justify-center min-h-screen">
         <div className="flex flex-col items-center gap-3">
-          <RefreshCw className="w-8 h-8 animate-spin text-red-600" />
+          <RefreshCw className="w-8 h-8 animate-spin text-[var(--brand-primary)]" />
           <p className="text-gray-600">Cargando...</p>
         </div>
       </div>
@@ -796,7 +796,7 @@ export default function AsignarEquiposAulaPage() {
             <div className="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
               {loadingModal ? (
                 <div className="flex flex-col items-center justify-center py-12">
-                  <RefreshCw className="w-8 h-8 animate-spin text-red-600 mb-3" />
+                  <RefreshCw className="w-8 h-8 animate-spin text-[var(--brand-primary)] mb-3" />
                   <p className="text-sm text-gray-500 dark:text-gray-400">Cargando información actualizada...</p>
                 </div>
               ) : (

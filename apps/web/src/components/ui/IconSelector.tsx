@@ -34,21 +34,21 @@ export function IconSelector({ selected, onSelect, loading }: IconSelectorProps)
                 relative p-3 rounded-lg border-2 transition-all
                 hover:bg-white hover:shadow-md disabled:cursor-not-allowed disabled:opacity-50
                 ${isSelected
-                  ? "border-red-500 bg-red-50"
+                  ? "border-[var(--brand-primary)] bg-[var(--brand-primary)]/10"
                   : "border-gray-200 bg-white"
                 }
               `}
               title={ICONOS_TIPOS_LABELS[iconKey]}
             >
               {loading && isSelected ? (
-                <Loader2 className="w-6 h-6 mx-auto text-red-600 animate-spin" />
+                <Loader2 className="w-6 h-6 mx-auto text-[var(--brand-primary)] animate-spin" />
               ) : (
                 <IconComponent
-                  className={`w-6 h-6 mx-auto ${isSelected ? "text-red-600" : "text-gray-700"}`}
+                  className={`w-6 h-6 mx-auto ${isSelected ? "text-[var(--brand-primary)]" : "text-gray-700"}`}
                 />
               )}
               {isSelected && !loading && (
-                <div className="absolute -top-1 -right-1 bg-red-600 rounded-full p-0.5">
+                <div className="absolute -top-1 -right-1 bg-[var(--brand-primary)] rounded-full p-0.5">
                   <Check className="w-3 h-3 text-white" />
                 </div>
               )}

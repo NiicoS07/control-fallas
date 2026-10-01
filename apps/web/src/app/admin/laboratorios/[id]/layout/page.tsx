@@ -482,7 +482,7 @@ export default function LayoutLaboratorioPage() {
     return (
       <div className="flex items-center justify-center min-h-screen">
         <div className="flex flex-col items-center gap-3">
-          <RefreshCw className="w-8 h-8 animate-spin text-red-600" />
+          <RefreshCw className="w-8 h-8 animate-spin text-[var(--brand-primary)]" />
           <p className="text-gray-600">Cargando layout...</p>
         </div>
       </div>
@@ -940,7 +940,7 @@ export default function LayoutLaboratorioPage() {
           <button
             onClick={handleSave}
             disabled={saving || !unsaved}
-            className="inline-flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white px-6 py-3 rounded-lg shadow-md disabled:opacity-50 disabled:cursor-not-allowed transition font-medium"
+            className="inline-flex items-center gap-2 bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white px-6 py-3 rounded-lg shadow-md disabled:opacity-50 disabled:cursor-not-allowed transition font-medium"
           >
             <Save className={`w-5 h-5 ${saving ? "animate-pulse" : ""}`} />
             {saving ? "Guardando..." : "Guardar Layout"}

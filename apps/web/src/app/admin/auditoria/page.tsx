@@ -282,7 +282,7 @@ export default function AuditoriaPage() {
         <div className="bg-white dark:bg-zinc-800 rounded-xl shadow-sm border border-gray-200 dark:border-zinc-700 overflow-hidden">
           {loading ? (
             <div className="flex items-center justify-center py-12">
-              <Loader2 className="w-8 h-8 text-red-600 animate-spin" />
+              <Loader2 className="w-8 h-8 text-[var(--brand-primary)] animate-spin" />
             </div>
           ) : error ? (
             <div className="text-center py-12">
