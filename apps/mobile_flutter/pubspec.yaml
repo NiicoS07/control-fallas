@@ -66,6 +66,7 @@ dependencies:
 
   # Local notifications
   flutter_local_notifications: ^18.0.1
+  flutter_svg: ^2.3.0
 
 dev_dependencies:
   flutter_test:
