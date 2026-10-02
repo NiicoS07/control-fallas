@@ -895,7 +895,7 @@ export default function LaboratorioViewPage() {
                     </Link>
                     <button
                       onClick={() => setSelectedEquipo(null)}
-                      className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition font-medium"
+                      className="btn-secondary px-4 py-2 rounded-lg transition font-medium"
                     >
                       Cerrar
                     </button>
@@ -1366,7 +1366,7 @@ export default function LaboratorioViewPage() {
                 <div className="sticky bottom-0 bg-gray-50 dark:bg-zinc-800 border-t dark:border-zinc-700 px-6 py-4 rounded-b-xl">
                   <button
                     onClick={() => setSelectedTicket(null)}
-                    className="w-full px-4 py-2 bg-gray-200 dark:bg-zinc-700 hover:bg-gray-300 dark:hover:bg-zinc-600 text-gray-800 dark:text-white rounded-lg font-medium transition"
+                    className="btn-secondary w-full px-4 py-2 rounded-lg font-medium transition"
                   >
                     Cerrar
                   </button>

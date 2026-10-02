@@ -895,7 +895,7 @@ async function handleDragEnd(event: any) {
                               );
                             }}
                             disabled={currentPage === 0}
-                            className="md:hidden w-8 h-8 rounded-full flex items-center justify-center bg-white border-2 border-gray-300 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed active:scale-95 transition"
+                            className="btn-secondary md:hidden w-8 h-8 rounded-full flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed active:scale-95 transition"
                           >
                             <span className="text-lg font-bold">‹</span>
                           </button>
@@ -919,7 +919,7 @@ async function handleDragEnd(event: any) {
                               );
                             }}
                             disabled={currentPage === totalPages - 1}
-                            className="md:hidden w-8 h-8 rounded-full flex items-center justify-center bg-white border-2 border-gray-300 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed active:scale-95 transition"
+                            className="btn-secondary md:hidden w-8 h-8 rounded-full flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed active:scale-95 transition"
                           >
                             <span className="text-lg font-bold">›</span>
                           </button>

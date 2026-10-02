@@ -430,14 +430,14 @@ export default function AsignarEquiposAulaPage() {
           <div className="flex gap-2">
             <button
               onClick={() => router.push(`/admin/aulas/${aulaId}/layout`)}
-              className="inline-flex items-center gap-2 text-sm px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition"
+              className="btn-secondary inline-flex items-center gap-2 text-sm px-4 py-2 rounded-lg transition"
             >
               <LayoutGrid className="w-4 h-4" />
               Editar Layout
             </button>
             <button
               onClick={() => router.push("/admin/aulas")}
-              className="inline-flex items-center gap-2 text-sm px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition"
+              className="btn-secondary inline-flex items-center gap-2 text-sm px-4 py-2 rounded-lg transition"
             >
               <ArrowLeft className="w-4 h-4" />
               Volver
@@ -941,7 +941,7 @@ export default function AsignarEquiposAulaPage() {
                 </button>
                 <button
                   onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition font-medium"
+                  className="btn-secondary px-4 py-2 rounded-lg transition font-medium"
                 >
                   Cerrar
                 </button>

@@ -71,7 +71,7 @@ export function Pagination({
         <button
           onClick={() => onPageChange(Math.max(0, currentPage - 1))}
           disabled={currentPage === 0}
-          className="px-3 py-1.5 text-sm rounded-lg border border-gray-300 dark:border-zinc-600 bg-white dark:bg-zinc-800 text-gray-700 dark:text-gray-200 transition disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50 dark:hover:bg-zinc-700 disabled:hover:bg-white dark:disabled:hover:bg-zinc-800"
+          className="btn-secondary px-3 py-1.5 text-sm rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed"
           aria-label="Página anterior"
         >
           ←
@@ -85,7 +85,7 @@ export function Pagination({
         <button
           onClick={() => onPageChange(Math.min(totalPages - 1, currentPage + 1))}
           disabled={currentPage === totalPages - 1}
-          className="px-3 py-1.5 text-sm rounded-lg border border-gray-300 dark:border-zinc-600 bg-white dark:bg-zinc-800 text-gray-700 dark:text-gray-200 transition disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50 dark:hover:bg-zinc-700 disabled:hover:bg-white dark:disabled:hover:bg-zinc-800"
+          className="btn-secondary px-3 py-1.5 text-sm rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed"
           aria-label="Página siguiente"
         >
           →

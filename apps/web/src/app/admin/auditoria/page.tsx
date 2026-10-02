@@ -262,7 +262,7 @@ export default function AuditoriaPage() {
           <div className="flex items-center gap-2 mt-4">
             <button
               onClick={handleLimpiarFiltros}
-              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-zinc-700 border border-gray-300 dark:border-zinc-600 rounded-lg hover:bg-gray-50 dark:hover:bg-zinc-600 transition-colors"
+              className="btn-secondary inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-colors"
             >
               <RefreshCw className="w-4 h-4" />
               Limpiar Filtros
@@ -391,7 +391,7 @@ export default function AuditoriaPage() {
                     <button
                       onClick={() => setPaginaActual((prev) => Math.max(1, prev - 1))}
                       disabled={paginaActual === 1}
-                      className="inline-flex items-center gap-1 px-3 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-zinc-700 border border-gray-300 dark:border-zinc-600 rounded-lg hover:bg-gray-50 dark:hover:bg-zinc-600 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                      className="btn-secondary inline-flex items-center gap-1 px-3 py-2 text-sm font-medium rounded-lg disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                     >
                       <ChevronLeft className="w-4 h-4" />
                       Anterior
@@ -401,7 +401,7 @@ export default function AuditoriaPage() {
                         setPaginaActual((prev) => Math.min(totalPaginas, prev + 1))
                       }
                       disabled={paginaActual === totalPaginas}
-                      className="inline-flex items-center gap-1 px-3 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-zinc-700 border border-gray-300 dark:border-zinc-600 rounded-lg hover:bg-gray-50 dark:hover:bg-zinc-600 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                      className="btn-secondary inline-flex items-center gap-1 px-3 py-2 text-sm font-medium rounded-lg disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                     >
                       Siguiente
                       <ChevronRight className="w-4 h-4" />

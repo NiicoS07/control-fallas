@@ -586,7 +586,7 @@ export default function GestionPisosPage() {
                 <div className="flex justify-end">
                   <button
                     onClick={() => setConfirmDelete({ show: false, piso: null })}
-                    className="px-4 py-2 text-sm bg-gray-100 hover:bg-gray-200 rounded"
+                    className="btn-secondary px-4 py-2 text-sm rounded"
                   >
                     Cerrar
                   </button>
@@ -653,7 +653,7 @@ export default function GestionPisosPage() {
             <div className="flex justify-end">
               <button
                 onClick={() => setMensaje({ show: false, tipo: "error", titulo: "", texto: "" })}
-                className="px-4 py-2 text-sm bg-gray-100 hover:bg-gray-200 rounded"
+                className="btn-secondary px-4 py-2 text-sm rounded"
               >
                 Cerrar
               </button>

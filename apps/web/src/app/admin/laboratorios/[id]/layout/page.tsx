@@ -513,7 +513,7 @@ export default function LayoutLaboratorioPage() {
             </button>
             <button
               onClick={() => router.push("/admin/laboratorios/gestion")}
-              className="inline-flex items-center gap-2 text-sm px-4 py-2 border border-gray-300 dark:border-zinc-700 rounded-lg hover:bg-gray-50 dark:hover:bg-zinc-800 transition"
+              className="btn-secondary inline-flex items-center gap-2 text-sm px-4 py-2 rounded-lg transition"
             >
               <ArrowLeft className="w-4 h-4" />
               Volver
@@ -932,7 +932,7 @@ export default function LayoutLaboratorioPage() {
         <div className="flex justify-center gap-3 mt-6">
           <button
             onClick={limpiarLayout}
-            className="inline-flex items-center gap-2 bg-gray-100 hover:bg-gray-200 text-gray-700 px-6 py-3 rounded-lg shadow-md transition font-medium"
+            className="btn-secondary inline-flex items-center gap-2 px-6 py-3 rounded-lg shadow-md transition font-medium"
           >
             <Trash2 className="w-5 h-5" />
             Limpiar Todo

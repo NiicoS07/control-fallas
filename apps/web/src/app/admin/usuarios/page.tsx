@@ -1148,7 +1148,7 @@ export default function UsuariosPage() {
               <div className="flex gap-3 pt-4 border-t">
                 <button
                   onClick={() => setShowDetailsModal(false)}
-                  className="flex-1 px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors"
+                  className="btn-secondary flex-1 px-4 py-2 rounded-lg transition-colors"
                 >
                   Cerrar
                 </button>

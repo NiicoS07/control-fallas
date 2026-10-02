@@ -563,7 +563,7 @@ export default function AulaViewPage() {
                     </Link>
                     <button
                       onClick={() => setSelectedEquipo(null)}
-                      className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition font-medium"
+                      className="btn-secondary px-4 py-2 rounded-lg transition font-medium"
                     >
                       Cerrar
                     </button>
