@@ -43,9 +43,9 @@ const ESTADOS_TECNICOS = ["OK", "FALLA_REPORTADA", "EN_REPARACION", "REPARADO"] 
 
 /* ---------- estilos ---------- */
 const btnPrimary =
-  "inline-flex items-center justify-center gap-2 h-9 px-3 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-medium shadow transition-colors";
+  "inline-flex items-center justify-center gap-2 h-9 px-3 rounded-lg bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white text-sm font-medium shadow transition-colors";
 const btnSecondary =
-  "inline-flex items-center justify-center gap-2 h-9 px-3 rounded-lg border border-gray-300 dark:border-zinc-600 hover:bg-gray-50 dark:hover:bg-zinc-800 text-sm font-medium transition-colors";
+  "btn-secondary inline-flex items-center justify-center gap-2 h-9 px-3 rounded-lg text-sm font-medium transition-colors";
 
 function Portal({ children }: { children: React.ReactNode }) {
   if (typeof document === "undefined") return null;
@@ -515,7 +515,7 @@ export default function GestionEquiposPage() {
         {/* Formulario de Registro */}
         <section className="bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-xl p-6 shadow-sm">
           <div className="flex items-center gap-2 mb-5">
-            <Package className="w-5 h-5 text-red-600" />
+            <Package className="w-5 h-5 text-[var(--brand-primary)]" />
             <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Registrar equipos</h2>
           </div>
 
@@ -527,7 +527,7 @@ export default function GestionEquiposPage() {
                 Tipo de equipo
               </label>
               <select
-                className="w-full border border-gray-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white p-2.5 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500"
+                className="w-full border border-gray-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white p-2.5 rounded-lg focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-[var(--brand-primary)]"
                 value={tipoId ?? ""}
                 onChange={(e) => setTipoId(e.target.value ? Number(e.target.value) : null)}
               >
@@ -547,7 +547,7 @@ export default function GestionEquiposPage() {
                   Marca
                 </label>
                 <select
-                  className="w-full border border-gray-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white p-2.5 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full border border-gray-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white p-2.5 rounded-lg focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-[var(--brand-primary)] disabled:opacity-50 disabled:cursor-not-allowed"
                   value={marcaId ?? ""}
                   onChange={(e) => setMarcaId(e.target.value ? Number(e.target.value) : null)}
                   disabled={!tipoId}
@@ -568,7 +568,7 @@ export default function GestionEquiposPage() {
                   Modelo
                 </label>
                 <select
-                  className="w-full border border-gray-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white p-2.5 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full border border-gray-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white p-2.5 rounded-lg focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-[var(--brand-primary)] disabled:opacity-50 disabled:cursor-not-allowed"
                   value={modeloId ?? ""}
                   onChange={(e) => setModeloId(e.target.value ? Number(e.target.value) : null)}
                   disabled={!marcaId}
@@ -593,7 +593,7 @@ export default function GestionEquiposPage() {
                 type="number"
                 min={1}
                 max={33}
-                className="w-full border border-gray-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white p-2.5 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500"
+                className="w-full border border-gray-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white p-2.5 rounded-lg focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-[var(--brand-primary)]"
                 value={cantidad}
                 onChange={(e) => {
                   const val = Number(e.target.value);
@@ -630,7 +630,7 @@ export default function GestionEquiposPage() {
                     type="checkbox"
                     checked={rolDocente}
                     onChange={(e) => setRolDocente(e.target.checked)}
-                    className="w-4 h-4 text-red-600 rounded focus:ring-red-500"
+                    className="w-4 h-4 text-[var(--brand-primary)] rounded focus:ring-[var(--brand-primary)]"
                   />
                   <span className="text-sm text-gray-700 dark:text-gray-300">{docenteLabel}</span>
                 </label>
@@ -642,7 +642,7 @@ export default function GestionEquiposPage() {
             <button
               disabled={loadingLote || !tipoId || !marcaId || !modeloId}
               onClick={registrarLote}
-              className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-red-600 hover:bg-red-700 text-white font-medium shadow-md hover:shadow-lg transition disabled:opacity-50 disabled:cursor-not-allowed"
+              className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white font-medium shadow-md hover:shadow-lg transition disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <TrendingUp className="w-4 h-4" />
               {loadingLote ? "Registrando..." : "Registrar lote"}
@@ -751,7 +751,7 @@ export default function GestionEquiposPage() {
           {/* Búsqueda */}
           <div className="mb-4">
             <input
-              className="w-full border border-gray-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white p-2.5 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500"
+              className="w-full border border-gray-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white p-2.5 rounded-lg focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-[var(--brand-primary)]"
               placeholder="Buscar por código QR, tipo, marca, modelo..."
               value={q}
               onChange={(e) => setQ(e.target.value)}
@@ -762,7 +762,7 @@ export default function GestionEquiposPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div>
               <select
-                className="w-full border border-gray-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white p-2 rounded-lg text-sm focus:ring-2 focus:ring-red-500"
+                className="w-full border border-gray-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white p-2 rounded-lg text-sm focus:ring-2 focus:ring-[var(--brand-primary)]"
                 value={fTipoNombre}
                 onChange={(e) => setFTipoNombre(e.target.value)}
               >
@@ -775,7 +775,7 @@ export default function GestionEquiposPage() {
 
             <div>
               <select
-                className="w-full border border-gray-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white p-2 rounded-lg text-sm focus:ring-2 focus:ring-red-500"
+                className="w-full border border-gray-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white p-2 rounded-lg text-sm focus:ring-2 focus:ring-[var(--brand-primary)]"
                 value={fEstadoOperativo}
                 onChange={(e) => setFEstadoOperativo(e.target.value)}
               >
@@ -788,7 +788,7 @@ export default function GestionEquiposPage() {
 
             <div>
               <select
-                className="w-full border border-gray-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white p-2 rounded-lg text-sm focus:ring-2 focus:ring-red-500"
+                className="w-full border border-gray-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white p-2 rounded-lg text-sm focus:ring-2 focus:ring-[var(--brand-primary)]"
                 value={fEstadoTecnico}
                 onChange={(e) => setFEstadoTecnico(e.target.value)}
               >
@@ -801,7 +801,7 @@ export default function GestionEquiposPage() {
 
             <div>
               <select
-                className="w-full border border-gray-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white p-2 rounded-lg text-sm focus:ring-2 focus:ring-red-500"
+                className="w-full border border-gray-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white p-2 rounded-lg text-sm focus:ring-2 focus:ring-[var(--brand-primary)]"
                 value={fRol}
                 onChange={(e) => setFRol(e.target.value)}
               >
@@ -816,7 +816,7 @@ export default function GestionEquiposPage() {
           {hayFiltrosActivos && (
             <button
               onClick={limpiarFiltros}
-              className="text-sm text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 font-medium mt-3 inline-flex items-center gap-1"
+              className="text-sm text-[var(--brand-primary)] hover:text-[var(--brand-accent)] dark:hover:text-[var(--brand-accent)] font-medium mt-3 inline-flex items-center gap-1"
             >
               <X className="w-3 h-3" />
               Limpiar filtros
@@ -951,7 +951,7 @@ export default function GestionEquiposPage() {
                     Estado Operativo
                   </label>
                   <select
-                    className="w-full border border-gray-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white p-2.5 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500"
+                    className="w-full border border-gray-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white p-2.5 rounded-lg focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-[var(--brand-primary)]"
                     value={editEstadoOperativo}
                     onChange={(e) => setEditEstadoOperativo(e.target.value)}
                   >
@@ -973,7 +973,7 @@ export default function GestionEquiposPage() {
                     Estado Técnico
                   </label>
                   <select
-                    className="w-full border border-gray-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white p-2.5 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500"
+                    className="w-full border border-gray-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white p-2.5 rounded-lg focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-[var(--brand-primary)]"
                     value={editEstadoTecnico}
                     onChange={(e) => setEditEstadoTecnico(e.target.value)}
                   >
@@ -993,7 +993,7 @@ export default function GestionEquiposPage() {
                       Rol
                     </label>
                     <select
-                      className="w-full border border-gray-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white p-2.5 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500"
+                      className="w-full border border-gray-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-gray-900 dark:text-white p-2.5 rounded-lg focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-[var(--brand-primary)]"
                       value={editRol || ""}
                       onChange={(e) => setEditRol(e.target.value || null)}
                     >
@@ -1015,7 +1015,7 @@ export default function GestionEquiposPage() {
                 </button>
                 <button
                   onClick={guardarEdicion}
-                  className="h-9 rounded-lg px-4 text-sm text-white bg-red-600 hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="h-9 rounded-lg px-4 text-sm text-white bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] disabled:opacity-50 disabled:cursor-not-allowed"
                   disabled={saving}
                 >
                   {saving ? "Guardando..." : "Guardar"}

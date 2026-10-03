@@ -156,8 +156,8 @@ export default function AuditoriaPage() {
         {/* Header */}
         <div className="mb-4">
           <div className="flex items-center gap-3 mb-2">
-            <div className="p-3 bg-red-100 dark:bg-red-900/30 rounded-xl">
-              <ScrollText className="w-8 h-8 text-red-600 dark:text-red-400" />
+            <div className="p-3 bg-[var(--brand-primary)]/10 rounded-xl">
+              <ScrollText className="w-8 h-8 text-[var(--brand-primary)]" />
             </div>
             <div>
               <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
@@ -192,7 +192,7 @@ export default function AuditoriaPage() {
                   setPaginaActual(1);
                 }}
                 placeholder="Ej: CREAR, ACTUALIZAR..."
-                className="w-full px-3 py-2 border border-gray-300 dark:border-zinc-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 dark:bg-zinc-700 dark:text-white text-sm"
+                className="w-full px-3 py-2 border border-gray-300 dark:border-zinc-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)] dark:bg-zinc-700 dark:text-white text-sm"
               />
             </div>
 
@@ -208,7 +208,7 @@ export default function AuditoriaPage() {
                   setPaginaActual(1);
                 }}
                 placeholder="Ej: Usuario, Equipo..."
-                className="w-full px-3 py-2 border border-gray-300 dark:border-zinc-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 dark:bg-zinc-700 dark:text-white text-sm"
+                className="w-full px-3 py-2 border border-gray-300 dark:border-zinc-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)] dark:bg-zinc-700 dark:text-white text-sm"
               />
             </div>
 
@@ -224,7 +224,7 @@ export default function AuditoriaPage() {
                   setPaginaActual(1);
                 }}
                 placeholder="Nombre de usuario..."
-                className="w-full px-3 py-2 border border-gray-300 dark:border-zinc-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 dark:bg-zinc-700 dark:text-white text-sm"
+                className="w-full px-3 py-2 border border-gray-300 dark:border-zinc-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)] dark:bg-zinc-700 dark:text-white text-sm"
               />
             </div>
 
@@ -239,7 +239,7 @@ export default function AuditoriaPage() {
                   setFiltroFechaInicio(e.target.value);
                   setPaginaActual(1);
                 }}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-zinc-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 dark:bg-zinc-700 dark:text-white text-sm"
+                className="w-full px-3 py-2 border border-gray-300 dark:border-zinc-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)] dark:bg-zinc-700 dark:text-white text-sm"
               />
             </div>
 
@@ -254,7 +254,7 @@ export default function AuditoriaPage() {
                   setFiltroFechaFin(e.target.value);
                   setPaginaActual(1);
                 }}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-zinc-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 dark:bg-zinc-700 dark:text-white text-sm"
+                className="w-full px-3 py-2 border border-gray-300 dark:border-zinc-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)] dark:bg-zinc-700 dark:text-white text-sm"
               />
             </div>
           </div>
@@ -270,7 +270,7 @@ export default function AuditoriaPage() {
 
             <button
               onClick={() => fetchLogs(paginaActual)}
-              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-red-600 rounded-lg hover:bg-red-700 transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[var(--brand-primary)] rounded-lg hover:bg-[var(--brand-accent)] transition-colors"
             >
               <Search className="w-4 h-4" />
               Buscar

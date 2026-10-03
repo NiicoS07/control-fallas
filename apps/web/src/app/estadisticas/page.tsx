@@ -73,7 +73,7 @@ interface EstadisticasData {
   }>;
 }
 
-const COLORS = ['#ef4444', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6'];
+const COLORS = ['var(--brand-primary)', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6'];
 
 type ModalVariant = "default" | "danger" | "success";
 
@@ -316,7 +316,7 @@ export default function EstadisticasPage() {
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-screen">
-        <Loader2 className="w-8 h-8 animate-spin text-red-600 dark:text-red-400" />
+        <Loader2 className="w-8 h-8 animate-spin text-[var(--brand-primary)] " />
       </div>
     );
   }
@@ -357,7 +357,7 @@ export default function EstadisticasPage() {
           <button
             onClick={() => setExportModal({ open: true, formato: 'pdf' })}
             disabled={exporting}
-            className="inline-flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-700 transition hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-red-500/30 disabled:cursor-not-allowed disabled:opacity-60 dark:border-red-900/40 dark:bg-red-900/20 dark:text-red-300 dark:hover:bg-red-900/30"
+            className="inline-flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-700 transition hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)]/30 disabled:cursor-not-allowed disabled:opacity-60 dark:border-red-900/40 dark:bg-red-900/20 dark:text-red-300 dark:hover:bg-red-900/30"
           >
             <FileText className="h-5 w-5" />
             Exportar PDF
@@ -396,7 +396,7 @@ export default function EstadisticasPage() {
                 type="date"
                 value={filtrosExport.fechaInicio}
                 onChange={(e) => setFiltrosExport((f) => ({ ...f, fechaInicio: e.target.value }))}
-                className="rounded-lg border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 text-sm text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-red-500/40"
+                className="rounded-lg border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 text-sm text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)]/40"
               />
             </div>
             <div className="flex flex-col gap-1">
@@ -405,7 +405,7 @@ export default function EstadisticasPage() {
                 type="date"
                 value={filtrosExport.fechaFin}
                 onChange={(e) => setFiltrosExport((f) => ({ ...f, fechaFin: e.target.value }))}
-                className="rounded-lg border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 text-sm text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-red-500/40"
+                className="rounded-lg border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 text-sm text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)]/40"
               />
             </div>
             <div className="flex flex-col gap-1 sm:col-span-2">
@@ -413,7 +413,7 @@ export default function EstadisticasPage() {
               <select
                 value={filtrosExport.laboratorioId}
                 onChange={(e) => setFiltrosExport((f) => ({ ...f, laboratorioId: e.target.value }))}
-                className="rounded-lg border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 text-sm text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-red-500/40"
+                className="rounded-lg border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 text-sm text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)]/40"
               >
                 <option value="">Todos</option>
                 {laboratorios.map((lab) => (
@@ -543,7 +543,7 @@ export default function EstadisticasPage() {
               onClick={() => setChartMode('meses')}
               className={`px-3 py-1.5 text-xs font-semibold transition ${
                 chartMode === 'meses'
-                  ? 'bg-red-700 text-white'
+                  ? 'bg-[var(--brand-primary)] text-white'
                   : 'bg-white text-gray-700 hover:bg-gray-50 dark:bg-zinc-800 dark:text-gray-200 dark:hover:bg-zinc-700'
               }`}
             >
@@ -554,7 +554,7 @@ export default function EstadisticasPage() {
               onClick={() => setChartMode('semanas')}
               className={`px-3 py-1.5 text-xs font-semibold transition ${
                 chartMode === 'semanas'
-                  ? 'bg-red-700 text-white'
+                  ? 'bg-[var(--brand-primary)] text-white'
                   : 'bg-white text-gray-700 hover:bg-gray-50 dark:bg-zinc-800 dark:text-gray-200 dark:hover:bg-zinc-700'
               }`}
             >
@@ -565,7 +565,7 @@ export default function EstadisticasPage() {
               onClick={() => setChartMode('dias')}
               className={`px-3 py-1.5 text-xs font-semibold transition ${
                 chartMode === 'dias'
-                  ? 'bg-red-700 text-white'
+                  ? 'bg-[var(--brand-primary)] text-white'
                   : 'bg-white text-gray-700 hover:bg-gray-50 dark:bg-zinc-800 dark:text-gray-200 dark:hover:bg-zinc-700'
               }`}
             >
@@ -643,8 +643,8 @@ export default function EstadisticasPage() {
               />
                 <Bar
                   dataKey="cantidad"
-                  fill="#ef4444"
-                  activeBar={{ fill: '#ef4444', opacity: 0.9 }}
+                  fill="var(--brand-primary)"
+                  activeBar={{ fill: 'var(--brand-primary)', opacity: 0.9 }}
                   name="Tickets"
                 />
                 </BarChart>

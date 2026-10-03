@@ -114,8 +114,8 @@ export default function HistorialEquiposPage() {
         {/* Header */}
         <div className="mb-6">
           <div className="flex items-center gap-3 mb-2">
-            <div className="p-2 bg-red-100 dark:bg-red-900/30 rounded-lg">
-              <Monitor className="w-6 h-6 text-red-600 dark:text-red-400" />
+            <div className="p-2 bg-[var(--brand-primary)]/10 rounded-lg">
+              <Monitor className="w-6 h-6 text-[var(--brand-primary)]" />
             </div>
             <div>
               <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
@@ -140,7 +140,7 @@ export default function HistorialEquiposPage() {
                   placeholder="Buscar por tipo, código QR, marca, modelo, ubicación..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2 border border-gray-300 dark:border-zinc-600 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent dark:bg-zinc-700 dark:text-white"
+                  className="w-full pl-10 pr-4 py-2 border border-gray-300 dark:border-zinc-600 rounded-lg focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-transparent dark:bg-zinc-700 dark:text-white"
                 />
               </div>
             </div>
@@ -150,7 +150,7 @@ export default function HistorialEquiposPage() {
               <select
                 value={estadoFilter}
                 onChange={(e) => setEstadoFilter(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-zinc-600 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent dark:bg-zinc-700 dark:text-white"
+                className="w-full px-3 py-2 border border-gray-300 dark:border-zinc-600 rounded-lg focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-transparent dark:bg-zinc-700 dark:text-white"
               >
                 <option value="TODOS">Todos los estados</option>
                 <optgroup label="Estados Técnicos">
@@ -440,7 +440,7 @@ export default function HistorialEquiposPage() {
                       <td className="px-4 py-4 text-right">
                         <Link
                           href={`/admin/equipos/detalle/${equipo.id}`}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-[var(--brand-primary)] hover:text-[var(--brand-accent)] dark:text-red-400 dark:hover:text-[var(--brand-accent)] hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
                         >
                           Ver Detalle
                           <ExternalLink className="w-3.5 h-3.5" />

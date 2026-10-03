@@ -486,7 +486,7 @@ export default function UsuariosPage() {
       <div className="mb-6">
         <button
           onClick={() => setShowNewUserModal(true)}
-          className="flex items-center justify-center gap-2 bg-red-600 hover:bg-red-700 text-white px-4 py-2.5 rounded-lg font-medium transition-colors"
+          className="flex items-center justify-center gap-2 bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white px-4 py-2.5 rounded-lg font-medium transition-colors"
         >
           <UserPlus className="w-5 h-5" />
           Nuevo Soporte Técnico
@@ -504,7 +504,7 @@ export default function UsuariosPage() {
               placeholder="Buscar por nombre, email o RUT..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500"
+              className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-[var(--brand-primary)]"
             />
           </div>
 
@@ -514,7 +514,7 @@ export default function UsuariosPage() {
             <select
               value={filterRole}
               onChange={(e) => setFilterRole(e.target.value as FilterRole)}
-              className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500"
+              className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-[var(--brand-primary)]"
             >
               <option value="ALL">Todos</option>
               <option value="ADMIN">Administradores</option>
@@ -636,7 +636,7 @@ export default function UsuariosPage() {
       {/* Vista desktop - Tabla */}
       <div className="hidden md:block overflow-x-auto rounded-xl shadow">
         <table className="w-full text-sm">
-          <thead className="bg-red-600">
+          <thead className="bg-[var(--brand-primary)]">
             <tr className="text-white">
               <th className="px-4 py-3 text-left font-semibold">Nombre</th>
               <th className="px-4 py-3 text-left font-semibold">Email</th>
@@ -770,7 +770,7 @@ export default function UsuariosPage() {
             className="bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="bg-gradient-to-r from-red-600 to-red-700 p-6 text-white">
+            <div className="bg-gradient-to-r from-[var(--brand-primary)] to-[var(--brand-accent)] p-6 text-white">
               <h2 className="text-2xl font-bold">Nuevo Usuario</h2>
               <p className="text-red-100 mt-1">Crear cuenta de Soporte Técnico o Administrador</p>
             </div>
@@ -785,7 +785,7 @@ export default function UsuariosPage() {
                     type="email"
                     value={newUserData.email}
                     onChange={(e) => setNewUserData({ ...newUserData, email: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500 placeholder-gray-400"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-[var(--brand-primary)] placeholder-gray-400"
                     placeholder="correo@inacap.cl"
                     required
                   />
@@ -799,7 +799,7 @@ export default function UsuariosPage() {
                     type="text"
                     value={newUserData.nombre}
                     onChange={(e) => setNewUserData({ ...newUserData, nombre: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500 placeholder-gray-400"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-[var(--brand-primary)] placeholder-gray-400"
                     placeholder="Juan"
                     required
                   />
@@ -811,7 +811,7 @@ export default function UsuariosPage() {
                     type="text"
                     value={newUserData.apellido}
                     onChange={(e) => setNewUserData({ ...newUserData, apellido: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500 placeholder-gray-400"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-[var(--brand-primary)] placeholder-gray-400"
                     placeholder="Pérez"
                   />
                 </div>
@@ -852,7 +852,7 @@ export default function UsuariosPage() {
                         rol: e.target.value as 'ADMIN' | 'SOPORTE_TECNICO',
                       })
                     }
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-[var(--brand-primary)]"
                   >
                     <option value="SOPORTE_TECNICO">Soporte Técnico</option>
                     <option value="ADMIN">Administrador</option>
@@ -871,7 +871,7 @@ export default function UsuariosPage() {
                 <button
                   type="submit"
                   disabled={isCreating}
-                  className="flex-1 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                  className="flex-1 px-4 py-2 bg-[var(--brand-primary)] text-white rounded-lg hover:bg-[var(--brand-accent)] transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                 >
                   {isCreating ? (
                     <>
@@ -1057,7 +1057,7 @@ export default function UsuariosPage() {
             className="bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="bg-gradient-to-r from-red-600 to-red-700 p-6 text-white">
+            <div className="bg-gradient-to-r from-[var(--brand-primary)] to-[var(--brand-accent)] p-6 text-white">
               <div className="flex items-center gap-3">
                 {selectedUser.rol === 'ADMIN' ? (
                   <Shield className="w-8 h-8" />

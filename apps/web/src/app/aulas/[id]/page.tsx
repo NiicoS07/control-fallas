@@ -152,7 +152,7 @@ export default function AulaViewPage() {
           <p className="text-gray-500 mb-4">Aula no encontrada</p>
           <Link
             href="/inicio"
-            className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg"
+            className="px-4 py-2 bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white rounded-lg"
           >
             Volver al inicio
           </Link>
@@ -320,7 +320,7 @@ export default function AulaViewPage() {
                   </p>
                   <Link
                     href={`/admin/aulas/${aulaId}/layout`}
-                    className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-sm rounded-lg shadow-sm transition"
+                    className="px-4 py-2 bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white text-sm rounded-lg shadow-sm transition"
                   >
                     Definir layout
                   </Link>
@@ -406,7 +406,7 @@ export default function AulaViewPage() {
                 aria-modal="true"
                 onClick={(e) => e.stopPropagation()}
               >
-                <div className="bg-gradient-to-r from-red-600 to-red-700 p-6 text-white">
+                <div className="bg-gradient-to-r from-[var(--brand-primary)] to-[var(--brand-accent)] p-6 text-white">
                   <div className="flex items-center justify-between">
                     <h2 className="text-xl font-bold">Información del Equipo</h2>
                     <button

@@ -16,7 +16,7 @@ export default function LoadingSpinner({
   return (
     <div className={containerClass}>
       <div className="flex flex-col items-center gap-3">
-        <RefreshCw className="w-8 h-8 animate-spin text-red-600" />
+        <RefreshCw className="w-8 h-8 animate-spin text-[var(--brand-primary)]" />
         <p className="text-gray-600">{message}</p>
       </div>
     </div>

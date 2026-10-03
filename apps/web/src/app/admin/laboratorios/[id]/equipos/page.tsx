@@ -1696,13 +1696,13 @@ export default function AsignarEquiposPage() {
                     return (
                       <label
                         key={eq.id}
-                        className={`flex items-center gap-3 border rounded-lg p-3 cursor-pointer transition ${checked ? "border-red-500 bg-red-50 dark:bg-red-500/10" : "border-gray-200 dark:border-zinc-700"}`}
+                        className={`flex items-center gap-3 border rounded-lg p-3 cursor-pointer transition ${checked ? "border-[var(--brand-primary)] bg-[var(--brand-primary)]/10 dark:bg-red-500/10" : "border-gray-200 dark:border-zinc-700"}`}
                       >
                         <input
                           type="checkbox"
                           checked={checked}
                           onChange={() => toggleSelectAutoEquipo(eq.id)}
-                          className="h-4 w-4 text-red-600 border-gray-300 rounded"
+                          className="h-4 w-4 text-[var(--brand-primary)] border-gray-300 rounded"
                         />
                         <div className="flex flex-col">
                           <span className="text-sm font-medium text-gray-900 dark:text-white">{eq.tipo?.nombre || "Equipo"}</span>
@@ -1784,7 +1784,7 @@ export default function AsignarEquiposPage() {
               <label className="flex items-start gap-2 text-sm text-gray-800 dark:text-gray-200">
                 <input
                   type="checkbox"
-                  className="mt-1 h-4 w-4 text-red-600 border-gray-300 rounded"
+                  className="mt-1 h-4 w-4 text-[var(--brand-primary)] border-gray-300 rounded"
                   checked={removeAllChecks.confirmUso}
                   onChange={(e) => setRemoveAllChecks((prev) => ({ ...prev, confirmUso: e.target.checked }))}
                 />
@@ -1793,7 +1793,7 @@ export default function AsignarEquiposPage() {
               <label className="flex items-start gap-2 text-sm text-gray-800 dark:text-gray-200">
                 <input
                   type="checkbox"
-                  className="mt-1 h-4 w-4 text-red-600 border-gray-300 rounded"
+                  className="mt-1 h-4 w-4 text-[var(--brand-primary)] border-gray-300 rounded"
                   checked={removeAllChecks.confirmEstado}
                   onChange={(e) => setRemoveAllChecks((prev) => ({ ...prev, confirmEstado: e.target.checked }))}
                 />
@@ -1833,7 +1833,7 @@ export default function AsignarEquiposPage() {
             className="bg-white dark:bg-zinc-900 rounded-xl shadow-2xl max-w-md w-full overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="bg-gradient-to-r from-red-600 to-red-700 p-6 text-white">
+            <div className="bg-gradient-to-r from-[var(--brand-primary)] to-[var(--brand-accent)] p-6 text-white">
               <div className="flex items-center justify-between">
                 <h2 className="text-xl font-bold">Información del Equipo</h2>
                 <button
@@ -1987,7 +1987,7 @@ export default function AsignarEquiposPage() {
                       value={equipoSeleccionado.credencialDocenteId || ''}
                       onChange={(e) => asignarCredencial(equipoSeleccionado.id, e.target.value || null)}
                       disabled={asignandoCredencial}
-                      className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-[var(--brand-primary)] disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <option value="">Sin asignar</option>
                       {credenciales

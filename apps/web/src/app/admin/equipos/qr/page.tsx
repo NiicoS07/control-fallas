@@ -387,7 +387,7 @@ export default function QREquiposPage() {
           <button
             onClick={generarPDF}
             disabled={selectedIds.size === 0 || generatingPDF}
-            className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg bg-red-600 hover:bg-red-700 text-white font-medium shadow disabled:opacity-50 disabled:cursor-not-allowed"
+            className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white font-medium shadow disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {generatingPDF ? (
               <>
@@ -420,7 +420,7 @@ export default function QREquiposPage() {
               onClick={() => setFiltro("todos")}
               className={`px-4 py-2 rounded-lg text-sm font-medium transition ${
                 filtro === "todos"
-                  ? "bg-red-600 text-white"
+                  ? "bg-[var(--brand-primary)] text-white"
                   : "bg-gray-100 text-gray-700 hover:bg-gray-200"
               }`}
             >
@@ -451,7 +451,7 @@ export default function QREquiposPage() {
           </div>
           <button
             onClick={toggleAll}
-            className="text-sm text-red-600 hover:text-red-700 font-medium"
+            className="text-sm text-[var(--brand-primary)] hover:text-[var(--brand-accent)] font-medium"
           >
             {selectedIds.size === equiposFiltrados.length
               ? "Deseleccionar todos"
@@ -602,7 +602,7 @@ export default function QREquiposPage() {
                   key={equipo.id}
                   className={`flex items-center gap-4 p-4 rounded-lg border-2 cursor-pointer transition relative ${
                     isSelected
-                      ? "border-red-500 bg-red-50"
+                      ? "border-[var(--brand-primary)] bg-[var(--brand-primary)]/10"
                       : "border-gray-200 hover:border-gray-300 hover:bg-gray-50"
                   }`}
                 >
@@ -620,7 +620,7 @@ export default function QREquiposPage() {
                     type="checkbox"
                     checked={isSelected}
                     onChange={() => toggleEquipo(equipo.id)}
-                    className="w-5 h-5 text-red-600 rounded focus:ring-red-500"
+                    className="w-5 h-5 text-[var(--brand-primary)] rounded focus:ring-[var(--brand-primary)]"
                   />
                   <div className="flex-1 grid grid-cols-1 sm:grid-cols-5 gap-2">
                     <div>
@@ -671,7 +671,7 @@ export default function QREquiposPage() {
                   </div>
                   <QrCode
                     className={`w-8 h-8 ${
-                      isSelected ? "text-red-600" : equipo.qrImpreso ? "text-green-500" : "text-gray-300"
+                      isSelected ? "text-[var(--brand-primary)]" : equipo.qrImpreso ? "text-green-500" : "text-gray-300"
                     }`}
                   />
                 </label>
@@ -703,7 +703,7 @@ export default function QREquiposPage() {
                 <select
                   value={laboratorioDescarga}
                   onChange={(e) => setLaboratorioDescarga(e.target.value)}
-                  className="w-full rounded-lg border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 text-sm text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-red-500"
+                  className="w-full rounded-lg border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 text-sm text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)]"
                 >
                   <option value="">Selecciona un laboratorio</option>
                   {labsConEquipos.map((lab) => (
@@ -726,7 +726,7 @@ export default function QREquiposPage() {
                 <button
                   onClick={generarPDFPorLaboratorio}
                   disabled={!laboratorioDescarga || generatingByLab}
-                  className="h-9 px-4 rounded-lg bg-red-600 text-white text-sm font-semibold hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="h-9 px-4 rounded-lg bg-[var(--brand-primary)] text-white text-sm font-semibold hover:bg-[var(--brand-accent)] disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {generatingByLab ? "Generando..." : "Descargar"}
                 </button>

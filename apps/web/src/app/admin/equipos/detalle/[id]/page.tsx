@@ -221,7 +221,7 @@ export default function EquipoDetallePage() {
         <div className="mb-6">
           <Link
             href="/admin/historial-equipos"
-            className="inline-flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-400 mb-4"
+            className="inline-flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400 hover:text-[var(--brand-accent)] dark:hover:text-[var(--brand-accent)] mb-4"
           >
             <ArrowLeft className="w-4 h-4" />
             Volver al listado
@@ -229,7 +229,7 @@ export default function EquipoDetallePage() {
 
           <div className="flex items-start justify-between gap-4">
             <div className="flex items-center gap-3">
-              <div className="p-3 bg-red-100 dark:bg-red-900/30 rounded-lg relative">
+              <div className="p-3 bg-[var(--brand-primary)]/10 rounded-lg relative">
                 <TipoIcon iconName={equipo.tipo.icono} className="w-8 h-8 text-red-600 dark:text-red-400" />
                 {equipo.rol === "DOCENTE" && (
                   <User className="absolute -bottom-0.5 -right-0.5 w-4 h-4 sm:w-5 sm:h-5 bg-blue-500 text-white rounded-full p-0.5" />
@@ -323,7 +323,7 @@ export default function EquipoDetallePage() {
             {/* Información General */}
             <div className="bg-white dark:bg-zinc-800 rounded-lg shadow-sm border border-gray-200 dark:border-zinc-700 p-6">
               <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
-                <Package className="w-5 h-5 text-red-600" />
+                <Package className="w-5 h-5 text-[var(--brand-primary)]" />
                 Información General
               </h2>
               <div className="space-y-3">
@@ -371,7 +371,7 @@ export default function EquipoDetallePage() {
                       )}
                       <Link
                         href={equipo.laboratorio ? `/laboratorios/${equipo.laboratorio.id}` : `/aulas/${equipo.aula?.id}`}
-                        className="inline-flex items-center gap-1.5 mt-2 px-3 py-1.5 text-xs font-medium text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 bg-red-50 hover:bg-red-100 dark:bg-red-900/20 dark:hover:bg-red-900/30 rounded-lg transition-colors"
+                        className="inline-flex items-center gap-1.5 mt-2 px-3 py-1.5 text-xs font-medium text-[var(--brand-primary)] hover:text-[var(--brand-accent)] dark:text-red-400 dark:hover:text-[var(--brand-accent)] bg-red-50 hover:bg-red-100 dark:bg-red-900/20 dark:hover:bg-red-900/30 rounded-lg transition-colors"
                       >
                         Ver vista del {equipo.laboratorio ? 'laboratorio' : 'aula'}
                         <ExternalLink className="w-3.5 h-3.5" />
@@ -409,7 +409,7 @@ export default function EquipoDetallePage() {
             {/* Estadísticas Detalladas */}
             <div className="bg-white dark:bg-zinc-800 rounded-lg shadow-sm border border-gray-200 dark:border-zinc-700 p-6">
               <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
-                <TrendingUp className="w-5 h-5 text-red-600" />
+                <TrendingUp className="w-5 h-5 text-[var(--brand-primary)]" />
                 Estadísticas
               </h2>
               <div className="space-y-3">
@@ -446,7 +446,7 @@ export default function EquipoDetallePage() {
             {/* Tickets */}
             <div className="bg-white dark:bg-zinc-800 rounded-lg shadow-sm border border-gray-200 dark:border-zinc-700 p-6">
               <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
-                <FileText className="w-5 h-5 text-red-600" />
+                <FileText className="w-5 h-5 text-[var(--brand-primary)]" />
                 Tickets Relacionados ({equipo.ticketItems.length})
               </h2>
               {equipo.ticketItems.length === 0 ? (
@@ -464,7 +464,7 @@ export default function EquipoDetallePage() {
                         <div className="flex-1">
                           <Link
                             href={equipo.laboratorio ? `/laboratorios/${equipo.laboratorio.id}?ticket=${item.ticket.id}` : `/tickets/${item.ticket.id}`}
-                            className="font-medium text-gray-900 dark:text-white hover:text-red-600 dark:hover:text-red-400"
+                            className="font-medium text-gray-900 dark:text-white hover:text-[var(--brand-accent)] dark:hover:text-[var(--brand-accent)]"
                           >
                             #{item.ticket.id} - {item.ticket.titulo}
                           </Link>
@@ -498,7 +498,7 @@ export default function EquipoDetallePage() {
             {/* Historial */}
             <div className="bg-white dark:bg-zinc-800 rounded-lg shadow-sm border border-gray-200 dark:border-zinc-700 p-6">
               <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
-                <Activity className="w-5 h-5 text-red-600" />
+                <Activity className="w-5 h-5 text-[var(--brand-primary)]" />
                 Historial Completo ({equipo.historial.length})
               </h2>
               {equipo.historial.length === 0 ? (
@@ -517,8 +517,8 @@ export default function EquipoDetallePage() {
 
                         <div className="flex gap-4">
                           <div className="relative flex-shrink-0">
-                            <div className="w-8 h-8 rounded-full bg-red-100 dark:bg-red-900/30 border-2 border-white dark:border-zinc-800 flex items-center justify-center">
-                              <Clock className="w-4 h-4 text-red-600 dark:text-red-400" />
+                            <div className="w-8 h-8 rounded-full bg-[var(--brand-primary)]/10 border-2 border-white dark:border-zinc-800 flex items-center justify-center">
+                              <Clock className="w-4 h-4 text-[var(--brand-primary)]" />
                             </div>
                           </div>
 

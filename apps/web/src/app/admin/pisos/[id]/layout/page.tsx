@@ -297,7 +297,7 @@ export default function PisoLayoutGeneratorPage() {
     return (
       <div className="flex items-center justify-center min-h-screen">
         <div className="flex flex-col items-center gap-3">
-          <RefreshCw className="w-8 h-8 animate-spin text-red-600" />
+          <RefreshCw className="w-8 h-8 animate-spin text-[var(--brand-primary)]" />
           <p className="text-gray-600">Cargando layout...</p>
         </div>
       </div>
@@ -444,7 +444,7 @@ export default function PisoLayoutGeneratorPage() {
           <button
             onClick={handleSave}
             disabled={saving || !unsaved || tieneLabs}
-            className="inline-flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white px-6 py-3 rounded-lg shadow-md disabled:opacity-50 disabled:cursor-not-allowed transition font-medium"
+            className="inline-flex items-center gap-2 bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white px-6 py-3 rounded-lg shadow-md disabled:opacity-50 disabled:cursor-not-allowed transition font-medium"
           >
             <Save className={`w-5 h-5 ${saving ? 'animate-pulse' : ''}`} />
             {saving ? "Guardando..." : "Guardar layout"}
@@ -470,7 +470,7 @@ export default function PisoLayoutGeneratorPage() {
                 }
                 placeholder="Ej: Soporte"
                 maxLength={12}
-                className="w-full border border-gray-300 rounded-lg px-3 py-2 mb-4 text-sm outline-none focus:ring-2 focus:ring-red-500 focus:border-red-500"
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 mb-4 text-sm outline-none focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-[var(--brand-primary)]"
               />
 
               <div className="flex justify-end gap-2">
@@ -485,7 +485,7 @@ export default function PisoLayoutGeneratorPage() {
                     handleLabelChange(modalCelda.x, modalCelda.y, modalCelda.label);
                     setModalCelda(null);
                   }}
-                  className="px-4 py-2 text-sm bg-red-600 hover:bg-red-700 text-white rounded-lg transition"
+                  className="px-4 py-2 text-sm bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white rounded-lg transition"
                 >
                   Guardar
                 </button>
@@ -498,7 +498,7 @@ export default function PisoLayoutGeneratorPage() {
       {/* PANEL LATERAL */}
       <aside className="w-full lg:w-80 bg-white border-b lg:border-b-0 lg:border-l border-gray-200 p-4 sm:p-6 shadow-sm order-1 lg:order-2">
         <div className="flex items-center gap-2 mb-6">
-          <Grid3x3 className="w-5 h-5 text-red-600" />
+          <Grid3x3 className="w-5 h-5 text-[var(--brand-primary)]" />
           <h2 className="text-lg font-semibold text-gray-800">Herramientas</h2>
         </div>
 
@@ -517,7 +517,7 @@ export default function PisoLayoutGeneratorPage() {
                 value={rows}
                 onChange={(e) => setRows(Number(e.target.value))}
                 disabled={tieneLabs}
-                className="border border-gray-300 rounded-lg w-full px-3 py-2 focus:ring-2 focus:ring-red-500 focus:border-red-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="border border-gray-300 rounded-lg w-full px-3 py-2 focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-[var(--brand-primary)] disabled:opacity-50 disabled:cursor-not-allowed"
               />
             </div>
             <div>
@@ -532,7 +532,7 @@ export default function PisoLayoutGeneratorPage() {
                 value={cols}
                 onChange={(e) => setCols(Number(e.target.value))}
                 disabled={tieneLabs}
-                className="border border-gray-300 rounded-lg w-full px-3 py-2 focus:ring-2 focus:ring-red-500 focus:border-red-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="border border-gray-300 rounded-lg w-full px-3 py-2 focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-[var(--brand-primary)] disabled:opacity-50 disabled:cursor-not-allowed"
               />
             </div>
 
@@ -574,7 +574,7 @@ export default function PisoLayoutGeneratorPage() {
                     }, 100);
                   }}
                   disabled={generating || tieneLabs}
-                  className="py-2 rounded-lg bg-gray-100 hover:bg-red-50 hover:text-red-700 text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed transition border border-transparent hover:border-red-200"
+                  className="py-2 rounded-lg bg-gray-100 hover:bg-red-50 hover:text-[var(--brand-accent)] text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed transition border border-transparent hover:border-red-200"
                 >
                   {preset.label}
                 </button>
@@ -606,7 +606,7 @@ export default function PisoLayoutGeneratorPage() {
                   disabled={tieneLabs}
                   className="sr-only peer"
                 />
-                <div className="w-11 h-6 bg-gray-300 rounded-full peer peer-checked:bg-red-600 after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full shadow-inner peer-disabled:opacity-50"></div>
+                <div className="w-11 h-6 bg-gray-300 rounded-full peer peer-checked:bg-[var(--brand-primary)] after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full shadow-inner peer-disabled:opacity-50"></div>
               </label>
             </div>
 
@@ -644,7 +644,7 @@ export default function PisoLayoutGeneratorPage() {
                   disabled={tieneLabs}
                   className="sr-only peer"
                 />
-                <div className="w-11 h-6 bg-gray-300 rounded-full peer peer-checked:bg-red-600 after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full shadow-inner peer-disabled:opacity-50"></div>
+                <div className="w-11 h-6 bg-gray-300 rounded-full peer peer-checked:bg-[var(--brand-primary)] after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full shadow-inner peer-disabled:opacity-50"></div>
               </label>
             </div>
             <p className="text-xs text-gray-600 leading-relaxed">
@@ -696,7 +696,7 @@ export default function PisoLayoutGeneratorPage() {
               </button>
               <button
                 onClick={handleConfirmAccept}
-                className="px-4 py-2 text-sm bg-red-600 hover:bg-red-700 text-white rounded-lg transition"
+                className="px-4 py-2 text-sm bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white rounded-lg transition"
               >
                 {confirmModal.confirmText ?? "Confirmar"}
               </button>

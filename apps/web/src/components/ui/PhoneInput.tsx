@@ -76,7 +76,7 @@ export function PhoneInput({
   };
 
   const getRingColor = () => {
-    if (isValid === null) return 'focus:ring-red-500 focus:border-red-500';
+    if (isValid === null) return 'focus:ring-[var(--brand-primary)] focus:border-[var(--brand-primary)]';
     return isValid
       ? 'focus:ring-green-500 focus:border-green-500'
       : 'focus:ring-red-500 focus:border-red-500';

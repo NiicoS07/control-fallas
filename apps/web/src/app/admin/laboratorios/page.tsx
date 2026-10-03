@@ -699,7 +699,7 @@ async function handleDragEnd(event: any) {
         <div className="mt-5">
           <Link
             href={RUTA_GESTION_LABS}
-            className="inline-flex items-center justify-center px-1 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-medium shadow"
+            className="inline-flex items-center justify-center px-1 py-1 rounded-lg bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white text-sm font-medium shadow"
           >
             Gestionar laboratorios
           </Link>
@@ -766,7 +766,7 @@ async function handleDragEnd(event: any) {
                   </p>
                   <button
                     onClick={() => (window.location.href = "/admin/pisos")}
-                    className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-sm rounded-lg shadow-sm transition"
+                    className="px-4 py-2 bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white text-sm rounded-lg shadow-sm transition"
                   >
                     Crear piso de laboratorios
                   </button>
@@ -1000,7 +1000,7 @@ function DroppableSinAsignar({ children }: { children: React.ReactNode }) {
     <div
       ref={setNodeRef}
       className={`relative min-h-[120px] flex flex-wrap gap-2 rounded-lg p-3 border-2 transition
-        ${isOver ? "border-red-500 bg-red-50" : "border-dashed border-gray-300 bg-gray-50"}`}
+        ${isOver ? "border-[var(--brand-primary)] bg-[var(--brand-primary)]/10" : "border-dashed border-gray-300 bg-gray-50"}`}
     >
       {children}
     </div>
@@ -1083,7 +1083,7 @@ function DotPagerDroppable({
 
         {/* Punto rojo que viaja */}
         <span
-          className="absolute top-1/2 -translate-y-1/2 rounded-full bg-red-500 shadow-sm pointer-events-none will-change-transform"
+          className="absolute top-1/2 -translate-y-1/2 rounded-full bg-[var(--brand-primary)] shadow-sm pointer-events-none will-change-transform"
           style={{
             width: DOT,
             height: DOT,

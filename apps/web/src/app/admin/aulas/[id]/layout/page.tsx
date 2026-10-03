@@ -326,7 +326,7 @@ export default function LayoutAulaPage() {
           <div className="lg:col-span-1 space-y-4">
             <div className="bg-white dark:bg-zinc-900 rounded-xl shadow-sm border border-gray-200 dark:border-zinc-700 p-4">
               <h3 className="font-semibold text-sm mb-3 flex items-center gap-2">
-                <LayoutGrid className="w-4 h-4 text-red-600" />
+                <LayoutGrid className="w-4 h-4 text-[var(--brand-primary)]" />
                 Herramientas
               </h3>
               <div className="space-y-2">
@@ -345,7 +345,7 @@ export default function LayoutAulaPage() {
                   onClick={() => setCurrentTool(currentTool === "VACIO" ? null : "VACIO")}
                   className={`w-full px-3 py-2 rounded-lg border-2 transition flex items-center gap-2 ${
                     currentTool === "VACIO"
-                      ? "border-red-500 bg-red-50 text-red-700"
+                      ? "border-[var(--brand-primary)] bg-[var(--brand-primary)]/10"
                       : "border-gray-300 hover:border-red-300"
                   }`}
                 >

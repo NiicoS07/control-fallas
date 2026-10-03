@@ -51,7 +51,7 @@ const btnSecondary =
 
 const chipItemBase =
   "border border-gray-200 rounded-lg px-3 py-2.5 min-h-[48px] flex justify-between items-center transition-all hover:shadow-md cursor-pointer select-none bg-white";
-const chipItemActive = "ring-2 ring-red-500 bg-red-50 border-red-300";
+const chipItemActive = "ring-2 ring-[var(--brand-primary)] bg-[var(--brand-primary)]/10 border-[var(--brand-primary)]";
 
 function clampName(s: string, limit: number) {
   return s.length > limit ? s.slice(0, limit) : s;
@@ -197,7 +197,7 @@ function ConfigModal({
         >
           <div className="flex items-center justify-between mb-6">
             <h3 className="text-lg font-semibold flex items-center gap-2 text-gray-900 dark:text-white">
-              <Settings className="w-5 h-5 text-red-600" />
+              <Settings className="w-5 h-5 text-[var(--brand-primary)]" />
               Configuración de "{tipo.nombre}"
             </h3>
             <button
@@ -779,9 +779,9 @@ export default function CatalogoPage() {
               >
                 <div className="flex items-center gap-2 flex-1 min-w-0">
                   {updatingIconTipoId === t.id ? (
-                    <Loader2 className="w-5 h-5 text-red-600 shrink-0 animate-spin" />
+                    <Loader2 className="w-5 h-5 text-[var(--brand-primary)] shrink-0 animate-spin" />
                   ) : (
-                    <TipoIcon iconName={t.icono} className="w-5 h-5 text-red-600 shrink-0" />
+                    <TipoIcon iconName={t.icono} className="w-5 h-5 text-[var(--brand-primary)] shrink-0" />
                   )}
                   <span className="font-medium text-gray-700 dark:text-gray-200 truncate" title={t.nombre}>
                     {t.nombre}

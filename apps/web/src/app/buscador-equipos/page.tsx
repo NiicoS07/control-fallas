@@ -117,8 +117,8 @@ export default function BuscadorEquiposPage() {
         {/* Header */}
         <div className="mb-6">
           <div className="flex items-center gap-3 mb-2">
-            <div className="p-2 bg-red-100 dark:bg-red-900/30 rounded-lg">
-              <Monitor className="w-6 h-6 text-red-600 dark:text-red-400" />
+            <div className="p-2 bg-[var(--brand-primary)]/10 rounded-lg">
+              <Monitor className="w-6 h-6 text-[var(--brand-primary)]" />
             </div>
             <div>
               <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
@@ -143,7 +143,7 @@ export default function BuscadorEquiposPage() {
                   placeholder="Buscar por tipo, código QR, marca, modelo, ubicación..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2 border border-gray-300 dark:border-zinc-600 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent dark:bg-zinc-700 dark:text-white"
+                  className="w-full pl-10 pr-4 py-2 border border-gray-300 dark:border-zinc-600 rounded-lg focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-transparent dark:bg-zinc-700 dark:text-white"
                 />
               </div>
             </div>
@@ -153,7 +153,7 @@ export default function BuscadorEquiposPage() {
               <select
                 value={estadoFilter}
                 onChange={(e) => setEstadoFilter(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-zinc-600 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent dark:bg-zinc-700 dark:text-white"
+                className="w-full px-3 py-2 border border-gray-300 dark:border-zinc-600 rounded-lg focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-transparent dark:bg-zinc-700 dark:text-white"
               >
                 <option value="TODOS">Todos los estados</option>
                 <optgroup label="Estados Técnicos">
@@ -177,7 +177,7 @@ export default function BuscadorEquiposPage() {
             <button
               onClick={fetchEquipos}
               disabled={loading}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white rounded-lg transition-colors disabled:opacity-50"
             >
               <RefreshCcw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
               Actualizar
@@ -202,7 +202,7 @@ export default function BuscadorEquiposPage() {
         {/* Table */}
         {loading ? (
           <div className="flex items-center justify-center py-12">
-            <RefreshCcw className="w-8 h-8 text-red-600 animate-spin" />
+            <RefreshCcw className="w-8 h-8 text-[var(--brand-primary)] animate-spin" />
           </div>
         ) : equiposFiltrados.length === 0 ? (
           <div className="bg-white dark:bg-zinc-800 rounded-lg shadow-sm border border-gray-200 dark:border-zinc-700 p-12 text-center">
@@ -308,7 +308,7 @@ export default function BuscadorEquiposPage() {
                     <div className="pt-3 border-t border-gray-200 dark:border-zinc-700">
                       <Link
                         href={`/equipos/detalle/${equipo.id}`}
-                        className="w-full flex items-center justify-center gap-1.5 px-3 py-2 text-sm font-medium bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors"
+                        className="w-full flex items-center justify-center gap-1.5 px-3 py-2 text-sm font-medium bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white rounded-lg transition-colors"
                       >
                         Ver Detalle
                         <ExternalLink className="w-3.5 h-3.5" />
@@ -443,7 +443,7 @@ export default function BuscadorEquiposPage() {
                       <td className="px-4 py-4 text-right">
                         <Link
                           href={`/equipos/detalle/${equipo.id}`}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-[var(--brand-primary)] hover:text-[var(--brand-accent)] dark:text-red-400 dark:hover:text-[var(--brand-accent)] hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
                         >
                           Ver Detalle
                           <ExternalLink className="w-3.5 h-3.5" />

@@ -773,7 +773,7 @@ export default function LayoutLaboratorioPage() {
             {/* Dimensiones */}
             <div className="bg-white dark:bg-zinc-900 rounded-xl shadow-sm border border-gray-200 dark:border-zinc-700 p-4">
               <h3 className="font-semibold text-sm mb-3 flex items-center gap-2">
-                <LayoutGrid className="w-4 h-4 text-red-600" />
+                <LayoutGrid className="w-4 h-4 text-[var(--brand-primary)]" />
                 Dimensiones
               </h3>
 
@@ -825,7 +825,7 @@ export default function LayoutLaboratorioPage() {
             {/* Herramientas de dibujo */}
             <div className="bg-white dark:bg-zinc-900 rounded-xl shadow-sm border border-gray-200 dark:border-zinc-700 p-4">
               <h3 className="font-semibold text-sm mb-3 flex items-center gap-2">
-                <Grid3x3 className="w-4 h-4 text-red-600" />
+                <Grid3x3 className="w-4 h-4 text-[var(--brand-primary)]" />
                 Herramientas
               </h3>
 
@@ -894,7 +894,7 @@ export default function LayoutLaboratorioPage() {
                   onClick={() => setCurrentTool(currentTool === "VACIO" ? null : "VACIO")}
                   className={`w-full px-3 py-2 rounded-lg border-2 transition flex items-center gap-2 ${
                     currentTool === "VACIO"
-                      ? "border-red-500 bg-red-50 text-red-700"
+                      ? "border-[var(--brand-primary)] bg-[var(--brand-primary)]/10"
                       : "border-gray-300 hover:border-red-300"
                   }`}
                 >

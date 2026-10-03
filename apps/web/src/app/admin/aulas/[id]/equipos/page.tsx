@@ -781,7 +781,7 @@ export default function AsignarEquiposAulaPage() {
             className="bg-white dark:bg-zinc-900 rounded-xl shadow-2xl max-w-md w-full overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="bg-gradient-to-r from-red-600 to-red-700 p-6 text-white">
+            <div className="bg-gradient-to-r from-[var(--brand-primary)] to-[var(--brand-accent)] p-6 text-white">
               <div className="flex items-center justify-between">
                 <h2 className="text-xl font-bold">Información del Equipo</h2>
                 <button

@@ -185,7 +185,7 @@ export default function DadosDeBajaPage() {
           </label>
           <input
             id="buscador"
-            className="w-full border rounded-lg pl-10 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500/30 focus:border-red-500"
+            className="w-full border rounded-lg pl-10 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)]/30 focus:border-[var(--brand-primary)]"
             placeholder="Buscar..."
             value={q}
             onChange={(e) => setQ(e.target.value)}
@@ -280,7 +280,7 @@ export default function DadosDeBajaPage() {
         ) : (
           <div className="overflow-x-auto x-scroll bg-white">
             <table className="w-full text-sm text-gray-700">
-              <thead className="bg-red-600 text-white">
+              <thead className="bg-[var(--brand-primary)] text-white">
                 <tr>
                   <th className="px-4 py-3 text-left font-semibold">Cod. QR</th>
                   <th className="px-4 py-3 text-left font-semibold">Tipo</th>

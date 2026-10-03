@@ -175,7 +175,7 @@ export default function CambiarContrasenaPage() {
                   onChange={(e) =>
                     setFormData({ ...formData, currentPassword: e.target.value })
                   }
-                  className="w-full pl-10 pr-10 py-2.5 border border-gray-300 dark:border-zinc-600 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500 dark:bg-zinc-700 dark:text-white"
+                  className="w-full pl-10 pr-10 py-2.5 border border-gray-300 dark:border-zinc-600 rounded-lg focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-[var(--brand-primary)] dark:bg-zinc-700 dark:text-white"
                   placeholder="Ingresa tu contraseña actual"
                   required
                 />
@@ -208,7 +208,7 @@ export default function CambiarContrasenaPage() {
                   type={showPasswords.new ? 'text' : 'password'}
                   value={formData.newPassword}
                   onChange={(e) => setFormData({ ...formData, newPassword: e.target.value })}
-                  className="w-full pl-10 pr-10 py-2.5 border border-gray-300 dark:border-zinc-600 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500 dark:bg-zinc-700 dark:text-white"
+                  className="w-full pl-10 pr-10 py-2.5 border border-gray-300 dark:border-zinc-600 rounded-lg focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-[var(--brand-primary)] dark:bg-zinc-700 dark:text-white"
                   placeholder="Mínimo 8 caracteres"
                   required
                 />
@@ -246,7 +246,7 @@ export default function CambiarContrasenaPage() {
                   onChange={(e) =>
                     setFormData({ ...formData, confirmPassword: e.target.value })
                   }
-                  className="w-full pl-10 pr-10 py-2.5 border border-gray-300 dark:border-zinc-600 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500 dark:bg-zinc-700 dark:text-white"
+                  className="w-full pl-10 pr-10 py-2.5 border border-gray-300 dark:border-zinc-600 rounded-lg focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-[var(--brand-primary)] dark:bg-zinc-700 dark:text-white"
                   placeholder="Confirma tu nueva contraseña"
                   required
                 />
@@ -278,7 +278,7 @@ export default function CambiarContrasenaPage() {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="flex-1 px-4 py-2.5 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                className="flex-1 px-4 py-2.5 bg-[var(--brand-primary)] text-white rounded-lg hover:bg-[var(--brand-accent)] transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
               >
                 {isSubmitting ? (
                   <>
@@ -299,7 +299,7 @@ export default function CambiarContrasenaPage() {
             <div className="bg-white dark:bg-zinc-800 rounded-xl shadow-2xl p-8 max-w-sm w-full mx-4">
               <div className="flex flex-col items-center">
                 <div className="mb-4">
-                  <Loader2 className="w-12 h-12 text-red-600 animate-spin" />
+                  <Loader2 className="w-12 h-12 text-[var(--brand-primary)] animate-spin" />
                 </div>
                 <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
                   Contraseña actualizada

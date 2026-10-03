@@ -329,7 +329,7 @@ export default function LaboratorioViewPage() {
           <p className="text-gray-500 mb-4">Laboratorio no encontrado</p>
           <Link
             href="/inicio"
-            className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg"
+            className="px-4 py-2 bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white rounded-lg"
           >
             Volver al inicio
           </Link>
@@ -557,7 +557,7 @@ export default function LaboratorioViewPage() {
                   </p>
                   <Link
                     href={`/admin/laboratorios/${labId}/layout`}
-                    className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-sm rounded-lg shadow-sm transition"
+                    className="px-4 py-2 bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white text-sm rounded-lg shadow-sm transition"
                   >
                     Definir layout
                   </Link>
@@ -636,7 +636,7 @@ export default function LaboratorioViewPage() {
 
               {loadingTickets ? (
                 <div className="flex items-center justify-center py-8">
-                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-red-600"></div>
+                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[var(--brand-primary)]"></div>
                 </div>
               ) : tickets.length === 0 ? (
                 <div className="text-center py-8">
@@ -736,7 +736,7 @@ export default function LaboratorioViewPage() {
                 aria-modal="true"
                 onClick={(e) => e.stopPropagation()}
               >
-                <div className="bg-gradient-to-r from-red-600 to-red-700 p-6 text-white">
+                <div className="bg-gradient-to-r from-[var(--brand-primary)] to-[var(--brand-accent)] p-6 text-white">
                   <div className="flex items-center justify-between">
                     <h2 className="text-xl font-bold">Información del Equipo</h2>
                     <button
@@ -934,7 +934,7 @@ export default function LaboratorioViewPage() {
                   <div className="flex items-start justify-between gap-4">
                     <div className="flex-1">
                       <div className="flex items-center gap-3 mb-2">
-                        <FileText className="w-6 h-6 text-red-600 dark:text-red-500" />
+                        <FileText className="w-6 h-6 text-[var(--brand-primary)]" />
                         <h2 className="text-xl font-bold text-gray-900 dark:text-white">
                           {selectedTicket.titulo}
                         </h2>
@@ -1029,7 +1029,7 @@ export default function LaboratorioViewPage() {
                   <div className="mb-4">
                     <Link
                       href={`/tickets/${selectedTicket.id}`}
-                      className="inline-flex items-center gap-2 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition font-medium"
+                      className="inline-flex items-center gap-2 px-4 py-2 bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white rounded-lg transition font-medium"
                     >
                       <FileText className="w-4 h-4" />
                       Ver Detalles Completos

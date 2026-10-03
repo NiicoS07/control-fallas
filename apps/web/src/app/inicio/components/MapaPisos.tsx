@@ -333,7 +333,7 @@ export default function MapaPisos() {
                 </p>
                 <button
                   onClick={() => (window.location.href = `/admin/pisos/${piso.id}/layout`)}
-                  className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-sm rounded-lg shadow-sm transition"
+                  className="px-4 py-2 bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white text-sm rounded-lg shadow-sm transition"
                 >
                   Definir layout del piso
                 </button>
@@ -345,7 +345,7 @@ export default function MapaPisos() {
                 </p>
                 <button
                   onClick={() => (window.location.href = esLab ? "/admin/laboratorios" : "/admin/aulas")}
-                  className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-sm rounded-lg shadow-sm transition"
+                  className="px-4 py-2 bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white text-sm rounded-lg shadow-sm transition"
                 >
                   Asignar {tipoNombre}
                 </button>
@@ -441,7 +441,7 @@ export default function MapaPisos() {
         <p className="text-gray-600 dark:text-gray-300 mb-4">No existen pisos registrados.</p>
         <button
           onClick={() => (window.location.href = "/admin/pisos")}
-          className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
+          className="px-4 py-2 bg-[var(--brand-primary)] text-white rounded-lg hover:bg-[var(--brand-accent)]"
         >
           Crear nuevo piso
         </button>
@@ -550,7 +550,7 @@ export default function MapaPisos() {
                       : `/aulas/${selected.id}`;
                     window.location.href = path;
                   }}
-                  className="w-full px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition font-medium"
+                  className="w-full px-4 py-2 bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white rounded-lg transition font-medium"
                 >
                   Ver detalles completos
                 </button>

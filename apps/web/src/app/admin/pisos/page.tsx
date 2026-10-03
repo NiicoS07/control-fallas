@@ -321,7 +321,7 @@ export default function GestionPisosPage() {
 
             <button
               type="submit"
-              className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+              className="px-4 py-2 bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white rounded-lg shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
               disabled={creating}
             >
               {creating ? "Creando..." : "Crear"}
@@ -335,7 +335,7 @@ export default function GestionPisosPage() {
             <h3 className="font-semibold text-gray-700">Listado de pisos</h3>
             <button
               onClick={() => setSortDesc(!sortDesc)}
-              className="w-8 h-8 flex items-center justify-center rounded-full bg-red-600 hover:bg-red-700 text-white transition shadow-md"
+              className="w-8 h-8 flex items-center justify-center rounded-full bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white transition shadow-md"
               title={sortDesc ? "Ordenar ascendente" : "Ordenar descendente"}
             >
               <ArrowUpDown className="w-4 h-4" />
@@ -405,7 +405,7 @@ export default function GestionPisosPage() {
             ) : (
               <>
                 {/* Encabezado con fondo rojo */}
-                <div className="overflow-x-auto x-scroll rounded-t-xl bg-red-600">
+                <div className="overflow-x-auto x-scroll rounded-t-xl bg-[var(--brand-primary)]">
                   <table className="w-full text-sm" style={{ tableLayout: 'fixed' }}>
                     <colgroup>
                       <col style={{ width: '15%' }} />
@@ -550,7 +550,7 @@ export default function GestionPisosPage() {
               </button>
               <button
                 onClick={handleGuardarCambios}
-                className="px-4 py-2 text-sm bg-red-600 hover:bg-red-700 text-white rounded disabled:opacity-50 disabled:cursor-not-allowed"
+                className="px-4 py-2 text-sm bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white rounded disabled:opacity-50 disabled:cursor-not-allowed"
                 disabled={editing}
               >
                 {editing ? "Guardando..." : "Guardar cambios"}

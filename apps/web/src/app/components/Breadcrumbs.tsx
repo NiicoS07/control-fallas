@@ -64,7 +64,7 @@ export default function Breadcrumbs() {
           <li>
             <Link
               href="/inicio"
-              className="flex items-center text-gray-500 dark:text-gray-400 hover:text-red-700 dark:hover:text-red-400 transition-colors"
+              className="flex items-center text-gray-500 dark:text-gray-400 hover:text-[var(--brand-accent)] dark:hover:text-[var(--brand-accent)] transition-colors"
             >
               <Home className="w-4 h-4" />
             </Link>
@@ -90,7 +90,7 @@ export default function Breadcrumbs() {
                 ) : (
                   <Link
                     href={href}
-                    className="text-gray-500 dark:text-gray-400 hover:text-red-700 dark:hover:text-red-400 transition-colors"
+                    className="text-gray-500 dark:text-gray-400 hover:text-[var(--brand-accent)] dark:hover:text-[var(--brand-accent)] transition-colors"
                   >
                     {name}
                   </Link>

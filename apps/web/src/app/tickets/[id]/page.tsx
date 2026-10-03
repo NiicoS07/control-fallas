@@ -184,7 +184,7 @@ export default function DetalleTicketPage() {
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-screen">
-        <Loader2 className="w-8 h-8 animate-spin text-red-600 dark:text-red-400" />
+        <Loader2 className="w-8 h-8 animate-spin text-[var(--brand-primary)] " />
       </div>
     );
   }
@@ -202,7 +202,7 @@ export default function DetalleTicketPage() {
           </p>
           <button
             onClick={() => router.back()}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition"
+            className="inline-flex items-center gap-2 px-4 py-2 bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white rounded-lg transition"
           >
             <ArrowLeft className="w-4 h-4" />
             Volver
@@ -218,7 +218,7 @@ export default function DetalleTicketPage() {
       <div className="mb-6">
         <button
           onClick={() => router.back()}
-          className="inline-flex items-center gap-2 text-gray-600 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-400 transition mb-4"
+          className="inline-flex items-center gap-2 text-gray-600 dark:text-gray-400 hover:text-[var(--brand-accent)] dark:hover:text-[var(--brand-accent)] transition mb-4"
         >
           <ArrowLeft className="w-4 h-4" />
           Volver
@@ -257,7 +257,7 @@ export default function DetalleTicketPage() {
               {ticket.laboratorioId ? (
                 <Link
                   href={`/laboratorios/${ticket.laboratorioId}`}
-                  className="text-gray-900 dark:text-white hover:text-red-600 dark:hover:text-red-400 hover:underline transition"
+                  className="text-gray-900 dark:text-white hover:text-[var(--brand-accent)] dark:hover:text-[var(--brand-accent)] hover:underline transition"
                 >
                   {ticket.ubicacion}
                 </Link>
