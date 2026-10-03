@@ -280,7 +280,7 @@ export default function DadosDeBajaPage() {
         ) : (
           <div className="overflow-x-auto x-scroll bg-white">
             <table className="w-full text-sm text-gray-700">
-              <thead className="bg-[var(--brand-primary)] text-white">
+              <thead className="bg-red-600 text-white">
                 <tr>
                   <th className="px-4 py-3 text-left font-semibold">Cod. QR</th>
                   <th className="px-4 py-3 text-left font-semibold">Tipo</th>

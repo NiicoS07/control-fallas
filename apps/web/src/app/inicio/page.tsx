@@ -33,7 +33,7 @@ export default function InicioPage() {
             Reparado
           </span>
           <span className="flex items-center gap-1">
-            <span className="w-3 h-3 rounded-full bg-[var(--brand-primary)]"></span>
+            <span className="w-3 h-3 rounded-full bg-red-600"></span>
             Falla Reportada
           </span>
         </div>

@@ -73,7 +73,7 @@ interface EstadisticasData {
   }>;
 }
 
-const COLORS = ['var(--brand-primary)', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6'];
+const COLORS = ['#ef4444', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6'];
 
 type ModalVariant = "default" | "danger" | "success";
 
@@ -643,8 +643,8 @@ export default function EstadisticasPage() {
               />
                 <Bar
                   dataKey="cantidad"
-                  fill="var(--brand-primary)"
-                  activeBar={{ fill: 'var(--brand-primary)', opacity: 0.9 }}
+                  fill="#ef4444"
+                  activeBar={{ fill: '#ef4444', opacity: 0.9 }}
                   name="Tickets"
                 />
                 </BarChart>
