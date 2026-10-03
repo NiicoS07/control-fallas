@@ -4,7 +4,7 @@
  *  - tenant_default (INACAP) and its already-activated users become ACTIVE
  *    (the migration defaults them to PREPARATION / INVITED, which blocks login);
  *  - DUOC is provisioned from the INACAP catalog;
- *  - one ADMIN per institution and one platform SUPERADMIN, all with a known
+ *  - one ADMIN and one SOPORTE_TECNICO per institution and one platform SUPERADMIN, all with a known
  *    demo password.
  * Everything runs in one transaction. Usage (from repo root, DATABASE_URL set):
  *   npx tsx prisma/reconcile-demo-users.ts
@@ -22,8 +22,14 @@ const prisma = new PrismaClient();
 const DEMO_PASSWORD = process.env.DEMO_PASSWORD ?? '1234';
 const SUPERADMIN_EMAIL = process.env.SUPERADMIN_EMAIL ?? 'nicolas.esparza296@gmail.com';
 const INSTITUTIONS = [
-  { id: DEFAULT_TENANT_ID, slug: 'inacap', nombre: 'INACAP', adminEmail: 'admin@inacapmail.cl', adminRut: '11111111-1' },
-  { id: null, slug: 'duoc', nombre: 'DUOC UC', adminEmail: 'admin@duocmail.cl', adminRut: '22222222-2' },
+  {
+    id: DEFAULT_TENANT_ID, slug: 'inacap', nombre: 'INACAP', adminEmail: 'admin@inacapmail.cl', adminRut: '11111111-1',
+    supportEmail: 'soporte01@inacapmail.cl', supportRut: '11111111-2',
+  },
+  {
+    id: null, slug: 'duoc', nombre: 'DUOC UC', adminEmail: 'admin@duocmail.cl', adminRut: '22222222-2',
+    supportEmail: 'soporte01@duocmail.cl', supportRut: '22222222-3',
+  },
 ] as const;
 
 async function main() {
@@ -80,6 +86,20 @@ async function main() {
         create: { userId: admin.id, passwordHash, passwordChangedAt: now },
       });
       await tx.tenant.update({ where: { id: tenant.id }, data: { primaryAdminId: admin.id } });
+
+      const support = await tx.usuario.upsert({
+        where: { email: inst.supportEmail },
+        update: { tenantId: tenant.id, rol: RolUsuario.SOPORTE_TECNICO, accountState: UserAccountState.ACTIVE, emailVerificado: true, activo: true },
+        create: {
+          tenantId: tenant.id, email: inst.supportEmail, rol: RolUsuario.SOPORTE_TECNICO, nombre: 'Soporte', apellido: inst.nombre,
+          rut: inst.supportRut, telefono: '900000000', emailVerificado: true, activo: true, accountState: UserAccountState.ACTIVE,
+        },
+      });
+      await tx.authCredential.upsert({
+        where: { userId: support.id },
+        update: { passwordHash, passwordChangedAt: now, credentialVersion: { increment: 1 } },
+        create: { userId: support.id, passwordHash, passwordChangedAt: now },
+      });
     }
 
     // Users that were already usable before the lifecycle migration.
