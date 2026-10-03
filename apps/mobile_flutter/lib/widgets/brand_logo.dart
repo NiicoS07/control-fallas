@@ -87,8 +87,7 @@ class _BrandLogoState extends State<BrandLogo> {
     });
   }
 
-  Widget _fallback() =>
-      Icon(Icons.build_circle, size: widget.size, color: widget.fallbackColor);
+  Widget _fallback() => ControlFallasSymbol(size: widget.size);
 
   @override
   Widget build(BuildContext context) {
@@ -116,6 +115,35 @@ class _BrandLogoState extends State<BrandLogo> {
           errorBuilder: (context, error, stackTrace) => _fallback(),
         );
       },
+    );
+  }
+}
+
+/// Símbolo de Control de Fallas (kit de marca en apps/web/public/brand):
+/// variante "original" en tema claro y "sobre oscuro" en tema oscuro.
+class ControlFallasSymbol extends StatelessWidget {
+  final double size;
+
+  const ControlFallasSymbol({super.key, required this.size});
+
+  static String _svg({required String square, required String accent}) =>
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">'
+      '<rect width="120" height="120" rx="28" fill="$square"/>'
+      '<rect x="20" y="22" width="66" height="34" rx="17" fill="#FFFFFF"/>'
+      '<rect x="34" y="64" width="66" height="34" rx="17" fill="$accent"/>'
+      '</svg>';
+
+  static final _light = _svg(square: '#1D3A6B', accent: '#9CC3F5');
+  static final _dark = _svg(square: '#2F5FB8', accent: '#BBD6FA');
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return SvgPicture.string(
+      dark ? _dark : _light,
+      width: size,
+      height: size,
+      semanticsLabel: 'Control de Fallas',
     );
   }
 }

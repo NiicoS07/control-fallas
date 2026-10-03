@@ -1,5 +1,6 @@
 ﻿import React, { useState } from 'react';
-import { Eye, EyeOff, Fingerprint, LogIn } from 'lucide-react';
+import { Eye, EyeOff, LogIn } from 'lucide-react';
+import ControlFallasSymbol from '../components/ControlFallasSymbol';
 import { invoke } from '../lib/ipc';
 import type { Branding } from '../App';
 
@@ -10,7 +11,10 @@ interface LoginScreenProps {
 }
 
 function LoginScreen({ onLogin, notice, branding }: LoginScreenProps) {
-  const brandName = branding?.displayName || 'Institución';
+  // El login es global: siempre marca genérica. La de la institución solo se
+  // muestra en el aviso de institución suspendida (marca guardada).
+  const brandName = 'Control de Fallas';
+  const tenantName = branding?.displayName || 'Institución';
   const [formData, setFormData] = useState({
     username: '',
     password: '',
@@ -45,8 +49,8 @@ function LoginScreen({ onLogin, notice, branding }: LoginScreenProps) {
     <section className="relative min-h-screen w-full overflow-hidden bg-gray-100">
       <div className="absolute inset-0">
         <div className="absolute inset-0 bg-gradient-to-br from-gray-100 via-white to-gray-200" />
-        <div className="pointer-events-none absolute -top-28 left-1/4 h-96 w-96 rounded-full bg-red-400/15 blur-3xl" />
-        <div className="pointer-events-none absolute bottom-[-20%] right-1/5 h-[28rem] w-[28rem] rounded-full bg-red-300/10 blur-3xl" />
+        <div className="pointer-events-none absolute -top-28 left-1/4 h-96 w-96 rounded-full bg-[#9CC3F5]/25 blur-3xl" />
+        <div className="pointer-events-none absolute bottom-[-20%] right-1/5 h-[28rem] w-[28rem] rounded-full bg-[#2F5FB8]/10 blur-3xl" />
       </div>
 
       <div className="relative z-10 mx-auto flex min-h-screen w-full max-w-6xl flex-col items-center justify-center px-6 py-16">
@@ -54,14 +58,13 @@ function LoginScreen({ onLogin, notice, branding }: LoginScreenProps) {
         <div className="grid w-full max-w-5xl gap-8 lg:grid-cols-[1.05fr_0.95fr]">
           <div className="flex h-full flex-col justify-between rounded-3xl border border-gray-200 bg-white/85 p-8 text-gray-700 shadow-xl">
             <div>
-              <span className="inline-flex items-center gap-2 rounded-full border border-red-100 bg-red-50 px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em] text-red-600">
-                {branding?.logoUrl ? (
-                  <img src={branding.logoUrl} alt={brandName} className="h-4 w-4 object-contain" />
-                ) : (
-                  <Fingerprint className="h-4 w-4" />
-                )}
-                {brandName}
-              </span>
+              <div className="flex items-center gap-3">
+                <ControlFallasSymbol className="h-12 w-12" />
+                <div>
+                  <p className="text-lg font-semibold text-[#0F1F3D]">{brandName}</p>
+                  <p className="text-xs text-[#5B6B66]">Gestión de incidencias en laboratorios</p>
+                </div>
+              </div>
               <h1 className="mt-6 text-3xl font-semibold leading-tight text-gray-900 lg:text-4xl">
                 Controla el estado de tu laboratorio sin perder tiempo.
               </h1>
@@ -73,7 +76,7 @@ function LoginScreen({ onLogin, notice, branding }: LoginScreenProps) {
 
             <div className="mt-8 space-y-4 text-sm text-gray-600">
               <div className="flex items-start gap-3 rounded-2xl border border-gray-200 bg-white/80 px-4 py-3 shadow-sm">
-                <div className="mt-1 h-2 w-2 rounded-full bg-red-400" />
+                <div className="mt-1 h-2 w-2 rounded-full bg-[#2F5FB8]" />
                 <div>
                   <p className="font-semibold text-gray-800">Sincronización en tiempo real</p>
                   <p className="text-gray-500">
@@ -82,7 +85,7 @@ function LoginScreen({ onLogin, notice, branding }: LoginScreenProps) {
                 </div>
               </div>
               <div className="flex items-start gap-3 rounded-2xl border border-gray-200 bg-white/80 px-4 py-3 shadow-sm">
-                <div className="mt-1 h-2 w-2 rounded-full bg-red-400" />
+                <div className="mt-1 h-2 w-2 rounded-full bg-[#2F5FB8]" />
                 <div>
                   <p className="font-semibold text-gray-800">Reportes más claros</p>
                   <p className="text-gray-500">
@@ -95,7 +98,7 @@ function LoginScreen({ onLogin, notice, branding }: LoginScreenProps) {
 
           <div className="rounded-3xl border border-gray-200 bg-white p-8 shadow-xl">
             <div className="mb-8">
-              <div className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-red-600 to-red-500 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-white shadow-md">
+              <div className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#1D3A6B] to-[#2F5FB8] px-3 py-1 text-xs font-semibold uppercase tracking-wider text-white shadow-md">
                 Acceso docente
               </div>
               <h2 className="mt-4 text-2xl font-semibold text-gray-900">Inicia sesión para continuar</h2>
@@ -117,7 +120,7 @@ function LoginScreen({ onLogin, notice, branding }: LoginScreenProps) {
                   placeholder="ssu_lab401"
                   required
                   disabled={isLoading}
-                  className="w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm font-medium text-gray-900 placeholder:text-gray-400 shadow-sm transition focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-500/30 disabled:opacity-60"
+                  className="w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm font-medium text-gray-900 placeholder:text-gray-400 shadow-sm transition focus:border-[#2F5FB8] focus:outline-none focus:ring-2 focus:ring-[#2F5FB8]/30 disabled:opacity-60"
                 />
               </div>
 
@@ -133,7 +136,7 @@ function LoginScreen({ onLogin, notice, branding }: LoginScreenProps) {
                     onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                     required
                     disabled={isLoading}
-                    className="w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 pr-12 text-sm font-medium text-gray-900 placeholder:text-gray-400 shadow-sm transition focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-500/30 disabled:opacity-60"
+                    className="w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 pr-12 text-sm font-medium text-gray-900 placeholder:text-gray-400 shadow-sm transition focus:border-[#2F5FB8] focus:outline-none focus:ring-2 focus:ring-[#2F5FB8]/30 disabled:opacity-60"
                   />
                   <button
                     type="button"
@@ -151,8 +154,8 @@ function LoginScreen({ onLogin, notice, branding }: LoginScreenProps) {
                   {error || notice}
                   {notice && branding?.availability === 'SUSPENDED' && (
                     <div className="mt-2 flex items-center gap-2 text-xs text-red-600">
-                      {branding.logoUrl && <img src={branding.logoUrl} alt={brandName} className="h-6 w-6 object-contain" />}
-                      <span>{brandName}{branding.offline ? ' — sin conexión, mostrando marca guardada' : ''}</span>
+                      {branding.logoUrl && <img src={branding.logoUrl} alt={tenantName} className="h-6 w-6 object-contain" />}
+                      <span>{tenantName}{branding.offline ? ' — sin conexión, mostrando marca guardada' : ''}</span>
                     </div>
                   )}
                 </div>
@@ -161,7 +164,7 @@ function LoginScreen({ onLogin, notice, branding }: LoginScreenProps) {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-red-600 to-red-500 px-4 py-3 text-sm font-semibold text-white shadow-lg transition hover:from-red-500 hover:to-red-600 focus:outline-none focus:ring-2 focus:ring-red-500/40 focus:ring-offset-2 focus:ring-offset-white disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#1D3A6B] to-[#2F5FB8] px-4 py-3 text-sm font-semibold text-white shadow-lg transition hover:from-[#2F5FB8] hover:to-[#1D3A6B] focus:outline-none focus:ring-2 focus:ring-[#2F5FB8]/40 focus:ring-offset-2 focus:ring-offset-white disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {isLoading ? (
                   <>

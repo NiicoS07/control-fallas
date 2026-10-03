@@ -98,8 +98,9 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final textTheme = Theme.of(context).textTheme;
-    // Ticket 8: color/logo/nombre de marca de la institución.
-    final branding = context.watch<BrandingProvider>().snapshot;
+    // El login es global (cualquier institución entra aquí), así que siempre
+    // muestra la marca genérica; la de la institución se aplica tras entrar.
+    const branding = BrandingProvider.fallback;
 
     return Scaffold(
       backgroundColor: palette.background,
@@ -131,7 +132,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Sistema de Soporte Técnico',
+                        'Gestión de incidencias en laboratorios',
                         style: textTheme.bodyLarge?.copyWith(
                           color: palette.mutedForeground,
                         ),

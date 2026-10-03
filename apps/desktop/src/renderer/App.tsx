@@ -14,8 +14,11 @@ export interface Branding {
 
 function applyBranding(branding: Branding | null) {
   const root = document.documentElement.style;
+  // Sin sesión (login global) se vuelve a los colores genéricos del CSS.
   if (branding?.primaryColor) root.setProperty('--color-primary', branding.primaryColor);
+  else root.removeProperty('--color-primary');
   if (branding?.accentColor) root.setProperty('--color-primary-hover', branding.accentColor);
+  else root.removeProperty('--color-primary-hover');
 }
 
 interface User {
@@ -39,7 +42,6 @@ function App() {
     try {
       const snapshot = await window.controlFallas.invoke('tenant.branding.get') as Branding;
       setBranding(snapshot);
-      applyBranding(snapshot);
     } catch (error) {
       console.error('Error al obtener la marca del tenant:', error);
     }
@@ -69,8 +71,9 @@ function App() {
 
   useEffect(() => window.controlFallas.onBrandingUpdated((snapshot) => {
     setBranding(snapshot as Branding);
-    applyBranding(snapshot as Branding);
   }), []);
+
+  useEffect(() => applyBranding(user ? branding : null), [user, branding]);
 
   useEffect(() => window.controlFallas.onSessionRevoked((reason) => {
     setUser(null);
