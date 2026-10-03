@@ -40,6 +40,14 @@ class ApiService {
   Map<String, dynamic>? _realtimeConfigCache;
   DateTime? _realtimeConfigFetchedAt;
 
+  // La API responde `{data, meta}`; las pantallas consumen solo `data`.
+  dynamic _unwrap(String body) {
+    final decoded = jsonDecode(body);
+    return decoded is Map && decoded.containsKey('data') && decoded.containsKey('meta')
+        ? decoded['data']
+        : decoded;
+  }
+
   String _idempotencyKey() {
     final random = Random.secure();
     final bytes = List<int>.generate(16, (_) => random.nextInt(256));
@@ -119,8 +127,13 @@ class ApiService {
           await saveToken(session['accessToken'] as String);
         }
 
+        final user = data['user'] as Map<String, dynamic>?;
         await saveUserInfo({
           'id': session['principalId'],
+          'email': user?['email'] ?? email,
+          'nombre': user?['nombre'],
+          'apellido': user?['apellido'],
+          'rol': data['role'],
           'role': data['role'],
           'tenantSlug': data['tenantSlug'],
           'authEpoch': session['authEpoch'],
@@ -431,7 +444,7 @@ class ApiService {
       );
 
       if (response.statusCode == 200) {
-        return jsonDecode(response.body);
+        return _unwrap(response.body);
       } else {
         throw Exception('Error al obtener tickets: ${response.statusCode}');
       }
@@ -449,7 +462,7 @@ class ApiService {
       );
 
       if (response.statusCode == 200) {
-        return jsonDecode(response.body);
+        return _unwrap(response.body);
       } else {
         throw Exception('Error al obtener equipo: ${response.statusCode}');
       }
@@ -471,7 +484,7 @@ class ApiService {
       );
 
       if (response.statusCode == 200) {
-        return jsonDecode(response.body);
+        return _unwrap(response.body);
       } else {
         // Si no es JSON, mostrar el error HTML truncado
         String errorMsg = 'Error al obtener equipo: ${response.statusCode}';
@@ -503,7 +516,7 @@ class ApiService {
       );
 
       if (response.statusCode == 200) {
-        return jsonDecode(response.body);
+        return _unwrap(response.body);
       } else {
         throw Exception('Error al actualizar estado: ${response.statusCode}');
       }
@@ -525,7 +538,7 @@ class ApiService {
       );
 
       if (response.statusCode == 200 || response.statusCode == 201) {
-        return jsonDecode(response.body);
+        return _unwrap(response.body);
       } else {
         final errorData = jsonDecode(response.body);
         throw Exception(
@@ -547,7 +560,7 @@ class ApiService {
       );
 
       if (response.statusCode == 200) {
-        return jsonDecode(response.body);
+        return _unwrap(response.body);
       } else {
         final errorData = jsonDecode(response.body);
         // error is { code, message }, not a plain string — grab .message so
@@ -572,7 +585,7 @@ class ApiService {
       );
 
       if (response.statusCode == 200) {
-        return jsonDecode(response.body);
+        return _unwrap(response.body);
       } else {
         final errorData = jsonDecode(response.body);
         throw Exception(
@@ -605,7 +618,7 @@ class ApiService {
       );
 
       if (response.statusCode == 200) {
-        return jsonDecode(response.body);
+        return _unwrap(response.body);
       } else {
         String errorMsg = 'Error al cerrar ticket: ${response.statusCode}';
         try {
@@ -630,7 +643,7 @@ class ApiService {
       );
 
       if (response.statusCode == 200) {
-        return jsonDecode(response.body);
+        return _unwrap(response.body);
       } else {
         throw Exception('Error al obtener laboratorio: ${response.statusCode}');
       }
@@ -648,7 +661,7 @@ class ApiService {
       );
 
       if (response.statusCode == 200) {
-        return jsonDecode(response.body);
+        return _unwrap(response.body);
       } else {
         throw Exception('Error al obtener pisos: ${response.statusCode}');
       }
@@ -672,7 +685,7 @@ class ApiService {
       );
 
       if (response.statusCode == 200) {
-        return jsonDecode(response.body);
+        return _unwrap(response.body);
       } else {
         String errorMsg = 'Error al actualizar estado del equipo';
         try {
@@ -703,7 +716,7 @@ class ApiService {
       );
 
       if (response.statusCode == 200) {
-        return jsonDecode(response.body);
+        return _unwrap(response.body);
       } else {
         String errorMsg = 'Error al iniciar reparación';
         try {
@@ -737,7 +750,7 @@ class ApiService {
       );
 
       if (response.statusCode == 200) {
-        return jsonDecode(response.body);
+        return _unwrap(response.body);
       } else {
         String errorMsg = 'Error al iniciar reparación del equipo';
         try {
@@ -772,7 +785,7 @@ class ApiService {
       );
 
       if (response.statusCode == 200) {
-        return jsonDecode(response.body);
+        return _unwrap(response.body);
       } else {
         String errorMsg = 'Error al marcar equipo como resuelto';
         try {

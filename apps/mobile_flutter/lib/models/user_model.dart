@@ -16,15 +16,17 @@ class User {
   factory User.fromJson(Map<String, dynamic> json) {
     // El backend puede devolver: {id, email, name, rol}
     // Necesitamos extraer nombre y apellido de 'name' si no vienen separados
-    String nombreCompleto = json['name'] ?? '';
-    List<String> partesNombre = nombreCompleto.split(' ');
+    String nombreCompleto = (json['name'] ?? '').toString().trim();
+    List<String> partesNombre = nombreCompleto.isEmpty ? [] : nombreCompleto.split(RegExp(r'\s+'));
+    final nombre = (json['nombre'] ?? '').toString().trim();
 
     return User(
       id: json['id'].toString(), // Asegurar que siempre sea String
       email: json['email'] ?? '',
-      nombre: json['nombre'] ?? (partesNombre.isNotEmpty ? partesNombre.first : 'Usuario'),
+      // Nunca vacío: la UI usa nombre[0] para el avatar.
+      nombre: nombre.isNotEmpty ? nombre : (partesNombre.isNotEmpty ? partesNombre.first : 'Usuario'),
       apellido: json['apellido'] ?? (partesNombre.length > 1 ? partesNombre.skip(1).join(' ') : ''),
-      rol: json['rol'] ?? 'TECNICO',
+      rol: json['rol'] ?? json['role'] ?? 'TECNICO',
     );
   }
 

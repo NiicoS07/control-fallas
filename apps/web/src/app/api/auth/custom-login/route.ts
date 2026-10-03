@@ -58,7 +58,12 @@ export async function POST(request: NextRequest) {
       });
       await tx.usuario.update({ where: { id: user.id }, data: { ultimoAcceso: new Date() } });
       return successOutcome(
-        { session, tenantSlug: tenant.slug, role: user.rol },
+        {
+          session,
+          tenantSlug: tenant.slug,
+          role: user.rol,
+          user: { email: user.email, nombre: user.nombre, apellido: user.apellido },
+        },
         context.meta,
       );
     },
