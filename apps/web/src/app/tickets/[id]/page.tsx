@@ -1,7 +1,7 @@
 "use client";
 import { apiFetch } from "@/lib/api/client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -20,6 +20,8 @@ import {
   Eye
 } from "lucide-react";
 import { TipoIcon } from "@/components/ui/TipoIcon";
+import { useRealtimeTicketDetail } from "@/hooks/useRealtimeTicket";
+import ChatTicket from "./ChatTicket";
 
 interface Equipo {
   id: number;
@@ -46,6 +48,7 @@ interface ItemEquipo {
 interface Comentario {
   id: number;
   mensaje: string;
+  autorId: string;
   autorNombre: string;
   autorTipo: string;
   createdAt: string;
@@ -93,31 +96,68 @@ export default function DetalleTicketPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    async function fetchTicket() {
-      try {
-        setLoading(true);
-        setError(null);
-        const response = await apiFetch(`/api/tickets/${ticketId}`);
+  // Un solo refetch en vuelo a la vez: los eventos pueden llegar en ráfaga
+  // (un comentario y un cambio de estado seguidos) y dos respuestas fuera de
+  // orden dejarían la ficha con datos viejos.
+  const refetchEnVueloRef = useRef(false);
+  const refetchPendienteRef = useRef(false);
 
-        if (!response.ok) {
-          throw new Error('No se pudo cargar el ticket');
-        }
+  /**
+   * `silencioso` es la recarga que dispara un evento de tiempo real: no toca
+   * `loading`, así que el chat no se desmonta y no se pierde ni el texto a
+   * medio escribir ni la posición del scroll.
+   */
+  const cargarTicket = useCallback(async (silencioso = false) => {
+    if (!ticketId) return;
+    if (silencioso && refetchEnVueloRef.current) {
+      refetchPendienteRef.current = true;
+      return;
+    }
 
-        const data = await response.json();
-        setTicket(data);
-      } catch (err: any) {
-        console.error('Error al cargar ticket:', err);
+    refetchEnVueloRef.current = true;
+    try {
+      if (!silencioso) setLoading(true);
+      setError(null);
+      const response = await apiFetch(`/api/tickets/${ticketId}`);
+
+      if (!response.ok) {
+        throw new Error('No se pudo cargar el ticket');
+      }
+
+      const data = await response.json();
+      setTicket(data);
+    } catch (err: any) {
+      console.error('Error al cargar ticket:', err);
+      if (!silencioso) {
         setError(err.message || 'Error al cargar el ticket');
-      } finally {
-        setLoading(false);
+      }
+    } finally {
+      if (!silencioso) setLoading(false);
+      refetchEnVueloRef.current = false;
+      if (refetchPendienteRef.current) {
+        refetchPendienteRef.current = false;
+        void cargarTicket(true);
       }
     }
-
-    if (ticketId) {
-      fetchTicket();
-    }
   }, [ticketId]);
+
+  useEffect(() => {
+    void cargarTicket();
+  }, [cargarTicket]);
+
+  // RF024: comentarios y cambios de estado del ticket, en vivo.
+  const ticketIdNumerico = Number(Array.isArray(ticketId) ? ticketId[0] : ticketId);
+  const esIdValido = Number.isInteger(ticketIdNumerico) && ticketIdNumerico > 0;
+
+  const alLlegarEvento = useCallback(
+    (data: any) => {
+      console.log('🔔 Detalle de ticket: evento recibido, recargando...', data);
+      void cargarTicket(true);
+    },
+    [cargarTicket],
+  );
+
+  useRealtimeTicketDetail(esIdValido ? ticketIdNumerico : null, alLlegarEvento);
 
   const getEstadoBadge = (estado: string) => {
     switch (estado) {
@@ -573,6 +613,15 @@ export default function DetalleTicketPage() {
           </div>
         );
       })()}
+
+      {/* Chat en vivo con el docente / soporte (RF024) */}
+      {esIdValido && (
+        <ChatTicket
+          ticketId={ticketIdNumerico}
+          comentarios={ticket.comentarios ?? []}
+          onComentarioEnviado={() => void cargarTicket(true)}
+        />
+      )}
     </div>
   );
 }
