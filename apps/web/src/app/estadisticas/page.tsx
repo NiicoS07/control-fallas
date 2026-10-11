@@ -1,5 +1,6 @@
 "use client";
 import { apiFetch } from "@/lib/api/client";
+import { fechaParaNombreArchivo } from "@/lib/fechas";
 
 import { useEffect, useState, type ReactNode } from "react";
 import {
@@ -325,7 +326,8 @@ export default function EstadisticasPage() {
       a.href = url;
       a.download = nombreArchivoDeRespuesta(
         response,
-        `reporte-tickets-${new Date().toISOString().split('T')[0]}.${formato}`,
+        // Mismo día chileno que arma la API, por si no viene el nombre.
+        `reporte-tickets-${fechaParaNombreArchivo()}.${formato}`,
       );
       document.body.appendChild(a);
       a.click();

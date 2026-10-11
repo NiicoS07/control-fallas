@@ -19,6 +19,7 @@ import {
   resolveFormatoExport,
   type FormatoExport,
 } from '@/lib/export/csv';
+import { filtroRangoFechas, formatearFechaHora } from '@/lib/fechas';
 
 const corsHeaders = {
   'Access-Control-Allow-Methods': 'GET, OPTIONS',
@@ -65,20 +66,12 @@ export async function GET(req: NextRequest) {
       where.estado = estado;
     }
 
-    if (fechaInicio || fechaFin) {
-      where.createdAt = {};
-      if (fechaInicio) {
-        const startDate = new Date(fechaInicio);
-        // cubrir todo el día de inicio
-        startDate.setUTCHours(0, 0, 0, 0);
-        where.createdAt.gte = startDate;
-      }
-      if (fechaFin) {
-        const endDate = new Date(fechaFin);
-        // cubrir todo el día de fin
-        endDate.setUTCHours(23, 59, 59, 999);
-        where.createdAt.lte = endDate;
-      }
+    // Los días son chilenos, no UTC: `fechaInicio=fechaFin=2026-10-10` trae
+    // exactamente lo del 10 de octubre en hora de Chile. Si el parámetro trae
+    // hora, se respeta.
+    const rango = filtroRangoFechas(fechaInicio, fechaFin);
+    if (rango) {
+      where.createdAt = rango;
     }
 
     // Obtener tickets con toda la información necesaria
@@ -184,7 +177,7 @@ function generatePDF(tickets: any[], headers: Record<string, string>) {
 
   doc.setFontSize(10);
   doc.setFont('helvetica', 'normal');
-  doc.text(`Generado: ${new Date().toLocaleString('es-CL')}`, pageWidth / 2, y, { align: 'center' });
+  doc.text(`Generado: ${formatearFechaHora(new Date())}`, pageWidth / 2, y, { align: 'center' });
   y += 12;
 
   doc.setFontSize(9);
@@ -249,13 +242,13 @@ function generatePDF(tickets: any[], headers: Record<string, string>) {
     doc.setFont('helvetica', 'bold');
     doc.text('Reportado:', margin, y);
     doc.setFont('helvetica', 'normal');
-    doc.text(new Date(ticket.createdAt).toLocaleString('es-CL'), margin + 25, y);
+    doc.text(formatearFechaHora(ticket.createdAt), margin + 25, y);
 
     if (ticket.fechaCierre) {
       doc.setFont('helvetica', 'bold');
       doc.text('Cerrado:', margin + 80, y);
       doc.setFont('helvetica', 'normal');
-      doc.text(new Date(ticket.fechaCierre).toLocaleString('es-CL'), margin + 100, y);
+      doc.text(formatearFechaHora(ticket.fechaCierre), margin + 100, y);
     }
 
     y += 8;

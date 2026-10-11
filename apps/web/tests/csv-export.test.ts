@@ -134,7 +134,9 @@ test('un parámetro presente pero vacío se trata como ausente, igual que antes'
 });
 
 test('el nombre del archivo lleva institución y fecha, y no rompe la cabecera', () => {
-  const hoy = new Date().toISOString().split('T')[0];
+  // El día es el chileno, no el del proceso: `en-CA` con la zona da el mismo
+  // `YYYY-MM-DD` sin pasar por el helper que se está probando.
+  const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(new Date());
   assert.equal(nombreArchivoExport('reporte-tickets', 'inacap', 'csv'), `reporte-tickets-inacap-${hoy}.csv`);
   assert.equal(nombreArchivoExport('reporte-tickets', null, 'xlsx'), `reporte-tickets-${hoy}.xlsx`);
   // Nada que pueda cerrar el `filename="..."` sobrevive al armado.
@@ -172,6 +174,38 @@ test('el CSV y el XLSX de tickets comparten exactamente las mismas columnas', ()
 
   assert.deepEqual(Object.keys(filaXlsx), headers);
   assert.deepEqual(filaCsv, headers.map((header) => filaXlsx[header]));
+});
+
+test('las fechas de las columnas salen en hora de Chile, no en la del proceso', () => {
+  // `2026-10-01T12:00:00Z` son las 09:00 en Chile; corriendo en UTC antes salía
+  // `01-10-2026, 12:00:00`. El detalle del formato se prueba en `fechas.test.ts`.
+  const [fila] = filasParaCsv(COLUMNAS_TICKETS, [TICKET_DE_PRUEBA]);
+  const headers = encabezados(COLUMNAS_TICKETS);
+  assert.equal(fila[headers.indexOf('Fecha Reporte')], '01-10-2026, 09:00:00');
+  assert.equal(fila[headers.indexOf('Fecha Actualización')], '02-10-2026, 09:00:00');
+  // Sin fecha de cierre sigue saliendo el `N/A` de siempre.
+  assert.equal(fila[headers.indexOf('Fecha Cierre')], 'N/A');
+});
+
+test('la fecha chilena llega igual al XLSX, leída del archivo', () => {
+  // Ida y vuelta sobre el libro real: el XLSX y el CSV salen de las mismas
+  // columnas, así que lo que se comprueba acá es que la celda viaja sin que
+  // SheetJS la reinterprete como fecha del proceso.
+  const headers = encabezados(COLUMNAS_TICKETS);
+  const ws = XLSX.utils.json_to_sheet(filasParaXlsx(COLUMNAS_TICKETS, [TICKET_DE_PRUEBA]), {
+    header: headers,
+  });
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Tickets');
+  const buffer = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+
+  const leido = XLSX.read(buffer, { type: 'buffer' });
+  const filas = XLSX.utils.sheet_to_json<string[]>(leido.Sheets[leido.SheetNames[0]], {
+    header: 1,
+    raw: true,
+    blankrows: false,
+  });
+  assert.equal(filas[1][headers.indexOf('Fecha Reporte')], '01-10-2026, 09:00:00');
 });
 
 test('una fila de ticket con comillas y saltos de línea queda en un registro bien formado', () => {

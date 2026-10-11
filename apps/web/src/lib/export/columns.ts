@@ -9,6 +9,8 @@
  * tests puedan armar filas de prueba y comparar la salida.
  */
 
+import { formatearFechaHora } from '@/lib/fechas';
+
 export type ExportColumn<T> = {
   /** Encabezado, tal cual sale en el XLSX y en la primera línea del CSV. */
   header: string;
@@ -98,7 +100,8 @@ export type HistorialEquipoExport = {
 
 function fechaLocal(valor: FechaExport | undefined, siNoHay = 'N/A'): string {
   if (!valor) return siNoHay;
-  return new Date(valor).toLocaleString('es-CL');
+  // En hora de Chile, no en la del proceso: el servidor corre en UTC.
+  return formatearFechaHora(valor);
 }
 
 /** Descripción de un equipo: tipo, marca y modelo. */
