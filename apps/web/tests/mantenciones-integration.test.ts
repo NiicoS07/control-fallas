@@ -1,0 +1,390 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { config as loadEnv } from 'dotenv';
+
+const testDir = path.dirname(fileURLToPath(import.meta.url));
+loadEnv({ path: path.resolve(testDir, '../.env.local') });
+loadEnv({ path: path.resolve(testDir, '../.env') });
+
+import { ClaseMantencion, RolUsuario, TenantStatus, UserAccountState } from '@prisma/client';
+import { NextRequest } from 'next/server';
+import { issueAccessSession } from '../src/lib/auth/session';
+import { prisma } from '../src/lib/prisma';
+import { GET as listMaintenance, POST as createMaintenance } from '../src/app/api/mantenciones/route';
+import { DELETE as deleteMaintenance, PUT as updateMaintenance } from '../src/app/api/mantenciones/[id]/route';
+import { GET as getSummary } from '../src/app/api/mantenciones/resumen/route';
+import {
+  GET as listCategories,
+  POST as createCategory,
+} from '../src/app/api/admin/categorias-mantencion/route';
+
+type Actor = { id: string; token: string };
+
+async function createUser(tenantId: string, rol: RolUsuario, suffix: string): Promise<Actor> {
+  const user = await prisma.usuario.create({
+    data: {
+      tenantId,
+      email: `mant-${rol.toLowerCase()}-${suffix}@example.test`,
+      rol,
+      nombre: rol === RolUsuario.ADMIN ? 'Admin' : 'Soporte',
+      apellido: 'Mantenciones',
+      rut: `mant-${rol}-${suffix}`,
+      telefono: '900000000',
+      activo: true,
+      emailVerificado: true,
+      accountState: UserAccountState.ACTIVE,
+      authCredential: { create: { passwordHash: 'integration-not-used' } },
+    },
+  });
+  const session = await issueAccessSession({
+    kind: 'USER', id: user.id, tenantId, tenantAccessEpoch: 0, role: user.rol, authEpoch: 0, email: user.email,
+  });
+  return { id: user.id, token: session.accessToken };
+}
+
+function jsonRequest(url: string, method: string, token: string, body?: unknown) {
+  return new NextRequest(url, {
+    method,
+    headers: {
+      authorization: `Bearer ${token}`,
+      ...(body !== undefined ? { 'content-type': 'application/json', 'idempotency-key': randomUUID() } : {}),
+      ...(method !== 'GET' && body === undefined ? { 'idempotency-key': randomUUID() } : {}),
+    },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
+}
+
+function getRequest(url: string, token: string) {
+  return new NextRequest(url, { method: 'GET', headers: { authorization: `Bearer ${token}` } });
+}
+
+/** Un tenant completo: categoría, laboratorio y un equipo dentro de ese laboratorio. */
+async function seedTenant(label: string, suffix: string) {
+  const tenant = await prisma.tenant.create({
+    data: { status: TenantStatus.ACTIVE, slug: `mant-${label}-${suffix}`, nombre: `Mant ${label} ${suffix}` },
+  });
+  const categoria = await prisma.categoriaMantencion.create({
+    data: { tenantId: tenant.id, nombre: 'Software faltante' },
+  });
+  const laboratorio = await prisma.laboratorio.create({
+    data: { tenantId: tenant.id, nombre: `Lab ${label}`, numero: '503' },
+  });
+  const tipo = await prisma.tipoEquipo.create({
+    data: { tenantId: tenant.id, nombre: `PC ${label} ${suffix}` },
+  });
+  const equipo = await prisma.equipo.create({
+    data: { tenantId: tenant.id, tipoId: tipo.id, laboratorioId: laboratorio.id },
+  });
+  return { tenant, categoria, laboratorio, tipo, equipo };
+}
+
+async function cleanupTenant(tenantId: string) {
+  await prisma.eventDelivery.deleteMany({ where: { tenantId } });
+  await prisma.domainEvent.deleteMany({ where: { tenantId } });
+  await prisma.auditLog.deleteMany({ where: { tenantId } });
+  await prisma.registroMantencion.deleteMany({ where: { tenantId } });
+  await prisma.categoriaMantencion.deleteMany({ where: { tenantId } });
+  await prisma.equipo.deleteMany({ where: { tenantId } });
+  await prisma.tipoEquipo.deleteMany({ where: { tenantId } });
+  await prisma.laboratorio.deleteMany({ where: { tenantId } });
+  await prisma.usuario.deleteMany({ where: { tenantId } });
+  await prisma.tenant.delete({ where: { id: tenantId } });
+}
+
+test('maintenance.create: valida el cuerpo y rechaza referencias ajenas al tenant', async () => {
+  const suffix = `${Date.now()}-${process.pid}-create`;
+  const propio = await seedTenant('own', suffix);
+  const ajeno = await seedTenant('other', suffix);
+  try {
+    const soporte = await createUser(propio.tenant.id, RolUsuario.SOPORTE_TECNICO, suffix);
+    const url = 'http://localhost/api/mantenciones';
+
+    const base = {
+      laboratorioId: propio.laboratorio.id,
+      categoriaId: propio.categoria.id,
+      clase: ClaseMantencion.MANTENCION,
+      descripcion: 'Instalé el software que faltaba',
+    };
+
+    // Falta el laboratorio, que es obligatorio.
+    const sinLaboratorio = await createMaintenance(
+      jsonRequest(url, 'POST', soporte.token, { ...base, laboratorioId: undefined }),
+    );
+    assert.equal(sinLaboratorio.status, 400);
+    assert.equal((await sinLaboratorio.json()).error.code, 'BAD_REQUEST');
+
+    // Clase fuera del enum.
+    const claseInvalida = await createMaintenance(
+      jsonRequest(url, 'POST', soporte.token, { ...base, clase: 'LIMPIEZA' }),
+    );
+    assert.equal(claseInvalida.status, 400);
+
+    // Descripción vacía.
+    const sinDescripcion = await createMaintenance(
+      jsonRequest(url, 'POST', soporte.token, { ...base, descripcion: '   ' }),
+    );
+    assert.equal(sinDescripcion.status, 400);
+
+    // Fecha a futuro.
+    const futuro = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+    const fechaFutura = await createMaintenance(
+      jsonRequest(url, 'POST', soporte.token, { ...base, fechaRealizacion: futuro }),
+    );
+    assert.equal(fechaFutura.status, 400);
+
+    // Un laboratorio de otro tenant es indistinguible de uno inexistente.
+    const laboratorioAjeno = await createMaintenance(
+      jsonRequest(url, 'POST', soporte.token, { ...base, laboratorioId: ajeno.laboratorio.id }),
+    );
+    assert.equal(laboratorioAjeno.status, 404);
+
+    // Idem para la categoría.
+    const categoriaAjena = await createMaintenance(
+      jsonRequest(url, 'POST', soporte.token, { ...base, categoriaId: ajeno.categoria.id }),
+    );
+    assert.equal(categoriaAjena.status, 404);
+
+    // El equipo tiene que estar en el laboratorio del registro.
+    const equipoDeOtraSala = await createMaintenance(
+      jsonRequest(url, 'POST', soporte.token, { ...base, equipoId: ajeno.equipo.id }),
+    );
+    assert.equal(equipoDeOtraSala.status, 404);
+
+    // Una categoría desactivada no sirve para registrar algo nuevo.
+    await prisma.categoriaMantencion.update({
+      where: { tenantId_id: { tenantId: propio.tenant.id, id: propio.categoria.id } },
+      data: { activo: false },
+    });
+    const categoriaInactiva = await createMaintenance(jsonRequest(url, 'POST', soporte.token, base));
+    assert.equal(categoriaInactiva.status, 409);
+    await prisma.categoriaMantencion.update({
+      where: { tenantId_id: { tenantId: propio.tenant.id, id: propio.categoria.id } },
+      data: { activo: true },
+    });
+
+    // El caso feliz: con equipo de la misma sala.
+    const creada = await createMaintenance(
+      jsonRequest(url, 'POST', soporte.token, { ...base, equipoId: propio.equipo.id }),
+    );
+    assert.equal(creada.status, 201);
+    const cuerpo = await creada.json();
+    assert.equal(cuerpo.data.laboratorio.id, propio.laboratorio.id);
+    assert.equal(cuerpo.data.equipo.id, propio.equipo.id);
+    assert.equal(cuerpo.data.autorId, soporte.id);
+    assert.equal(cuerpo.data.autorNombre, 'Soporte Mantenciones');
+
+    // Y queda un evento de dominio en el outbox, como los demás productores.
+    const eventos = await prisma.domainEvent.count({
+      where: { tenantId: propio.tenant.id, aggregateType: 'MAINTENANCE', type: 'MaintenanceChanged' },
+    });
+    assert.equal(eventos, 1);
+
+    assert.equal(await prisma.registroMantencion.count({ where: { tenantId: propio.tenant.id } }), 1);
+  } finally {
+    await cleanupTenant(propio.tenant.id);
+    await cleanupTenant(ajeno.tenant.id);
+  }
+});
+
+test('maintenance: solo el autor o un admin pueden editar y eliminar', async () => {
+  const suffix = `${Date.now()}-${process.pid}-authz`;
+  const { tenant, categoria, laboratorio } = await seedTenant('authz', suffix);
+  try {
+    const autor = await createUser(tenant.id, RolUsuario.SOPORTE_TECNICO, `${suffix}-autor`);
+    const otroSoporte = await prisma.usuario.create({
+      data: {
+        tenantId: tenant.id, email: `mant-otro-${suffix}@example.test`, rol: RolUsuario.SOPORTE_TECNICO,
+        nombre: 'Otro', apellido: 'Soporte', rut: `mant-otro-${suffix}`, telefono: '900000001',
+        activo: true, emailVerificado: true, accountState: UserAccountState.ACTIVE,
+        authCredential: { create: { passwordHash: 'integration-not-used' } },
+      },
+    });
+    const otroSesion = await issueAccessSession({
+      kind: 'USER', id: otroSoporte.id, tenantId: tenant.id, tenantAccessEpoch: 0,
+      role: otroSoporte.rol, authEpoch: 0, email: otroSoporte.email,
+    });
+    const admin = await createUser(tenant.id, RolUsuario.ADMIN, suffix);
+
+    const registro = await prisma.registroMantencion.create({
+      data: {
+        tenantId: tenant.id, categoriaId: categoria.id, laboratorioId: laboratorio.id,
+        clase: ClaseMantencion.REPARACION, descripcion: 'Cambié el cable de red',
+        autorId: autor.id, autorNombre: 'Soporte Mantenciones',
+      },
+    });
+    const url = `http://localhost/api/mantenciones/${registro.id}`;
+    const edicion = {
+      laboratorioId: laboratorio.id,
+      categoriaId: categoria.id,
+      clase: ClaseMantencion.MEJORA,
+      descripcion: 'Descripción corregida',
+    };
+
+    // Otro técnico de soporte, que no es el autor: 403.
+    const ajeno = await updateMaintenance(
+      jsonRequest(url, 'PUT', otroSesion.accessToken, edicion),
+      { params: { id: String(registro.id) } },
+    );
+    assert.equal(ajeno.status, 403);
+    assert.equal((await ajeno.json()).error.code, 'FORBIDDEN');
+
+    const borradoAjeno = await deleteMaintenance(
+      jsonRequest(url, 'DELETE', otroSesion.accessToken),
+      { params: { id: String(registro.id) } },
+    );
+    assert.equal(borradoAjeno.status, 403);
+
+    // El autor sí puede.
+    const porAutor = await updateMaintenance(
+      jsonRequest(url, 'PUT', autor.token, edicion),
+      { params: { id: String(registro.id) } },
+    );
+    assert.equal(porAutor.status, 200);
+    assert.equal((await porAutor.json()).data.clase, ClaseMantencion.MEJORA);
+
+    // Y un admin, aunque no sea el autor.
+    const porAdmin = await updateMaintenance(
+      jsonRequest(url, 'PUT', admin.token, { ...edicion, descripcion: 'Corregido por el admin' }),
+      { params: { id: String(registro.id) } },
+    );
+    assert.equal(porAdmin.status, 200);
+
+    // El borrado deja rastro en AuditLog con la entidad y su id.
+    const borrado = await deleteMaintenance(
+      jsonRequest(url, 'DELETE', admin.token),
+      { params: { id: String(registro.id) } },
+    );
+    assert.equal(borrado.status, 204);
+    assert.equal(await prisma.registroMantencion.count({ where: { tenantId: tenant.id } }), 0);
+    const auditoria = await prisma.auditLog.findFirst({
+      where: { tenantId: tenant.id, entidad: 'RegistroMantencion', entidadId: String(registro.id), accion: 'ELIMINAR' },
+    });
+    assert.ok(auditoria, 'el borrado debe quedar auditado con entidad e id');
+    assert.equal(auditoria.usuarioId, admin.id);
+  } finally {
+    await cleanupTenant(tenant.id);
+  }
+});
+
+test('maintenance: la lista, los agregados y el catálogo solo ven el propio tenant', async () => {
+  const suffix = `${Date.now()}-${process.pid}-tenancy`;
+  const propio = await seedTenant('list-own', suffix);
+  const ajeno = await seedTenant('list-other', suffix);
+  try {
+    const soporte = await createUser(propio.tenant.id, RolUsuario.SOPORTE_TECNICO, suffix);
+    const admin = await createUser(propio.tenant.id, RolUsuario.ADMIN, suffix);
+
+    await prisma.registroMantencion.createMany({
+      data: [
+        {
+          tenantId: propio.tenant.id, categoriaId: propio.categoria.id, laboratorioId: propio.laboratorio.id,
+          clase: ClaseMantencion.MANTENCION, descripcion: 'Propia 1',
+          autorId: soporte.id, autorNombre: 'Soporte Mantenciones',
+        },
+        {
+          tenantId: propio.tenant.id, categoriaId: propio.categoria.id, laboratorioId: propio.laboratorio.id,
+          clase: ClaseMantencion.MEJORA, descripcion: 'Propia 2',
+          autorId: soporte.id, autorNombre: 'Soporte Mantenciones',
+        },
+        {
+          tenantId: ajeno.tenant.id, categoriaId: ajeno.categoria.id, laboratorioId: ajeno.laboratorio.id,
+          clase: ClaseMantencion.MANTENCION, descripcion: 'De otra institución',
+          autorId: soporte.id, autorNombre: 'Soporte de otra institución',
+        },
+      ],
+    });
+
+    const lista = await listMaintenance(getRequest('http://localhost/api/mantenciones', soporte.token));
+    assert.equal(lista.status, 200);
+    const cuerpoLista = (await lista.json()).data;
+    assert.equal(cuerpoLista.total, 2, 'un registro de otro tenant no puede aparecer');
+    assert.ok(cuerpoLista.registros.every((row: { descripcion: string }) => row.descripcion !== 'De otra institución'));
+
+    const resumen = await getSummary(getRequest('http://localhost/api/mantenciones/resumen', soporte.token));
+    assert.equal(resumen.status, 200);
+    const cuerpoResumen = (await resumen.json()).data;
+    assert.equal(cuerpoResumen.total, 2, 'un registro de otro tenant no puede contarse');
+    assert.equal(cuerpoResumen.porLaboratorio.length, 1);
+    assert.equal(cuerpoResumen.porLaboratorio[0].laboratorioId, propio.laboratorio.id);
+    assert.equal(
+      cuerpoResumen.porClase.find((row: { clase: string }) => row.clase === 'MANTENCION').cantidad,
+      1,
+    );
+
+    // El filtro por clase recorta la lista y los agregados por igual.
+    const soloMejoras = await listMaintenance(
+      getRequest('http://localhost/api/mantenciones?clase=MEJORA', soporte.token),
+    );
+    assert.equal((await soloMejoras.json()).data.total, 1);
+
+    // El catálogo es solo de admin.
+    const catalogoPorSoporte = await listCategories(
+      getRequest('http://localhost/api/admin/categorias-mantencion', soporte.token),
+    );
+    assert.equal(catalogoPorSoporte.status, 403);
+
+    const catalogoPorAdmin = await listCategories(
+      getRequest('http://localhost/api/admin/categorias-mantencion', admin.token),
+    );
+    assert.equal(catalogoPorAdmin.status, 200);
+    const categorias = (await catalogoPorAdmin.json()).data;
+    assert.equal(categorias.length, 1);
+    assert.equal(categorias[0].id, propio.categoria.id);
+
+    // Y rechaza un nombre repetido dentro del tenant.
+    const repetida = await createCategory(
+      jsonRequest('http://localhost/api/admin/categorias-mantencion', 'POST', admin.token, {
+        nombre: 'Software faltante',
+      }),
+    );
+    assert.equal(repetida.status, 409);
+    assert.equal((await repetida.json()).error.code, 'CONFLICT');
+
+    // El mismo nombre en otro tenant no choca: la unique es (tenantId, nombre).
+    const otraInstitucion = await createUser(ajeno.tenant.id, RolUsuario.ADMIN, `${suffix}-otro`);
+    const mismaEnOtroTenant = await createCategory(
+      jsonRequest('http://localhost/api/admin/categorias-mantencion', 'POST', otraInstitucion.token, {
+        nombre: 'Drivers desactualizados',
+      }),
+    );
+    assert.equal(mismaEnOtroTenant.status, 201);
+  } finally {
+    await cleanupTenant(propio.tenant.id);
+    await cleanupTenant(ajeno.tenant.id);
+  }
+});
+
+test('maintenance: una credencial docente no puede registrar ni listar mantenciones', async () => {
+  const suffix = `${Date.now()}-${process.pid}-credential`;
+  const { tenant, categoria, laboratorio } = await seedTenant('credential', suffix);
+  try {
+    const credencial = await prisma.credencialDocente.create({
+      data: { tenantId: tenant.id, username: `docente-${suffix}`, passwordHash: 'integration-not-used' },
+    });
+    const sesion = await issueAccessSession({
+      kind: 'DESKTOP_CREDENTIAL', id: credencial.id, tenantId: tenant.id, tenantAccessEpoch: 0,
+      role: 'DESKTOP_CREDENTIAL', authEpoch: 0, username: credencial.username,
+    });
+
+    const creada = await createMaintenance(
+      jsonRequest('http://localhost/api/mantenciones', 'POST', sesion.accessToken, {
+        laboratorioId: laboratorio.id,
+        categoriaId: categoria.id,
+        clase: ClaseMantencion.MANTENCION,
+        descripcion: 'No debería poder',
+      }),
+    );
+    assert.equal(creada.status, 403);
+
+    const lista = await listMaintenance(getRequest('http://localhost/api/mantenciones', sesion.accessToken));
+    assert.equal(lista.status, 403);
+
+    assert.equal(await prisma.registroMantencion.count({ where: { tenantId: tenant.id } }), 0);
+  } finally {
+    await prisma.credencialDocente.deleteMany({ where: { tenantId: tenant.id } });
+    await cleanupTenant(tenant.id);
+  }
+});
