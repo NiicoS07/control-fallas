@@ -60,8 +60,8 @@ export default function CambiarPrioridad({
       // forma tanto si cambió como si no.
       const aplicada = payload?.ticket?.prioridad;
       onPrioridadChange(esPrioridad(aplicada) ? aplicada : nueva);
-    } catch (err: any) {
-      setError(err.message || "No se pudo cambiar la prioridad");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "No se pudo cambiar la prioridad");
     } finally {
       setGuardando(false);
     }
