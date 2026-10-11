@@ -13,6 +13,8 @@ async function deleteTenantCatalog(tenantId: string): Promise<void> {
   await prisma.marcaTipo.deleteMany({ where: { tenantId } });
   await prisma.modelo.deleteMany({ where: { tenantId } });
   await prisma.tipoFalla.deleteMany({ where: { tenantId } });
+  await prisma.registroMantencion.deleteMany({ where: { tenantId } });
+  await prisma.categoriaMantencion.deleteMany({ where: { tenantId } });
   await prisma.loteRegistro.deleteMany({ where: { tenantId } });
   await prisma.marca.deleteMany({ where: { tenantId } });
   await prisma.tipoEquipo.deleteMany({ where: { tenantId } });
@@ -89,6 +91,7 @@ test("database constraints isolate tenants and provisioning clones catalog rows"
       modelos: await prisma.modelo.count({ where: { tenantId: DEFAULT_TENANT_ID } }),
       marcasTipo: await prisma.marcaTipo.count({ where: { tenantId: DEFAULT_TENANT_ID } }),
       tiposFalla: await prisma.tipoFalla.count({ where: { tenantId: DEFAULT_TENANT_ID } }),
+      categoriasMantencion: await prisma.categoriaMantencion.count({ where: { tenantId: DEFAULT_TENANT_ID } }),
       lotesRegistro: await prisma.loteRegistro.count({ where: { tenantId: DEFAULT_TENANT_ID } }),
     };
 

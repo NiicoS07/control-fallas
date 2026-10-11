@@ -32,6 +32,14 @@ export const BASE_FAILURE_TYPES = [
   { nombre: "Otro", descripcion: "Otro tipo de falla" },
 ] as const;
 
+/** Categorías con las que soporte clasifica el trabajo que anota (RF040). */
+export const BASE_MAINTENANCE_CATEGORIES = [
+  { nombre: "Software faltante", descripcion: "Instalación de software que faltaba en el equipo" },
+  { nombre: "Drivers desactualizados", descripcion: "Actualización de controladores" },
+  { nombre: "Configuración de red (proyectores/PC)", descripcion: "Ajustes de red en proyectores o PCs de la sala" },
+  { nombre: "Otros", descripcion: "Otro trabajo de mantención" },
+] as const;
+
 export const BASE_REGISTRATION_LOTS = [{ etiqueta: "seed-inicial" }] as const;
 
 export async function seedBaseCatalog(
@@ -90,6 +98,14 @@ export async function seedBaseCatalog(
       where: { tenantId_nombre: { tenantId, nombre: failureType.nombre } },
       update: { descripcion: failureType.descripcion, activo: true },
       create: { tenantId, ...failureType },
+    });
+  }
+
+  for (const category of BASE_MAINTENANCE_CATEGORIES) {
+    await tx.categoriaMantencion.upsert({
+      where: { tenantId_nombre: { tenantId, nombre: category.nombre } },
+      update: { descripcion: category.descripcion, activo: true },
+      create: { tenantId, ...category },
     });
   }
 

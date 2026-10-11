@@ -5,7 +5,10 @@
  *    (the migration defaults them to PREPARATION / INVITED, which blocks login);
  *  - DUOC is provisioned from the INACAP catalog;
  *  - one ADMIN and one SOPORTE_TECNICO per institution and one platform SUPERADMIN, all with a known
- *    demo password.
+ *    demo password;
+ *  - the base maintenance categories (RF040) exist in both institutions: a
+ *    database that predates the registro-de-mantenciones migration has none,
+ *    and the quick form is unusable without them.
  * Everything runs in one transaction. Usage (from repo root, DATABASE_URL set):
  *   npx tsx prisma/reconcile-demo-users.ts
  */
@@ -14,6 +17,7 @@ import { PrismaClient, RolUsuario, TenantStatus, UserAccountState } from '@prism
 import bcrypt from 'bcryptjs';
 
 import { DEFAULT_TENANT_ID } from '../packages/realtime-server/src/constants';
+import { BASE_MAINTENANCE_CATEGORIES } from '../packages/realtime-server/src/catalog-template';
 import { provisionTenant } from '../packages/realtime-server/src/provision-tenant';
 import { solidColorPng1x1 } from '../packages/realtime-server/src/branding-seed-assets';
 
@@ -100,6 +104,16 @@ async function main() {
         update: { passwordHash, passwordChangedAt: now, credentialVersion: { increment: 1 } },
         create: { userId: support.id, passwordHash, passwordChangedAt: now },
       });
+
+      // El catálogo de mantenciones (RF040) no existe en una base anterior a
+      // su migración, y DUOC lo clona de INACAP antes de que INACAP lo tenga.
+      for (const category of BASE_MAINTENANCE_CATEGORIES) {
+        await tx.categoriaMantencion.upsert({
+          where: { tenantId_nombre: { tenantId: tenant.id, nombre: category.nombre } },
+          update: { descripcion: category.descripcion, activo: true },
+          create: { tenantId: tenant.id, ...category },
+        });
+      }
     }
 
     // Users that were already usable before the lifecycle migration.
