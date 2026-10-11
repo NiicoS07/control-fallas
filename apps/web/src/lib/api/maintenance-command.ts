@@ -1,4 +1,5 @@
 import { ClaseMantencion, Prisma } from '@prisma/client';
+import { inicioDeDiaChile, inicioDelDiaSiguienteChile } from './dia-chile';
 import { ApiError } from './rest';
 import type { AuthenticatedPrincipal } from '@/lib/auth/session';
 
@@ -52,7 +53,11 @@ export const registroSelect = {
 } satisfies Prisma.RegistroMantencionSelect;
 
 export function parseClase(raw: unknown): ClaseMantencion {
-  if (typeof raw === 'string' && raw in ClaseMantencion) {
+  // `hasOwnProperty` y no el operador `in`: el enum generado por Prisma es un
+  // objeto literal corriente, así que `in` recorre la cadena de prototipos y
+  // `'toString'` o `'constructor'` pasarían el validador para terminar como una
+  // función en el `where` de Prisma, que revienta como 500 en vez de 400.
+  if (typeof raw === 'string' && Object.prototype.hasOwnProperty.call(ClaseMantencion, raw)) {
     return ClaseMantencion[raw as keyof typeof ClaseMantencion];
   }
   throw new ApiError(400, 'BAD_REQUEST', 'clase debe ser MANTENCION, REPARACION o MEJORA');
@@ -101,24 +106,31 @@ export function parseFechaRealizacion(raw: unknown): Date | undefined {
   return value;
 }
 
-/** Rango de fechas de los filtros, siempre cerrado sobre el día completo. */
-export function parseRango(search: URLSearchParams): { gte?: Date; lte?: Date } {
-  const rango: { gte?: Date; lte?: Date } = {};
+/**
+ * Rango de fechas de los filtros, en **días chilenos** y con el fin exclusivo.
+ *
+ * `fechaInicio=fechaFin=2026-10-11` trae exactamente lo del 11 de octubre en
+ * hora de Chile, incluido lo que se registró hace un rato: el fin es el primer
+ * instante del día siguiente (`lt`) y no un `lte` a las 23:59:59.999, así que
+ * no se pierde nada en el milisegundo del borde ni en un día de 23 o 25 horas.
+ */
+export function parseRango(search: URLSearchParams): { gte?: Date; lt?: Date } {
+  const rango: { gte?: Date; lt?: Date } = {};
   const desde = search.get('fechaInicio');
   const hasta = search.get('fechaFin');
   if (desde) {
-    const value = new Date(desde);
-    if (Number.isNaN(value.getTime())) throw new ApiError(400, 'BAD_REQUEST', 'fechaInicio invalida');
-    value.setHours(0, 0, 0, 0);
-    rango.gte = value;
+    const inicio = inicioDeDiaChile(desde);
+    if (!inicio) throw new ApiError(400, 'BAD_REQUEST', 'fechaInicio invalida');
+    rango.gte = inicio;
   }
   if (hasta) {
-    const value = new Date(hasta);
-    if (Number.isNaN(value.getTime())) throw new ApiError(400, 'BAD_REQUEST', 'fechaFin invalida');
-    value.setHours(23, 59, 59, 999);
-    rango.lte = value;
+    const finExclusivo = inicioDelDiaSiguienteChile(hasta);
+    if (!finExclusivo) throw new ApiError(400, 'BAD_REQUEST', 'fechaFin invalida');
+    rango.lt = finExclusivo;
   }
-  if (rango.gte && rango.lte && rango.gte > rango.lte) {
+  // Con el fin exclusivo, un rango de un solo día es válido (`gte < lt`); lo
+  // que se rechaza es un inicio posterior al fin, que no puede traer nada.
+  if (rango.gte && rango.lt && rango.gte >= rango.lt) {
     throw new ApiError(400, 'BAD_REQUEST', 'fechaInicio no puede ser posterior a fechaFin');
   }
   return rango;

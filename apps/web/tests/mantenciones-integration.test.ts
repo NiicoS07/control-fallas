@@ -269,6 +269,90 @@ test('maintenance: solo el autor o un admin pueden editar y eliminar', async () 
   }
 });
 
+test('maintenance.update: sin fechaRealizacion conserva el instante del trabajo', async () => {
+  const suffix = `${Date.now()}-${process.pid}-fecha`;
+  const { tenant, categoria, laboratorio } = await seedTenant('fecha', suffix);
+  try {
+    const soporte = await createUser(tenant.id, RolUsuario.SOPORTE_TECNICO, suffix);
+
+    // Una mantención anotada hace una hora: el instante exacto es el dato.
+    const haceUnaHora = new Date(Date.now() - 60 * 60 * 1000);
+    const registro = await prisma.registroMantencion.create({
+      data: {
+        tenantId: tenant.id, categoriaId: categoria.id, laboratorioId: laboratorio.id,
+        clase: ClaseMantencion.MANTENCION, descripcion: 'Instalé el software',
+        fechaRealizacion: haceUnaHora,
+        autorId: soporte.id, autorNombre: 'Soporte Mantenciones',
+      },
+    });
+    const url = `http://localhost/api/mantenciones/${registro.id}`;
+    const base = {
+      laboratorioId: laboratorio.id,
+      categoriaId: categoria.id,
+      clase: ClaseMantencion.MANTENCION,
+    };
+
+    // Corregir un typo sin tocar la fecha no puede mover el registro: así manda
+    // el diálogo cuando el día no cambió.
+    const soloDescripcion = await updateMaintenance(
+      jsonRequest(url, 'PUT', soporte.token, { ...base, descripcion: 'Instalé el software que faltaba' }),
+      { params: { id: String(registro.id) } },
+    );
+    assert.equal(soloDescripcion.status, 200);
+    const tras = await prisma.registroMantencion.findUniqueOrThrow({
+      where: { tenantId_id: { tenantId: tenant.id, id: registro.id } },
+    });
+    assert.equal(
+      tras.fechaRealizacion.getTime(),
+      haceUnaHora.getTime(),
+      'editar la descripcion no puede reescribir la hora del trabajo',
+    );
+    assert.equal(tras.descripcion, 'Instalé el software que faltaba');
+
+    // Cuando el día elegido es hoy, el diálogo manda el instante actual, que
+    // nunca cae en el futuro — con mediodía fijo esto daba 400 antes de las 12.
+    const ahora = new Date();
+    const conHoy = await updateMaintenance(
+      jsonRequest(url, 'PUT', soporte.token, {
+        ...base, descripcion: 'Con la hora de ahora', fechaRealizacion: ahora.toISOString(),
+      }),
+      { params: { id: String(registro.id) } },
+    );
+    assert.equal(conHoy.status, 200, 'la hora actual no puede considerarse futura');
+    const trasHoy = await prisma.registroMantencion.findUniqueOrThrow({
+      where: { tenantId_id: { tenantId: tenant.id, id: registro.id } },
+    });
+    assert.equal(trasHoy.fechaRealizacion.getTime(), ahora.getTime());
+
+    // Mediodía de un día pasado también sirve (es lo que manda para otro día).
+    const ayerMediodia = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    ayerMediodia.setHours(12, 0, 0, 0);
+    const conAyer = await updateMaintenance(
+      jsonRequest(url, 'PUT', soporte.token, {
+        ...base, descripcion: 'Fue ayer', fechaRealizacion: ayerMediodia.toISOString(),
+      }),
+      { params: { id: String(registro.id) } },
+    );
+    assert.equal(conAyer.status, 200);
+
+    // Y el mediodía de hoy sigue rechazándose si todavía es la mañana, que es
+    // justo por lo que el diálogo dejó de mandarlo.
+    const mediodiaHoy = new Date();
+    mediodiaHoy.setHours(12, 0, 0, 0);
+    if (mediodiaHoy.getTime() > Date.now() + 60_000) {
+      const conMediodia = await updateMaintenance(
+        jsonRequest(url, 'PUT', soporte.token, {
+          ...base, descripcion: 'Mediodia fijo', fechaRealizacion: mediodiaHoy.toISOString(),
+        }),
+        { params: { id: String(registro.id) } },
+      );
+      assert.equal(conMediodia.status, 400, 'una fecha a futuro sigue siendo 400');
+    }
+  } finally {
+    await cleanupTenant(tenant.id);
+  }
+});
+
 test('maintenance: la lista, los agregados y el catálogo solo ven el propio tenant', async () => {
   const suffix = `${Date.now()}-${process.pid}-tenancy`;
   const propio = await seedTenant('list-own', suffix);
@@ -354,6 +438,63 @@ test('maintenance: la lista, los agregados y el catálogo solo ven el propio ten
   } finally {
     await cleanupTenant(propio.tenant.id);
     await cleanupTenant(ajeno.tenant.id);
+  }
+});
+
+test('maintenance: un rango que termina hoy trae la mantención de hoy', async () => {
+  const suffix = `${Date.now()}-${process.pid}-rango`;
+  const { tenant, categoria, laboratorio } = await seedTenant('rango', suffix);
+  try {
+    const soporte = await createUser(tenant.id, RolUsuario.SOPORTE_TECNICO, suffix);
+
+    // El flujo principal: soporte registra algo y abre el panel, que arranca
+    // con `fechaFin = hoy`. Antes el rango se corría un día y no aparecía nada.
+    const creada = await createMaintenance(
+      jsonRequest('http://localhost/api/mantenciones', 'POST', soporte.token, {
+        laboratorioId: laboratorio.id,
+        categoriaId: categoria.id,
+        clase: ClaseMantencion.MANTENCION,
+        descripcion: 'Registrada recién, tiene que aparecer hoy',
+      }),
+    );
+    assert.equal(creada.status, 201);
+
+    const hoy = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Santiago',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+    const query = `fechaInicio=${hoy}&fechaFin=${hoy}`;
+
+    const lista = await listMaintenance(
+      getRequest(`http://localhost/api/mantenciones?${query}`, soporte.token),
+    );
+    assert.equal(lista.status, 200);
+    assert.equal((await lista.json()).data.total, 1, 'el rango que termina hoy debe incluir lo de hoy');
+
+    const resumen = await getSummary(
+      getRequest(`http://localhost/api/mantenciones/resumen?${query}`, soporte.token),
+    );
+    assert.equal(resumen.status, 200);
+    const datos = (await resumen.json()).data;
+    assert.equal(datos.total, 1, 'los agregados tambien deben contarla');
+    assert.equal(datos.porMes.length, 1);
+    assert.equal(datos.porLaboratorio[0].cantidad, 1);
+
+    // Un rango que termina ayer no la trae.
+    const ayer = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Santiago',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date(Date.now() - 24 * 60 * 60 * 1000));
+    const anterior = await listMaintenance(
+      getRequest(`http://localhost/api/mantenciones?fechaFin=${ayer}`, soporte.token),
+    );
+    assert.equal((await anterior.json()).data.total, 0);
+  } finally {
+    await cleanupTenant(tenant.id);
   }
 });
 

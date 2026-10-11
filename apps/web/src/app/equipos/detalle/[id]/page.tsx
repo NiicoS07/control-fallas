@@ -90,6 +90,7 @@ type DetalleResponse = {
     totalTickets: number;
     ticketsAbiertos: number;
     totalMantenciones: number;
+    reparaciones: number;
     ticketsCerrados: number;
     cambiosEstado: number;
     fallasReportadas: number;
@@ -147,6 +148,7 @@ export default function EquipoDetallePage() {
             totalTickets: payload.statistics?.ticketCount ?? 0,
             ticketsAbiertos: payload.statistics?.openTickets ?? 0,
             totalMantenciones: payload.statistics?.maintenanceCount ?? 0,
+            reparaciones: payload.statistics?.repairs ?? 0,
             ticketsCerrados: payload.statistics?.closedTickets ?? 0,
             cambiosEstado: payload.statistics?.statusChanges ?? 0,
             fallasReportadas: payload.statistics?.reportedFailures ?? 0,
@@ -264,7 +266,7 @@ export default function EquipoDetallePage() {
         </div>
 
         {/* Stats Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 mb-6">
           <div className="bg-white dark:bg-zinc-800 rounded-lg shadow-sm border border-gray-200 dark:border-zinc-700 p-4">
             <div className="flex items-center justify-between">
               <div>
@@ -298,6 +300,18 @@ export default function EquipoDetallePage() {
                 </p>
               </div>
               <AlertCircle className="w-8 h-8 text-yellow-500" />
+            </div>
+          </div>
+
+          <div className="bg-white dark:bg-zinc-800 rounded-lg shadow-sm border border-gray-200 dark:border-zinc-700 p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-gray-600 dark:text-gray-400">Reparaciones</p>
+                <p className="text-2xl font-bold text-green-600 dark:text-green-400">
+                  {estadisticas.reparaciones}
+                </p>
+              </div>
+              <CheckCircle className="w-8 h-8 text-green-500" />
             </div>
           </div>
 

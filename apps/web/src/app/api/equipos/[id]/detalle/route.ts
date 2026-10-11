@@ -48,6 +48,12 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       // contadores desde antes, pero la API nunca los devolvía.
       statusChanges: equipment.historial.filter((row) => row.accion.startsWith('CAMBIO_ESTADO')).length,
       reportedFailures: equipment.historial.filter((row) => row.estadoTecnicoNuevo === 'FALLA_REPORTADA').length,
+      // El tile «Reparaciones» de la vista existía desde antes, pero la API
+      // nunca envió el dato. Son las veces que el equipo quedó REPARADO más las
+      // reparaciones que soporte anotó por su cuenta.
+      repairs:
+        equipment.historial.filter((row) => row.estadoTecnicoNuevo === 'REPARADO').length +
+        maintenance.filter((row) => row.clase === 'REPARACION').length,
       maintenanceCount: maintenance.length,
     } });
   } catch (error) { return jsonError(toApiError(error)); }

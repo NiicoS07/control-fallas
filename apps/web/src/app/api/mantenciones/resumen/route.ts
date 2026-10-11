@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { ClaseMantencion } from '@prisma/client';
+import { mesChileno } from '@/lib/api/dia-chile';
 import { registroWhere } from '@/lib/api/maintenance-command';
 import { jsonError, jsonSuccess, toApiError } from '@/lib/api/rest';
 import { authorize, requireTenant } from '@/lib/auth/authorize';
@@ -26,6 +27,11 @@ export async function GET(req: NextRequest) {
     // Los conteos por categoría, laboratorio y clase salen de groupBy; el
     // agrupado por mes lo hace Postgres mal con `fechaRealizacion` cruda
     // (agruparía por instante), así que se arma en memoria desde las fechas.
+    // DEUDA: este `findMany` trae una fila por registro, no por grupo, y sin
+    // rango de fechas es el historial completo del tenant. Hoy el panel siempre
+    // manda un rango de 6 meses, así que no duele; la salida es un
+    // `$queryRaw` con `date_trunc('month', "fechaRealizacion" AT TIME ZONE
+    // 'America/Santiago')`, que deja el agrupado y la zona dentro de Postgres.
     const [total, porCategoria, porLaboratorio, porClase, fechas] = await Promise.all([
       prisma.registroMantencion.count({ where }),
       prisma.registroMantencion.groupBy({ by: ['categoriaId'], where, _count: { _all: true } }),
@@ -49,7 +55,7 @@ export async function GET(req: NextRequest) {
 
     const mesPorClave = new Map<string, number>();
     for (const { fechaRealizacion } of fechas) {
-      const clave = `${fechaRealizacion.getFullYear()}-${String(fechaRealizacion.getMonth() + 1).padStart(2, '0')}`;
+      const clave = mesChileno(fechaRealizacion);
       mesPorClave.set(clave, (mesPorClave.get(clave) ?? 0) + 1);
     }
 

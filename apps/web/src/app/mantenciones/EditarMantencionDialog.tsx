@@ -69,7 +69,9 @@ export function EditarMantencionDialog({
   const [categoriaId, setCategoriaId] = useState(String(registro.categoria.id));
   const [clase, setClase] = useState<Clase>(registro.clase);
   const [descripcion, setDescripcion] = useState(registro.descripcion);
-  const [fecha, setFecha] = useState(fechaInput(new Date(registro.fechaRealizacion)));
+  // El día que trae el registro, para saber si el usuario de verdad lo cambió.
+  const fechaOriginal = fechaInput(new Date(registro.fechaRealizacion));
+  const [fecha, setFecha] = useState(fechaOriginal);
   const [equipos, setEquipos] = useState<Equipo[]>([]);
   const [guardando, setGuardando] = useState(false);
 
@@ -95,6 +97,28 @@ export function EditarMantencionDialog({
     };
   }, [laboratorioId]);
 
+  /**
+   * Qué `fechaRealizacion` mandar, si hay que mandar alguna.
+   *
+   * El campo dice *cuándo se hizo el trabajo*, así que corregir un typo en la
+   * descripción no puede moverlo: si el día no cambió no se envía nada y el
+   * `PUT` —que la trata como opcional— conserva el instante original.
+   *
+   * Si el día cambió, el input no trae hora y hay que inventar una. Para hoy se
+   * usa la hora actual, que además nunca cae en el futuro: con mediodía fijo,
+   * editar un registro de hoy antes de las 12:00 lo mandaba al futuro y el
+   * servidor respondía 400. Para otro día se usa el mediodía de ese día, que
+   * ningún huso corre al día anterior.
+   */
+  function fechaRealizacionAEnviar(): { fechaRealizacion?: string } {
+    if (fecha === fechaOriginal) return {};
+    const ahora = new Date();
+    const esHoy = fecha === fechaInput(ahora);
+    return {
+      fechaRealizacion: (esHoy ? ahora : new Date(`${fecha}T12:00:00`)).toISOString(),
+    };
+  }
+
   async function guardar(event: React.FormEvent) {
     event.preventDefault();
     if (!descripcion.trim()) return;
@@ -109,9 +133,7 @@ export function EditarMantencionDialog({
           categoriaId: Number(categoriaId),
           clase,
           descripcion: descripcion.trim(),
-          // El input de fecha no lleva hora: se envía a mediodía local para que
-          // ningún huso la corra al día anterior.
-          fechaRealizacion: new Date(`${fecha}T12:00:00`).toISOString(),
+          ...fechaRealizacionAEnviar(),
           ticketId: registro.ticketId,
         }),
       });
