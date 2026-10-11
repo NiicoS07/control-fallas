@@ -34,8 +34,15 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
         if (['CERRADO', 'CANCELADO'].includes(ticket.estado)) {
           throw new ApiError(409, 'CONFLICT', 'El ticket no admite cambios de prioridad');
         }
+        // La respuesta tiene la misma forma en los dos caminos. `loadTicketForCommand`
+        // trae el ticket con `itemsEquipo`, así que el no-op se vuelve a leer con
+        // la misma consulta que el cambio: si no, el endpoint devolvería dos
+        // formas distintas según si hubo cambio.
+        const leerTicket = () => tx.ticket.findUniqueOrThrow({
+          where: { tenantId_id: { tenantId, id: ticket.id } },
+        });
         if (ticket.prioridad === prioridad) {
-          return successOutcome({ ticket, sinCambios: true }, context.meta);
+          return successOutcome({ ticket: await leerTicket(), sinCambios: true }, context.meta);
         }
 
         const cas = await tx.ticket.updateMany({
@@ -45,9 +52,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
         if (cas.count !== 1) {
           throw new ApiError(409, 'CONFLICT', 'El ticket fue modificado por otra operacion, reintente');
         }
-        const updated = await tx.ticket.findUniqueOrThrow({
-          where: { tenantId_id: { tenantId, id: ticket.id } },
-        });
+        const updated = await leerTicket();
 
         // `withIdempotency` ya deja una fila genérica por comando; esta guarda
         // el antes/después, que es lo que se quiere poder auditar.

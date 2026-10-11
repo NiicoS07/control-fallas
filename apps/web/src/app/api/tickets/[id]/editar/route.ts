@@ -40,16 +40,45 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
         const equipment = addIds.length ? await tx.equipo.findMany({ where: { tenantId, id: { in: addIds } } }) : [];
         if (equipment.length !== new Set(addIds).size) throw new ApiError(404, 'NOT_FOUND', 'Equipo no encontrado');
         if (equipment.some((item) => item.estadoTecnico !== 'OK')) throw new ApiError(409, 'CONFLICT', 'Solo se pueden agregar equipos en estado OK');
-        const typeFailureIds = [...edits, ...additions].map((item: any) => Number(item.tipoFallaId)).filter(Number.isInteger);
-        if (typeFailureIds.length) {
+        // Un id positivo es una asignación real de tipo de falla; `null` lo
+        // quita y `undefined` significa que el item no lo toca. Ni `null` ni
+        // `undefined` entran acá: `Number(null)` es 0, que pasaría como entero
+        // y haría 404 contra un id que no existe.
+        const asignacion = (raw: unknown) => {
+          const id = Number(raw);
+          return Number.isInteger(id) && id > 0 ? id : null;
+        };
+        const referencedIds = [...edits, ...additions]
+          .map((item: any) => asignacion(item.tipoFallaId))
+          .filter((id): id is number => id !== null);
+        // La compatibilidad se comprueba SOLO sobre los tipos que de verdad
+        // cambian. Reenviar el que el item ya tenía nunca puede fallar: si no,
+        // un ticket que quedó incompatible consigo mismo — FALLA con un item de
+        // Mouse, que tras la migración es MANTENCION — sería imposible de
+        // editar, incluso para cambiarle solo el título. Lo mismo pasaría si un
+        // admin reclasifica una entrada del catálogo con tickets abiertos.
+        const changedIds = [
+          ...edits.flatMap((edit: any) => {
+            const id = asignacion(edit.tipoFallaId);
+            if (id === null) return [];
+            const current = ticket.itemsEquipo.find((item) => item.id === Number(edit.id));
+            return current?.tipoFallaId === id ? [] : [id];
+          }),
+          ...additions
+            .map((addition: any) => asignacion(addition.tipoFallaId))
+            .filter((id: number | null): id is number => id !== null),
+        ];
+        if (referencedIds.length) {
           const failureTypes = await tx.tipoFalla.findMany({
-            where: { tenantId, id: { in: typeFailureIds } },
+            where: { tenantId, id: { in: referencedIds } },
             select: { id: true, nombre: true, tipoReporte: true },
           });
-          if (failureTypes.length !== new Set(typeFailureIds).size) throw new ApiError(404, 'NOT_FOUND', 'Tipo de falla no encontrado');
-          // El tipo del reporte no se edita aquí, así que los tipos de falla que
-          // se asignen tienen que seguir correspondiendo al que ya tiene (RF018).
-          const incompatible = failureTypes.filter((item) => item.tipoReporte !== ticket.tipo);
+          if (failureTypes.length !== new Set(referencedIds).size) throw new ApiError(404, 'NOT_FOUND', 'Tipo de falla no encontrado');
+          // El tipo del reporte no se edita aquí, así que un tipo de falla que
+          // se asigne ahora tiene que corresponder al que el ticket ya tiene (RF018).
+          const incompatible = failureTypes.filter(
+            (item) => changedIds.includes(item.id) && item.tipoReporte !== ticket.tipo,
+          );
           if (incompatible.length) {
             throw new ApiError(
               400,

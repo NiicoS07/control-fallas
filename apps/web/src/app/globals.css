@@ -290,9 +290,12 @@
     border-color: color-mix(in srgb, var(--badge-token) 35%, transparent);
     color: color-mix(in srgb, var(--badge-token) 88%, black);
   }
+  /* En oscuro la mezcla se sube pero sigue saliendo de --badge-mezcla, para que
+     la escala de prioridad (baja < media) no se aplane: con un valor fijo
+     "Prioridad baja" y "Prioridad media" se veían idénticas. */
   .dark .badge-marca-suave {
-    background-color: color-mix(in srgb, var(--badge-token) 22%, transparent);
-    border-color: color-mix(in srgb, var(--badge-token) 45%, transparent);
+    background-color: color-mix(in srgb, var(--badge-token) calc(var(--badge-mezcla) * 2), transparent);
+    border-color: color-mix(in srgb, var(--badge-token) calc(var(--badge-mezcla) * 2 + 25%), transparent);
     color: color-mix(in srgb, var(--badge-token) 40%, white);
   }
 
@@ -306,6 +309,13 @@
     background-color: var(--badge-token);
     border-color: var(--badge-token);
     color: #fff;
+  }
+  /* Sobre fondo oscuro el primario sólido destaca menos que en claro, que es lo
+     contrario de lo que se busca en el extremo de la escala: se aclara. */
+  .dark .badge-marca-solido {
+    background-color: color-mix(in srgb, var(--badge-token) 60%, white);
+    border-color: color-mix(in srgb, var(--badge-token) 45%, white);
+    color: #0b0b0c;
   }
 
   .badge-prioridad-baja {

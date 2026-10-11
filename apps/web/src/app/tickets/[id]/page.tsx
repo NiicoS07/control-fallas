@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { TipoIcon } from "@/components/ui/TipoIcon";
 import { PrioridadBadge, TipoReporteBadge } from "@/components/ui/ClasificacionTicket";
+import CambiarPrioridad from "./CambiarPrioridad";
 
 interface Equipo {
   id: number;
@@ -236,6 +237,14 @@ export default function DetalleTicketPage() {
             <div className="mb-2 flex flex-wrap items-center gap-2">
               <TipoReporteBadge tipo={ticket.tipo} />
               <PrioridadBadge prioridad={ticket.prioridad} />
+              <CambiarPrioridad
+                ticketId={ticket.id}
+                prioridad={ticket.prioridad}
+                estado={ticket.estado}
+                onPrioridadChange={(prioridad) =>
+                  setTicket((prev) => (prev ? { ...prev, prioridad } : prev))
+                }
+              />
             </div>
             <p className="text-gray-600 dark:text-gray-400">
               {ticket.tipoFalla} - {ticket.tipoEquipo}

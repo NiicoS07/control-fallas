@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { PrincipalKind, TipoReporte } from '@prisma/client';
+import { PrincipalKind } from '@prisma/client';
 import { parsePrioridad, parseTipoReporte } from '@/lib/api/ticket-clasificacion';
 import { withIdempotency } from '@/lib/api/idempotency';
 import { sameSpace, spaceRefOf } from '@/lib/api/equipment-command';
@@ -55,11 +55,13 @@ export async function POST(req: NextRequest) {
         if (!Array.isArray(body.equipos) || body.equipos.length === 0) {
           throw new ApiError(400, 'BAD_REQUEST', 'Debes seleccionar al menos un equipo');
         }
-        // Sin tipo ni prioridad en el cuerpo se usan los defaults de la columna
-        // (FALLA / MEDIA), que es lo que envian Flutter y el escritorio viejo.
+        // `tipo` es obligatorio (RF039): clasificar el reporte es una decisión
+        // del docente, no algo que la API pueda adivinar. Estamos en desarrollo
+        // y no hay clientes sin actualizar, así que no existe un caso en que
+        // falte legítimamente. La prioridad sí es opcional y cae en MEDIA.
         const tipo = parseTipoReporte(body.tipo);
+        if (!tipo) throw new ApiError(400, 'BAD_REQUEST', 'Debes indicar si el reporte es una falla o una mantención');
         const prioridad = parsePrioridad(body.prioridad);
-        let tipoInferido: TipoReporte | undefined;
         const ids = body.equipos.map((item) => Number(item.equipoId));
         if (ids.some((id) => !Number.isInteger(id)) || new Set(ids).size !== ids.length) {
           throw new ApiError(400, 'BAD_REQUEST', 'Los equipoId deben ser enteros unicos');
@@ -78,25 +80,16 @@ export async function POST(req: NextRequest) {
           if (failureTypes.length !== new Set(failureTypeIds).size) {
             throw new ApiError(404, 'NOT_FOUND', 'Tipo de falla no encontrado');
           }
-          if (tipo) {
-            // Un tipo de falla solo sirve para el tipo de reporte al que aplica
-            // (RF018): nada de reportar "Mouse" como falla ni "Red" como mantención.
-            const incompatible = failureTypes.filter((item) => item.tipoReporte !== tipo);
-            if (incompatible.length) {
-              throw new ApiError(
-                400,
-                'BAD_REQUEST',
-                `Estos tipos no corresponden a un reporte de tipo ${tipo}: ${incompatible.map((item) => item.nombre).join(', ')}`,
-                { tipo, tiposFallaIncompatibles: incompatible.map((item) => item.id) },
-              );
-            }
-          } else {
-            // Cliente que no conoce RF039 (Flutter, escritorio anterior): no se
-            // le puede exigir un campo que no envía, así que en vez de
-            // rechazarlo se deduce el tipo del catálogo que eligió. Si mezcla
-            // ambos, queda como FALLA, que es el default de la columna.
-            const tiposElegidos = new Set(failureTypes.map((item) => item.tipoReporte));
-            if (tiposElegidos.size === 1) tipoInferido = [...tiposElegidos][0];
+          // Un tipo de falla solo sirve para el tipo de reporte al que aplica
+          // (RF018): nada de reportar "Mouse" como falla ni "Red" como mantención.
+          const incompatible = failureTypes.filter((item) => item.tipoReporte !== tipo);
+          if (incompatible.length) {
+            throw new ApiError(
+              400,
+              'BAD_REQUEST',
+              `Estos tipos no corresponden a un reporte de tipo ${tipo}: ${incompatible.map((item) => item.nombre).join(', ')}`,
+              { tipo, tiposFallaIncompatibles: incompatible.map((item) => item.id) },
+            );
           }
         }
         const [credential, ownEquipo, equipment] = await Promise.all([
@@ -139,7 +132,7 @@ export async function POST(req: NextRequest) {
             tenantId: principal.tenantId,
             titulo: title,
             descripcion: body.descripcionGeneral?.trim() || null,
-            ...(tipo ?? tipoInferido ? { tipo: tipo ?? tipoInferido } : {}),
+            tipo,
             ...(prioridad ? { prioridad } : {}),
             reportadoPor: principal.id,
             reportadoPorNombre: reporterName,

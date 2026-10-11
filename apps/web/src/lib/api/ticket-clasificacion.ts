@@ -4,10 +4,11 @@ import { ApiError } from './rest';
 /**
  * Clasificación de un reporte (RF039 tipo, RF043 prioridad).
  *
- * Ambos campos son opcionales en el cuerpo de la petición: cuando no llegan se
- * usa el default de la columna (FALLA / MEDIA). Eso mantiene compatibles a
- * Flutter y a las versiones del escritorio anteriores a este cambio, que no
- * conocen los campos.
+ * Estos parsers no deciden si el campo es obligatorio: devuelven `undefined`
+ * cuando no viene y 400 cuando viene con un valor que no existe. Quien los
+ * llama decide qué hacer con el `undefined`. Hoy `tipo` es obligatorio al crear
+ * un ticket (la ruta rechaza el `undefined`), mientras que `prioridad` cae en el
+ * default MEDIA de la columna; como filtro de listado, los dos son opcionales.
  */
 
 const TIPOS = Object.values(TipoReporte) as string[];
