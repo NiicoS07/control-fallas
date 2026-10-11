@@ -22,7 +22,9 @@ import {
   IdCard,
   LayoutGrid,
   ScrollText,
-  Search
+  Search,
+  Wrench,
+  Tags
 } from "lucide-react";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useBranding } from "@/contexts/BrandingContext";
@@ -54,6 +56,12 @@ export default function Navbar() {
   const isMonitoreoActive = () => {
     return pathname?.startsWith("/historial") || pathname?.startsWith("/estadisticas") || pathname?.startsWith("/buscador-equipos");
   };
+
+  // Mantenciones (RF040/RF042) es para soporte y administración; una credencial
+  // docente no llega a esta navbar, así que basta con excluir otros roles.
+  const puedeVerMantenciones =
+    Boolean(session?.user) && ["ADMIN", "SOPORTE_TECNICO"].includes((session?.user as any)?.rol);
+  const isMantencionesActive = () => pathname?.startsWith("/mantenciones");
 
   return (
     <>
@@ -365,6 +373,50 @@ export default function Navbar() {
                 </a>
               </li>
 
+              {/* Mantenciones (soporte y admin) */}
+              {puedeVerMantenciones && (
+                <li className="relative">
+                  <button
+                    id="dropdownMantenciones"
+                    data-dropdown-toggle="dropdownMenuMantenciones"
+                    className={`flex items-center gap-1.5 justify-between w-full py-2 px-3 text-white rounded md:p-0 hover:text-gray-200 transition-colors ${
+                      isMantencionesActive() ? "font-semibold" : ""
+                    }`}
+                  >
+                    <Wrench className="w-4 h-4" />
+                    Mantenciones
+                    <svg className="w-3.5 h-3.5 ml-1" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 10 6">
+                      <path stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="m1 1 4 4 4-4" />
+                    </svg>
+                  </button>
+                  <div
+                    id="dropdownMenuMantenciones"
+                    className="z-50 hidden bg-white dark:bg-zinc-700 divide-y divide-gray-100 dark:divide-zinc-600 rounded-lg shadow-lg w-56"
+                  >
+                    <ul className="py-2 text-sm text-gray-700 dark:text-gray-200">
+                      <li>
+                        <a
+                          href="/mantenciones/nueva"
+                          className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"
+                        >
+                          <Wrench className="w-4 h-4" />
+                          Registrar mantención
+                        </a>
+                      </li>
+                      <li>
+                        <a
+                          href="/mantenciones"
+                          className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"
+                        >
+                          <BarChart3 className="w-4 h-4" />
+                          Panel de mantenciones
+                        </a>
+                      </li>
+                    </ul>
+                  </div>
+                </li>
+              )}
+
               {/* Administración (solo ADMIN) */}
               {session?.user && (session.user as any).rol === "ADMIN" && (
                 <li className="relative">
@@ -372,7 +424,7 @@ export default function Navbar() {
                     id="dropdownAdmin"
                     data-dropdown-toggle="dropdownMenuAdmin"
                     className={`flex items-center gap-1.5 justify-between w-full py-2 px-3 text-white rounded md:p-0 hover:text-gray-200 transition-colors ${
-                      isActive("/admin/usuarios") || isActive("/admin/credenciales") || isActive("/admin/auditoria") ? "font-semibold" : ""
+                      isActive("/admin/usuarios") || isActive("/admin/credenciales") || isActive("/admin/auditoria") || isActive("/admin/categorias-mantencion") ? "font-semibold" : ""
                     }`}
                   >
                     <Settings className="w-4 h-4" />
@@ -411,6 +463,15 @@ export default function Navbar() {
                         >
                           <ScrollText className="w-4 h-4" />
                           Auditoría del Sistema
+                        </a>
+                      </li>
+                      <li>
+                        <a
+                          href="/admin/categorias-mantencion"
+                          className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"
+                        >
+                          <Tags className="w-4 h-4" />
+                          Categorías de Mantención
                         </a>
                       </li>
                     </ul>
@@ -625,6 +686,49 @@ export default function Navbar() {
               </a>
             </li>
 
+            {puedeVerMantenciones && (
+              <li>
+                <button
+                  id="dropdownMantencionesMobile"
+                  data-dropdown-toggle="dropdownMenuMantencionesMobile"
+                  className="flex items-center gap-2 justify-between w-full py-2.5 px-3 rounded-lg hover:bg-[var(--brand-accent)]/80 transition-colors"
+                >
+                  <div className="flex items-center gap-2">
+                    <Wrench className="w-4 h-4" />
+                    <span>Mantenciones</span>
+                  </div>
+                  <svg className="w-4 h-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 10 6">
+                    <path stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="m1 1 4 4 4-4" />
+                  </svg>
+                </button>
+                <div
+                  id="dropdownMenuMantencionesMobile"
+                  className="hidden mt-2 rounded-lg border border-[var(--brand-accent)]/30 bg-white/95 p-2 shadow-lg text-gray-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-gray-100"
+                >
+                  <ul className="space-y-1">
+                    <li>
+                      <a
+                        href="/mantenciones/nueva"
+                        className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"
+                      >
+                        <Wrench className="w-4 h-4" />
+                        Registrar mantención
+                      </a>
+                    </li>
+                    <li>
+                      <a
+                        href="/mantenciones"
+                        className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"
+                      >
+                        <BarChart3 className="w-4 h-4" />
+                        Panel de mantenciones
+                      </a>
+                    </li>
+                  </ul>
+                </div>
+              </li>
+            )}
+
             {session?.user && (session.user as any).rol === 'ADMIN' && (
               <li className="pt-2">
                 <button
@@ -670,6 +774,15 @@ export default function Navbar() {
                       >
                         <ScrollText className="w-4 h-4" />
                         Auditoría del Sistema
+                      </a>
+                    </li>
+                    <li>
+                      <a
+                        href="/admin/categorias-mantencion"
+                        className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"
+                      >
+                        <Tags className="w-4 h-4" />
+                        Categorías de Mantención
                       </a>
                     </li>
                   </ul>
