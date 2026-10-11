@@ -16,6 +16,10 @@ export type ErrorCode =
   // The QR render CAS has its own 409 so the client knows to retry with a
   // fresh Idempotency-Key rather than replaying the stale render.
   | 'QR_RENDER_STALE'
+  // Comentar un ticket CERRADO o CANCELADO tiene su propio 409 para que el
+  // cliente lo muestre como "el ticket esta cerrado" y no como un error de red
+  // que convenga reintentar.
+  | 'TICKET_CLOSED'
   | 'LAST_ADMIN'
   | 'IDEMPOTENCY_KEY_REQUIRED'
   | 'INVALID_IDEMPOTENCY_KEY'
