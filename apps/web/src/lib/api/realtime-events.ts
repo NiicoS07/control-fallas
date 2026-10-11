@@ -236,6 +236,30 @@ export function credentialActivationQueryKeys(tenantId: string, credentialId: st
   ];
 }
 
+/**
+ * `[] -> RA,RS`: un registro de mantención solo le interesa a soporte y
+ * administración, que son justamente las salas automáticas de rol que el
+ * worker une en el handshake. Por eso esta familia no necesita un `scopeType`
+ * nuevo ni un cambio en el worker ni en los clientes.
+ */
+export function maintenanceScopes(): EventScope[] {
+  return baseScopes(scopes.roleAdmin(), scopes.roleSupport());
+}
+
+/** El panel, la lista y —si la mantención es de un equipo— su historial. */
+export function maintenanceQueryKeys(tenantId: string, equipoIds: (number | null | undefined)[] = []): string[] {
+  return [
+    queryKeys.maintenanceList(tenantId),
+    queryKeys.maintenanceSummary(tenantId),
+    ...equipoIds.map((id) => (id ? queryKeys.maintenanceByEquipment(tenantId, id) : '')),
+    ...equipoIds.map((id) => (id ? queryKeys.equipmentDetail(tenantId, id) : '')),
+  ].filter(Boolean);
+}
+
+export function maintenanceCategoryQueryKeys(tenantId: string): string[] {
+  return [queryKeys.maintenanceCategories(tenantId), queryKeys.maintenanceSummary(tenantId)];
+}
+
 export function actorFromPrincipal(principal: AuthenticatedPrincipal): { kind: EventActorKind; id: string; role?: string } {
   return principal.kind === 'USER'
     ? { kind: EventActorKind.USER, id: principal.id, role: principal.role }
