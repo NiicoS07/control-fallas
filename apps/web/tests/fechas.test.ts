@@ -3,13 +3,20 @@ import test from 'node:test';
 
 import {
   ZONA_HORARIA_CHILE,
+  diaLocal,
+  etiquetaDiaMes,
+  etiquetaMes,
   fechaParaNombreArchivo,
   filtroRangoFechas,
   formatearFecha,
   formatearFechaHora,
   inicioDeDia,
+  inicioDeSemana,
   inicioDelDiaSiguiente,
   instanteDeParametro,
+  primerDiaDelMes,
+  rangoDeDias,
+  sumarDias,
 } from '../src/lib/fechas';
 
 /**
@@ -170,6 +177,72 @@ test('un parámetro que no es fecha queda inválido, como con `new Date(valor)`'
   // La ruta se comporta igual que antes del cambio; no se inventa un 400 nuevo.
   assert.ok(Number.isNaN(instanteDeParametro('cualquier cosa').getTime()));
   assert.ok(Number.isNaN(filtroRangoFechas('cualquier cosa', null)!.gte!.getTime()));
+});
+
+test('la aritmética de días del calendario no la afecta la zona ni los días raros', () => {
+  assert.equal(sumarDias('2026-10-10', 1), '2026-10-11');
+  assert.equal(sumarDias('2026-10-10', -1), '2026-10-09');
+  assert.equal(sumarDias('2026-10-10', 0), '2026-10-10');
+  // Fin de mes, fin de año y año bisiesto.
+  assert.equal(sumarDias('2026-01-31', 1), '2026-02-01');
+  assert.equal(sumarDias('2026-12-31', 1), '2027-01-01');
+  assert.equal(sumarDias('2027-01-01', -1), '2026-12-31');
+  assert.equal(sumarDias('2028-02-28', 1), '2028-02-29');
+  assert.equal(sumarDias('2026-02-28', 1), '2026-03-01');
+  // Los días de los cambios de hora son días del calendario como cualquier
+  // otro: duran 23 o 25 horas, pero el día siguiente es el día siguiente.
+  assert.equal(sumarDias('2026-09-05', 1), '2026-09-06');
+  assert.equal(sumarDias('2026-04-04', 1), '2026-04-05');
+  // Lo que no es `YYYY-MM-DD` sale sin tocar, y entonces `inicioDeDia` da null.
+  assert.equal(sumarDias('ayer', 1), 'ayer');
+});
+
+test('la semana empieza el lunes', () => {
+  // 2026-10-11 es domingo: su semana empieza el lunes 5.
+  assert.equal(inicioDeSemana('2026-10-11'), '2026-10-05');
+  assert.equal(inicioDeSemana('2026-10-05'), '2026-10-05');
+  assert.equal(inicioDeSemana('2026-10-06'), '2026-10-05');
+  assert.equal(inicioDeSemana('2026-10-12'), '2026-10-12');
+  // Una semana que cruza el año.
+  assert.equal(inicioDeSemana('2027-01-01'), '2026-12-28');
+});
+
+test('el primer día del mes, corrido los meses que se pidan', () => {
+  assert.equal(primerDiaDelMes('2026-10-10'), '2026-10-01');
+  assert.equal(primerDiaDelMes('2026-10-10', 1), '2026-11-01');
+  assert.equal(primerDiaDelMes('2026-10-10', -1), '2026-09-01');
+  // Hacia atrás y hacia adelante cruzando el año.
+  assert.equal(primerDiaDelMes('2026-10-10', -10), '2025-12-01');
+  assert.equal(primerDiaDelMes('2026-10-10', 3), '2027-01-01');
+  // Desde un día 31 no hay nada que recortar: siempre devuelve el día 1.
+  assert.equal(primerDiaDelMes('2026-03-31', -1), '2026-02-01');
+});
+
+test('el día local de un instante, y las etiquetas de los gráficos', () => {
+  // Las 21:30 del 10 en Chile son las 00:30 UTC del 11.
+  assert.equal(diaLocal(new Date('2026-10-11T00:30:00Z')), '2026-10-10');
+  assert.equal(diaLocal(new Date('2026-10-11T00:30:00Z'), 'UTC'), '2026-10-11');
+  // Las etiquetas salen del locale `es-CL`, que no rellena con cero el día ni
+  // el mes: así se veían los gráficos antes del arreglo de zona.
+  assert.equal(etiquetaDiaMes('2026-10-11'), '11/10');
+  assert.equal(etiquetaDiaMes('2026-10-09'), '9/10');
+  assert.equal(etiquetaMes('2026-10-01'), 'oct 2026');
+  assert.equal(etiquetaMes('2026-09-01'), 'sept 2026');
+  // El domingo del adelanto de septiembre no tiene medianoche y se etiqueta
+  // igual, con su propia fecha.
+  assert.equal(etiquetaDiaMes('2026-09-06'), '6/9');
+});
+
+test('el rango de un tramo de días deja el fin exclusivo', () => {
+  const { inicio, fin } = rangoDeDias('2026-10-10', '2026-10-11');
+  assert.equal(inicio.toISOString(), '2026-10-10T03:00:00.000Z');
+  assert.equal(fin.toISOString(), '2026-10-11T03:00:00.000Z');
+  // El día de 25 horas de abril: el tramo lo cubre completo.
+  const abril = rangoDeDias('2026-04-04', '2026-04-05');
+  assert.equal(abril.fin.getTime() - abril.inicio.getTime(), 25 * 3600 * 1000);
+  // Y el de 23 horas de septiembre.
+  const septiembre = rangoDeDias('2026-09-06', '2026-09-07');
+  assert.equal(septiembre.fin.getTime() - septiembre.inicio.getTime(), 23 * 3600 * 1000);
 });
 
 test('otra zona horaria se puede pasar explícitamente, para cuando salga del tenant', () => {

@@ -163,20 +163,9 @@ export function inicioDelDiaSiguiente(
   fecha: string,
   zona: string = ZONA_HORARIA_CHILE,
 ): Date | null {
-  const m = SOLO_FECHA.exec(fecha);
-  if (!m) return null;
-  // El `+ 1` en el día lo normaliza `Date.UTC` (fin de mes, años bisiestos).
-  const siguiente = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + 1));
-  return instanteDeHoraLocal(
-    siguiente.getUTCFullYear(),
-    siguiente.getUTCMonth() + 1,
-    siguiente.getUTCDate(),
-    0,
-    0,
-    0,
-    0,
-    zona,
-  );
+  // `sumarDias` deja pasar sin tocar lo que no es `YYYY-MM-DD`, y entonces
+  // `inicioDeDia` devuelve `null`.
+  return inicioDeDia(sumarDias(fecha, 1), zona);
 }
 
 /**
@@ -294,6 +283,20 @@ export function formatearFecha(
 }
 
 /**
+ * El día local de un instante, como `2026-10-10`.
+ *
+ * Es la forma en que se nombra un día en el resto del módulo: `inicioDeDia`,
+ * `sumarDias` y las etiquetas toman exactamente este formato.
+ */
+export function diaLocal(
+  valor: Date | string | number = new Date(),
+  zona: string = ZONA_HORARIA_CHILE,
+): string {
+  const p = partesEnZona(new Date(valor), zona);
+  return `${p.anio}-${dosDigitos(p.mes)}-${dosDigitos(p.dia)}`;
+}
+
+/**
  * `2026-10-10`, para nombres de archivo: ordena bien alfabéticamente y es el
  * día chileno, no el del servidor. A las 21:30 del 10 en Chile el archivo se
  * llamaba `...-2026-10-11` porque `toISOString()` es UTC.
@@ -302,6 +305,112 @@ export function fechaParaNombreArchivo(
   valor: Date | string | number = new Date(),
   zona: string = ZONA_HORARIA_CHILE,
 ): string {
-  const p = partesEnZona(new Date(valor), zona);
-  return `${p.anio}-${dosDigitos(p.mes)}-${dosDigitos(p.dia)}`;
+  return diaLocal(valor, zona);
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * Aritmética de días del calendario.
+ *
+ * Todo lo de acá entra y sale como `YYYY-MM-DD`, así que no necesita zona: un
+ * día del calendario no tiene desfase. La zona recién entra en juego al pedir
+ * los instantes del rango (`rangoDeDias`) o una etiqueta.
+ * ---------------------------------------------------------------------------
+ */
+
+/** Las partes de un `YYYY-MM-DD`, o `null` si no lo es. */
+function partesDeDia(dia: string): [number, number, number] | null {
+  const m = SOLO_FECHA.exec(dia);
+  if (!m) return null;
+  return [Number(m[1]), Number(m[2]), Number(m[3])];
+}
+
+function comoDia(utc: Date): string {
+  return `${utc.getUTCFullYear()}-${dosDigitos(utc.getUTCMonth() + 1)}-${dosDigitos(
+    utc.getUTCDate(),
+  )}`;
+}
+
+/**
+ * Suma (o resta) días del calendario. `Date.UTC` normaliza los fines de mes y
+ * los años bisiestos; el resultado es un día, no un instante, así que un día de
+ * 23 o 25 horas no lo afecta.
+ */
+export function sumarDias(dia: string, dias: number): string {
+  const partes = partesDeDia(dia);
+  if (!partes) return dia;
+  return comoDia(new Date(Date.UTC(partes[0], partes[1] - 1, partes[2] + dias)));
+}
+
+/** El lunes de la semana de `dia`. La semana va de lunes a domingo. */
+export function inicioDeSemana(dia: string): string {
+  const partes = partesDeDia(dia);
+  if (!partes) return dia;
+  // `getUTCDay` sobre un día del calendario da el día de la semana sin que la
+  // zona entre a opinar: domingo = 0, así que el `+ 6) % 7` pone el lunes en 0.
+  const diaSemana = (new Date(Date.UTC(partes[0], partes[1] - 1, partes[2])).getUTCDay() + 6) % 7;
+  return sumarDias(dia, -diaSemana);
+}
+
+/**
+ * El día 1 del mes de `dia`, corrido `desplazamiento` meses.
+ *
+ * Siempre devuelve el día 1, así que no hay nada que recortar: `-1` sobre un
+ * 31 de marzo no tiene que decidir qué significa «un mes antes».
+ */
+export function primerDiaDelMes(dia: string, desplazamiento = 0): string {
+  const partes = partesDeDia(dia);
+  if (!partes) return dia;
+  return comoDia(new Date(Date.UTC(partes[0], partes[1] - 1 + desplazamiento, 1)));
+}
+
+/**
+ * Los instantes de un tramo de días locales, con el fin **exclusivo**: un
+ * ticket cae en el tramo si `inicio <= createdAt < fin`.
+ *
+ * Es lo que hace que los baldes de un gráfico no se pisen ni dejen un hueco,
+ * incluso en los días de 23 y 25 horas de los cambios de hora.
+ */
+export function rangoDeDias(
+  desde: string,
+  hastaExclusivo: string,
+  zona: string = ZONA_HORARIA_CHILE,
+): { inicio: Date; fin: Date } {
+  return {
+    inicio: inicioDeDia(desde, zona)!,
+    fin: inicioDeDia(hastaExclusivo, zona)!,
+  };
+}
+
+/**
+ * Etiquetas de los gráficos. Salen de `Intl` con el locale `es-CL` —y no
+ * armadas a mano como `formatearFechaHora`— para que digan exactamente lo
+ * mismo que decían antes del cambio de zona: `oct 2026` y `11/10`.
+ */
+const etiquetadores = new Map<string, Intl.DateTimeFormat>();
+
+function etiquetador(zona: string, opciones: Intl.DateTimeFormatOptions, clave: string) {
+  const cacheado = etiquetadores.get(`${clave}|${zona}`);
+  if (cacheado) return cacheado;
+  const nuevo = new Intl.DateTimeFormat('es-CL', { timeZone: zona, ...opciones });
+  etiquetadores.set(`${clave}|${zona}`, nuevo);
+  return nuevo;
+}
+
+/** `oct 2026`. */
+export function etiquetaMes(dia: string, zona: string = ZONA_HORARIA_CHILE): string {
+  const instante = inicioDeDia(dia, zona);
+  if (!instante) return dia;
+  return etiquetador(zona, { month: 'short', year: 'numeric' }, 'mes').format(instante);
+}
+
+/**
+ * `11/10`. Ojo: el locale `es-CL` no rellena con cero —el 9 de octubre sale
+ * como `9/10`, no `09/10`—, y se deja así a propósito, porque es la etiqueta
+ * que ya mostraban los gráficos antes del arreglo de zona.
+ */
+export function etiquetaDiaMes(dia: string, zona: string = ZONA_HORARIA_CHILE): string {
+  const instante = inicioDeDia(dia, zona);
+  if (!instante) return dia;
+  return etiquetador(zona, { day: '2-digit', month: '2-digit' }, 'dia-mes').format(instante);
 }

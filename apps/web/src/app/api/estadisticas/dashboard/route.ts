@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { ApiError, jsonError, jsonSuccess, toApiError } from '@/lib/api/rest';
 import { authenticateRequest } from '@/lib/auth/session';
+import { seriesDiarias, seriesMensuales, seriesSemanales } from '@/lib/estadisticas';
 
 // GET /api/estadisticas/dashboard - Estadísticas avanzadas para dashboard (RF010)
 export async function GET(req: NextRequest) {
@@ -102,93 +103,14 @@ export async function GET(req: NextRequest) {
       .sort((a, b) => b.cantidad - a.cantidad)
       .slice(0, 10); // Top 10
 
-    // Estadísticas mensuales (últimos 6 meses)
+    // Series de tiempo: 6 meses, 8 semanas y 14 días, en baldes de días
+    // chilenos. Antes se armaban con `setHours`/`getDay`, o sea en la zona del
+    // proceso: en un servidor en UTC un ticket de las 21:30 del 10 caía en la
+    // barra del 11.
     const hoy = new Date();
-    const mesesAtras = 6;
-    const estadisticasMensuales = [];
-    const semanasAtras = 8;
-    const estadisticasSemanales = [];
-    const diasAtras = 14;
-    const estadisticasDiarias = [];
-
-    for (let i = mesesAtras - 1; i >= 0; i--) {
-      const fecha = new Date(hoy.getFullYear(), hoy.getMonth() - i, 1);
-      const mesInicio = new Date(fecha.getFullYear(), fecha.getMonth(), 1);
-      const mesFin = new Date(fecha.getFullYear(), fecha.getMonth() + 1, 0, 23, 59, 59);
-
-      const ticketsDelMes = tickets.filter(t => {
-        const fechaTicket = new Date(t.createdAt);
-        return fechaTicket >= mesInicio && fechaTicket <= mesFin;
-      });
-
-      const mes = fecha.toLocaleDateString('es-CL', { month: 'short', year: 'numeric' });
-
-      estadisticasMensuales.push({
-        mes,
-        total: ticketsDelMes.length,
-        pendientes: ticketsDelMes.filter(t => t.estado === 'PENDIENTE').length,
-        enRevision: ticketsDelMes.filter(t => t.estado === 'EN_REVISION').length,
-        reparados: ticketsDelMes.filter(t => t.estado === 'REPARADO').length,
-        cerrados: ticketsDelMes.filter(t => t.estado === 'CERRADO').length,
-        cancelados: ticketsDelMes.filter(t => t.estado === 'CANCELADO').length,
-      });
-    }
-
-    // Estadísticas semanales (últimas 8 semanas)
-    for (let i = semanasAtras - 1; i >= 0; i--) {
-      const fecha = new Date(hoy);
-      fecha.setHours(0, 0, 0, 0);
-      // Ajustar al lunes de la semana
-      const diaSemana = (fecha.getDay() + 6) % 7; // lunes = 0
-      const semanaInicio = new Date(fecha);
-      semanaInicio.setDate(fecha.getDate() - diaSemana - i * 7);
-      const semanaFin = new Date(semanaInicio);
-      semanaFin.setDate(semanaInicio.getDate() + 6);
-      semanaFin.setHours(23, 59, 59, 999);
-
-      const ticketsSemana = tickets.filter(t => {
-        const fechaTicket = new Date(t.createdAt);
-        return fechaTicket >= semanaInicio && fechaTicket <= semanaFin;
-      });
-
-      const label = `${semanaInicio.toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit' })} - ${semanaFin.toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit' })}`;
-
-      estadisticasSemanales.push({
-        semana: label,
-        total: ticketsSemana.length,
-        pendientes: ticketsSemana.filter(t => t.estado === 'PENDIENTE').length,
-        enRevision: ticketsSemana.filter(t => t.estado === 'EN_REVISION').length,
-        reparados: ticketsSemana.filter(t => t.estado === 'REPARADO').length,
-        cerrados: ticketsSemana.filter(t => t.estado === 'CERRADO').length,
-        cancelados: ticketsSemana.filter(t => t.estado === 'CANCELADO').length,
-      });
-    }
-
-    // Estadísticas diarias (últimos 14 días)
-    for (let i = diasAtras - 1; i >= 0; i--) {
-      const diaInicio = new Date(hoy);
-      diaInicio.setHours(0, 0, 0, 0);
-      diaInicio.setDate(diaInicio.getDate() - i);
-      const diaFin = new Date(diaInicio);
-      diaFin.setHours(23, 59, 59, 999);
-
-      const ticketsDia = tickets.filter(t => {
-        const fechaTicket = new Date(t.createdAt);
-        return fechaTicket >= diaInicio && fechaTicket <= diaFin;
-      });
-
-      const label = diaInicio.toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit' });
-
-      estadisticasDiarias.push({
-        dia: label,
-        total: ticketsDia.length,
-        pendientes: ticketsDia.filter(t => t.estado === 'PENDIENTE').length,
-        enRevision: ticketsDia.filter(t => t.estado === 'EN_REVISION').length,
-        reparados: ticketsDia.filter(t => t.estado === 'REPARADO').length,
-        cerrados: ticketsDia.filter(t => t.estado === 'CERRADO').length,
-        cancelados: ticketsDia.filter(t => t.estado === 'CANCELADO').length,
-      });
-    }
+    const estadisticasMensuales = seriesMensuales(tickets, hoy);
+    const estadisticasSemanales = seriesSemanales(tickets, hoy);
+    const estadisticasDiarias = seriesDiarias(tickets, hoy);
 
     // Distribución por estado
     const distribucionEstados = [
