@@ -20,16 +20,18 @@ export const BASE_MODELS = [
   { nombre: "Modelo genérico", marcaNombre: "Genérica", tipoNombre: "PC" },
 ] as const;
 
+// `tipoReporte` decide en qué formulario aparece cada entrada (RF018/RF039):
+// mouse y teclado son mantención, el resto son fallas.
 export const BASE_FAILURE_TYPES = [
-  { nombre: "Hardware", descripcion: "Problemas físicos del equipo" },
-  { nombre: "Software", descripcion: "Problemas con programas o sistema operativo" },
-  { nombre: "Red", descripcion: "Problemas de conectividad o internet" },
-  { nombre: "Mouse", descripcion: "Problemas con el mouse" },
-  { nombre: "Teclado", descripcion: "Problemas con el teclado" },
-  { nombre: "Pantalla", descripcion: "Problemas con la pantalla del equipo" },
-  { nombre: "Audio", descripcion: "Problemas con sonido o parlantes" },
-  { nombre: "Proyector", descripcion: "Problemas con proyector" },
-  { nombre: "Otro", descripcion: "Otro tipo de falla" },
+  { nombre: "Hardware", descripcion: "Problemas físicos del equipo", tipoReporte: "FALLA" },
+  { nombre: "Software", descripcion: "Problemas con programas o sistema operativo", tipoReporte: "FALLA" },
+  { nombre: "Red", descripcion: "Problemas de conectividad o internet", tipoReporte: "FALLA" },
+  { nombre: "Mouse", descripcion: "Problemas con el mouse", tipoReporte: "MANTENCION" },
+  { nombre: "Teclado", descripcion: "Problemas con el teclado", tipoReporte: "MANTENCION" },
+  { nombre: "Pantalla", descripcion: "Problemas con la pantalla del equipo", tipoReporte: "FALLA" },
+  { nombre: "Audio", descripcion: "Problemas con sonido o parlantes", tipoReporte: "FALLA" },
+  { nombre: "Proyector", descripcion: "Problemas con proyector", tipoReporte: "FALLA" },
+  { nombre: "Otro", descripcion: "Otro tipo de falla", tipoReporte: "FALLA" },
 ] as const;
 
 export const BASE_REGISTRATION_LOTS = [{ etiqueta: "seed-inicial" }] as const;
@@ -88,7 +90,12 @@ export async function seedBaseCatalog(
   for (const failureType of BASE_FAILURE_TYPES) {
     await tx.tipoFalla.upsert({
       where: { tenantId_nombre: { tenantId, nombre: failureType.nombre } },
-      update: { descripcion: failureType.descripcion, activo: true },
+      update: {
+        descripcion: failureType.descripcion,
+        activo: true,
+        // Reencauza los catálogos ya sembrados: antes de RF039 todo era falla.
+        tipoReporte: failureType.tipoReporte,
+      },
       create: { tenantId, ...failureType },
     });
   }
