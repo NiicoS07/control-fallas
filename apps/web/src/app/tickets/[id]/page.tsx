@@ -20,6 +20,7 @@ import {
   Eye
 } from "lucide-react";
 import { TipoIcon } from "@/components/ui/TipoIcon";
+import { PrioridadBadge, TipoReporteBadge } from "@/components/ui/ClasificacionTicket";
 
 interface Equipo {
   id: number;
@@ -69,6 +70,8 @@ interface Ticket {
   titulo: string | null;
   descripcion: string | null;
   estado: string;
+  tipo?: string | null;
+  prioridad?: string | null;
   ubicacion: string;
   laboratorioId: number | null;
   aulaId: number | null;
@@ -229,6 +232,11 @@ export default function DetalleTicketPage() {
             <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">
               {ticket.titulo || `Ticket #${ticket.id}`}
             </h1>
+            {/* Clasificación del reporte (RF039 / RF043) */}
+            <div className="mb-2 flex flex-wrap items-center gap-2">
+              <TipoReporteBadge tipo={ticket.tipo} />
+              <PrioridadBadge prioridad={ticket.prioridad} />
+            </div>
             <p className="text-gray-600 dark:text-gray-400">
               {ticket.tipoFalla} - {ticket.tipoEquipo}
             </p>

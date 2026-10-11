@@ -3,6 +3,11 @@ import { apiFetch } from "@/lib/api/client";
 
 import { useEffect, useState } from "react";
 import { Plus, Edit2, Trash2, RefreshCcw, AlertTriangle, CheckCircle, XCircle } from "lucide-react";
+import {
+  TIPO_REPORTE_LABEL,
+  TipoReporteBadge,
+  type TipoReporte,
+} from "@/components/ui/ClasificacionTicket";
 
 /* ---------- tipos ---------- */
 type TipoFalla = {
@@ -10,6 +15,8 @@ type TipoFalla = {
   nombre: string;
   descripcion?: string | null;
   activo: boolean;
+  // RF039: a qué tipo de reporte aplica esta entrada del catálogo.
+  tipoReporte: TipoReporte;
   _count?: {
     items: number;
   };
@@ -84,6 +91,7 @@ export default function TiposFallaPage() {
   const [editando, setEditando] = useState<TipoFalla | null>(null);
   const [nombre, setNombre] = useState("");
   const [descripcion, setDescripcion] = useState("");
+  const [tipoReporte, setTipoReporte] = useState<TipoReporte>("FALLA");
 
   // Modales de alerta y confirmación
   const [alertOpen, setAlertOpen] = useState(false);
@@ -132,6 +140,7 @@ export default function TiposFallaPage() {
     setEditando(null);
     setNombre("");
     setDescripcion("");
+    setTipoReporte("FALLA");
     setModalOpen(true);
   };
 
@@ -139,6 +148,7 @@ export default function TiposFallaPage() {
     setEditando(tipo);
     setNombre(tipo.nombre);
     setDescripcion(tipo.descripcion || "");
+    setTipoReporte(tipo.tipoReporte ?? "FALLA");
     setModalOpen(true);
   };
 
@@ -147,6 +157,7 @@ export default function TiposFallaPage() {
     setEditando(null);
     setNombre("");
     setDescripcion("");
+    setTipoReporte("FALLA");
   };
 
   const guardarTipoFalla = async () => {
@@ -167,6 +178,7 @@ export default function TiposFallaPage() {
           body: JSON.stringify({
             nombre: nombre.trim(),
             descripcion: descripcion.trim() || null,
+            tipoReporte,
           }),
         });
       } else {
@@ -177,6 +189,7 @@ export default function TiposFallaPage() {
           body: JSON.stringify({
             nombre: nombre.trim(),
             descripcion: descripcion.trim() || null,
+            tipoReporte,
           }),
         });
       }
@@ -324,6 +337,7 @@ export default function TiposFallaPage() {
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-1">
                       <h3 className="text-base font-semibold text-gray-900">{tipo.nombre}</h3>
+                      <TipoReporteBadge tipo={tipo.tipoReporte} />
                       <span title={tipo.activo ? "Activo" : "Inactivo"}>
                         {tipo.activo ? (
                           <CheckCircle className="w-4 h-4 text-green-600" />
@@ -399,6 +413,24 @@ export default function TiposFallaPage() {
                   className="w-full border border-gray-300 p-2.5 rounded-lg focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-[var(--brand-primary)]"
                   maxLength={50}
                 />
+              </div>
+
+              {/* Tipo de reporte al que aplica (RF039) */}
+              <div>
+                <label className="block text-sm font-medium mb-2 text-gray-700">
+                  Aplica a <span className="text-red-600">*</span>
+                </label>
+                <select
+                  value={tipoReporte}
+                  onChange={(e) => setTipoReporte(e.target.value as TipoReporte)}
+                  className="w-full border border-gray-300 p-2.5 rounded-lg focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-[var(--brand-primary)]"
+                >
+                  <option value="FALLA">Reportes de {TIPO_REPORTE_LABEL.FALLA}</option>
+                  <option value="MANTENCION">Reportes de {TIPO_REPORTE_LABEL.MANTENCION}</option>
+                </select>
+                <p className="mt-1.5 text-xs text-gray-500">
+                  Determina en qué formulario aparece esta opción cuando el docente crea el reporte.
+                </p>
               </div>
 
               {/* Descripción */}

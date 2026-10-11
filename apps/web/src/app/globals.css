@@ -263,3 +263,55 @@
     border-color: color-mix(in srgb, var(--brand-secondary, #1D3A6B) 55%, white);
   }
 }
+
+/* Badges de clasificación del reporte: tipo (RF039) y prioridad (RF043).
+   Salen de los tokens de marca y no de una paleta fija. El rojo no aparece a
+   propósito: en esta interfaz significa "hay un problema" (ticket cancelado,
+   error) y una prioridad alta o una mantención no son eso. La prioridad se lee
+   como intensidad del mismo color (tenue → relleno), no como semáforo. */
+@layer components {
+  .badge-clasificacion {
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
+    border-radius: 9999px;
+    padding: 0.125rem 0.5rem;
+    font-size: 0.75rem;
+    line-height: 1rem;
+    font-weight: 600;
+    border: 1px solid transparent;
+  }
+
+  /* Tono suave sobre un token de marca; --badge-token lo elige cada badge. */
+  .badge-marca-suave {
+    --badge-token: var(--brand-primary, #1D3A6B);
+    --badge-mezcla: 12%;
+    background-color: color-mix(in srgb, var(--badge-token) var(--badge-mezcla), transparent);
+    border-color: color-mix(in srgb, var(--badge-token) 35%, transparent);
+    color: color-mix(in srgb, var(--badge-token) 88%, black);
+  }
+  .dark .badge-marca-suave {
+    background-color: color-mix(in srgb, var(--badge-token) 22%, transparent);
+    border-color: color-mix(in srgb, var(--badge-token) 45%, transparent);
+    color: color-mix(in srgb, var(--badge-token) 40%, white);
+  }
+
+  .badge-marca-acento {
+    --badge-token: var(--brand-accent, #2F5FB8);
+  }
+
+  /* Prioridad alta: relleno sólido, el extremo de la escala. */
+  .badge-marca-solido {
+    --badge-token: var(--brand-primary, #1D3A6B);
+    background-color: var(--badge-token);
+    border-color: var(--badge-token);
+    color: #fff;
+  }
+
+  .badge-prioridad-baja {
+    --badge-mezcla: 7%;
+  }
+  .badge-prioridad-media {
+    --badge-mezcla: 18%;
+  }
+}
