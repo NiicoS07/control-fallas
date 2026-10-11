@@ -18,7 +18,9 @@
     "test:platform-state-machine": "cross-env NODE_ENV=test tsx --test tests/platform-state-machine.test.ts",
     "test:branding-integration": "cross-env NODE_ENV=test tsx --test tests/branding-integration.test.ts",
     "test:quota-guard": "cross-env NODE_ENV=test tsx --test tests/quota-guard.test.ts",
-    "test:ticket-clasificacion": "cross-env NODE_ENV=test tsx --test tests/ticket-clasificacion-integration.test.ts"
+    "test:ticket-clasificacion": "cross-env NODE_ENV=test tsx --test tests/ticket-clasificacion-integration.test.ts",
+    "test:tablero-transiciones": "cross-env NODE_ENV=test tsx --test tests/tablero-transiciones.test.ts",
+    "test:tablero-integration": "cross-env NODE_ENV=test tsx --test tests/tablero-integration.test.ts"
   },
   "prisma": {
     "seed": "tsx ../../prisma/seed.ts"
