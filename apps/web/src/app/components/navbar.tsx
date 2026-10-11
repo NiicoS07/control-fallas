@@ -22,7 +22,8 @@ import {
   IdCard,
   LayoutGrid,
   ScrollText,
-  Search
+  Search,
+  Columns3
 } from "lucide-react";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useBranding } from "@/contexts/BrandingContext";
@@ -194,6 +195,21 @@ export default function Navbar() {
                 >
                   <Home className="w-4 h-4" />
                   Inicio
+                </a>
+              </li>
+
+              {/* Tablero de reportes (RF041): vista de trabajo diaria de
+                  admin y soporte, así que va al primer nivel y no dentro de
+                  un desplegable. */}
+              <li>
+                <a
+                  href="/tablero"
+                  className={`flex items-center gap-1.5 py-2 px-3 text-white rounded md:p-0 hover:text-gray-200 transition-colors ${
+                    isActive("/tablero") ? "font-semibold text-white" : ""
+                  }`}
+                >
+                  <Columns3 className="w-4 h-4" />
+                  Tablero
                 </a>
               </li>
 
@@ -459,6 +475,18 @@ export default function Navbar() {
               >
                 <Home className="w-4 h-4" />
                 Inicio
+              </a>
+            </li>
+
+            <li>
+              <a
+                href="/tablero"
+                className={`flex items-center gap-2 py-2.5 px-3 rounded-lg transition-colors ${
+                  isActive('/tablero') ? 'bg-[var(--brand-accent)]/90' : 'hover:bg-[var(--brand-accent)]/80'
+                }`}
+              >
+                <Columns3 className="w-4 h-4" />
+                Tablero
               </a>
             </li>
 

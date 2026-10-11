@@ -7,6 +7,7 @@ import { ChevronRight, Home } from "lucide-react";
 // Mapeo de rutas a nombres legibles
 const routeNames: Record<string, string> = {
   inicio: "Inicio",
+  tablero: "Tablero de Reportes",
   historial: "Historial de Tickets",
   estadisticas: "Estadísticas",
   admin: "Administración",
