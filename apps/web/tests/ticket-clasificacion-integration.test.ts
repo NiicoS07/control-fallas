@@ -116,7 +116,13 @@ const pedir = (url: string, method: string, token: string, body?: unknown) =>
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
 
-const cuerpo = async (response: Response) => (await response.json()) as any;
+/** Sobre que devuelven las rutas: `data` en el camino feliz, `error` si no. */
+type RespuestaApi = {
+  data?: { ticket?: Record<string, unknown> & { prioridad?: string }; sinCambios?: boolean };
+  error?: { code?: string; message?: string; details?: Record<string, unknown> };
+};
+
+const cuerpo = async (response: Response) => (await response.json()) as RespuestaApi;
 
 test('ticket.edit: reenviar el tipo que el item ya tenia no falla aunque sea incompatible con el ticket', async () => {
   const e = await crearEscenario('reenvio');
@@ -176,7 +182,7 @@ test('ticket.edit: cambiar el tipo de un item a uno incompatible si da 400', asy
 
     assert.equal(response.status, 400);
     const payload = await cuerpo(response);
-    assert.deepEqual(payload.error.details.tiposFallaIncompatibles, [e.tipoMantencion.id]);
+    assert.deepEqual(payload.error?.details?.tiposFallaIncompatibles, [e.tipoMantencion.id]);
     // No escribió nada.
     const itemGuardado = await prisma.ticketEquipoItem.findUniqueOrThrow({ where: { id: item.id } });
     assert.equal(itemGuardado.tipoFallaId, e.tipoFalla.id);
@@ -234,7 +240,7 @@ test('ticket.create: un tipo de falla que no corresponde al tipo del reporte da 
     }));
     assert.equal(response.status, 400);
     const payload = await cuerpo(response);
-    assert.deepEqual(payload.error.details.tiposFallaIncompatibles, [e.tipoFalla.id]);
+    assert.deepEqual(payload.error?.details?.tiposFallaIncompatibles, [e.tipoFalla.id]);
     assert.equal(await prisma.ticket.count({ where: { tenantId: e.tenant.id } }), 0);
   } finally {
     await limpiar(e);
@@ -287,9 +293,9 @@ test('ticket.prioridad: el cambio y el no-op devuelven la misma forma', async ()
     // El cuerpo se lee una sola vez: un Response no se puede leer dos veces.
     const payloadCambio = await cuerpo(cambio);
     assert.equal(cambio.status, 200, `esperaba 200, vino ${cambio.status}: ${JSON.stringify(payloadCambio)}`);
-    const cuerpoCambio = payloadCambio.data;
+    const cuerpoCambio = payloadCambio.data ?? {};
     assert.equal(cuerpoCambio.sinCambios, false);
-    assert.equal(cuerpoCambio.ticket.prioridad, 'ALTA');
+    assert.equal(cuerpoCambio.ticket?.prioridad, 'ALTA');
 
     const noOp = await prioritizeTicket(
       pedir(`/api/tickets/${ticket.id}/prioridad`, 'PATCH', e.supportToken, { prioridad: 'ALTA' }),
@@ -297,12 +303,12 @@ test('ticket.prioridad: el cambio y el no-op devuelven la misma forma', async ()
     );
     const payloadNoOp = await cuerpo(noOp);
     assert.equal(noOp.status, 200, `esperaba 200, vino ${noOp.status}: ${JSON.stringify(payloadNoOp)}`);
-    const cuerpoNoOp = payloadNoOp.data;
+    const cuerpoNoOp = payloadNoOp.data ?? {};
     assert.equal(cuerpoNoOp.sinCambios, true);
-    assert.equal(cuerpoNoOp.ticket.prioridad, 'ALTA');
+    assert.equal(cuerpoNoOp.ticket?.prioridad, 'ALTA');
 
     // La forma del ticket es la misma en los dos caminos (hallazgo 4).
-    assert.deepEqual(Object.keys(cuerpoCambio.ticket).sort(), Object.keys(cuerpoNoOp.ticket).sort());
+    assert.deepEqual(Object.keys(cuerpoCambio.ticket ?? {}).sort(), Object.keys(cuerpoNoOp.ticket ?? {}).sort());
 
     // Quedó auditado con el antes/después y emitió un solo TicketChanged.
     const audit = await prisma.auditLog.findFirstOrThrow({
@@ -314,6 +320,14 @@ test('ticket.prioridad: el cambio y el no-op devuelven la misma forma', async ()
     });
     assert.equal(eventos.length, 1);
     assert.deepEqual(eventos[0].changeKinds, ['updated']);
+    // Sin el queryKey del detalle, la página del ticket deja de refrescarse
+    // sola y no es algo que se note en una prueba manual. La columna es Json,
+    // así que se lee como tal antes de buscar dentro.
+    const queryKeys = eventos[0].queryKeys as unknown as string[];
+    assert.ok(
+      Array.isArray(queryKeys) && queryKeys.includes(`tenant:${e.tenant.id}:tickets:detail:${ticket.id}`),
+      `faltó el queryKey del detalle: ${JSON.stringify(eventos[0].queryKeys)}`,
+    );
   } finally {
     await limpiar(e);
   }
@@ -334,6 +348,132 @@ test('ticket.prioridad: una credencial docente no puede repriorizar', async () =
     assert.equal(guardado.prioridad, 'MEDIA');
   } finally {
     await limpiar(e);
+  }
+});
+
+test('ticket.edit: un tipoFallaId presente pero malformado da 400, no un 500 por FK', async () => {
+  const e = await crearEscenario('malformado');
+  try {
+    const ticket = await prisma.ticket.create({
+      data: { tenantId: e.tenant.id, titulo: 'Falla', tipo: 'FALLA', reportadoPor: e.credential.id },
+    });
+    const item = await prisma.ticketEquipoItem.create({
+      data: {
+        tenantId: e.tenant.id, ticketId: ticket.id, equipoId: e.equipoDocente.id,
+        descripcionFalla: 'Algo', tipoFallaId: e.tipoFalla.id,
+      },
+    });
+
+    // `0` y los negativos se saltaban la comprobación de existencia y llegaban
+    // a la FK, que salía como 500. Un decimal o un string tampoco son un id.
+    for (const malformado of [0, -5, 1.5, 'abc', {}]) {
+      const response = await editTicket(
+        pedir(`/api/tickets/${ticket.id}/editar`, 'PATCH', e.credentialToken, {
+          itemsEquipo: [{ id: item.id, tipoFallaId: malformado }],
+        }),
+        { params: { id: String(ticket.id) } },
+      );
+      assert.equal(
+        response.status, 400,
+        `tipoFallaId ${JSON.stringify(malformado)}: esperaba 400, vino ${response.status}`,
+      );
+    }
+
+    // Nada se escribió en ninguno de los intentos.
+    const itemGuardado = await prisma.ticketEquipoItem.findUniqueOrThrow({ where: { id: item.id } });
+    assert.equal(itemGuardado.tipoFallaId, e.tipoFalla.id);
+  } finally {
+    await limpiar(e);
+  }
+});
+
+test('ticket.edit: quitar el tipo de un item con null sigue funcionando', async () => {
+  const e = await crearEscenario('quita-tipo');
+  try {
+    const ticket = await prisma.ticket.create({
+      data: { tenantId: e.tenant.id, titulo: 'Falla', tipo: 'FALLA', reportadoPor: e.credential.id },
+    });
+    const item = await prisma.ticketEquipoItem.create({
+      data: {
+        tenantId: e.tenant.id, ticketId: ticket.id, equipoId: e.equipoDocente.id,
+        descripcionFalla: 'Algo', tipoFallaId: e.tipoFalla.id,
+      },
+    });
+
+    const response = await editTicket(
+      pedir(`/api/tickets/${ticket.id}/editar`, 'PATCH', e.credentialToken, {
+        itemsEquipo: [{ id: item.id, tipoFallaId: null }],
+      }),
+      { params: { id: String(ticket.id) } },
+    );
+
+    assert.equal(response.status, 200, `esperaba 200, vino ${response.status}`);
+    const itemGuardado = await prisma.ticketEquipoItem.findUniqueOrThrow({ where: { id: item.id } });
+    assert.equal(itemGuardado.tipoFallaId, null);
+  } finally {
+    await limpiar(e);
+  }
+});
+
+test('ticket.create / ticket.prioridad: un enum fuera de rango da 400', async () => {
+  const e = await crearEscenario('enum');
+  try {
+    const tipoInvalido = await createTicket(pedir('/api/tickets', 'POST', e.credentialToken, {
+      tipo: 'URGENTE',
+      equipos: [{ equipoId: e.equipoDocente.id, tipoFallaId: e.tipoFalla.id, descripcion: 'Algo' }],
+    }));
+    assert.equal(tipoInvalido.status, 400);
+
+    const prioridadInvalida = await createTicket(pedir('/api/tickets', 'POST', e.credentialToken, {
+      tipo: 'FALLA', prioridad: 'URGENTISIMA',
+      equipos: [{ equipoId: e.equipoDocente.id, tipoFallaId: e.tipoFalla.id, descripcion: 'Algo' }],
+    }));
+    assert.equal(prioridadInvalida.status, 400);
+    assert.equal(await prisma.ticket.count({ where: { tenantId: e.tenant.id } }), 0);
+
+    const ticket = await prisma.ticket.create({
+      data: { tenantId: e.tenant.id, titulo: 'Enum', tipo: 'FALLA', prioridad: 'MEDIA', asignadoA: e.support.id },
+    });
+    for (const prioridad of ['URGENTE', 'baja', 123, null]) {
+      const response = await prioritizeTicket(
+        pedir(`/api/tickets/${ticket.id}/prioridad`, 'PATCH', e.supportToken, { prioridad }),
+        { params: { id: String(ticket.id) } },
+      );
+      assert.equal(
+        response.status, 400,
+        `prioridad ${JSON.stringify(prioridad)}: esperaba 400, vino ${response.status}`,
+      );
+    }
+    const guardado = await prisma.ticket.findUniqueOrThrow({ where: { id: ticket.id } });
+    assert.equal(guardado.prioridad, 'MEDIA');
+  } finally {
+    await limpiar(e);
+  }
+});
+
+test('ticket.prioridad: un ticket de otro tenant es 404 y no emite eventos', async () => {
+  const propio = await crearEscenario('prio-propio');
+  const ajeno = await crearEscenario('prio-ajeno');
+  try {
+    // El ticket vive en el otro tenant; el soporte autenticado es del primero.
+    const ticketAjeno = await prisma.ticket.create({
+      data: { tenantId: ajeno.tenant.id, titulo: 'Ajeno', tipo: 'FALLA', prioridad: 'MEDIA', asignadoA: ajeno.support.id },
+    });
+
+    const response = await prioritizeTicket(
+      pedir(`/api/tickets/${ticketAjeno.id}/prioridad`, 'PATCH', propio.supportToken, { prioridad: 'ALTA' }),
+      { params: { id: String(ticketAjeno.id) } },
+    );
+
+    // Un recurso de otro tenant es indistinguible de uno que no existe.
+    assert.equal(response.status, 404);
+    const guardado = await prisma.ticket.findUniqueOrThrow({ where: { id: ticketAjeno.id } });
+    assert.equal(guardado.prioridad, 'MEDIA');
+    assert.equal(await prisma.domainEvent.count({ where: { tenantId: ajeno.tenant.id } }), 0);
+    assert.equal(await prisma.domainEvent.count({ where: { tenantId: propio.tenant.id } }), 0);
+  } finally {
+    await limpiar(ajeno);
+    await limpiar(propio);
   }
 });
 

@@ -40,17 +40,38 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
         const equipment = addIds.length ? await tx.equipo.findMany({ where: { tenantId, id: { in: addIds } } }) : [];
         if (equipment.length !== new Set(addIds).size) throw new ApiError(404, 'NOT_FOUND', 'Equipo no encontrado');
         if (equipment.some((item) => item.estadoTecnico !== 'OK')) throw new ApiError(409, 'CONFLICT', 'Solo se pueden agregar equipos en estado OK');
-        // Un id positivo es una asignación real de tipo de falla; `null` lo
-        // quita y `undefined` significa que el item no lo toca. Ni `null` ni
-        // `undefined` entran acá: `Number(null)` es 0, que pasaría como entero
-        // y haría 404 contra un id que no existe.
-        const asignacion = (raw: unknown) => {
+        // Tres estados distintos, y hay que distinguirlos: el campo no viene
+        // (el item no toca su tipo), viene en `null` (se lo quita) o viene con
+        // un id. Un id presente que no sea entero positivo es entrada
+        // malformada y se rechaza acá con un 400: mezclarlo con el caso "no
+        // viene" lo dejaba fuera de la comprobación de existencia y llegaba al
+        // FK como un 500. `Number(null)` es 0, así que el orden importa.
+        type Asignacion =
+          | { kind: 'ausente' }
+          | { kind: 'quitar' }
+          | { kind: 'asignar'; id: number };
+        const asignacion = (raw: unknown): Asignacion => {
+          if (raw === undefined) return { kind: 'ausente' };
+          if (raw === null) return { kind: 'quitar' };
           const id = Number(raw);
-          return Number.isInteger(id) && id > 0 ? id : null;
+          if (!Number.isInteger(id) || id <= 0) {
+            throw new ApiError(400, 'BAD_REQUEST', 'tipoFallaId invalido', { tipoFallaId: raw });
+          }
+          return { kind: 'asignar', id };
         };
-        const referencedIds = [...edits, ...additions]
-          .map((item: any) => asignacion(item.tipoFallaId))
-          .filter((id): id is number => id !== null);
+        // Se parsea una sola vez y el resultado es lo que se valida y lo que se
+        // escribe más abajo, para que no puedan discrepar.
+        const editAsignaciones = new Map<number, Asignacion>(
+          edits.map((edit: { id?: unknown; tipoFallaId?: unknown }): [number, Asignacion] => [
+            Number(edit.id),
+            asignacion(edit.tipoFallaId),
+          ]),
+        );
+        const additionAsignaciones: Asignacion[] = additions.map(
+          (addition: { tipoFallaId?: unknown }) => asignacion(addition.tipoFallaId),
+        );
+        const referencedIds = [...editAsignaciones.values(), ...additionAsignaciones]
+          .flatMap((value) => (value.kind === 'asignar' ? [value.id] : []));
         // La compatibilidad se comprueba SOLO sobre los tipos que de verdad
         // cambian. Reenviar el que el item ya tenía nunca puede fallar: si no,
         // un ticket que quedó incompatible consigo mismo — FALLA con un item de
@@ -58,15 +79,12 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
         // editar, incluso para cambiarle solo el título. Lo mismo pasaría si un
         // admin reclasifica una entrada del catálogo con tickets abiertos.
         const changedIds = [
-          ...edits.flatMap((edit: any) => {
-            const id = asignacion(edit.tipoFallaId);
-            if (id === null) return [];
-            const current = ticket.itemsEquipo.find((item) => item.id === Number(edit.id));
-            return current?.tipoFallaId === id ? [] : [id];
+          ...[...editAsignaciones.entries()].flatMap(([itemId, value]) => {
+            if (value.kind !== 'asignar') return [];
+            const current = ticket.itemsEquipo.find((item) => item.id === itemId);
+            return current?.tipoFallaId === value.id ? [] : [value.id];
           }),
-          ...additions
-            .map((addition: any) => asignacion(addition.tipoFallaId))
-            .filter((id: number | null): id is number => id !== null),
+          ...additionAsignaciones.flatMap((value) => (value.kind === 'asignar' ? [value.id] : [])),
         ];
         if (referencedIds.length) {
           const failureTypes = await tx.tipoFalla.findMany({
@@ -103,9 +121,12 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
         for (const edit of edits) {
           const currentItem = ticket.itemsEquipo.find((i) => i.id === Number(edit.id))!;
+          // El mismo valor parseado que se validó arriba: 'ausente' no toca la
+          // columna, 'quitar' la deja en null y 'asignar' escribe el id.
+          const asignada = editAsignaciones.get(currentItem.id) ?? { kind: 'ausente' as const };
           const itemCas = await tx.ticketEquipoItem.updateMany({ where: { tenantId, id: currentItem.id, version: currentItem.version }, data: {
             ...(typeof edit.descripcionFalla === 'string' ? { descripcionFalla: edit.descripcionFalla } : {}),
-            ...(edit.tipoFallaId === null || Number.isInteger(Number(edit.tipoFallaId)) ? { tipoFallaId: edit.tipoFallaId === null ? null : Number(edit.tipoFallaId) } : {}),
+            ...(asignada.kind === 'ausente' ? {} : { tipoFallaId: asignada.kind === 'quitar' ? null : asignada.id }),
             version: { increment: 1 },
           } });
           if (itemCas.count !== 1) throw new ApiError(409, 'CONFLICT', 'Un item fue modificado por otra operacion, reintente');
@@ -131,9 +152,11 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
         }
 
         const createdItems: { id: number; version: number }[] = [];
-        for (const addition of additions) {
+        for (const [index, addition] of additions.entries()) {
+          // Igual que en los edits: se escribe el valor ya parseado y validado.
+          const asignada = additionAsignaciones[index];
           const createdItem = await tx.ticketEquipoItem.create({ data: { tenantId, ticketId,
-            equipoId: Number(addition.equipoId), tipoFallaId: addition.tipoFallaId ? Number(addition.tipoFallaId) : null,
+            equipoId: Number(addition.equipoId), tipoFallaId: asignada.kind === 'asignar' ? asignada.id : null,
             descripcionFalla: String(addition.descripcionFalla || ''), descripcionFallaOriginal: String(addition.descripcionFalla || '') } });
           createdItems.push(createdItem);
           itemEvents.push({ aggregateId: String(createdItem.id), aggregateVersion: createdItem.version, changeKind: 'created' });
