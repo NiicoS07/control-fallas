@@ -42,8 +42,22 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
         if (equipment.some((item) => item.estadoTecnico !== 'OK')) throw new ApiError(409, 'CONFLICT', 'Solo se pueden agregar equipos en estado OK');
         const typeFailureIds = [...edits, ...additions].map((item: any) => Number(item.tipoFallaId)).filter(Number.isInteger);
         if (typeFailureIds.length) {
-          const count = await tx.tipoFalla.count({ where: { tenantId, id: { in: typeFailureIds } } });
-          if (count !== new Set(typeFailureIds).size) throw new ApiError(404, 'NOT_FOUND', 'Tipo de falla no encontrado');
+          const failureTypes = await tx.tipoFalla.findMany({
+            where: { tenantId, id: { in: typeFailureIds } },
+            select: { id: true, nombre: true, tipoReporte: true },
+          });
+          if (failureTypes.length !== new Set(typeFailureIds).size) throw new ApiError(404, 'NOT_FOUND', 'Tipo de falla no encontrado');
+          // El tipo del reporte no se edita aquí, así que los tipos de falla que
+          // se asignen tienen que seguir correspondiendo al que ya tiene (RF018).
+          const incompatible = failureTypes.filter((item) => item.tipoReporte !== ticket.tipo);
+          if (incompatible.length) {
+            throw new ApiError(
+              400,
+              'BAD_REQUEST',
+              `Estos tipos no corresponden a un reporte de tipo ${ticket.tipo}: ${incompatible.map((item) => item.nombre).join(', ')}`,
+              { tipo: ticket.tipo, tiposFallaIncompatibles: incompatible.map((item) => item.id) },
+            );
+          }
         }
 
         const ticketCas = await tx.ticket.updateMany({ where: { tenantId, id: ticketId, version: ticket.version }, data: {

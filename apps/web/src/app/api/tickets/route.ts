@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { PrincipalKind } from '@prisma/client';
+import { PrincipalKind, TipoReporte } from '@prisma/client';
+import { parsePrioridad, parseTipoReporte } from '@/lib/api/ticket-clasificacion';
 import { withIdempotency } from '@/lib/api/idempotency';
 import { sameSpace, spaceRefOf } from '@/lib/api/equipment-command';
 import { ApiError, jsonError, successOutcome, toApiError } from '@/lib/api/rest';
@@ -40,6 +41,8 @@ export async function POST(req: NextRequest) {
       equipos?: Array<{ equipoId?: number; tipoFallaId?: number | null; descripcion?: string }>;
       titulo?: string;
       descripcionGeneral?: string;
+      tipo?: string;
+      prioridad?: string;
     };
 
     return withIdempotency({
@@ -52,6 +55,11 @@ export async function POST(req: NextRequest) {
         if (!Array.isArray(body.equipos) || body.equipos.length === 0) {
           throw new ApiError(400, 'BAD_REQUEST', 'Debes seleccionar al menos un equipo');
         }
+        // Sin tipo ni prioridad en el cuerpo se usan los defaults de la columna
+        // (FALLA / MEDIA), que es lo que envian Flutter y el escritorio viejo.
+        const tipo = parseTipoReporte(body.tipo);
+        const prioridad = parsePrioridad(body.prioridad);
+        let tipoInferido: TipoReporte | undefined;
         const ids = body.equipos.map((item) => Number(item.equipoId));
         if (ids.some((id) => !Number.isInteger(id)) || new Set(ids).size !== ids.length) {
           throw new ApiError(400, 'BAD_REQUEST', 'Los equipoId deben ser enteros unicos');
@@ -63,9 +71,32 @@ export async function POST(req: NextRequest) {
           throw new ApiError(400, 'BAD_REQUEST', 'tipoFallaId invalido');
         }
         if (failureTypeIds.length) {
-          const failureTypeCount = await tx.tipoFalla.count({ where: { tenantId: principal.tenantId, id: { in: failureTypeIds } } });
-          if (failureTypeCount !== new Set(failureTypeIds).size) {
+          const failureTypes = await tx.tipoFalla.findMany({
+            where: { tenantId: principal.tenantId, id: { in: failureTypeIds } },
+            select: { id: true, nombre: true, tipoReporte: true },
+          });
+          if (failureTypes.length !== new Set(failureTypeIds).size) {
             throw new ApiError(404, 'NOT_FOUND', 'Tipo de falla no encontrado');
+          }
+          if (tipo) {
+            // Un tipo de falla solo sirve para el tipo de reporte al que aplica
+            // (RF018): nada de reportar "Mouse" como falla ni "Red" como mantención.
+            const incompatible = failureTypes.filter((item) => item.tipoReporte !== tipo);
+            if (incompatible.length) {
+              throw new ApiError(
+                400,
+                'BAD_REQUEST',
+                `Estos tipos no corresponden a un reporte de tipo ${tipo}: ${incompatible.map((item) => item.nombre).join(', ')}`,
+                { tipo, tiposFallaIncompatibles: incompatible.map((item) => item.id) },
+              );
+            }
+          } else {
+            // Cliente que no conoce RF039 (Flutter, escritorio anterior): no se
+            // le puede exigir un campo que no envía, así que en vez de
+            // rechazarlo se deduce el tipo del catálogo que eligió. Si mezcla
+            // ambos, queda como FALLA, que es el default de la columna.
+            const tiposElegidos = new Set(failureTypes.map((item) => item.tipoReporte));
+            if (tiposElegidos.size === 1) tipoInferido = [...tiposElegidos][0];
           }
         }
         const [credential, ownEquipo, equipment] = await Promise.all([
@@ -108,6 +139,8 @@ export async function POST(req: NextRequest) {
             tenantId: principal.tenantId,
             titulo: title,
             descripcion: body.descripcionGeneral?.trim() || null,
+            ...(tipo ?? tipoInferido ? { tipo: tipo ?? tipoInferido } : {}),
+            ...(prioridad ? { prioridad } : {}),
             reportadoPor: principal.id,
             reportadoPorNombre: reporterName,
             laboratorioId: first.laboratorioId,
@@ -211,6 +244,10 @@ export async function GET(req: NextRequest) {
     const asignadoA = searchParams.get('asignadoA');
     const search = searchParams.get('search');
     const reportadoPor = searchParams.get('reportadoPor');
+    // RF039/RF043: filtros opcionales por clasificación. Un valor que no existe
+    // es un 400, no un listado silenciosamente vacío.
+    const tipo = parseTipoReporte(searchParams.get('tipo'));
+    const prioridad = parsePrioridad(searchParams.get('prioridad'));
 
     const where: any = { tenantId: principal.tenantId };
 
@@ -220,6 +257,14 @@ export async function GET(req: NextRequest) {
 
     if (estado) {
       where.estado = estado;
+    }
+
+    if (tipo) {
+      where.tipo = tipo;
+    }
+
+    if (prioridad) {
+      where.prioridad = prioridad;
     }
 
     if (laboratorioId) {
