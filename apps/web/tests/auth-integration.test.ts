@@ -863,7 +863,8 @@ test('ticket.create emits Ticket+Item+Equipment DomainEvents and rejects cross-t
   const createRequest = (equipoId: number, idempotencyKey = randomUUID()) => new NextRequest('http://localhost/api/tickets', {
     method: 'POST',
     headers: { authorization: `Bearer ${session.accessToken}`, 'content-type': 'application/json', 'idempotency-key': idempotencyKey },
-    body: JSON.stringify({ equipos: [{ equipoId, descripcion: 'Fails to boot' }], titulo: 'Create test' }),
+    // `tipo` es obligatorio desde RF039; sin el la creacion es un 400.
+    body: JSON.stringify({ equipos: [{ equipoId, descripcion: 'Fails to boot' }], titulo: 'Create test', tipo: 'FALLA' }),
   });
 
   let ticketId: number | undefined;
@@ -932,7 +933,7 @@ test('ticket.create emits Ticket+Item+Equipment DomainEvents and rejects cross-t
     const foreignFailureResponse = await createTicket(new NextRequest('http://localhost/api/tickets', {
       method: 'POST',
       headers: { authorization: `Bearer ${session.accessToken}`, 'content-type': 'application/json', 'idempotency-key': randomUUID() },
-      body: JSON.stringify({ equipos: [{ equipoId: equipment.id, tipoFallaId: foreignFailureType.id, descripcion: 'Nope' }] }),
+      body: JSON.stringify({ equipos: [{ equipoId: equipment.id, tipoFallaId: foreignFailureType.id, descripcion: 'Nope' }], tipo: 'FALLA' }),
     }));
     assert.equal(foreignFailureResponse.status, 404);
     assert.equal(await prisma.domainEvent.count({ where: { tenantId: foreignTenant.id } }), 0);
@@ -1219,7 +1220,7 @@ test('ticket FCM audience excludes stale principals/devices and persists the 15m
   });
   let ticketId: number | undefined;
   try {
-    const createdResponse = await createTicket(command('/api/tickets', { equipos: [{ equipoId: equipment.id, descripcion: 'FCM' }] }));
+    const createdResponse = await createTicket(command('/api/tickets', { equipos: [{ equipoId: equipment.id, descripcion: 'FCM' }], tipo: 'FALLA' }));
     assert.equal(createdResponse.status, 201);
     ticketId = (await createdResponse.json()).data.id;
     const createdEvent = await prisma.domainEvent.findFirstOrThrow({ where: { tenantId: tenant.id, aggregateType: 'TICKET', aggregateId: String(ticketId), changeKinds: { has: 'created' } } });

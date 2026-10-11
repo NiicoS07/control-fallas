@@ -22,6 +22,8 @@ import {
 import { TipoIcon } from "@/components/ui/TipoIcon";
 import { useRealtimeTicketDetail } from "@/hooks/useRealtimeTicket";
 import ChatTicket from "./ChatTicket";
+import { PrioridadBadge, TipoReporteBadge } from "@/components/ui/ClasificacionTicket";
+import CambiarPrioridad from "./CambiarPrioridad";
 
 interface Equipo {
   id: number;
@@ -72,6 +74,8 @@ interface Ticket {
   titulo: string | null;
   descripcion: string | null;
   estado: string;
+  tipo?: string | null;
+  prioridad?: string | null;
   ubicacion: string;
   laboratorioId: number | null;
   aulaId: number | null;
@@ -322,6 +326,26 @@ export default function DetalleTicketPage() {
             <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">
               {ticket.titulo || `Ticket #${ticket.id}`}
             </h1>
+            {/* Clasificación del reporte (RF039 / RF043) */}
+            <div className="mb-2 flex flex-wrap items-center gap-2">
+              <TipoReporteBadge tipo={ticket.tipo} />
+              <PrioridadBadge prioridad={ticket.prioridad} />
+              <CambiarPrioridad
+                ticketId={ticket.id}
+                prioridad={ticket.prioridad}
+                estado={ticket.estado}
+                onPrioridadChange={(prioridad) => {
+                  // Las dos cosas, a propósito: el `setTicket` pinta el badge
+                  // nuevo al instante (la respuesta del PATCH ya trae la
+                  // prioridad aplicada) y el refetch silencioso de RF024 trae
+                  // después el estado autoritativo, con el aviso de sistema que
+                  // el cambio deja en el historial. Es el mismo patrón que usa
+                  // el chat en `onComentarioEnviado`.
+                  setTicket((prev) => (prev ? { ...prev, prioridad } : prev));
+                  void cargarTicket(true);
+                }}
+              />
+            </div>
             <p className="text-gray-600 dark:text-gray-400">
               {ticket.tipoFalla} - {ticket.tipoEquipo}
             </p>

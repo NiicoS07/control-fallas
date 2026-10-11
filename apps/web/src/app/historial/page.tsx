@@ -13,12 +13,20 @@ import {
   Calendar
 } from "lucide-react";
 import { Pagination, usePagination } from "@/app/components/Pagination";
+import {
+  PRIORIDAD_LABEL,
+  PrioridadBadge,
+  TIPO_REPORTE_LABEL,
+  TipoReporteBadge,
+} from "@/components/ui/ClasificacionTicket";
 
 interface Ticket {
   id: number;
   titulo: string | null;
   descripcion: string | null;
   estado: string;
+  tipo: string | null;
+  prioridad: string | null;
   laboratorio: string;
   laboratorioId: number | null;
   tipoEquipo: string;
@@ -34,6 +42,9 @@ export default function HistorialPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [filtroEstado, setFiltroEstado] = useState<string>("");
+  // Filtros por clasificación (RF039 / RF043).
+  const [filtroTipo, setFiltroTipo] = useState<string>("");
+  const [filtroPrioridad, setFiltroPrioridad] = useState<string>("");
   const [busqueda, setBusqueda] = useState("");
 
   async function fetchTickets() {
@@ -43,6 +54,8 @@ export default function HistorialPage() {
 
       const params = new URLSearchParams();
       if (filtroEstado) params.append("estado", filtroEstado);
+      if (filtroTipo) params.append("tipo", filtroTipo);
+      if (filtroPrioridad) params.append("prioridad", filtroPrioridad);
       if (busqueda) params.append("search", busqueda);
 
       const response = await apiFetch(`/api/tickets?${params.toString()}`, {
@@ -74,6 +87,8 @@ export default function HistorialPage() {
           titulo: ticket.titulo,
           descripcion: ticket.descripcion,
           estado: ticket.estado,
+          tipo: ticket.tipo ?? null,
+          prioridad: ticket.prioridad ?? null,
           laboratorio: ubicacion,
           laboratorioId: ticket.laboratorioId,
           tipoEquipo: ticket.itemsEquipo[0]?.equipo?.tipo?.nombre || 'Sin tipo',
@@ -95,7 +110,7 @@ export default function HistorialPage() {
 
   useEffect(() => {
     fetchTickets();
-  }, [filtroEstado]);
+  }, [filtroEstado, filtroTipo, filtroPrioridad]);
 
   const handleBuscar = (e: React.FormEvent) => {
     e.preventDefault();
@@ -116,7 +131,7 @@ export default function HistorialPage() {
   // Resetear a página 0 cuando cambien los filtros
   useEffect(() => {
     resetPage();
-  }, [filtroEstado, busqueda, resetPage]);
+  }, [filtroEstado, filtroTipo, filtroPrioridad, busqueda, resetPage]);
 
   const getEstadoBadge = (estado: string) => {
     switch (estado) {
@@ -167,7 +182,7 @@ export default function HistorialPage() {
       <div className="bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg shadow-sm p-4 mb-6">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {/* Búsqueda */}
-          <form onSubmit={handleBuscar} className="relative">
+          <form onSubmit={handleBuscar} className="relative md:col-span-2">
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
             <input
               type="text"
@@ -192,6 +207,37 @@ export default function HistorialPage() {
               <option value="REPARADO">Reparado</option>
               <option value="CERRADO">Cerrado</option>
               <option value="CANCELADO">Cancelado</option>
+            </select>
+          </div>
+
+          {/* Filtro por tipo de reporte (RF039) */}
+          <div className="relative">
+            <Filter className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
+            <select
+              value={filtroTipo}
+              onChange={(e) => setFiltroTipo(e.target.value)}
+              aria-label="Filtrar por tipo de reporte"
+              className="w-full pl-10 pr-4 py-2 border border-gray-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-zinc-900 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)]"
+            >
+              <option value="">Todos los tipos</option>
+              <option value="FALLA">{TIPO_REPORTE_LABEL.FALLA}</option>
+              <option value="MANTENCION">{TIPO_REPORTE_LABEL.MANTENCION}</option>
+            </select>
+          </div>
+
+          {/* Filtro por prioridad (RF043) */}
+          <div className="relative">
+            <Filter className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
+            <select
+              value={filtroPrioridad}
+              onChange={(e) => setFiltroPrioridad(e.target.value)}
+              aria-label="Filtrar por prioridad"
+              className="w-full pl-10 pr-4 py-2 border border-gray-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-zinc-900 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)]"
+            >
+              <option value="">Todas las prioridades</option>
+              <option value="ALTA">{PRIORIDAD_LABEL.ALTA}</option>
+              <option value="MEDIA">{PRIORIDAD_LABEL.MEDIA}</option>
+              <option value="BAJA">{PRIORIDAD_LABEL.BAJA}</option>
             </select>
           </div>
         </div>
@@ -229,6 +275,8 @@ export default function HistorialPage() {
                       <h3 className="font-semibold text-gray-900 dark:text-white truncate">
                         {ticket.titulo || `Ticket #${ticket.id}`}
                       </h3>
+                      <TipoReporteBadge tipo={ticket.tipo} />
+                      <PrioridadBadge prioridad={ticket.prioridad} />
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-2 text-sm text-gray-600 dark:text-gray-400">

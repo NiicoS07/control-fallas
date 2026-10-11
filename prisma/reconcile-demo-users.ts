@@ -14,6 +14,7 @@ import { PrismaClient, RolUsuario, TenantStatus, UserAccountState } from '@prism
 import bcrypt from 'bcryptjs';
 
 import { DEFAULT_TENANT_ID } from '../packages/realtime-server/src/constants';
+import { BASE_FAILURE_TYPES } from '../packages/realtime-server/src/catalog-template';
 import { provisionTenant } from '../packages/realtime-server/src/provision-tenant';
 import { solidColorPng1x1 } from '../packages/realtime-server/src/branding-seed-assets';
 
@@ -100,6 +101,16 @@ async function main() {
         update: { passwordHash, passwordChangedAt: now, credentialVersion: { increment: 1 } },
         create: { userId: support.id, passwordHash, passwordChangedAt: now },
       });
+
+      // RF039: el catálogo que ya existía quedó entero como FALLA al migrar
+      // (es el default de la columna nueva). Reencauza las entradas base para
+      // que mouse y teclado aparezcan como mantención en los tenants demo.
+      for (const failureType of BASE_FAILURE_TYPES) {
+        await tx.tipoFalla.updateMany({
+          where: { tenantId: tenant.id, nombre: failureType.nombre },
+          data: { tipoReporte: failureType.tipoReporte },
+        });
+      }
     }
 
     // Users that were already usable before the lifecycle migration.

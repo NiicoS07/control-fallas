@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { PrincipalKind } from '@prisma/client';
+import { parsePrioridad, parseTipoReporte } from '@/lib/api/ticket-clasificacion';
 import { withIdempotency } from '@/lib/api/idempotency';
 import { sameSpace, spaceRefOf } from '@/lib/api/equipment-command';
 import { ApiError, jsonError, successOutcome, toApiError } from '@/lib/api/rest';
@@ -40,6 +41,8 @@ export async function POST(req: NextRequest) {
       equipos?: Array<{ equipoId?: number; tipoFallaId?: number | null; descripcion?: string }>;
       titulo?: string;
       descripcionGeneral?: string;
+      tipo?: string;
+      prioridad?: string;
     };
 
     return withIdempotency({
@@ -52,6 +55,13 @@ export async function POST(req: NextRequest) {
         if (!Array.isArray(body.equipos) || body.equipos.length === 0) {
           throw new ApiError(400, 'BAD_REQUEST', 'Debes seleccionar al menos un equipo');
         }
+        // `tipo` es obligatorio (RF039): clasificar el reporte es una decisión
+        // del docente, no algo que la API pueda adivinar. Estamos en desarrollo
+        // y no hay clientes sin actualizar, así que no existe un caso en que
+        // falte legítimamente. La prioridad sí es opcional y cae en MEDIA.
+        const tipo = parseTipoReporte(body.tipo);
+        if (!tipo) throw new ApiError(400, 'BAD_REQUEST', 'Debes indicar si el reporte es una falla o una mantención');
+        const prioridad = parsePrioridad(body.prioridad);
         const ids = body.equipos.map((item) => Number(item.equipoId));
         if (ids.some((id) => !Number.isInteger(id)) || new Set(ids).size !== ids.length) {
           throw new ApiError(400, 'BAD_REQUEST', 'Los equipoId deben ser enteros unicos');
@@ -63,9 +73,23 @@ export async function POST(req: NextRequest) {
           throw new ApiError(400, 'BAD_REQUEST', 'tipoFallaId invalido');
         }
         if (failureTypeIds.length) {
-          const failureTypeCount = await tx.tipoFalla.count({ where: { tenantId: principal.tenantId, id: { in: failureTypeIds } } });
-          if (failureTypeCount !== new Set(failureTypeIds).size) {
+          const failureTypes = await tx.tipoFalla.findMany({
+            where: { tenantId: principal.tenantId, id: { in: failureTypeIds } },
+            select: { id: true, nombre: true, tipoReporte: true },
+          });
+          if (failureTypes.length !== new Set(failureTypeIds).size) {
             throw new ApiError(404, 'NOT_FOUND', 'Tipo de falla no encontrado');
+          }
+          // Un tipo de falla solo sirve para el tipo de reporte al que aplica
+          // (RF018): nada de reportar "Mouse" como falla ni "Red" como mantención.
+          const incompatible = failureTypes.filter((item) => item.tipoReporte !== tipo);
+          if (incompatible.length) {
+            throw new ApiError(
+              400,
+              'BAD_REQUEST',
+              `Estos tipos no corresponden a un reporte de tipo ${tipo}: ${incompatible.map((item) => item.nombre).join(', ')}`,
+              { tipo, tiposFallaIncompatibles: incompatible.map((item) => item.id) },
+            );
           }
         }
         const [credential, ownEquipo, equipment] = await Promise.all([
@@ -108,6 +132,8 @@ export async function POST(req: NextRequest) {
             tenantId: principal.tenantId,
             titulo: title,
             descripcion: body.descripcionGeneral?.trim() || null,
+            tipo,
+            ...(prioridad ? { prioridad } : {}),
             reportadoPor: principal.id,
             reportadoPorNombre: reporterName,
             laboratorioId: first.laboratorioId,
@@ -211,6 +237,10 @@ export async function GET(req: NextRequest) {
     const asignadoA = searchParams.get('asignadoA');
     const search = searchParams.get('search');
     const reportadoPor = searchParams.get('reportadoPor');
+    // RF039/RF043: filtros opcionales por clasificación. Un valor que no existe
+    // es un 400, no un listado silenciosamente vacío.
+    const tipo = parseTipoReporte(searchParams.get('tipo'));
+    const prioridad = parsePrioridad(searchParams.get('prioridad'));
 
     const where: any = { tenantId: principal.tenantId };
 
@@ -220,6 +250,14 @@ export async function GET(req: NextRequest) {
 
     if (estado) {
       where.estado = estado;
+    }
+
+    if (tipo) {
+      where.tipo = tipo;
+    }
+
+    if (prioridad) {
+      where.prioridad = prioridad;
     }
 
     if (laboratorioId) {

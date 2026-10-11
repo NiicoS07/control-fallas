@@ -145,6 +145,8 @@ const TICKET_DE_PRUEBA = {
   id: 7,
   titulo: 'Proyector sin señal',
   estado: 'PENDIENTE',
+  tipo: 'FALLA',
+  prioridad: 'ALTA',
   descripcion: 'No enciende;\n"revisar" cable',
   asignadoANombre: null,
   createdAt: new Date('2026-10-01T12:00:00Z'),
@@ -174,6 +176,25 @@ test('el CSV y el XLSX de tickets comparten exactamente las mismas columnas', ()
   assert.deepEqual(filaCsv, headers.map((header) => filaXlsx[header]));
 });
 
+test('las columnas de tipo y prioridad usan las etiquetas legibles compartidas', () => {
+  const headers = encabezados(COLUMNAS_TICKETS);
+  const valor = (ticket: typeof TICKET_DE_PRUEBA, header: string) =>
+    filasParaCsv(COLUMNAS_TICKETS, [ticket])[0][headers.indexOf(header)];
+
+  // Las etiquetas salen de lib/tickets/clasificacion-labels, la misma fuente
+  // que usan los badges de la web: nunca el valor crudo del enum.
+  assert.equal(valor({ ...TICKET_DE_PRUEBA, tipo: 'FALLA' }, 'Tipo'), 'Falla');
+  assert.equal(valor({ ...TICKET_DE_PRUEBA, tipo: 'MANTENCION' }, 'Tipo'), 'Mantención');
+  assert.equal(valor({ ...TICKET_DE_PRUEBA, prioridad: 'BAJA' }, 'Prioridad'), 'Baja');
+  assert.equal(valor({ ...TICKET_DE_PRUEBA, prioridad: 'MEDIA' }, 'Prioridad'), 'Media');
+  assert.equal(valor({ ...TICKET_DE_PRUEBA, prioridad: 'ALTA' }, 'Prioridad'), 'Alta');
+
+  // Las dos columnas de la base son NOT NULL con default, así que esto no
+  // debería pasar nunca; si pasa, la celda queda vacía y no rompe el archivo.
+  assert.equal(valor({ ...TICKET_DE_PRUEBA, tipo: 'OTRA_COSA' }, 'Tipo'), '');
+  assert.equal(valor({ ...TICKET_DE_PRUEBA, prioridad: null as never }, 'Prioridad'), '');
+});
+
 test('una fila de ticket con comillas y saltos de línea queda en un registro bien formado', () => {
   const csv = buildCsv(
     encabezados(COLUMNAS_TICKETS),
@@ -183,7 +204,9 @@ test('una fila de ticket con comillas y saltos de línea queda en un registro bi
   const lineas = csv.split('\r\n');
 
   assert.equal(lineas[0].split(';')[0], 'ID Ticket');
-  assert.ok(lineas[1].startsWith('7;Proyector sin señal;PENDIENTE;'));
+  // Tipo y prioridad (RF039 / RF043) salen con la etiqueta legible, no con el
+  // valor del enum, y van agrupadas con el estado.
+  assert.ok(lineas[1].startsWith('7;Proyector sin señal;PENDIENTE;Falla;Alta;'));
   // La descripción trae `;`, comillas y un salto de línea: va entrecomillada,
   // con las comillas duplicadas, y el salto queda dentro del campo.
   assert.ok(csv.includes('"No enciende;\n""revisar"" cable"'));
@@ -215,12 +238,21 @@ test('el CSV se vuelve a leer con una celda por columna, con ; comillas y salto 
   // El salto de línea dentro de la descripción no parte el registro.
   assert.equal(filas.length, 2);
   assert.equal(filas[1].length, COLUMNAS_TICKETS.length);
+
+  // Cada celda se busca por su encabezado, no por un índice a mano: la fila ya
+  // quedó fijada en largo arriba, y así agregar una columna no obliga a
+  // renumerar el test.
+  const headers = encabezados(COLUMNAS_TICKETS);
+  const celda = (header: string) => filas[1][headers.indexOf(header)];
+
   // El campo con `;`, comillas y salto de línea vuelve como UNA sola celda,
   // con las comillas desduplicadas y el salto intacto.
-  assert.equal(filas[1][3], 'No enciende;\n"revisar" cable');
+  assert.equal(celda('Descripción'), 'No enciende;\n"revisar" cable');
   // Y el resto de las columnas no se corrió de lugar.
-  assert.equal(filas[1][1], 'Proyector sin señal');
-  assert.equal(filas[1][4], 'Proyector - Epson X49 (EQ-001)');
-  assert.equal(filas[1][5], 'Lab Redes');
-  assert.equal(filas[1][6], 'Sin asignar');
+  assert.equal(celda('Título'), 'Proyector sin señal');
+  assert.equal(celda('Tipo'), 'Falla');
+  assert.equal(celda('Prioridad'), 'Alta');
+  assert.equal(celda('Equipos Afectados'), 'Proyector - Epson X49 (EQ-001)');
+  assert.equal(celda('Ubicación'), 'Lab Redes');
+  assert.equal(celda('Asignado a'), 'Sin asignar');
 });

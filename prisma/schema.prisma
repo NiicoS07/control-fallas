@@ -824,6 +824,20 @@ enum EstadoTicket {
   CANCELADO
 }
 
+// Naturaleza del reporte (RF039): una falla que hay que reparar o una
+// mantención planificada. Determina qué tipos de falla se ofrecen al crearlo.
+enum TipoReporte {
+  FALLA
+  MANTENCION
+}
+
+// Prioridad asignada manualmente por el docente al reportar (RF043).
+enum PrioridadTicket {
+  BAJA
+  MEDIA
+  ALTA
+}
+
 // Catálogo de tipos de falla predefinidos
 model TipoFalla {
   tenantId    String             @default("tenant_default")
@@ -832,6 +846,9 @@ model TipoFalla {
   nombre      String // "Hardware", "Software", "Red", "Mouse", "Teclado", etc.
   descripcion String?
   activo      Boolean            @default(true)
+  // Tipo de reporte al que aplica esta entrada (RF018): Mouse y Teclado son
+  // mantención, Hardware/Software/Red son falla.
+  tipoReporte TipoReporte        @default(FALLA)
   items       TicketEquipoItem[] // Items que usan este tipo de falla
 
   createdAt DateTime @default(now())
@@ -840,6 +857,7 @@ model TipoFalla {
   @@unique([tenantId, id])
   @@unique([tenantId, nombre])
   @@index([tenantId, activo])
+  @@index([tenantId, tipoReporte])
 }
 
 // Ticket/Reporte de falla (Ticket principal por laboratorio/aula)
@@ -856,6 +874,13 @@ model Ticket {
 
   // Estado del ticket general
   estado EstadoTicket @default(PENDIENTE)
+
+  // Naturaleza del reporte (RF039). Los tickets creados antes de esta columna
+  // quedan como FALLA, que es lo único que existía.
+  tipo TipoReporte @default(FALLA)
+
+  // Prioridad elegida al reportar (RF043), modificable después por soporte/admin.
+  prioridad PrioridadTicket @default(MEDIA)
 
   // Información de quién reportó (credencial docente)
   reportadoPor       String? // ID de CredencialDocente
@@ -886,6 +911,8 @@ model Ticket {
 
   @@unique([tenantId, id])
   @@index([tenantId, estado])
+  @@index([tenantId, tipo])
+  @@index([tenantId, prioridad])
   @@index([tenantId, reportadoPor])
   @@index([tenantId, asignadoA])
   @@index([tenantId, fechaReporte])

@@ -63,6 +63,10 @@ interface Ticket {
   titulo: string;
   descripcion?: string | null;
   estado: string;
+  // RF039 / RF043. Opcionales porque un ticket servido por una API anterior no
+  // los trae.
+  tipo?: 'FALLA' | 'MANTENCION' | null;
+  prioridad?: 'BAJA' | 'MEDIA' | 'ALTA' | null;
   fechaReporte?: string;
   fechaActualizacion?: string;
   fechaCierre?: string | null;
@@ -138,6 +142,20 @@ const TICKET_STATUS_META: Record<
     badge: "border border-gray-200 bg-gray-100 text-gray-600",
     dot: "bg-gray-400",
   },
+};
+
+// RF039: tipo de reporte. Sin rojo fijo — el rojo queda reservado para lo que
+// significa un problema (estados, alertas).
+const TICKET_TIPO_META: Record<string, { label: string; badge: string }> = {
+  FALLA: { label: "Falla", badge: "border border-blue-200 bg-blue-50 text-blue-700" },
+  MANTENCION: { label: "Mantención", badge: "border border-indigo-200 bg-indigo-50 text-indigo-700" },
+};
+
+// RF043: prioridad, como escala de intensidad y no como semáforo.
+const TICKET_PRIORIDAD_META: Record<string, { label: string; badge: string }> = {
+  BAJA: { label: "Prioridad baja", badge: "border border-slate-200 bg-slate-50 text-slate-600" },
+  MEDIA: { label: "Prioridad media", badge: "border border-sky-200 bg-sky-50 text-sky-700" },
+  ALTA: { label: "Prioridad alta", badge: "border border-blue-300 bg-blue-600 text-white" },
 };
 
 function getTicketStatusMeta(status: string) {
@@ -1312,6 +1330,8 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
                             <div className="space-y-2">
                               {tickets.map((ticket) => {
                                 const meta = getTicketStatusMeta(ticket.estado);
+                                const tipoMeta = ticket.tipo ? TICKET_TIPO_META[ticket.tipo] : null;
+                                const prioridadMeta = ticket.prioridad ? TICKET_PRIORIDAD_META[ticket.prioridad] : null;
                                 const lastUpdate =
                                   ticket.fechaActualizacion ||
                                   ticket.updatedAt ||
@@ -1343,6 +1363,16 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
                                     </div>
 
                                     <div className="mt-2 flex flex-wrap items-center gap-2 text-[0.65rem] text-gray-500">
+                                      {tipoMeta && (
+                                        <span className={`inline-flex items-center rounded-full px-2 py-0.5 font-semibold ${tipoMeta.badge}`}>
+                                          {tipoMeta.label}
+                                        </span>
+                                      )}
+                                      {prioridadMeta && (
+                                        <span className={`inline-flex items-center rounded-full px-2 py-0.5 font-semibold ${prioridadMeta.badge}`}>
+                                          {prioridadMeta.label}
+                                        </span>
+                                      )}
                                       <span className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white/80 px-2 py-0.5 font-medium text-gray-600">
                                         <Cpu className="h-3 w-3 text-red-500 flex-shrink-0" />
                                         <span className="whitespace-nowrap">{ticket.itemsEquipo?.length ?? 0} equipos</span>

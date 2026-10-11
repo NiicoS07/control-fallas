@@ -3,11 +3,20 @@
  *
  * Una sola lista de columnas por reporte alimenta el XLSX y el CSV, así los
  * dos formatos no se pueden desalinear: agregar una columna es agregar una
- * entrada acá (por ejemplo `Tipo` y `Prioridad` cuando entre RF039).
+ * entrada acá.
  *
  * El módulo es puro a propósito — no importa Prisma ni Next — para que los
- * tests puedan armar filas de prueba y comparar la salida.
+ * tests puedan armar filas de prueba y comparar la salida. Por eso las
+ * etiquetas de tipo y prioridad vienen de `lib/tickets/clasificacion-labels`,
+ * que también es puro, y no del componente de badges, que trae JSX.
  */
+
+import {
+  PRIORIDAD_LABEL,
+  TIPO_REPORTE_LABEL,
+  esPrioridad,
+  esTipoReporte,
+} from '@/lib/tickets/clasificacion-labels';
 
 export type ExportColumn<T> = {
   /** Encabezado, tal cual sale en el XLSX y en la primera línea del CSV. */
@@ -74,6 +83,8 @@ export type TicketExport = {
   id: number;
   titulo?: string | null;
   estado?: string | null;
+  tipo?: string | null;
+  prioridad?: string | null;
   descripcion?: string | null;
   asignadoANombre?: string | null;
   createdAt?: FechaExport;
@@ -124,11 +135,26 @@ export function ubicacionDeTicket(ticket: TicketExport): string {
   return ubicacionDeEquipo(ticket.itemsEquipo?.[0]?.equipo);
 }
 
+/**
+ * Etiquetas legibles de tipo y prioridad (RF039 / RF043). Las dos columnas de
+ * la base son NOT NULL con default, así que el `??` de abajo solo entra si a
+ * las funciones les llega una fila armada a mano (un test, por ejemplo).
+ */
+function tipoLegible(tipo: string | null | undefined): string {
+  return esTipoReporte(tipo) ? TIPO_REPORTE_LABEL[tipo] : '';
+}
+
+function prioridadLegible(prioridad: string | null | undefined): string {
+  return esPrioridad(prioridad) ? PRIORIDAD_LABEL[prioridad] : '';
+}
+
 /** Columnas del historial de tickets. */
 export const COLUMNAS_TICKETS: ReadonlyArray<ExportColumn<TicketExport>> = [
   { header: 'ID Ticket', width: 10, value: (t) => t.id },
   { header: 'Título', width: 30, value: (t) => t.titulo ?? '' },
   { header: 'Estado', width: 15, value: (t) => t.estado ?? '' },
+  { header: 'Tipo', width: 14, value: (t) => tipoLegible(t.tipo) },
+  { header: 'Prioridad', width: 12, value: (t) => prioridadLegible(t.prioridad) },
   { header: 'Descripción', width: 40, value: (t) => t.descripcion || 'Sin descripción' },
   { header: 'Equipos Afectados', width: 50, value: equiposDeTicket },
   { header: 'Ubicación', width: 20, value: ubicacionDeTicket },

@@ -7,6 +7,8 @@ interface TipoFalla {
   id: number;
   nombre: string;
   descripcion: string;
+  // Las versiones de la API anteriores a RF039 no lo envían; se asume FALLA.
+  tipoReporte?: 'FALLA' | 'MANTENCION';
 }
 
 interface Ticket {
@@ -14,6 +16,8 @@ interface Ticket {
   titulo: string;
   descripcion?: string | null;
   estado: string;
+  // RF039. Un ticket servido por una API anterior no lo trae: se asume FALLA.
+  tipo?: 'FALLA' | 'MANTENCION' | null;
   itemsEquipo?: Array<{
     id: number;
     equipoId: number;
@@ -60,6 +64,29 @@ function EditTicketModal({ ticket, onClose, onSuccess, onCancel, laboratorioId, 
 
   // Estado para modal de edición de equipo individual
   const [editingEquipoIndex, setEditingEquipoIndex] = useState<number | null>(null);
+
+  // El tipo del reporte no se edita aquí, así que solo se ofrecen los tipos de
+  // falla que le corresponden (RF018); asignar otro da 400 en la API.
+  const tipoReporteTicket = ticket.tipo ?? 'FALLA';
+  const tiposFallaDisponibles = tiposFalla.filter(
+    (tipo) => (tipo.tipoReporte ?? 'FALLA') === tipoReporteTicket,
+  );
+
+  // El tipo que el item ya tiene guardado puede no estar en esa lista (un
+  // ticket FALLA con un item de Mouse, que ahora es MANTENCION). Se muestra
+  // igual, marcado como actual, para que el select no aparezca en blanco
+  // ocultando un valor que sí existe. Reenviarlo no falla: la API solo valida
+  // los tipos que cambian.
+  const opcionesParaItem = (tipoFallaId: number | null) => {
+    const actual = tipoFallaId
+      ? tiposFalla.find((tipo) => tipo.id === tipoFallaId) ?? null
+      : null;
+    const yaEsta = actual && tiposFallaDisponibles.some((tipo) => tipo.id === actual.id);
+    return [
+      ...(actual && !yaEsta ? [{ ...actual, nombre: `${actual.nombre} (actual)` }] : []),
+      ...tiposFallaDisponibles,
+    ];
+  };
 
   // Form state
   const [titulo, setTitulo] = useState(ticket.titulo || '');
@@ -557,8 +584,8 @@ function EditTicketModal({ ticket, onClose, onSuccess, onCancel, laboratorioId, 
                   disabled={loadingTipos}
                   className="w-full rounded-xl border border-gray-300 px-4 py-2.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:bg-gray-100 disabled:cursor-not-allowed"
                 >
-                  <option value="">-- Selecciona un tipo de falla --</option>
-                  {tiposFalla.map((tipo) => (
+                  <option value="">-- Selecciona un tipo --</option>
+                  {opcionesParaItem(itemsEquipo[editingEquipoIndex].tipoFallaId).map((tipo) => (
                     <option key={tipo.id} value={tipo.id}>
                       {tipo.nombre}
                     </option>

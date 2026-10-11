@@ -107,6 +107,7 @@ export async function cloneTenantCatalog(
       nombre: source.nombre,
       descripcion: source.descripcion,
       activo: source.activo,
+      tipoReporte: source.tipoReporte,
     })),
   });
 

@@ -2,11 +2,30 @@ import React, { useState, useEffect } from 'react';
 import { X, AlertCircle, Send, Cpu, Edit3 } from 'lucide-react';
 import { invoke } from '../lib/ipc';
 
+type TipoReporte = 'FALLA' | 'MANTENCION';
+type Prioridad = 'BAJA' | 'MEDIA' | 'ALTA';
+
 interface TipoFalla {
   id: number;
   nombre: string;
   descripcion: string;
+  // Las versiones de la API anteriores a RF039 no lo envían; se asume FALLA.
+  tipoReporte?: TipoReporte;
 }
+
+// RF039: el tipo de reporte se elige primero porque decide qué tipos de falla
+// se ofrecen más abajo.
+const TIPOS_REPORTE: Array<{ value: TipoReporte; label: string; descripcion: string }> = [
+  { value: 'FALLA', label: 'Falla', descripcion: 'Algo dejó de funcionar y hay que repararlo' },
+  { value: 'MANTENCION', label: 'Mantención', descripcion: 'Trabajo planificado o mejora del equipo' },
+];
+
+// RF043: Media viene preseleccionada.
+const PRIORIDADES: Array<{ value: Prioridad; label: string }> = [
+  { value: 'BAJA', label: 'Baja' },
+  { value: 'MEDIA', label: 'Media' },
+  { value: 'ALTA', label: 'Alta' },
+];
 
 interface Equipo {
   id: number;
@@ -70,7 +89,31 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, tiposFallaCache = 
   const [tipoFallaId, setTipoFallaId] = useState<number | null>(null);
   const [descripcion, setDescripcion] = useState('');
 
+  // Clasificación del reporte (RF039 / RF043), común a los dos modos.
+  const [tipoReporte, setTipoReporte] = useState<TipoReporte | null>(null);
+  const [prioridad, setPrioridad] = useState<Prioridad>('MEDIA');
+
+  // Solo los tipos de falla que aplican al tipo de reporte elegido (RF018).
+  const tiposFallaDisponibles = tipoReporte
+    ? tiposFalla.filter((tipo) => (tipo.tipoReporte ?? 'FALLA') === tipoReporte)
+    : [];
+
+  const elegirTipoReporte = (value: TipoReporte) => {
+    if (value === tipoReporte) return;
+    setTipoReporte(value);
+    // Lo elegido antes pertenece al otro catálogo: la API lo rechazaría con 400.
+    setTipoFallaId(null);
+    setEquiposFallas((prev) => prev.map((item) => ({ ...item, tipoFallaId: null })));
+  };
+
   const equipo = slot?.equipo;
+
+  // El rótulo sigue al tipo elegido; mientras no hay elección es genérico.
+  const accionLabel = !tipoReporte
+    ? isMultiple ? 'Nuevos reportes' : 'Nuevo reporte'
+    : tipoReporte === 'MANTENCION'
+      ? isMultiple ? 'Reportar Mantenciones' : 'Reportar Mantención'
+      : isMultiple ? 'Reportar Fallas' : 'Reportar Falla';
 
   // Cargar tipos de falla solo si no hay caché
   useEffect(() => {
@@ -105,6 +148,11 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, tiposFallaCache = 
     e.preventDefault();
     setError(null);
 
+    if (!tipoReporte) {
+      setError('Elige si es una falla o una mantención');
+      return;
+    }
+
     if (isMultiple) {
       setSubmitting(true);
 
@@ -113,6 +161,8 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, tiposFallaCache = 
             equipos: equiposFallas,
             titulo: tituloTicket.trim(),
             descripcionGeneral: descripcionGeneral.trim(),
+            tipo: tipoReporte,
+            prioridad,
           } });
 
         onSuccess();
@@ -134,6 +184,8 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, tiposFallaCache = 
               tipoFallaId,
               descripcion: descripcion.trim(),
             }],
+            tipo: tipoReporte,
+            prioridad,
           } });
 
         onSuccess();
@@ -166,7 +218,7 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, tiposFallaCache = 
             </div>
             <div>
               <h2 className="text-lg sm:text-xl font-bold text-gray-900">
-                {isMultiple ? `Reportar Fallas` : 'Reportar Falla'}
+                {accionLabel}
               </h2>
               {isMultiple ? (
                 <p className="text-xs sm:text-sm text-gray-600">
@@ -190,6 +242,61 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, tiposFallaCache = 
 
         {/* Content */}
         <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-4">
+          {/* Clasificación del reporte (RF039 tipo, RF043 prioridad) */}
+          <div className="space-y-4 rounded-lg border border-gray-200 bg-gray-50 p-3 sm:p-4">
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-2">
+                ¿Qué tipo de reporte es? <span className="text-red-600">*</span>
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {TIPOS_REPORTE.map((opcion) => (
+                  <button
+                    key={opcion.value}
+                    type="button"
+                    onClick={() => elegirTipoReporte(opcion.value)}
+                    aria-pressed={tipoReporte === opcion.value}
+                    className={`rounded-xl border-2 px-3 py-2 text-left transition ${
+                      tipoReporte === opcion.value
+                        ? 'border-blue-500 bg-blue-50 shadow-sm'
+                        : 'border-gray-200 bg-white hover:border-blue-300'
+                    }`}
+                  >
+                    <p className="text-sm font-semibold text-gray-900">{opcion.label}</p>
+                    <p className="text-xs text-gray-500 mt-0.5">{opcion.descripcion}</p>
+                  </button>
+                ))}
+              </div>
+              {!tipoReporte && (
+                <p className="mt-1.5 text-xs text-gray-500">
+                  Elige el tipo para ver las opciones que corresponden.
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-2">
+                Prioridad
+              </label>
+              <div className="inline-flex rounded-xl border border-gray-200 bg-white p-1">
+                {PRIORIDADES.map((opcion) => (
+                  <button
+                    key={opcion.value}
+                    type="button"
+                    onClick={() => setPrioridad(opcion.value)}
+                    aria-pressed={prioridad === opcion.value}
+                    className={`rounded-lg px-4 py-1.5 text-sm font-medium transition ${
+                      prioridad === opcion.value
+                        ? 'bg-blue-600 text-white shadow-sm'
+                        : 'text-gray-600 hover:bg-gray-100'
+                    }`}
+                  >
+                    {opcion.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
           {isMultiple ? (
             <>
               {/* Banner informativo sobre el seguimiento individual */}
@@ -387,15 +494,23 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, tiposFallaCache = 
                     value={tipoFallaId || ''}
                     onChange={(e) => setTipoFallaId(e.target.value ? parseInt(e.target.value) : null)}
                     required
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent text-sm"
+                    disabled={!tipoReporte}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent text-sm disabled:bg-gray-100 disabled:text-gray-400"
                   >
-                    <option value="">-- Selecciona un tipo de falla --</option>
-                    {tiposFalla.map((tipo) => (
+                    <option value="">
+                      {tipoReporte ? '-- Selecciona un tipo --' : '-- Elige primero Falla o Mantención --'}
+                    </option>
+                    {tiposFallaDisponibles.map((tipo) => (
                       <option key={tipo.id} value={tipo.id}>
                         {tipo.nombre}
                       </option>
                     ))}
                   </select>
+                )}
+                {tipoReporte && tiposFallaDisponibles.length === 0 && (
+                  <p className="mt-1.5 text-xs text-amber-700">
+                    No hay tipos configurados para este tipo de reporte. Pídele a un administrador que los agregue.
+                  </p>
                 )}
               </div>
 
@@ -441,6 +556,7 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, tiposFallaCache = 
               type="submit"
               disabled={
                 submitting ||
+                !tipoReporte ||
                 (isMultiple
                   ? // Modo grupal: validar título, descripción general y todos los equipos
                     !tituloTicket.trim() ||
@@ -460,7 +576,7 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, tiposFallaCache = 
               ) : (
                 <>
                   <Send className="w-4 h-4" />
-                  {isMultiple ? 'Reportar Fallas' : 'Reportar Falla'}
+                  {accionLabel}
                 </>
               )}
             </button>
@@ -506,10 +622,13 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, tiposFallaCache = 
                     value={equiposFallas[editingEquipoIndex]?.tipoFallaId || ''}
                     onChange={(e) => updateEquipoFalla(editingEquipoIndex, 'tipoFallaId', e.target.value ? parseInt(e.target.value) : null)}
                     required
-                    className="w-full rounded-xl border border-gray-300 px-4 py-2.5 text-sm focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-500/20"
+                    disabled={!tipoReporte}
+                    className="w-full rounded-xl border border-gray-300 px-4 py-2.5 text-sm focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-500/20 disabled:bg-gray-100 disabled:text-gray-400"
                   >
-                    <option value="">-- Selecciona un tipo de falla --</option>
-                    {tiposFalla.map((tipo) => (
+                    <option value="">
+                      {tipoReporte ? '-- Selecciona un tipo --' : '-- Elige primero Falla o Mantención --'}
+                    </option>
+                    {tiposFallaDisponibles.map((tipo) => (
                       <option key={tipo.id} value={tipo.id}>
                         {tipo.nombre}
                       </option>
