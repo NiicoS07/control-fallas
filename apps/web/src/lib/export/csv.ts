@@ -16,21 +16,35 @@ export const CSV_DELIMITER = ';';
  * BOM de UTF-8. Sin él, Excel en Windows abre el CSV con la codificación del
  * sistema (cp1252) y las tildes y la ñ quedan como `Ã¡` / `Ã±`.
  */
-export const UTF8_BOM = '﻿';
+export const UTF8_BOM = '\uFEFF';
 
 export const CSV_CONTENT_TYPE = 'text/csv; charset=utf-8';
 
 /**
- * Escapa una celda: primero la mitigación de inyección de fórmulas (una celda
- * que parte con `=`, `+`, `-` o `@` lleva un apóstrofo para que la planilla la
- * trate como texto y no como fórmula), después el entrecomillado RFC4180.
+ * Caracteres iniciales que convierten una celda en fórmula al abrir el archivo.
+ * Es la lista de OWASP: a `= + - @` se suman el TAB y el CR, porque la planilla
+ * descarta ese carácter de control inicial y evalúa lo que sigue igual.
+ */
+const PREFIJOS_DE_FORMULA = /^[=+\-@\t\r]/;
+
+/**
+ * Escapa una celda: primero la mitigación de inyección de fórmulas, después el
+ * entrecomillado RFC4180.
+ *
+ * La mitigación antepone un apóstrofo. Ojo con lo que eso significa al
+ * **importar** un CSV: a diferencia de cuando alguien escribe en una celda, acá
+ * el apóstrofo es un carácter de datos más y queda visible en la planilla
+ * (`-5` se ve como `'-5`). Lo que se consigue es que la celda ya no empiece con
+ * `=`, así que la fórmula nunca se evalúa — que es el punto. Se mantiene `-` en
+ * la lista por ser lo defensivo, aunque deje el artefacto en un texto que
+ * arranca con guion de viñeta.
  *
  * Se entrecomilla cuando la celda trae comillas, saltos de línea o el propio
  * separador; las comillas internas se duplican.
  */
 export function escapeCsvCell(raw: unknown, delimiter: string = CSV_DELIMITER): string {
   const texto = raw === null || raw === undefined ? '' : String(raw);
-  const valor = /^[=+\-@]/.test(texto) ? `'${texto}` : texto;
+  const valor = PREFIJOS_DE_FORMULA.test(texto) ? `'${texto}` : texto;
   if (
     valor.includes('"') ||
     valor.includes('\n') ||
@@ -92,9 +106,13 @@ export const CONTENT_TYPE_POR_FORMATO: Record<FormatoExport, string> = {
  * `format` se cae al parámetro anterior `formato=excel|pdf`, y si tampoco
  * llega ese, a XLSX, que era el comportamiento por defecto. Devuelve `null`
  * cuando el valor no se reconoce, para que la ruta responda 400.
+ *
+ * Los `||` son a propósito: `get` devuelve `''` —no `null`— cuando el
+ * parámetro viene presente pero vacío, y `?formato=` tiene que seguir dando
+ * XLSX como daba antes del cambio.
  */
 export function resolveFormatoExport(searchParams: URLSearchParams): FormatoExport | null {
-  const raw = (searchParams.get('format') ?? searchParams.get('formato') ?? 'xlsx')
+  const raw = (searchParams.get('format') || searchParams.get('formato') || 'xlsx')
     .trim()
     .toLowerCase();
   if (raw === 'csv') return 'csv';

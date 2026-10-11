@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import * as XLSX from 'xlsx';
+
 import {
   buildCsv,
   csvRow,
@@ -47,8 +49,29 @@ test('neutraliza las celdas que una planilla interpretaría como fórmula', () =
   assert.equal(escapeCsvCell('tension = 220V'), 'tension = 220V');
 });
 
+test('también neutraliza la fórmula escondida detrás de un TAB o un CR inicial', () => {
+  // La planilla descarta el carácter de control inicial y evalúa lo que sigue,
+  // así que TAB y CR entran en la lista junto con `= + - @` (OWASP).
+  // El TAB no obliga a entrecomillar (no es separador ni fin de registro), así
+  // que la celda sale con el prefijo y nada más. El CR sí se entrecomilla.
+  assert.equal(escapeCsvCell('\t=1+1'), "'\t=1+1");
+  assert.equal(escapeCsvCell('\r=1+1'), '"\'\r=1+1"');
+  // Caso realista: una descripción de ticket que arranca con TAB.
+  assert.equal(
+    escapeCsvCell('\t=HYPERLINK("http://evil","click")'),
+    '"\'\t=HYPERLINK(""http://evil"",""click"")"',
+  );
+  // Un TAB que no está al inicio no es sospechoso de nada.
+  assert.equal(escapeCsvCell('serie\tA123'), 'serie\tA123');
+});
+
 test('conserva tildes y ñ, con el BOM una sola vez y al inicio', () => {
   const csv = buildCsv(['Ubicación'], [['Año ñandú']]);
+  // Se comprueba el punto de código, no la constante contra sí misma: así un
+  // escape mal escrito en `csv.ts` no pasa inadvertido.
+  assert.equal(UTF8_BOM.length, 1);
+  assert.equal(UTF8_BOM.charCodeAt(0), 0xfeff);
+  assert.equal(csv.charCodeAt(0), 0xfeff);
   assert.ok(csv.startsWith(UTF8_BOM));
   assert.equal(csv.indexOf(UTF8_BOM, 1), -1);
   assert.equal(csv, `${UTF8_BOM}Ubicación\r\nAño ñandú\r\n`);
@@ -64,6 +87,17 @@ test('respeta el separador y el BOM que pide cada export', () => {
   // El export de plataforma: coma y sin BOM.
   assert.equal(buildCsv(['a', 'b'], [['x', 'y']], { delimiter: ',', bom: false }), 'a,b\r\nx,y\r\n');
   assert.equal(csvRow(['a', 'b'], ','), 'a,b');
+});
+
+test('armar el archivo línea por línea da lo mismo que armarlo de una pasada', () => {
+  // El export de actividad de plataforma escapa cada fila dentro de su
+  // `for await` para no retener las celdas; esto ancla que esa salida es
+  // idéntica a la del armado de una sola pasada.
+  const header = ['fecha', 'institucion'];
+  const rows = [['2026-10-10', 'INACAP, sede'], ['2026-10-11', '=mal']];
+  const aMano = `${[csvRow(header, ','), ...rows.map((fila) => csvRow(fila, ','))].join('\r\n')}\r\n`;
+
+  assert.equal(aMano, buildCsv(header, rows, { delimiter: ',', bom: false }));
 });
 
 test('un CSV sin filas igual trae el encabezado', () => {
@@ -87,6 +121,16 @@ test('resuelve el formato nuevo y mantiene el parámetro anterior', () => {
   // Valor desconocido: la ruta responde 400.
   assert.equal(resolver('format=docx'), null);
   assert.equal(resolver('formato=json'), null);
+});
+
+test('un parámetro presente pero vacío se trata como ausente, igual que antes', () => {
+  const resolver = (qs: string) => resolveFormatoExport(new URLSearchParams(qs));
+  // `get` devuelve `''`, no `null`, así que acá hacen falta los `||`: el código
+  // anterior era `searchParams.get('formato') || 'excel'` y daba XLSX.
+  assert.equal(resolver('formato='), 'xlsx');
+  assert.equal(resolver('format='), 'xlsx');
+  assert.equal(resolver('format=&formato=pdf'), 'pdf');
+  assert.equal(resolver('format=&formato='), 'xlsx');
 });
 
 test('el nombre del archivo lleva institución y fecha, y no rompe la cabecera', () => {
@@ -148,4 +192,35 @@ test('una fila de ticket con comillas y saltos de línea queda en un registro bi
   assert.ok(csv.includes('Sin asignar'));
   // Fecha de cierre vacía se exporta como N/A, igual que en el XLSX de antes.
   assert.ok(lineas[1].endsWith(';N/A;2'));
+});
+
+/**
+ * Ida y vuelta sobre la salida real: es lo único que atrapa una regresión de
+ * entrecomillado antes de que alguien abra el archivo. No reemplaza probarlo a
+ * mano en Excel y LibreOffice, que es el criterio de aceptación del ticket.
+ */
+test('el CSV se vuelve a leer con una celda por columna, con ; comillas y salto adentro', () => {
+  const csv = buildCsv(
+    encabezados(COLUMNAS_TICKETS),
+    filasParaCsv(COLUMNAS_TICKETS, [TICKET_DE_PRUEBA]),
+  );
+
+  const libro = XLSX.read(csv, { type: 'string', raw: true, FS: ';' });
+  const filas = XLSX.utils.sheet_to_json<string[]>(libro.Sheets[libro.SheetNames[0]], {
+    header: 1,
+    raw: true,
+    blankrows: false,
+  });
+
+  // El salto de línea dentro de la descripción no parte el registro.
+  assert.equal(filas.length, 2);
+  assert.equal(filas[1].length, COLUMNAS_TICKETS.length);
+  // El campo con `;`, comillas y salto de línea vuelve como UNA sola celda,
+  // con las comillas desduplicadas y el salto intacto.
+  assert.equal(filas[1][3], 'No enciende;\n"revisar" cable');
+  // Y el resto de las columnas no se corrió de lugar.
+  assert.equal(filas[1][1], 'Proyector sin señal');
+  assert.equal(filas[1][4], 'Proyector - Epson X49 (EQ-001)');
+  assert.equal(filas[1][5], 'Lab Redes');
+  assert.equal(filas[1][6], 'Sin asignar');
 });

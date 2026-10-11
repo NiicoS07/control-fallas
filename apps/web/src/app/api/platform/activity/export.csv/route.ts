@@ -3,7 +3,7 @@ import { jsonError, toApiError } from '@/lib/api/rest';
 import { authenticateRequest } from '@/lib/auth/session';
 import { requireSuperadmin } from '@/lib/auth/superadmin';
 import { iteratePlatformActivity, parseActivityFilters, type ActivityRow } from '@/lib/platform/activity';
-import { buildCsv, CSV_CONTENT_TYPE } from '@/lib/export/csv';
+import { csvRow, CSV_CONTENT_TYPE } from '@/lib/export/csv';
 
 /**
  * Este export mantiene `,` como separador y sale sin BOM: es el formato que ya
@@ -11,7 +11,7 @@ import { buildCsv, CSV_CONTENT_TYPE } from '@/lib/export/csv';
  * de `lib/export/csv.ts` (mitigación de inyección de fórmulas incluida), así
  * que no vuelve a divergir del de los reportes por institución (RF047).
  */
-const CSV_OPTIONS = { delimiter: ',', bom: false } as const;
+const CSV_DELIMITER_PLATAFORMA = ',';
 
 const CSV_HEADER = [
   'fecha',
@@ -70,11 +70,13 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const filters = parseActivityFilters(searchParams);
 
-    const rows: string[][] = [];
+    // Cada fila se escapa y se arma en el momento: acumular las celdas para
+    // unirlas después duplicaría el pico de memoria de un export sin filtros.
+    const lines: string[] = [csvRow(CSV_HEADER, CSV_DELIMITER_PLATAFORMA)];
     for await (const row of iteratePlatformActivity(filters)) {
-      rows.push(rowToCells(row));
+      lines.push(csvRow(rowToCells(row), CSV_DELIMITER_PLATAFORMA));
     }
-    const csv = buildCsv(CSV_HEADER, rows, CSV_OPTIONS);
+    const csv = `${lines.join('\r\n')}\r\n`;
 
     return new NextResponse(csv, {
       status: 200,
