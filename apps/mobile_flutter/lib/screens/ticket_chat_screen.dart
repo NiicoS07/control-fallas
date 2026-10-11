@@ -261,6 +261,11 @@ class _TicketChatScreenState extends State<TicketChatScreen>
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    // Un ticket cerrado o cancelado ya no admite conversacion: la API lo
+    // rechaza con 409 TICKET_CLOSED, igual que en web y escritorio.
+    final estaCerrado =
+        widget.ticket.estado == 'CERRADO' ||
+        widget.ticket.estado == 'CANCELADO';
 
     return Scaffold(
       backgroundColor: palette.background,
@@ -384,9 +389,7 @@ class _TicketChatScreenState extends State<TicketChatScreen>
               border: Border(top: BorderSide(color: palette.border)),
             ),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child:
-                widget.ticket.asignado != null &&
-                    widget.ticket.estado != 'CERRADO'
+            child: widget.ticket.asignado != null && !estaCerrado
                 ? Row(
                     children: [
                       Expanded(
@@ -457,8 +460,8 @@ class _TicketChatScreenState extends State<TicketChatScreen>
                     child: Padding(
                       padding: const EdgeInsets.all(16.0),
                       child: Text(
-                        widget.ticket.estado == 'CERRADO'
-                            ? 'Este ticket está cerrado. No se pueden enviar más mensajes.'
+                        estaCerrado
+                            ? 'Este ticket está ${widget.ticket.estado == 'CANCELADO' ? 'cancelado' : 'cerrado'}. No se pueden enviar más mensajes.'
                             : 'Debes tomar este ticket para poder enviar mensajes',
                         style: TextStyle(
                           color: palette.mutedForeground,

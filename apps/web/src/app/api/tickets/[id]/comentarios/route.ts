@@ -17,6 +17,15 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         if (!mensaje) throw new ApiError(400, 'BAD_REQUEST', 'El comentario no puede estar vacio');
         const tenantId = requireTenant(principal);
         const ticket = await loadTicketForCommand(tx, principal, ticketId, 'TICKET_COMMENT');
+        // Un ticket cerrado o cancelado ya no admite conversacion (igual en web,
+        // escritorio y movil). Se valida dentro de la transaccion, antes del CAS
+        // sobre Ticket.version, asi un cierre concurrente no deja pasar el
+        // comentario. Los avisos de sistema de close/cancelar/reabrir no pasan
+        // por esta ruta: los escriben esas rutas directamente.
+        if (ticket.estado === 'CERRADO' || ticket.estado === 'CANCELADO') {
+          throw new ApiError(409, 'TICKET_CLOSED', 'El ticket esta cerrado; reabrelo para seguir conversando',
+            { estadoActual: ticket.estado });
+        }
         const comment = await tx.comentarioTicket.create({ data: { tenantId, ticketId,
           autorId: principal.id, autorNombre: principalName(principal), autorTipo: principalAuthorType(principal), mensaje } });
 

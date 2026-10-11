@@ -5,7 +5,7 @@
  * (ver `apps/web/tests/ticket-chat.test.ts`) y porque son la parte delicada
  * de la vista en vivo: el comentario propio se manda por REST y vuelve a
  * llegar en el refetch que dispara el `EventFrame`, así que hay que
- * deduplicar por id para no mostrarlo dos veces.
+ * reconciliarlo para no mostrarlo dos veces.
  */
 
 export interface ComentarioChat {
@@ -18,6 +18,15 @@ export interface ComentarioChat {
   createdAt: string;
   /** En vuelo: ya se ve en el chat pero el POST todavía no confirmó. */
   pendiente?: boolean;
+  /** El POST falló: la burbuja queda a la vista para reintentar o descartar. */
+  fallo?: boolean;
+  /**
+   * Mayor id de comentario que ya mostraba el servidor cuando se creó esta
+   * burbuja local. La copia del servidor del mensaje propio tiene que traer un
+   * id mayor, así un mensaje anterior con el mismo texto nunca se confunde con
+   * este (ver `localesPendientes`).
+   */
+  desdeId?: number;
 }
 
 export function claveComentario(comentario: Pick<ComentarioChat, 'id'>): string {
@@ -48,32 +57,70 @@ export function ordenarComentarios(comentarios: readonly ComentarioChat[]): Come
   return [...comentarios].sort((a, b) => marcaDeTiempo(a) - marcaDeTiempo(b) || compararIds(a, b));
 }
 
+/** Mayor id numérico de una lista del servidor; 0 si todavía no hay ninguno. */
+export function idMaximo(comentarios: readonly ComentarioChat[]): number {
+  return comentarios.reduce(
+    (maximo, comentario) => (typeof comentario.id === 'number' && comentario.id > maximo ? comentario.id : maximo),
+    0,
+  );
+}
+
+/** Mismo autor y mismo texto: el par candidato a ser el mismo mensaje. */
+function mismoMensaje(a: ComentarioChat, b: ComentarioChat): boolean {
+  return (a.autorId ?? null) === (b.autorId ?? null) && a.mensaje.trim() === b.mensaje.trim();
+}
+
 /**
- * Une los comentarios del servidor con los locales (optimistas, o ya
- * confirmados por el POST pero todavía ausentes del último refetch) y
- * deduplica por id. Ante el mismo id gana la copia del servidor, que es la
- * canónica.
+ * Los locales que el servidor todavía no reconoce.
+ *
+ * Se descartan los que ya aparecen por id y también los que aparecen por
+ * (autor, texto): el POST puede estar todavía en vuelo cuando el refetch del
+ * evento ya trae el comentario real, y sin esta pasada el mensaje se vería dos
+ * veces. El emparejamiento por texto es uno a uno y solo contra comentarios
+ * más nuevos que la burbuja (`desdeId`), así dos mensajes idénticos legítimos
+ * no se tapan entre sí.
+ */
+export function localesPendientes<T extends ComentarioChat>(
+  servidor: readonly ComentarioChat[],
+  locales: readonly T[],
+): T[] {
+  const idsServidor = new Set(servidor.map(claveComentario));
+  const consumidos = new Set<string>();
+
+  // Un local que ya coincide por id consume su copia del servidor antes de que
+  // alguna otra burbuja pueda emparejarse con ella por texto.
+  for (const local of locales) {
+    const clave = claveComentario(local);
+    if (idsServidor.has(clave)) consumidos.add(clave);
+  }
+
+  return locales.filter((local) => {
+    if (idsServidor.has(claveComentario(local))) return false;
+
+    const gemelo = servidor.find(
+      (comentario) =>
+        typeof comentario.id === 'number' &&
+        comentario.id > (local.desdeId ?? 0) &&
+        !consumidos.has(claveComentario(comentario)) &&
+        mismoMensaje(comentario, local),
+    );
+    if (!gemelo) return true;
+
+    consumidos.add(claveComentario(gemelo));
+    return false;
+  });
+}
+
+/**
+ * Une los comentarios del servidor con los locales que siguen sin confirmar
+ * (optimistas o fallidos). Ante el mismo mensaje gana siempre la copia del
+ * servidor, que es la canónica.
  */
 export function fusionarComentarios(
   servidor: readonly ComentarioChat[],
   locales: readonly ComentarioChat[],
 ): ComentarioChat[] {
-  const porId = new Map<string, ComentarioChat>();
-  for (const comentario of servidor) porId.set(claveComentario(comentario), comentario);
-  for (const comentario of locales) {
-    const clave = claveComentario(comentario);
-    if (!porId.has(clave)) porId.set(clave, comentario);
-  }
-  return ordenarComentarios([...porId.values()]);
-}
-
-/** Los locales que el servidor todavía no devolvió; el resto ya se puede soltar. */
-export function localesPendientes(
-  servidor: readonly ComentarioChat[],
-  locales: readonly ComentarioChat[],
-): ComentarioChat[] {
-  const idsServidor = new Set(servidor.map(claveComentario));
-  return locales.filter((comentario) => !idsServidor.has(claveComentario(comentario)));
+  return ordenarComentarios([...servidor, ...localesPendientes(servidor, locales)]);
 }
 
 /** Un mensaje es propio si lo acabamos de mandar o si lo firmó nuestro usuario. */
@@ -81,14 +128,47 @@ export function esComentarioPropio(
   comentario: ComentarioChat,
   miAutorId: string | null | undefined,
 ): boolean {
-  if (comentario.pendiente) return true;
+  if (comentario.pendiente || comentario.fallo) return true;
   return !!miAutorId && comentario.autorId === miAutorId;
+}
+
+/**
+ * Marcas con las que las rutas de `api/tickets/*` escriben los comentarios de
+ * sistema. No existe un campo que los distinga (`ComentarioTicket` solo tiene
+ * autor, mensaje y estado de lectura), así que se reconocen por el texto que
+ * esas rutas generan:
+ *
+ * - `[Cancelacion] …` (`cancelar`), `[Edicion] …` (`editar`),
+ *   `[Reapertura] …` (`reabrir`), `[Cierre] …` (`close`);
+ * - `«nombre» tomo este ticket.` (`asignar`) y `«nombre» libero este ticket.`
+ *   (`liberar`).
+ *
+ * Se aceptan además las variantes acentuadas por si alguna ruta las escribe en
+ * el futuro. Es una heurística de presentación: equivocarse solo cambia cómo se
+ * ve un mensaje, nunca si se envía o se guarda.
+ */
+const PREFIJOS_SISTEMA = [
+  '[cancelacion]',
+  '[cancelación]',
+  '[edicion]',
+  '[edición]',
+  '[reapertura]',
+  '[cierre]',
+];
+
+const FRASES_SISTEMA = [/\stom[oó] este ticket\.$/i, /\sliber[oó] este ticket\.$/i];
+
+export function esComentarioDeSistema(comentario: Pick<ComentarioChat, 'mensaje'>): boolean {
+  const texto = comentario.mensaje.trim();
+  const enMinusculas = texto.toLowerCase();
+  if (PREFIJOS_SISTEMA.some((prefijo) => enMinusculas.startsWith(prefijo))) return true;
+  return FRASES_SISTEMA.some((frase) => frase.test(texto));
 }
 
 /**
  * Cuántos mensajes de otra persona aparecieron respecto de la lista anterior.
  * Alimenta el aviso suave de "Mensaje nuevo" cuando quien mira está leyendo
- * más arriba en el chat.
+ * más arriba en el chat. Los avisos de sistema no interrumpen la lectura.
  */
 export function mensajesNuevosDeOtros(
   idsPrevios: ReadonlySet<string>,
@@ -97,6 +177,8 @@ export function mensajesNuevosDeOtros(
 ): number {
   return actuales.filter(
     (comentario) =>
-      !idsPrevios.has(claveComentario(comentario)) && !esComentarioPropio(comentario, miAutorId),
+      !idsPrevios.has(claveComentario(comentario)) &&
+      !esComentarioPropio(comentario, miAutorId) &&
+      !esComentarioDeSistema(comentario),
   ).length;
 }

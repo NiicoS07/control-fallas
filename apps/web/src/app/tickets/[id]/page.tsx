@@ -95,6 +95,10 @@ export default function DetalleTicketPage() {
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Un refetch silencioso que falla no puede romper la vista, pero tampoco
+  // puede quedar muda: estos dos avisos la hacen diagnosticable.
+  const [refrescoFallido, setRefrescoFallido] = useState(false);
+  const [accesoPerdido, setAccesoPerdido] = useState(false);
 
   // Un solo refetch en vuelo a la vez: los eventos pueden llegar en ráfaga
   // (un comentario y un cambio de estado seguidos) y dos respuestas fuera de
@@ -116,19 +120,36 @@ export default function DetalleTicketPage() {
 
     refetchEnVueloRef.current = true;
     try {
-      if (!silencioso) setLoading(true);
-      setError(null);
+      if (!silencioso) {
+        setLoading(true);
+        // Solo la carga explícita limpia el error: si lo limpiara el refetch
+        // silencioso, la pantalla de error quedaría con un texto que no
+        // corresponde.
+        setError(null);
+      }
       const response = await apiFetch(`/api/tickets/${ticketId}`);
 
       if (!response.ok) {
+        // 401/403 en un refetch no es un problema de red: el ticket se cerró,
+        // se liberó o cambió la sesión, y ya no se puede leer.
+        if (response.status === 401 || response.status === 403) {
+          setAccesoPerdido(true);
+          setRefrescoFallido(false);
+          if (silencioso) return;
+          throw new Error('Ya no tienes acceso a este ticket');
+        }
         throw new Error('No se pudo cargar el ticket');
       }
 
       const data = await response.json();
       setTicket(data);
+      setAccesoPerdido(false);
+      setRefrescoFallido(false);
     } catch (err: any) {
       console.error('Error al cargar ticket:', err);
-      if (!silencioso) {
+      if (silencioso) {
+        setRefrescoFallido(true);
+      } else {
         setError(err.message || 'Error al cargar el ticket');
       }
     } finally {
@@ -252,6 +273,16 @@ export default function DetalleTicketPage() {
     );
   }
 
+  // Un ticket cerrado o cancelado ya no admite conversación: la API lo rechaza
+  // con 409 `TICKET_CLOSED` y acá se oculta el cuadro de texto.
+  const bloqueoChat = accesoPerdido
+    ? 'Ya no tienes acceso a este ticket; recarga la página o vuelve al listado.'
+    : ticket.estado === 'CERRADO'
+      ? 'El ticket está cerrado; reábrelo para seguir conversando.'
+      : ticket.estado === 'CANCELADO'
+        ? 'El ticket está cancelado; no se puede seguir conversando.'
+        : undefined;
+
   return (
     <div className="max-w-4xl mx-auto">
       {/* Header */}
@@ -263,6 +294,28 @@ export default function DetalleTicketPage() {
           <ArrowLeft className="w-4 h-4" />
           Volver
         </button>
+
+        {accesoPerdido && (
+          <div className="mb-4 flex items-center gap-2 rounded-lg border border-amber-200 dark:border-amber-900/40 bg-amber-50 dark:bg-amber-900/20 px-3 py-2">
+            <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-300 flex-shrink-0" />
+            <p className="text-sm text-amber-800 dark:text-amber-200">
+              Ya no tienes acceso a este ticket. Lo que ves es la última versión que se pudo cargar.
+            </p>
+          </div>
+        )}
+
+        {!accesoPerdido && refrescoFallido && (
+          <div className="mb-4 flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+            <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
+            <span>No se pudo actualizar; puede haber cambios más nuevos.</span>
+            <button
+              onClick={() => void cargarTicket(true)}
+              className="font-medium underline hover:text-[var(--brand-accent)] transition"
+            >
+              Reintentar
+            </button>
+          </div>
+        )}
 
         <div className="flex items-start justify-between gap-4">
           <div>
@@ -620,6 +673,8 @@ export default function DetalleTicketPage() {
           ticketId={ticketIdNumerico}
           comentarios={ticket.comentarios ?? []}
           onComentarioEnviado={() => void cargarTicket(true)}
+          bloqueado={!!bloqueoChat}
+          motivoBloqueo={bloqueoChat}
         />
       )}
     </div>
