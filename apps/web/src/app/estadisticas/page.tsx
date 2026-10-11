@@ -9,8 +9,7 @@ import {
   CheckCircle,
   Clock,
   Loader2,
-  FileSpreadsheet,
-  FileText,
+  Download,
 } from "lucide-react";
 import {
   BarChart,
@@ -74,6 +73,54 @@ interface EstadisticasData {
 }
 
 const COLORS = ['#ef4444', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6'];
+
+/** Formatos de exportación que acepta la API (RF047). */
+type FormatoExport = 'csv' | 'xlsx' | 'pdf';
+
+const FORMATOS: Array<{ valor: FormatoExport; etiqueta: string }> = [
+  { valor: 'csv', etiqueta: 'CSV' },
+  { valor: 'xlsx', etiqueta: 'Excel' },
+  { valor: 'pdf', etiqueta: 'PDF' },
+];
+
+const ESTADOS_TICKET = ['PENDIENTE', 'EN_REVISION', 'REPARADO', 'CERRADO', 'CANCELADO'];
+
+function etiquetaFormato(formato: FormatoExport): string {
+  return FORMATOS.find((f) => f.valor === formato)?.etiqueta ?? formato;
+}
+
+type FiltrosExport = {
+  fechaInicio: string;
+  fechaFin: string;
+  laboratorioId: string;
+  estado: string;
+};
+
+const FILTROS_VACIOS: FiltrosExport = { fechaInicio: '', fechaFin: '', laboratorioId: '', estado: '' };
+
+/**
+ * Parámetros de filtro del export. El preview y la descarga usan esta misma
+ * función, así el conteo que se muestra y las filas del archivo no se pueden
+ * desalinear (RF047).
+ */
+function paramsFiltros(filtros: FiltrosExport, extra: Record<string, string> = {}): URLSearchParams {
+  const params = new URLSearchParams(extra);
+  if (filtros.fechaInicio) params.append('fechaInicio', filtros.fechaInicio);
+  if (filtros.fechaFin) params.append('fechaFin', filtros.fechaFin);
+  if (filtros.laboratorioId) params.append('laboratorioId', filtros.laboratorioId);
+  if (filtros.estado) params.append('estado', filtros.estado);
+  return params;
+}
+
+/**
+ * La API decide el nombre del archivo (lleva institución y fecha), así que se
+ * lee de la cabecera en vez de rearmarlo acá.
+ */
+function nombreArchivoDeRespuesta(response: Response, respaldo: string): string {
+  const disposition = response.headers.get('content-disposition') ?? '';
+  const match = /filename="([^"]+)"/i.exec(disposition);
+  return match?.[1] ?? respaldo;
+}
 
 type ModalVariant = "default" | "danger" | "success";
 
@@ -158,17 +205,11 @@ export default function EstadisticasPage() {
     variant?: ModalVariant;
   }>({ open: false, title: "" });
   const [laboratorios, setLaboratorios] = useState<Array<{ id: number; nombre: string }>>([]);
-  const [filtrosExport, setFiltrosExport] = useState<{
-    fechaInicio: string;
-    fechaFin: string;
-    laboratorioId: string;
-  }>({ fechaInicio: "", fechaFin: "", laboratorioId: "" });
+  const [filtrosExport, setFiltrosExport] = useState<FiltrosExport>(FILTROS_VACIOS);
   const [previewCount, setPreviewCount] = useState<number | null>(null);
   const [loadingPreview, setLoadingPreview] = useState(false);
-  const [exportModal, setExportModal] = useState<{ open: boolean; formato: 'excel' | 'pdf' | null }>({
-    open: false,
-    formato: null,
-  });
+  const [exportModal, setExportModal] = useState<{ open: boolean }>({ open: false });
+  const [formatoExport, setFormatoExport] = useState<FormatoExport>('xlsx');
   const [chartMode, setChartMode] = useState<'meses' | 'semanas' | 'dias'>('meses');
 
   useEffect(() => {
@@ -231,10 +272,7 @@ export default function EstadisticasPage() {
 
       setLoadingPreview(true);
       try {
-        const params = new URLSearchParams({ preview: 'true' });
-        if (filtrosExport.fechaInicio) params.append('fechaInicio', filtrosExport.fechaInicio);
-        if (filtrosExport.fechaFin) params.append('fechaFin', filtrosExport.fechaFin);
-        if (filtrosExport.laboratorioId) params.append('laboratorioId', filtrosExport.laboratorioId);
+        const params = paramsFiltros(filtrosExport, { preview: 'true' });
 
         const res = await apiFetch(`/api/reportes/tickets/export?${params.toString()}`, { signal: controller.signal });
         if (!res.ok) throw new Error(String(res.status));
@@ -254,7 +292,7 @@ export default function EstadisticasPage() {
     return () => controller.abort();
   }, [exportModal.open, filtrosExport]);
 
-  const handleExport = async (formato: 'excel' | 'pdf') => {
+  const handleExport = async (formato: FormatoExport) => {
     setExporting(true);
     setModal((m) => ({ ...m, open: false }));
 
@@ -271,10 +309,7 @@ export default function EstadisticasPage() {
     }
 
     try {
-      const params = new URLSearchParams({ formato });
-      if (filtrosExport.fechaInicio) params.append("fechaInicio", filtrosExport.fechaInicio);
-      if (filtrosExport.fechaFin) params.append("fechaFin", filtrosExport.fechaFin);
-      if (filtrosExport.laboratorioId) params.append("laboratorioId", filtrosExport.laboratorioId);
+      const params = paramsFiltros(filtrosExport, { format: formato });
 
       const response = await apiFetch(`/api/reportes/tickets/export?${params.toString()}`);
 
@@ -283,12 +318,15 @@ export default function EstadisticasPage() {
         throw new Error(errorData.error || 'Error al exportar');
       }
 
-      // Descargar el archivo
+      // Descargar el archivo con el nombre que arma la API
       const blob = await response.blob();
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `reporte-tickets-${new Date().toISOString().split('T')[0]}.${formato === 'excel' ? 'xlsx' : 'pdf'}`;
+      a.download = nombreArchivoDeRespuesta(
+        response,
+        `reporte-tickets-${new Date().toISOString().split('T')[0]}.${formato}`,
+      );
       document.body.appendChild(a);
       a.click();
       window.URL.revokeObjectURL(url);
@@ -296,7 +334,7 @@ export default function EstadisticasPage() {
 
       setModal({
           open: true,
-          title: `Exportación ${formato === 'excel' ? 'Excel' : 'PDF'} lista`,
+          title: `Exportación ${etiquetaFormato(formato)} lista`,
           description: "La descarga se inició. Revisa tu carpeta de descargas si no se abre automáticamente.",
           variant: "success",
         });
@@ -334,7 +372,7 @@ export default function EstadisticasPage() {
 
   return (
     <div className="max-w-7xl mx-auto p-6">
-      {/* Header + botones de exportación */}
+      {/* Header + control de exportación */}
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">
@@ -345,22 +383,15 @@ export default function EstadisticasPage() {
           </p>
           </div>
 
+        {/* Un solo control de exportación: el formato se elige en el modal (RF047) */}
         <div className="flex items-center gap-3">
           <button
-            onClick={() => setExportModal({ open: true, formato: 'excel' })}
+            onClick={() => setExportModal({ open: true })}
             disabled={exporting}
-            className="inline-flex items-center gap-2 rounded-lg border border-green-200 bg-green-100 px-4 py-2.5 text-sm font-semibold text-green-800 transition hover:bg-green-200 focus:outline-none focus:ring-2 focus:ring-green-500/30 disabled:cursor-not-allowed disabled:opacity-60 dark:border-green-900/40 dark:bg-green-900/30 dark:text-green-200 dark:hover:bg-green-900/40"
+            className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-gray-800 transition hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)]/30 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-800 dark:text-gray-100 dark:hover:bg-zinc-700"
           >
-            <FileSpreadsheet className="h-5 w-5" />
-            Exportar Excel
-          </button>
-          <button
-            onClick={() => setExportModal({ open: true, formato: 'pdf' })}
-            disabled={exporting}
-            className="inline-flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-700 transition hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)]/30 disabled:cursor-not-allowed disabled:opacity-60 dark:border-red-900/40 dark:bg-red-900/20 dark:text-red-300 dark:hover:bg-red-900/30"
-          >
-            <FileText className="h-5 w-5" />
-            Exportar PDF
+            {exporting ? <Loader2 className="h-5 w-5 animate-spin" /> : <Download className="h-5 w-5" />}
+            Exportar
           </button>
         </div>
       </div>
@@ -368,10 +399,29 @@ export default function EstadisticasPage() {
       {/* Modal de filtros para exportar */}
       <Modal
         open={exportModal.open}
-        title={`Exportar ${exportModal.formato === 'excel' ? 'Excel' : 'PDF'}`}
-        variant={exportModal.formato === 'excel' ? 'success' : 'danger'}
+        title="Exportar reporte de tickets"
         description={
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="flex flex-col gap-1 sm:col-span-2">
+              <label className="text-xs font-semibold text-gray-600 dark:text-gray-400">Formato</label>
+              <div className="inline-flex self-start rounded-lg border border-gray-200 dark:border-zinc-700 overflow-hidden">
+                {FORMATOS.map((f) => (
+                  <button
+                    key={f.valor}
+                    type="button"
+                    onClick={() => setFormatoExport(f.valor)}
+                    aria-pressed={formatoExport === f.valor}
+                    className={`px-4 py-1.5 text-xs font-semibold transition ${
+                      formatoExport === f.valor
+                        ? 'bg-[var(--brand-primary)] text-white'
+                        : 'bg-white text-gray-700 hover:bg-gray-50 dark:bg-zinc-800 dark:text-gray-200 dark:hover:bg-zinc-700'
+                    }`}
+                  >
+                    {f.etiqueta}
+                  </button>
+                ))}
+              </div>
+            </div>
             <div className="sm:col-span-2 flex items-center justify-between rounded-lg border border-gray-200 dark:border-zinc-700 bg-gray-50 dark:bg-zinc-900 px-3 py-2">
               <div className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-200">
                 {loadingPreview ? (
@@ -408,7 +458,7 @@ export default function EstadisticasPage() {
                 className="rounded-lg border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 text-sm text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)]/40"
               />
             </div>
-            <div className="flex flex-col gap-1 sm:col-span-2">
+            <div className="flex flex-col gap-1">
               <label className="text-xs font-semibold text-gray-600 dark:text-gray-400">Laboratorio</label>
               <select
                 value={filtrosExport.laboratorioId}
@@ -423,10 +473,25 @@ export default function EstadisticasPage() {
                 ))}
               </select>
             </div>
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-semibold text-gray-600 dark:text-gray-400">Estado</label>
+              <select
+                value={filtrosExport.estado}
+                onChange={(e) => setFiltrosExport((f) => ({ ...f, estado: e.target.value }))}
+                className="rounded-lg border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 text-sm text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)]/40"
+              >
+                <option value="">Todos</option>
+                {ESTADOS_TICKET.map((estado) => (
+                  <option key={estado} value={estado}>
+                    {estado.replace(/_/g, ' ')}
+                  </option>
+                ))}
+              </select>
+            </div>
             <div className="flex items-center justify-between sm:col-span-2">
               <button
                 type="button"
-                onClick={() => setFiltrosExport({ fechaInicio: '', fechaFin: '', laboratorioId: '' })}
+                onClick={() => setFiltrosExport(FILTROS_VACIOS)}
                 className="text-xs font-semibold text-red-700 dark:text-red-300 hover:underline"
               >
                 Limpiar filtros
@@ -440,16 +505,15 @@ export default function EstadisticasPage() {
             </div>
           </div>
         }
-        confirmText={`Exportar ${exportModal.formato === 'excel' ? 'Excel' : 'PDF'}`}
+        confirmText={`Exportar ${etiquetaFormato(formatoExport)}`}
         cancelText="Cancelar"
         onClose={() => {
-          setExportModal({ open: false, formato: null });
+          setExportModal({ open: false });
           setPreviewCount(null);
         }}
         onConfirm={() => {
-          if (!exportModal.formato) return;
-          setExportModal({ open: false, formato: null });
-          handleExport(exportModal.formato);
+          setExportModal({ open: false });
+          handleExport(formatoExport);
         }}
         confirmDisabled={
           loadingPreview ||
