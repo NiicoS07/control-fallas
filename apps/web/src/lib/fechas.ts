@@ -64,8 +64,27 @@ function formateador(zona: string): Intl.DateTimeFormat {
   return nuevo;
 }
 
-/** Lee un instante como fecha-hora de pared en `zona`. */
-export function partesEnZona(instante: Date, zona: string = ZONA_HORARIA_CHILE): PartesFecha {
+/**
+ * Lo que devuelven los formatos cuando les llega una fecha inválida.
+ *
+ * Es la misma cadena que devolvía `toLocaleString('es-CL')` antes del cambio de
+ * zona, y a propósito: `Intl.DateTimeFormat.formatToParts` **lanza**
+ * `RangeError` con un `Invalid Date`, así que sin esto una celda que antes se
+ * pintaba como `Invalid Date` pasaría a reventar el render de la pantalla que
+ * la muestra.
+ */
+export const FECHA_INVALIDA = 'Invalid Date';
+
+/**
+ * Lee un instante como fecha-hora de pared en `zona`, o `null` si el instante
+ * es inválido (ver `FECHA_INVALIDA`).
+ */
+export function partesEnZona(
+  instante: Date,
+  zona: string = ZONA_HORARIA_CHILE,
+): PartesFecha | null {
+  if (Number.isNaN(instante.getTime())) return null;
+
   const partes: Record<string, string> = {};
   for (const { type, value } of formateador(zona).formatToParts(instante)) {
     if (type !== 'literal') partes[type] = value;
@@ -86,22 +105,46 @@ function dosDigitos(valor: number): string {
   return String(valor).padStart(2, '0');
 }
 
+function cuatroDigitos(valor: number): string {
+  return String(valor).padStart(4, '0');
+}
+
+/**
+ * Instante UTC de una fecha-hora, con el año tal cual.
+ *
+ * No se usa `Date.UTC` porque mapea los años 0 a 99 a 1900+n, y entonces un
+ * `0026-01-01` se convertiría en 1926 sin avisar. `setUTCFullYear` toma el año
+ * literal y normaliza igual los desbordes de mes y de día (un mes 13 pasa a
+ * enero del año siguiente), que es lo que aprovecha la validación de
+ * `inicioDeDia`.
+ */
+function instanteUtc(
+  anio: number,
+  mes: number,
+  dia: number,
+  hora = 0,
+  minuto = 0,
+  segundo = 0,
+  milisegundo = 0,
+): number {
+  const d = new Date(0);
+  d.setUTCFullYear(anio, mes - 1, dia);
+  d.setUTCHours(hora, minuto, segundo, milisegundo);
+  return d.getTime();
+}
+
 /**
  * Desfase de la zona en el instante dado, en milisegundos: cuánto hay que
- * sumarle al instante para obtener su hora de pared local.
+ * sumarle al instante para obtener su hora de pared local. `NaN` si el
+ * instante es inválido, que es lo que arrastra el `NaN` hasta el resultado.
  */
 function desfase(instante: Date, zona: string): number {
   const p = partesEnZona(instante, zona);
-  const comoUtc = Date.UTC(
-    p.anio,
-    p.mes - 1,
-    p.dia,
-    p.hora,
-    p.minuto,
-    p.segundo,
-    instante.getUTCMilliseconds(),
+  if (!p) return NaN;
+  return (
+    instanteUtc(p.anio, p.mes, p.dia, p.hora, p.minuto, p.segundo, instante.getUTCMilliseconds()) -
+    instante.getTime()
   );
-  return comoUtc - instante.getTime();
 }
 
 /**
@@ -125,7 +168,7 @@ function instanteDeHoraLocal(
   milisegundo: number,
   zona: string,
 ): Date {
-  const comoUtc = Date.UTC(anio, mes - 1, dia, hora, minuto, segundo, milisegundo);
+  const comoUtc = instanteUtc(anio, mes, dia, hora, minuto, segundo, milisegundo);
   const primero = comoUtc - desfase(new Date(comoUtc), zona);
   if (desfase(new Date(primero), zona) === comoUtc - primero) return new Date(primero);
 
@@ -137,20 +180,48 @@ function instanteDeHoraLocal(
 }
 
 const SOLO_FECHA = /^(\d{4})-(\d{2})-(\d{2})$/;
-/** `2026-10-10T15:30`, `2026-10-10T15:30:45`, `2026-10-10 15:30:45.120`. */
+/**
+ * `2026-10-10T15:30`, `2026-10-10T15:30:45`, `2026-10-10 15:30:45.120`.
+ *
+ * La fracción de segundo se acepta de cualquier largo y se trunca a
+ * milisegundos: `isoformat()` de Python y un `timestamp` de Postgres
+ * serializado traen seis dígitos, y si no matchearan acá terminarían
+ * interpretados en la zona del proceso, que es justo lo que este módulo vino a
+ * evitar.
+ */
 const FECHA_HORA_SIN_ZONA =
-  /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?$/;
+  /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?$/;
+
+/**
+ * Fecha-hora ISO que trae su propia zona: `...Z`, `...+03:00`, `...-0400`. Es
+ * la única forma que se puede delegar a `new Date`, porque el instante no
+ * depende de ninguna zona por defecto.
+ *
+ * Va anclada a la cadena completa a propósito: un `$` suelto sobre el
+ * designador de desfase también matchea el final de un `10-10-2026`, que es una
+ * fecha en otro orden y no un desfase.
+ */
+const CON_ZONA_EXPLICITA =
+  /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/i;
 
 /**
  * Primer instante de un día local `YYYY-MM-DD`.
  *
- * Fuera del formato `YYYY-MM-DD` devuelve `null`: el llamador decide qué hacer
- * con un parámetro que no es una fecha.
+ * Devuelve `null` —y el llamador decide qué hacer— tanto con lo que no tiene el
+ * formato `YYYY-MM-DD` como con una fecha que no existe. Lo segundo importa
+ * porque los desbordes se normalizan sin chistar: `2026-13-45` se convertiría
+ * en el 15 de febrero de 2027 y un export vacío saldría con 200 en vez de
+ * avisar. La comprobación es volver a leer el día y exigir que sea el que se
+ * pidió.
  */
 export function inicioDeDia(fecha: string, zona: string = ZONA_HORARIA_CHILE): Date | null {
-  const m = SOLO_FECHA.exec(fecha);
-  if (!m) return null;
-  return instanteDeHoraLocal(Number(m[1]), Number(m[2]), Number(m[3]), 0, 0, 0, 0, zona);
+  const partes = partesDeDia(fecha);
+  if (!partes) return null;
+  const instante = instanteDeHoraLocal(partes[0], partes[1], partes[2], 0, 0, 0, 0, zona);
+  // La segunda comprobación es sobre la zona, no sobre el calendario: descarta
+  // un día que no existe en ella (y el año 0, que `Intl` reporta como el 1
+  // antes de Cristo).
+  return diaLocal(instante, zona) === fecha ? instante : null;
 }
 
 /**
@@ -168,51 +239,54 @@ export function inicioDelDiaSiguiente(
   return inicioDeDia(sumarDias(fecha, 1), zona);
 }
 
+const FECHA_INVALIDA_INSTANTE = () => new Date(NaN);
+
 /**
  * Interpreta un parámetro de fecha de la query.
  *
  * - `2026-10-10` → el comienzo de ese día local (la variante `finDeDia` la
  *   resuelve `filtroRangoFechas`, que necesita el día siguiente).
- * - `2026-10-10T15:30` (sin zona) → esa hora **local**, que es lo coherente con
- *   que los días sean chilenos.
+ * - `2026-10-10T15:30` (sin zona, con o sin fracción de segundo) → esa hora
+ *   **local**, que es lo coherente con que los días sean chilenos.
  * - `2026-10-10T15:30:00Z` o con `-03:00` → el instante tal cual, se respeta.
+ * - cualquier otra cosa → `Invalid Date`.
  *
- * Un valor que no se puede interpretar vuelve como `Invalid Date`, igual que
- * con el `new Date(param)` que había antes.
+ * Lo último es deliberado y es la parte fina: sólo se delega en `new Date` una
+ * cadena que trae su propia zona. Una fecha-hora **sin** designador de zona la
+ * especificación manda parsearla en la zona del *proceso*, y formas como
+ * `2026-1-1` o `2026/10/10` las parsea V8 por el camino heredado, también en la
+ * zona del proceso: delegarlas reintroduciría el bug que este módulo vino a
+ * matar, con la diferencia de que no habría error y el rango saldría corrido
+ * con un 200.
  */
-export function instanteDeParametro(
-  valor: string,
-  zona: string = ZONA_HORARIA_CHILE,
-): Date {
-  const soloFecha = SOLO_FECHA.exec(valor);
-  if (soloFecha) {
-    return instanteDeHoraLocal(
-      Number(soloFecha[1]),
-      Number(soloFecha[2]),
-      Number(soloFecha[3]),
-      0,
-      0,
-      0,
-      0,
-      zona,
-    );
+export function instanteDeParametro(valor: string, zona: string = ZONA_HORARIA_CHILE): Date {
+  if (SOLO_FECHA.test(valor)) {
+    return inicioDeDia(valor, zona) ?? FECHA_INVALIDA_INSTANTE();
   }
 
   const sinZona = FECHA_HORA_SIN_ZONA.exec(valor);
   if (sinZona) {
+    const [, anio, mes, dia, hora, minuto, segundo, fraccion] = sinZona;
+    // Se valida el día con `inicioDeDia` —que rechaza los desbordes— y la hora
+    // a mano, porque el regex deja pasar un `25:99:99`.
+    if (!inicioDeDia(`${anio}-${mes}-${dia}`, zona)) return FECHA_INVALIDA_INSTANTE();
+    if (Number(hora) > 23 || Number(minuto) > 59 || Number(segundo ?? 0) > 59) {
+      return FECHA_INVALIDA_INSTANTE();
+    }
     return instanteDeHoraLocal(
-      Number(sinZona[1]),
-      Number(sinZona[2]),
-      Number(sinZona[3]),
-      Number(sinZona[4]),
-      Number(sinZona[5]),
-      Number(sinZona[6] ?? 0),
-      Number((sinZona[7] ?? '').padEnd(3, '0')),
+      Number(anio),
+      Number(mes),
+      Number(dia),
+      Number(hora),
+      Number(minuto),
+      Number(segundo ?? 0),
+      // La fracción se trunca a milisegundos: `.123456` son 123 ms.
+      Number((fraccion ?? '').slice(0, 3).padEnd(3, '0') || 0),
       zona,
     );
   }
 
-  return new Date(valor);
+  return CON_ZONA_EXPLICITA.test(valor) ? new Date(valor) : FECHA_INVALIDA_INSTANTE();
 }
 
 /** Filtro de rango listo para el `where` de Prisma. */
@@ -268,22 +342,26 @@ export function formatearFechaHora(
   zona: string = ZONA_HORARIA_CHILE,
 ): string {
   const p = partesEnZona(new Date(valor), zona);
-  return `${dosDigitos(p.dia)}-${dosDigitos(p.mes)}-${p.anio}, ${dosDigitos(p.hora)}:${dosDigitos(
-    p.minuto,
-  )}:${dosDigitos(p.segundo)}`;
+  if (!p) return FECHA_INVALIDA;
+  return `${dosDigitos(p.dia)}-${dosDigitos(p.mes)}-${cuatroDigitos(p.anio)}, ${dosDigitos(
+    p.hora,
+  )}:${dosDigitos(p.minuto)}:${dosDigitos(p.segundo)}`;
 }
 
-/** `10-10-2026`. */
+/** `10-10-2026`, o `FECHA_INVALIDA` si el valor no es una fecha. */
 export function formatearFecha(
   valor: Date | string | number,
   zona: string = ZONA_HORARIA_CHILE,
 ): string {
   const p = partesEnZona(new Date(valor), zona);
-  return `${dosDigitos(p.dia)}-${dosDigitos(p.mes)}-${p.anio}`;
+  if (!p) return FECHA_INVALIDA;
+  return `${dosDigitos(p.dia)}-${dosDigitos(p.mes)}-${cuatroDigitos(p.anio)}`;
 }
 
 /**
- * El día local de un instante, como `2026-10-10`.
+ * El día local de un instante, como `2026-10-10`, o `FECHA_INVALIDA` si el
+ * valor no es una fecha — nunca un día plausible y equivocado, así que
+ * `inicioDeDia` puede usarlo para validar.
  *
  * Es la forma en que se nombra un día en el resto del módulo: `inicioDeDia`,
  * `sumarDias` y las etiquetas toman exactamente este formato.
@@ -293,7 +371,8 @@ export function diaLocal(
   zona: string = ZONA_HORARIA_CHILE,
 ): string {
   const p = partesEnZona(new Date(valor), zona);
-  return `${p.anio}-${dosDigitos(p.mes)}-${dosDigitos(p.dia)}`;
+  if (!p) return FECHA_INVALIDA;
+  return `${cuatroDigitos(p.anio)}-${dosDigitos(p.mes)}-${dosDigitos(p.dia)}`;
 }
 
 /**
@@ -318,28 +397,39 @@ export function fechaParaNombreArchivo(
  * ---------------------------------------------------------------------------
  */
 
-/** Las partes de un `YYYY-MM-DD`, o `null` si no lo es. */
+/**
+ * Las partes de un `YYYY-MM-DD`, o `null` si no lo es **o si el día no existe**.
+ *
+ * Lo segundo es la validación de los desbordes, y es puro calendario: el regex
+ * acepta cualquier par de dígitos y `instanteUtc` normaliza sin chistar, así
+ * que se exige que el día vuelva a leerse igual. `2026-13-45` sería
+ * `2027-02-15`, `2026-02-30` sería el 2 de marzo y `2026-11-00` el 31 de
+ * octubre: ninguno pasa.
+ */
 function partesDeDia(dia: string): [number, number, number] | null {
   const m = SOLO_FECHA.exec(dia);
   if (!m) return null;
-  return [Number(m[1]), Number(m[2]), Number(m[3])];
+  const partes: [number, number, number] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (comoDia(instanteUtc(partes[0], partes[1], partes[2])) !== dia) return null;
+  return partes;
 }
 
-function comoDia(utc: Date): string {
-  return `${utc.getUTCFullYear()}-${dosDigitos(utc.getUTCMonth() + 1)}-${dosDigitos(
-    utc.getUTCDate(),
+function comoDia(utc: number): string {
+  const d = new Date(utc);
+  return `${cuatroDigitos(d.getUTCFullYear())}-${dosDigitos(d.getUTCMonth() + 1)}-${dosDigitos(
+    d.getUTCDate(),
   )}`;
 }
 
 /**
- * Suma (o resta) días del calendario. `Date.UTC` normaliza los fines de mes y
- * los años bisiestos; el resultado es un día, no un instante, así que un día de
- * 23 o 25 horas no lo afecta.
+ * Suma (o resta) días del calendario. Los fines de mes y los años bisiestos los
+ * normaliza `instanteUtc`; el resultado es un día, no un instante, así que un
+ * día de 23 o 25 horas no lo afecta.
  */
 export function sumarDias(dia: string, dias: number): string {
   const partes = partesDeDia(dia);
   if (!partes) return dia;
-  return comoDia(new Date(Date.UTC(partes[0], partes[1] - 1, partes[2] + dias)));
+  return comoDia(instanteUtc(partes[0], partes[1], partes[2] + dias));
 }
 
 /** El lunes de la semana de `dia`. La semana va de lunes a domingo. */
@@ -348,7 +438,7 @@ export function inicioDeSemana(dia: string): string {
   if (!partes) return dia;
   // `getUTCDay` sobre un día del calendario da el día de la semana sin que la
   // zona entre a opinar: domingo = 0, así que el `+ 6) % 7` pone el lunes en 0.
-  const diaSemana = (new Date(Date.UTC(partes[0], partes[1] - 1, partes[2])).getUTCDay() + 6) % 7;
+  const diaSemana = (new Date(instanteUtc(partes[0], partes[1], partes[2])).getUTCDay() + 6) % 7;
   return sumarDias(dia, -diaSemana);
 }
 
@@ -361,7 +451,7 @@ export function inicioDeSemana(dia: string): string {
 export function primerDiaDelMes(dia: string, desplazamiento = 0): string {
   const partes = partesDeDia(dia);
   if (!partes) return dia;
-  return comoDia(new Date(Date.UTC(partes[0], partes[1] - 1 + desplazamiento, 1)));
+  return comoDia(instanteUtc(partes[0], partes[1] + desplazamiento, 1));
 }
 
 /**
@@ -370,16 +460,23 @@ export function primerDiaDelMes(dia: string, desplazamiento = 0): string {
  *
  * Es lo que hace que los baldes de un gráfico no se pisen ni dejen un hueco,
  * incluso en los días de 23 y 25 horas de los cambios de hora.
+ *
+ * Lanza si alguno de los dos extremos no es un día local válido. Devolver un
+ * `Date` inválido sería peor: los `>=` y `<` que comparan contra él se
+ * volverían falsos en silencio y el gráfico saldría con todos los baldes en
+ * cero, sin error en ninguna parte.
  */
 export function rangoDeDias(
   desde: string,
   hastaExclusivo: string,
   zona: string = ZONA_HORARIA_CHILE,
 ): { inicio: Date; fin: Date } {
-  return {
-    inicio: inicioDeDia(desde, zona)!,
-    fin: inicioDeDia(hastaExclusivo, zona)!,
-  };
+  const inicio = inicioDeDia(desde, zona);
+  const fin = inicioDeDia(hastaExclusivo, zona);
+  if (!inicio || !fin) {
+    throw new RangeError(`rangoDeDias necesita dos dias YYYY-MM-DD validos: "${desde}", "${hastaExclusivo}"`);
+  }
+  return { inicio, fin };
 }
 
 /**

@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { ApiError, jsonError, jsonSuccess, toApiError } from '@/lib/api/rest';
 import { authorize } from '@/lib/auth/authorize';
 import { authenticateRequest } from '@/lib/auth/session';
+import { filtroRangoFechas } from '@/lib/fechas';
 import { prisma } from '@/lib/prisma';
 
 export async function GET(req: NextRequest) {
@@ -12,9 +13,10 @@ export async function GET(req: NextRequest) {
     const search = new URL(req.url).searchParams;
     const page = Math.max(1, Number(search.get('pagina')) || 1);
     const limit = Math.min(100, Math.max(1, Number(search.get('limite')) || 50));
-    const createdAt: { gte?: Date; lte?: Date } = {};
-    if (search.get('fechaInicio')) createdAt.gte = new Date(search.get('fechaInicio')!);
-    if (search.get('fechaFin')) { createdAt.lte = new Date(search.get('fechaFin')!); createdAt.lte.setHours(23, 59, 59, 999); }
+    // Días chilenos, igual que los exports de reportes: `new Date('2026-10-10')`
+    // era medianoche UTC y el `setHours` corría en la zona del proceso, así que
+    // en un servidor en UTC el filtro era un día UTC y no un día chileno.
+    const createdAt = filtroRangoFechas(search.get('fechaInicio'), search.get('fechaFin')) ?? {};
     const where = { tenantId: principal.tenantId,
       ...(search.get('accion') ? { accion: { contains: search.get('accion')!, mode: 'insensitive' as const } } : {}),
       ...(search.get('entidad') ? { entidad: { contains: search.get('entidad')!, mode: 'insensitive' as const } } : {}),

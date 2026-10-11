@@ -131,14 +131,18 @@ export function resolveFormatoExport(searchParams: URLSearchParams): FormatoExpo
  *
  * La fecha es el día en hora de Chile, no el del proceso: con `toISOString()`
  * un export de las 21:30 del 10 se bajaba nombrado `...-2026-10-11`.
+ *
+ * `ahora` existe para los tests, que necesitan un instante fijo; las rutas no
+ * lo pasan y se usa el reloj.
  */
 export function nombreArchivoExport(
   base: string,
   tenantSlug: string | null | undefined,
   formato: FormatoExport,
+  ahora: Date = new Date(),
 ): string {
   const slug = (tenantSlug ?? '').toLowerCase().replace(/[^a-z0-9-]/g, '');
-  const fecha = fechaParaNombreArchivo();
+  const fecha = fechaParaNombreArchivo(ahora);
   return `${[base, slug, fecha].filter(Boolean).join('-')}.${EXTENSION_POR_FORMATO[formato]}`;
 }
 

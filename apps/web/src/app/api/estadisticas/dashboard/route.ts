@@ -2,7 +2,12 @@ import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { ApiError, jsonError, jsonSuccess, toApiError } from '@/lib/api/rest';
 import { authenticateRequest } from '@/lib/auth/session';
-import { seriesDiarias, seriesMensuales, seriesSemanales } from '@/lib/estadisticas';
+import {
+  resumenPorEstado,
+  seriesDiarias,
+  seriesMensuales,
+  seriesSemanales,
+} from '@/lib/estadisticas';
 
 // GET /api/estadisticas/dashboard - Estadísticas avanzadas para dashboard (RF010)
 export async function GET(req: NextRequest) {
@@ -36,13 +41,15 @@ export async function GET(req: NextRequest) {
       },
     });
 
-    // Estadísticas básicas
-    const totalTickets = tickets.length;
-    const ticketsPendientes = tickets.filter(t => t.estado === 'PENDIENTE').length;
-    const ticketsEnRevision = tickets.filter(t => t.estado === 'EN_REVISION').length;
-    const ticketsReparados = tickets.filter(t => t.estado === 'REPARADO').length;
-    const ticketsCerrados = tickets.filter(t => t.estado === 'CERRADO').length;
-    const ticketsCancelados = tickets.filter(t => t.estado === 'CANCELADO').length;
+    // Estadísticas básicas. El conteo es el mismo que usan las series, sólo que
+    // sobre todos los tickets; las claves de la respuesta no cambian de nombre.
+    const porEstado = resumenPorEstado(tickets);
+    const totalTickets = porEstado.total;
+    const ticketsPendientes = porEstado.pendientes;
+    const ticketsEnRevision = porEstado.enRevision;
+    const ticketsReparados = porEstado.reparados;
+    const ticketsCerrados = porEstado.cerrados;
+    const ticketsCancelados = porEstado.cancelados;
 
     // Calcular promedio de días de resolución
     const ticketsResueltos = tickets.filter(t => t.estado === 'CERRADO' || t.estado === 'REPARADO');

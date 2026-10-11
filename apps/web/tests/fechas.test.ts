@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  FECHA_INVALIDA,
   ZONA_HORARIA_CHILE,
   diaLocal,
   etiquetaDiaMes,
@@ -14,6 +15,7 @@ import {
   inicioDeSemana,
   inicioDelDiaSiguiente,
   instanteDeParametro,
+  partesEnZona,
   primerDiaDelMes,
   rangoDeDias,
   sumarDias,
@@ -177,6 +179,150 @@ test('un parámetro que no es fecha queda inválido, como con `new Date(valor)`'
   // La ruta se comporta igual que antes del cambio; no se inventa un 400 nuevo.
   assert.ok(Number.isNaN(instanteDeParametro('cualquier cosa').getTime()));
   assert.ok(Number.isNaN(filtroRangoFechas('cualquier cosa', null)!.gte!.getTime()));
+});
+
+/**
+ * El punto de estos dos tests es que **ningún** camino de entrada dependa de la
+ * zona del proceso. Se corren con la zona del proceso cambiada a propósito: un
+ * formato que no matchee el regex caería en `new Date(valor)`, que para una
+ * fecha-hora sin designador de zona parsea en la zona del proceso — justo el
+ * bug que este módulo vino a matar.
+ */
+function conZonaDeProceso(tz: string, cuerpo: () => void) {
+  const antes = process.env.TZ;
+  try {
+    process.env.TZ = tz;
+    cuerpo();
+  } finally {
+    if (antes === undefined) delete process.env.TZ;
+    else process.env.TZ = antes;
+  }
+}
+
+test('la fracción de segundo se acepta de cualquier largo y se trunca a milisegundos', () => {
+  for (const tz of ['UTC', 'Asia/Tokyo']) {
+    conZonaDeProceso(tz, () => {
+      // Tres dígitos y seis dígitos dan lo mismo: las 15:30 de Chile son las
+      // 18:30 UTC. Seis es lo que produce `isoformat()` de Python y lo que sale
+      // de un `timestamp` de Postgres serializado a JSON.
+      assert.equal(
+        instanteDeParametro('2026-10-10T15:30:00.123').toISOString(),
+        '2026-10-10T18:30:00.123Z',
+        tz,
+      );
+      assert.equal(
+        instanteDeParametro('2026-10-10T15:30:00.123456').toISOString(),
+        '2026-10-10T18:30:00.123Z',
+        tz,
+      );
+      assert.equal(
+        instanteDeParametro('2026-10-10T15:30:00.1').toISOString(),
+        '2026-10-10T18:30:00.100Z',
+        tz,
+      );
+      assert.equal(
+        instanteDeParametro('2026-10-10T15:30:00.999999999').toISOString(),
+        '2026-10-10T18:30:00.999Z',
+        tz,
+      );
+    });
+  }
+});
+
+test('las formas que la zona del proceso resolvería distinto quedan inválidas', () => {
+  for (const tz of ['UTC', 'Asia/Tokyo']) {
+    conZonaDeProceso(tz, () => {
+      // `2026-1-1` y `2026/10/10` las parsea V8 por el camino heredado, en la
+      // zona del proceso. No se delegan: se rechazan.
+      assert.ok(Number.isNaN(instanteDeParametro('2026-1-1').getTime()), `2026-1-1 en ${tz}`);
+      assert.ok(Number.isNaN(instanteDeParametro('2026/10/10').getTime()), `2026/10/10 en ${tz}`);
+      assert.ok(Number.isNaN(instanteDeParametro('10-10-2026').getTime()), `10-10-2026 en ${tz}`);
+      assert.ok(
+        Number.isNaN(instanteDeParametro('Oct 10 2026 15:30').getTime()),
+        `texto en ${tz}`,
+      );
+      // Una cadena con zona propia sí se delega: el instante no depende de
+      // ninguna zona por defecto.
+      assert.equal(
+        instanteDeParametro('2026-10-10T15:30:00Z').toISOString(),
+        '2026-10-10T15:30:00.000Z',
+        tz,
+      );
+      assert.equal(
+        instanteDeParametro('2026-10-10T15:30:00-03:00').toISOString(),
+        '2026-10-10T18:30:00.000Z',
+        tz,
+      );
+      assert.equal(
+        instanteDeParametro('2026-10-10T18:30:00+0000').toISOString(),
+        '2026-10-10T18:30:00.000Z',
+        tz,
+      );
+    });
+  }
+});
+
+test('una fecha fuera de rango es inválida, no un día plausible y equivocado', () => {
+  // Los desbordes los normalizaba `Date.UTC` sin chistar: `2026-13-45` daba el
+  // 14 de febrero de 2027, así que un export vacío salía con 200 en vez de
+  // avisar.
+  for (const fuera of ['2026-13-45', '2026-00-00', '2026-10-32', '2026-02-30', '2026-11-00']) {
+    assert.equal(inicioDeDia(fuera), null, fuera);
+    assert.ok(Number.isNaN(instanteDeParametro(fuera).getTime()), fuera);
+    assert.ok(Number.isNaN(filtroRangoFechas(fuera, null)!.gte!.getTime()), fuera);
+    // También en el extremo del fin, que pasa por `inicioDelDiaSiguiente`.
+    const rango = filtroRangoFechas(null, fuera)!;
+    assert.equal(rango.lt, undefined, fuera);
+    assert.ok(Number.isNaN(rango.lte!.getTime()), fuera);
+  }
+  // El 29 de febrero existe en año bisiesto y no en los otros.
+  assert.ok(inicioDeDia('2028-02-29'));
+  assert.equal(inicioDeDia('2026-02-29'), null);
+  // Y con hora, el día se valida igual y la hora también.
+  assert.ok(Number.isNaN(instanteDeParametro('2026-13-45T10:00').getTime()));
+  assert.ok(Number.isNaN(instanteDeParametro('2026-10-10T25:00').getTime()));
+  assert.ok(Number.isNaN(instanteDeParametro('2026-10-10T10:60').getTime()));
+  assert.ok(Number.isNaN(instanteDeParametro('2026-10-10T10:00:60').getTime()));
+  assert.equal(instanteDeParametro('2026-10-10T23:59:59').toISOString(), '2026-10-11T02:59:59.000Z');
+});
+
+test('los años de dos cifras no se mapean en silencio a 1900+n', () => {
+  // `Date.UTC(26, 0, 1)` es 1926; el módulo usa `setUTCFullYear`, así que un
+  // `0026-01-01` es el año 26 o nada, nunca 1926.
+  assert.equal(diaLocal(inicioDeDia('0026-01-01')!), '0026-01-01');
+  assert.equal(diaLocal(inicioDeDia('0099-12-31')!), '0099-12-31');
+  assert.equal(formatearFecha(inicioDeDia('0026-01-01')!), '01-01-0026');
+  // La aritmética de días conserva el año tal cual y rellena a cuatro dígitos.
+  assert.equal(sumarDias('0026-01-01', -1), '0025-12-31');
+  assert.equal(primerDiaDelMes('0026-03-15'), '0026-03-01');
+  // El año 0 lo rechaza: `Intl` lo reporta como el 1 antes de Cristo, así que
+  // el día no vuelve a leerse igual y la validación lo descarta.
+  assert.equal(inicioDeDia('0000-01-01'), null);
+});
+
+test('una fecha inválida no revienta los formatos: devuelven FECHA_INVALIDA', () => {
+  // `Intl.DateTimeFormat.formatToParts` lanza `RangeError` con un `Invalid
+  // Date`, mientras que el `toLocaleString('es-CL')` de antes devolvía la
+  // cadena. Se conserva ese comportamiento: una celda que se pintaba como
+  // `Invalid Date` no puede pasar a reventar el render de la pantalla.
+  assert.equal(FECHA_INVALIDA, 'Invalid Date');
+  for (const malo of [new Date(NaN), 'no-es-fecha', '', NaN, 'null'] as const) {
+    assert.equal(formatearFechaHora(malo), FECHA_INVALIDA, String(malo));
+    assert.equal(formatearFecha(malo), FECHA_INVALIDA, String(malo));
+    assert.equal(diaLocal(malo), FECHA_INVALIDA, String(malo));
+    assert.equal(partesEnZona(new Date(malo as never)), null, String(malo));
+  }
+  // Y lo mismo con la zona explícita, que es el camino de las pantallas.
+  assert.equal(formatearFechaHora(new Date(NaN), 'UTC'), FECHA_INVALIDA);
+});
+
+test('rangoDeDias lanza con un extremo inválido, en vez de devolver un Date roto', () => {
+  // Un `Date` inválido volvería falsos los `>=` y `<` que comparan contra él, y
+  // el gráfico saldría con todos los baldes en cero sin error en ninguna parte.
+  assert.throws(() => rangoDeDias('ayer', '2026-10-11'), RangeError);
+  assert.throws(() => rangoDeDias('2026-10-10', 'mañana'), RangeError);
+  assert.throws(() => rangoDeDias('2026-13-45', '2026-13-46'), RangeError);
+  assert.ok(rangoDeDias('2026-10-10', '2026-10-11').inicio instanceof Date);
 });
 
 test('la aritmética de días del calendario no la afecta la zona ni los días raros', () => {

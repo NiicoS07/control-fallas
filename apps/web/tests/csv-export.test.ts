@@ -134,13 +134,25 @@ test('un parámetro presente pero vacío se trata como ausente, igual que antes'
 });
 
 test('el nombre del archivo lleva institución y fecha, y no rompe la cabecera', () => {
-  // El día es el chileno, no el del proceso: `en-CA` con la zona da el mismo
-  // `YYYY-MM-DD` sin pasar por el helper que se está probando.
-  const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(new Date());
-  assert.equal(nombreArchivoExport('reporte-tickets', 'inacap', 'csv'), `reporte-tickets-inacap-${hoy}.csv`);
-  assert.equal(nombreArchivoExport('reporte-tickets', null, 'xlsx'), `reporte-tickets-${hoy}.xlsx`);
+  // Instante fijo: son las 21:30 del 10 en Chile, o sea las 00:30 del 11 en
+  // UTC. El nombre tiene que decir el 10, que es el día chileno.
+  const ahora = new Date('2026-10-11T00:30:00Z');
+  const hoy = '2026-10-10';
+  assert.equal(nombreArchivoExport('reporte-tickets', 'inacap', 'csv', ahora), `reporte-tickets-inacap-${hoy}.csv`);
+  assert.equal(nombreArchivoExport('reporte-tickets', null, 'xlsx', ahora), `reporte-tickets-${hoy}.xlsx`);
   // Nada que pueda cerrar el `filename="..."` sobrevive al armado.
-  assert.equal(nombreArchivoExport('reporte-tickets', 'in"ac ap', 'pdf'), `reporte-tickets-inacap-${hoy}.pdf`);
+  assert.equal(nombreArchivoExport('reporte-tickets', 'in"ac ap', 'pdf', ahora), `reporte-tickets-inacap-${hoy}.pdf`);
+  // Sin `ahora` usa el reloj, y el día sigue siendo el chileno: `en-CA` con la
+  // zona da el mismo `YYYY-MM-DD` sin pasar por el helper que se está probando.
+  // Se acepta el día de antes o el de después por si cae justo la medianoche.
+  const dias = [new Date(Date.now() - 1000), new Date(), new Date(Date.now() + 1000)].map((d) =>
+    new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(d),
+  );
+  const nombre = nombreArchivoExport('reporte-tickets', 'inacap', 'csv');
+  assert.ok(
+    dias.some((dia) => nombre === `reporte-tickets-inacap-${dia}.csv`),
+    `${nombre} no coincide con ninguno de ${dias.join(', ')}`,
+  );
 });
 
 const TICKET_DE_PRUEBA = {
