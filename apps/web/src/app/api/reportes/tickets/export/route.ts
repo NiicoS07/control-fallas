@@ -4,6 +4,21 @@ import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
 import { ApiError, jsonError, jsonSuccess, toApiError } from '@/lib/api/rest';
 import { authenticateRequest } from '@/lib/auth/session';
+import {
+  anchosXlsx,
+  COLUMNAS_TICKETS,
+  encabezados,
+  filasParaCsv,
+  filasParaXlsx,
+} from '@/lib/export/columns';
+import {
+  buildCsv,
+  CONTENT_TYPE_POR_FORMATO,
+  contentDispositionAdjunto,
+  nombreArchivoExport,
+  resolveFormatoExport,
+  type FormatoExport,
+} from '@/lib/export/csv';
 
 const corsHeaders = {
   'Access-Control-Allow-Methods': 'GET, OPTIONS',
@@ -14,7 +29,17 @@ export async function OPTIONS() {
   return NextResponse.json({}, { headers: corsHeaders });
 }
 
-// GET /api/reportes/tickets/export - Exportar historial de tickets a Excel o PDF (RF038)
+function cabecerasDescarga(formato: FormatoExport, tenantSlug: string | null) {
+  return {
+    ...corsHeaders,
+    'Content-Type': CONTENT_TYPE_POR_FORMATO[formato],
+    'Content-Disposition': contentDispositionAdjunto(
+      nombreArchivoExport('reporte-tickets', tenantSlug, formato),
+    ),
+  };
+}
+
+// GET /api/reportes/tickets/export - Exportar historial de tickets a CSV, Excel o PDF (RF047)
 export async function GET(req: NextRequest) {
   try {
     const principal = await authenticateRequest(req);
@@ -22,12 +47,15 @@ export async function GET(req: NextRequest) {
 
     // Obtener parámetros de query
     const { searchParams } = new URL(req.url);
-    const formato = searchParams.get('formato') || 'excel'; // excel | pdf
     const estado = searchParams.get('estado'); // Filtrar por estado (opcional)
     const fechaInicio = searchParams.get('fechaInicio'); // Fecha inicio (opcional)
     const fechaFin = searchParams.get('fechaFin'); // Fecha fin (opcional)
     const laboratorioId = searchParams.get('laboratorioId'); // Filtrar por laboratorio (opcional)
     const preview = searchParams.get('preview') === 'true';
+
+    // csv | xlsx | pdf; sin el parámetro se mantiene el comportamiento anterior
+    const formato = resolveFormatoExport(searchParams);
+    if (!formato) throw new ApiError(400, 'BAD_REQUEST', 'Formato no valido');
 
     // Construir filtros
     const where: any = { tenantId: principal.tenantId,
@@ -90,85 +118,55 @@ export async function GET(req: NextRequest) {
       return jsonSuccess({ total: ticketsFiltrados.length });
     }
 
-    if (formato === 'excel') {
-      // Generar Excel
-      return generateExcel(ticketsFiltrados);
-    } else if (formato === 'pdf') {
-      // Generar PDF
-      return generatePDF(ticketsFiltrados);
-    } else {
-      throw new ApiError(400, 'BAD_REQUEST', 'Formato no valido');
+    // El nombre del archivo lleva la institución, así que un export de un
+    // tenant no se confunde con el de otro en la carpeta de descargas.
+    const tenant = await prisma.tenant.findUnique({
+      where: { id: principal.tenantId },
+      select: { slug: true },
+    });
+    const cabeceras = cabecerasDescarga(formato, tenant?.slug ?? null);
+
+    if (formato === 'csv') {
+      return generateCSV(ticketsFiltrados, cabeceras);
     }
+    if (formato === 'xlsx') {
+      return generateExcel(ticketsFiltrados, cabeceras);
+    }
+    return generatePDF(ticketsFiltrados, cabeceras);
   } catch (error) {
     return jsonError(toApiError(error));
   }
 }
 
-function generateExcel(tickets: any[]) {
-  // Preparar datos para Excel
-  const data = tickets.map((ticket) => {
-    const equipos = ticket.itemsEquipo
-      .map((item: any) => {
-        const equipo = item.equipo;
-        if (!equipo) return 'Equipo no disponible';
-        return `${equipo.tipo?.nombre || 'N/A'} - ${equipo.marca?.nombre || ''} ${equipo.modelo?.nombre || ''} (${equipo.codigoQR || 'Sin código'})`;
-      })
-      .join('; ');
+function generateCSV(tickets: any[], headers: Record<string, string>) {
+  const csv = buildCsv(
+    encabezados(COLUMNAS_TICKETS),
+    filasParaCsv(COLUMNAS_TICKETS, tickets),
+  );
 
-    const ubicacion = ticket.itemsEquipo[0]?.equipo?.laboratorio?.nombre ||
-                     ticket.itemsEquipo[0]?.equipo?.aula?.nombre ||
-                     'Sin ubicación';
+  return new NextResponse(csv, { headers });
+}
 
-    return {
-      'ID Ticket': ticket.id,
-      'Título': ticket.titulo,
-      'Estado': ticket.estado,
-      'Descripción': ticket.descripcion || 'Sin descripción',
-      'Equipos Afectados': equipos,
-      'Ubicación': ubicacion,
-      'Asignado a': ticket.asignadoANombre || 'Sin asignar',
-      'Fecha Reporte': new Date(ticket.createdAt).toLocaleString('es-CL'),
-      'Fecha Actualización': ticket.updatedAt ? new Date(ticket.updatedAt).toLocaleString('es-CL') : 'N/A',
-      'Fecha Cierre': ticket.fechaCierre ? new Date(ticket.fechaCierre).toLocaleString('es-CL') : 'N/A',
-      'Total Comentarios': ticket.comentarios?.length || 0,
-    };
-  });
+function generateExcel(tickets: any[], headers: Record<string, string>) {
+  // Preparar datos para Excel con las mismas columnas que el CSV
+  const data = filasParaXlsx(COLUMNAS_TICKETS, tickets);
 
   // Crear workbook
-  const ws = XLSX.utils.json_to_sheet(data);
+  const ws = XLSX.utils.json_to_sheet(data, { header: encabezados(COLUMNAS_TICKETS) });
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Tickets');
 
   // Ajustar ancho de columnas
-  const colWidths = [
-    { wch: 10 }, // ID
-    { wch: 30 }, // Título
-    { wch: 15 }, // Estado
-    { wch: 40 }, // Descripción
-    { wch: 50 }, // Equipos
-    { wch: 20 }, // Ubicación
-    { wch: 20 }, // Asignado a
-    { wch: 18 }, // Fecha Reporte
-    { wch: 18 }, // Fecha Actualización
-    { wch: 18 }, // Fecha Cierre
-    { wch: 12 }, // Comentarios
-  ];
-  ws['!cols'] = colWidths;
+  ws['!cols'] = anchosXlsx(COLUMNAS_TICKETS);
 
   // Generar buffer
   const buffer = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
 
   // Retornar como archivo descargable
-  return new NextResponse(buffer, {
-    headers: {
-      ...corsHeaders,
-      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      'Content-Disposition': `attachment; filename="reporte-tickets-${new Date().toISOString().split('T')[0]}.xlsx"`,
-    },
-  });
+  return new NextResponse(buffer, { headers });
 }
 
-function generatePDF(tickets: any[]) {
+function generatePDF(tickets: any[], headers: Record<string, string>) {
   const doc = new jsPDF();
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
@@ -272,11 +270,5 @@ function generatePDF(tickets: any[]) {
   const buffer = Buffer.from(doc.output('arraybuffer'));
 
   // Retornar como archivo descargable
-  return new NextResponse(buffer, {
-    headers: {
-      ...corsHeaders,
-      'Content-Type': 'application/pdf',
-      'Content-Disposition': `attachment; filename="reporte-tickets-${new Date().toISOString().split('T')[0]}.pdf"`,
-    },
-  });
+  return new NextResponse(buffer, { headers });
 }
