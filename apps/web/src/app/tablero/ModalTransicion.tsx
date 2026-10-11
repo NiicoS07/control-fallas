@@ -6,11 +6,13 @@ import type { DatoPedido, TarjetaTablero } from "@/lib/tablero/transiciones";
 
 /**
  * El modal chico que pide lo que a una transición le falta antes de llamar al
- * comando: el motivo de una cancelación o de una reapertura, o el comentario
- * (opcional) con que se cierra un ticket.
+ * comando: el motivo de una cancelación, o el comentario (opcional) con que se
+ * cierra un ticket.
  *
- * Las transiciones que piden más que un texto no pasan por acá: se derivan al
- * detalle del ticket, que es donde están los equipos uno por uno.
+ * Las transiciones que piden más que un texto no pasan por acá ni se arrastran:
+ * se hacen en el detalle del ticket, que es donde están los equipos uno por
+ * uno. Reabrir es el caso: elegir qué equipos volvieron a fallar es el centro
+ * de la operación, no un dato de relleno.
  */
 
 type Copy = {
@@ -31,15 +33,6 @@ const COPY: Record<DatoPedido, Copy> = {
     marcador: "Por qué se descarta este reporte",
     obligatorio: true,
     confirmar: "Cancelar el ticket",
-  },
-  motivoReapertura: {
-    titulo: "Reabrir el ticket",
-    descripcion: (t) =>
-      `Se reabren los ${t.cantidadEquipos} ${t.cantidadEquipos === 1 ? "equipo" : "equipos"} del ticket #${t.id} y vuelve a Pendiente. Si solo falló uno, conviene reabrirlo desde el detalle y elegirlo ahí.`,
-    etiqueta: "Motivo de la reapertura",
-    marcador: "Qué volvió a fallar",
-    obligatorio: true,
-    confirmar: "Reabrir el ticket",
   },
   comentarioCierre: {
     titulo: "Cerrar el ticket",

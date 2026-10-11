@@ -99,12 +99,19 @@ test('cancelar un pendiente sin asignar es de admin y pide motivo', () => {
   assert.equal(resultado.comando.pide, 'motivoCancelacion');
 });
 
-test('reabrir un cerrado pide motivo y necesita los items del ticket', () => {
-  const resultado = evaluar('CERRADO', 'PENDIENTE', { rol: 'ADMIN' });
-  assert.ok(resultado.permitida);
-  assert.equal(resultado.comando.comando, 'reabrir');
-  assert.equal(resultado.comando.pide, 'motivoReapertura');
-  assert.equal(resultado.comando.requiereItems, true);
+test('reabrir no se arrastra: elegir los equipos es el centro de la operacion', () => {
+  // `reabrir` existe y funciona, pero exige qué equipos volvieron a fallar.
+  // Reabrir "todo el ticket" no es lo que alguien quiere, así que la operación
+  // vive solo en el detalle y el tablero manda ahí.
+  for (const rol of ['ADMIN', 'SOPORTE_TECNICO'] as RolTablero[]) {
+    const resultado = evaluar('CERRADO', 'PENDIENTE', {
+      rol,
+      ticket: { asignadoA: SOPORTE, asignadoANombre: 'Yo' },
+    });
+    assert.equal(resultado.permitida, false, `CERRADO->PENDIENTE como ${rol}`);
+    assert.match(resultado.permitida === false ? resultado.motivo : '', /detalle/);
+    assert.match(resultado.permitida === false ? resultado.motivo : '', /equipos/);
+  }
 });
 
 /* ------------------------- Reglas de cada rol ------------------------- */
@@ -134,18 +141,13 @@ test('un pendiente reabierto y ya asignado a mi no se arrastra: `asignar` no mov
   assert.match(resultado.permitida === false ? resultado.motivo : '', /detalle/);
 });
 
-test('soporte no puede cerrar ni reabrir un ticket que no tiene tomado', () => {
-  for (const [desde, hacia] of [
-    ['REPARADO', 'CERRADO'],
-    ['CERRADO', 'PENDIENTE'],
-  ] as Array<[EstadoTablero, EstadoTablero]>) {
-    const ajeno = evaluar(desde, hacia, {
-      ticket: { asignadoA: OTRO_SOPORTE, asignadoANombre: 'Otro' },
-    });
-    assert.equal(ajeno.permitida, false, `${desde}->${hacia} con ticket ajeno`);
-    const sinAsignar = evaluar(desde, hacia);
-    assert.equal(sinAsignar.permitida, false, `${desde}->${hacia} sin asignar`);
-  }
+test('soporte no puede cerrar un ticket que no tiene tomado', () => {
+  const ajeno = evaluar('REPARADO', 'CERRADO', {
+    ticket: { asignadoA: OTRO_SOPORTE, asignadoANombre: 'Otro' },
+  });
+  assert.equal(ajeno.permitida, false, 'con ticket ajeno');
+  const sinAsignar = evaluar('REPARADO', 'CERRADO');
+  assert.equal(sinAsignar.permitida, false, 'sin asignar');
 });
 
 test('soporte no puede cancelar', () => {
@@ -204,10 +206,18 @@ test('un cancelado es definitivo: no sale a ninguna parte', () => {
   }
 });
 
-test('un cerrado solo vuelve a pendiente', () => {
-  for (const hacia of ['EN_REVISION', 'REPARADO', 'CANCELADO'] as EstadoTablero[]) {
-    const resultado = evaluar('CERRADO', hacia, { rol: 'ADMIN' });
-    assert.equal(resultado.permitida, false, `CERRADO->${hacia}`);
+test('un cerrado no sale del tablero por ninguna columna', () => {
+  for (const hacia of ESTADOS_TABLERO.filter((e) => e !== 'CERRADO')) {
+    for (const rol of ['ADMIN', 'SOPORTE_TECNICO'] as RolTablero[]) {
+      const resultado = evaluar('CERRADO', hacia, {
+        rol,
+        ticket: { asignadoA: SOPORTE, asignadoANombre: 'Yo' },
+      });
+      assert.equal(resultado.permitida, false, `CERRADO->${hacia} como ${rol}`);
+      // Los cuatro avisos tienen que mandar al mismo lugar: si uno dijera
+      // "muévelo a Pendiente" estaría mandando a un arrastre que ya no existe.
+      assert.match(resultado.permitida === false ? resultado.motivo : '', /detalle/, `CERRADO->${hacia}`);
+    }
   }
 });
 
@@ -268,10 +278,21 @@ test('las columnas de destino son las que aceptarian el arrastre', () => {
     }),
     ['PENDIENTE'],
   );
-  assert.deepEqual(
-    columnasDestino({ ticket: tarjeta({ estado: 'CANCELADO' }), rol: 'ADMIN', usuarioId: 'adm' }),
-    [],
-  );
+  // Las dos columnas terminales no ofrecen ningún destino, así que sus
+  // tarjetas no se arrastran.
+  for (const estado of ['CERRADO', 'CANCELADO'] as EstadoTablero[]) {
+    for (const rol of ['ADMIN', 'SOPORTE_TECNICO'] as RolTablero[]) {
+      assert.deepEqual(
+        columnasDestino({
+          ticket: tarjeta({ estado, asignadoA: SOPORTE, asignadoANombre: 'Yo' }),
+          rol,
+          usuarioId: SOPORTE,
+        }),
+        [],
+        `${estado} como ${rol}`,
+      );
+    }
+  }
 });
 
 /* ------------------------------ Orden ------------------------------ */

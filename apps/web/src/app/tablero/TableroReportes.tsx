@@ -260,28 +260,17 @@ export default function TableroReportes() {
     return columnasDestino({ ticket: arrastrada, rol, usuarioId });
   }, [arrastrada, rol, usuarioId]);
 
-  const cuerpoDelComando = useCallback(
-    async (comando: ComandoTransicion, texto: string, tarjeta: TarjetaTablero) => {
-      const cuerpo: Record<string, unknown> = {};
-      if (comando.pide === "motivoCancelacion" || comando.pide === "motivoReapertura") {
-        cuerpo.motivo = texto;
-      }
-      if (comando.pide === "comentarioCierre" && texto) cuerpo.comentario = texto;
-      if (comando.requiereItems) {
-        // `reabrir` necesita qué equipos reabrir y el tablero no los trae. Se
-        // leen del detalle justo acá para no mandar una lista vieja: el tablero
-        // reabre el ticket completo, y el modal lo dice.
-        const detalle = await apiJson<{ itemsEquipo?: Array<{ id: number }> }>(
-          `/api/tickets/${tarjeta.id}`,
-        );
-        const items = (detalle.itemsEquipo ?? []).map((item) => item.id);
-        if (!items.length) throw new Error("El ticket no tiene equipos que reabrir");
-        cuerpo.equiposSeleccionados = items;
-      }
-      return cuerpo;
-    },
-    [],
-  );
+  /**
+   * Lo que el comando necesita en el cuerpo. Todos los que el tablero ejecuta
+   * se conforman con un texto o con nada: los que piden elegir equipos uno por
+   * uno (reabrir) no se arrastran, viven en el detalle del ticket.
+   */
+  const cuerpoDelComando = useCallback((comando: ComandoTransicion, texto: string) => {
+    const cuerpo: Record<string, unknown> = {};
+    if (comando.pide === "motivoCancelacion") cuerpo.motivo = texto;
+    if (comando.pide === "comentarioCierre" && texto) cuerpo.comentario = texto;
+    return cuerpo;
+  }, []);
 
   const ejecutar = useCallback(
     async (tarjeta: TarjetaTablero, hacia: EstadoTablero, comando: ComandoTransicion, texto: string) => {
@@ -289,7 +278,7 @@ export default function TableroReportes() {
       setColumnas(aplicarMovimiento(columnas, tarjeta, hacia));
       setEnCurso(tarjeta.id);
       try {
-        const cuerpo = await cuerpoDelComando(comando, texto, tarjeta);
+        const cuerpo = cuerpoDelComando(comando, texto);
         const response = await apiFetch(`/api/tickets/${tarjeta.id}/${comando.comando}`, {
           method: comando.metodo,
           headers: { "Content-Type": "application/json" },

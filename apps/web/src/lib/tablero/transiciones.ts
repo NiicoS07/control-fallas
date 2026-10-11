@@ -13,6 +13,12 @@
  * autorización real sigue siendo la de la API. Cuando un movimiento no se
  * puede, el motivo explica *por dónde sí* se hace, porque un tablero que solo
  * dice "no" no enseña el flujo.
+ *
+ * Que un comando exista no alcanza para que sea un arrastre. Una transición
+ * cuyo centro es elegir sobre qué equipos se aplica no cabe en soltar una
+ * tarjeta sobre una columna: `reabrir` existe y funciona, pero reabrir "todo el
+ * ticket" no es la operación que alguien quiere, así que vive solo en el
+ * detalle.
  */
 
 export const ESTADOS_TABLERO = [
@@ -25,7 +31,10 @@ export const ESTADOS_TABLERO = [
 
 export type EstadoTablero = (typeof ESTADOS_TABLERO)[number];
 
-/** Estados de los que ya no sale ningún comando salvo reabrir un cerrado. */
+/**
+ * Estados de los que no sale ningún arrastre: sus tarjetas se ven pero no se
+ * mueven. Un cerrado todavía se puede reabrir, pero eso se hace en el detalle.
+ */
 export const ESTADOS_TERMINALES: readonly EstadoTablero[] = ['CERRADO', 'CANCELADO'];
 
 export const ESTADO_LABEL: Record<EstadoTablero, string> = {
@@ -99,21 +108,15 @@ export function ordenarColumna(estado: EstadoTablero, tarjetas: TarjetaTablero[]
 /* --------------------------- Transiciones --------------------------- */
 
 /** Dato que hay que pedir en un modal antes de llamar al comando. */
-export type DatoPedido = 'motivoCancelacion' | 'motivoReapertura' | 'comentarioCierre';
+export type DatoPedido = 'motivoCancelacion' | 'comentarioCierre';
 
 export type ComandoTransicion = {
   /** Nombre del comando, igual que su carpeta en `api/tickets/[id]/`. */
-  comando: 'asignar' | 'liberar' | 'close' | 'cancelar' | 'reabrir';
+  comando: 'asignar' | 'liberar' | 'close' | 'cancelar';
   metodo: 'PATCH' | 'POST';
   /** Lo que el usuario cree que está haciendo, para el modal y los avisos. */
   etiqueta: string;
   pide?: DatoPedido;
-  /**
-   * El comando necesita la lista de items del ticket, que el tablero no trae.
-   * Quien lo ejecute los lee del detalle justo antes de llamar (así tampoco
-   * manda una lista de items vieja).
-   */
-  requiereItems?: boolean;
 };
 
 export type Transicion =
@@ -224,17 +227,9 @@ const MOVIMIENTOS: Partial<Record<Clave, Movimiento>> = {
     },
   },
 
-  // `POST reabrir`: vuelve a PENDIENTE y deja los equipos en falla otra vez.
-  'CERRADO->PENDIENTE': {
-    comando: {
-      comando: 'reabrir',
-      metodo: 'POST',
-      etiqueta: 'Reabrir el ticket',
-      pide: 'motivoReapertura',
-      requiereItems: true,
-    },
-    revisar: (ticket, rol, usuarioId) => adminOSoporteAsignado(ticket, rol, usuarioId, 'Reabrir un ticket'),
-  },
+  // Reabrir no se arrastra: `reabrir` elige qué equipos volvieron a fallar, y
+  // esa elección es el centro de la operación, no un dato de relleno. Vive en
+  // el detalle del ticket; ver `MOTIVOS_DESDE.CERRADO`.
 };
 
 /**
@@ -243,16 +238,16 @@ const MOVIMIENTOS: Partial<Record<Clave, Movimiento>> = {
  * cualquier llegada a ese estado.
  */
 const MOTIVOS_PAR: Partial<Record<Clave, string>> = {
-  'CERRADO->CANCELADO': 'Un ticket cerrado no se cancela. Si el problema volvió, reábrelo.',
-  'CERRADO->EN_REVISION':
-    'Un ticket cerrado se reabre a Pendiente; muévelo ahí y después tómalo.',
-  'CERRADO->REPARADO': 'Un ticket cerrado se reabre a Pendiente; muévelo ahí.',
   'REPARADO->PENDIENTE': 'Desde Reparado lo único que queda es cerrar el ticket.',
   'REPARADO->EN_REVISION':
-    'Desde Reparado lo único que queda es cerrar el ticket. Para volver a revisar un equipo hay que cerrarlo y reabrirlo.',
+    'Desde Reparado lo único que queda es cerrar el ticket. Para volver a revisar un equipo hay que cerrarlo y reabrirlo desde el detalle.',
 };
 
 const MOTIVOS_DESDE: Partial<Record<EstadoTablero, string>> = {
+  // Un cerrado no sale del tablero por ninguna columna: reabrirlo exige elegir
+  // qué equipos volvieron a fallar, y eso se hace en el detalle del ticket.
+  CERRADO:
+    'Un ticket cerrado se reabre desde su detalle, eligiendo qué equipos volvieron a fallar; desde el tablero no se puede.',
   CANCELADO: 'Un ticket cancelado es definitivo: no se reactiva, se reporta de nuevo.',
 };
 
