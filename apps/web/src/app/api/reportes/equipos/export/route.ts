@@ -4,6 +4,21 @@ import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
 import { ApiError, jsonError, toApiError } from '@/lib/api/rest';
 import { authenticateRequest } from '@/lib/auth/session';
+import {
+  anchosXlsx,
+  COLUMNAS_HISTORIAL_EQUIPOS,
+  encabezados,
+  filasParaCsv,
+  filasParaXlsx,
+} from '@/lib/export/columns';
+import {
+  buildCsv,
+  CONTENT_TYPE_POR_FORMATO,
+  contentDispositionAdjunto,
+  nombreArchivoExport,
+  resolveFormatoExport,
+  type FormatoExport,
+} from '@/lib/export/csv';
 
 const corsHeaders = {
   'Access-Control-Allow-Methods': 'GET, OPTIONS',
@@ -14,7 +29,17 @@ export async function OPTIONS() {
   return NextResponse.json({}, { headers: corsHeaders });
 }
 
-// GET /api/reportes/equipos/export - Exportar historial de equipos a Excel o PDF (RF038)
+function cabecerasDescarga(formato: FormatoExport, tenantSlug: string | null) {
+  return {
+    ...corsHeaders,
+    'Content-Type': CONTENT_TYPE_POR_FORMATO[formato],
+    'Content-Disposition': contentDispositionAdjunto(
+      nombreArchivoExport('historial-equipos', tenantSlug, formato),
+    ),
+  };
+}
+
+// GET /api/reportes/equipos/export - Exportar historial de equipos a CSV, Excel o PDF (RF047)
 export async function GET(req: NextRequest) {
   try {
     const principal = await authenticateRequest(req);
@@ -22,12 +47,15 @@ export async function GET(req: NextRequest) {
 
     // Obtener parámetros de query
     const { searchParams } = new URL(req.url);
-    const formato = searchParams.get('formato') || 'excel'; // excel | pdf
     const equipoId = searchParams.get('equipoId'); // Filtrar por equipo (opcional)
     const accion = searchParams.get('accion'); // Filtrar por acción (opcional)
     const fechaInicio = searchParams.get('fechaInicio'); // Fecha inicio (opcional)
     const fechaFin = searchParams.get('fechaFin'); // Fecha fin (opcional)
     const laboratorioId = searchParams.get('laboratorioId'); // Filtrar por laboratorio (opcional)
+
+    // csv | xlsx | pdf; sin el parámetro se mantiene el comportamiento anterior
+    const formato = resolveFormatoExport(searchParams);
+    if (!formato) throw new ApiError(400, 'BAD_REQUEST', 'Formato no valido');
 
     // Construir filtros
     const where: any = { tenantId: principal.tenantId,
@@ -44,10 +72,16 @@ export async function GET(req: NextRequest) {
     if (fechaInicio || fechaFin) {
       where.fecha = {};
       if (fechaInicio) {
-        where.fecha.gte = new Date(fechaInicio);
+        const startDate = new Date(fechaInicio);
+        // cubrir todo el día de inicio, igual que el export de tickets
+        startDate.setUTCHours(0, 0, 0, 0);
+        where.fecha.gte = startDate;
       }
       if (fechaFin) {
-        where.fecha.lte = new Date(fechaFin);
+        const endDate = new Date(fechaFin);
+        // cubrir todo el día de fin: con la medianoche se perdía el último día
+        endDate.setUTCHours(23, 59, 59, 999);
+        where.fecha.lte = endDate;
       }
     }
 
@@ -75,80 +109,55 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    if (formato === 'excel') {
-      // Generar Excel
-      return generateExcel(historial);
-    } else if (formato === 'pdf') {
-      // Generar PDF
-      return generatePDF(historial);
-    } else {
-      throw new ApiError(400, 'BAD_REQUEST', 'Formato no valido');
+    // El nombre del archivo lleva la institución, así que un export de un
+    // tenant no se confunde con el de otro en la carpeta de descargas.
+    const tenant = await prisma.tenant.findUnique({
+      where: { id: principal.tenantId },
+      select: { slug: true },
+    });
+    const cabeceras = cabecerasDescarga(formato, tenant?.slug ?? null);
+
+    if (formato === 'csv') {
+      return generateCSV(historial, cabeceras);
     }
+    if (formato === 'xlsx') {
+      return generateExcel(historial, cabeceras);
+    }
+    return generatePDF(historial, cabeceras);
   } catch (error) {
     return jsonError(toApiError(error));
   }
 }
 
-function generateExcel(historial: any[]) {
-  // Preparar datos para Excel
-  const data = historial.map((entry) => {
-    const equipo = entry.equipo;
-    const ubicacion = equipo?.laboratorio?.nombre ||
-                     equipo?.aula?.nombre ||
-                     'Sin ubicación';
+function generateCSV(historial: any[], headers: Record<string, string>) {
+  const csv = buildCsv(
+    encabezados(COLUMNAS_HISTORIAL_EQUIPOS),
+    filasParaCsv(COLUMNAS_HISTORIAL_EQUIPOS, historial),
+  );
 
-    return {
-      'ID Historial': entry.id,
-      'Fecha': new Date(entry.fecha).toLocaleString('es-CL'),
-      'Acción': entry.accion,
-      'Equipo': equipo ? `${equipo.tipo?.nombre || 'N/A'} - ${equipo.marca?.nombre || ''} ${equipo.modelo?.nombre || ''}` : 'Equipo no disponible',
-      'Código QR': equipo?.codigoQR || 'Sin código',
-      'Ubicación': ubicacion,
-      'Detalle': entry.detalle || 'Sin detalle',
-      'Responsable': entry.responsable || 'Sin responsable',
-      'Estado Operativo Anterior': entry.estadoOperativoAnterior || 'N/A',
-      'Estado Operativo Nuevo': entry.estadoOperativoNuevo || 'N/A',
-      'Estado Técnico Anterior': entry.estadoTecnicoAnterior || 'N/A',
-      'Estado Técnico Nuevo': entry.estadoTecnicoNuevo || 'N/A',
-    };
-  });
+  return new NextResponse(csv, { headers });
+}
+
+function generateExcel(historial: any[], headers: Record<string, string>) {
+  // Preparar datos para Excel con las mismas columnas que el CSV
+  const data = filasParaXlsx(COLUMNAS_HISTORIAL_EQUIPOS, historial);
 
   // Crear workbook
-  const ws = XLSX.utils.json_to_sheet(data);
+  const ws = XLSX.utils.json_to_sheet(data, { header: encabezados(COLUMNAS_HISTORIAL_EQUIPOS) });
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Historial Equipos');
 
   // Ajustar ancho de columnas
-  const colWidths = [
-    { wch: 12 }, // ID
-    { wch: 18 }, // Fecha
-    { wch: 25 }, // Acción
-    { wch: 40 }, // Equipo
-    { wch: 15 }, // Código QR
-    { wch: 20 }, // Ubicación
-    { wch: 50 }, // Detalle
-    { wch: 20 }, // Responsable
-    { wch: 22 }, // Estado Op. Anterior
-    { wch: 22 }, // Estado Op. Nuevo
-    { wch: 22 }, // Estado Téc. Anterior
-    { wch: 22 }, // Estado Téc. Nuevo
-  ];
-  ws['!cols'] = colWidths;
+  ws['!cols'] = anchosXlsx(COLUMNAS_HISTORIAL_EQUIPOS);
 
   // Generar buffer
   const buffer = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
 
   // Retornar como archivo descargable
-  return new NextResponse(buffer, {
-    headers: {
-      ...corsHeaders,
-      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      'Content-Disposition': `attachment; filename="historial-equipos-${new Date().toISOString().split('T')[0]}.xlsx"`,
-    },
-  });
+  return new NextResponse(buffer, { headers });
 }
 
-function generatePDF(historial: any[]) {
+function generatePDF(historial: any[], headers: Record<string, string>) {
   const doc = new jsPDF();
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
@@ -261,11 +270,5 @@ function generatePDF(historial: any[]) {
   const buffer = Buffer.from(doc.output('arraybuffer'));
 
   // Retornar como archivo descargable
-  return new NextResponse(buffer, {
-    headers: {
-      ...corsHeaders,
-      'Content-Type': 'application/pdf',
-      'Content-Disposition': `attachment; filename="historial-equipos-${new Date().toISOString().split('T')[0]}.pdf"`,
-    },
-  });
+  return new NextResponse(buffer, { headers });
 }

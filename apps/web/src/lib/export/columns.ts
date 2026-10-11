@@ -1,0 +1,160 @@
+/**
+ * Columnas de las exportaciones de reportes (RF047).
+ *
+ * Una sola lista de columnas por reporte alimenta el XLSX y el CSV, así los
+ * dos formatos no se pueden desalinear: agregar una columna es agregar una
+ * entrada acá (por ejemplo `Tipo` y `Prioridad` cuando entre RF039).
+ *
+ * El módulo es puro a propósito — no importa Prisma ni Next — para que los
+ * tests puedan armar filas de prueba y comparar la salida.
+ */
+
+export type ExportColumn<T> = {
+  /** Encabezado, tal cual sale en el XLSX y en la primera línea del CSV. */
+  header: string;
+  /** Ancho en caracteres de la columna del XLSX. */
+  width: number;
+  /**
+   * Valor de la celda. Puede devolver número para que el XLSX lo guarde como
+   * número; el CSV lo convierte a texto.
+   */
+  value: (row: T) => string | number;
+};
+
+export function encabezados<T>(columns: readonly ExportColumn<T>[]): string[] {
+  return columns.map((column) => column.header);
+}
+
+/** Anchos de columna en el formato que espera `ws['!cols']` de SheetJS. */
+export function anchosXlsx<T>(columns: readonly ExportColumn<T>[]): Array<{ wch: number }> {
+  return columns.map((column) => ({ wch: column.width }));
+}
+
+/** Filas como objetos `{ encabezado: valor }`, que es lo que toma `json_to_sheet`. */
+export function filasParaXlsx<T>(
+  columns: readonly ExportColumn<T>[],
+  rows: readonly T[],
+): Array<Record<string, string | number>> {
+  return rows.map((row) => {
+    const fila: Record<string, string | number> = {};
+    for (const column of columns) {
+      fila[column.header] = column.value(row);
+    }
+    return fila;
+  });
+}
+
+/** Filas como arreglos de celdas, en el orden de las columnas. */
+export function filasParaCsv<T>(
+  columns: readonly ExportColumn<T>[],
+  rows: readonly T[],
+): Array<Array<string | number>> {
+  return rows.map((row) => columns.map((column) => column.value(row)));
+}
+
+/**
+ * Formas mínimas que necesitan las columnas. Se declaran acá, laxas a
+ * propósito, para no acoplar el módulo a los tipos generados de Prisma: a las
+ * funciones les llega el resultado de un `findMany` con sus `include`, que
+ * trae estos campos y muchos más.
+ */
+type Nombrado = { nombre?: string | null } | null;
+type FechaExport = Date | string | number | null;
+
+type EquipoExport = {
+  codigoQR?: string | null;
+  tipo?: Nombrado;
+  marca?: Nombrado;
+  modelo?: Nombrado;
+  laboratorio?: Nombrado;
+  aula?: Nombrado;
+} | null;
+
+export type TicketExport = {
+  id: number;
+  titulo?: string | null;
+  estado?: string | null;
+  descripcion?: string | null;
+  asignadoANombre?: string | null;
+  createdAt?: FechaExport;
+  updatedAt?: FechaExport;
+  fechaCierre?: FechaExport;
+  comentarios?: ReadonlyArray<unknown> | null;
+  itemsEquipo?: ReadonlyArray<{ equipo?: EquipoExport }> | null;
+};
+
+export type HistorialEquipoExport = {
+  id: number;
+  fecha?: FechaExport;
+  accion?: string | null;
+  detalle?: string | null;
+  responsable?: string | null;
+  estadoOperativoAnterior?: string | null;
+  estadoOperativoNuevo?: string | null;
+  estadoTecnicoAnterior?: string | null;
+  estadoTecnicoNuevo?: string | null;
+  equipo?: EquipoExport;
+};
+
+function fechaLocal(valor: FechaExport | undefined, siNoHay = 'N/A'): string {
+  if (!valor) return siNoHay;
+  return new Date(valor).toLocaleString('es-CL');
+}
+
+/** Descripción de un equipo: tipo, marca y modelo. */
+function describirEquipo(equipo: NonNullable<EquipoExport>): string {
+  return `${equipo.tipo?.nombre || 'N/A'} - ${equipo.marca?.nombre || ''} ${equipo.modelo?.nombre || ''}`;
+}
+
+export function equiposDeTicket(ticket: TicketExport): string {
+  return (ticket.itemsEquipo ?? [])
+    .map((item) => {
+      const equipo = item.equipo;
+      if (!equipo) return 'Equipo no disponible';
+      return `${describirEquipo(equipo)} (${equipo.codigoQR || 'Sin código'})`;
+    })
+    .join('; ');
+}
+
+export function ubicacionDeEquipo(equipo: EquipoExport | undefined): string {
+  return equipo?.laboratorio?.nombre || equipo?.aula?.nombre || 'Sin ubicación';
+}
+
+export function ubicacionDeTicket(ticket: TicketExport): string {
+  return ubicacionDeEquipo(ticket.itemsEquipo?.[0]?.equipo);
+}
+
+/** Columnas del historial de tickets. */
+export const COLUMNAS_TICKETS: ReadonlyArray<ExportColumn<TicketExport>> = [
+  { header: 'ID Ticket', width: 10, value: (t) => t.id },
+  { header: 'Título', width: 30, value: (t) => t.titulo ?? '' },
+  { header: 'Estado', width: 15, value: (t) => t.estado ?? '' },
+  { header: 'Descripción', width: 40, value: (t) => t.descripcion || 'Sin descripción' },
+  { header: 'Equipos Afectados', width: 50, value: equiposDeTicket },
+  { header: 'Ubicación', width: 20, value: ubicacionDeTicket },
+  { header: 'Asignado a', width: 20, value: (t) => t.asignadoANombre || 'Sin asignar' },
+  { header: 'Fecha Reporte', width: 18, value: (t) => fechaLocal(t.createdAt) },
+  { header: 'Fecha Actualización', width: 18, value: (t) => fechaLocal(t.updatedAt) },
+  { header: 'Fecha Cierre', width: 18, value: (t) => fechaLocal(t.fechaCierre) },
+  { header: 'Total Comentarios', width: 12, value: (t) => t.comentarios?.length || 0 },
+];
+
+/** Columnas del historial de equipos. */
+export const COLUMNAS_HISTORIAL_EQUIPOS: ReadonlyArray<ExportColumn<HistorialEquipoExport>> = [
+  { header: 'ID Historial', width: 12, value: (h) => h.id },
+  { header: 'Fecha', width: 18, value: (h) => fechaLocal(h.fecha) },
+  { header: 'Acción', width: 25, value: (h) => h.accion ?? '' },
+  {
+    header: 'Equipo',
+    width: 40,
+    value: (h) => (h.equipo ? describirEquipo(h.equipo) : 'Equipo no disponible'),
+  },
+  { header: 'Código QR', width: 15, value: (h) => h.equipo?.codigoQR || 'Sin código' },
+  { header: 'Ubicación', width: 20, value: (h) => ubicacionDeEquipo(h.equipo) },
+  { header: 'Detalle', width: 50, value: (h) => h.detalle || 'Sin detalle' },
+  { header: 'Responsable', width: 20, value: (h) => h.responsable || 'Sin responsable' },
+  { header: 'Estado Operativo Anterior', width: 22, value: (h) => h.estadoOperativoAnterior || 'N/A' },
+  { header: 'Estado Operativo Nuevo', width: 22, value: (h) => h.estadoOperativoNuevo || 'N/A' },
+  { header: 'Estado Técnico Anterior', width: 22, value: (h) => h.estadoTecnicoAnterior || 'N/A' },
+  { header: 'Estado Técnico Nuevo', width: 22, value: (h) => h.estadoTecnicoNuevo || 'N/A' },
+];
