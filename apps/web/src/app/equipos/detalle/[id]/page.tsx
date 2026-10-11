@@ -22,24 +22,16 @@ import {
   Calendar,
   RefreshCcw,
   ExternalLink,
+  Wrench,
 } from "lucide-react";
 import QRCode from "react-qr-code";
-import { Pagination, usePagination } from "@/app/components/Pagination";
 import { TipoIcon } from "@/components/ui/TipoIcon";
+import {
+  HistorialEquipoTimeline,
+  type HistorialItem,
+  type MantencionItem,
+} from "@/app/components/HistorialEquipoTimeline";
 
-type HistorialItem = {
-  id: number;
-  accion: string;
-  detalle?: string | null;
-  responsable?: string | null;
-  estadoAnterior?: string | null;
-  estadoNuevo?: string | null;
-  estadoOperativoAnterior?: string | null;
-  estadoOperativoNuevo?: string | null;
-  estadoTecnicoAnterior?: string | null;
-  estadoTecnicoNuevo?: string | null;
-  fecha: string;
-};
 
 type Ticket = {
   id: number;
@@ -92,13 +84,14 @@ type Equipo = {
 
 type DetalleResponse = {
   equipo: Equipo;
+  mantenciones: MantencionItem[];
   estadisticas: {
     totalHistorial: number;
     totalTickets: number;
     ticketsAbiertos: number;
+    totalMantenciones: number;
     ticketsCerrados: number;
     cambiosEstado: number;
-    reparaciones: number;
     fallasReportadas: number;
   };
 };
@@ -143,8 +136,22 @@ export default function EquipoDetallePage() {
       setError(null);
       const res = await apiFetch(`/api/equipos/${equipoId}/detalle`);
       if (res.ok) {
-        const responseData = await res.json();
-        setData(responseData);
+        // La API responde en inglés (`equipment`/`maintenance`/`statistics`);
+        // esta vista usa los nombres del dominio en español.
+        const payload = await res.json();
+        setData({
+          equipo: payload.equipment,
+          mantenciones: payload.maintenance ?? [],
+          estadisticas: {
+            totalHistorial: payload.statistics?.historyCount ?? 0,
+            totalTickets: payload.statistics?.ticketCount ?? 0,
+            ticketsAbiertos: payload.statistics?.openTickets ?? 0,
+            totalMantenciones: payload.statistics?.maintenanceCount ?? 0,
+            ticketsCerrados: payload.statistics?.closedTickets ?? 0,
+            cambiosEstado: payload.statistics?.statusChanges ?? 0,
+            fallasReportadas: payload.statistics?.reportedFailures ?? 0,
+          },
+        });
       } else {
         setError("No se pudo cargar la información del equipo");
       }
@@ -165,16 +172,6 @@ export default function EquipoDetallePage() {
       minute: "2-digit",
     });
   };
-
-  // Paginación del historial - DEBE estar antes de los returns condicionales
-  const {
-    currentPage,
-    setCurrentPage,
-    totalPages,
-    paginatedItems: historialPaginado,
-    itemsPerPage,
-    totalItems,
-  } = usePagination(data?.equipo?.historial || [], 10); // 10 items por página
 
   if (loading) {
     return (
@@ -210,7 +207,7 @@ export default function EquipoDetallePage() {
     );
   }
 
-  const { equipo, estadisticas } = data;
+  const { equipo, mantenciones, estadisticas } = data;
   const EstadoOperativoIcon = ESTADOS_OPERATIVOS[equipo.estadoOperativo]?.icon || AlertCircle;
   const EstadoTecnicoIcon = ESTADOS_TECNICOS[equipo.estadoTecnico]?.icon || AlertCircle;
 
@@ -307,12 +304,12 @@ export default function EquipoDetallePage() {
           <div className="bg-white dark:bg-zinc-800 rounded-lg shadow-sm border border-gray-200 dark:border-zinc-700 p-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-gray-600 dark:text-gray-400">Reparaciones</p>
-                <p className="text-2xl font-bold text-green-600 dark:text-green-400">
-                  {estadisticas.reparaciones}
+                <p className="text-sm text-gray-600 dark:text-gray-400">Mantenciones</p>
+                <p className="text-2xl font-bold text-sky-600 dark:text-sky-400">
+                  {estadisticas.totalMantenciones}
                 </p>
               </div>
-              <CheckCircle className="w-8 h-8 text-green-500" />
+              <Wrench className="w-8 h-8 text-sky-500" />
             </div>
           </div>
         </div>
@@ -495,144 +492,13 @@ export default function EquipoDetallePage() {
               )}
             </div>
 
-            {/* Historial */}
-            <div className="bg-white dark:bg-zinc-800 rounded-lg shadow-sm border border-gray-200 dark:border-zinc-700 p-6">
-              <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
-                <Activity className="w-5 h-5 text-[var(--brand-primary)]" />
-                Historial Completo ({equipo.historial.length})
-              </h2>
-              {equipo.historial.length === 0 ? (
-                <p className="text-center text-gray-500 dark:text-gray-400 py-8">
-                  No hay historial disponible
-                </p>
-              ) : (
-                <>
-                  <div className="space-y-4">
-                    {historialPaginado.map((item, index) => (
-                      <div key={item.id} className="relative">
-                        {/* Timeline line */}
-                        {index < historialPaginado.length - 1 && (
-                          <div className="absolute left-4 top-8 bottom-0 w-0.5 bg-gray-200 dark:bg-zinc-700" />
-                        )}
-
-                        <div className="flex gap-4">
-                          <div className="relative flex-shrink-0">
-                            <div className="w-8 h-8 rounded-full bg-[var(--brand-primary)]/10 border-2 border-white dark:border-zinc-800 flex items-center justify-center">
-                              <Clock className="w-4 h-4 text-[var(--brand-primary)]" />
-                            </div>
-                          </div>
-
-                          <div className="flex-1 pb-4 min-w-0">
-                            <div className="bg-gray-50 dark:bg-zinc-700/50 rounded-lg p-4 border border-gray-200 dark:border-zinc-700 break-words overflow-hidden">
-                              <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 sm:gap-4 mb-2">
-                                <div className="min-w-0 flex-1">
-                                  <h3 className="font-medium text-gray-900 dark:text-white break-words">
-                                    {item.accion}
-                                  </h3>
-                                  {item.responsable && (
-                                    <p className="text-sm text-gray-600 dark:text-gray-400 break-words">
-                                      Por: {item.responsable}
-                                    </p>
-                                  )}
-                                </div>
-                                <span className="text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap flex-shrink-0">
-                                  {formatFecha(item.fecha)}
-                                </span>
-                              </div>
-
-                              {item.detalle && (
-                                <p className="text-sm text-gray-600 dark:text-gray-400 mb-2 break-words">
-                                  {item.detalle}
-                                </p>
-                              )}
-
-                              {/* Cambio de estado operativo */}
-                              {(item.estadoOperativoAnterior || item.estadoOperativoNuevo) && (
-                                <div className="mb-2">
-                                  <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Estado Operativo:</p>
-                                  <div className="flex flex-wrap items-center gap-2 text-sm">
-                                    {item.estadoOperativoAnterior && (
-                                      <span className="px-2 py-1 rounded bg-gray-200 dark:bg-zinc-600 text-gray-700 dark:text-gray-300 text-xs sm:text-sm">
-                                        {item.estadoOperativoAnterior}
-                                      </span>
-                                    )}
-                                    {item.estadoOperativoAnterior && item.estadoOperativoNuevo && (
-                                      <span className="text-gray-400">→</span>
-                                    )}
-                                    {item.estadoOperativoNuevo && (
-                                      <span className={`px-2 py-1 rounded text-xs sm:text-sm ${
-                                        ESTADOS_OPERATIVOS[item.estadoOperativoNuevo]?.color || 'bg-gray-100 text-gray-700'
-                                      }`}>
-                                        {item.estadoOperativoNuevo}
-                                      </span>
-                                    )}
-                                  </div>
-                                </div>
-                              )}
-
-                              {/* Cambio de estado técnico */}
-                              {(item.estadoTecnicoAnterior || item.estadoTecnicoNuevo) && (
-                                <div className="mb-2">
-                                  <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Estado Técnico:</p>
-                                  <div className="flex flex-wrap items-center gap-2 text-sm">
-                                    {item.estadoTecnicoAnterior && (
-                                      <span className="px-2 py-1 rounded bg-gray-200 dark:bg-zinc-600 text-gray-700 dark:text-gray-300 text-xs sm:text-sm">
-                                        {item.estadoTecnicoAnterior}
-                                      </span>
-                                    )}
-                                    {item.estadoTecnicoAnterior && item.estadoTecnicoNuevo && (
-                                      <span className="text-gray-400">→</span>
-                                    )}
-                                    {item.estadoTecnicoNuevo && (
-                                      <span className={`px-2 py-1 rounded text-xs sm:text-sm ${
-                                        ESTADOS_TECNICOS[item.estadoTecnicoNuevo]?.color || 'bg-gray-100 text-gray-700'
-                                      }`}>
-                                        {item.estadoTecnicoNuevo}
-                                      </span>
-                                    )}
-                                  </div>
-                                </div>
-                              )}
-
-                              {/* Legacy: estado único (para compatibilidad con registros antiguos) */}
-                              {(item.estadoAnterior || item.estadoNuevo) && !item.estadoOperativoAnterior && !item.estadoTecnicoAnterior && (
-                                <div className="flex flex-wrap items-center gap-2 text-sm">
-                                  {item.estadoAnterior && (
-                                    <span className="px-2 py-1 rounded bg-gray-200 dark:bg-zinc-600 text-gray-700 dark:text-gray-300 text-xs sm:text-sm">
-                                      {item.estadoAnterior}
-                                    </span>
-                                  )}
-                                  {item.estadoAnterior && item.estadoNuevo && (
-                                    <span className="text-gray-400">→</span>
-                                  )}
-                                  {item.estadoNuevo && (
-                                    <span className="px-2 py-1 rounded bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 text-xs sm:text-sm">
-                                      {item.estadoNuevo}
-                                    </span>
-                                  )}
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Paginación */}
-                  {totalPages > 1 && (
-                    <Pagination
-                      currentPage={currentPage}
-                      totalPages={totalPages}
-                      onPageChange={setCurrentPage}
-                      totalItems={totalItems}
-                      itemsPerPage={itemsPerPage}
-                      className="mt-6 pt-6 border-t border-gray-200 dark:border-zinc-700"
-                    />
-                  )}
-                </>
-              )}
-            </div>
+            <HistorialEquipoTimeline
+              historial={equipo.historial}
+              mantenciones={mantenciones}
+              formatFecha={formatFecha}
+              colorEstadoOperativo={(estado) => ESTADOS_OPERATIVOS[estado]?.color}
+              colorEstadoTecnico={(estado) => ESTADOS_TECNICOS[estado]?.color}
+            />
           </div>
         </div>
       </div>

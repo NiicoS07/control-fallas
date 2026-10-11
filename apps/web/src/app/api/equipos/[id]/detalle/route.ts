@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { RolUsuario } from '@prisma/client';
 import { ApiError, jsonError, jsonSuccess, toApiError } from '@/lib/api/rest';
 import { numericId } from '@/lib/api/ticket-command';
 import { authorize } from '@/lib/auth/authorize';
@@ -17,9 +18,37 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     } });
     if (!equipment) throw new ApiError(404, 'NOT_FOUND', 'Equipo no encontrado');
     authorize(principal, 'EQUIPMENT_READ', equipment);
-    return jsonSuccess({ equipment, statistics: {
+
+    // El historial del equipo incluye las mantenciones que soporte anotó
+    // (RF033 + RF040). Es un registro interno: una credencial docente lee el
+    // detalle de su propio equipo, pero no ve el trabajo interno de soporte.
+    const seesMaintenance =
+      principal.kind === 'USER' &&
+      (principal.role === RolUsuario.ADMIN || principal.role === RolUsuario.SOPORTE_TECNICO);
+    const maintenance = seesMaintenance
+      ? await prisma.registroMantencion.findMany({
+          where: { tenantId: equipment.tenantId, equipoId: id },
+          orderBy: [{ fechaRealizacion: 'desc' }, { id: 'desc' }],
+          select: {
+            id: true, clase: true, descripcion: true, fechaRealizacion: true,
+            autorId: true, autorNombre: true, ticketId: true,
+            categoria: { select: { id: true, nombre: true } },
+          },
+        })
+      : [];
+
+    const openTickets = equipment.ticketItems.filter(
+      ({ ticket }) => !['CERRADO', 'CANCELADO'].includes(ticket.estado),
+    ).length;
+    return jsonSuccess({ equipment, maintenance, statistics: {
       historyCount: equipment.historial.length, ticketCount: equipment.ticketItems.length,
-      openTickets: equipment.ticketItems.filter(({ ticket }) => !['CERRADO', 'CANCELADO'].includes(ticket.estado)).length,
+      openTickets,
+      closedTickets: equipment.ticketItems.length - openTickets,
+      // El panel de estadísticas de la vista de detalle pedía estos dos
+      // contadores desde antes, pero la API nunca los devolvía.
+      statusChanges: equipment.historial.filter((row) => row.accion.startsWith('CAMBIO_ESTADO')).length,
+      reportedFailures: equipment.historial.filter((row) => row.estadoTecnicoNuevo === 'FALLA_REPORTADA').length,
+      maintenanceCount: maintenance.length,
     } });
   } catch (error) { return jsonError(toApiError(error)); }
 }
