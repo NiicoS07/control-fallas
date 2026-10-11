@@ -113,6 +113,7 @@ enum AggregateType {
   FLOOR
   USER
   CREDENTIAL
+  MAINTENANCE
 }
 
 enum DomainEventType {
@@ -124,6 +125,7 @@ enum DomainEventType {
   FloorChanged
   UserChanged
   CredentialChanged
+  MaintenanceChanged
 }
 
 enum EventActorKind {
@@ -207,6 +209,9 @@ model Tenant {
   pushDevices         PushDevice[]
   domainEvents        DomainEvent[]
   eventDeliveries     EventDelivery[]
+
+  categoriasMantencion CategoriaMantencion[]
+  registrosMantencion  RegistroMantencion[]
 
   branding          TenantBranding?
   brandingAssets    TenantBrandingAsset[]
@@ -576,18 +581,19 @@ model Piso {
 }
 
 model Laboratorio {
-  tenantId   String   @default("tenant_default")
-  tenant     Tenant   @relation(fields: [tenantId], references: [id])
-  id         Int      @id @default(autoincrement())
-  nombre     String
-  numero     String?
-  pisoId     Int?
-  piso       Piso?    @relation(fields: [tenantId, pisoId], references: [tenantId, id])
-  equipos    Equipo[]
-  layoutJson Json?
-  version    Int      @default(1)
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  tenantId            String               @default("tenant_default")
+  tenant              Tenant               @relation(fields: [tenantId], references: [id])
+  id                  Int                  @id @default(autoincrement())
+  nombre              String
+  numero              String?
+  pisoId              Int?
+  piso                Piso?                @relation(fields: [tenantId, pisoId], references: [tenantId, id])
+  equipos             Equipo[]
+  registrosMantencion RegistroMantencion[]
+  layoutJson          Json?
+  version             Int                  @default(1)
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
 
   @@unique([tenantId, id])
   @@index([tenantId, pisoId])
@@ -757,10 +763,11 @@ model Equipo {
   fechaBaja     DateTime?
   dadoDeBajaPor String? // ID del usuario que dio de baja
 
-  historial   HistorialEquipo[]
-  ticketItems TicketEquipoItem[] // Items de tickets donde aparece este equipo
-  loteId      Int?
-  lote        LoteRegistro?      @relation(fields: [tenantId, loteId], references: [tenantId, id])
+  historial           HistorialEquipo[]
+  ticketItems         TicketEquipoItem[] // Items de tickets donde aparece este equipo
+  registrosMantencion RegistroMantencion[] // Mantenciones que soporte anotó sobre este equipo
+  loteId              Int?
+  lote                LoteRegistro?        @relation(fields: [tenantId, loteId], references: [tenantId, id])
 
   version   Int      @default(1)
   createdAt DateTime @default(now())
@@ -811,6 +818,90 @@ model HistorialEquipo {
   @@unique([tenantId, id])
   @@index([tenantId, equipoId])
   @@index([tenantId, fecha])
+}
+
+/**
+ * ─────────── REGISTRO INTERNO DE MANTENCIONES (RF040/RF042) ───────────
+ */
+/// Naturaleza del trabajo que soporte anotó. No es el estado de un ticket:
+/// un registro de mantención describe algo que soporte hizo por iniciativa
+/// propia, sin que un docente lo haya reportado.
+enum ClaseMantencion {
+  MANTENCION
+  REPARACION
+  MEJORA
+}
+
+/// Catálogo por tenant de categorías de mantención, con la misma forma que
+/// `TipoFalla`: se desactiva en vez de borrarse cuando ya tiene registros.
+model CategoriaMantencion {
+  tenantId    String               @default("tenant_default")
+  tenant      Tenant               @relation(fields: [tenantId], references: [id])
+  id          Int                  @id @default(autoincrement())
+  nombre      String // "Software faltante", "Drivers desactualizados", "Configuración de red (proyectores/PC)", "Otros"
+  descripcion String?
+  activo      Boolean              @default(true)
+  registros   RegistroMantencion[]
+
+  /// CAS y, sobre todo, discriminante del outbox: la unique
+  /// (tenantId, aggregateType, aggregateId, aggregateVersion) de DomainEvent
+  /// chocaría a la segunda edición de la misma categoría sin esto.
+  version   Int      @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, nombre])
+  @@index([tenantId, activo])
+}
+
+/// Trabajo de mantención, reparación o mejora que soporte o admin anotó.
+/// El laboratorio es obligatorio y el equipo opcional: hay mantenciones que
+/// cubren la sala completa (red, proyector) y no un equipo puntual.
+model RegistroMantencion {
+  tenantId String @default("tenant_default")
+  tenant   Tenant @relation(fields: [tenantId], references: [id])
+  id       Int    @id @default(autoincrement())
+
+  categoriaId Int
+  categoria   CategoriaMantencion @relation(fields: [tenantId, categoriaId], references: [tenantId, id])
+
+  laboratorioId Int
+  laboratorio   Laboratorio @relation(fields: [tenantId, laboratorioId], references: [tenantId, id])
+
+  equipoId Int?
+  equipo   Equipo? @relation(fields: [tenantId, equipoId], references: [tenantId, id])
+
+  clase       ClaseMantencion
+  descripcion String          @db.Text
+
+  /// Cuándo se hizo el trabajo, no cuándo se anotó: soporte puede registrar
+  /// algo que terminó hace un rato.
+  fechaRealizacion DateTime @default(now())
+
+  /// Autor: id de Usuario más el nombre congelado al momento de anotar, igual
+  /// que `Ticket.asignadoA`/`asignadoANombre`. El id decide quién puede editar.
+  autorId     String
+  autorNombre String
+
+  /// Ticket de origen, cuando la mantención salió de un reporte. Es una
+  /// columna suelta a propósito, sin FK hacia `Ticket`: la validación de que
+  /// el ticket existe y es del mismo tenant vive en la API. Se agregará la
+  /// relación cuando se pueda tocar el modelo `Ticket`.
+  ticketId Int?
+
+  version   Int      @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, id])
+  @@index([tenantId, laboratorioId])
+  @@index([tenantId, equipoId])
+  @@index([tenantId, fechaRealizacion])
+  @@index([tenantId, categoriaId])
+  @@index([tenantId, clase])
+  @@index([tenantId, autorId])
+  @@index([tenantId, ticketId])
 }
 
 /**
