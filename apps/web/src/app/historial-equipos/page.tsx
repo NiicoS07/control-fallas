@@ -20,7 +20,10 @@ type Equipo = {
   credencialDocente?: { username: string; descripcion?: string } | null;
   historial: Array<{ id: number; accion: string; createdAt: string }>;
   estadisticas: {
+    /** Eventos del equipo más sus mantenciones, igual que el detalle (RF033). */
     totalHistorial: number;
+    totalEventos: number;
+    totalMantenciones: number;
     ultimaAccion?: string;
     ultimaFecha?: string;
     ticketsTotal: number;
@@ -276,6 +279,11 @@ export default function HistorialEquiposPublicPage() {
                           <Activity className="w-4 h-4 text-gray-400" />
                           {equipo.estadisticas.totalHistorial} eventos
                         </p>
+                        {equipo.estadisticas.totalMantenciones > 0 && (
+                          <p className="text-xs text-sky-600 dark:text-sky-400">
+                            {equipo.estadisticas.totalMantenciones} mantención(es)
+                          </p>
+                        )}
                       </div>
                       <div>
                         <p className="text-xs text-gray-500 dark:text-gray-400 font-medium mb-1">Tickets</p>
@@ -403,6 +411,11 @@ export default function HistorialEquiposPublicPage() {
                           <Activity className="w-4 h-4 text-gray-400" />
                           {equipo.estadisticas.totalHistorial} eventos
                         </div>
+                        {equipo.estadisticas.totalMantenciones > 0 && (
+                          <div className="text-xs text-sky-600 dark:text-sky-400">
+                            {equipo.estadisticas.totalMantenciones} mantención(es)
+                          </div>
+                        )}
                       </td>
 
                       <td className="px-4 py-4">

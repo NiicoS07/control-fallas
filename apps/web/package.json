@@ -22,7 +22,11 @@
     "test:csv-export": "cross-env NODE_ENV=test tsx --test tests/csv-export.test.ts",
     "test:ticket-clasificacion": "cross-env NODE_ENV=test tsx --test tests/ticket-clasificacion-integration.test.ts",
     "test:fechas": "cross-env NODE_ENV=test tsx --test tests/fechas.test.ts",
-    "test:estadisticas": "cross-env NODE_ENV=test tsx --test tests/estadisticas.test.ts"
+    "test:estadisticas": "cross-env NODE_ENV=test tsx --test tests/estadisticas.test.ts",
+    "test:svg-sanitizer": "cross-env NODE_ENV=test tsx --test tests/svg-sanitizer.test.ts",
+    "test:admin-management-integration": "cross-env NODE_ENV=test tsx --test tests/admin-management-integration.test.ts",
+    "test:mantenciones": "cross-env NODE_ENV=test tsx --test tests/mantenciones-integration.test.ts",
+    "test:mantenciones-fechas": "cross-env NODE_ENV=test TZ=UTC tsx --test tests/mantenciones-fechas.test.ts"
   },
   "prisma": {
     "seed": "tsx ../../prisma/seed.ts"

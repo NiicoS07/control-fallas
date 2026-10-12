@@ -26,6 +26,8 @@ export type AuthorizationResource = {
   asignadoA?: string | null;
   credencialDocenteId?: string | null;
   credentialIds?: string[];
+  /** Autor de un registro de mantención (`RegistroMantencion.autorId`). */
+  autorId?: string | null;
 };
 
 export type AuthorizationAction =
@@ -41,7 +43,8 @@ export type AuthorizationAction =
   | 'TICKET_REOPEN'
   | 'TICKET_COMMENT'
   | 'EQUIPMENT_READ'
-  | 'SPACE_READ';
+  | 'SPACE_READ'
+  | 'MAINTENANCE_EDIT';
 
 /**
  * Tenant mismatch is evaluated before role/resource predicates. This ordering
@@ -90,6 +93,11 @@ export function authorize(
     case 'TICKET_CANCEL':
     case 'TICKET_EDIT':
       allowed = isAdmin || (isCredential && resource.reportadoPor === principal.id && !resource.asignadoA);
+      break;
+    // Un registro de mantención lo edita y lo borra su autor o un admin.
+    // Una credencial docente nunca anota mantenciones, así que queda fuera.
+    case 'MAINTENANCE_EDIT':
+      allowed = isAdmin || (isSupport && resource.autorId === principal.id);
       break;
     case 'TICKET_REOPEN':
     case 'TICKET_COMMENT':

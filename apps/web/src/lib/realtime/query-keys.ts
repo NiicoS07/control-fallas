@@ -25,4 +25,13 @@ export const queryKeys = {
   floorLayout: (tenantId: string, id: string | number) => `tenant:${tenantId}:floor:${id}:layout`,
   adminUsers: (tenantId: string) => `tenant:${tenantId}:admin:users`,
   adminCredentials: (tenantId: string) => `tenant:${tenantId}:admin:credentials`,
+  // Las mantenciones viajan bajo el dominio `admin:` a propósito: el provider
+  // de socket no le infiere un scope de la familia `subscribe` (ver
+  // `inferScope`), así que llegan por las salas automáticas de rol que el
+  // worker une en el handshake, sin agregar un scopeType nuevo al contrato.
+  maintenanceList: (tenantId: string) => `tenant:${tenantId}:admin:maintenance:list`,
+  maintenanceSummary: (tenantId: string) => `tenant:${tenantId}:admin:maintenance:summary`,
+  maintenanceCategories: (tenantId: string) => `tenant:${tenantId}:admin:maintenance:categories`,
+  maintenanceByEquipment: (tenantId: string, equipoId: string | number) =>
+    `tenant:${tenantId}:admin:maintenance:equipment:${equipoId}`,
 };

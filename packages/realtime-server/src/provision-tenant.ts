@@ -25,12 +25,19 @@ export type CatalogCloneCounts = {
   modelos: number;
   marcasTipo: number;
   tiposFalla: number;
+  categoriasMantencion: number;
   lotesRegistro: number;
 };
 
 type CatalogTransactionClient = Pick<
   Prisma.TransactionClient,
-  "tipoEquipo" | "marca" | "modelo" | "marcaTipo" | "tipoFalla" | "loteRegistro"
+  | "tipoEquipo"
+  | "marca"
+  | "modelo"
+  | "marcaTipo"
+  | "tipoFalla"
+  | "categoriaMantencion"
+  | "loteRegistro"
 >;
 
 /**
@@ -44,15 +51,23 @@ export async function cloneTenantCatalog(
   sourceTenantId: string,
   targetTenantId: string,
 ): Promise<CatalogCloneCounts> {
-  const [sourceTypes, sourceBrands, sourceModels, sourceBrandTypes, sourceFailureTypes, sourceLots] =
-    await Promise.all([
-      tx.tipoEquipo.findMany({ where: { tenantId: sourceTenantId }, orderBy: { id: "asc" } }),
-      tx.marca.findMany({ where: { tenantId: sourceTenantId }, orderBy: { id: "asc" } }),
-      tx.modelo.findMany({ where: { tenantId: sourceTenantId }, orderBy: { id: "asc" } }),
-      tx.marcaTipo.findMany({ where: { tenantId: sourceTenantId }, orderBy: { id: "asc" } }),
-      tx.tipoFalla.findMany({ where: { tenantId: sourceTenantId }, orderBy: { id: "asc" } }),
-      tx.loteRegistro.findMany({ where: { tenantId: sourceTenantId }, orderBy: { id: "asc" } }),
-    ]);
+  const [
+    sourceTypes,
+    sourceBrands,
+    sourceModels,
+    sourceBrandTypes,
+    sourceFailureTypes,
+    sourceMaintenanceCategories,
+    sourceLots,
+  ] = await Promise.all([
+    tx.tipoEquipo.findMany({ where: { tenantId: sourceTenantId }, orderBy: { id: "asc" } }),
+    tx.marca.findMany({ where: { tenantId: sourceTenantId }, orderBy: { id: "asc" } }),
+    tx.modelo.findMany({ where: { tenantId: sourceTenantId }, orderBy: { id: "asc" } }),
+    tx.marcaTipo.findMany({ where: { tenantId: sourceTenantId }, orderBy: { id: "asc" } }),
+    tx.tipoFalla.findMany({ where: { tenantId: sourceTenantId }, orderBy: { id: "asc" } }),
+    tx.categoriaMantencion.findMany({ where: { tenantId: sourceTenantId }, orderBy: { id: "asc" } }),
+    tx.loteRegistro.findMany({ where: { tenantId: sourceTenantId }, orderBy: { id: "asc" } }),
+  ]);
 
   const typeIds = new Map<number, number>();
   for (const source of sourceTypes) {
@@ -111,6 +126,15 @@ export async function cloneTenantCatalog(
     })),
   });
 
+  await tx.categoriaMantencion.createMany({
+    data: sourceMaintenanceCategories.map((source) => ({
+      tenantId: targetTenantId,
+      nombre: source.nombre,
+      descripcion: source.descripcion,
+      activo: source.activo,
+    })),
+  });
+
   await tx.loteRegistro.createMany({
     data: sourceLots.map((source) => ({
       tenantId: targetTenantId,
@@ -124,6 +148,7 @@ export async function cloneTenantCatalog(
     modelos: sourceModels.length,
     marcasTipo: sourceBrandTypes.length,
     tiposFalla: sourceFailureTypes.length,
+    categoriasMantencion: sourceMaintenanceCategories.length,
     lotesRegistro: sourceLots.length,
   };
 }
