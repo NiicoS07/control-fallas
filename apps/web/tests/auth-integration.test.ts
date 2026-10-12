@@ -69,6 +69,25 @@ import {
   tenantQualified,
 } from './acceptance-oracle';
 
+/**
+ * operation-fixtures-v1.json's `interpolation` note says its scopes/queryKeys/
+ * destinationKeys strings resolve `tenantId` via a `tenant.alpha` seed alias
+ * "for every operation" (the catalog's single acceptance tenant). This suite
+ * has no such seed: each test creates its own ad hoc tenant, so there is
+ * nothing to bind `tenant.alpha.id` to. The literal `tenant:${tenant.alpha.id}:`
+ * prefix is stripped back to the catalog's underlying bare label/key (e.g.
+ * `role:admin`, `equipment:list`, `scope:map`) before resolving the fixture's
+ * remaining placeholders and re-qualifying with the test's real tenant via
+ * `tenantQualified`/`scopeToRoom`.
+ */
+const CATALOG_TENANT_PREFIX = 'tenant:${tenant.alpha.id}:';
+function stripCatalogTenantPrefix(key: string): string {
+  if (!key.startsWith(CATALOG_TENANT_PREFIX)) {
+    throw new Error(`catalog key missing the tenant.alpha.id prefix: ${key}`);
+  }
+  return key.slice(CATALOG_TENANT_PREFIX.length);
+}
+
 test('database-backed replay, collision, in-flight, mail dedupe and revocation semantics', async () => {
   const suffix = `${Date.now()}-${process.pid}`;
   const tenant = await prisma.tenant.create({
@@ -849,8 +868,12 @@ test('ticket.create emits Ticket+Item+Equipment DomainEvents and rejects cross-t
   const credential = await prisma.credencialDocente.create({ data: {
     tenantId: tenant.id, username: `create-cred-${suffix}`, passwordHash: 'integration-not-used', descripcion: 'Lab 1',
   } });
+  // Only one Equipo per laboratorio/aula carries the docente CredencialDocente
+  // (4b0bbe1): ticket.create authorizes by matching that anchor's space, so
+  // the anchor itself must have one, exactly like the real desktop login flow.
+  const laboratory = await prisma.laboratorio.create({ data: { tenantId: tenant.id, nombre: `Create lab ${suffix}` } });
   const equipment = await prisma.equipo.create({ data: {
-    tenantId: tenant.id, tipoId: equipmentType.id, codigoQR: `CREATE-${suffix}`, credencialDocenteId: credential.id,
+    tenantId: tenant.id, tipoId: equipmentType.id, codigoQR: `CREATE-${suffix}`, credencialDocenteId: credential.id, laboratorioId: laboratory.id,
   } });
   const foreignType = await prisma.tipoEquipo.create({ data: { tenantId: foreignTenant.id, nombre: `Foreign type ${suffix}` } });
   const foreignFailureType = await prisma.tipoFalla.create({ data: { tenantId: foreignTenant.id, nombre: `Foreign failure ${suffix}` } });
@@ -906,11 +929,11 @@ test('ticket.create emits Ticket+Item+Equipment DomainEvents and rejects cross-t
     const equipmentDeliveries = await prisma.eventDelivery.findMany({ where: { eventId: equipmentEvent!.eventId } });
     assert.deepEqual(equipmentDeliveries.map((delivery) => delivery.destinationKey).sort(), [
       `tenant:${tenant.id}:credential:${credential.id}`, `tenant:${tenant.id}:equipment:${equipment.id}`, `tenant:${tenant.id}:map`,
-      `tenant:${tenant.id}:role:admin`, `tenant:${tenant.id}:role:support`,
+      `tenant:${tenant.id}:role:admin`, `tenant:${tenant.id}:role:support`, `tenant:${tenant.id}:lab:${laboratory.id}`,
     ].sort());
     assert.deepEqual(equipmentEvent!.queryKeys, [
       `tenant:${tenant.id}:equipment:list`, `tenant:${tenant.id}:equipment:detail:${equipment.id}`,
-      `tenant:${tenant.id}:equipment:mine:${credential.id}`, `tenant:${tenant.id}:map:global`,
+      `tenant:${tenant.id}:equipment:mine:${credential.id}`, `tenant:${tenant.id}:lab:${laboratory.id}:layout`, `tenant:${tenant.id}:map:global`,
     ]);
 
     // Shared correlationId across the whole command's events.
@@ -926,7 +949,7 @@ test('ticket.create emits Ticket+Item+Equipment DomainEvents and rejects cross-t
     // from this tenant's perspective) and must not persist any Ticket/DomainEvent for it.
     const crossTenantResponse = await createTicket(createRequest(foreignEquipment.id));
     assert.equal(crossTenantResponse.status, 404);
-    const crossTenantTicketCount = await prisma.ticket.count({ where: { tenantId: tenant.id, laboratorioId: null, titulo: 'Create test' } });
+    const crossTenantTicketCount = await prisma.ticket.count({ where: { tenantId: tenant.id, laboratorioId: laboratory.id, titulo: 'Create test' } });
     assert.equal(crossTenantTicketCount, 1, 'only the positive-path ticket should exist; the cross-tenant attempt must not have created one');
     const foreignEvents = await prisma.domainEvent.count({ where: { aggregateId: String(foreignEquipment.id) } });
     assert.equal(foreignEvents, 0, 'cross-tenant equipoId must never reach appendDomainEvents');
@@ -946,6 +969,7 @@ test('ticket.create emits Ticket+Item+Equipment DomainEvents and rejects cross-t
     await prisma.ticket.deleteMany({ where: { tenantId: { in: [tenant.id, foreignTenant.id] } } });
     await prisma.historialEquipo.deleteMany({ where: { tenantId: { in: [tenant.id, foreignTenant.id] } } });
     await prisma.equipo.deleteMany({ where: { tenantId: { in: [tenant.id, foreignTenant.id] } } });
+    await prisma.laboratorio.delete({ where: { id: laboratory.id } });
     await prisma.credencialDocente.delete({ where: { id: credential.id } });
     await prisma.tipoFalla.deleteMany({ where: { tenantId: foreignTenant.id } });
     await prisma.tipoEquipo.deleteMany({ where: { tenantId: { in: [tenant.id, foreignTenant.id] } } });
@@ -1195,8 +1219,12 @@ test('ticket FCM audience excludes stale principals/devices and persists the 15m
     makeUser('admin-role', RolUsuario.ADMIN, true),
   ]);
   const type = await prisma.tipoEquipo.create({ data: { tenantId: tenant.id, nombre: `FCM type ${suffix}` } });
+  // Only one Equipo per laboratorio/aula carries the docente CredencialDocente
+  // (4b0bbe1): ticket.create authorizes by matching that anchor's space, so
+  // the anchor itself must have one, exactly like the real desktop login flow.
+  const laboratory = await prisma.laboratorio.create({ data: { tenantId: tenant.id, nombre: `FCM lab ${suffix}` } });
   const equipment = await prisma.equipo.create({ data: {
-    tenantId: tenant.id, tipoId: type.id, codigoQR: `FCM-${suffix}`, credencialDocenteId: credential.id,
+    tenantId: tenant.id, tipoId: type.id, codigoQR: `FCM-${suffix}`, credencialDocenteId: credential.id, laboratorioId: laboratory.id,
   } });
   const now = Date.now();
   const device = (label: string, expectedUserId: string, leaseExpiresAt: Date) => prisma.pushDevice.create({ data: {
@@ -1263,6 +1291,7 @@ test('ticket FCM audience excludes stale principals/devices and persists the 15m
     await prisma.ticket.deleteMany({ where: { tenantId: tenant.id } });
     await prisma.historialEquipo.deleteMany({ where: { tenantId: tenant.id } });
     await prisma.equipo.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.laboratorio.delete({ where: { id: laboratory.id } });
     await prisma.pushDevice.deleteMany({ where: { tenantId: tenant.id } });
     await prisma.tipoEquipo.deleteMany({ where: { tenantId: tenant.id } });
     await prisma.credencialDocente.delete({ where: { id: credential.id } });
@@ -1439,7 +1468,10 @@ test('equipment producers emit the exact aggregate multiset, move/delete layout 
   ) => {
     const expected = fixtureFor('equipment.update', variant).expected.events!
       .find((event) => event.eventRef === 'equipment')!;
-    return (resolvePlaceholders(expected.queryKeys, new Map(aliases)) as string[])
+    const aliasMap = new Map(aliases);
+    return expected.queryKeys
+      .map(stripCatalogTenantPrefix)
+      .map((queryKey) => resolvePlaceholders(queryKey, aliasMap) as string)
       .map((queryKey) => tenantQualified(tenant.id, queryKey));
   };
 
@@ -1993,6 +2025,9 @@ test('the frozen systemMutations sequence reproduces operation-fixtures verbatim
       || a.sink.localeCompare(b.sink) || a.destinationKey.localeCompare(b.destinationKey) || a.orderingKey.localeCompare(b.orderingKey));
     return createHash('sha256').update(sorted.map(canonicalJson).join('\n'), 'utf8').digest('hex');
   };
+  /** Strips the catalogue's `tenant.alpha.id` prefix off each entry, then resolves this run's other placeholders. */
+  const resolveCatalogKeys = (keys: string[]): string[] =>
+    keys.map(stripCatalogTenantPrefix).map((key) => resolvePlaceholders(key, aliases) as string);
 
   /** Runs one catalogue operation and reconciles its response and its whole event multiset against the fixture. */
   const runOperation = async (operationId: string, variant?: string) => {
@@ -2082,19 +2117,19 @@ test('the frozen systemMutations sequence reproduces operation-fixtures verbatim
 
       assert.deepEqual(match!.changeKinds, expected.changeKinds, `${label}/${expected.eventRef}: changeKinds`);
 
-      const fullScopeLabels = resolvePlaceholders(expected.scopes, aliases) as string[];
+      const fullScopeLabels = resolveCatalogKeys(expected.scopes);
       const beforeLabels = expected.beforeScopes
-        ? (resolvePlaceholders(expected.beforeScopes, aliases) as string[])
+        ? resolveCatalogKeys(expected.beforeScopes)
         : (expected.changeKinds.includes('created') ? [] : fullScopeLabels);
       const afterLabels = expected.afterScopes
-        ? (resolvePlaceholders(expected.afterScopes, aliases) as string[])
+        ? resolveCatalogKeys(expected.afterScopes)
         : (expected.changeKinds.includes('deleted') ? [] : fullScopeLabels);
       assert.deepEqual(scopeLabelSet(match!.beforeScopes), [...beforeLabels].sort(), `${label}/${expected.eventRef}: beforeScopes`);
       assert.deepEqual(scopeLabelSet(match!.afterScopes), [...afterLabels].sort(), `${label}/${expected.eventRef}: afterScopes`);
 
       assert.deepEqual(
         match!.queryKeys,
-        (resolvePlaceholders(expected.queryKeys, aliases) as string[]).map((key) => tenantQualified(tenant.id, key)),
+        resolveCatalogKeys(expected.queryKeys).map((key) => tenantQualified(tenant.id, key)),
         `${label}/${expected.eventRef}: queryKeys must match the catalogue verbatim, order included`,
       );
 
@@ -2105,7 +2140,7 @@ test('the frozen systemMutations sequence reproduces operation-fixtures verbatim
       const deliveries = await prisma.eventDelivery.findMany({ where: { eventId: match!.eventId } });
       assert.deepEqual(
         deliveries.filter((delivery) => delivery.sink === 'SOCKET').map((delivery) => delivery.destinationKey).sort(),
-        (resolvePlaceholders(expected.destinationKeys.socket, aliases) as string[]).map((scope) => scopeToRoom(tenant.id, scope)).sort(),
+        resolveCatalogKeys(expected.destinationKeys.socket).map((scope) => scopeToRoom(tenant.id, scope)).sort(),
         `${label}/${expected.eventRef}: socket destinationKeys multiset`,
       );
       assert.equal(deliveries.filter((delivery) => delivery.sink === 'FCM').length, expected.destinationKeys.fcm.length, `${label}/${expected.eventRef}: fcm deliveries`);
@@ -2118,7 +2153,7 @@ test('the frozen systemMutations sequence reproduces operation-fixtures verbatim
         actualDeliveryRows.push({ eventRef: expected.eventRef, eventId: delivery.eventId, sink: delivery.sink, destinationKey: delivery.destinationKey, orderingKey: delivery.orderingKey });
       }
       const expectedOrderingKey = resolvePlaceholders(expected.orderingKey, aliases) as string;
-      for (const scope of (resolvePlaceholders(expected.destinationKeys.socket, aliases) as string[])) {
+      for (const scope of resolveCatalogKeys(expected.destinationKeys.socket)) {
         expectedDeliveryRows.push({ eventRef: expected.eventRef, eventId: match!.eventId, sink: 'SOCKET', destinationKey: scopeToRoom(tenant.id, scope), orderingKey: expectedOrderingKey });
       }
     }

@@ -78,7 +78,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
             throw new ApiError(409, 'PRIMARY_ADMIN_REQUIRED', 'No se puede modificar al administrador principal, reasigna primero');
           }
           const activeAdmins = await tx.usuario.count({
-            where: { tenantId: current.tenantId, rol: RolUsuario.ADMIN, accountState: 'ACTIVE' },
+            where: { tenantId: current.tenantId, rol: RolUsuario.ADMIN, activo: true },
           });
           if (activeAdmins <= 1) throw new ApiError(409, 'LAST_ADMIN', 'No se puede degradar al ultimo admin');
         }
@@ -169,9 +169,9 @@ export async function DELETE(request: NextRequest, { params }: { params: { id: s
             throw new ApiError(409, 'PRIMARY_ADMIN_REQUIRED', 'No se puede eliminar al administrador principal, reasigna primero');
           }
         }
-        if (current.rol === RolUsuario.ADMIN && current.accountState === 'ACTIVE') {
+        if (current.rol === RolUsuario.ADMIN && current.activo) {
           const activeAdmins = await tx.usuario.count({
-            where: { tenantId: current.tenantId, rol: RolUsuario.ADMIN, accountState: 'ACTIVE' },
+            where: { tenantId: current.tenantId, rol: RolUsuario.ADMIN, activo: true },
           });
           if (activeAdmins <= 1) throw new ApiError(409, 'LAST_ADMIN', 'No se puede eliminar al ultimo admin');
         }
