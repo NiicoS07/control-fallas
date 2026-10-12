@@ -19,6 +19,7 @@ import {
   resolveFormatoExport,
   type FormatoExport,
 } from '@/lib/export/csv';
+import { filtroRangoFechas, formatearFechaHora } from '@/lib/fechas';
 
 const corsHeaders = {
   'Access-Control-Allow-Methods': 'GET, OPTIONS',
@@ -69,20 +70,11 @@ export async function GET(req: NextRequest) {
       where.accion = accion;
     }
 
-    if (fechaInicio || fechaFin) {
-      where.fecha = {};
-      if (fechaInicio) {
-        const startDate = new Date(fechaInicio);
-        // cubrir todo el día de inicio, igual que el export de tickets
-        startDate.setUTCHours(0, 0, 0, 0);
-        where.fecha.gte = startDate;
-      }
-      if (fechaFin) {
-        const endDate = new Date(fechaFin);
-        // cubrir todo el día de fin: con la medianoche se perdía el último día
-        endDate.setUTCHours(23, 59, 59, 999);
-        where.fecha.lte = endDate;
-      }
+    // Días chilenos, igual que el export de tickets: una fecha sola es el día
+    // local completo y una fecha con hora se respeta tal cual.
+    const rango = filtroRangoFechas(fechaInicio, fechaFin);
+    if (rango) {
+      where.fecha = rango;
     }
 
     // Obtener historial de equipos
@@ -172,7 +164,7 @@ function generatePDF(historial: any[], headers: Record<string, string>) {
 
   doc.setFontSize(10);
   doc.setFont('helvetica', 'normal');
-  doc.text(`Generado: ${new Date().toLocaleString('es-CL')}`, pageWidth / 2, y, { align: 'center' });
+  doc.text(`Generado: ${formatearFechaHora(new Date())}`, pageWidth / 2, y, { align: 'center' });
   y += 10;
 
   doc.setFontSize(9);
@@ -196,7 +188,7 @@ function generatePDF(historial: any[], headers: Record<string, string>) {
     doc.setTextColor(255, 255, 255);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9);
-    doc.text(`${new Date(entry.fecha).toLocaleString('es-CL')} - ${entry.accion}`, margin + 2, y + 5);
+    doc.text(`${formatearFechaHora(entry.fecha)} - ${entry.accion}`, margin + 2, y + 5);
 
     y += 9;
     doc.setTextColor(0, 0, 0);

@@ -6,6 +6,8 @@
  * ruta y se vayan separando con el tiempo.
  */
 
+import { fechaParaNombreArchivo } from '@/lib/fechas';
+
 /**
  * Separador por defecto. En configuración regional chilena Excel espera `;`
  * como separador de lista; con `,` abre todo el registro en una sola celda.
@@ -126,14 +128,21 @@ export function resolveFormatoExport(searchParams: URLSearchParams): FormatoExpo
  * Nombre del archivo descargado: base, institución y fecha, por ejemplo
  * `reporte-tickets-inacap-2026-10-10.csv`. El slug viene de la base, así que
  * se filtra a lo que es seguro poner en una cabecera HTTP.
+ *
+ * La fecha es el día en hora de Chile, no el del proceso: con `toISOString()`
+ * un export de las 21:30 del 10 se bajaba nombrado `...-2026-10-11`.
+ *
+ * `ahora` existe para los tests, que necesitan un instante fijo; las rutas no
+ * lo pasan y se usa el reloj.
  */
 export function nombreArchivoExport(
   base: string,
   tenantSlug: string | null | undefined,
   formato: FormatoExport,
+  ahora: Date = new Date(),
 ): string {
   const slug = (tenantSlug ?? '').toLowerCase().replace(/[^a-z0-9-]/g, '');
-  const fecha = new Date().toISOString().split('T')[0];
+  const fecha = fechaParaNombreArchivo(ahora);
   return `${[base, slug, fecha].filter(Boolean).join('-')}.${EXTENSION_POR_FORMATO[formato]}`;
 }
 

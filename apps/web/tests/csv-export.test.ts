@@ -134,11 +134,25 @@ test('un parámetro presente pero vacío se trata como ausente, igual que antes'
 });
 
 test('el nombre del archivo lleva institución y fecha, y no rompe la cabecera', () => {
-  const hoy = new Date().toISOString().split('T')[0];
-  assert.equal(nombreArchivoExport('reporte-tickets', 'inacap', 'csv'), `reporte-tickets-inacap-${hoy}.csv`);
-  assert.equal(nombreArchivoExport('reporte-tickets', null, 'xlsx'), `reporte-tickets-${hoy}.xlsx`);
+  // Instante fijo: son las 21:30 del 10 en Chile, o sea las 00:30 del 11 en
+  // UTC. El nombre tiene que decir el 10, que es el día chileno.
+  const ahora = new Date('2026-10-11T00:30:00Z');
+  const hoy = '2026-10-10';
+  assert.equal(nombreArchivoExport('reporte-tickets', 'inacap', 'csv', ahora), `reporte-tickets-inacap-${hoy}.csv`);
+  assert.equal(nombreArchivoExport('reporte-tickets', null, 'xlsx', ahora), `reporte-tickets-${hoy}.xlsx`);
   // Nada que pueda cerrar el `filename="..."` sobrevive al armado.
-  assert.equal(nombreArchivoExport('reporte-tickets', 'in"ac ap', 'pdf'), `reporte-tickets-inacap-${hoy}.pdf`);
+  assert.equal(nombreArchivoExport('reporte-tickets', 'in"ac ap', 'pdf', ahora), `reporte-tickets-inacap-${hoy}.pdf`);
+  // Sin `ahora` usa el reloj, y el día sigue siendo el chileno: `en-CA` con la
+  // zona da el mismo `YYYY-MM-DD` sin pasar por el helper que se está probando.
+  // Se acepta el día de antes o el de después por si cae justo la medianoche.
+  const dias = [new Date(Date.now() - 1000), new Date(), new Date(Date.now() + 1000)].map((d) =>
+    new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(d),
+  );
+  const nombre = nombreArchivoExport('reporte-tickets', 'inacap', 'csv');
+  assert.ok(
+    dias.some((dia) => nombre === `reporte-tickets-inacap-${dia}.csv`),
+    `${nombre} no coincide con ninguno de ${dias.join(', ')}`,
+  );
 });
 
 const TICKET_DE_PRUEBA = {
@@ -193,6 +207,38 @@ test('las columnas de tipo y prioridad usan las etiquetas legibles compartidas',
   // debería pasar nunca; si pasa, la celda queda vacía y no rompe el archivo.
   assert.equal(valor({ ...TICKET_DE_PRUEBA, tipo: 'OTRA_COSA' }, 'Tipo'), '');
   assert.equal(valor({ ...TICKET_DE_PRUEBA, prioridad: null as never }, 'Prioridad'), '');
+});
+
+test('las fechas de las columnas salen en hora de Chile, no en la del proceso', () => {
+  // `2026-10-01T12:00:00Z` son las 09:00 en Chile; corriendo en UTC antes salía
+  // `01-10-2026, 12:00:00`. El detalle del formato se prueba en `fechas.test.ts`.
+  const [fila] = filasParaCsv(COLUMNAS_TICKETS, [TICKET_DE_PRUEBA]);
+  const headers = encabezados(COLUMNAS_TICKETS);
+  assert.equal(fila[headers.indexOf('Fecha Reporte')], '01-10-2026, 09:00:00');
+  assert.equal(fila[headers.indexOf('Fecha Actualización')], '02-10-2026, 09:00:00');
+  // Sin fecha de cierre sigue saliendo el `N/A` de siempre.
+  assert.equal(fila[headers.indexOf('Fecha Cierre')], 'N/A');
+});
+
+test('la fecha chilena llega igual al XLSX, leída del archivo', () => {
+  // Ida y vuelta sobre el libro real: el XLSX y el CSV salen de las mismas
+  // columnas, así que lo que se comprueba acá es que la celda viaja sin que
+  // SheetJS la reinterprete como fecha del proceso.
+  const headers = encabezados(COLUMNAS_TICKETS);
+  const ws = XLSX.utils.json_to_sheet(filasParaXlsx(COLUMNAS_TICKETS, [TICKET_DE_PRUEBA]), {
+    header: headers,
+  });
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Tickets');
+  const buffer = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+
+  const leido = XLSX.read(buffer, { type: 'buffer' });
+  const filas = XLSX.utils.sheet_to_json<string[]>(leido.Sheets[leido.SheetNames[0]], {
+    header: 1,
+    raw: true,
+    blankrows: false,
+  });
+  assert.equal(filas[1][headers.indexOf('Fecha Reporte')], '01-10-2026, 09:00:00');
 });
 
 test('una fila de ticket con comillas y saltos de línea queda en un registro bien formado', () => {
