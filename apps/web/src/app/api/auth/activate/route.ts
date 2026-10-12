@@ -62,7 +62,10 @@ export async function POST(request: NextRequest) {
       const before = current.user;
       const cas = await tx.usuario.updateMany({
         where: { tenantId: before.tenantId, id: before.id, version: before.version },
-        data: { emailVerificado: true, activo: true, authEpoch: { increment: 1 }, version: { increment: 1 } },
+        // `accountState` es lo único que gobierna el login (session.ts,
+        // config.ts); `activo` es legado pero se mantiene en espejo mientras
+        // algo lo siga leyendo (userScopes).
+        data: { emailVerificado: true, activo: true, accountState: 'ACTIVE', authEpoch: { increment: 1 }, version: { increment: 1 } },
       });
       if (cas.count !== 1) throw new ApiError(409, 'CONFLICT', 'El usuario fue modificado por otra operacion, reintente');
       const user = await tx.usuario.findUniqueOrThrow({ where: { tenantId_id: { tenantId: before.tenantId!, id: before.id } } });

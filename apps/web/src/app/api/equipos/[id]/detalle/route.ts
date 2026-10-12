@@ -49,10 +49,14 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       statusChanges: equipment.historial.filter((row) => row.accion.startsWith('CAMBIO_ESTADO')).length,
       reportedFailures: equipment.historial.filter((row) => row.estadoTecnicoNuevo === 'FALLA_REPORTADA').length,
       // El tile «Reparaciones» de la vista existía desde antes, pero la API
-      // nunca envió el dato. Son las veces que el equipo quedó REPARADO más las
-      // reparaciones que soporte anotó por su cuenta.
+      // nunca envió el dato. Son los items de ticket que llegaron a REPARADO
+      // (mark_resolved) para este equipo, más las reparaciones que soporte
+      // anotó por su cuenta. No se cuenta por `estadoTecnicoNuevo` del
+      // historial: ticket.close ya no normaliza el equipo pasando por
+      // 'REPARADO' (mark_resolved salta directo a 'OK'), así que ese valor
+      // transitorio deja de escribirse en el camino normal.
       repairs:
-        equipment.historial.filter((row) => row.estadoTecnicoNuevo === 'REPARADO').length +
+        equipment.ticketItems.filter((item) => item.estado === 'REPARADO').length +
         maintenance.filter((row) => row.clase === 'REPARACION').length,
       maintenanceCount: maintenance.length,
     } });

@@ -59,6 +59,7 @@ import { PATCH as setCredentialActive } from '../src/app/api/credenciales-docent
 import { userScopes, credentialScopes } from '../src/lib/api/realtime-events';
 import { GET as equipmentByQr } from '../src/app/api/equipos_api/qr/[code]/route';
 import { GET as equipmentHistory } from '../src/app/api/equipos/[id]/historial/route';
+import { GET as equipmentDetail } from '../src/app/api/equipos/[id]/detalle/route';
 import { GET as laboratoryDetail } from '../src/app/api/laboratorios/[id]/route';
 import { GET as ticketDetail } from '../src/app/api/tickets/[id]/route';
 import {
@@ -2805,6 +2806,101 @@ test('user and credential producers emit UserChanged/CredentialChanged with auth
     await prisma.credencialDocente.deleteMany({ where: { tenantId: { in: [tenant.id, foreignTenant.id] } } });
     await prisma.usuario.deleteMany({ where: { tenantId: { in: [tenant.id, foreignTenant.id] } } });
     await prisma.tenant.deleteMany({ where: { id: { in: [tenant.id, foreignTenant.id] } } });
+  }
+});
+
+test('LAST_ADMIN counts by accountState, not the legacy activo flag: a platform-disabled admin never counts as active', async () => {
+  // A platform-level disable (api/platform/institutions/[id]/admins/[userId]/state)
+  // only ever writes accountState — activo is legacy and that route never
+  // touches it, so a disabled admin can be left with activo:true forever.
+  // LAST_ADMIN must still refuse to leave the tenant with zero accountState
+  // ACTIVE admins, regardless of what activo says.
+  const suffix = `last-admin-${Date.now()}-${process.pid}`;
+  const tenant = await prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: suffix, nombre: suffix } });
+  const realAdmin = await prisma.usuario.create({ data: {
+    tenantId: tenant.id, email: `real-${suffix}@example.test`, nombre: 'Real admin', rut: `REAL-${suffix}`,
+    telefono: '50', rol: RolUsuario.ADMIN, activo: true, accountState: UserAccountState.ACTIVE, emailVerificado: true,
+    authCredential: { create: { passwordHash: 'integration-not-used' } },
+  } });
+  const platformDisabledAdmin = await prisma.usuario.create({ data: {
+    tenantId: tenant.id, email: `disabled-${suffix}@example.test`, nombre: 'Platform disabled admin', rut: `DIS-${suffix}`,
+    // activo stays true on purpose: the platform disable path never writes it.
+    telefono: '51', rol: RolUsuario.ADMIN, activo: true, accountState: UserAccountState.DISABLED, emailVerificado: true,
+    authCredential: { create: { passwordHash: 'integration-not-used' } },
+  } });
+  const session = await issueAccessSession({ kind: 'USER', id: realAdmin.id, tenantId: tenant.id, tenantAccessEpoch: 0, role: realAdmin.rol, authEpoch: realAdmin.authEpoch, email: realAdmin.email });
+  const request = (path: string, method: string, body: unknown) => new NextRequest(`http://localhost${path}`, {
+    method, headers: { authorization: `Bearer ${session.accessToken}`, 'content-type': 'application/json', 'idempotency-key': randomUUID() },
+    body: JSON.stringify(body),
+  });
+  try {
+    // platformDisabledAdmin never reaches the guard's count as "active" despite activo:true.
+    const degradeReal = await updateUser(request(`/api/usuarios/${realAdmin.id}`, 'PATCH', { rol: 'SOPORTE_TECNICO' }), { params: { id: realAdmin.id } });
+    assert.equal(degradeReal.status, 409);
+    assert.equal((await degradeReal.json()).error.code, 'LAST_ADMIN');
+    const deactivateReal = await updateUser(request(`/api/usuarios/${realAdmin.id}`, 'PATCH', { activo: false }), { params: { id: realAdmin.id } });
+    assert.equal(deactivateReal.status, 409);
+    assert.equal((await deactivateReal.json()).error.code, 'LAST_ADMIN');
+    // DELETE's own LAST_ADMIN guard uses the same accountState count (fixed
+    // alongside PATCH's), but exercising it with a real HTTP call needs a
+    // second distinct ADMIN actor to authenticate as — and any such actor is,
+    // by construction, itself accountState:ACTIVE, which makes the count 2
+    // and the deletion legitimately allowed. Deleting yourself is separately
+    // blocked by the self-delete guard before the count is ever reached. So
+    // there is no reachable request that exercises DELETE's branch without
+    // also being blocked by one of those two guards first; only the PATCH
+    // path above is driven through a real request.
+    assert.equal((await prisma.usuario.findUniqueOrThrow({ where: { id: realAdmin.id } })).rol, 'ADMIN');
+    assert.equal(await prisma.usuario.count({ where: { id: realAdmin.id } }), 1);
+  } finally {
+    await prisma.idempotencyRecord.deleteMany({ where: { principalId: realAdmin.id } });
+    await prisma.usuario.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.tenant.delete({ where: { id: tenant.id } });
+  }
+});
+
+test('equipos/[id]/detalle repairs counter rises on mark_resolved, independent of the transient estadoTecnico value', async () => {
+  const suffix = `repairs-tile-${Date.now()}-${process.pid}`;
+  const tenant = await prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: suffix, nombre: suffix } });
+  const support = await prisma.usuario.create({ data: {
+    tenantId: tenant.id, email: `repairs-${suffix}@example.test`, nombre: 'Repairs support', rut: `REP-${suffix}`,
+    telefono: '52', rol: RolUsuario.SOPORTE_TECNICO, activo: true, accountState: UserAccountState.ACTIVE, emailVerificado: true,
+    authCredential: { create: { passwordHash: 'integration-not-used' } },
+  } });
+  const type = await prisma.tipoEquipo.create({ data: { tenantId: tenant.id, nombre: `Repairs type ${suffix}` } });
+  const equipment = await prisma.equipo.create({ data: { tenantId: tenant.id, tipoId: type.id, codigoQR: `REPAIRS-${suffix}`, estadoTecnico: 'EN_REPARACION' } });
+  const ticket = await prisma.ticket.create({ data: { tenantId: tenant.id, titulo: 'Repairs tile', estado: 'EN_REVISION', asignadoA: support.id, asignadoANombre: support.nombre } });
+  const item = await prisma.ticketEquipoItem.create({ data: { tenantId: tenant.id, ticketId: ticket.id, equipoId: equipment.id, descripcionFalla: 'Broken', estado: 'EN_REVISION' } });
+  const session = await issueAccessSession({ kind: 'USER', id: support.id, tenantId: tenant.id, tenantAccessEpoch: 0, role: support.rol, authEpoch: support.authEpoch, email: support.email });
+  const detailRequest = () => new NextRequest(`http://localhost/api/equipos/${equipment.id}/detalle`, { headers: { authorization: `Bearer ${session.accessToken}` } });
+  try {
+    const before = await (await equipmentDetail(detailRequest(), { params: { id: String(equipment.id) } })).json();
+    assert.equal(before.data.statistics.repairs, 0);
+
+    const resolve = await updateTicketItem(new NextRequest(`http://localhost/api/tickets/items/${item.id}`, {
+      method: 'PATCH', headers: { authorization: `Bearer ${session.accessToken}`, 'content-type': 'application/json', 'idempotency-key': randomUUID() },
+      body: JSON.stringify({ action: 'mark_resolved', notasTecnico: 'Fixed' }),
+    }), { params: { id: String(item.id) } });
+    assert.equal(resolve.status, 200);
+    // mark_resolved normalizes the equipo straight to OK (ticket.close no
+    // longer touches it); the repairs tile must not depend on the equipo
+    // ever sitting in the transient 'REPARADO' estadoTecnico.
+    assert.equal((await prisma.equipo.findUniqueOrThrow({ where: { id: equipment.id } })).estadoTecnico, 'OK');
+
+    const after = await (await equipmentDetail(detailRequest(), { params: { id: String(equipment.id) } })).json();
+    assert.equal(after.data.statistics.repairs, 1);
+  } finally {
+    await prisma.eventDelivery.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.domainEvent.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.auditLog.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.idempotencyRecord.deleteMany({ where: { principalId: support.id } });
+    await prisma.ticketEquipoItem.delete({ where: { id: item.id } });
+    await prisma.ticket.delete({ where: { id: ticket.id } });
+    await prisma.historialEquipo.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.equipo.delete({ where: { id: equipment.id } });
+    await prisma.tipoEquipo.delete({ where: { id: type.id } });
+    await prisma.usuario.delete({ where: { id: support.id } });
+    await prisma.tenant.delete({ where: { id: tenant.id } });
   }
 });
 

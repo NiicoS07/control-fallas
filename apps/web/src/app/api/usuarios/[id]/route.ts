@@ -66,9 +66,10 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
       body,
       execute: async (tx, context) => {
         const current = await tx.usuario.findUniqueOrThrow({ where: { tenantId_id: { tenantId: user.tenantId!, id: user.id } } });
+        const nextAccountState = typeof body.activo === 'boolean' ? (body.activo ? 'ACTIVE' as const : 'DISABLED' as const) : undefined;
         const changesAuthorization =
           (body.rol !== undefined && body.rol !== current.rol) ||
-          (body.activo !== undefined && body.activo !== current.activo);
+          (nextAccountState !== undefined && nextAccountState !== current.accountState);
         const losesAdmin =
           current.rol === RolUsuario.ADMIN &&
           ((body.rol !== undefined && body.rol !== RolUsuario.ADMIN) || body.activo === false);
@@ -78,7 +79,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
             throw new ApiError(409, 'PRIMARY_ADMIN_REQUIRED', 'No se puede modificar al administrador principal, reasigna primero');
           }
           const activeAdmins = await tx.usuario.count({
-            where: { tenantId: current.tenantId, rol: RolUsuario.ADMIN, activo: true },
+            where: { tenantId: current.tenantId, rol: RolUsuario.ADMIN, accountState: 'ACTIVE' },
           });
           if (activeAdmins <= 1) throw new ApiError(409, 'LAST_ADMIN', 'No se puede degradar al ultimo admin');
         }
@@ -99,7 +100,11 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
             ...(body.apellido === null || typeof body.apellido === 'string' ? { apellido: body.apellido } : {}),
             ...(typeof body.telefono === 'string' ? { telefono: body.telefono.trim() } : {}),
             ...(body.rol ? { rol: body.rol as RolUsuario } : {}),
-            ...(typeof body.activo === 'boolean' ? { activo: body.activo } : {}),
+            // `accountState` es lo único que gobierna login (session.ts,
+            // config.ts); `activo` es legado (prisma/schema.prisma) pero
+            // todavía lo lee `userScopes`/`leavesActiveSupport` en este mismo
+            // archivo, así que se escriben ambos en espejo.
+            ...(typeof body.activo === 'boolean' ? { activo: body.activo, accountState: body.activo ? 'ACTIVE' : 'DISABLED' } : {}),
             ...(changesAuthorization ? { authEpoch: { increment: 1 } } : {}),
             version: { increment: 1 },
           },
@@ -169,9 +174,9 @@ export async function DELETE(request: NextRequest, { params }: { params: { id: s
             throw new ApiError(409, 'PRIMARY_ADMIN_REQUIRED', 'No se puede eliminar al administrador principal, reasigna primero');
           }
         }
-        if (current.rol === RolUsuario.ADMIN && current.activo) {
+        if (current.rol === RolUsuario.ADMIN && current.accountState === 'ACTIVE') {
           const activeAdmins = await tx.usuario.count({
-            where: { tenantId: current.tenantId, rol: RolUsuario.ADMIN, activo: true },
+            where: { tenantId: current.tenantId, rol: RolUsuario.ADMIN, accountState: 'ACTIVE' },
           });
           if (activeAdmins <= 1) throw new ApiError(409, 'LAST_ADMIN', 'No se puede eliminar al ultimo admin');
         }
