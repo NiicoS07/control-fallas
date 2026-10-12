@@ -884,11 +884,11 @@ model RegistroMantencion {
   autorId     String
   autorNombre String
 
-  /// Ticket de origen, cuando la mantención salió de un reporte. Es una
-  /// columna suelta a propósito, sin FK hacia `Ticket`: la validación de que
-  /// el ticket existe y es del mismo tenant vive en la API. Se agregará la
-  /// relación cuando se pueda tocar el modelo `Ticket`.
+  /// Ticket de origen, cuando la mantención salió de un reporte. `SetNull`
+  /// porque borrar el ticket no debe borrar el registro de mantención: el
+  /// trabajo ya se hizo y queda anotado, sólo pierde el enlace al reporte.
   ticketId Int?
+  ticket   Ticket? @relation(fields: [tenantId, ticketId], references: [tenantId, id], onDelete: SetNull)
 
   version   Int      @default(1)
   createdAt DateTime @default(now())
@@ -991,9 +991,10 @@ model Ticket {
   fechaCierre        DateTime?
 
   // Relaciones
-  itemsEquipo TicketEquipoItem[] // Equipos con sus fallas específicas
-  comentarios ComentarioTicket[]
-  reaperturas TicketReapertura[] // Historial de reaperturas del ticket
+  itemsEquipo         TicketEquipoItem[] // Equipos con sus fallas específicas
+  comentarios         ComentarioTicket[]
+  reaperturas         TicketReapertura[] // Historial de reaperturas del ticket
+  registrosMantencion RegistroMantencion[] // Mantenciones que salieron de este reporte (RF040)
 
   // Auditoría
   version   Int      @default(1)

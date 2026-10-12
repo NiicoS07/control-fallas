@@ -10,8 +10,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { inicioDeDiaChile, inicioDelDiaSiguienteChile, mesChileno } from '../src/lib/api/dia-chile';
-import { parseClase, parseOptionalClase, parseRango } from '../src/lib/api/maintenance-command';
+import { inicioDeDia as inicioDeDiaChile, inicioDelDiaSiguiente as inicioDelDiaSiguienteChile } from '../src/lib/fechas';
+import { mesChileno, parseClase, parseOptionalClase, parseRango } from '../src/lib/api/maintenance-command';
 import { ApiError } from '../src/lib/api/rest';
 
 /** El día chileno de un instante, leído con `Intl` y no con la zona del proceso. */

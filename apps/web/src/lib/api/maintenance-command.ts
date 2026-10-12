@@ -1,5 +1,5 @@
 import { ClaseMantencion, Prisma } from '@prisma/client';
-import { inicioDeDiaChile, inicioDelDiaSiguienteChile } from './dia-chile';
+import { FECHA_INVALIDA, diaLocal, inicioDeDia, inicioDelDiaSiguiente, primerDiaDelMes } from '@/lib/fechas';
 import { ApiError } from './rest';
 import type { AuthenticatedPrincipal } from '@/lib/auth/session';
 
@@ -119,12 +119,12 @@ export function parseRango(search: URLSearchParams): { gte?: Date; lt?: Date } {
   const desde = search.get('fechaInicio');
   const hasta = search.get('fechaFin');
   if (desde) {
-    const inicio = inicioDeDiaChile(desde);
+    const inicio = inicioDeDia(desde);
     if (!inicio) throw new ApiError(400, 'BAD_REQUEST', 'fechaInicio invalida');
     rango.gte = inicio;
   }
   if (hasta) {
-    const finExclusivo = inicioDelDiaSiguienteChile(hasta);
+    const finExclusivo = inicioDelDiaSiguiente(hasta);
     if (!finExclusivo) throw new ApiError(400, 'BAD_REQUEST', 'fechaFin invalida');
     rango.lt = finExclusivo;
   }
@@ -134,6 +134,20 @@ export function parseRango(search: URLSearchParams): { gte?: Date; lt?: Date } {
     throw new ApiError(400, 'BAD_REQUEST', 'fechaInicio no puede ser posterior a fechaFin');
   }
   return rango;
+}
+
+/**
+ * El mes chileno de un instante, como `2026-10`. Compuesto desde `lib/fechas`:
+ * `diaLocal` ya resuelve la zona, y `primerDiaDelMes` lo lleva al día 1 antes
+ * de recortar a `YYYY-MM`. El agrupado por mes del resumen tiene el mismo
+ * problema que el rango: con `getFullYear()`/`getMonth()` una mantención de
+ * las 22:00 del 31 de octubre chileno cae en noviembre si el proceso corre en
+ * UTC.
+ */
+export function mesChileno(instante: Date): string {
+  const dia = diaLocal(instante);
+  if (dia === FECHA_INVALIDA) return 'fecha-invalida';
+  return primerDiaDelMes(dia).slice(0, 7);
 }
 
 /** Filtros compartidos por la lista y por el endpoint de agregados del panel. */
@@ -197,8 +211,10 @@ export async function resolveReferencias(
   }
 
   if (input.ticketId !== null) {
-    // `RegistroMantencion.ticketId` no tiene FK (el modelo `Ticket` no se
-    // toca en este ticket), así que la existencia se verifica acá.
+    // Mismo patrón que categoria/laboratorio/equipo: la FK por sí sola daría
+    // un error crudo de Postgres ante un ticket inexistente o de otro
+    // tenant; este `findFirst` lo convierte en un 404 limpio antes de llegar
+    // al `create`/`update`.
     const ticket = await tx.ticket.findFirst({ where: { tenantId, id: input.ticketId }, select: { id: true } });
     if (!ticket) throw new ApiError(404, 'NOT_FOUND', 'Ticket no encontrado');
   }

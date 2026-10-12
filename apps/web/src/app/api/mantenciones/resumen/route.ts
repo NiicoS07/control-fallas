@@ -1,7 +1,6 @@
 import { NextRequest } from 'next/server';
 import { ClaseMantencion } from '@prisma/client';
-import { mesChileno } from '@/lib/api/dia-chile';
-import { registroWhere } from '@/lib/api/maintenance-command';
+import { mesChileno, registroWhere } from '@/lib/api/maintenance-command';
 import { jsonError, jsonSuccess, toApiError } from '@/lib/api/rest';
 import { authorize, requireTenant } from '@/lib/auth/authorize';
 import { authenticateRequest } from '@/lib/auth/session';
