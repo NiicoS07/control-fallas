@@ -61,8 +61,10 @@ export default function TarjetaTicket({
       aria-label={`Ticket #${tarjeta.id}: ${tarjeta.titulo}`}
       onClick={() => onAbrir(tarjeta.id)}
       onKeyDown={(e) => {
-        // `useDraggable` ya pone el teclado al servicio del arrastre con
-        // espacio y flechas; Enter queda libre para abrir el detalle.
+        // El arrastre con teclado lo da el `KeyboardSensor` que registra el
+        // tablero (espacio levanta y suelta, las flechas cambian de columna);
+        // lo que `useDraggable` aporta son los atributos ARIA que lo anuncian.
+        // Enter queda libre para abrir el detalle.
         if (e.key === "Enter") {
           e.preventDefault();
           onAbrir(tarjeta.id);

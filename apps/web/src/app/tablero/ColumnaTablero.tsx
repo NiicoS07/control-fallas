@@ -1,7 +1,7 @@
 "use client";
 
 import { useDroppable } from "@dnd-kit/core";
-import { ESTADO_LABEL, type EstadoTablero } from "@/lib/tablero/transiciones";
+import { ESTADO_LABEL, ESTADOS_TERMINALES, type EstadoTablero } from "@/lib/tablero/transiciones";
 
 /**
  * Una columna del tablero: la zona donde se suelta una tarjeta.
@@ -31,6 +31,7 @@ export default function ColumnaTablero({
   const { isOver, setNodeRef } = useDroppable({ id: estado });
   const resaltada = hayArrastre && aceptaArrastre;
   const descartada = hayArrastre && !aceptaArrastre;
+  const terminal = ESTADOS_TERMINALES.includes(estado);
 
   return (
     <section
@@ -62,7 +63,10 @@ export default function ColumnaTablero({
         )}
         {recortada && (
           <p className="px-1 pt-1 text-center text-[0.7rem] text-gray-400 dark:text-gray-500">
-            Se muestran los {mostradas} más recientes de {total}.
+            {/* El recorte sigue el orden de la columna, y las dos columnas no
+                se ordenan igual: en las abiertas manda la prioridad, así que
+                lo que queda a la vista es lo más urgente, no lo más reciente. */}
+            Se muestran los {mostradas} más {terminal ? "recientes" : "urgentes"} de {total}.
           </p>
         )}
       </div>

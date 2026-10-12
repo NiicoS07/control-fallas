@@ -61,9 +61,63 @@ export default function ModalTransicion({
   const copy = COPY[dato];
   const [texto, setTexto] = useState("");
   const campo = useRef<HTMLTextAreaElement>(null);
+  const dialogo = useRef<HTMLDivElement>(null);
+  /** Para devolver el foco a la tarjeta al cerrar. */
+  const foco = useRef<Element | null>(null);
 
   useEffect(() => {
+    foco.current = document.activeElement;
     campo.current?.focus();
+    return () => {
+      const volver = foco.current;
+      if (volver instanceof HTMLElement && document.contains(volver)) volver.focus();
+    };
+  }, []);
+
+  // Escape va en `document` y no en el div del diálogo: colgado del div deja de
+  // funcionar en cuanto el foco sale de ahí, que es justo cuando más se
+  // necesita. El `onCancelar` se lee de una ref para no reenganchar el
+  // listener en cada render.
+  const cancelarRef = useRef(onCancelar);
+  cancelarRef.current = onCancelar;
+  const enCursoRef = useRef(enCurso);
+  enCursoRef.current = enCurso;
+
+  useEffect(() => {
+    const alPulsar = (evento: KeyboardEvent) => {
+      if (evento.key === "Escape") {
+        if (enCursoRef.current) return;
+        evento.preventDefault();
+        cancelarRef.current();
+        return;
+      }
+      if (evento.key !== "Tab") return;
+      // Trampa de foco: con el fondo todavía en el DOM, sin esto el Tab se
+      // escapa al tablero y desde ahí ya nada vuelve al diálogo.
+      const caja = dialogo.current;
+      if (!caja) return;
+      const enfocables = Array.from(
+        caja.querySelectorAll<HTMLElement>("button, textarea, input, select, a[href], [tabindex]:not([tabindex='-1'])"),
+      ).filter((elemento) => !elemento.hasAttribute("disabled"));
+      if (!enfocables.length) return;
+      const primero = enfocables[0];
+      const ultimo = enfocables[enfocables.length - 1];
+      const activo = document.activeElement;
+      if (!caja.contains(activo)) {
+        evento.preventDefault();
+        primero.focus();
+        return;
+      }
+      if (evento.shiftKey && activo === primero) {
+        evento.preventDefault();
+        ultimo.focus();
+      } else if (!evento.shiftKey && activo === ultimo) {
+        evento.preventDefault();
+        primero.focus();
+      }
+    };
+    document.addEventListener("keydown", alPulsar, true);
+    return () => document.removeEventListener("keydown", alPulsar, true);
   }, []);
 
   const falta = copy.obligatorio && !texto.trim();
@@ -74,11 +128,12 @@ export default function ModalTransicion({
       role="dialog"
       aria-modal="true"
       aria-labelledby="modal-transicion-titulo"
-      onKeyDown={(e) => {
-        if (e.key === "Escape" && !enCurso) onCancelar();
-      }}
+      aria-describedby="modal-transicion-descripcion"
     >
-      <div className="w-full max-w-md rounded-xl border border-gray-200/80 bg-white dark:border-zinc-700/60 dark:bg-zinc-800">
+      <div
+        ref={dialogo}
+        className="w-full max-w-md rounded-xl border border-gray-200/80 bg-white dark:border-zinc-700/60 dark:bg-zinc-800"
+      >
         <div className="border-b border-gray-200/80 px-5 py-4 dark:border-zinc-700/60">
           <h3
             id="modal-transicion-titulo"
@@ -89,7 +144,9 @@ export default function ModalTransicion({
         </div>
 
         <div className="space-y-3 px-5 py-4">
-          <p className="text-sm text-gray-600 dark:text-gray-300">{copy.descripcion(tarjeta)}</p>
+          <p id="modal-transicion-descripcion" className="text-sm text-gray-600 dark:text-gray-300">
+            {copy.descripcion(tarjeta)}
+          </p>
           <div>
             <label
               htmlFor="modal-transicion-texto"

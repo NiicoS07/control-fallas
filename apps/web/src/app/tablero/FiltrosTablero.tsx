@@ -2,30 +2,13 @@
 
 import { RefreshCw, X } from "lucide-react";
 import { PRIORIDAD_LABEL, TIPO_REPORTE_LABEL } from "@/components/ui/ClasificacionTicket";
+import { hayFiltro, type FiltrosTablero } from "@/lib/tablero/filtros";
 
 /**
- * Barra de filtros del tablero. No guarda estado: los valores viven en la URL
- * (los maneja el tablero), así una vista filtrada se puede compartir o
- * recargar y sigue siendo la misma.
+ * Barra de filtros del tablero. No guarda estado ni valida nada: los valores
+ * viven en la URL y los normaliza `lib/tablero/filtros` antes de llegar acá,
+ * así lo que muestra cada control es siempre un valor que existe de verdad.
  */
-
-export type FiltrosTablero = {
-  tipo: string;
-  prioridad: string;
-  espacio: string;
-  desde: string;
-  hasta: string;
-  soloMios: boolean;
-};
-
-export const FILTROS_VACIOS: FiltrosTablero = {
-  tipo: "",
-  prioridad: "",
-  espacio: "",
-  desde: "",
-  hasta: "",
-  soloMios: false,
-};
 
 export type OpcionEspacio = { valor: string; etiqueta: string };
 
@@ -49,13 +32,7 @@ export default function FiltrosTablero({
   onLimpiar: () => void;
   onRecargar: () => void;
 }) {
-  const hayFiltro =
-    !!filtros.tipo ||
-    !!filtros.prioridad ||
-    !!filtros.espacio ||
-    !!filtros.desde ||
-    !!filtros.hasta ||
-    filtros.soloMios;
+  const filtrado = hayFiltro(filtros);
 
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-200/70 bg-gray-50/80 px-3 py-2.5 dark:border-zinc-700/50 dark:bg-zinc-900/50">
@@ -134,7 +111,7 @@ export default function FiltrosTablero({
       )}
 
       <div className="ml-auto flex items-center gap-1.5">
-        {hayFiltro && (
+        {filtrado && (
           <button
             type="button"
             onClick={onLimpiar}

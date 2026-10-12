@@ -6,20 +6,31 @@ import { useSession } from "next-auth/react";
 import {
   DndContext,
   DragOverlay,
+  KeyboardSensor,
   MouseSensor,
   TouchSensor,
+  closestCenter,
   pointerWithin,
   useSensor,
   useSensors,
+  type Announcements,
+  type CollisionDetection,
   type DragEndEvent,
   type DragStartEvent,
+  type KeyboardCoordinateGetter,
+  type ScreenReaderInstructions,
 } from "@dnd-kit/core";
 import { restrictToWindowEdges } from "@dnd-kit/modifiers";
 import { AlertCircle, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch, apiJson } from "@/lib/api/client";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
-import { PrioridadBadge, TipoReporteBadge, type PrioridadTicket } from "@/components/ui/ClasificacionTicket";
+import {
+  PRIORIDAD_LABEL,
+  PrioridadBadge,
+  TipoReporteBadge,
+  type PrioridadTicket,
+} from "@/components/ui/ClasificacionTicket";
 import {
   columnasDestino,
   ESTADO_LABEL,
@@ -32,8 +43,16 @@ import {
   type RolTablero,
   type TarjetaTablero,
 } from "@/lib/tablero/transiciones";
+import { desplazamientoVecina, type RectColumna } from "@/lib/tablero/teclado";
+import {
+  aConsulta,
+  FILTROS_VACIOS,
+  listarDescartados,
+  normalizarFiltros,
+  type FiltrosTablero as Filtros,
+} from "@/lib/tablero/filtros";
 import ColumnaTablero from "./ColumnaTablero";
-import FiltrosTablero, { FILTROS_VACIOS, type FiltrosTablero as Filtros, type OpcionEspacio } from "./FiltrosTablero";
+import FiltrosTablero, { type OpcionEspacio } from "./FiltrosTablero";
 import ModalTransicion from "./ModalTransicion";
 import TarjetaTicket from "./TarjetaTicket";
 
@@ -80,27 +99,46 @@ const COLUMNAS_VACIAS: ColumnaApi[] = ESTADOS_TABLERO.map((estado) => ({
   recortada: false,
 }));
 
-function leerFiltros(params: URLSearchParams): Filtros {
-  return {
-    tipo: params.get("tipo") ?? "",
-    prioridad: params.get("prioridad") ?? "",
-    espacio: params.get("espacio") ?? "",
-    desde: params.get("desde") ?? "",
-    hasta: params.get("hasta") ?? "",
-    soloMios: params.get("soloMios") === "1",
-  };
-}
+/**
+ * Adaptador entre el `KeyboardSensor` y `desplazamientoVecina`: junta los
+ * rectángulos de las columnas y traduce el desplazamiento a coordenadas.
+ *
+ * Arriba y abajo no hacen nada a propósito: dentro de una columna el orden lo
+ * fija la prioridad y no se reordena a mano (está fuera del alcance de RF041).
+ */
+const coordenadasTeclado: KeyboardCoordinateGetter = (evento, { currentCoordinates, context }) => {
+  const paso = evento.code === "ArrowRight" ? 1 : evento.code === "ArrowLeft" ? -1 : 0;
+  if (!paso) return undefined;
 
-function aConsulta(filtros: Filtros): string {
-  const params = new URLSearchParams();
-  if (filtros.tipo) params.set("tipo", filtros.tipo);
-  if (filtros.prioridad) params.set("prioridad", filtros.prioridad);
-  if (filtros.espacio) params.set("espacio", filtros.espacio);
-  if (filtros.desde) params.set("desde", filtros.desde);
-  if (filtros.hasta) params.set("hasta", filtros.hasta);
-  if (filtros.soloMios) params.set("soloMios", "1");
-  return params.toString();
-}
+  const columnas = ESTADOS_TABLERO.map((estado, indice) => {
+    const rect = context.droppableContainers.get(estado)?.rect.current;
+    return rect ? { indice, left: rect.left, width: rect.width } : null;
+  }).filter((columna): columna is RectColumna => columna !== null);
+
+  const desplazamiento = desplazamientoVecina({
+    xTarjeta: currentCoordinates.x,
+    anchoTarjeta: context.active?.rect.current.initial?.width ?? 0,
+    columnas,
+    paso,
+  });
+  if (desplazamiento === null) return undefined;
+  return { ...currentCoordinates, x: currentCoordinates.x + desplazamiento };
+};
+
+/**
+ * `pointerWithin` es lo más preciso con el mouse, pero necesita un puntero: con
+ * el teclado no hay ninguno y devolvería siempre vacío, así que ahí se cae a
+ * `closestCenter`, que trabaja sobre el rectángulo desplazado.
+ */
+const detectarColision: CollisionDetection = (args) => {
+  const porPuntero = pointerWithin(args);
+  return porPuntero.length > 0 ? porPuntero : closestCenter(args);
+};
+
+const INSTRUCCIONES_LECTOR: ScreenReaderInstructions = {
+  draggable:
+    "Para levantar la tarjeta, pulsa la barra espaciadora. Con las flechas izquierda y derecha la mueves de columna, con espacio la sueltas y con Escape cancelas. Pulsa Enter para abrir el detalle del ticket.",
+};
 
 /** Mueve una tarjeta de columna sin esperar a la API. */
 function aplicarMovimiento(
@@ -158,7 +196,10 @@ export default function TableroReportes() {
   const rol: RolTablero | null =
     usuario?.rol === "ADMIN" || usuario?.rol === "SOPORTE_TECNICO" ? usuario.rol : null;
 
-  const filtros = useMemo(() => leerFiltros(new URLSearchParams(searchParams.toString())), [searchParams]);
+  const { filtros, descartados } = useMemo(
+    () => normalizarFiltros(new URLSearchParams(searchParams.toString())),
+    [searchParams],
+  );
   const consulta = useMemo(() => aConsulta(filtros), [filtros]);
 
   const [columnas, setColumnas] = useState<ColumnaApi[]>(COLUMNAS_VACIAS);
@@ -168,17 +209,36 @@ export default function TableroReportes() {
   const [error, setError] = useState<string | null>(null);
   const [arrastrada, setArrastrada] = useState<TarjetaTablero | null>(null);
   const [pendiente, setPendiente] = useState<Pendiente | null>(null);
-  const [enCurso, setEnCurso] = useState<number | null>(null);
+  // Dos cosas distintas, dos estados: el ticket cuya transición está en vuelo y
+  // el ticket cuya prioridad está en vuelo. Con un solo campo, cerrar un ticket
+  // deshabilitaba su `<select>` de prioridad como si se estuviera repriorizando,
+  // y volvía no arrastrables todas las demás tarjetas.
+  const [comandoEnCurso, setComandoEnCurso] = useState<number | null>(null);
+  const [prioridadEnCurso, setPrioridadEnCurso] = useState<number | null>(null);
+  /** Lo último que pasó, para el lector de pantalla (los `toast` no le llegan). */
+  const [aviso, setAviso] = useState("");
 
   // Mientras se arrastra, se ejecuta un comando o está abierto el modal, el
   // tablero no se puede redibujar debajo del usuario.
-  const ocupado = arrastrada !== null || pendiente !== null || enCurso !== null;
+  const ocupado =
+    arrastrada !== null || pendiente !== null || comandoEnCurso !== null || prioridadEnCurso !== null;
   const ocupadoRef = useRef(ocupado);
   ocupadoRef.current = ocupado;
   const recargaDiferida = useRef(false);
+  /**
+   * Número de la última petición disparada. `cargar` se llama desde tres lados
+   * —montaje y cambio de filtro, tiempo real, y el final de un comando— que
+   * pueden solaparse, y las respuestas no vuelven en orden. Sin este sello, un
+   * GET viejo que llega tarde pinta sus columnas encima de las del filtro
+   * nuevo: el tablero termina mostrando datos que no corresponden a lo que
+   * dicen los controles ni la URL, y nada avisa.
+   */
+  const peticion = useRef(0);
 
   const cargar = useCallback(
     async (silencioso: boolean) => {
+      const sello = ++peticion.current;
+      const vigente = () => sello === peticion.current;
       if (silencioso) setRecargando(true);
       else setCargando(true);
       try {
@@ -186,21 +246,54 @@ export default function TableroReportes() {
           `/api/tickets/tablero${consulta ? `?${consulta}` : ""}`,
           { cache: "no-store" },
         );
+        if (!vigente()) return;
         setColumnas(datos.columnas);
         setError(null);
       } catch (err: unknown) {
+        if (!vigente()) return;
         setError(err instanceof Error ? err.message : "No se pudo cargar el tablero");
       } finally {
-        setCargando(false);
-        setRecargando(false);
+        // Solo la petición vigente apaga los indicadores: si los apagara una
+        // que llegó tarde, el spinner se iría mientras la buena sigue en vuelo.
+        if (vigente()) {
+          setCargando(false);
+          setRecargando(false);
+        }
       }
     },
     [consulta],
   );
 
-  useEffect(() => {
-    cargar(false);
+  /**
+   * Pide una recarga, o la anota si el tablero está ocupado. Todas las recargas
+   * que no son del usuario pasan por acá, así nunca salen dos a la vez: al
+   * terminar un comando el tablero todavía está ocupado, así que esta queda
+   * anotada y la dispara una sola vez el efecto de más abajo.
+   */
+  const pedirRecarga = useCallback(() => {
+    if (ocupadoRef.current) {
+      recargaDiferida.current = true;
+      return;
+    }
+    void cargar(true);
   }, [cargar]);
+
+  useEffect(() => {
+    void cargar(false);
+  }, [cargar]);
+
+  // Un filtro imposible en la URL se ignora al leerlo; acá además se limpia la
+  // URL, para que el error no vuelva en cada cambio y la dirección diga la
+  // verdad. Va con `replace` porque es una corrección, no una navegación.
+  useEffect(() => {
+    if (!descartados.length) return;
+    const limpia = aConsulta(filtros);
+    router.replace(limpia ? `/tablero?${limpia}` : "/tablero", { scroll: false });
+    const nombres = listarDescartados(descartados);
+    const mensaje = `Se ignoró un filtro inválido en la dirección: ${nombres}.`;
+    toast.warning(mensaje);
+    setAviso(mensaje);
+  }, [descartados, filtros, router]);
 
   // Las salas del filtro no dependen de los filtros, así que se piden una vez.
   useEffect(() => {
@@ -228,31 +321,36 @@ export default function TableroReportes() {
   }, []);
 
   useRealtimeSync("tickets-updated", () => {
-    if (ocupadoRef.current) {
-      recargaDiferida.current = true;
-      return;
-    }
-    cargar(true);
+    pedirRecarga();
   });
 
   useEffect(() => {
     if (!ocupado && recargaDiferida.current) {
       recargaDiferida.current = false;
-      cargar(true);
+      void cargar(true);
     }
   }, [ocupado, cargar]);
 
+  // `push` y no `replace`: quien apila tres filtros y pulsa atrás espera
+  // deshacer el último, no salir del tablero. Los `type="date"` solo emiten
+  // `change` con la fecha completa, así que esto no inunda el historial.
   const cambiarFiltros = useCallback(
     (cambio: Partial<Filtros>) => {
       const siguiente = aConsulta({ ...filtros, ...cambio });
-      router.replace(siguiente ? `/tablero?${siguiente}` : "/tablero", { scroll: false });
+      router.push(siguiente ? `/tablero?${siguiente}` : "/tablero", { scroll: false });
     },
     [filtros, router],
   );
 
   const mouseSensor = useSensor(MouseSensor, { activationConstraint: { distance: 6 } });
   const touchSensor = useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 6 } });
-  const sensors = useSensors(mouseSensor, touchSensor);
+  // Solo espacio levanta y suelta: Enter se deja libre para abrir el detalle,
+  // que es lo que la tarjeta hace con Enter desde el principio.
+  const keyboardSensor = useSensor(KeyboardSensor, {
+    keyboardCodes: { start: ["Space"], cancel: ["Escape"], end: ["Space"] },
+    coordinateGetter: coordenadasTeclado,
+  });
+  const sensors = useSensors(mouseSensor, touchSensor, keyboardSensor);
 
   /** Las columnas que aceptarían la tarjeta que se está arrastrando. */
   const destinos = useMemo(() => {
@@ -272,11 +370,24 @@ export default function TableroReportes() {
     return cuerpo;
   }, []);
 
+  /**
+   * Avisa por los dos canales a la vez: el `toast`, que se ve, y la región
+   * `aria-live`, que se oye. Los `toast` de sonner no llegan al lector de
+   * pantalla, así que sin esto el resultado real de un arrastre —se movió, la
+   * API lo rechazó— era justo lo único que no se anunciaba.
+   */
+  const avisar = useCallback((tono: "exito" | "atencion" | "error", mensaje: string) => {
+    if (tono === "exito") toast.success(mensaje);
+    else if (tono === "atencion") toast.warning(mensaje);
+    else toast.error(mensaje);
+    setAviso(mensaje);
+  }, []);
+
   const ejecutar = useCallback(
     async (tarjeta: TarjetaTablero, hacia: EstadoTablero, comando: ComandoTransicion, texto: string) => {
       const foto = columnas;
       setColumnas(aplicarMovimiento(columnas, tarjeta, hacia));
-      setEnCurso(tarjeta.id);
+      setComandoEnCurso(tarjeta.id);
       try {
         const cuerpo = cuerpoDelComando(comando, texto);
         const response = await apiFetch(`/api/tickets/${tarjeta.id}/${comando.comando}`, {
@@ -299,25 +410,30 @@ export default function TableroReportes() {
         setPendiente(null);
         if (aplicado && aplicado !== hacia) {
           setColumnas(foto);
-          toast.warning(
+          avisar(
+            "atencion",
             `El ticket #${tarjeta.id} sigue en ${ESTADO_LABEL[aplicado]}: el comando no cambió su estado.`,
           );
           return;
         }
-        toast.success(`Ticket #${tarjeta.id} en ${ESTADO_LABEL[hacia]}.`);
+        avisar("exito", `${tarjeta.titulo} quedó en ${ESTADO_LABEL[hacia]}.`);
       } catch (err: unknown) {
         // El modal queda abierto a propósito si falló: puede ser algo que el
         // usuario corrige y reintenta sin volver a arrastrar.
         setColumnas(foto);
-        toast.error(err instanceof Error ? err.message : `No se pudo ${comando.etiqueta.toLowerCase()}`);
+        avisar(
+          "error",
+          err instanceof Error ? err.message : `No se pudo ${comando.etiqueta.toLowerCase()}`,
+        );
       } finally {
-        setEnCurso(null);
+        setComandoEnCurso(null);
         // La respuesta trae el ticket, pero no los totales ni el orden del
-        // resto de las columnas: la foto buena la tiene el servidor.
-        cargar(true);
+        // resto de las columnas: la foto buena la tiene el servidor. Pasa por
+        // `pedirRecarga` para no salir junto con la recarga diferida.
+        pedirRecarga();
       }
     },
-    [columnas, cuerpoDelComando, cargar],
+    [columnas, cuerpoDelComando, pedirRecarga, avisar],
   );
 
   const onDragStart = useCallback((evento: DragStartEvent) => {
@@ -346,7 +462,7 @@ export default function TableroReportes() {
       if (!transicion.permitida) {
         // Un movimiento que no corresponde no es un error del sistema: se
         // explica por dónde sí se hace y la tarjeta se queda donde estaba.
-        toast.warning(transicion.motivo);
+        avisar("atencion", transicion.motivo);
         return;
       }
       if (transicion.comando.pide) {
@@ -355,7 +471,7 @@ export default function TableroReportes() {
       }
       void ejecutar(tarjeta, hacia, transicion.comando, "");
     },
-    [ejecutar, rol, usuarioId],
+    [ejecutar, rol, usuarioId, avisar],
   );
 
   const cambiarPrioridad = useCallback(
@@ -363,7 +479,7 @@ export default function TableroReportes() {
       if (prioridad === tarjeta.prioridad) return;
       const foto = columnas;
       setColumnas(parchearTarjeta(columnas, tarjeta.id, { prioridad }));
-      setEnCurso(tarjeta.id);
+      setPrioridadEnCurso(tarjeta.id);
       try {
         const response = await apiFetch(`/api/tickets/${tarjeta.id}/prioridad`, {
           method: "PATCH",
@@ -378,22 +494,90 @@ export default function TableroReportes() {
         if (aplicada && aplicada !== prioridad) {
           setColumnas(parchearTarjeta(columnas, tarjeta.id, { prioridad: aplicada }));
         }
+        setAviso(
+          `Prioridad de ${tarjeta.titulo}: ${PRIORIDAD_LABEL[aplicada ?? prioridad].toLowerCase()}.`,
+        );
       } catch (err: unknown) {
         setColumnas(foto);
-        toast.error(err instanceof Error ? err.message : "No se pudo cambiar la prioridad");
+        avisar("error", err instanceof Error ? err.message : "No se pudo cambiar la prioridad");
       } finally {
-        setEnCurso(null);
+        setPrioridadEnCurso(null);
       }
     },
-    [columnas],
+    [columnas, avisar],
   );
 
   const abrirDetalle = useCallback((id: number) => router.push(`/tickets/${id}`), [router]);
+
+  /**
+   * Los anuncios del arrastre, en español y con el nombre del estado en vez de
+   * su clave. El de soltar no dice "soltado" y nada más: pasa por el mismo
+   * `evaluarTransicion` que el manejador, así que anuncia lo que de verdad va a
+   * pasar —que no corresponde y por qué, que se abre el modal, o que el comando
+   * salió— y nunca da por hecho un movimiento que todavía no ocurrió. El
+   * resultado de la API llega después por la región `aria-live` de `avisar`.
+   */
+  const announcements = useMemo<Announcements>(() => {
+    const tarjetaDe = (active: { data: { current?: unknown } } | null) =>
+      (active?.data.current as { tarjeta?: TarjetaTablero } | undefined)?.tarjeta;
+
+    return {
+      onDragStart: ({ active }) => {
+        const tarjeta = tarjetaDe(active);
+        if (!tarjeta) return undefined;
+        return `Levantaste ${tarjeta.titulo}, en ${ESTADO_LABEL[tarjeta.estado]}. Usa las flechas izquierda y derecha para cambiarlo de columna.`;
+      },
+      onDragOver: ({ active, over }) => {
+        const tarjeta = tarjetaDe(active);
+        if (!tarjeta || !over) return undefined;
+        const hacia = over.id as EstadoTablero;
+        if (hacia === tarjeta.estado) return `${tarjeta.titulo}, sobre su columna, ${ESTADO_LABEL[hacia]}.`;
+        if (!rol) return undefined;
+        const transicion = evaluarTransicion({ desde: tarjeta.estado, hacia, ticket: tarjeta, rol, usuarioId });
+        return transicion.permitida
+          ? `Sobre ${ESTADO_LABEL[hacia]}. Pulsa espacio para ${transicion.comando.etiqueta.toLowerCase()}.`
+          : `Sobre ${ESTADO_LABEL[hacia]}, que no acepta esta tarjeta. ${transicion.motivo}`;
+      },
+      onDragEnd: ({ active, over }) => {
+        const tarjeta = tarjetaDe(active);
+        if (!tarjeta) return undefined;
+        if (!over) return `Soltaste ${tarjeta.titulo} fuera de una columna: queda donde estaba.`;
+        const hacia = over.id as EstadoTablero;
+        if (hacia === tarjeta.estado) return `${tarjeta.titulo} queda en ${ESTADO_LABEL[hacia]}.`;
+        if (!rol) return undefined;
+        const transicion = evaluarTransicion({ desde: tarjeta.estado, hacia, ticket: tarjeta, rol, usuarioId });
+        if (!transicion.permitida) return `No se movió. ${transicion.motivo}`;
+        return transicion.comando.pide
+          ? `${transicion.comando.etiqueta}: se abrió una ventana para confirmar.`
+          : `Ejecutando: ${transicion.comando.etiqueta.toLowerCase()} de ${tarjeta.titulo}.`;
+      },
+      onDragCancel: ({ active }) => {
+        const tarjeta = tarjetaDe(active);
+        return tarjeta
+          ? `Cancelaste el movimiento. ${tarjeta.titulo} queda en ${ESTADO_LABEL[tarjeta.estado]}.`
+          : undefined;
+      },
+    };
+  }, [rol, usuarioId]);
 
   const totalVisible = columnas.reduce((suma, columna) => suma + columna.total, 0);
 
   return (
     <div className="space-y-4">
+      {/* Relato para el lector de pantalla: lo que cuentan los `toast`, que no
+          llegan a ninguna región anunciada. */}
+      <p aria-live="polite" role="status" className="sr-only">
+        {aviso}
+      </p>
+
+      {/* Con el modal abierto el fondo queda fuera de alcance: no se puede
+          clicar ni leer. React 18 no pasa `inert`, así que se consigue con
+          `aria-hidden` y sin eventos de puntero, más la trampa de foco del
+          propio modal. */}
+      <div
+        className={`space-y-4 ${pendiente ? "pointer-events-none" : ""}`}
+        aria-hidden={pendiente ? true : undefined}
+      >
       <header className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
           <h1 className="text-xl font-semibold text-gray-900 dark:text-gray-100">
@@ -434,8 +618,9 @@ export default function TableroReportes() {
       ) : (
         <DndContext
           sensors={sensors}
-          collisionDetection={pointerWithin}
+          collisionDetection={detectarColision}
           modifiers={[restrictToWindowEdges]}
+          accessibility={{ announcements, screenReaderInstructions: INSTRUCCIONES_LECTOR }}
           onDragStart={onDragStart}
           onDragEnd={onDragEnd}
           onDragCancel={() => setArrastrada(null)}
@@ -459,12 +644,13 @@ export default function TableroReportes() {
                     tarjeta={tarjeta}
                     arrastrable={
                       !!rol &&
-                      enCurso === null &&
+                      // Solo se bloquea la tarjeta que está en juego, no todas.
+                      comandoEnCurso !== tarjeta.id &&
                       columnasDestino({ ticket: tarjeta, rol, usuarioId }).length > 0
                     }
                     onAbrir={abrirDetalle}
                     onPrioridad={cambiarPrioridad}
-                    prioridadEnCurso={enCurso === tarjeta.id}
+                    prioridadEnCurso={prioridadEnCurso === tarjeta.id}
                   />
                 ))}
               </ColumnaTablero>
@@ -489,12 +675,13 @@ export default function TableroReportes() {
           </DragOverlay>
         </DndContext>
       )}
+      </div>
 
       {pendiente && (
         <ModalTransicion
           dato={pendiente.comando.pide!}
           tarjeta={pendiente.tarjeta}
-          enCurso={enCurso === pendiente.tarjeta.id}
+          enCurso={comandoEnCurso === pendiente.tarjeta.id}
           onConfirmar={(texto) =>
             void ejecutar(pendiente.tarjeta, pendiente.hacia, pendiente.comando, texto)
           }

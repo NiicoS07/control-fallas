@@ -339,6 +339,47 @@ test('un filtro mal escrito es 400 y no un tablero vacio en silencio', async () 
   }
 });
 
+test('el tope de cada columna abierta es suyo: una cargada no vacia a las otras', async () => {
+  // El caso que encontró la revisión fría: con un solo `take` sobre las tres
+  // columnas abiertas, 405 PENDIENTE se comían la cuota y En revisión llegaba
+  // vacía con su total diciendo 5. Una columna que miente es peor que una
+  // respuesta grande.
+  const e = await crearEscenario('tope');
+  try {
+    const comun = {
+      tenantId: e.tenant.id,
+      titulo: 'Relleno',
+      reportadoPor: e.credential.id,
+      laboratorioId: e.laboratorio.id,
+    };
+    await prisma.ticket.createMany({
+      data: Array.from({ length: 405 }, () => ({
+        ...comun, estado: 'PENDIENTE' as const, prioridad: 'ALTA' as const,
+      })),
+    });
+    await prisma.ticket.createMany({
+      data: Array.from({ length: 5 }, () => ({
+        ...comun, estado: 'EN_REVISION' as const, prioridad: 'BAJA' as const,
+      })),
+    });
+
+    const { payload } = await tablero('', e.supportToken);
+    const columnas = payload.data!.columnas;
+    const pendiente = columnas.find((c) => c.estado === 'PENDIENTE')!;
+    const enRevision = columnas.find((c) => c.estado === 'EN_REVISION')!;
+
+    assert.equal(pendiente.total, 405);
+    assert.equal(pendiente.tarjetas.length, 400, 'PENDIENTE se recorta en su propio tope');
+    assert.equal(pendiente.recortada, true);
+
+    assert.equal(enRevision.total, 5);
+    assert.equal(enRevision.tarjetas.length, 5, 'En revisión viene completa pese a la otra columna');
+    assert.equal(enRevision.recortada, false);
+  } finally {
+    await limpiar(e);
+  }
+});
+
 test('el tablero es de admin y soporte: la credencial docente no entra', async () => {
   const e = await crearEscenario('roles');
   try {

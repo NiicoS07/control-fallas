@@ -31,11 +31,17 @@ export const revalidate = 0;
 const TOPE_TERMINALES = 15;
 
 /**
- * Tope de seguridad de las columnas abiertas. No se espera llegar nunca (serían
- * 400 tickets activos a la vez en una institución), pero deja la respuesta
- * acotada en lugar de crecer sin límite. Cuando se alcanza, el orden del que se
- * recorta lo pone la base de datos (prioridad y después antigüedad), para que
- * lo que quede afuera sea lo menos urgente y no lo que casualmente llegó último.
+ * Tope de seguridad de cada columna abierta. No se espera llegar nunca (serían
+ * 400 tickets en un mismo estado), pero deja la respuesta acotada en lugar de
+ * crecer sin límite. Cuando se alcanza, el orden del que se recorta lo pone la
+ * base de datos (prioridad y después antigüedad), para que lo que quede afuera
+ * sea lo menos urgente y no lo que casualmente llegó último.
+ *
+ * El tope es **por estado**, una consulta por columna, y no uno global sobre
+ * las tres: con un solo `take` sobre `estado: { in: ... }` una columna cargada
+ * se come la cuota y deja a las otras sin ninguna tarjeta, con su total
+ * diciendo que sí hay. Una columna vacía que miente es peor que una respuesta
+ * grande.
  */
 const TOPE_ABIERTAS = 400;
 
@@ -122,17 +128,19 @@ export async function GET(req: NextRequest) {
       ...(soloMios ? { asignadoA: principal.id } : {}),
     };
 
-    const [totales, abiertas, ...terminales] = await Promise.all([
+    // Una consulta por columna, para que el tope de cada una sea suyo. El orden
+    // es el mismo criterio que aplica después `ordenarColumna`, así el recorte
+    // deja afuera lo que esa columna considera menos importante.
+    const [totales, ...porColumna] = await Promise.all([
       prisma.ticket.groupBy({ by: ['estado'], where, _count: { _all: true } }),
-      prisma.ticket.findMany({
-        where: { ...where, estado: { in: ESTADOS_ABIERTOS } },
-        select: SELECT_TARJETA,
-        // El mismo criterio que `compararAbiertas`, para que el recorte del
-        // tope deje afuera lo menos urgente. El orden final igual se vuelve a
-        // aplicar en JS más abajo.
-        orderBy: [{ prioridad: 'desc' }, { fechaReporte: 'asc' }, { id: 'asc' }],
-        take: TOPE_ABIERTAS,
-      }),
+      ...ESTADOS_ABIERTOS.map((estado) =>
+        prisma.ticket.findMany({
+          where: { ...where, estado },
+          select: SELECT_TARJETA,
+          orderBy: [{ prioridad: 'desc' }, { fechaReporte: 'asc' }, { id: 'asc' }],
+          take: TOPE_ABIERTAS,
+        }),
+      ),
       ...ESTADOS_TERMINALES.map((estado) =>
         prisma.ticket.findMany({
           where: { ...where, estado },
@@ -143,7 +151,7 @@ export async function GET(req: NextRequest) {
       ),
     ]);
 
-    const filas = [...abiertas, ...terminales.flat()];
+    const filas = porColumna.flat();
     const labIds = [...new Set(filas.map((f) => f.laboratorioId).filter((id): id is number => id !== null))];
     const aulaIds = [...new Set(filas.map((f) => f.aulaId).filter((id): id is number => id !== null))];
     const [laboratorios, aulas] = await Promise.all([
