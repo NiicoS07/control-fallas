@@ -215,6 +215,7 @@ model Tenant {
 
   branding          TenantBranding?
   brandingAssets    TenantBrandingAsset[]
+  reportTemplates   TenantReportTemplate[]
   quota             TenantQuota?
   onboarding        TenantOnboarding?
   platformAuditLogs PlatformAuditLog[]
@@ -481,6 +482,45 @@ model TenantBrandingAsset {
   @@unique([tenantId, sha256])
   @@unique([tenantId, id])
   @@map("tenant_branding_assets")
+}
+
+// Qué reporte describe la plantilla (RF045): coincide con las dos rutas de
+// `/api/reportes/*/export`, no con `Ticket.tipo` (RF039), que es otra cosa.
+enum TipoReportePlantilla {
+  TICKETS
+  HISTORIAL_EQUIPOS
+}
+
+enum OrientacionReportePdf {
+  VERTICAL
+  HORIZONTAL
+}
+
+/// Plantilla de reporte por tenant y tipo (RF045): una fila por institución y
+/// por `TipoReportePlantilla`. Campos acotados, no HTML ni código libre, para
+/// que el generador los aplique sin superficie de inyección. Sin fila para un
+/// tenant/tipo, el export usa el diseño por defecto (comportamiento sin
+/// cambios). Los colores salen de `TenantBranding`, nunca se duplican acá.
+model TenantReportTemplate {
+  tenantId String
+  tenant   Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tipo     TipoReportePlantilla
+
+  titulo          String
+  encabezadoTexto String?
+  pieTexto        String?
+  mostrarLogo     Boolean               @default(true)
+  /// Claves de `COLUMNAS_TICKETS` / `COLUMNAS_HISTORIAL_EQUIPOS`, en el orden
+  /// en que deben salir. Validadas contra esa lista al guardar.
+  columnas        String[]
+  orientacion     OrientacionReportePdf @default(VERTICAL)
+
+  version   Int      @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@id([tenantId, tipo])
+  @@map("tenant_report_templates")
 }
 
 /// Cuotas explícitas por institución. Sin NULL/0/ilimitado: el consumo se

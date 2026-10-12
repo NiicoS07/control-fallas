@@ -25,7 +25,8 @@ import {
   Search,
   Wrench,
   Tags,
-  Columns3
+  Columns3,
+  FileText
 } from "lucide-react";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useBranding } from "@/contexts/BrandingContext";
@@ -440,7 +441,7 @@ export default function Navbar() {
                     id="dropdownAdmin"
                     data-dropdown-toggle="dropdownMenuAdmin"
                     className={`flex items-center gap-1.5 justify-between w-full py-2 px-3 text-white rounded md:p-0 hover:text-gray-200 transition-colors ${
-                      isActive("/admin/usuarios") || isActive("/admin/credenciales") || isActive("/admin/auditoria") || isActive("/admin/categorias-mantencion") ? "font-semibold" : ""
+                      isActive("/admin/usuarios") || isActive("/admin/credenciales") || isActive("/admin/auditoria") || isActive("/admin/categorias-mantencion") || isActive("/admin/plantillas") ? "font-semibold" : ""
                     }`}
                   >
                     <Settings className="w-4 h-4" />
@@ -488,6 +489,15 @@ export default function Navbar() {
                         >
                           <Tags className="w-4 h-4" />
                           Categorías de Mantención
+                        </a>
+                      </li>
+                      <li>
+                        <a
+                          href="/admin/plantillas"
+                          className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"
+                        >
+                          <FileText className="w-4 h-4" />
+                          Plantillas de Reportes
                         </a>
                       </li>
                     </ul>
@@ -811,6 +821,15 @@ export default function Navbar() {
                       >
                         <Tags className="w-4 h-4" />
                         Categorías de Mantención
+                      </a>
+                    </li>
+                    <li>
+                      <a
+                        href="/admin/plantillas"
+                        className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"
+                      >
+                        <FileText className="w-4 h-4" />
+                        Plantillas de Reportes
                       </a>
                     </li>
                   </ul>
