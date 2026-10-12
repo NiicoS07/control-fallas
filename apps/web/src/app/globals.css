@@ -325,3 +325,16 @@
     --badge-mezcla: 18%;
   }
 }
+
+/* Tablero de reportes (RF041). La columna sobre la que está el cursor durante
+   un arrastre se tiñe apenas con el color de marca; la que no acepta la
+   tarjeta se atenúa desde el componente. El rojo no aparece: acá significa que
+   algo falló, y una columna que no corresponde todavía no es un error. */
+@layer components {
+  .tablero-columna-activa {
+    background-color: color-mix(in srgb, var(--brand-primary, #1D3A6B) 8%, transparent);
+  }
+  .dark .tablero-columna-activa {
+    background-color: color-mix(in srgb, var(--brand-primary, #1D3A6B) 22%, transparent);
+  }
+}

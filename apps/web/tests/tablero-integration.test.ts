@@ -1,0 +1,398 @@
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { config as loadEnv } from 'dotenv';
+
+// Carga explícita del entorno, igual que las otras suites de integración: no
+// depende de la convención de dotenv que aplique el runner, y nunca pisa el
+// DATABASE_URL que pasa el arnés de Postgres efímero.
+const testDir = path.dirname(fileURLToPath(import.meta.url));
+loadEnv({ path: path.resolve(testDir, '../.env.local') });
+loadEnv({ path: path.resolve(testDir, '../.env') });
+
+import { RolUsuario, TenantStatus, UserAccountState } from '@prisma/client';
+import { NextRequest } from 'next/server';
+import { issueAccessSession } from '../src/lib/auth/session';
+import { prisma } from '../src/lib/prisma';
+import { GET as getTablero } from '../src/app/api/tickets/tablero/route';
+import type { EstadoTablero, TarjetaTablero } from '../src/lib/tablero/transiciones';
+
+/**
+ * La ruta del tablero (RF041): que agrupe por columna, que ordene como manda el
+ * requisito, que los filtros filtren y —lo que más importa— que nunca deje ver
+ * un ticket de otro tenant.
+ *
+ * El mapa de transiciones no se prueba acá: es lógica pura y vive en
+ * `tablero-transiciones.test.ts`, sin base de datos.
+ */
+
+type Escenario = Awaited<ReturnType<typeof crearEscenario>>;
+
+async function crearEscenario(etiqueta: string) {
+  const suffix = `${etiqueta}-${Date.now()}-${process.pid}-${Math.floor(Math.random() * 1e6)}`;
+  const tenant = await prisma.tenant.create({
+    data: { status: TenantStatus.ACTIVE, slug: `tab-${suffix}`, nombre: `Tab ${suffix}` },
+  });
+  const crearUsuario = (rol: RolUsuario, nombre: string) =>
+    prisma.usuario.create({
+      data: {
+        tenantId: tenant.id, email: `tab-${nombre}-${suffix}@example.test`, nombre, apellido: 'Tab',
+        rut: `TAB-${nombre}-${suffix}`, telefono: '900000000', rol, activo: true,
+        accountState: UserAccountState.ACTIVE, emailVerificado: true,
+        authCredential: { create: { passwordHash: 'integration-not-used' } },
+      },
+    });
+  const support = await crearUsuario(RolUsuario.SOPORTE_TECNICO, 'soporte');
+  const otroSupport = await crearUsuario(RolUsuario.SOPORTE_TECNICO, 'otro');
+  const admin = await crearUsuario(RolUsuario.ADMIN, 'admin');
+  const credential = await prisma.credencialDocente.create({
+    data: { tenantId: tenant.id, username: `tab-${suffix}`, passwordHash: 'integration-not-used' },
+  });
+  const laboratorio = await prisma.laboratorio.create({
+    data: { tenantId: tenant.id, nombre: `Lab ${suffix}`, numero: '503' },
+  });
+  const aula = await prisma.aula.create({
+    data: { tenantId: tenant.id, nombre: `Aula ${suffix}`, numero: '12' },
+  });
+  const tipoEquipo = await prisma.tipoEquipo.create({
+    data: { tenantId: tenant.id, nombre: `Tipo ${suffix}` },
+  });
+  const equipos = await Promise.all(
+    [1, 2, 3].map((n) =>
+      prisma.equipo.create({
+        data: {
+          tenantId: tenant.id, tipoId: tipoEquipo.id, codigoQR: `TAB-${suffix}-${n}`,
+          laboratorioId: laboratorio.id,
+        },
+      }),
+    ),
+  );
+
+  const sesion = async (usuario: { id: string; rol: RolUsuario; authEpoch: number; email: string }) =>
+    (
+      await issueAccessSession({
+        kind: 'USER', id: usuario.id, tenantId: tenant.id, tenantAccessEpoch: 0,
+        role: usuario.rol, authEpoch: usuario.authEpoch, email: usuario.email,
+      })
+    ).accessToken;
+  const credentialSession = await issueAccessSession({
+    kind: 'DESKTOP_CREDENTIAL', id: credential.id, tenantId: tenant.id, tenantAccessEpoch: 0,
+    role: 'DESKTOP_CREDENTIAL', authEpoch: credential.authEpoch, username: credential.username,
+  });
+
+  return {
+    tenant, support, otroSupport, admin, credential, laboratorio, aula, tipoEquipo, equipos,
+    supportToken: await sesion(support),
+    adminToken: await sesion(admin),
+    credentialToken: credentialSession.accessToken,
+  };
+}
+
+async function limpiar(e: Escenario) {
+  const usuarios = [e.support.id, e.otroSupport.id, e.admin.id];
+  await prisma.eventDelivery.deleteMany({ where: { event: { tenantId: e.tenant.id } } });
+  await prisma.domainEvent.deleteMany({ where: { tenantId: e.tenant.id } });
+  await prisma.ticketEquipoItem.deleteMany({ where: { tenantId: e.tenant.id } });
+  await prisma.ticket.deleteMany({ where: { tenantId: e.tenant.id } });
+  await prisma.historialEquipo.deleteMany({ where: { tenantId: e.tenant.id } });
+  await prisma.equipo.deleteMany({ where: { tenantId: e.tenant.id } });
+  await prisma.tipoEquipo.deleteMany({ where: { tenantId: e.tenant.id } });
+  await prisma.laboratorio.deleteMany({ where: { tenantId: e.tenant.id } });
+  await prisma.aula.deleteMany({ where: { tenantId: e.tenant.id } });
+  await prisma.authCredential.deleteMany({ where: { userId: { in: usuarios } } });
+  await prisma.usuario.deleteMany({ where: { tenantId: e.tenant.id } });
+  await prisma.credencialDocente.deleteMany({ where: { tenantId: e.tenant.id } });
+  await prisma.tenant.delete({ where: { id: e.tenant.id } });
+}
+
+const pedir = (query: string, token: string) =>
+  new NextRequest(`http://localhost/api/tickets/tablero${query}`, {
+    method: 'GET',
+    headers: { authorization: `Bearer ${token}` },
+  });
+
+type Columna = { estado: EstadoTablero; tarjetas: TarjetaTablero[]; total: number; recortada: boolean };
+type Respuesta = {
+  data?: { columnas: Columna[] };
+  error?: { code?: string; message?: string };
+};
+
+async function tablero(query: string, token: string) {
+  const response = await getTablero(pedir(query, token));
+  const payload = (await response.json()) as Respuesta;
+  return { status: response.status, payload };
+}
+
+/** Las tarjetas de una columna, por id, en el orden en que vinieron. */
+function ids(columnas: Columna[], estado: EstadoTablero): number[] {
+  return columnas.find((c) => c.estado === estado)!.tarjetas.map((t) => t.id);
+}
+
+function crearTicket(
+  e: Escenario,
+  datos: Partial<{
+    estado: EstadoTablero;
+    tipo: 'FALLA' | 'MANTENCION';
+    prioridad: 'BAJA' | 'MEDIA' | 'ALTA';
+    fechaReporte: Date;
+    fechaCierre: Date | null;
+    asignadoA: string | null;
+    asignadoANombre: string | null;
+    laboratorioId: number | null;
+    aulaId: number | null;
+    titulo: string;
+  }> = {},
+) {
+  const { titulo, ...resto } = datos;
+  return prisma.ticket.create({
+    data: {
+      tenantId: e.tenant.id,
+      titulo: titulo ?? 'Ticket de prueba',
+      reportadoPor: e.credential.id,
+      laboratorioId: datos.aulaId ? null : (datos.laboratorioId ?? e.laboratorio.id),
+      ...resto,
+    },
+  });
+}
+
+test('agrupa por columna, cuenta el total y solo muestra el tenant propio', async () => {
+  const e = await crearEscenario('tenant');
+  const ajeno = await crearEscenario('ajeno');
+  try {
+    const propio = await crearTicket(e, { estado: 'PENDIENTE', titulo: 'Propio' });
+    await crearTicket(e, { estado: 'EN_REVISION', asignadoA: e.support.id, asignadoANombre: 'Soporte' });
+    const delOtro = await crearTicket(ajeno, { estado: 'PENDIENTE', titulo: 'Del otro tenant' });
+
+    const { status, payload } = await tablero('', e.supportToken);
+    assert.equal(status, 200);
+    const columnas = payload.data!.columnas;
+    // Las cinco columnas vienen siempre, también vacías: el tablero no puede
+    // quedarse sin una columna porque hoy no tenga tickets en ese estado.
+    assert.deepEqual(
+      columnas.map((c) => c.estado),
+      ['PENDIENTE', 'EN_REVISION', 'REPARADO', 'CERRADO', 'CANCELADO'],
+    );
+    assert.deepEqual(ids(columnas, 'PENDIENTE'), [propio.id]);
+    assert.equal(columnas.find((c) => c.estado === 'PENDIENTE')!.total, 1);
+    assert.equal(columnas.find((c) => c.estado === 'EN_REVISION')!.total, 1);
+    assert.equal(columnas.find((c) => c.estado === 'REPARADO')!.total, 0);
+
+    const todos = columnas.flatMap((c) => c.tarjetas.map((t) => t.id));
+    assert.ok(!todos.includes(delOtro.id), 'un ticket de otro tenant no puede aparecer');
+
+    // El tablero del otro tenant ve lo suyo y nada de lo nuestro.
+    const otro = await tablero('', ajeno.supportToken);
+    assert.deepEqual(ids(otro.payload.data!.columnas, 'PENDIENTE'), [delOtro.id]);
+  } finally {
+    await limpiar(e);
+    await limpiar(ajeno);
+  }
+});
+
+test('la tarjeta trae lo agregado que dibuja, sin items ni comentarios', async () => {
+  const e = await crearEscenario('forma');
+  try {
+    const ticket = await crearTicket(e, {
+      estado: 'EN_REVISION', tipo: 'MANTENCION', prioridad: 'ALTA',
+      asignadoA: e.support.id, asignadoANombre: 'Soporte Tab', titulo: 'Mantención programada',
+    });
+    await prisma.ticketEquipoItem.createMany({
+      data: e.equipos.map((equipo) => ({
+        tenantId: e.tenant.id, ticketId: ticket.id, equipoId: equipo.id, descripcionFalla: 'Algo',
+      })),
+    });
+
+    const { payload } = await tablero('', e.supportToken);
+    const tarjeta = payload.data!.columnas.find((c) => c.estado === 'EN_REVISION')!.tarjetas[0];
+    assert.equal(tarjeta.id, ticket.id);
+    assert.equal(tarjeta.titulo, 'Mantención programada');
+    assert.equal(tarjeta.tipo, 'MANTENCION');
+    assert.equal(tarjeta.prioridad, 'ALTA');
+    assert.equal(tarjeta.cantidadEquipos, 3);
+    assert.equal(tarjeta.asignadoANombre, 'Soporte Tab');
+    assert.equal(tarjeta.ubicacion, `${e.laboratorio.nombre} 503`);
+    assert.equal(tarjeta.espacio, `lab:${e.laboratorio.id}`);
+    assert.equal(tarjeta.fechaCierre, null);
+    // Solo agregados: nada de arrastrar los items y comentarios completos.
+    assert.deepEqual(
+      Object.keys(tarjeta).sort(),
+      [
+        'asignadoA', 'asignadoANombre', 'cantidadEquipos', 'espacio', 'estado', 'fechaCierre',
+        'fechaReporte', 'id', 'prioridad', 'tipo', 'titulo', 'ubicacion',
+      ],
+    );
+  } finally {
+    await limpiar(e);
+  }
+});
+
+test('una columna abierta ordena por prioridad y despues por antiguedad', async () => {
+  const e = await crearEscenario('orden');
+  try {
+    const baja = await crearTicket(e, { prioridad: 'BAJA', fechaReporte: new Date('2026-01-01T00:00:00Z') });
+    const altaNueva = await crearTicket(e, { prioridad: 'ALTA', fechaReporte: new Date('2026-05-01T00:00:00Z') });
+    const media = await crearTicket(e, { prioridad: 'MEDIA', fechaReporte: new Date('2026-02-01T00:00:00Z') });
+    const altaVieja = await crearTicket(e, { prioridad: 'ALTA', fechaReporte: new Date('2026-03-01T00:00:00Z') });
+
+    const { payload } = await tablero('', e.supportToken);
+    assert.deepEqual(ids(payload.data!.columnas, 'PENDIENTE'), [
+      altaVieja.id, altaNueva.id, media.id, baja.id,
+    ]);
+  } finally {
+    await limpiar(e);
+  }
+});
+
+test('una columna terminal ordena por lo ultimo cerrado', async () => {
+  const e = await crearEscenario('terminal');
+  try {
+    const viejo = await crearTicket(e, {
+      estado: 'CERRADO', prioridad: 'ALTA',
+      fechaReporte: new Date('2026-01-01T00:00:00Z'), fechaCierre: new Date('2026-01-02T00:00:00Z'),
+    });
+    const reciente = await crearTicket(e, {
+      estado: 'CERRADO', prioridad: 'BAJA',
+      fechaReporte: new Date('2026-01-01T00:00:00Z'), fechaCierre: new Date('2026-06-02T00:00:00Z'),
+    });
+
+    const { payload } = await tablero('', e.supportToken);
+    assert.deepEqual(ids(payload.data!.columnas, 'CERRADO'), [reciente.id, viejo.id]);
+  } finally {
+    await limpiar(e);
+  }
+});
+
+test('filtra por tipo, prioridad, espacio y solo mios', async () => {
+  const e = await crearEscenario('filtros');
+  try {
+    const fallaAlta = await crearTicket(e, { tipo: 'FALLA', prioridad: 'ALTA' });
+    const mantencionBaja = await crearTicket(e, { tipo: 'MANTENCION', prioridad: 'BAJA' });
+    const enAula = await crearTicket(e, { aulaId: e.aula.id });
+    const mio = await crearTicket(e, {
+      estado: 'EN_REVISION', asignadoA: e.support.id, asignadoANombre: 'Soporte',
+    });
+    await crearTicket(e, {
+      estado: 'EN_REVISION', asignadoA: e.otroSupport.id, asignadoANombre: 'Otro',
+    });
+
+    const porTipo = await tablero('?tipo=MANTENCION', e.supportToken);
+    assert.deepEqual(ids(porTipo.payload.data!.columnas, 'PENDIENTE'), [mantencionBaja.id]);
+
+    const porPrioridad = await tablero('?prioridad=ALTA', e.supportToken);
+    assert.deepEqual(ids(porPrioridad.payload.data!.columnas, 'PENDIENTE'), [fallaAlta.id]);
+
+    const porAula = await tablero(`?espacio=aula:${e.aula.id}`, e.supportToken);
+    assert.deepEqual(ids(porAula.payload.data!.columnas, 'PENDIENTE'), [enAula.id]);
+    assert.equal(
+      porAula.payload.data!.columnas.find((c) => c.estado === 'PENDIENTE')!.tarjetas[0].ubicacion,
+      `${e.aula.nombre} 12`,
+    );
+
+    // "Solo míos" sale del principal autenticado, no de un id de la URL.
+    const soloMios = await tablero('?soloMios=1', e.supportToken);
+    assert.deepEqual(ids(soloMios.payload.data!.columnas, 'EN_REVISION'), [mio.id]);
+  } finally {
+    await limpiar(e);
+  }
+});
+
+test('filtra por rango de fechas con el hasta inclusivo', async () => {
+  const e = await crearEscenario('fechas');
+  try {
+    // Mediodía local, para que el día del filtro sea el mismo que el del
+    // ticket en cualquier zona horaria donde corra el test.
+    const alMediodia = (iso: string) => new Date(`${iso}T12:00:00`);
+    const antes = await crearTicket(e, { fechaReporte: alMediodia('2026-03-01') });
+    const dentro = await crearTicket(e, { fechaReporte: alMediodia('2026-03-05') });
+    const borde = await crearTicket(e, { fechaReporte: alMediodia('2026-03-10') });
+
+    const rango = await tablero('?desde=2026-03-05&hasta=2026-03-10', e.supportToken);
+    const vistos = ids(rango.payload.data!.columnas, 'PENDIENTE');
+    assert.ok(vistos.includes(dentro.id));
+    assert.ok(vistos.includes(borde.id), 'el hasta tiene que incluir el dia completo');
+    assert.ok(!vistos.includes(antes.id));
+  } finally {
+    await limpiar(e);
+  }
+});
+
+test('un filtro mal escrito es 400 y no un tablero vacio en silencio', async () => {
+  const e = await crearEscenario('malos');
+  try {
+    for (const query of [
+      '?tipo=INVENTADO',
+      '?prioridad=URGENTE',
+      '?espacio=lab',
+      '?espacio=piso:3',
+      '?espacio=lab:abc',
+      '?desde=05-03-2026',
+      '?hasta=2026-13-99',
+      '?desde=2026-03-10&hasta=2026-03-05',
+    ]) {
+      const { status, payload } = await tablero(query, e.supportToken);
+      assert.equal(status, 400, `${query} deberia ser 400`);
+      assert.equal(payload.error?.code, 'BAD_REQUEST', `${query}`);
+    }
+  } finally {
+    await limpiar(e);
+  }
+});
+
+test('el tope de cada columna abierta es suyo: una cargada no vacia a las otras', async () => {
+  // El caso que encontró la revisión fría: con un solo `take` sobre las tres
+  // columnas abiertas, 405 PENDIENTE se comían la cuota y En revisión llegaba
+  // vacía con su total diciendo 5. Una columna que miente es peor que una
+  // respuesta grande.
+  const e = await crearEscenario('tope');
+  try {
+    const comun = {
+      tenantId: e.tenant.id,
+      titulo: 'Relleno',
+      reportadoPor: e.credential.id,
+      laboratorioId: e.laboratorio.id,
+    };
+    await prisma.ticket.createMany({
+      data: Array.from({ length: 405 }, () => ({
+        ...comun, estado: 'PENDIENTE' as const, prioridad: 'ALTA' as const,
+      })),
+    });
+    await prisma.ticket.createMany({
+      data: Array.from({ length: 5 }, () => ({
+        ...comun, estado: 'EN_REVISION' as const, prioridad: 'BAJA' as const,
+      })),
+    });
+
+    const { payload } = await tablero('', e.supportToken);
+    const columnas = payload.data!.columnas;
+    const pendiente = columnas.find((c) => c.estado === 'PENDIENTE')!;
+    const enRevision = columnas.find((c) => c.estado === 'EN_REVISION')!;
+
+    assert.equal(pendiente.total, 405);
+    assert.equal(pendiente.tarjetas.length, 400, 'PENDIENTE se recorta en su propio tope');
+    assert.equal(pendiente.recortada, true);
+
+    assert.equal(enRevision.total, 5);
+    assert.equal(enRevision.tarjetas.length, 5, 'En revisión viene completa pese a la otra columna');
+    assert.equal(enRevision.recortada, false);
+  } finally {
+    await limpiar(e);
+  }
+});
+
+test('el tablero es de admin y soporte: la credencial docente no entra', async () => {
+  const e = await crearEscenario('roles');
+  try {
+    await crearTicket(e, { estado: 'PENDIENTE' });
+
+    const admin = await tablero('', e.adminToken);
+    assert.equal(admin.status, 200);
+    assert.equal(admin.payload.data!.columnas.find((c) => c.estado === 'PENDIENTE')!.total, 1);
+
+    const docente = await tablero('', e.credentialToken);
+    assert.equal(docente.status, 403);
+    assert.equal(docente.payload.error?.code, 'FORBIDDEN');
+  } finally {
+    await limpiar(e);
+  }
+});
