@@ -4,6 +4,7 @@ import { ApiError, jsonError, jsonSuccess, toApiError } from '@/lib/api/rest';
 import { parsePrioridad, parseTipoReporte } from '@/lib/api/ticket-clasificacion';
 import { authorize, requireTenant } from '@/lib/auth/authorize';
 import { authenticateRequest } from '@/lib/auth/session';
+import { inicioDeDia, inicioDelDiaSiguiente } from '@/lib/fechas';
 import { prisma } from '@/lib/prisma';
 import {
   ESTADOS_TABLERO,
@@ -61,23 +62,22 @@ function parseEspacio(raw: string | null): { laboratorioId: number } | { aulaId:
 }
 
 /**
- * Una fecha `YYYY-MM-DD` del filtro. Se interpreta en la zona horaria del
- * servidor (sin la `Z`, `new Date` la lee como hora local) y no en UTC: quien
- * filtra "del 1 al 5 de octubre" piensa en sus días, no en instantes UTC. El
- * `fin` toma el día completo corriéndose al día siguiente, así `hasta` queda
- * inclusivo.
+ * Una fecha `YYYY-MM-DD` del filtro, en **día chileno** (`lib/fechas`): quien
+ * filtra "del 1 al 5 de octubre" piensa en sus días, no en días del proceso.
+ * El `fin` toma el primer instante del día chileno **siguiente** (fin
+ * exclusivo), así `hasta` queda inclusivo sin depender de si ese día duró 23,
+ * 24 o 25 horas.
  */
 function parseFecha(raw: string | null, borde: 'inicio' | 'fin', label: string): Date | undefined {
   if (!raw) return undefined;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
     throw new ApiError(400, 'BAD_REQUEST', `La fecha ${label} debe venir como YYYY-MM-DD`);
   }
-  const fecha = new Date(`${raw}T00:00:00`);
-  if (Number.isNaN(fecha.getTime())) {
+  const instante = borde === 'inicio' ? inicioDeDia(raw) : inicioDelDiaSiguiente(raw);
+  if (!instante) {
     throw new ApiError(400, 'BAD_REQUEST', `La fecha ${label} no existe`);
   }
-  if (borde === 'fin') fecha.setDate(fecha.getDate() + 1);
-  return fecha;
+  return instante;
 }
 
 const SELECT_TARJETA = {

@@ -317,6 +317,36 @@ test('filtra por rango de fechas con el hasta inclusivo', async () => {
   }
 });
 
+test('el dia del filtro es el dia chileno, no el del proceso', async () => {
+  // Esta prueba corre con `TZ=UTC` (ver el script `test:tablero-integration`),
+  // la zona del servidor de producción: es la que hacía que el día del filtro
+  // fuera un día UTC y no un día chileno, el mismo bug que `lib/fechas.ts`
+  // vino a matar en los exports y el dashboard.
+  assert.equal(process.env.TZ, 'UTC', 'esta prueba solo fija el bug corriendo en UTC');
+
+  const e = await crearEscenario('fechas-chile');
+  try {
+    // 21:30 del 10 de octubre en Chile (verano, UTC-3) son las 00:30 UTC del
+    // 11. Con el día del proceso (UTC) este ticket caía en el filtro del 11,
+    // no del 10 — el "un día corrido hacia adelante" que describe el ticket.
+    const tardeChile = await crearTicket(e, { fechaReporte: new Date('2026-10-11T00:30:00Z') });
+
+    const diaChileno = await tablero('?desde=2026-10-10&hasta=2026-10-10', e.supportToken);
+    assert.ok(
+      ids(diaChileno.payload.data!.columnas, 'PENDIENTE').includes(tardeChile.id),
+      'un ticket de las 21:30 de Chile tiene que caer en el filtro del 10, su dia chileno',
+    );
+
+    const diaSiguienteUtc = await tablero('?desde=2026-10-11&hasta=2026-10-11', e.supportToken);
+    assert.ok(
+      !ids(diaSiguienteUtc.payload.data!.columnas, 'PENDIENTE').includes(tardeChile.id),
+      'el mismo ticket no puede aparecer tambien en el dia calendario UTC',
+    );
+  } finally {
+    await limpiar(e);
+  }
+});
+
 test('un filtro mal escrito es 400 y no un tablero vacio en silencio', async () => {
   const e = await crearEscenario('malos');
   try {
