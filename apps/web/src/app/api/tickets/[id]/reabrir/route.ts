@@ -38,7 +38,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
           reabiertoPorNombre: principalName(principal), reabiertoPorTipo: principalAuthorType(principal), motivo,
           equiposReabiertos: selected, descripcionesFallas: Object.keys(descriptionJson).length ? descriptionJson : undefined } });
         await tx.comentarioTicket.create({ data: { tenantId, ticketId, autorId: principal.id,
-          autorNombre: principalName(principal), autorTipo: principalAuthorType(principal), mensaje: `[Reapertura] ${motivo}` } });
+          autorNombre: principalName(principal), autorTipo: principalAuthorType(principal), mensaje: `[Reapertura] ${motivo}`, esSistema: true } });
 
         const ticketCas = await tx.ticket.updateMany({ where: { tenantId, id: ticketId, version: ticket.version }, data: { estado: 'PENDIENTE', fechaCierre: null, version: { increment: 1 } } });
         if (ticketCas.count !== 1) throw new ApiError(409, 'CONFLICT', 'El ticket fue modificado por otra operacion, reintente');

@@ -1147,6 +1147,10 @@ model ComentarioTicket {
   // Metadatos
   leido  Boolean @default(false)
   status String  @default("sent") // "sending", "sent", "read"
+  // Aviso generado por una ruta de comando (tomar, liberar, cerrar, cancelar,
+  // reabrir, editar), no un mensaje humano. Antes se reconocía por el texto
+  // (`esComentarioDeSistema`); esa heurística queda solo de respaldo.
+  esSistema Boolean @default(false)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

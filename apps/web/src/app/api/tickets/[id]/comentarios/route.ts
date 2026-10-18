@@ -26,8 +26,10 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
           throw new ApiError(409, 'TICKET_CLOSED', 'El ticket esta cerrado; reabrelo para seguir conversando',
             { estadoActual: ticket.estado });
         }
+        // El cliente no puede marcar un comentario humano como aviso de sistema: el
+        // body no trae `esSistema`, se escribe siempre false.
         const comment = await tx.comentarioTicket.create({ data: { tenantId, ticketId,
-          autorId: principal.id, autorNombre: principalName(principal), autorTipo: principalAuthorType(principal), mensaje } });
+          autorId: principal.id, autorNombre: principalName(principal), autorTipo: principalAuthorType(principal), mensaje, esSistema: false } });
 
         const cas = await tx.ticket.updateMany({ where: { tenantId, id: ticketId, version: ticket.version }, data: { version: { increment: 1 } } });
         if (cas.count !== 1) throw new ApiError(409, 'CONFLICT', 'El ticket fue modificado por otra operacion, reintente');

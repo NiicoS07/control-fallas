@@ -242,6 +242,8 @@ export default function ChatTicket({
       pendiente: true,
       // El gemelo del servidor tiene que ser más nuevo que todo lo que ya se ve.
       desdeId: idMaximo(comentarios),
+      // Lo que se escribe en esta caja nunca es un aviso de sistema.
+      esSistema: false,
     };
 
     setMensaje("");

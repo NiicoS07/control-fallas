@@ -27,6 +27,12 @@ export interface ComentarioChat {
    * este (ver `localesPendientes`).
    */
   desdeId?: number;
+  /**
+   * Columna real (`ComentarioTicket.esSistema`). Si no viene (datos locales
+   * antes de que el servidor confirme, o un cliente viejo), `esComentarioDeSistema`
+   * cae a la heurística de texto.
+   */
+  esSistema?: boolean | null;
 }
 
 export function claveComentario(comentario: Pick<ComentarioChat, 'id'>): string {
@@ -133,19 +139,19 @@ export function esComentarioPropio(
 }
 
 /**
- * Marcas con las que las rutas de `api/tickets/*` escriben los comentarios de
- * sistema. No existe un campo que los distinga (`ComentarioTicket` solo tiene
- * autor, mensaje y estado de lectura), así que se reconocen por el texto que
- * esas rutas generan:
+ * Marcas con las que las rutas de `api/tickets/*` escribían los comentarios de
+ * sistema antes de que `ComentarioTicket.esSistema` existiera como columna
+ * real:
  *
  * - `[Cancelacion] …` (`cancelar`), `[Edicion] …` (`editar`),
  *   `[Reapertura] …` (`reabrir`), `[Cierre] …` (`close`);
  * - `«nombre» tomo este ticket.` (`asignar`) y `«nombre» libero este ticket.`
  *   (`liberar`).
  *
- * Se aceptan además las variantes acentuadas por si alguna ruta las escribe en
- * el futuro. Es una heurística de presentación: equivocarse solo cambia cómo se
- * ve un mensaje, nunca si se envía o se guarda.
+ * Se aceptan además las variantes acentuadas por si alguna ruta las escribió
+ * así en el pasado. Solo se usa como respaldo (ver `esComentarioDeSistema`)
+ * para que los comentarios históricos, ya marcados por el backfill de la
+ * migración, se sigan viendo igual si por algún motivo el campo no llega.
  */
 const PREFIJOS_SISTEMA = [
   '[cancelacion]',
@@ -158,11 +164,21 @@ const PREFIJOS_SISTEMA = [
 
 const FRASES_SISTEMA = [/\stom[oó] este ticket\.$/i, /\sliber[oó] este ticket\.$/i];
 
-export function esComentarioDeSistema(comentario: Pick<ComentarioChat, 'mensaje'>): boolean {
+function esComentarioDeSistemaPorTexto(comentario: Pick<ComentarioChat, 'mensaje'>): boolean {
   const texto = comentario.mensaje.trim();
   const enMinusculas = texto.toLowerCase();
   if (PREFIJOS_SISTEMA.some((prefijo) => enMinusculas.startsWith(prefijo))) return true;
   return FRASES_SISTEMA.some((frase) => frase.test(texto));
+}
+
+/**
+ * Un aviso de sistema se reconoce por la columna `esSistema`. La heurística de
+ * texto queda solo de respaldo para cuando el campo no viene (datos locales
+ * antes de que el servidor confirme, o un cliente viejo).
+ */
+export function esComentarioDeSistema(comentario: Pick<ComentarioChat, 'mensaje' | 'esSistema'>): boolean {
+  if (typeof comentario.esSistema === 'boolean') return comentario.esSistema;
+  return esComentarioDeSistemaPorTexto(comentario);
 }
 
 /**

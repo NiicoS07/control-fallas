@@ -74,7 +74,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
           await tx.comentarioTicket.create({ data: {
             tenantId, ticketId, autorId: principal.id,
             autorNombre: principalName(principal), autorTipo: 'SOPORTE_TECNICO',
-            mensaje: `${principalName(principal)} tomo este ticket.`,
+            mensaje: `${principalName(principal)} tomo este ticket.`, esSistema: true,
           }});
         }
 

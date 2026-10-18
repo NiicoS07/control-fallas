@@ -28,6 +28,7 @@ function comentario(overrides: Partial<Comentario> = {}): Comentario {
     pendiente: overrides.pendiente,
     fallo: overrides.fallo,
     desdeId: overrides.desdeId,
+    esSistema: overrides.esSistema,
   };
 }
 
@@ -142,6 +143,23 @@ test('reconoce los avisos de sistema que escriben las rutas de tickets', () => {
   }
 });
 
+test('la columna esSistema manda sobre la heuristica de texto cuando viene', () => {
+  // Un mensaje humano que por casualidad empieza igual que un aviso de
+  // sistema: la columna real (false) dice que no lo es, y ya no se cae a la
+  // heuristica de texto.
+  assert.equal(
+    esComentarioDeSistema({ mensaje: '[Cierre] del contrato de arriendo', esSistema: false }),
+    false,
+  );
+  // Y al reves: si el backend ya marco esSistema=true, se respeta aunque el
+  // texto no calce con ningun patron conocido.
+  assert.equal(esComentarioDeSistema({ mensaje: 'aviso nuevo sin formato', esSistema: true }), true);
+  // Sin el campo (datos locales, o un comentario que vino de un cliente
+  // viejo), se mantiene el respaldo de la heuristica de texto.
+  assert.equal(esComentarioDeSistema({ mensaje: '[Cierre] se reemplazo el cable' }), true);
+  assert.equal(esComentarioDeSistema({ mensaje: 'hola, como estas' }), false);
+});
+
 test('solo avisa por mensajes nuevos de otra persona', () => {
   const mios = 'usuario-admin';
   const previos = new Set(['1']);
@@ -177,6 +195,22 @@ test('la ruta de comentarios rechaza un ticket cerrado o cancelado antes de escr
   assert.match(source, /ticket\.estado === 'CERRADO' \|\| ticket\.estado === 'CANCELADO'/);
   assert.ok(cargaDelTicket < guard, 'el estado se valida sobre el ticket leído en la transacción');
   assert.ok(guard < creacion, 'el rechazo va antes de crear el comentario');
+});
+
+test('cada ruta productora de avisos escribe esSistema: true, y la ruta humana escribe false', () => {
+  for (const ruta of ['asignar', 'cancelar', 'close', 'editar', 'liberar', 'reabrir']) {
+    const source = readFileSync(
+      new URL(`../src/app/api/tickets/[id]/${ruta}/route.ts`, import.meta.url),
+      'utf8',
+    );
+    assert.match(source, /esSistema:\s*true/, `${ruta} debe escribir esSistema: true en su aviso`);
+  }
+
+  const comentariosSource = readFileSync(
+    new URL('../src/app/api/tickets/[id]/comentarios/route.ts', import.meta.url),
+    'utf8',
+  );
+  assert.match(comentariosSource, /esSistema:\s*false/, 'el POST humano debe escribir esSistema: false');
 });
 
 test('los avisos de sistema no pasan por la ruta de comentarios', () => {
