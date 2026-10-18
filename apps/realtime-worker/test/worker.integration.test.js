@@ -30,6 +30,7 @@ async function connect(accessToken) {
   await once(socket, 'connect'); return socket;
 }
 function subscribe(socket, message) { return new Promise(resolve => socket.emit('scope.subscribe', message, resolve)); }
+function unsubscribe(socket, message) { return new Promise(resolve => socket.emit('scope.unsubscribe', message, resolve)); }
 function request(method, path, body, headers = {}) { return fetch(`${base}${path}`, { method, headers, body }); }
 async function sendEnvelope(envelope) {
   const body=Buffer.from(JSON.stringify(envelope)); const timestamp=String(Math.floor(Date.now()/1000)); const nonce=randomBytes(16).toString('hex'); const digest=sha(body); const signature=createHmac('sha256',secret).update(`POST\n/internal/events\n${timestamp}\n${nonce}\n${digest}`).digest('hex');
@@ -61,6 +62,26 @@ test('HMAC ingestion persists immutable bytes, is idempotent, and emits the same
   const [emitted] = await within(received, 3_000, 'domain event was not emitted'); assert.deepEqual(Buffer.from(emitted), frame);
   assert.equal((await sendEnvelope(envelope)).status,200);
   const acceptance=await prisma.socketAcceptance.findUniqueOrThrow({where:{eventId_destinationKey:{eventId:`event-${suffix}`,destinationKey:`tenant:${tenant.id}:tickets`}}}); assert.deepEqual(Buffer.from(acceptance.eventFrameBytes),frame); assert.equal(acceptance.status,'EMITTED'); socket.close();
+});
+
+test('scope.unsubscribe leaves the room: the socket stops receiving frames for that scope', async () => {
+  const suffix = `${Date.now()}-unsub`; const tenant = await prisma.tenant.create({ data: { status: 'ACTIVE', slug: `ws-${suffix}`, nombre: 'Unsub' } }); const user = await makeUser(tenant, suffix); const socket = await connect(await token(user));
+  const ack = await subscribe(socket, { schemaVersion: 1, requestId: 'sub-unsub', scopeType: 'tickets' }); assert.equal(ack.accepted, true); assert.equal(ack.canonicalScope, `tenant:${tenant.id}:tickets`);
+  const before = envelopeFor(tenant.id, `before-${suffix}`, 1); const receivedBefore = once(socket, 'domain.event'); assert.equal((await sendEnvelope(before.envelope)).status, 202); await within(receivedBefore, 3_000, 'subscribed socket did not receive its frame before unsubscribing');
+  const unsubAck = await unsubscribe(socket, { schemaVersion: 1, requestId: 'unsub-1', canonicalScope: ack.canonicalScope }); assert.equal(unsubAck.accepted, true);
+  let receivedAfter = false; socket.once('domain.event', () => { receivedAfter = true; });
+  const after = envelopeFor(tenant.id, `after-${suffix}`, 2); assert.equal((await sendEnvelope(after.envelope)).status, 202);
+  await sleep(500); assert.equal(receivedAfter, false); socket.close();
+});
+
+test('scope.unsubscribe on a scope never joined is idempotent (treated as a local success)', async () => {
+  const suffix = `${Date.now()}-unsub-noop`; const tenant = await prisma.tenant.create({ data: { status: 'ACTIVE', slug: `ws-${suffix}`, nombre: 'UnsubNoop' } }); const user = await makeUser(tenant, suffix); const socket = await connect(await token(user));
+  const ack = await unsubscribe(socket, { schemaVersion: 1, requestId: 'unsub-noop', canonicalScope: `tenant:${tenant.id}:tickets` }); assert.equal(ack.accepted, true); socket.close();
+});
+
+test('scope.unsubscribe rejects a canonicalScope outside the caller\'s own tenant', async () => {
+  const suffix = `${Date.now()}-unsub-cross`; const [a, b] = await Promise.all(['a', 'b'].map(name => prisma.tenant.create({ data: { status: 'ACTIVE', slug: `ws-uc-${name}-${suffix}`, nombre: name } }))); const userA = await makeUser(a, `a-${suffix}`); const socketA = await connect(await token(userA));
+  const ack = await unsubscribe(socketA, { schemaVersion: 1, requestId: 'cross', canonicalScope: `tenant:${b.id}:tickets` }); assert.equal(ack.accepted, false); assert.equal(ack.reason, 'BAD_REQUEST'); socketA.close();
 });
 
 test('a principal cannot subscribe or receive a room from another tenant', async () => {

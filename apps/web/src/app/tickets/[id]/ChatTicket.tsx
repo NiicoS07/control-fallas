@@ -20,6 +20,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { useSession } from "next-auth/react";
 import { AlertCircle, ArrowDown, Loader2, MessageSquare, RotateCcw, Send, X } from "lucide-react";
 import { apiFetch } from "@/lib/api/client";
+import { publicarTicketMutado } from "@/lib/realtime/ticket-events";
 import {
   claveComentario,
   esComentarioDeSistema,
@@ -51,8 +52,13 @@ interface ChatTicketProps {
   ticketId: number;
   /** Comentarios del detalle, en cualquier orden. */
   comentarios: ComentarioChat[];
-  /** Refetch silencioso del detalle, para que el resto de la ficha siga al día. */
-  onComentarioEnviado?: () => void;
+  /**
+   * Refetch silencioso para que el resto de la ficha siga al día. `completo:
+   * false` (el caso normal: el comentario se guardó) alcanza con pedir de
+   * nuevo los comentarios; `completo: true` (el 409 `TICKET_CLOSED`: el
+   * ticket cambió de estado mientras se escribía) pide el detalle entero.
+   */
+  onComentarioEnviado?: (opts: { completo: boolean }) => void;
   /** Se perdió el acceso al ticket: no se puede escribir ni reintentar. */
   bloqueado?: boolean;
   motivoBloqueo?: string;
@@ -169,6 +175,9 @@ export default function ChatTicket({
           },
           body: JSON.stringify({ mensaje: burbuja.mensaje }),
         });
+        // Para que otras pestañas del mismo navegador vean el mensaje en modo
+        // `broadcast` (sin worker). No-op si la respuesta no fue 2xx.
+        publicarTicketMutado(response.ok, ticketId, ["commented"]);
         const data = await response.json().catch(() => null);
         if (!response.ok) {
           throw Object.assign(new Error(data?.error || "No se pudo enviar el mensaje"), {
@@ -192,7 +201,7 @@ export default function ChatTicket({
             : previos.filter((local) => local.id !== burbuja.id),
         );
 
-        onComentarioEnviado?.();
+        onComentarioEnviado?.({ completo: false });
       } catch (err: any) {
         console.error("Error al enviar el comentario:", err);
         // El ticket se cerró mientras se escribía: no es un fallo de red, no
@@ -213,7 +222,7 @@ export default function ChatTicket({
               : local,
           ),
         );
-        if (cerrado) onComentarioEnviado?.();
+        if (cerrado) onComentarioEnviado?.({ completo: true });
       }
     },
     [bloqueado, onComentarioEnviado, ticketId],

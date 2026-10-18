@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useSession } from "next-auth/react";
 import { Loader2 } from "lucide-react";
 import { apiFetch } from "@/lib/api/client";
+import { publicarTicketMutado } from "@/lib/realtime/ticket-events";
 import { PRIORIDAD_LABEL, esPrioridad, type PrioridadTicket } from "@/components/ui/ClasificacionTicket";
 
 /**
@@ -53,6 +54,9 @@ export default function CambiarPrioridad({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prioridad: nueva }),
       });
+      // Para que otras pestañas del mismo navegador vean el cambio en modo
+      // `broadcast` (sin worker). No-op si la respuesta no fue 2xx.
+      publicarTicketMutado(response.ok, ticketId, ["updated"]);
       const payload = await response.json().catch(() => null);
       if (!response.ok) {
         throw new Error(payload?.error || "No se pudo cambiar la prioridad");
