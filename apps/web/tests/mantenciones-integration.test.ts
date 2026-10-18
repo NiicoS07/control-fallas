@@ -498,6 +498,70 @@ test('maintenance: un rango que termina hoy trae la mantención de hoy', async (
   }
 });
 
+test('maintenance: el resumen por mes en SQL da la misma salida que el agrupado en memoria', async () => {
+  const suffix = `${Date.now()}-${process.pid}-resumen-mes`;
+  const { tenant, categoria, laboratorio } = await seedTenant('resumen-mes', suffix);
+  try {
+    const soporte = await createUser(tenant.id, RolUsuario.SOPORTE_TECNICO, suffix);
+
+    // Instantes UTC elegidos a mano. El segundo son las 22:00 chilenas del 31
+    // de enero, que en UTC ya es 1 de febrero: el caso que `getMonth()` sobre
+    // un proceso en UTC agrupaba mal, y que `date_trunc(... AT TIME ZONE
+    // 'America/Santiago')` y el viejo agrupado en memoria tienen que resolver
+    // igual, al mes de Chile (enero).
+    const instantes = [
+      new Date('2026-01-01T15:00:00.000Z'),
+      new Date('2026-02-01T01:00:00.000Z'),
+      new Date('2026-01-31T23:30:00.000Z'),
+      new Date('2026-03-15T12:00:00.000Z'),
+      new Date('2026-03-15T18:00:00.000Z'),
+    ];
+    await prisma.registroMantencion.createMany({
+      data: instantes.map((fechaRealizacion, i) => ({
+        tenantId: tenant.id, categoriaId: categoria.id, laboratorioId: laboratorio.id,
+        clase: ClaseMantencion.MANTENCION, descripcion: `Instante ${i}`,
+        autorId: soporte.id, autorNombre: 'Soporte Mantenciones',
+        fechaRealizacion,
+      })),
+    });
+
+    // La vieja implementación (ya borrada de `maintenance-command.ts` y de la
+    // ruta): agrupar en memoria el mes chileno de cada fila, con la misma
+    // etiqueta que armaba `route.ts` antes de este ticket.
+    const mesChilenoViejo = (instante: Date) =>
+      new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Santiago', year: 'numeric', month: '2-digit', day: '2-digit',
+      }).format(instante).slice(0, 7);
+    const etiquetaMesVieja = (clave: string) => {
+      const [anio, mes] = clave.split('-').map(Number);
+      return new Date(anio, mes - 1, 1).toLocaleDateString('es-CL', { month: 'short', year: 'numeric' });
+    };
+    const filas = await prisma.registroMantencion.findMany({
+      where: { tenantId: tenant.id }, select: { fechaRealizacion: true },
+    });
+    const porMesViejoMapa = new Map<string, number>();
+    for (const { fechaRealizacion } of filas) {
+      const clave = mesChilenoViejo(fechaRealizacion);
+      porMesViejoMapa.set(clave, (porMesViejoMapa.get(clave) ?? 0) + 1);
+    }
+    const porMesViejo = [...porMesViejoMapa.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([clave, cantidad]) => ({ clave, mes: etiquetaMesVieja(clave), cantidad }));
+
+    const resumen = await getSummary(getRequest('http://localhost/api/mantenciones/resumen', soporte.token));
+    assert.equal(resumen.status, 200);
+    const datos = (await resumen.json()).data;
+
+    assert.deepEqual(datos.porMes, porMesViejo);
+    assert.deepEqual(datos.porMes, [
+      { clave: '2026-01', mes: 'ene 2026', cantidad: 3 },
+      { clave: '2026-03', mes: 'mar 2026', cantidad: 2 },
+    ]);
+  } finally {
+    await cleanupTenant(tenant.id);
+  }
+});
+
 test('maintenance: una credencial docente no puede registrar ni listar mantenciones', async () => {
   const suffix = `${Date.now()}-${process.pid}-credential`;
   const { tenant, categoria, laboratorio } = await seedTenant('credential', suffix);

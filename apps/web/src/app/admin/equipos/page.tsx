@@ -41,6 +41,11 @@ type EquipoListado = {
 const ESTADOS_OPERATIVOS = ["ACTIVO", "INACTIVO"] as const;
 const ESTADOS_TECNICOS = ["OK", "FALLA_REPORTADA", "EN_REPARACION", "REPARADO"] as const;
 
+/** En el filtro, REPARADO ya no es un paso normal del flujo del ticket: `mark_resolved` deja el equipo directo en OK. Sigue existiendo para asignarlo a mano o para datos antiguos, de ahí la aclaración. */
+function etiquetaFiltroEstadoTecnico(s: (typeof ESTADOS_TECNICOS)[number]): string {
+  return s === "REPARADO" ? "REPARADO (manual)" : s;
+}
+
 /* ---------- estilos ---------- */
 const btnPrimary =
   "inline-flex items-center justify-center gap-2 h-9 px-3 rounded-lg bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white text-sm font-medium shadow transition-colors";
@@ -794,7 +799,7 @@ export default function GestionEquiposPage() {
               >
                 <option value="">Todos los estados téc.</option>
                 {ESTADOS_TECNICOS.map((s) => (
-                  <option key={s} value={s}>{s}</option>
+                  <option key={s} value={s}>{etiquetaFiltroEstadoTecnico(s)}</option>
                 ))}
               </select>
             </div>

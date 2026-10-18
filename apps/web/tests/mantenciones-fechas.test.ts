@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { inicioDeDia as inicioDeDiaChile, inicioDelDiaSiguiente as inicioDelDiaSiguienteChile } from '../src/lib/fechas';
-import { mesChileno, parseClase, parseOptionalClase, parseRango } from '../src/lib/api/maintenance-command';
+import { parseClase, parseOptionalClase, parseRango } from '../src/lib/api/maintenance-command';
 import { ApiError } from '../src/lib/api/rest';
 
 /** El día chileno de un instante, leído con `Intl` y no con la zona del proceso. */
@@ -151,17 +151,6 @@ test('parseRango: extremos sueltos, invalidos y al reves', () => {
   });
   // Inicio posterior al fin.
   assert.throws(() => rango({ fechaInicio: '2026-10-12', fechaFin: '2026-10-11' }), ApiError);
-});
-
-test('mesChileno agrupa por el mes de Chile, no por el del proceso', () => {
-  // 31 de octubre a las 22:00 chilenas = 1 de noviembre 01:00 UTC. Con
-  // getMonth() sobre un proceso en UTC esta mantención caía en noviembre.
-  const finDeOctubre = new Date('2026-11-01T01:00:00.000Z');
-  assert.equal(diaChileno(finDeOctubre), '2026-10-31');
-  assert.equal(mesChileno(finDeOctubre), '2026-10');
-
-  assert.equal(mesChileno(new Date('2026-06-15T12:00:00.000Z')), '2026-06');
-  assert.equal(mesChileno(new Date(NaN)), 'fecha-invalida');
 });
 
 test('parseClase: la cadena de prototipos da 400 y no 500', () => {
