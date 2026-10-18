@@ -34,7 +34,9 @@
     "test:mail-templates": "cross-env NODE_ENV=test tsx --test tests/mail-templates-integration.test.ts",
     "test:report-templates-validation": "cross-env NODE_ENV=test tsx --test tests/report-templates-validation.test.ts",
     "test:report-templates-export": "cross-env NODE_ENV=test tsx --test tests/report-templates-export.test.ts",
-    "test:report-templates-integration": "cross-env NODE_ENV=test tsx --test tests/report-templates-integration.test.ts"
+    "test:report-templates-integration": "cross-env NODE_ENV=test tsx --test tests/report-templates-integration.test.ts",
+    "test:png-logo-validation": "cross-env NODE_ENV=test tsx --test tests/png-logo-validation.test.ts",
+    "test:rasterize-logo-sanitize": "cross-env NODE_ENV=test tsx --test tests/rasterize-logo-sanitize.test.ts"
   },
   "prisma": {
     "seed": "tsx ../../prisma/seed.ts"

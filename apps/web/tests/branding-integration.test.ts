@@ -4,6 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { config as loadEnv } from 'dotenv';
+import { crc32, deflateSync } from 'node:zlib';
 
 const testDir = path.dirname(fileURLToPath(import.meta.url));
 loadEnv({ path: path.resolve(testDir, '../.env.local') });
@@ -48,6 +49,53 @@ function publishRequest(tenantId: string, token: string, form: FormData, idempot
 
 function pngFile(bytes: Uint8Array, name = 'logo.png') {
   return new File([new Uint8Array(bytes)], name, { type: 'image/png' });
+}
+
+function svgFile(markup = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><rect width="4" height="4" fill="#1D3A6B"/></svg>') {
+  return new File([new TextEncoder().encode(markup)], 'logo.svg', { type: 'image/svg+xml' });
+}
+
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+function pngChunk(type: string, data: Buffer): Buffer {
+  const typeBuffer = Buffer.from(type, 'ascii');
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(data.length, 0);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(Buffer.concat([typeBuffer, data])) >>> 0, 0);
+  return Buffer.concat([length, typeBuffer, data, crc]);
+}
+
+/** PNG real válido de width x height (truecolor, sin interlace) — para probar el límite de dimensiones sin depender de una libreria de imagenes. */
+function solidColorPngSized(width: number, height: number, r: number, g: number, b: number): Uint8Array {
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 2; // color type: truecolor
+  ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;
+  const rowBytes = 1 + width * 3;
+  const raw = Buffer.alloc(rowBytes * height);
+  for (let y = 0; y < height; y++) {
+    const base = y * rowBytes;
+    raw[base] = 0; // filter: none
+    for (let x = 0; x < width; x++) {
+      raw[base + 1 + x * 3] = r;
+      raw[base + 1 + x * 3 + 1] = g;
+      raw[base + 1 + x * 3 + 2] = b;
+    }
+  }
+  const idat = deflateSync(raw);
+  return new Uint8Array(Buffer.concat([PNG_SIGNATURE, pngChunk('IHDR', ihdr), pngChunk('IDAT', idat), pngChunk('IEND', Buffer.alloc(0))]));
+}
+
+/** PNG con dimensiones declaradas chicas pero con el IDAT que se le pida — para armar una bomba de descompresion o basura que no es deflate. */
+function pngWithCustomIdat(width: number, height: number, idat: Buffer): Uint8Array {
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8; ihdr[9] = 2; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;
+  return new Uint8Array(Buffer.concat([PNG_SIGNATURE, pngChunk('IHDR', ihdr), pngChunk('IDAT', idat), pngChunk('IEND', Buffer.alloc(0))]));
 }
 
 test('publish/dedupe/version-conflict/oversize/svg-sanitization/secondary-color for PUT branding', async () => {
@@ -107,10 +155,14 @@ test('publish/dedupe/version-conflict/oversize/svg-sanitization/secondary-color 
     svgForm.set('primaryColor', '#111111');
     svgForm.set('accentColor', '#222222');
     svgForm.set('logo', new File([new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4" onload="alert(1)"><script>alert(1)</script><rect width="4" height="4" fill="#1D3A6B"/></svg>')], 'logo.svg', { type: 'image/svg+xml' }));
+    // Logo no-PNG: la ruta exige la variante rasterizada en el navegador (ticket logo-png-branding).
+    svgForm.set('logoPng', pngFile(solidColorPng1x1(29, 58, 107), 'logo-variant.png'));
     const svgResponse = await publishBrandingRoute(publishRequest(tenant.id, token, svgForm), { params: Promise.resolve({ id: tenant.id }) });
     assert.equal(svgResponse.status, 200);
     const svgSaved = await svgResponse.json();
     assert.equal(svgSaved.data.secondaryColor, '#111111');
+    assert.ok(svgSaved.data.logoPngAssetId);
+    assert.notEqual(svgSaved.data.logoPngAssetId, svgSaved.data.logoAssetId);
     const svgAsset = await prisma.tenantBrandingAsset.findUniqueOrThrow({ where: { id: svgSaved.data.logoAssetId } });
     assert.equal(svgAsset.mimeType, 'image/svg+xml');
     const storedSvg = Buffer.from(svgAsset.bytes).toString('utf8');
@@ -226,4 +278,180 @@ test('public branding endpoint: ACTIVE/SUSPENDED expose branding, PREPARATION/AR
 test('unknown branding asset id returns 404', async () => {
   const response = await publicAssetRoute(new NextRequest('http://localhost/api/public/branding-assets/does-not-exist'), { params: Promise.resolve({ assetId: 'does-not-exist' }) });
   assert.equal(response.status, 404);
+});
+
+test('variante PNG del logo: logo ya PNG es su propia variante, sin duplicar el asset', async () => {
+  const suffix = `${Date.now()}-${process.pid}`;
+  const { token } = await createSuperadmin(suffix);
+  const tenant = await prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: `pngvar-${suffix}`, nombre: `PNG variant ${suffix}` } });
+  const logoBytes = solidColorPng1x1(5, 6, 7);
+
+  try {
+    const form = new FormData();
+    form.set('expectedBrandingVersion', '');
+    form.set('primaryColor', '#112233');
+    form.set('accentColor', '#445566');
+    form.set('logo', pngFile(logoBytes));
+    const response = await publishBrandingRoute(publishRequest(tenant.id, token, form), { params: Promise.resolve({ id: tenant.id }) });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.ok(body.data.logoAssetId);
+    assert.equal(body.data.logoPngAssetId, body.data.logoAssetId, 'un logo ya PNG debe ser su propia variante');
+
+    const assetCount = await prisma.tenantBrandingAsset.count({ where: { tenantId: tenant.id } });
+    assert.equal(assetCount, 1, 'no se duplica el asset cuando el logo original ya es PNG');
+  } finally {
+    await prisma.platformAuditLog.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.tenantBranding.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.tenantBrandingAsset.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.tenant.delete({ where: { id: tenant.id } });
+    await prisma.usuario.deleteMany({ where: { email: `superadmin-${suffix}@example.test` } });
+  }
+});
+
+test('variante PNG del logo: SVG sin variante se rechaza; con variante quedan dos assets y el PUT la valida', async () => {
+  const suffix = `${Date.now()}-${process.pid}`;
+  const { token } = await createSuperadmin(suffix);
+  const tenant = await prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: `pngvar2-${suffix}`, nombre: `PNG variant 2 ${suffix}` } });
+
+  try {
+    // Logo no-PNG sin la variante: la ruta la exige (si no, el PDF/correo quedarian
+    // mostrando una variante vieja que ya no corresponde al logo que se esta publicando).
+    const sinVarianteForm = new FormData();
+    sinVarianteForm.set('expectedBrandingVersion', '');
+    sinVarianteForm.set('primaryColor', '#111111');
+    sinVarianteForm.set('accentColor', '#222222');
+    sinVarianteForm.set('logo', svgFile());
+    const sinVarianteResponse = await publishBrandingRoute(publishRequest(tenant.id, token, sinVarianteForm), { params: Promise.resolve({ id: tenant.id }) });
+    assert.equal(sinVarianteResponse.status, 400);
+
+    // Con la variante: ambos se guardan como assets distintos.
+    const pngVarianteBytes = solidColorPng1x1(9, 9, 9);
+    const conVarianteForm = new FormData();
+    conVarianteForm.set('expectedBrandingVersion', '');
+    conVarianteForm.set('primaryColor', '#111111');
+    conVarianteForm.set('accentColor', '#222222');
+    conVarianteForm.set('logo', svgFile());
+    conVarianteForm.set('logoPng', pngFile(pngVarianteBytes));
+    const conVarianteResponse = await publishBrandingRoute(publishRequest(tenant.id, token, conVarianteForm), { params: Promise.resolve({ id: tenant.id }) });
+    assert.equal(conVarianteResponse.status, 200);
+    const saved = await conVarianteResponse.json();
+    assert.ok(saved.data.logoAssetId);
+    assert.ok(saved.data.logoPngAssetId);
+    assert.notEqual(saved.data.logoPngAssetId, saved.data.logoAssetId);
+
+    const svgAsset = await prisma.tenantBrandingAsset.findUniqueOrThrow({ where: { id: saved.data.logoAssetId } });
+    assert.equal(svgAsset.mimeType, 'image/svg+xml');
+    const pngAsset = await prisma.tenantBrandingAsset.findUniqueOrThrow({ where: { id: saved.data.logoPngAssetId } });
+    assert.equal(pngAsset.mimeType, 'image/png');
+
+    // Una variante PNG estructuralmente invalida se rechaza (reusa la validacion de png-validator.ts).
+    const badPngForm = new FormData();
+    badPngForm.set('expectedBrandingVersion', String(saved.data.version));
+    badPngForm.set('primaryColor', '#111111');
+    badPngForm.set('accentColor', '#222222');
+    badPngForm.set('logoPng', new File([new TextEncoder().encode('no soy un PNG')], 'fake.png', { type: 'image/png' }));
+    const badPngResponse = await publishBrandingRoute(publishRequest(tenant.id, token, badPngForm), { params: Promise.resolve({ id: tenant.id }) });
+    assert.equal(badPngResponse.status, 400);
+
+    // Una variante PNG que excede el lado maximo (1024px) tambien se rechaza.
+    const oversizedPng = solidColorPngSized(2, 1025, 1, 2, 3);
+    const oversizedForm = new FormData();
+    oversizedForm.set('expectedBrandingVersion', String(saved.data.version));
+    oversizedForm.set('primaryColor', '#111111');
+    oversizedForm.set('accentColor', '#222222');
+    oversizedForm.set('logoPng', pngFile(oversizedPng, 'big.png'));
+    const oversizedResponse = await publishBrandingRoute(publishRequest(tenant.id, token, oversizedForm), { params: Promise.resolve({ id: tenant.id }) });
+    assert.equal(oversizedResponse.status, 400);
+
+    // Hallazgo de la revision fria: una bomba de descompresion (IHDR chico, IDAT que
+    // infla a mucho mas) se rechaza de punta a punta por la ruta real, no solo por el
+    // validador en aislamiento.
+    const bombRaw = Buffer.alloc(5_000_000, 0);
+    const bombIdat = deflateSync(bombRaw, { level: 9 });
+    const bombPng = pngWithCustomIdat(4, 4, bombIdat);
+    assert.ok(bombPng.length < 512 * 1024);
+    const bombForm = new FormData();
+    bombForm.set('expectedBrandingVersion', String(saved.data.version));
+    bombForm.set('primaryColor', '#111111');
+    bombForm.set('accentColor', '#222222');
+    bombForm.set('logoPng', pngFile(bombPng, 'bomb.png'));
+    const bombResponse = await publishBrandingRoute(publishRequest(tenant.id, token, bombForm), { params: Promise.resolve({ id: tenant.id }) });
+    assert.equal(bombResponse.status, 400);
+
+    // Hallazgo de la revision fria: un IDAT que no es un stream deflate valido pero
+    // con su CRC32 calculado correctamente sobre esos bytes (el CRC no sabe que son
+    // basura) tambien se rechaza de punta a punta.
+    const garbagePng = pngWithCustomIdat(1, 1, Buffer.from('esto no es deflate, son bytes de texto'));
+    const garbageForm = new FormData();
+    garbageForm.set('expectedBrandingVersion', String(saved.data.version));
+    garbageForm.set('primaryColor', '#111111');
+    garbageForm.set('accentColor', '#222222');
+    garbageForm.set('logoPng', pngFile(garbagePng, 'garbage.png'));
+    const garbageResponse = await publishBrandingRoute(publishRequest(tenant.id, token, garbageForm), { params: Promise.resolve({ id: tenant.id }) });
+    assert.equal(garbageResponse.status, 400);
+  } finally {
+    await prisma.platformAuditLog.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.tenantBranding.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.tenantBrandingAsset.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.tenant.delete({ where: { id: tenant.id } });
+    await prisma.usuario.deleteMany({ where: { email: `superadmin-${suffix}@example.test` } });
+  }
+});
+
+test('variante PNG del logo: "Generar version PNG" para un SVG publicado antes de este ticket, sin tocar el logo ni los colores', async () => {
+  const suffix = `${Date.now()}-${process.pid}`;
+  const { token } = await createSuperadmin(suffix);
+  const tenant = await prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: `pngvar3-${suffix}`, nombre: `PNG variant 3 ${suffix}` } });
+
+  // Simula el estado "ya publicado antes de que existiera esta variante": branding con
+  // logo SVG y sin logoPngAssetId, insertado directo (nunca podria llegar asi por la ruta hoy).
+  const svgAsset = await prisma.tenantBrandingAsset.create({
+    data: { tenantId: tenant.id, sha256: `legacy-svg-${suffix}`, mimeType: 'image/svg+xml', bytes: new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"></svg>'), byteLength: 10 },
+  });
+  await prisma.tenantBranding.create({
+    data: { tenantId: tenant.id, primaryColor: '#334455', accentColor: '#667788', secondaryColor: '#334455', logoAssetId: svgAsset.id, version: 1 },
+  });
+
+  try {
+    const variantBytes = solidColorPng1x1(3, 4, 5);
+    const form = new FormData();
+    form.set('expectedBrandingVersion', '1');
+    form.set('primaryColor', '#334455');
+    form.set('accentColor', '#667788');
+    form.set('secondaryColor', '#334455');
+    form.set('logoPng', pngFile(variantBytes));
+    const response = await publishBrandingRoute(publishRequest(tenant.id, token, form), { params: Promise.resolve({ id: tenant.id }) });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.data.version, 2);
+    assert.equal(body.data.logoAssetId, svgAsset.id, 'el logo original no cambia al generar solo la variante');
+    assert.ok(body.data.logoPngAssetId);
+    assert.notEqual(body.data.logoPngAssetId, svgAsset.id);
+    assert.equal(body.data.primaryColor, '#334455');
+
+    const auditLog = await prisma.platformAuditLog.findFirstOrThrow({ where: { tenantId: tenant.id }, orderBy: { createdAt: 'desc' } });
+    const after = auditLog.afterSnapshot as Record<string, unknown>;
+    assert.ok(after.logoPngSha256, 'el audit log debe reflejar la nueva variante');
+
+    // logoPng sin ningun logo original (ni existente ni nuevo) no tiene sentido y se rechaza.
+    const orphanTenant = await prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: `pngvar3-orphan-${suffix}`, nombre: `orphan ${suffix}` } });
+    try {
+      const orphanForm = new FormData();
+      orphanForm.set('expectedBrandingVersion', '');
+      orphanForm.set('primaryColor', '#000000');
+      orphanForm.set('accentColor', '#ffffff');
+      orphanForm.set('logoPng', pngFile(variantBytes));
+      const orphanResponse = await publishBrandingRoute(publishRequest(orphanTenant.id, token, orphanForm), { params: Promise.resolve({ id: orphanTenant.id }) });
+      assert.equal(orphanResponse.status, 400);
+    } finally {
+      await prisma.tenant.delete({ where: { id: orphanTenant.id } });
+    }
+  } finally {
+    await prisma.platformAuditLog.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.tenantBranding.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.tenantBrandingAsset.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.tenant.delete({ where: { id: tenant.id } });
+    await prisma.usuario.deleteMany({ where: { email: `superadmin-${suffix}@example.test` } });
+  }
 });

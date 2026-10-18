@@ -11,6 +11,7 @@ import {
   validateExpectedBrandingVersion,
   validateHexColor,
   validateLogoFile,
+  validatePngVariantFile,
 } from '@/lib/platform/branding';
 
 export const dynamic = 'force-dynamic';
@@ -43,6 +44,21 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       ? await validateLogoFile(logoField)
       : null;
 
+    const logoPngField = form.get('logoPng');
+    const logoPngUploaded = logoPngField instanceof File && logoPngField.size > 0
+      ? await validatePngVariantFile(logoPngField)
+      : null;
+    // Un logo ya PNG es su propia variante (dedupe); una `logoPng` enviada igual
+    // se ignora en vez de crear un asset redundante.
+    const logoPng = logo?.mimeType === 'image/png' ? null : logoPngUploaded;
+    // La rasterización ocurre en el navegador al publicar: si el logo nuevo
+    // no es PNG, la variante tiene que venir en la misma publicación, o el
+    // PDF/correo se quedarían mostrando (o perdiendo) el logo del publish
+    // anterior en vez del que se está publicando ahora.
+    if (logo && logo.mimeType !== 'image/png' && !logoPng) {
+      throw new ApiError(400, 'BAD_REQUEST', 'Falta la variante PNG del logo (se rasteriza en el navegador al publicar)');
+    }
+
     const actorUser = await prisma.usuario.findUnique({
       where: { id: superadmin.id },
       select: { nombre: true, apellido: true, email: true },
@@ -56,6 +72,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       accentColor,
       secondaryColor,
       logoSha256: logo?.sha256 ?? null,
+      logoPngSha256: logoPng?.sha256 ?? null,
     });
 
     return withIdempotency({
@@ -72,6 +89,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
           accentColor,
           secondaryColor,
           logo,
+          logoPng,
           actor: superadmin,
           actorName,
           actorEmail: actorUser.email,

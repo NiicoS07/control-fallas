@@ -58,6 +58,8 @@ export type InstitutionDetail = {
     accentColor: string;
     secondaryColor: string;
     logoAssetId: string | null;
+    logoMimeType: string | null;
+    logoPngAssetId: string | null;
     version: number;
     publishedAt: string;
   } | null;

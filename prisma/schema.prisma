@@ -488,7 +488,13 @@ model TenantBranding {
   /// Color de los botones secundarios (contorno); por defecto igual al primario.
   secondaryColor String
   logoAssetId  String?
-  logoAsset    TenantBrandingAsset? @relation(fields: [tenantId, logoAssetId], references: [tenantId, id])
+  logoAsset    TenantBrandingAsset? @relation("TenantBrandingLogo", fields: [tenantId, logoAssetId], references: [tenantId, id])
+  /// Variante PNG del logo (rasterizada en el navegador al publicar), para
+  /// consumidores que no pueden mostrar SVG: el PDF de reportes (RF045) y el
+  /// `<img>` de los correos (RF046). Si el logo original ya es PNG, apunta
+  /// al mismo asset que `logoAssetId` — no se duplica.
+  logoPngAssetId String?
+  logoPngAsset   TenantBrandingAsset? @relation("TenantBrandingLogoPng", fields: [tenantId, logoPngAssetId], references: [tenantId, id])
   version      Int      @default(1)
   publishedAt  DateTime @default(now())
   updatedAt    DateTime @updatedAt
@@ -508,7 +514,8 @@ model TenantBrandingAsset {
   byteLength Int
   createdAt  DateTime @default(now())
 
-  brandings TenantBranding[]
+  brandingsAsLogo    TenantBranding[] @relation("TenantBrandingLogo")
+  brandingsAsLogoPng TenantBranding[] @relation("TenantBrandingLogoPng")
 
   @@unique([tenantId, sha256])
   @@unique([tenantId, id])

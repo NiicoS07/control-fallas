@@ -17,13 +17,17 @@ export async function resolveMailBranding(tenantId: string): Promise<TenantMailB
     prisma.tenant.findUnique({ where: { id: tenantId }, select: { nombre: true } }),
     prisma.tenantBranding.findUnique({
       where: { tenantId },
-      select: { primaryColor: true, accentColor: true, logoAssetId: true },
+      select: { primaryColor: true, accentColor: true, logoAssetId: true, logoPngAssetId: true },
     }),
   ]);
+  // La variante PNG se prefiere siempre: Outlook de escritorio y otros
+  // clientes de correo no muestran SVG en un <img>. Sin variante (branding
+  // publicado antes de que existiera, o sin logo), se cae al logo original.
+  const logoAssetId = branding?.logoPngAssetId ?? branding?.logoAssetId ?? null;
   return {
     displayName: tenant?.nombre ?? DEFAULT_BRANDING.displayName,
     primaryColor: branding?.primaryColor ?? DEFAULT_BRANDING.primaryColor,
     accentColor: branding?.accentColor ?? DEFAULT_BRANDING.accentColor,
-    logoUrl: branding?.logoAssetId ? `${baseUrl()}/api/public/branding-assets/${branding.logoAssetId}` : null,
+    logoUrl: logoAssetId ? `${baseUrl()}/api/public/branding-assets/${logoAssetId}` : null,
   };
 }

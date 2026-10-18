@@ -20,7 +20,7 @@ import {
   columnasPorClaves,
 } from '@/lib/export/columns';
 import { filasFicticiasHistorialEquipos, filasFicticiasTickets } from './datosFicticios';
-import { resolverLogoParaPdf } from './logoPdf';
+import { elegirAssetLogoPdf, resolverLogoParaPdf } from './logoPdf';
 import { generarPdfConPlantilla } from './pdfPlantilla';
 import { guardarPlantilla, obtenerPlantilla } from './servicio';
 import {
@@ -121,11 +121,17 @@ export async function handlePreviewPlantilla(
     const tenant = await prisma.tenant.findUnique({
       where: { id: tenantId },
       select: {
-        branding: { select: { primaryColor: true, logoAsset: { select: { bytes: true, mimeType: true } } } },
+        branding: {
+          select: {
+            primaryColor: true,
+            logoAsset: { select: { bytes: true, mimeType: true } },
+            logoPngAsset: { select: { bytes: true, mimeType: true } },
+          },
+        },
       },
     });
 
-    const { logo, aviso } = resolverLogoParaPdf(input.mostrarLogo ? tenant?.branding?.logoAsset : null);
+    const { logo, aviso } = resolverLogoParaPdf(input.mostrarLogo ? elegirAssetLogoPdf(tenant?.branding) : null);
     const colorPrimario = tenant?.branding?.primaryColor ?? DEFAULT_BRANDING.primaryColor;
 
     const buffer = tipo === 'TICKETS'
