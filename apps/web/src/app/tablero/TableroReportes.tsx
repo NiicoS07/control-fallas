@@ -396,12 +396,6 @@ export default function TableroReportes() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(cuerpo),
         });
-        // Para que otras pestañas del mismo navegador (tablero, listado,
-        // detalle) vean el cambio en modo `broadcast` (sin worker). No-op si
-        // la respuesta no fue 2xx. `updated` como changeKind genérico: el
-        // detalle del ticket, si está abierto en otra pestaña, pide siempre
-        // el completo ante un cambio que no sea exactamente "commented".
-        publicarTicketMutado(response.ok, tarjeta.id, ["updated"]);
         const payload = (await response.json().catch(() => null)) as
           | { ticket?: { estado?: EstadoTablero }; error?: string }
           | null;
@@ -423,6 +417,14 @@ export default function TableroReportes() {
           );
           return;
         }
+        // Para que otras pestañas del mismo navegador (tablero, listado,
+        // detalle) vean el cambio en modo `broadcast` (sin worker). Solo en
+        // el camino de cambio real: la misma guarda que arriba trata el "200
+        // que no movió nada" como no-éxito, así que tampoco hay nada que
+        // publicar. `updated` como changeKind genérico: el detalle del
+        // ticket, si está abierto en otra pestaña, pide siempre el completo
+        // ante un cambio que no sea exactamente "commented".
+        publicarTicketMutado(true, tarjeta.id, ["updated"]);
         avisar("exito", `${tarjeta.titulo} quedó en ${ESTADO_LABEL[hacia]}.`);
       } catch (err: unknown) {
         // El modal queda abierto a propósito si falló: puede ser algo que el
