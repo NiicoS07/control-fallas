@@ -54,6 +54,7 @@ interface Comentario {
   autorId: string;
   autorNombre: string;
   autorTipo: string;
+  esSistema: boolean;
   createdAt: string;
 }
 

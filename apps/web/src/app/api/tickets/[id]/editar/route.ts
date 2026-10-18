@@ -175,7 +175,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
             detalle: `Equipo agregado al ticket #${ticketId}`, responsable: principalName(principal), estadoTecnicoAnterior: item.estadoTecnico, estadoTecnicoNuevo: 'FALLA_REPORTADA' })) });
         }
         await tx.comentarioTicket.create({ data: { tenantId, ticketId, autorId: principal.id,
-          autorNombre: principalName(principal), autorTipo: principalAuthorType(principal), mensaje: '[Edicion] Ticket actualizado' } });
+          autorNombre: principalName(principal), autorTipo: principalAuthorType(principal), mensaje: '[Edicion] Ticket actualizado', esSistema: true } });
 
         const updatedEquipment = [...updatedRemovedEquipment, ...updatedAddedEquipment];
         await emitDomainEvents(tx, tenantId, context, actorFromPrincipal(principal), [

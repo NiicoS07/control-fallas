@@ -318,6 +318,7 @@ export async function GET(req: NextRequest) {
             autorTipo: true,
             leido: true,
             status: true,
+            esSistema: true,
             createdAt: true,
           },
           orderBy: { createdAt: 'asc' },

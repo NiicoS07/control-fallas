@@ -30,7 +30,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         if (cas.count !== 1) throw new ApiError(409, 'CONFLICT', 'El ticket fue modificado por otra operacion, reintente');
         const updated = await tx.ticket.findUniqueOrThrow({ where: { tenantId_id: { tenantId, id: ticketId } } });
         if (comment) await tx.comentarioTicket.create({ data: { tenantId, ticketId, autorId: principal.id,
-          autorNombre: principalName(principal), autorTipo: 'SOPORTE_TECNICO', mensaje: `[Cierre] ${comment}` } });
+          autorNombre: principalName(principal), autorTipo: 'SOPORTE_TECNICO', mensaje: `[Cierre] ${comment}`, esSistema: true } });
 
         // Every equipo was already normalized back to OK by mark_resolved
         // (ticket.item.update); close only changes the Ticket aggregate and

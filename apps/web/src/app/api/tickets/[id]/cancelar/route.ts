@@ -24,7 +24,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
         const items = ticket.itemsEquipo;
         const affected = items.filter((item) => ['FALLA_REPORTADA', 'EN_REPARACION', 'REPARADO'].includes(item.equipo.estadoTecnico));
         await tx.comentarioTicket.create({ data: { tenantId, ticketId, autorId: principal.id,
-          autorNombre: principalName(principal), autorTipo: principalAuthorType(principal), mensaje: `[Cancelacion] ${motivo}` } });
+          autorNombre: principalName(principal), autorTipo: principalAuthorType(principal), mensaje: `[Cancelacion] ${motivo}`, esSistema: true } });
         const ticketCas = await tx.ticket.updateMany({ where: { tenantId, id: ticketId, version: ticket.version }, data: { estado: 'CANCELADO', fechaCierre: new Date(), version: { increment: 1 } } });
         if (ticketCas.count !== 1) throw new ApiError(409, 'CONFLICT', 'El ticket fue modificado por otra operacion, reintente');
         const updated = await tx.ticket.findUniqueOrThrow({ where: { tenantId_id: { tenantId, id: ticketId } } });
