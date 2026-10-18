@@ -19,6 +19,7 @@ import {
   TIPO_REPORTE_LABEL,
   TipoReporteBadge,
 } from "@/components/ui/ClasificacionTicket";
+import { formatearFechaHoraOGuion } from "@/lib/fechas";
 
 interface Ticket {
   id: number;
@@ -297,13 +298,7 @@ export default function HistorialPage() {
                     <div className="flex items-center gap-4 mt-2 text-xs text-gray-500 dark:text-gray-400">
                       <div className="flex items-center gap-1">
                         <Calendar className="w-3 h-3" />
-                        {new Date(ticket.createdAt).toLocaleDateString('es-CL', {
-                          year: 'numeric',
-                          month: 'short',
-                          day: 'numeric',
-                          hour: '2-digit',
-                          minute: '2-digit'
-                        })}
+                        {formatearFechaHoraOGuion(ticket.createdAt)}
                       </div>
                       <div>
                         Reportado por: {ticket.reportadoPor}

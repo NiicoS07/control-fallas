@@ -24,6 +24,7 @@ import { useRealtimeTicketDetail } from "@/hooks/useRealtimeTicket";
 import ChatTicket from "./ChatTicket";
 import { PrioridadBadge, TipoReporteBadge } from "@/components/ui/ClasificacionTicket";
 import CambiarPrioridad from "./CambiarPrioridad";
+import { formatearFechaHoraOGuion } from "@/lib/fechas";
 
 interface Equipo {
   id: number;
@@ -405,10 +406,7 @@ export default function DetalleTicketPage() {
             <div>
               <p className="text-sm font-medium text-gray-500 dark:text-gray-400">Fecha de creación</p>
               <p className="text-gray-900 dark:text-white">
-                {new Date(ticket.createdAt).toLocaleString('es-CL', {
-                  dateStyle: 'medium',
-                  timeStyle: 'short'
-                })}
+                {formatearFechaHoraOGuion(ticket.createdAt)}
               </p>
             </div>
           </div>
@@ -520,14 +518,7 @@ export default function DetalleTicketPage() {
                           {evento.tipo}
                         </h3>
                         <span className="text-xs font-medium text-gray-600 dark:text-gray-400 whitespace-nowrap bg-white dark:bg-zinc-800 px-2 py-1 rounded border border-gray-200 dark:border-zinc-600">
-                          {new Date(evento.fecha).toLocaleString('es-CL', {
-                            day: '2-digit',
-                            month: 'short',
-                            year: 'numeric',
-                            hour: '2-digit',
-                            minute: '2-digit',
-                            hour12: true
-                          })}
+                          {formatearFechaHoraOGuion(evento.fecha)}
                         </span>
                       </div>
                       <p className="text-sm text-gray-700 dark:text-gray-300 font-medium">

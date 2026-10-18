@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import { listActivity, activityExportUrl, RestClientError } from './api';
 import type { ActivityRow } from './types';
+import { formatearFechaHoraOGuion } from '@/lib/fechas';
 
 /**
  * Shared browser for `GET /api/platform/activity`, used both by the
@@ -136,7 +137,7 @@ export default function ActivityBrowser({ fixedTenantId }: { fixedTenantId?: str
                 className="cursor-pointer hover:bg-[var(--cf-fondo)]"
                 onClick={() => setParam('entry', row.id)}
               >
-                <td className="px-4 py-2 whitespace-nowrap">{new Date(row.createdAt).toLocaleString('es-CL')}</td>
+                <td className="px-4 py-2 whitespace-nowrap">{formatearFechaHoraOGuion(row.createdAt)}</td>
                 {!fixedTenantId && <td className="px-4 py-2">{row.tenantNombre ?? row.tenantId}</td>}
                 <td className="px-4 py-2">{row.actorName} <span className="text-[var(--cf-gris-texto)]">({row.actorEmail})</span></td>
                 <td className="px-4 py-2 font-mono text-xs">{row.action}</td>
@@ -169,7 +170,7 @@ export default function ActivityBrowser({ fixedTenantId }: { fixedTenantId?: str
             <dl className="space-y-2 text-sm">
               <Row label="Institución" value={selected.tenantNombre ?? selected.tenantId} />
               <Row label="Actor" value={`${selected.actorName} (${selected.actorEmail})`} />
-              <Row label="Fecha" value={new Date(selected.createdAt).toLocaleString('es-CL')} />
+              <Row label="Fecha" value={formatearFechaHoraOGuion(selected.createdAt)} />
               <Row label="Entidad" value={`${selected.entityType} · ${selected.entityId}`} />
               <Row label="Motivo" value={selected.reason ?? '—'} />
               <div>

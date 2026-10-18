@@ -5,6 +5,7 @@ import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch } from "@/lib/api/client";
 import { CLASES, CLASES_ORDEN, type Clase, fechaInput } from "@/lib/mantenciones";
+import { mediodiaDeDia } from "@/lib/fechas";
 
 export type Registro = {
   id: number;
@@ -107,15 +108,19 @@ export function EditarMantencionDialog({
    * Si el día cambió, el input no trae hora y hay que inventar una. Para hoy se
    * usa la hora actual, que además nunca cae en el futuro: con mediodía fijo,
    * editar un registro de hoy antes de las 12:00 lo mandaba al futuro y el
-   * servidor respondía 400. Para otro día se usa el mediodía de ese día, que
-   * ningún huso corre al día anterior.
+   * servidor respondía 400. Para otro día se usa el mediodía **chileno** de ese
+   * día (`mediodiaDeDia`, de `lib/fechas`), no el del dispositivo: `fecha` ya es
+   * el día chileno (viene de `fechaInput`, que ahora delega en `diaLocal`), y
+   * construir el instante en la zona del dispositivo podía correr el día
+   * elegido al anterior con un desfase de más de 12 horas respecto de Chile
+   * (hallazgo de la revisión fría).
    */
   function fechaRealizacionAEnviar(): { fechaRealizacion?: string } {
     if (fecha === fechaOriginal) return {};
     const ahora = new Date();
     const esHoy = fecha === fechaInput(ahora);
     return {
-      fechaRealizacion: (esHoy ? ahora : new Date(`${fecha}T12:00:00`)).toISOString(),
+      fechaRealizacion: (esHoy ? ahora : mediodiaDeDia(fecha) ?? ahora).toISOString(),
     };
   }
 

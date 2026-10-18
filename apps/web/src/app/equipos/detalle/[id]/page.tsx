@@ -31,6 +31,7 @@ import {
   type HistorialItem,
   type MantencionItem,
 } from "@/app/components/HistorialEquipoTimeline";
+import { formatearFechaHoraOGuion } from "@/lib/fechas";
 
 
 type Ticket = {
@@ -165,15 +166,7 @@ export default function EquipoDetallePage() {
     }
   }
 
-  const formatFecha = (fecha: string) => {
-    return new Date(fecha).toLocaleString("es-ES", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  };
+  const formatFecha = formatearFechaHoraOGuion;
 
   if (loading) {
     return (

@@ -239,6 +239,24 @@ export function inicioDelDiaSiguiente(
   return inicioDeDia(sumarDias(fecha, 1), zona);
 }
 
+/**
+ * Mediodía de un día local `YYYY-MM-DD`, en la zona dada.
+ *
+ * Es para cuando hay que inventarle una hora a un día sin hora —un
+ * `<input type="date">`— y mediodía importa porque ningún huso lo corre al
+ * día anterior ni al siguiente. Pero mediodía **de pared** no es un desfase
+ * fijo: con el horario de verano cambia, así que no sirve sumarle 12 horas de
+ * reloj a `inicioDeDia` (eso sería mediodía más o menos la hora que cambió
+ * ese día); se construye directamente la hora de pared 12:00 de ese día, como
+ * hace `inicioDeDia` con la 00:00.
+ */
+export function mediodiaDeDia(fecha: string, zona: string = ZONA_HORARIA_CHILE): Date | null {
+  const partes = partesDeDia(fecha);
+  if (!partes) return null;
+  const instante = instanteDeHoraLocal(partes[0], partes[1], partes[2], 12, 0, 0, 0, zona);
+  return diaLocal(instante, zona) === fecha ? instante : null;
+}
+
 const FECHA_INVALIDA_INSTANTE = () => new Date(NaN);
 
 /**
@@ -356,6 +374,40 @@ export function formatearFecha(
   const p = partesEnZona(new Date(valor), zona);
   if (!p) return FECHA_INVALIDA;
   return `${dosDigitos(p.dia)}-${dosDigitos(p.mes)}-${cuatroDigitos(p.anio)}`;
+}
+
+/** Lo que muestran las pantallas de cliente por una fecha nula o inválida. */
+const GUION = '—';
+
+/**
+ * `formatearFechaHora`, para pantallas: un guion en vez de `FECHA_INVALIDA`
+ * cuando el valor es nulo, vacío o no es una fecha.
+ *
+ * Los exports (CSV, XLSX, PDF) conservan `FECHA_INVALIDA` a propósito, por
+ * compatibilidad con lo que devolvía `toLocaleString` antes del cambio de
+ * zona (ver `formatearFechaHora`); las pantallas no tienen esa deuda y
+ * `"Invalid Date"` ahí sólo confunde al usuario.
+ *
+ * `null` se descarta aparte porque `new Date(null)` no es inválido: da la
+ * época (1970-01-01), por la coerción numérica de `null` a `0`.
+ */
+export function formatearFechaHoraOGuion(
+  valor: Date | string | number | null | undefined,
+  zona: string = ZONA_HORARIA_CHILE,
+): string {
+  if (valor === null || valor === undefined || valor === '') return GUION;
+  const texto = formatearFechaHora(valor, zona);
+  return texto === FECHA_INVALIDA ? GUION : texto;
+}
+
+/** `formatearFecha`, para pantallas. Ver `formatearFechaHoraOGuion`. */
+export function formatearFechaOGuion(
+  valor: Date | string | number | null | undefined,
+  zona: string = ZONA_HORARIA_CHILE,
+): string {
+  if (valor === null || valor === undefined || valor === '') return GUION;
+  const texto = formatearFecha(valor, zona);
+  return texto === FECHA_INVALIDA ? GUION : texto;
 }
 
 /**

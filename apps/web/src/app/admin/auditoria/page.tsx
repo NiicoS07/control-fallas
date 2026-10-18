@@ -1,5 +1,6 @@
 "use client";
 import { apiFetch } from "@/lib/api/client";
+import { formatearFechaHoraOGuion } from "@/lib/fechas";
 
 import { useEffect, useState } from "react";
 import {
@@ -328,14 +329,7 @@ export default function AuditoriaPage() {
                         className="hover:bg-gray-50 dark:hover:bg-zinc-700/50 transition-colors"
                       >
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-gray-100">
-                          {new Date(log.createdAt).toLocaleString("es-CL", {
-                            day: "2-digit",
-                            month: "2-digit",
-                            year: "numeric",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                            second: "2-digit",
-                          })}
+                          {formatearFechaHoraOGuion(log.createdAt)}
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap">
                           <span

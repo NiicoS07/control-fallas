@@ -1,5 +1,6 @@
 'use client';
 import { apiFetch } from "@/lib/api/client";
+import { formatearFechaOGuion } from "@/lib/fechas";
 
 import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
@@ -1136,11 +1137,7 @@ export default function UsuariosPage() {
                     Fecha de Creación
                   </label>
                   <p className="text-gray-900 font-medium">
-                    {new Date(selectedUser.createdAt).toLocaleDateString('es-ES', {
-                      year: 'numeric',
-                      month: 'long',
-                      day: 'numeric',
-                    })}
+                    {formatearFechaOGuion(selectedUser.createdAt)}
                   </p>
                 </div>
               </div>
