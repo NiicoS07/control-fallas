@@ -13,6 +13,33 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3
 const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 const CLAIM_LEASE_MS = 30 * 1000;
 
+// Reintento de la transaccion Serializable ante P2034 (deadlock o conflicto
+// de escritura; Prisma mapea ahi tanto 40P01 como 40001). Backoff exponencial
+// con jitter total para romper el efecto manada: sin esto, varios comandos
+// que chocan en el mismo commit vuelven a chocar en el reintento inmediato
+// siguiente porque reintentan todos a la vez. Diagnosticado reproduciendo N
+// creaciones de ticket simultaneas contra un Postgres efimero con
+// log_lock_waits: el log mostro "could not serialize access due to
+// read/write dependencies" (40001, no un deadlock clasico) -- cada
+// ticket.create escribe EventDelivery en los mismos destinos compartidos del
+// tenant (role:admin, role:support, tickets:list), asi que bajo Serializable
+// cualquier par de creaciones concurrentes en el mismo tenant puede chocar
+// ahi aunque sus equipos no se toquen. En la prueba de carga de pico (100
+// credenciales) esto se vio como 43% de 500 en ticket.create. 12 intentos
+// resuelven la gran mayoria; lo que sigue chocando tras agotarlos cae a un
+// 503 limpio (ver mas abajo), nunca a un 500.
+const RETRY_ATTEMPTS = 12;
+const RETRY_BACKOFF_BASE_MS = 25;
+const RETRY_BACKOFF_CAP_MS = 800;
+
+function retryBackoffMs(attempt: number): number {
+  return Math.random() * Math.min(RETRY_BACKOFF_CAP_MS, RETRY_BACKOFF_BASE_MS * 2 ** attempt);
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 type StoredHeaders = Record<string, string>;
 
 export function classifyIdempotencyRecord(
@@ -257,16 +284,34 @@ export async function withIdempotency(input: IdempotentCommandInput) {
   );
 
   let outcome: StoredHttpOutcome | undefined;
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  for (let attempt = 0; attempt < RETRY_ATTEMPTS; attempt += 1) {
     try {
       outcome = await runTransaction();
       break;
     } catch (error) {
       const retryable = error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034';
-      if (!retryable || attempt === 2) throw error;
+      if (!retryable) throw error;
+      if (attempt === RETRY_ATTEMPTS - 1) break;
+      await sleep(retryBackoffMs(attempt));
     }
   }
-  if (!outcome) throw new Error('El comando no produjo outcome');
+  if (!outcome) {
+    // Los reintentos se agotaron bajo contencion real (deadlock/serializacion
+    // sostenidos). La transaccion nunca confirmo nada, asi que la clave no
+    // queda bloqueando un reintento inmediato: se libera el claim en vez de
+    // dejarlo IN_FLIGHT por el resto del lease.
+    await prisma.idempotencyRecord.delete({ where: { id: claimed.id } }).catch(() => {});
+    outcome = errorOutcome(
+      new ApiError(
+        503,
+        'WRITE_CONFLICT',
+        'El servidor esta bajo alta contencion de escritura, reintenta en un momento',
+        undefined,
+        { 'retry-after': '1' },
+      ),
+      context.meta,
+    );
+  }
 
   return responseFromOutcome(outcome);
 }

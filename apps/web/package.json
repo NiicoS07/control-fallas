@@ -21,6 +21,7 @@
     "test:quota-guard": "cross-env NODE_ENV=test tsx --test tests/quota-guard.test.ts",
     "test:csv-export": "cross-env NODE_ENV=test tsx --test tests/csv-export.test.ts",
     "test:ticket-clasificacion": "cross-env NODE_ENV=test tsx --test tests/ticket-clasificacion-integration.test.ts",
+    "test:ticket-concurrencia": "cross-env NODE_ENV=test tsx --test tests/ticket-concurrencia-integration.test.ts",
     "test:comentario-es-sistema": "cross-env NODE_ENV=test tsx --test tests/ticket-comentario-es-sistema-integration.test.ts",
     "test:fechas": "cross-env NODE_ENV=test tsx --test tests/fechas.test.ts",
     "test:estadisticas": "cross-env NODE_ENV=test tsx --test tests/estadisticas.test.ts",
