@@ -31,11 +31,12 @@ type Equipo = {
   };
 };
 
+// REPARADO ya no es un paso normal del flujo del ticket: mark_resolved deja el equipo directo en OK. Se marca «(manual)» porque solo aparece por asignación manual o datos anteriores a ese cambio.
 const ESTADOS_TECNICOS: Record<string, { label: string; color: string }> = {
   OK: { label: "OK", color: "bg-green-100 text-green-800 border-green-200" },
   FALLA_REPORTADA: { label: "Falla Reportada", color: "bg-red-100 text-red-800 border-red-200" },
   EN_REPARACION: { label: "En Reparación", color: "bg-yellow-100 text-yellow-800 border-yellow-200" },
-  REPARADO: { label: "Reparado", color: "bg-teal-100 text-teal-800 border-teal-200" },
+  REPARADO: { label: "Reparado (manual)", color: "bg-teal-100 text-teal-800 border-teal-200" },
 };
 
 const ESTADOS_OPERATIVOS: Record<string, { label: string; color: string }> = {

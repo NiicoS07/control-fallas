@@ -576,17 +576,6 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
           }
           break;
 
-        case 'item-resolved':
-          // Cuando se resuelve, el equipo pasa a REPARADO
-          if (data.equipoId) {
-            updateEquipoInLayout(data.equipoId, undefined, 'REPARADO');
-          }
-          // Actualizar el ticket relacionado
-          if (data.ticketId) {
-            updateTicket(data.ticketId);
-          }
-          break;
-
         case 'equipo-updated':
           // Actualizar solo el equipo específico sin hacer fetch
           if (data.equipoId) {

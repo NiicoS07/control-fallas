@@ -1,6 +1,7 @@
 import { ClaseMantencion, Prisma } from '@prisma/client';
-import { FECHA_INVALIDA, diaLocal, inicioDeDia, inicioDelDiaSiguiente, primerDiaDelMes } from '@/lib/fechas';
+import { inicioDeDia, inicioDelDiaSiguiente } from '@/lib/fechas';
 import { ApiError } from './rest';
+import { prisma } from '@/lib/prisma';
 import type { AuthenticatedPrincipal } from '@/lib/auth/session';
 
 export const DESCRIPCION_MAX = 1000;
@@ -136,18 +137,23 @@ export function parseRango(search: URLSearchParams): { gte?: Date; lt?: Date } {
   return rango;
 }
 
-/**
- * El mes chileno de un instante, como `2026-10`. Compuesto desde `lib/fechas`:
- * `diaLocal` ya resuelve la zona, y `primerDiaDelMes` lo lleva al día 1 antes
- * de recortar a `YYYY-MM`. El agrupado por mes del resumen tiene el mismo
- * problema que el rango: con `getFullYear()`/`getMonth()` una mantención de
- * las 22:00 del 31 de octubre chileno cae en noviembre si el proceso corre en
- * UTC.
- */
-export function mesChileno(instante: Date): string {
-  const dia = diaLocal(instante);
-  if (dia === FECHA_INVALIDA) return 'fecha-invalida';
-  return primerDiaDelMes(dia).slice(0, 7);
+type FiltrosRegistro = {
+  laboratorioId: number | null;
+  equipoId: number | null;
+  categoriaId: number | null;
+  clase: ClaseMantencion | undefined;
+  rango: { gte?: Date; lt?: Date };
+};
+
+/** Filtros de la lista y del panel, parseados una sola vez para alimentar el `where` tipado y el SQL crudo del resumen por mes. */
+function parseFiltrosRegistro(search: URLSearchParams): FiltrosRegistro {
+  return {
+    laboratorioId: parseOptionalPositiveInt(search.get('laboratorioId'), 'laboratorioId'),
+    equipoId: parseOptionalPositiveInt(search.get('equipoId'), 'equipoId'),
+    categoriaId: parseOptionalPositiveInt(search.get('categoriaId'), 'categoriaId'),
+    clase: parseOptionalClase(search.get('clase')),
+    rango: parseRango(search),
+  };
 }
 
 /** Filtros compartidos por la lista y por el endpoint de agregados del panel. */
@@ -155,11 +161,7 @@ export function registroWhere(
   tenantId: string,
   search: URLSearchParams,
 ): Prisma.RegistroMantencionWhereInput {
-  const rango = parseRango(search);
-  const laboratorioId = parseOptionalPositiveInt(search.get('laboratorioId'), 'laboratorioId');
-  const equipoId = parseOptionalPositiveInt(search.get('equipoId'), 'equipoId');
-  const categoriaId = parseOptionalPositiveInt(search.get('categoriaId'), 'categoriaId');
-  const clase = parseOptionalClase(search.get('clase'));
+  const { laboratorioId, equipoId, categoriaId, clase, rango } = parseFiltrosRegistro(search);
   return {
     tenantId,
     ...(laboratorioId ? { laboratorioId } : {}),
@@ -168,6 +170,50 @@ export function registroWhere(
     ...(clase ? { clase } : {}),
     ...(Object.keys(rango).length ? { fechaRealizacion: rango } : {}),
   };
+}
+
+/**
+ * Conteo mensual del panel (RF042), en SQL: `date_trunc` agrupa por mes
+ * chileno dentro de Postgres en vez de traer una fila por registro. Antes de
+ * esto, sin rango de fechas el `findMany` que alimentaba el agrupado en
+ * memoria traía el historial completo del tenant.
+ *
+ * Mismos filtros que `registroWhere`, pero armados con `Prisma.sql` y
+ * parámetros: nunca se concatena un valor del usuario dentro del SQL.
+ */
+export async function resumenPorMes(
+  tenantId: string,
+  search: URLSearchParams,
+): Promise<Array<{ clave: string; cantidad: number }>> {
+  const { laboratorioId, equipoId, categoriaId, clase, rango } = parseFiltrosRegistro(search);
+
+  const condiciones = [Prisma.sql`"tenantId" = ${tenantId}`];
+  if (laboratorioId) condiciones.push(Prisma.sql`"laboratorioId" = ${laboratorioId}`);
+  if (equipoId) condiciones.push(Prisma.sql`"equipoId" = ${equipoId}`);
+  if (categoriaId) condiciones.push(Prisma.sql`"categoriaId" = ${categoriaId}`);
+  if (clase) condiciones.push(Prisma.sql`"clase" = ${clase}::"ClaseMantencion"`);
+  if (rango.gte) condiciones.push(Prisma.sql`"fechaRealizacion" >= ${rango.gte}`);
+  if (rango.lt) condiciones.push(Prisma.sql`"fechaRealizacion" < ${rango.lt}`);
+
+  // `fechaRealizacion` es `timestamp` sin zona: Postgres guarda los dígitos
+  // UTC del instante tal cual. Un solo `AT TIME ZONE 'America/Santiago'`
+  // interpretaría esos dígitos como si ya fueran hora chilena y los
+  // convertiría mal; hay que anclarlos a UTC primero (`AT TIME ZONE 'UTC'`,
+  // que sobre un `timestamp` solo le pega la zona sin mover los dígitos) y
+  // ahí sí convertir a Chile.
+  const filas = await prisma.$queryRaw<Array<{ clave: string; cantidad: bigint }>>(Prisma.sql`
+    SELECT to_char(
+             date_trunc('month', "fechaRealizacion" AT TIME ZONE 'UTC' AT TIME ZONE 'America/Santiago'),
+             'YYYY-MM'
+           ) AS clave,
+           COUNT(*) AS cantidad
+    FROM "RegistroMantencion"
+    WHERE ${Prisma.join(condiciones, ' AND ')}
+    GROUP BY 1
+    ORDER BY 1 ASC
+  `);
+
+  return filas.map((fila) => ({ clave: fila.clave, cantidad: Number(fila.cantidad) }));
 }
 
 /**
