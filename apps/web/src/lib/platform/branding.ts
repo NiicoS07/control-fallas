@@ -4,10 +4,14 @@ import { ApiError } from '@/lib/api/rest';
 import type { CommandContext } from '@/lib/api/idempotency';
 import type { SuperadminPrincipal } from '@/lib/auth/superadmin';
 import { looksLikeSvg, sanitizeSvg, SvgSanitizeError } from './svg-sanitizer';
+import { parsePngStructure } from './png-validator';
 
 const MAX_LOGO_BYTES = 512 * 1024;
 
 const ALLOWED_MIME_TYPES = new Set(['image/png', 'image/webp', 'image/svg+xml']);
+
+/// Lado mayor máximo de la variante PNG rasterizada en el navegador.
+export const MAX_LOGO_PNG_DIMENSION = 1024;
 
 const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 
@@ -85,6 +89,33 @@ export async function validateLogoFile(file: File): Promise<ValidatedLogo> {
 }
 
 /**
+ * Validates the browser-rasterized PNG variant of the logo (`logoPng`).
+ * Unlike `validateLogoFile`, this always requires PNG: signature + full
+ * chunk structure (`parsePngStructure`, which checks CRC32 per chunk and
+ * that IHDR/IDAT/IEND are present and well-formed), a byte-size ceiling and
+ * a max side in pixels — the server never trusts the client's rasterization
+ * beyond these structural checks.
+ */
+export async function validatePngVariantFile(file: File): Promise<ValidatedLogo> {
+  if (file.size > MAX_LOGO_BYTES) {
+    throw new ApiError(400, 'BAD_REQUEST', `La variante PNG excede el limite de ${MAX_LOGO_BYTES} bytes`);
+  }
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (bytes.length > MAX_LOGO_BYTES) {
+    throw new ApiError(400, 'BAD_REQUEST', `La variante PNG excede el limite de ${MAX_LOGO_BYTES} bytes`);
+  }
+  const info = parsePngStructure(bytes);
+  if (!info) {
+    throw new ApiError(400, 'BAD_REQUEST', 'La variante PNG no es un PNG valido o esta corrupta');
+  }
+  if (info.width > MAX_LOGO_PNG_DIMENSION || info.height > MAX_LOGO_PNG_DIMENSION) {
+    throw new ApiError(400, 'BAD_REQUEST', `La variante PNG excede ${MAX_LOGO_PNG_DIMENSION}px de lado`);
+  }
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  return { bytes, mimeType: 'image/png', sha256, byteLength: bytes.length };
+}
+
+/**
  * Canonical representation used for idempotency hashing: normalized fields
  * plus the logo's SHA-256 (never the raw multipart body, which is
  * non-deterministic across retries with the same logical content).
@@ -95,6 +126,7 @@ export function canonicalBrandingBody(input: {
   accentColor: string;
   secondaryColor: string;
   logoSha256: string | null;
+  logoPngSha256: string | null;
 }) {
   return {
     expectedBrandingVersion: input.expectedBrandingVersion,
@@ -102,6 +134,7 @@ export function canonicalBrandingBody(input: {
     accentColor: input.accentColor,
     secondaryColor: input.secondaryColor,
     logoSha256: input.logoSha256,
+    logoPngSha256: input.logoPngSha256,
   };
 }
 
@@ -112,10 +145,35 @@ export type PublishBrandingInput = {
   accentColor: string;
   secondaryColor: string;
   logo: ValidatedLogo | null;
+  /// Variante PNG rasterizada en el navegador. Requerida por la ruta cuando
+  /// `logo` no es ya PNG; también puede venir sola (sin `logo`) para generar
+  /// la variante de un logo SVG publicado antes de que existiera este campo.
+  logoPng: ValidatedLogo | null;
   actor: SuperadminPrincipal;
   actorName: string;
   actorEmail: string;
 };
+
+async function upsertBrandingAsset(
+  tx: Prisma.TransactionClient,
+  tenantId: string,
+  validated: ValidatedLogo,
+): Promise<string> {
+  const existingAsset = await tx.tenantBrandingAsset.findUnique({
+    where: { tenantId_sha256: { tenantId, sha256: validated.sha256 } },
+  });
+  if (existingAsset) return existingAsset.id;
+  const created = await tx.tenantBrandingAsset.create({
+    data: {
+      tenantId,
+      sha256: validated.sha256,
+      mimeType: validated.mimeType,
+      bytes: Buffer.from(validated.bytes),
+      byteLength: validated.byteLength,
+    },
+  });
+  return created.id;
+}
 
 export async function publishBranding(
   tx: Prisma.TransactionClient,
@@ -137,34 +195,37 @@ export async function publishBranding(
   }
 
   let logoAssetId = existing?.logoAssetId ?? null;
+  let logoPngAssetId = existing?.logoPngAssetId ?? null;
+
   if (input.logo) {
-    const existingAsset = await tx.tenantBrandingAsset.findUnique({
-      where: { tenantId_sha256: { tenantId: input.tenantId, sha256: input.logo.sha256 } },
-    });
-    if (existingAsset) {
-      logoAssetId = existingAsset.id;
-    } else {
-      const created = await tx.tenantBrandingAsset.create({
-        data: {
-          tenantId: input.tenantId,
-          sha256: input.logo.sha256,
-          mimeType: input.logo.mimeType,
-          bytes: Buffer.from(input.logo.bytes),
-          byteLength: input.logo.byteLength,
-        },
-      });
-      logoAssetId = created.id;
-    }
+    logoAssetId = await upsertBrandingAsset(tx, input.tenantId, input.logo);
+    // Un logo original ya PNG es su propia variante: no se duplica. Si el
+    // nuevo logo no es PNG, la variante vieja (del logo anterior) queda
+    // obsoleta hasta que `input.logoPng` la reemplace más abajo — la ruta
+    // exige que venga junto con un `logo` no-PNG, así que nunca queda
+    // temporalmente desalineada con lo que de verdad se guarda.
+    logoPngAssetId = input.logo.mimeType === 'image/png' ? logoAssetId : null;
   }
+
+  if (input.logoPng) {
+    if (!logoAssetId) {
+      throw new ApiError(400, 'BAD_REQUEST', 'No hay logo publicado para asociar la variante PNG');
+    }
+    logoPngAssetId = await upsertBrandingAsset(tx, input.tenantId, input.logoPng);
+  }
+
+  const resolveSha256 = async (assetId: string | null) => {
+    if (!assetId) return null;
+    return (await tx.tenantBrandingAsset.findUnique({ where: { id: assetId }, select: { sha256: true } }))?.sha256 ?? null;
+  };
 
   const beforeSnapshot = existing
     ? {
       primaryColor: existing.primaryColor,
       accentColor: existing.accentColor,
       secondaryColor: existing.secondaryColor,
-      logoSha256: existing.logoAssetId
-        ? (await tx.tenantBrandingAsset.findUnique({ where: { id: existing.logoAssetId }, select: { sha256: true } }))?.sha256 ?? null
-        : null,
+      logoSha256: await resolveSha256(existing.logoAssetId),
+      logoPngSha256: await resolveSha256(existing.logoPngAssetId),
       version: existing.version,
     }
     : null;
@@ -177,6 +238,7 @@ export async function publishBranding(
       accentColor: input.accentColor,
       secondaryColor: input.secondaryColor,
       logoAssetId,
+      logoPngAssetId,
       version: 1,
     },
     update: {
@@ -184,6 +246,7 @@ export async function publishBranding(
       accentColor: input.accentColor,
       secondaryColor: input.secondaryColor,
       logoAssetId,
+      logoPngAssetId,
       version: { increment: 1 },
     },
   });
@@ -193,6 +256,7 @@ export async function publishBranding(
     accentColor: saved.accentColor,
     secondaryColor: saved.secondaryColor,
     logoSha256: input.logo?.sha256 ?? beforeSnapshot?.logoSha256 ?? null,
+    logoPngSha256: input.logoPng?.sha256 ?? (input.logo?.mimeType === 'image/png' ? input.logo.sha256 : null) ?? beforeSnapshot?.logoPngSha256 ?? null,
     version: saved.version,
   };
 

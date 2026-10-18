@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { getInstitution, publishBranding, RestClientError } from "../../../_lib/api";
+import { fetchPublishedLogoAsFile, LogoRasterizeError, rasterizeLogoToPng } from "../../../_lib/rasterize-logo";
 import type { InstitutionDetail } from "../../../_lib/types";
 
 type PreviewSurface = "web" | "escritorio" | "movil";
@@ -14,6 +15,9 @@ type LocalDraft = {
   secondaryColor: string;
   logo: File | null;
   logoPreviewUrl: string | null;
+  /** Variante PNG rasterizada en el navegador para el `logo` de arriba; null si no hace falta (ya es PNG). */
+  logoPng: File | null;
+  logoPngPreviewUrl: string | null;
 };
 
 export default function InstitucionBrandingPage() {
@@ -25,6 +29,8 @@ export default function InstitucionBrandingPage() {
   const [publishing, setPublishing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [rasterizing, setRasterizing] = useState(false);
+  const [generatingVariant, setGeneratingVariant] = useState(false);
 
   function load() {
     setError(null);
@@ -37,6 +43,8 @@ export default function InstitucionBrandingPage() {
         secondaryColor: d.branding?.secondaryColor ?? d.branding?.primaryColor ?? "#0f172a",
         logo: null,
         logoPreviewUrl: null,
+        logoPng: null,
+        logoPngPreviewUrl: null,
       });
     }).catch((err) => setError(err instanceof RestClientError ? err.message : "No se pudo cargar el branding"));
   }
@@ -55,9 +63,63 @@ export default function InstitucionBrandingPage() {
       secondaryColor: detail.branding?.secondaryColor ?? detail.branding?.primaryColor ?? "#0f172a",
       logo: null,
       logoPreviewUrl: null,
+      logoPng: null,
+      logoPngPreviewUrl: null,
     });
     setConfirming(false);
     setSuccess(false);
+  }
+
+  async function handleLogoChange(file: File | null) {
+    setError(null);
+    if (!file) {
+      setDraft((d) => (d ? { ...d, logo: null, logoPreviewUrl: null, logoPng: null, logoPngPreviewUrl: null } : d));
+      return;
+    }
+    const logoPreviewUrl = URL.createObjectURL(file);
+    if (file.type === "image/png") {
+      // Ya es PNG: es su propia variante, el servidor la deduplica. No hace falta rasterizar.
+      setDraft((d) => (d ? { ...d, logo: file, logoPreviewUrl, logoPng: null, logoPngPreviewUrl: null } : d));
+      return;
+    }
+    setRasterizing(true);
+    try {
+      const logoPng = await rasterizeLogoToPng(file);
+      setDraft((d) => (d ? { ...d, logo: file, logoPreviewUrl, logoPng, logoPngPreviewUrl: URL.createObjectURL(logoPng) } : d));
+    } catch (err) {
+      setError(err instanceof LogoRasterizeError ? err.message : "No se pudo generar la variante PNG del logo en el navegador");
+      setDraft((d) => (d ? { ...d, logo: null, logoPreviewUrl: null, logoPng: null, logoPngPreviewUrl: null } : d));
+    } finally {
+      setRasterizing(false);
+    }
+  }
+
+  async function handleGenerateVariant() {
+    if (!detail?.branding?.logoAssetId || !detail.branding.logoMimeType) return;
+    setError(null);
+    setGeneratingVariant(true);
+    try {
+      const originalFile = await fetchPublishedLogoAsFile(detail.branding.logoAssetId, detail.branding.logoMimeType);
+      const logoPng = await rasterizeLogoToPng(originalFile);
+      await publishBranding(id, {
+        expectedBrandingVersion: detail.branding.version,
+        primaryColor: detail.branding.primaryColor,
+        accentColor: detail.branding.accentColor,
+        secondaryColor: detail.branding.secondaryColor,
+        logo: null,
+        logoPng,
+      });
+      setSuccess(true);
+      load();
+    } catch (err) {
+      if (err instanceof RestClientError && err.code === "BRANDING_VERSION_CONFLICT") {
+        setError("El branding publicado cambió desde que abriste esta pantalla. Vuelve a cargar antes de generar la variante.");
+      } else {
+        setError(err instanceof RestClientError || err instanceof LogoRasterizeError ? err.message : "No se pudo generar la variante PNG");
+      }
+    } finally {
+      setGeneratingVariant(false);
+    }
   }
 
   async function handlePublish() {
@@ -71,6 +133,7 @@ export default function InstitucionBrandingPage() {
         accentColor: draft.accentColor,
         secondaryColor: draft.secondaryColor,
         logo: draft.logo,
+        logoPng: draft.logoPng,
       });
       setSuccess(true);
       setConfirming(false);
@@ -132,12 +195,27 @@ export default function InstitucionBrandingPage() {
             <input
               type="file"
               accept="image/png,image/webp,image/svg+xml,.svg"
-              onChange={(e) => {
-                const file = e.target.files?.[0] ?? null;
-                setDraft((d) => (d ? { ...d, logo: file, logoPreviewUrl: file ? URL.createObjectURL(file) : null } : d));
-              }}
+              onChange={(e) => handleLogoChange(e.target.files?.[0] ?? null)}
               className="mt-1 w-full text-sm"
             />
+            {rasterizing && <p className="mt-1 text-xs text-[var(--cf-gris-texto)]">Generando la variante PNG en el navegador…</p>}
+            {draft.logoPng && (
+              <p className="mt-1 flex items-center gap-2 text-xs text-[var(--cf-gris-texto)]">
+                Variante PNG lista para publicar:
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={draft.logoPngPreviewUrl ?? undefined} alt="Variante PNG del logo" className="h-6 w-6 rounded border border-[var(--cf-borde)] bg-white object-contain" />
+              </p>
+            )}
+            {!draft.logo && detail.branding?.logoAssetId && detail.branding.logoMimeType !== "image/png" && !detail.branding.logoPngAssetId && (
+              <button
+                type="button"
+                onClick={handleGenerateVariant}
+                disabled={generatingVariant}
+                className="mt-2 rounded-md border border-[var(--cf-borde)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--cf-fondo)] disabled:opacity-50"
+              >
+                {generatingVariant ? "Generando versión PNG…" : "Generar versión PNG"}
+              </button>
+            )}
           </div>
           <div className="flex gap-2">
             <button
@@ -151,7 +229,7 @@ export default function InstitucionBrandingPage() {
             <button
               type="button"
               onClick={() => setConfirming(true)}
-              disabled={!hasChanges || publishing}
+              disabled={!hasChanges || publishing || rasterizing}
               className="rounded-md bg-[var(--cf-boton)] px-4 py-2 text-sm font-medium text-white hover:brightness-110 disabled:opacity-50"
             >
               Publicar
@@ -207,6 +285,13 @@ export default function InstitucionBrandingPage() {
             <span className="h-4 w-4 rounded" style={{ backgroundColor: detail.branding.accentColor }} />
             <span className="h-4 w-4 rounded" style={{ backgroundColor: detail.branding.secondaryColor }} />
             <span className="text-[var(--cf-gris-texto)]">versión {detail.branding.version}</span>
+            {detail.branding.logoAssetId && (
+              <span className="text-xs text-[var(--cf-gris-texto)]">
+                {detail.branding.logoPngAssetId
+                  ? "logo con variante PNG (se muestra en PDF y correos)"
+                  : "logo sin variante PNG: no aparecerá en PDF ni correos"}
+              </span>
+            )}
           </div>
         ) : (
           <p className="mt-1 text-sm text-[var(--cf-gris-texto)]">Sin branding publicado todavía.</p>

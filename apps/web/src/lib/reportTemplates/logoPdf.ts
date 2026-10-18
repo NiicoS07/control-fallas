@@ -22,6 +22,22 @@ export type ResolucionLogoPdf = {
 
 const SIN_LOGO: ResolucionLogoPdf = { logo: null, aviso: null };
 
+export type BrandingParaLogoPdf = {
+  logoAsset: { bytes: Uint8Array; mimeType: string } | null;
+  logoPngAsset: { bytes: Uint8Array; mimeType: string } | null;
+} | null | undefined;
+
+/**
+ * Variante PNG del branding (rasterizada en el navegador al publicar): si
+ * existe, siempre se prefiere sobre el logo original, porque ya resuelve el
+ * caso SVG que `resolverLogoParaPdf` omitiría. Si no existe (branding
+ * publicado antes de que existiera esta variante, o logo ya PNG/WEBP sin
+ * variante propia), se cae al logo original de siempre.
+ */
+export function elegirAssetLogoPdf(branding: BrandingParaLogoPdf): { bytes: Uint8Array; mimeType: string } | null {
+  return branding?.logoPngAsset ?? branding?.logoAsset ?? null;
+}
+
 export function resolverLogoParaPdf(
   asset: { bytes: Uint8Array; mimeType: string } | null | undefined,
 ): ResolucionLogoPdf {

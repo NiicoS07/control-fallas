@@ -16,6 +16,7 @@ import { prisma } from '../src/lib/prisma';
 import { transporter } from '../src/lib/email/client';
 import { materializeAuthMail } from '../src/lib/auth/mail-delivery';
 import { authMailAdapter } from '../src/lib/auth/mail-adapter';
+import { solidColorPng1x1 } from '../../../packages/realtime-server/src/branding-seed-assets';
 import { extractVariables, hasLineBreakOrControlChar, substituteVariables } from '../src/lib/email/mail-template-variables';
 import { GET as getMailTemplates, PUT as putMailTemplate } from '../src/app/api/platform/institutions/[id]/mail-templates/route';
 import { POST as previewMailTemplate } from '../src/app/api/platform/institutions/[id]/mail-templates/preview/route';
@@ -285,8 +286,25 @@ test('RF046: render sin plantilla es identico al correo actual; con plantilla us
       footer: 'Saludos de {{institucion}}',
     },
   });
+  // Logo SVG + su variante PNG (ticket logo-png-branding): el correo debe usar la
+  // variante, nunca el SVG, porque Outlook y otros clientes no la renderizan.
+  const svgAsset = await prisma.tenantBrandingAsset.create({
+    data: {
+      tenantId: tenantCustom.id, sha256: `svg-${suffix}`, mimeType: 'image/svg+xml',
+      bytes: new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"></svg>'), byteLength: 10,
+    },
+  });
+  const pngVariantAsset = await prisma.tenantBrandingAsset.create({
+    data: {
+      tenantId: tenantCustom.id, sha256: `png-variant-${suffix}`, mimeType: 'image/png',
+      bytes: solidColorPng1x1(1, 2, 3), byteLength: 1,
+    },
+  });
   await prisma.tenantBranding.create({
-    data: { tenantId: tenantCustom.id, primaryColor: '#ABCDEF', accentColor: '#123456', secondaryColor: '#ABCDEF' },
+    data: {
+      tenantId: tenantCustom.id, primaryColor: '#ABCDEF', accentColor: '#123456', secondaryColor: '#ABCDEF',
+      logoAssetId: svgAsset.id, logoPngAssetId: pngVariantAsset.id,
+    },
   });
 
   const spy = spyOnSendMail();
@@ -340,6 +358,9 @@ test('RF046: render sin plantilla es identico al correo actual; con plantilla us
     assert.match(spy.calls[1].html, /#ABCDEF/);
     assert.match(spy.calls[1].html, /#123456/);
     assert.match(spy.calls[1].html, new RegExp(tenantCustom.nombre));
+    // El logo del correo usa la variante PNG, nunca el SVG original (Outlook y otros clientes no lo renderizan).
+    assert.match(spy.calls[1].html, new RegExp(`/api/public/branding-assets/${pngVariantAsset.id}"`));
+    assert.ok(!spy.calls[1].html.includes(svgAsset.id), 'el correo no debe apuntar al asset SVG original');
 
     // --- Aislamiento por tenant: tenantPlain nunca ve la plantilla de tenantCustom. ---
     const isolationCheck = await prisma.tenantMailTemplate.findUnique({
@@ -351,6 +372,7 @@ test('RF046: render sin plantilla es identico al correo actual; con plantilla us
     await prisma.authMailDelivery.deleteMany({ where: { recipient: { in: [userPlain.email, userCustom.email] } } });
     await prisma.tenantMailTemplate.deleteMany({ where: { tenantId: { in: [tenantPlain.id, tenantCustom.id] } } });
     await prisma.tenantBranding.deleteMany({ where: { tenantId: { in: [tenantPlain.id, tenantCustom.id] } } });
+    await prisma.tenantBrandingAsset.deleteMany({ where: { tenantId: tenantCustom.id } });
     await prisma.usuario.deleteMany({ where: { id: { in: [userPlain.id, userCustom.id] } } });
     await prisma.tenant.deleteMany({ where: { id: { in: [tenantPlain.id, tenantCustom.id] } } });
   }

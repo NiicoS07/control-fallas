@@ -22,7 +22,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     const tenant = await prisma.tenant.findUnique({
       where: { id },
       include: {
-        branding: true,
+        branding: { include: { logoAsset: { select: { mimeType: true } } } },
         quota: true,
         onboarding: true,
         primaryAdmin: { select: { id: true, email: true, nombre: true, apellido: true, accountState: true } },
@@ -69,6 +69,8 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
           accentColor: tenant.branding.accentColor,
           secondaryColor: tenant.branding.secondaryColor,
           logoAssetId: tenant.branding.logoAssetId,
+          logoMimeType: tenant.branding.logoAsset?.mimeType ?? null,
+          logoPngAssetId: tenant.branding.logoPngAssetId,
           version: tenant.branding.version,
           publishedAt: tenant.branding.publishedAt,
         }

@@ -13,7 +13,7 @@ import {
   filasParaXlsx,
   type TicketExport,
 } from '../src/lib/export/columns';
-import { resolverLogoParaPdf } from '../src/lib/reportTemplates/logoPdf';
+import { elegirAssetLogoPdf, resolverLogoParaPdf } from '../src/lib/reportTemplates/logoPdf';
 import { generarPdfConPlantilla } from '../src/lib/reportTemplates/pdfPlantilla';
 import { columnasEfectivasTickets } from '../src/lib/reportTemplates/servicio';
 import { LARGO_MAXIMO_ENCABEZADO, LARGO_MAXIMO_PIE, LARGO_MAXIMO_TITULO } from '../src/lib/reportTemplates/tipos';
@@ -218,4 +218,23 @@ test('resolverLogoParaPdf: PNG y WEBP se incrustan, SVG se omite con aviso', () 
   const sinAsset = resolverLogoParaPdf(null);
   assert.equal(sinAsset.logo, null);
   assert.equal(sinAsset.aviso, null);
+});
+
+test('elegirAssetLogoPdf: prefiere la variante PNG del branding sobre el logo original', () => {
+  const logoSvg = { bytes: new Uint8Array([1]), mimeType: 'image/svg+xml' };
+  const logoPng = { bytes: new Uint8Array([2]), mimeType: 'image/png' };
+
+  // Logo SVG + variante PNG: la variante gana, y resolverLogoParaPdf ya no omite el logo.
+  const conVariante = elegirAssetLogoPdf({ logoAsset: logoSvg, logoPngAsset: logoPng });
+  assert.equal(conVariante, logoPng);
+  assert.equal(resolverLogoParaPdf(conVariante).aviso, null);
+
+  // Logo SVG sin variante (branding publicado antes de este ticket): se cae al comportamiento de siempre.
+  const sinVariante = elegirAssetLogoPdf({ logoAsset: logoSvg, logoPngAsset: null });
+  assert.equal(sinVariante, logoSvg);
+  assert.equal(resolverLogoParaPdf(sinVariante).logo, null);
+
+  // Sin branding en absoluto.
+  assert.equal(elegirAssetLogoPdf(null), null);
+  assert.equal(elegirAssetLogoPdf(undefined), null);
 });

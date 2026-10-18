@@ -22,7 +22,7 @@ import {
 } from '@/lib/export/csv';
 import { filtroRangoFechas, formatearFechaHora } from '@/lib/fechas';
 import { DEFAULT_BRANDING } from '@/lib/branding/defaults';
-import { resolverLogoParaPdf } from '@/lib/reportTemplates/logoPdf';
+import { elegirAssetLogoPdf, resolverLogoParaPdf } from '@/lib/reportTemplates/logoPdf';
 import { generarPdfConPlantilla } from '@/lib/reportTemplates/pdfPlantilla';
 import { columnasEfectivasTickets } from '@/lib/reportTemplates/servicio';
 import { hojaXlsxConPlantilla, type EncabezadoHojaPlantilla } from '@/lib/reportTemplates/xlsxPlantilla';
@@ -125,7 +125,13 @@ export async function GET(req: NextRequest) {
       where: { id: principal.tenantId },
       select: {
         slug: true,
-        branding: { select: { primaryColor: true, logoAsset: { select: { bytes: true, mimeType: true } } } },
+        branding: {
+          select: {
+            primaryColor: true,
+            logoAsset: { select: { bytes: true, mimeType: true } },
+            logoPngAsset: { select: { bytes: true, mimeType: true } },
+          },
+        },
         reportTemplates: { where: { tipo: 'TICKETS' }, take: 1 },
       },
     });
@@ -144,7 +150,7 @@ export async function GET(req: NextRequest) {
     // plantilla exporte igual que hoy.
     if (!plantilla) return generatePDF(ticketsFiltrados, cabeceras);
 
-    const { logo, aviso } = resolverLogoParaPdf(plantilla.mostrarLogo ? tenant?.branding?.logoAsset : null);
+    const { logo, aviso } = resolverLogoParaPdf(plantilla.mostrarLogo ? elegirAssetLogoPdf(tenant?.branding) : null);
     if (aviso) console.warn(`[reportes/tickets/export] ${aviso}`);
     const buffer = generarPdfConPlantilla({
       titulo: plantilla.titulo,
