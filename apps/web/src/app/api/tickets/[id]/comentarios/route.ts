@@ -1,10 +1,37 @@
 import { NextRequest } from 'next/server';
 import { withIdempotency, PrincipalKind } from '@/lib/api/idempotency';
-import { ApiError, jsonError, successOutcome, toApiError } from '@/lib/api/rest';
+import { ApiError, jsonError, jsonSuccess, successOutcome, toApiError } from '@/lib/api/rest';
 import { loadTicketForCommand, numericId, principalAuthorType, principalName } from '@/lib/api/ticket-command';
 import { AggregateType, DomainEventType, actorFromPrincipal, emitDomainEvents, queryKeys, supportFcmTargetsForUser, ticketScopes } from '@/lib/api/realtime-events';
-import { requireTenant } from '@/lib/auth/authorize';
+import { authorize, requireTenant } from '@/lib/auth/authorize';
 import { authenticateRequest, principalKind } from '@/lib/auth/session';
+import { prisma } from '@/lib/prisma';
+
+/**
+ * Refetch liviano para RF024: cuando el único cambio de un evento es
+ * `commented`, alcanza con volver a pedir los comentarios en vez del
+ * detalle completo (ver `tipoRefetchParaEvento`). Misma autorizacion y mismo
+ * tenant que `GET /api/tickets/[id]` -- `TICKET_COMMENT`, el mismo predicado
+ * que ya protege el detalle y el POST de esta ruta -- para que esto nunca
+ * sea una puerta mas permisiva al mismo recurso.
+ */
+export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
+  try {
+    const principal = await authenticateRequest(req);
+    const ticketId = numericId(params.id, 'Ticket ID');
+    const ticket = await prisma.ticket.findUnique({
+      where: { id: ticketId },
+      select: { tenantId: true, reportadoPor: true, asignadoA: true },
+    });
+    if (!ticket) throw new ApiError(404, 'NOT_FOUND', 'Ticket no encontrado');
+    authorize(principal, 'TICKET_COMMENT', ticket);
+    const comentarios = await prisma.comentarioTicket.findMany({
+      where: { tenantId: ticket.tenantId, ticketId },
+      orderBy: { createdAt: 'desc' },
+    });
+    return jsonSuccess(comentarios);
+  } catch (error) { return jsonError(toApiError(error)); }
+}
 
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   try {

@@ -30,6 +30,7 @@ import {
   type EventFrame,
 } from '../journal';
 import { fetchRealtimeConfig, effectiveAtLocalMs, getCachedConfig, type RealtimeConfig } from '../config';
+import { createScopeRefCounter } from '../scope-refcount';
 
 type Callback = (data: any) => void;
 type Mode = 'socket' | 'rest_only';
@@ -79,6 +80,10 @@ function scopeKey(scope: ScopeRef): string {
 export function createSocketProvider(): RealtimeClient {
   const subscribers = new Map<string, Set<Callback>>();
   const joinedScopes = new Map<string, string>(); // scopeKey -> canonicalScope
+  // Varios canales distintos (queryKeys) pueden resolver al mismo scope del
+  // worker (ver `inferScope`): este contador asegura que dos componentes
+  // suscritos al mismo scope no se pisen al desmontarse en momentos distintos.
+  const scopeRefs = createScopeRefCounter();
   let socket: Socket | null = null;
   let sessionEpoch = 0;
   let liveState: LiveState = 'disconnected';
@@ -202,6 +207,27 @@ export function createSocketProvider(): RealtimeClient {
         }),
       ),
     );
+  }
+
+  /**
+   * Libera una referencia al scope de `channel`. Cuando el conteo llega a 0
+   * (nadie más lo necesita) emite `scope.unsubscribe` con el `canonicalScope`
+   * que devolvió el `scope.subscribe` original -- nunca uno reconstruido
+   * localmente -- y limpia `joinedScopes`. El contrato define `Unsubscribe`
+   * como idempotente (`NOT_SUBSCRIBED` se trata como éxito local), así que no
+   * hace falta esperar el ack para avanzar: es fire-and-forget, igual que el
+   * resto de los frames best-effort de este provider.
+   */
+  function releaseScope(scope: ScopeRef): void {
+    const key = scopeKey(scope);
+    const lastRef = scopeRefs.release(key);
+    if (!lastRef) return;
+    const canonicalScope = joinedScopes.get(key);
+    joinedScopes.delete(key);
+    if (canonicalScope && socket && liveState === 'live') {
+      const requestId = `unsub-${key}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      socket.timeout(5000).emit('scope.unsubscribe', { schemaVersion: 1, requestId, canonicalScope }, () => {});
+    }
   }
 
   /** Concurrency-4 REST refetch of every currently active channel (best-effort: notifies subscribers to refetch). */
@@ -354,6 +380,11 @@ export function createSocketProvider(): RealtimeClient {
     clearJournal();
     subscribers.clear();
     joinedScopes.clear();
+    // `subscribers` se vacía sin pasar por los cleanup de `subscribe()`
+    // (las páginas siguen montadas, solo cambia la sesión), así que el
+    // conteo de scopes también se resetea a mano: si no, quedaría en
+    // positivo para siempre y `scope.unsubscribe` nunca volvería a emitirse.
+    scopeRefs.clear();
     if (socket) {
       socket.removeAllListeners();
       socket.disconnect();
@@ -414,14 +445,23 @@ export function createSocketProvider(): RealtimeClient {
 
   return {
     subscribe(channel: string, callback: Callback): () => void {
-      if (!subscribers.has(channel)) subscribers.set(channel, new Set());
+      const isNewChannel = !subscribers.has(channel);
+      if (isNewChannel) subscribers.set(channel, new Set());
       subscribers.get(channel)!.add(callback);
+      if (isNewChannel) {
+        const scope = inferScope(channel);
+        if (scope) scopeRefs.acquire(scopeKey(scope));
+      }
       if (liveState === 'live' && socket) void joinScopesForActiveChannels();
       return () => {
         const set = subscribers.get(channel);
         if (!set) return;
         set.delete(callback);
-        if (set.size === 0) subscribers.delete(channel);
+        if (set.size === 0) {
+          subscribers.delete(channel);
+          const scope = inferScope(channel);
+          if (scope) releaseScope(scope);
+        }
       };
     },
     publish(): void {
@@ -440,6 +480,7 @@ export function createSocketProvider(): RealtimeClient {
       }
       subscribers.clear();
       joinedScopes.clear();
+      scopeRefs.clear();
     },
   };
 }

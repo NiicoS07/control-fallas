@@ -25,6 +25,7 @@ import { AlertCircle, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch, apiJson } from "@/lib/api/client";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
+import { publicarTicketMutado } from "@/lib/realtime/ticket-events";
 import {
   PRIORIDAD_LABEL,
   PrioridadBadge,
@@ -395,6 +396,12 @@ export default function TableroReportes() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(cuerpo),
         });
+        // Para que otras pestañas del mismo navegador (tablero, listado,
+        // detalle) vean el cambio en modo `broadcast` (sin worker). No-op si
+        // la respuesta no fue 2xx. `updated` como changeKind genérico: el
+        // detalle del ticket, si está abierto en otra pestaña, pide siempre
+        // el completo ante un cambio que no sea exactamente "commented".
+        publicarTicketMutado(response.ok, tarjeta.id, ["updated"]);
         const payload = (await response.json().catch(() => null)) as
           | { ticket?: { estado?: EstadoTablero }; error?: string }
           | null;
@@ -486,6 +493,9 @@ export default function TableroReportes() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ prioridad }),
         });
+        // Para que otras pestañas del mismo navegador vean el cambio en modo
+        // `broadcast` (sin worker). No-op si la respuesta no fue 2xx.
+        publicarTicketMutado(response.ok, tarjeta.id, ["updated"]);
         const payload = (await response.json().catch(() => null)) as
           | { ticket?: { prioridad?: PrioridadTicket }; error?: string }
           | null;

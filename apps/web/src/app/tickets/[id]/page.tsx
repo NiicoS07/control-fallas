@@ -25,6 +25,7 @@ import ChatTicket from "./ChatTicket";
 import { PrioridadBadge, TipoReporteBadge } from "@/components/ui/ClasificacionTicket";
 import CambiarPrioridad from "./CambiarPrioridad";
 import { formatearFechaHoraOGuion } from "@/lib/fechas";
+import { tipoRefetchParaEvento, type TipoRefetchTicket } from "@/lib/tickets/realtime-refetch";
 
 interface Equipo {
   id: number;
@@ -108,9 +109,11 @@ export default function DetalleTicketPage() {
 
   // Un solo refetch en vuelo a la vez: los eventos pueden llegar en ráfaga
   // (un comentario y un cambio de estado seguidos) y dos respuestas fuera de
-  // orden dejarían la ficha con datos viejos.
+  // orden dejarían la ficha con datos viejos. Si llega algo mientras hay uno
+  // en curso, se anota el tipo pendiente (el `completo` siempre gana sobre
+  // `comentarios`) y se ejecuta recién al terminar el actual.
   const refetchEnVueloRef = useRef(false);
-  const refetchPendienteRef = useRef(false);
+  const refetchPendienteRef = useRef<TipoRefetchTicket | null>(null);
 
   /**
    * `silencioso` es la recarga que dispara un evento de tiempo real: no toca
@@ -119,12 +122,6 @@ export default function DetalleTicketPage() {
    */
   const cargarTicket = useCallback(async (silencioso = false) => {
     if (!ticketId) return;
-    if (silencioso && refetchEnVueloRef.current) {
-      refetchPendienteRef.current = true;
-      return;
-    }
-
-    refetchEnVueloRef.current = true;
     try {
       if (!silencioso) {
         setLoading(true);
@@ -160,17 +157,65 @@ export default function DetalleTicketPage() {
       }
     } finally {
       if (!silencioso) setLoading(false);
-      refetchEnVueloRef.current = false;
-      if (refetchPendienteRef.current) {
-        refetchPendienteRef.current = false;
-        void cargarTicket(true);
-      }
     }
   }, [ticketId]);
 
+  /**
+   * Refetch liviano de RF024 (deuda del hallazgo 7): cuando el único cambio
+   * de un evento es `commented`, alcanza con pedir de nuevo los comentarios
+   * en vez del detalle completo (ítems, equipo, reaperturas). Siempre
+   * silencioso: nunca lo dispara la carga inicial.
+   */
+  const cargarComentarios = useCallback(async () => {
+    if (!ticketId) return;
+    try {
+      const response = await apiFetch(`/api/tickets/${ticketId}/comentarios`);
+      if (!response.ok) {
+        if (response.status === 401 || response.status === 403) {
+          setAccesoPerdido(true);
+          setRefrescoFallido(false);
+          return;
+        }
+        throw new Error('No se pudieron actualizar los comentarios');
+      }
+      const comentarios = await response.json();
+      setTicket((prev) => (prev ? { ...prev, comentarios } : prev));
+      setAccesoPerdido(false);
+      setRefrescoFallido(false);
+    } catch (err) {
+      console.error('Error al refrescar los comentarios:', err);
+      setRefrescoFallido(true);
+    }
+  }, [ticketId]);
+
+  const ejecutarRefetch = useCallback(
+    async (tipo: TipoRefetchTicket, opts: { silencioso?: boolean } = {}) => {
+      if (refetchEnVueloRef.current) {
+        // El completo siempre gana: si ya hay uno pendiente y llega un
+        // "comentarios", o viceversa, el más completo es el que se respeta.
+        refetchPendienteRef.current =
+          refetchPendienteRef.current === 'completo' || tipo === 'completo' ? 'completo' : 'comentarios';
+        return;
+      }
+      refetchEnVueloRef.current = true;
+      try {
+        if (tipo === 'completo') await cargarTicket(opts.silencioso ?? true);
+        else await cargarComentarios();
+      } finally {
+        refetchEnVueloRef.current = false;
+        const pendiente = refetchPendienteRef.current;
+        if (pendiente) {
+          refetchPendienteRef.current = null;
+          void ejecutarRefetch(pendiente);
+        }
+      }
+    },
+    [cargarTicket, cargarComentarios],
+  );
+
   useEffect(() => {
-    void cargarTicket();
-  }, [cargarTicket]);
+    void ejecutarRefetch('completo', { silencioso: false });
+  }, [ejecutarRefetch]);
 
   // RF024: comentarios y cambios de estado del ticket, en vivo.
   const ticketIdNumerico = Number(Array.isArray(ticketId) ? ticketId[0] : ticketId);
@@ -178,10 +223,11 @@ export default function DetalleTicketPage() {
 
   const alLlegarEvento = useCallback(
     (data: any) => {
-      console.log('🔔 Detalle de ticket: evento recibido, recargando...', data);
-      void cargarTicket(true);
+      const tipo = tipoRefetchParaEvento(data);
+      console.log(`🔔 Detalle de ticket: evento recibido (${tipo}), recargando...`, data);
+      void ejecutarRefetch(tipo);
     },
-    [cargarTicket],
+    [ejecutarRefetch],
   );
 
   useRealtimeTicketDetail(esIdValido ? ticketIdNumerico : null, alLlegarEvento);
@@ -315,7 +361,7 @@ export default function DetalleTicketPage() {
             <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
             <span>No se pudo actualizar; puede haber cambios más nuevos.</span>
             <button
-              onClick={() => void cargarTicket(true)}
+              onClick={() => void ejecutarRefetch('completo')}
               className="font-medium underline hover:text-[var(--brand-accent)] transition"
             >
               Reintentar
@@ -342,9 +388,10 @@ export default function DetalleTicketPage() {
                   // prioridad aplicada) y el refetch silencioso de RF024 trae
                   // después el estado autoritativo, con el aviso de sistema que
                   // el cambio deja en el historial. Es el mismo patrón que usa
-                  // el chat en `onComentarioEnviado`.
+                  // el chat en `onComentarioEnviado`. Completo porque el
+                  // changeKind real (`updated`) no es `commented`.
                   setTicket((prev) => (prev ? { ...prev, prioridad } : prev));
-                  void cargarTicket(true);
+                  void ejecutarRefetch('completo');
                 }}
               />
             </div>
@@ -688,7 +735,7 @@ export default function DetalleTicketPage() {
         <ChatTicket
           ticketId={ticketIdNumerico}
           comentarios={ticket.comentarios ?? []}
-          onComentarioEnviado={() => void cargarTicket(true)}
+          onComentarioEnviado={(opts) => void ejecutarRefetch(opts.completo ? 'completo' : 'comentarios')}
           bloqueado={!!bloqueoChat}
           motivoBloqueo={bloqueoChat}
         />
