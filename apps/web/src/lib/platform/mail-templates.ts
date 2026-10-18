@@ -1,7 +1,7 @@
 import { AuthMailTemplate, Prisma, RolUsuario } from '@prisma/client';
 import { ApiError } from '@/lib/api/rest';
 import type { AuthenticatedPrincipal } from '@/lib/auth/session';
-import { extractVariables, MAIL_TEMPLATE_VARIABLES } from '@/lib/email/mail-template-variables';
+import { extractVariables, hasLineBreakOrControlChar, MAIL_TEMPLATE_VARIABLES } from '@/lib/email/mail-template-variables';
 
 const FIELD_LIMITS = {
   subject: 150,
@@ -50,15 +50,18 @@ function requireField(body: Record<string, unknown>, field: keyof typeof FIELD_L
 
 /**
  * Valida largos, variables de lista blanca por tipo y que el asunto no
- * tenga saltos de linea (evita inyeccion de cabeceras si el asunto se usa
- * directamente como header SMTP).
+ * tenga saltos de linea ni caracteres de control (evita inyeccion de
+ * cabeceras si el asunto se usa directamente como header SMTP) — cubre
+ * `\r`/`\n`, otros caracteres de control (p. ej. NEL/U+0085) y los
+ * separadores de linea/parrafo Unicode (U+2028/U+2029), no solo `\r`/`\n`
+ * literales.
  */
 export function validateMailTemplateFields(
   template: AuthMailTemplate,
   body: Record<string, unknown>,
 ): MailTemplateFields {
   const subject = requireField(body, 'subject');
-  if (/[\r\n]/.test(subject)) {
+  if (hasLineBreakOrControlChar(subject)) {
     throw new ApiError(400, 'BAD_REQUEST', 'El asunto no puede contener saltos de linea');
   }
   const greeting = requireField(body, 'greeting');

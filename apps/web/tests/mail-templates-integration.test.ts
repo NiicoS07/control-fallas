@@ -16,9 +16,12 @@ import { prisma } from '../src/lib/prisma';
 import { transporter } from '../src/lib/email/client';
 import { materializeAuthMail } from '../src/lib/auth/mail-delivery';
 import { authMailAdapter } from '../src/lib/auth/mail-adapter';
-import { extractVariables, substituteVariables } from '../src/lib/email/mail-template-variables';
+import { extractVariables, hasLineBreakOrControlChar, substituteVariables } from '../src/lib/email/mail-template-variables';
 import { GET as getMailTemplates, PUT as putMailTemplate } from '../src/app/api/platform/institutions/[id]/mail-templates/route';
 import { POST as previewMailTemplate } from '../src/app/api/platform/institutions/[id]/mail-templates/preview/route';
+import { requirePlatformOrTenantAdmin } from '../src/lib/platform/mail-templates';
+import { ApiError } from '../src/lib/api/rest';
+import type { AuthenticatedPrincipal } from '../src/lib/auth/session';
 
 async function createSuperadmin(suffix: string) {
   const user = await prisma.usuario.create({
@@ -467,4 +470,104 @@ test('RF046: helpers de variables — extraccion y sustitucion limpian saltos de
     'Hola Línea 1 Línea 2',
   );
   assert.equal(substituteVariables('{{desconocida}}', {}), '{{desconocida}}');
+});
+
+test('RF046: hallazgo de revision — separadores de linea Unicode (U+2028/U+2029/U+0085), no solo \\r\\n', () => {
+  // U+2028 LINE SEPARATOR, U+2029 PARAGRAPH SEPARATOR, U+0085 NEL: ninguno es \r ni \n,
+  // pero los tres deben tratarse igual que un salto de linea literal.
+  for (const char of ['\r', '\n', ' ', ' ', '\u0085']) {
+    assert.ok(hasLineBreakOrControlChar(`Hola${char}Mundo`), `debe detectar U+${char.codePointAt(0)!.toString(16)}`);
+  }
+  assert.ok(!hasLineBreakOrControlChar('Hola Mundo, sin separadores raros ñ é'));
+
+  assert.equal(substituteVariables('{{nombre}}', { nombre: `Línea 1${' '}Línea 2` }), 'Línea 1 Línea 2');
+  assert.equal(substituteVariables('{{nombre}}', { nombre: `Línea 1${'\u0085'}Línea 2` }), 'Línea 1 Línea 2');
+});
+
+test('RF046: hallazgo de revision — el asunto con separador Unicode se rechaza igual que un salto de linea literal', async () => {
+  const suffix = `${Date.now()}-${process.pid}`;
+  const { token, user: superUser } = await createSuperadmin(suffix);
+  const tenant = await prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: `mt-u2028-${suffix}`, nombre: `MT u2028 ${suffix}` } });
+
+  try {
+    for (const char of [' ', ' ', '\u0085']) {
+      const response = await putMailTemplate(
+        req(`http://localhost/api/platform/institutions/${tenant.id}/mail-templates`, 'PUT', token, {
+          template: 'ACTIVATION', expectedTemplateVersion: null, ...VALID_FIELDS, subject: `Hola${char}Mundo`,
+        }),
+        { params: Promise.resolve({ id: tenant.id }) },
+      );
+      assert.equal(response.status, 400, `U+${char.codePointAt(0)!.toString(16)} debe ser rechazado`);
+    }
+  } finally {
+    await prisma.tenant.delete({ where: { id: tenant.id } });
+    await prisma.usuario.delete({ where: { id: superUser.id } });
+  }
+});
+
+test('RF046: hallazgo de revision — una fila PENDING sin snapshot (p. ej. previa a la migracion) cae al camino viejo aunque el tenant ya tenga plantilla', async () => {
+  const suffix = `${Date.now()}-${process.pid}`;
+  const tenant = await prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: `mt-legacy-${suffix}`, nombre: `MT legacy ${suffix}` } });
+  const user = await prisma.usuario.create({
+    data: {
+      tenantId: tenant.id, email: `mt-legacy-user-${suffix}@example.test`, rol: RolUsuario.SOPORTE_TECNICO,
+      nombre: 'Legacy User', rut: `mtl-${suffix}`, telefono: '1', accountState: UserAccountState.ACTIVE, emailVerificado: true,
+    },
+  });
+  // El tenant YA tiene plantilla propia al momento de despachar...
+  await prisma.tenantMailTemplate.create({
+    data: {
+      tenantId: tenant.id, template: AuthMailTemplate.ACTIVATION,
+      subject: 'Plantilla nueva', greeting: 'Hola {{nombre}}', body: 'Texto nuevo', buttonText: 'Entrar', footer: 'Fin',
+    },
+  });
+
+  const spy = spyOnSendMail();
+  try {
+    // ...pero esta fila simula una PENDING creada antes de la migracion aditiva: nunca
+    // paso por materializeAuthMail, asi que mailContentSnapshot quedo null por defecto.
+    const legacyDelivery = await prisma.authMailDelivery.create({
+      data: {
+        commandId: randomUUID(), template: AuthMailTemplate.ACTIVATION, recipient: user.email,
+        tokenCiphertext: null, keyGeneration: 1, expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+      },
+    });
+    assert.equal(legacyDelivery.mailContentSnapshot, null);
+
+    await authMailAdapter.send({
+      deliveryId: legacyDelivery.id, template: AuthMailTemplate.ACTIVATION, recipient: user.email,
+      token: 'legacy-token', expiresAt: legacyDelivery.expiresAt, mailContentSnapshot: legacyDelivery.mailContentSnapshot,
+    });
+    assert.equal(spy.calls.length, 1);
+    // Camino viejo: asunto y color fijos de siempre, nunca el texto/branding de la plantilla nueva.
+    assert.equal(spy.calls[0].subject, '¡Activa tu cuenta en el Sistema de Control de Fallas!');
+    assert.doesNotMatch(spy.calls[0].subject, /Plantilla nueva/);
+    assert.match(spy.calls[0].html, /#1D3A6B/);
+  } finally {
+    spy.restore();
+    await prisma.authMailDelivery.deleteMany({ where: { recipient: user.email } });
+    await prisma.tenantMailTemplate.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.usuario.delete({ where: { id: user.id } });
+    await prisma.tenant.delete({ where: { id: tenant.id } });
+  }
+});
+
+test('RF046: hallazgo de revision — el guard dual rechaza SOPORTE_TECNICO y DESKTOP_CREDENTIAL con 403', () => {
+  const supportPrincipal: AuthenticatedPrincipal = {
+    kind: 'USER', id: 'support-1', tenantId: 'tenant-1', tenantAccessEpoch: 0,
+    role: RolUsuario.SOPORTE_TECNICO, authEpoch: 0, sessionId: 'session-1', expiresAt: new Date(Date.now() + 3600_000), email: 'support@example.test',
+  };
+  assert.throws(
+    () => requirePlatformOrTenantAdmin(supportPrincipal, 'tenant-1'),
+    (error: unknown) => error instanceof ApiError && error.status === 403,
+  );
+
+  const desktopPrincipal: AuthenticatedPrincipal = {
+    kind: 'DESKTOP_CREDENTIAL', id: 'credential-1', tenantId: 'tenant-1', tenantAccessEpoch: 0,
+    role: 'DESKTOP_CREDENTIAL', authEpoch: 0, sessionId: 'session-2', expiresAt: new Date(Date.now() + 3600_000), username: 'desktop-1',
+  };
+  assert.throws(
+    () => requirePlatformOrTenantAdmin(desktopPrincipal, 'tenant-1'),
+    (error: unknown) => error instanceof ApiError && error.status === 403,
+  );
 });

@@ -38,15 +38,29 @@ export function extractVariables(text: string): string[] {
 }
 
 /**
+ * Cualquier caracter de control (categoria Unicode Cc — cubre `\r`, `\n`,
+ * `\t`, y tambien NEL/U+0085) o separador de linea/parrafo (Zl/Zp —
+ * U+2028, U+2029): la defensa anti-inyeccion de cabeceras del asunto no
+ * puede limitarse a `\r`/`\n` literales, porque esos otros separadores
+ * también rompen la linea de un header SMTP en algunos parsers.
+ */
+const LINE_BREAK_OR_CONTROL_CHAR = '[\\p{Cc}\\p{Zl}\\p{Zp}]';
+
+/** Si `text` contiene algun caracter de control o separador de linea/parrafo. */
+export function hasLineBreakOrControlChar(text: string): boolean {
+  return new RegExp(LINE_BREAK_OR_CONTROL_CHAR, 'u').test(text);
+}
+
+/**
  * Sustituye `{{variable}}` por su valor. Los valores se limpian de
- * saltos de linea (defensa en profundidad contra inyeccion de cabeceras si
- * alguna vez se usa el resultado como asunto) y, al insertarse como texto
- * JSX en el componente react-email, React los escapa automaticamente —
- * nunca se vuelcan como HTML crudo.
+ * saltos de linea y caracteres de control (defensa en profundidad contra
+ * inyeccion de cabeceras si alguna vez se usa el resultado como asunto) y,
+ * al insertarse como texto JSX en el componente react-email, React los
+ * escapa automaticamente — nunca se vuelcan como HTML crudo.
  */
 export function substituteVariables(text: string, vars: Record<string, string>): string {
   return text.replace(VARIABLE_PATTERN, (full, name: string) => {
     const value = vars[name];
-    return value !== undefined ? value.replace(/[\r\n]+/g, ' ') : full;
+    return value !== undefined ? value.replace(new RegExp(LINE_BREAK_OR_CONTROL_CHAR, 'gu'), ' ') : full;
   });
 }
