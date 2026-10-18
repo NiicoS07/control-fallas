@@ -6,6 +6,8 @@
  * que el rojo queda reservado para lo que sí significa un problema.
  */
 
+import { diaLocal, formatearFechaHoraOGuion, formatearFechaOGuion } from "@/lib/fechas";
+
 export type Clase = "MANTENCION" | "REPARACION" | "MEJORA";
 
 export const CLASES: Record<Clase, { label: string; badge: string; chart: string }> = {
@@ -35,27 +37,25 @@ export function claseLabel(clase: string): string {
   return CLASES[clase as Clase]?.label ?? clase;
 }
 
+/**
+ * Fecha y fecha-hora en hora de Chile, igual que el resto de las pantallas
+ * (`lib/fechas`): antes usaban `toLocaleString`/`toLocaleDateString` sin
+ * zona, así que se veían corridas fuera de Chile.
+ */
 export function formatFechaCorta(fecha: string | Date): string {
-  return new Date(fecha).toLocaleDateString("es-CL", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
+  return formatearFechaOGuion(fecha);
 }
 
 export function formatFechaHora(fecha: string | Date): string {
-  return new Date(fecha).toLocaleString("es-CL", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return formatearFechaHoraOGuion(fecha);
 }
 
-/** `yyyy-mm-dd` para los `<input type="date">` de los filtros. */
+/**
+ * `yyyy-mm-dd` para los `<input type="date">` de los filtros: el día
+ * **chileno**, no el del dispositivo, porque es lo que `registroWhere`
+ * (`lib/api/maintenance-command.ts`) interpreta como día local al armar el
+ * filtro.
+ */
 export function fechaInput(fecha: Date): string {
-  return `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, "0")}-${String(
-    fecha.getDate(),
-  ).padStart(2, "0")}`;
+  return diaLocal(fecha);
 }

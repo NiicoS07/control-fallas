@@ -358,6 +358,40 @@ export function formatearFecha(
   return `${dosDigitos(p.dia)}-${dosDigitos(p.mes)}-${cuatroDigitos(p.anio)}`;
 }
 
+/** Lo que muestran las pantallas de cliente por una fecha nula o inválida. */
+const GUION = '—';
+
+/**
+ * `formatearFechaHora`, para pantallas: un guion en vez de `FECHA_INVALIDA`
+ * cuando el valor es nulo, vacío o no es una fecha.
+ *
+ * Los exports (CSV, XLSX, PDF) conservan `FECHA_INVALIDA` a propósito, por
+ * compatibilidad con lo que devolvía `toLocaleString` antes del cambio de
+ * zona (ver `formatearFechaHora`); las pantallas no tienen esa deuda y
+ * `"Invalid Date"` ahí sólo confunde al usuario.
+ *
+ * `null` se descarta aparte porque `new Date(null)` no es inválido: da la
+ * época (1970-01-01), por la coerción numérica de `null` a `0`.
+ */
+export function formatearFechaHoraOGuion(
+  valor: Date | string | number | null | undefined,
+  zona: string = ZONA_HORARIA_CHILE,
+): string {
+  if (valor === null || valor === undefined || valor === '') return GUION;
+  const texto = formatearFechaHora(valor, zona);
+  return texto === FECHA_INVALIDA ? GUION : texto;
+}
+
+/** `formatearFecha`, para pantallas. Ver `formatearFechaHoraOGuion`. */
+export function formatearFechaOGuion(
+  valor: Date | string | number | null | undefined,
+  zona: string = ZONA_HORARIA_CHILE,
+): string {
+  if (valor === null || valor === undefined || valor === '') return GUION;
+  const texto = formatearFecha(valor, zona);
+  return texto === FECHA_INVALIDA ? GUION : texto;
+}
+
 /**
  * El día local de un instante, como `2026-10-10`, o `FECHA_INVALIDA` si el
  * valor no es una fecha — nunca un día plausible y equivocado, así que

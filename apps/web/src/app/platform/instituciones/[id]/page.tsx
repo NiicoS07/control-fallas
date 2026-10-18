@@ -11,10 +11,7 @@ import {
   type ActivityRow,
   type InstitutionDetail,
 } from "../../_lib/types";
-
-function formatDate(value: string): string {
-  return new Date(value).toLocaleString("es-CL", { dateStyle: "medium", timeStyle: "short" });
-}
+import { formatearFechaHoraOGuion } from "@/lib/fechas";
 
 export default function InstitucionResumenPage() {
   const { id } = useParams<{ id: string }>();
@@ -195,7 +192,7 @@ export default function InstitucionResumenPage() {
             {activity.map((row) => (
               <li key={row.id} className="flex justify-between border-b border-[var(--cf-borde)] pb-2 last:border-0">
                 <span>{row.action}</span>
-                <span className="text-[var(--cf-gris-texto)]">{formatDate(row.createdAt)}</span>
+                <span className="text-[var(--cf-gris-texto)]">{formatearFechaHoraOGuion(row.createdAt)}</span>
               </li>
             ))}
           </ul>

@@ -28,6 +28,7 @@ import { TipoIcon } from "@/components/ui/TipoIcon";
 import QRCode from "react-qr-code";
 import LoadingSpinner from "@/app/components/LoadingSpinner";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
+import { formatearFechaHoraOGuion } from "@/lib/fechas";
 
 type SlotType = "ESTUDIANTE" | "DOCENTE" | "PROYECTOR" | "PASILLO" | "BLOQUEADO" | "VACIO";
 type EstadoOperativo = "ACTIVO" | "INACTIVO" | "DADO_BAJA";
@@ -166,12 +167,7 @@ function EquipoHistorial({ equipoId }: { equipoId: number }) {
                     </p>
                   )}
                   <p className="text-gray-400 dark:text-gray-500 mt-1">
-                    {new Date(entry.fecha).toLocaleString("es-ES", {
-                      day: "2-digit",
-                      month: "short",
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
+                    {formatearFechaHoraOGuion(entry.fecha)}
                     {entry.responsable && ` • ${entry.responsable}`}
                   </p>
                 </div>
@@ -701,13 +697,7 @@ export default function LaboratorioViewPage() {
 
                         <div className="mt-2 pt-2 border-t border-gray-200/50 dark:border-zinc-700/50">
                           <span className="text-xs text-gray-400 dark:text-gray-500">
-                            {new Date(ticket.fechaReporte).toLocaleString("es-ES", {
-                              day: "2-digit",
-                              month: "short",
-                              year: "numeric",
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            })}
+                            {formatearFechaHoraOGuion(ticket.fechaReporte)}
                           </span>
                         </div>
                       </button>
@@ -975,13 +965,7 @@ export default function LaboratorioViewPage() {
                       #{selectedTicket.id}
                     </span>
                     <span className="text-sm text-gray-500 dark:text-gray-400">
-                      {new Date(selectedTicket.fechaReporte).toLocaleString("es-ES", {
-                        day: "2-digit",
-                        month: "long",
-                        year: "numeric",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
+                      {formatearFechaHoraOGuion(selectedTicket.fechaReporte)}
                     </span>
                   </div>
                 </div>
@@ -1012,13 +996,7 @@ export default function LaboratorioViewPage() {
                         <div>
                           <span className="text-gray-600 dark:text-gray-400">Fecha de cierre:</span>
                           <p className="font-medium text-gray-900 dark:text-white">
-                            {new Date(selectedTicket.fechaCierre).toLocaleString("es-ES", {
-                              day: "2-digit",
-                              month: "short",
-                              year: "numeric",
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            })}
+                            {formatearFechaHoraOGuion(selectedTicket.fechaCierre)}
                           </p>
                         </div>
                       )}
@@ -1136,12 +1114,7 @@ export default function LaboratorioViewPage() {
                                       {evento.tipo}
                                     </h4>
                                     <span className="text-xs text-gray-600 dark:text-gray-400 whitespace-nowrap">
-                                      {new Date(evento.fecha).toLocaleString("es-ES", {
-                                        day: "2-digit",
-                                        month: "short",
-                                        hour: "2-digit",
-                                        minute: "2-digit",
-                                      })}
+                                      {formatearFechaHoraOGuion(evento.fecha)}
                                     </span>
                                   </div>
                                   <p className="text-xs text-gray-700 dark:text-gray-300 font-medium">
@@ -1344,12 +1317,7 @@ export default function LaboratorioViewPage() {
                                 </p>
                               </div>
                               <span className="text-xs text-gray-400 dark:text-gray-500">
-                                {new Date(comentario.createdAt).toLocaleString("es-ES", {
-                                  day: "2-digit",
-                                  month: "short",
-                                  hour: "2-digit",
-                                  minute: "2-digit",
-                                })}
+                                {formatearFechaHoraOGuion(comentario.createdAt)}
                               </span>
                             </div>
                             <p className="text-sm text-gray-700 dark:text-gray-300">

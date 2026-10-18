@@ -30,6 +30,7 @@ import {
   mensajesNuevosDeOtros,
   type ComentarioChat,
 } from "@/lib/tickets/chat";
+import { formatearFechaHoraOGuion } from "@/lib/fechas";
 
 /** Margen en píxeles para considerar que el chat está "al final". */
 const UMBRAL_FINAL = 80;
@@ -71,16 +72,7 @@ function etiquetaAutor(autorTipo?: string | null): string | null {
   }
 }
 
-function formatearFecha(valor: string): string {
-  const fecha = new Date(valor);
-  if (Number.isNaN(fecha.getTime())) return "";
-  return fecha.toLocaleString("es-CL", {
-    day: "2-digit",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
+const formatearFecha = formatearFechaHoraOGuion;
 
 export default function ChatTicket({
   ticketId,

@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Monitor, Search, RefreshCcw, ExternalLink, Activity, Clock, AlertCircle } from "lucide-react";
 import { Pagination, usePagination } from "@/app/components/Pagination";
+import { formatearFechaHoraOGuion } from "@/lib/fechas";
 
 type Equipo = {
   id: number;
@@ -100,16 +101,7 @@ export default function BuscadorEquiposPage() {
     resetPage();
   }, [searchTerm, estadoFilter, resetPage]);
 
-  const formatFecha = (fecha?: string) => {
-    if (!fecha) return "N/A";
-    return new Date(fecha).toLocaleString("es-ES", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  };
+  const formatFecha = formatearFechaHoraOGuion;
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-zinc-900 px-4 pb-8">

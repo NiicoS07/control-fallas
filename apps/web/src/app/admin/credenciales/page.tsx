@@ -1,5 +1,6 @@
 'use client';
 import { apiFetch } from "@/lib/api/client";
+import { formatearFechaOGuion } from "@/lib/fechas";
 
 import { useEffect, useState } from 'react';
 import {
@@ -496,7 +497,7 @@ export default function CredencialesDocentePage() {
                         </span>
                       </td>
                       <td className="px-4 py-3 text-center text-gray-600">
-                        {new Date(credencial.createdAt).toLocaleDateString()}
+                        {formatearFechaOGuion(credencial.createdAt)}
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center justify-center gap-2">

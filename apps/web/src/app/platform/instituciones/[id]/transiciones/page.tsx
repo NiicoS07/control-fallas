@@ -12,6 +12,7 @@ import {
   RestClientError,
 } from "../../../_lib/api";
 import { READINESS_LABELS, STATUS_LABELS, type InstitutionDetail } from "../../../_lib/types";
+import { formatearFechaHoraOGuion } from "@/lib/fechas";
 
 type Action = "activate" | "suspend" | "reactivate" | "archive" | "restore";
 
@@ -126,7 +127,7 @@ export default function InstitucionTransicionesPage() {
       {error && <p className="rounded-md bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       {result && (
         <p className="rounded-md bg-emerald-50 p-3 text-sm text-emerald-800">
-          {ACTION_LABELS[result.action]} confirmado a las {new Date(result.at).toLocaleTimeString("es-CL")}
+          {ACTION_LABELS[result.action]} confirmado el {formatearFechaHoraOGuion(result.at)}
           {result.reason ? ` — motivo: ${result.reason}` : ""}.
         </p>
       )}

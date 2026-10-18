@@ -11,6 +11,8 @@ import {
   filtroRangoFechas,
   formatearFecha,
   formatearFechaHora,
+  formatearFechaHoraOGuion,
+  formatearFechaOGuion,
   inicioDeDia,
   inicioDeSemana,
   inicioDelDiaSiguiente,
@@ -312,8 +314,33 @@ test('una fecha inválida no revienta los formatos: devuelven FECHA_INVALIDA', (
     assert.equal(diaLocal(malo), FECHA_INVALIDA, String(malo));
     assert.equal(partesEnZona(new Date(malo as never)), null, String(malo));
   }
-  // Y lo mismo con la zona explícita, que es el camino de las pantallas.
+  // Y lo mismo con la zona explícita.
   assert.equal(formatearFechaHora(new Date(NaN), 'UTC'), FECHA_INVALIDA);
+});
+
+test('formatearFechaHoraOGuion y formatearFechaOGuion: guion en vez de FECHA_INVALIDA, para las pantallas', () => {
+  assert.equal(formatearFechaHoraOGuion(new Date('2026-10-11T00:30:00Z')), '10-10-2026, 21:30:00');
+  assert.equal(formatearFechaOGuion(new Date('2026-10-11T00:30:00Z')), '10-10-2026');
+
+  for (const vacio of [null, undefined, '']) {
+    assert.equal(formatearFechaHoraOGuion(vacio), '—', String(vacio));
+    assert.equal(formatearFechaOGuion(vacio), '—', String(vacio));
+  }
+  for (const malo of [new Date(NaN), 'no-es-fecha', 'null']) {
+    assert.equal(formatearFechaHoraOGuion(malo), '—', String(malo));
+    assert.equal(formatearFechaOGuion(malo), '—', String(malo));
+  }
+
+  // `new Date(null)` da la época (coerción de `null` a `0`), no `Invalid
+  // Date`: por eso el guard de `null` va aparte, antes de delegar.
+  assert.notEqual(formatearFechaHora(null as unknown as Date), FECHA_INVALIDA);
+  assert.equal(formatearFechaHoraOGuion(null), '—');
+
+  // La zona explícita también llega.
+  assert.equal(
+    formatearFechaHoraOGuion(new Date('2026-10-11T00:30:00Z'), 'UTC'),
+    '11-10-2026, 00:30:00',
+  );
 });
 
 test('rangoDeDias lanza con un extremo inválido, en vez de devolver un Date roto', () => {

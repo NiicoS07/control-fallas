@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Download, QrCode, Loader2, CheckCircle2, Clock } from "lucide-react";
 import { Pagination, usePagination } from "@/app/components/Pagination";
+import { formatearFechaOGuion } from "@/lib/fechas";
 
 type Equipo = {
   id: number;
@@ -644,11 +645,7 @@ export default function QREquiposPage() {
                       <p className="text-sm">{equipo.modelo?.nombre ?? "—"}</p>
                       {equipo.qrImpreso && equipo.qrImpresoFecha && (
                         <p className="text-xs text-gray-500 mt-1">
-                          {new Date(equipo.qrImpresoFecha).toLocaleDateString("es-ES", {
-                            day: "2-digit",
-                            month: "2-digit",
-                            year: "numeric",
-                          })}
+                          {formatearFechaOGuion(equipo.qrImpresoFecha)}
                         </p>
                       )}
                     </div>

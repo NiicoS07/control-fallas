@@ -13,14 +13,11 @@ import {
   type QuotaAlertLevel,
   type TenantStatus,
 } from "./_lib/types";
+import { formatearFechaHoraOGuion } from "@/lib/fechas";
 
 const STATUS_OPTIONS: TenantStatus[] = ["PREPARATION", "ACTIVE", "SUSPENDED", "ARCHIVED"];
 const QUOTA_OPTIONS: QuotaAlertLevel[] = ["NORMAL", "WARNING", "AT_LIMIT", "OVER_QUOTA"];
 const ADMIN_STATE_OPTIONS: PrimaryAdminState[] = ["NONE", "INVITED", "ACTIVE", "DISABLED"];
-
-function formatDate(value: string): string {
-  return new Date(value).toLocaleString("es-CL", { dateStyle: "medium", timeStyle: "short" });
-}
 
 function StatusBadge({ status }: { status: TenantStatus }) {
   const styles: Record<TenantStatus, string> = {
@@ -286,7 +283,7 @@ function PlatformDashboardContent() {
                     <p className="text-xs text-[var(--cf-gris-texto)]">{PRIMARY_ADMIN_STATE_LABELS[item.primaryAdminState]}</p>
                   </td>
                   <td className="px-4 py-3"><QuotaBadge alert={item.quotaAlert} /></td>
-                  <td className="px-4 py-3 text-[var(--cf-gris-texto)]">{formatDate(item.updatedAt)}</td>
+                  <td className="px-4 py-3 text-[var(--cf-gris-texto)]">{formatearFechaHoraOGuion(item.updatedAt)}</td>
                 </tr>
               ))}
             </tbody>
