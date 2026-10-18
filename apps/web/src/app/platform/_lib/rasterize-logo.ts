@@ -4,12 +4,31 @@
  * servidor, para no agregar una dependencia nativa de canvas al backend.
  * El servidor solo valida los bytes PNG resultantes (`validatePngVariantFile`).
  */
+import { sanitizeSvg, SvgSanitizeError } from '@/lib/platform/svg-sanitizer';
+import { MAX_LOGO_PNG_DIMENSION } from '@/lib/platform/logo-png-limits';
 
 export class LogoRasterizeError extends Error {}
 
-// Debe coincidir con MAX_LOGO_PNG_DIMENSION del servidor (lib/platform/branding.ts):
-// no se puede importar ese módulo acá porque usa `crypto`/`zlib` de Node.
-export const LOGO_PNG_MAX_DIMENSION = 1024;
+export const LOGO_PNG_MAX_DIMENSION = MAX_LOGO_PNG_DIMENSION;
+
+/**
+ * Si `file` es SVG, lo pasa por el mismo saneador que usa el servidor
+ * (`svg-sanitizer.ts`, puro — sin dependencias de Node) antes de rasterizar.
+ * La decisión del ticket es que el PNG nunca se rasteriza desde un SVG sin
+ * sanear: sin esto, un `<image>`/`<script>` que el saneador descarta en todo
+ * el resto del sistema igual terminaría visible en el PNG (y por lo tanto en
+ * el PDF y en el correo). Para cualquier otro formato, devuelve `file` igual.
+ */
+export async function sanitizeSvgFileForRaster(file: File): Promise<File> {
+  if (file.type !== 'image/svg+xml') return file;
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  try {
+    const sanitized = sanitizeSvg(bytes);
+    return new File([new Uint8Array(sanitized)], file.name, { type: 'image/svg+xml' });
+  } catch (error) {
+    throw new LogoRasterizeError(error instanceof SvgSanitizeError ? `El SVG no es valido: ${error.message}` : 'No se pudo sanear el SVG antes de rasterizarlo');
+  }
+}
 
 function loadImage(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -20,9 +39,10 @@ function loadImage(url: string): Promise<HTMLImageElement> {
   });
 }
 
-/** Rasteriza un archivo (SVG o WebP, ya saneado si era SVG) a un PNG acotado a `maxDimension` px de lado. */
+/** Rasteriza un archivo (SVG o WebP) a un PNG acotado a `maxDimension` px de lado. Si es SVG, siempre se sanea primero. */
 export async function rasterizeLogoToPng(file: File, maxDimension = LOGO_PNG_MAX_DIMENSION): Promise<File> {
-  const url = URL.createObjectURL(file);
+  const source = await sanitizeSvgFileForRaster(file);
+  const url = URL.createObjectURL(source);
   try {
     const img = await loadImage(url);
     const naturalWidth = img.naturalWidth || 512;

@@ -5,13 +5,13 @@ import type { CommandContext } from '@/lib/api/idempotency';
 import type { SuperadminPrincipal } from '@/lib/auth/superadmin';
 import { looksLikeSvg, sanitizeSvg, SvgSanitizeError } from './svg-sanitizer';
 import { parsePngStructure } from './png-validator';
+import { MAX_LOGO_PNG_DIMENSION } from './logo-png-limits';
+
+export { MAX_LOGO_PNG_DIMENSION };
 
 const MAX_LOGO_BYTES = 512 * 1024;
 
 const ALLOWED_MIME_TYPES = new Set(['image/png', 'image/webp', 'image/svg+xml']);
-
-/// Lado mayor máximo de la variante PNG rasterizada en el navegador.
-export const MAX_LOGO_PNG_DIMENSION = 1024;
 
 const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 

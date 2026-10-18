@@ -89,6 +89,15 @@ function solidColorPngSized(width: number, height: number, r: number, g: number,
   return new Uint8Array(Buffer.concat([PNG_SIGNATURE, pngChunk('IHDR', ihdr), pngChunk('IDAT', idat), pngChunk('IEND', Buffer.alloc(0))]));
 }
 
+/** PNG con dimensiones declaradas chicas pero con el IDAT que se le pida — para armar una bomba de descompresion o basura que no es deflate. */
+function pngWithCustomIdat(width: number, height: number, idat: Buffer): Uint8Array {
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8; ihdr[9] = 2; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;
+  return new Uint8Array(Buffer.concat([PNG_SIGNATURE, pngChunk('IHDR', ihdr), pngChunk('IDAT', idat), pngChunk('IEND', Buffer.alloc(0))]));
+}
+
 test('publish/dedupe/version-conflict/oversize/svg-sanitization/secondary-color for PUT branding', async () => {
   const suffix = `${Date.now()}-${process.pid}`;
   const { token } = await createSuperadmin(suffix);
@@ -354,6 +363,33 @@ test('variante PNG del logo: SVG sin variante se rechaza; con variante quedan do
     oversizedForm.set('logoPng', pngFile(oversizedPng, 'big.png'));
     const oversizedResponse = await publishBrandingRoute(publishRequest(tenant.id, token, oversizedForm), { params: Promise.resolve({ id: tenant.id }) });
     assert.equal(oversizedResponse.status, 400);
+
+    // Hallazgo de la revision fria: una bomba de descompresion (IHDR chico, IDAT que
+    // infla a mucho mas) se rechaza de punta a punta por la ruta real, no solo por el
+    // validador en aislamiento.
+    const bombRaw = Buffer.alloc(5_000_000, 0);
+    const bombIdat = deflateSync(bombRaw, { level: 9 });
+    const bombPng = pngWithCustomIdat(4, 4, bombIdat);
+    assert.ok(bombPng.length < 512 * 1024);
+    const bombForm = new FormData();
+    bombForm.set('expectedBrandingVersion', String(saved.data.version));
+    bombForm.set('primaryColor', '#111111');
+    bombForm.set('accentColor', '#222222');
+    bombForm.set('logoPng', pngFile(bombPng, 'bomb.png'));
+    const bombResponse = await publishBrandingRoute(publishRequest(tenant.id, token, bombForm), { params: Promise.resolve({ id: tenant.id }) });
+    assert.equal(bombResponse.status, 400);
+
+    // Hallazgo de la revision fria: un IDAT que no es un stream deflate valido pero
+    // con su CRC32 calculado correctamente sobre esos bytes (el CRC no sabe que son
+    // basura) tambien se rechaza de punta a punta.
+    const garbagePng = pngWithCustomIdat(1, 1, Buffer.from('esto no es deflate, son bytes de texto'));
+    const garbageForm = new FormData();
+    garbageForm.set('expectedBrandingVersion', String(saved.data.version));
+    garbageForm.set('primaryColor', '#111111');
+    garbageForm.set('accentColor', '#222222');
+    garbageForm.set('logoPng', pngFile(garbagePng, 'garbage.png'));
+    const garbageResponse = await publishBrandingRoute(publishRequest(tenant.id, token, garbageForm), { params: Promise.resolve({ id: tenant.id }) });
+    assert.equal(garbageResponse.status, 400);
   } finally {
     await prisma.platformAuditLog.deleteMany({ where: { tenantId: tenant.id } });
     await prisma.tenantBranding.deleteMany({ where: { tenantId: tenant.id } });
