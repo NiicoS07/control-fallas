@@ -216,3 +216,7 @@ evidence/
 # Scratch screenshots/UI dumps from manual acceptance/Android debugging sessions
 acceptance/*.png
 acceptance/*.xml
+
+# Prueba de carga RNF09/RNF10/RNF14: binario local de k6 y salidas de cada corrida
+acceptance/load/.bin/
+acceptance/load/.out/
