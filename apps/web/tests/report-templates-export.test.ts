@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import jsPDF from 'jspdf';
 import * as XLSX from 'xlsx';
 
 import { buildCsv } from '../src/lib/export/csv';
@@ -15,6 +16,7 @@ import {
 import { resolverLogoParaPdf } from '../src/lib/reportTemplates/logoPdf';
 import { generarPdfConPlantilla } from '../src/lib/reportTemplates/pdfPlantilla';
 import { columnasEfectivasTickets } from '../src/lib/reportTemplates/servicio';
+import { LARGO_MAXIMO_ENCABEZADO, LARGO_MAXIMO_PIE, LARGO_MAXIMO_TITULO } from '../src/lib/reportTemplates/tipos';
 import { hojaXlsxConPlantilla } from '../src/lib/reportTemplates/xlsxPlantilla';
 
 const TICKETS: TicketExport[] = [
@@ -113,6 +115,91 @@ test('PDF con plantilla: solo aparecen las columnas elegidas, en su orden', () =
   assert.ok(texto.includes('Pie de prueba'));
   // ASCII sin tilde para no depender de como jsPDF codifica la 'á'.
   assert.ok(texto.includes('gina 1 de 1'));
+});
+
+/**
+ * Frase realista repetida y recortada al largo maximo sin cortar una palabra
+ * a la mitad: un relleno sin espacios (ej. 'T'.repeat(120)) no es un caso
+ * util para probar el envoltorio, porque `splitTextToSize` envuelve en
+ * espacios, no a mitad de palabra.
+ *
+ * `etiqueta` arranca cada frase para que el texto de titulo/encabezado/pie
+ * nunca sea substring uno de otro: los tres se construyen repitiendo la
+ * misma receta, y sin una palabra que los distinga un texto mas corto queda
+ * contenido literalmente dentro de uno mas largo, lo que arruinaria la
+ * verificacion de que cada uno se dibuja envuelto (no de un tiron).
+ */
+function textoAlLargoMaximo(etiqueta: string, maxLargo: number): string {
+  const frase = `${etiqueta} departamento de informatica sede santiago sur reporte institucional `;
+  let texto = '';
+  while (texto.length + frase.length <= maxLargo) texto += frase;
+  const restante = maxLargo - texto.length;
+  if (restante > 0) {
+    const sobrante = frase.slice(0, restante);
+    const ultimoEspacio = sobrante.lastIndexOf(' ');
+    texto += ultimoEspacio > 0 ? sobrante.slice(0, ultimoEspacio) : '';
+  }
+  return texto.trim();
+}
+
+test('PDF: titulo, encabezado y pie al largo maximo se envuelven dentro del ancho util (hallazgo 1 de la revision fria)', () => {
+  const columnas = columnasEfectivasTickets({ columnas: ['id'] });
+  const titulo = textoAlLargoMaximo('TITULO', LARGO_MAXIMO_TITULO);
+  const encabezadoTexto = textoAlLargoMaximo('ENCABEZADO', LARGO_MAXIMO_ENCABEZADO);
+  const pieTexto = textoAlLargoMaximo('PIE', LARGO_MAXIMO_PIE);
+
+  // Sin envolver, ninguno de los tres entraria en un ancho de pagina A4
+  // vertical (180mm de margen a margen): es lo que medio la revision.
+  const medidor = new jsPDF();
+  medidor.setFont('helvetica', 'bold');
+  medidor.setFontSize(18);
+  assert.ok(medidor.getTextWidth(titulo) > 180, 'el titulo al maximo tiene que necesitar mas de una linea');
+  medidor.setFont('helvetica', 'normal');
+  medidor.setFontSize(8);
+  assert.ok(medidor.getTextWidth(pieTexto) > 180, 'el pie al maximo tiene que necesitar mas de una linea');
+
+  const buffer = generarPdfConPlantilla({
+    titulo,
+    encabezadoTexto,
+    pieTexto,
+    orientacion: 'VERTICAL',
+    columnas,
+    filas: TICKETS,
+    totalLabel: 'Total de tickets: 2',
+    colorPrimario: '#1D3A6B',
+    logo: null,
+  });
+  const texto = buffer.toString('latin1');
+
+  // El titulo y el pie completos (120 y 300 caracteres) no pueden aparecer
+  // como una sola cadena dibujada: si el PDF los partio en varias lineas
+  // (que es lo que se arreglo), ninguna de esas lineas individuales llega a
+  // medir los 120/300 caracteres originales.
+  assert.ok(!texto.includes(titulo), 'el titulo completo no debe quedar como una sola linea dibujada');
+  assert.ok(!texto.includes(pieTexto), 'el pie completo no debe quedar como una sola linea dibujada');
+
+  // Cada linea que `splitTextToSize` habria producido con el mismo ancho que
+  // usa el generador mide, con `getTextWidth`, menos que ese ancho — y esas
+  // lineas son justamente las que terminan impresas en el PDF.
+  const anchoTitulo = 210 - 2 * 15 - 2 * 18; // pageWidth - 2*margin - 2*logoAncho, igual que pdfPlantilla.ts
+  medidor.setFont('helvetica', 'bold');
+  medidor.setFontSize(18);
+  const lineasTitulo = medidor.splitTextToSize(titulo, anchoTitulo) as string[];
+  assert.ok(lineasTitulo.length > 1);
+  for (const linea of lineasTitulo) {
+    assert.ok(medidor.getTextWidth(linea) <= anchoTitulo);
+    assert.ok(texto.includes(linea), `la linea envuelta del titulo deberia aparecer dibujada: ${linea}`);
+  }
+
+  const anchoPie = 210 - 2 * 15; // pageWidth - 2*margin
+  medidor.setFont('helvetica', 'normal');
+  medidor.setFontSize(8);
+  const lineasPie = medidor.splitTextToSize(pieTexto, anchoPie) as string[];
+  assert.ok(lineasPie.length > 1);
+  for (const linea of lineasPie) {
+    assert.ok(medidor.getTextWidth(linea) <= anchoPie);
+    assert.ok(texto.includes(linea), `la linea envuelta del pie deberia aparecer dibujada: ${linea}`);
+  }
 });
 
 test('resolverLogoParaPdf: PNG y WEBP se incrustan, SVG se omite con aviso', () => {

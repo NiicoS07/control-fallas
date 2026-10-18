@@ -335,6 +335,7 @@ function ColumnaFila({
         type="checkbox"
         checked={marcada}
         onChange={onToggle}
+        aria-label={`Mostrar ${columna.header} en el reporte`}
         className="h-4 w-4 rounded border-gray-200"
       />
       <span className={marcada ? '' : 'text-gray-500 line-through'}>{columna.header}</span>

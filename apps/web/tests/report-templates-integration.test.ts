@@ -54,6 +54,17 @@ async function createUser(tenantId: string | null, rol: RolUsuario, suffix: stri
   return { id: user.id, token: session.accessToken };
 }
 
+async function createCredential(tenantId: string, suffix: string): Promise<Actor> {
+  const credencial = await prisma.credencialDocente.create({
+    data: { tenantId, username: `rtpl-docente-${suffix}`, passwordHash: 'integration-not-used' },
+  });
+  const session = await issueAccessSession({
+    kind: 'DESKTOP_CREDENTIAL', id: credencial.id, tenantId, tenantAccessEpoch: 0,
+    role: 'DESKTOP_CREDENTIAL', authEpoch: 0, username: credencial.username,
+  });
+  return { id: credencial.id, token: session.accessToken };
+}
+
 type SimpleInit = { method?: string; headers?: Record<string, string>; body?: string };
 
 function req(url: string, actor: Actor, init: SimpleInit = {}) {
@@ -221,6 +232,37 @@ test('plantillas de reporte: CRUD superadmin, CAS, AuditLog, scope del admin y a
   );
   assert.equal(previewSuperadmin.status, 200);
   assert.equal(previewSuperadmin.headers.get('content-type'), 'application/pdf');
+});
+
+test('una credencial docente no puede leer, editar ni previsualizar la plantilla de su tenant', async () => {
+  const suffix = `${Date.now()}-${process.pid}-credencial`;
+  const tenant = await createTenant(suffix);
+  const credencial = await createCredential(tenant.id, suffix);
+
+  const lee = await getAdminTemplate(
+    req('/api/admin/report-templates/tickets', credencial),
+    { params: Promise.resolve({ tipo: 'tickets' }) },
+  );
+  assert.equal(lee.status, 403);
+
+  const edita = await putAdminTemplate(
+    req('/api/admin/report-templates/tickets', credencial, putBody({
+      titulo: 'No deberia poder',
+      columnas: ['id'],
+      expectedTemplateVersion: null,
+    })),
+    { params: Promise.resolve({ tipo: 'tickets' }) },
+  );
+  assert.equal(edita.status, 403);
+
+  const previsualiza = await previewAdminTemplate(
+    req('/api/admin/report-templates/tickets/preview', credencial, putBody({
+      titulo: 'No deberia poder',
+      columnas: ['id'],
+    })),
+    { params: Promise.resolve({ tipo: 'tickets' }) },
+  );
+  assert.equal(previsualiza.status, 403);
 });
 
 test('un tipo de reporte invalido en la URL da 404, no 500', async () => {

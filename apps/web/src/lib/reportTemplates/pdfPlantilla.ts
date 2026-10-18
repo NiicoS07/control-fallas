@@ -25,12 +25,6 @@ function hexARgb(hex: string): { r: number; g: number; b: number } {
   return { r: Number.isNaN(r) ? 0 : r, g: Number.isNaN(g) ? 0 : g, b: Number.isNaN(b) ? 0 : b };
 }
 
-/** Negro o blanco, el que tenga más contraste sobre el color de fondo dado (YIQ). */
-function colorDeTextoSobre({ r, g, b }: { r: number; g: number; b: number }): [number, number, number] {
-  const yiq = (r * 299 + g * 587 + b * 114) / 1000;
-  return yiq >= 150 ? [0, 0, 0] : [255, 255, 255];
-}
-
 export type OpcionesPdfPlantilla<T> = {
   titulo: string;
   encabezadoTexto: string | null;
@@ -50,7 +44,6 @@ export function generarPdfConPlantilla<T>(opciones: OpcionesPdfPlantilla<T>) {
   const pageHeight = doc.internal.pageSize.getHeight();
   const margin = 15;
   const primario = hexARgb(opciones.colorPrimario);
-  const [textoBannerR, textoBannerG, textoBannerB] = colorDeTextoSobre(primario);
   let y = margin;
 
   const logoAncho = 18;
@@ -63,11 +56,16 @@ export function generarPdfConPlantilla<T>(opciones: OpcionesPdfPlantilla<T>) {
     }
   }
 
+  // El título, igual que el encabezado, se envuelve: a 18pt bold un título de
+  // ~40 caracteres ya ocupa el ancho disponible, y sin envolver salía
+  // dibujado fuera de los márgenes (hallazgo 1 de la revisión fría).
   doc.setFontSize(18);
   doc.setFont('helvetica', 'bold');
   doc.setTextColor(0, 0, 0);
-  doc.text(opciones.titulo, pageWidth / 2, y + 8, { align: 'center' });
-  y += 14;
+  const anchoTitulo = pageWidth - 2 * margin - 2 * logoAncho;
+  const lineasTitulo = doc.splitTextToSize(opciones.titulo, anchoTitulo);
+  doc.text(lineasTitulo, pageWidth / 2, y + 8, { align: 'center' });
+  y += 14 + (lineasTitulo.length - 1) * 7.5;
 
   if (opciones.encabezadoTexto) {
     doc.setFontSize(10);
@@ -120,17 +118,32 @@ export function generarPdfConPlantilla<T>(opciones: OpcionesPdfPlantilla<T>) {
 
   // Pie y numeración de página: necesitan saber el total de páginas, que
   // recién se sabe cuando ya se terminó de dibujar todo.
+  // El pie se envuelve y se dibuja en su propia línea, encima de "Página X de
+  // Y": antes compartían la misma línea de base (el pie centrado, la
+  // numeración a la derecha) y un pie largo terminaba solapándola
+  // (hallazgo 1 de la revisión fría). La línea de la numeración queda fija;
+  // el pie crece hacia arriba según cuántas líneas necesite.
+  // El ancho de envoltorio tiene que medirse con la misma fuente/tamaño con
+  // que se dibuja (8pt normal): si se mide con lo que haya quedado puesto
+  // por la última columna del cuerpo (9pt), el corte de línea no coincide
+  // con lo que realmente entra en el ancho disponible.
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  const alturaLineaPie = 3.5;
+  const lineasPie = opciones.pieTexto ? doc.splitTextToSize(opciones.pieTexto, pageWidth - 2 * margin) : [];
   const totalPaginas = doc.getNumberOfPages();
   for (let pagina = 1; pagina <= totalPaginas; pagina += 1) {
     doc.setPage(pagina);
-    if (opciones.pieTexto) {
-      doc.setFontSize(8);
-      doc.setFont('helvetica', 'normal');
-      doc.setTextColor(100, 100, 100);
-      doc.text(opciones.pieTexto, pageWidth / 2, pageHeight - 8, { align: 'center' });
-    }
     doc.setFontSize(8);
     doc.setTextColor(100, 100, 100);
+    if (lineasPie.length > 0) {
+      doc.setFont('helvetica', 'normal');
+      const baseY = pageHeight - 8 - 6; // 6mm de separación sobre la línea de la numeración
+      lineasPie.forEach((linea: string, indice: number) => {
+        const yLinea = baseY - (lineasPie.length - 1 - indice) * alturaLineaPie;
+        doc.text(linea, pageWidth / 2, yLinea, { align: 'center' });
+      });
+    }
     doc.text(`Página ${pagina} de ${totalPaginas}`, pageWidth - margin, pageHeight - 8, { align: 'right' });
   }
 
