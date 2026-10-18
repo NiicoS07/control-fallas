@@ -5,7 +5,7 @@ import { IdempotencyStatus, RolUsuario } from '@prisma/client';
 import { classifyIdempotencyRecord } from '../src/lib/api/idempotency';
 import { apiFetch } from '../src/lib/api/client';
 import { ApiError, createRequestMeta, successOutcome } from '../src/lib/api/rest';
-import { authorize } from '../src/lib/auth/authorize';
+import { authorize, isAuthorized } from '../src/lib/auth/authorize';
 import { assertSessionFresh, assertTenantAccessible, type AuthenticatedPrincipal } from '../src/lib/auth/session';
 
 const admin: AuthenticatedPrincipal = {
@@ -44,6 +44,52 @@ test('role and ownership predicates allow only the contracted actors', () => {
         asignadoA: 'support-b',
       }),
     (error: unknown) => error instanceof ApiError && error.status === 403,
+  );
+});
+
+test('TICKET_VIEW: a support can open their own, an unassigned PENDIENTE, but nothing else', () => {
+  const support = { ...admin, id: 'support-a', role: RolUsuario.SOPORTE_TECNICO };
+
+  // Lo suyo, en cualquier estado.
+  assert.doesNotThrow(() =>
+    authorize(support, 'TICKET_VIEW', { tenantId: 'tenant-a', asignadoA: 'support-a', estado: 'REPARADO' }),
+  );
+  // Un PENDIENTE sin asignar: lo puede tomar, así que lo puede abrir.
+  assert.doesNotThrow(() =>
+    authorize(support, 'TICKET_VIEW', { tenantId: 'tenant-a', asignadoA: null, estado: 'PENDIENTE' }),
+  );
+  // Lo de otro soporte: no.
+  assert.throws(
+    () => authorize(support, 'TICKET_VIEW', { tenantId: 'tenant-a', asignadoA: 'support-b', estado: 'EN_REVISION' }),
+    (error: unknown) => error instanceof ApiError && error.status === 403,
+  );
+  // Sin asignar pero ya fuera de PENDIENTE (alcanzable al iniciar una
+  // reparación sin haber tomado el ticket): decisión A lo deja solo para
+  // "lo mío más lo que puedo tomar", y tomar es solo desde PENDIENTE.
+  assert.throws(
+    () => authorize(support, 'TICKET_VIEW', { tenantId: 'tenant-a', asignadoA: null, estado: 'EN_REVISION' }),
+    (error: unknown) => error instanceof ApiError && error.status === 403,
+  );
+  // El admin lo abre todo.
+  assert.doesNotThrow(() =>
+    authorize(admin, 'TICKET_VIEW', { tenantId: 'tenant-a', asignadoA: 'support-b', estado: 'EN_REVISION' }),
+  );
+
+  // TICKET_VIEW es mas amplia que TICKET_COMMENT a propósito: ver un
+  // PENDIENTE sin asignar no habilita a comentarlo todavía.
+  assert.throws(
+    () => authorize(support, 'TICKET_COMMENT', { tenantId: 'tenant-a', asignadoA: null, estado: 'PENDIENTE' }),
+    (error: unknown) => error instanceof ApiError && error.status === 403,
+  );
+
+  // La variante que no lanza, que usa el tablero para marcar cada tarjeta.
+  assert.equal(
+    isAuthorized(support, 'TICKET_VIEW', { tenantId: 'tenant-a', asignadoA: null, estado: 'PENDIENTE' }),
+    true,
+  );
+  assert.equal(
+    isAuthorized(support, 'TICKET_VIEW', { tenantId: 'tenant-a', asignadoA: 'support-b', estado: 'EN_REVISION' }),
+    false,
   );
 });
 

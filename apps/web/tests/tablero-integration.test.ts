@@ -16,6 +16,7 @@ import { NextRequest } from 'next/server';
 import { issueAccessSession } from '../src/lib/auth/session';
 import { prisma } from '../src/lib/prisma';
 import { GET as getTablero } from '../src/app/api/tickets/tablero/route';
+import { GET as getTicketDetail } from '../src/app/api/tickets/[id]/route';
 import type { EstadoTablero, TarjetaTablero } from '../src/lib/tablero/transiciones';
 
 /**
@@ -84,6 +85,7 @@ async function crearEscenario(etiqueta: string) {
   return {
     tenant, support, otroSupport, admin, credential, laboratorio, aula, tipoEquipo, equipos,
     supportToken: await sesion(support),
+    otroSupportToken: await sesion(otroSupport),
     adminToken: await sesion(admin),
     credentialToken: credentialSession.accessToken,
   };
@@ -122,6 +124,16 @@ async function tablero(query: string, token: string) {
   const response = await getTablero(pedir(query, token));
   const payload = (await response.json()) as Respuesta;
   return { status: response.status, payload };
+}
+
+/** El detalle del ticket, con el mismo usuario con el que se pide el tablero. */
+async function detalle(id: number, token: string) {
+  const request = new NextRequest(`http://localhost/api/tickets/${id}`, {
+    method: 'GET',
+    headers: { authorization: `Bearer ${token}` },
+  });
+  const response = await getTicketDetail(request, { params: { id: String(id) } });
+  return { status: response.status };
 }
 
 /** Las tarjetas de una columna, por id, en el orden en que vinieron. */
@@ -219,7 +231,7 @@ test('la tarjeta trae lo agregado que dibuja, sin items ni comentarios', async (
       Object.keys(tarjeta).sort(),
       [
         'asignadoA', 'asignadoANombre', 'cantidadEquipos', 'espacio', 'estado', 'fechaCierre',
-        'fechaReporte', 'id', 'prioridad', 'tipo', 'titulo', 'ubicacion',
+        'fechaReporte', 'id', 'prioridad', 'puedeAbrir', 'tipo', 'titulo', 'ubicacion',
       ],
     );
   } finally {
@@ -422,6 +434,82 @@ test('el tablero es de admin y soporte: la credencial docente no entra', async (
     const docente = await tablero('', e.credentialToken);
     assert.equal(docente.status, 403);
     assert.equal(docente.payload.error?.code, 'FORBIDDEN');
+  } finally {
+    await limpiar(e);
+  }
+});
+
+test('puedeAbrir marca lo mio y lo pendiente sin asignar; admin lo abre todo', async () => {
+  // Decisión A (tablero-autorizacion): un soporte ve toda la tarjeta, pero
+  // solo puede abrir lo suyo más los PENDIENTE sin asignar, que puede tomar.
+  const e = await crearEscenario('puede-abrir');
+  try {
+    const mio = await crearTicket(e, {
+      estado: 'EN_REVISION', asignadoA: e.support.id, asignadoANombre: 'Soporte',
+    });
+    const sinAsignar = await crearTicket(e, { estado: 'PENDIENTE' });
+    const deOtro = await crearTicket(e, {
+      estado: 'EN_REVISION', asignadoA: e.otroSupport.id, asignadoANombre: 'Otro',
+    });
+
+    const { payload } = await tablero('', e.supportToken);
+    const tarjetas = payload.data!.columnas.flatMap((c) => c.tarjetas);
+    const porId = new Map(tarjetas.map((t) => [t.id, t]));
+    assert.equal(porId.get(mio.id)!.puedeAbrir, true, 'lo mio se puede abrir');
+    assert.equal(porId.get(sinAsignar.id)!.puedeAbrir, true, 'un pendiente sin asignar se puede tomar, y abrir');
+    assert.equal(porId.get(deOtro.id)!.puedeAbrir, false, 'lo de otro soporte no se puede abrir');
+  } finally {
+    await limpiar(e);
+  }
+});
+
+test('cada tarjeta que un usuario puede abrir responde 200 en su propio detalle (soporte A, soporte B, admin)', async () => {
+  // El invariante que pide el ticket: ningun usuario ve una tarjeta abrible
+  // que despues le responda 403, verificado contra la ruta de detalle real,
+  // con soporte A, soporte B y admin sobre el mismo tenant.
+  const e = await crearEscenario('invariante');
+  try {
+    await crearTicket(e, { estado: 'EN_REVISION', asignadoA: e.support.id, asignadoANombre: 'Soporte A' });
+    await crearTicket(e, { estado: 'PENDIENTE' });
+    await crearTicket(e, { estado: 'EN_REVISION', asignadoA: e.otroSupport.id, asignadoANombre: 'Soporte B' });
+    await crearTicket(e, { estado: 'REPARADO', asignadoA: e.otroSupport.id, asignadoANombre: 'Soporte B' });
+    await crearTicket(e, {
+      estado: 'CERRADO', asignadoA: e.support.id, asignadoANombre: 'Soporte A', fechaCierre: new Date(),
+    });
+    await crearTicket(e, { estado: 'CANCELADO', fechaCierre: new Date() });
+
+    const identidades = [
+      { nombre: 'soporte A', token: e.supportToken, esAdmin: false },
+      { nombre: 'soporte B', token: e.otroSupportToken, esAdmin: false },
+      { nombre: 'admin', token: e.adminToken, esAdmin: true },
+    ];
+
+    for (const identidad of identidades) {
+      const { payload } = await tablero('', identidad.token);
+      const tarjetas = payload.data!.columnas.flatMap((c) => c.tarjetas);
+      assert.ok(tarjetas.length > 0, `${identidad.nombre}: el tablero no trajo tarjetas`);
+
+      let vioAbrible = false;
+      let vioBloqueada = false;
+      for (const tarjeta of tarjetas) {
+        const respuesta = await detalle(tarjeta.id, identidad.token);
+        if (tarjeta.puedeAbrir) {
+          vioAbrible = true;
+          assert.equal(
+            respuesta.status, 200,
+            `${identidad.nombre}: #${tarjeta.id} vino marcada abrible pero el detalle respondio ${respuesta.status}`,
+          );
+        } else {
+          vioBloqueada = true;
+          assert.equal(
+            respuesta.status, 403,
+            `${identidad.nombre}: #${tarjeta.id} vino marcada sin acceso pero el detalle respondio ${respuesta.status}`,
+          );
+        }
+      }
+      assert.ok(vioAbrible, `${identidad.nombre}: deberia poder abrir al menos una tarjeta`);
+      assert.equal(vioBloqueada, !identidad.esAdmin, `${identidad.nombre}: el admin abre todo, el soporte no`);
+    }
   } finally {
     await limpiar(e);
   }

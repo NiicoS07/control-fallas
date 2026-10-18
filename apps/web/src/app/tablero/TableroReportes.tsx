@@ -655,6 +655,7 @@ export default function TableroReportes() {
                     key={tarjeta.id}
                     tarjeta={tarjeta}
                     arrastrable={
+                      tarjeta.puedeAbrir &&
                       !!rol &&
                       // Solo se bloquea la tarjeta que está en juego, no todas.
                       comandoEnCurso !== tarjeta.id &&

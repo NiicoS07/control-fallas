@@ -14,7 +14,10 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       comentarios: { orderBy: { createdAt: 'desc' } }, reaperturas: { orderBy: { fechaReapertura: 'asc' } },
     } });
     if (!ticket) throw new ApiError(404, 'NOT_FOUND', 'Ticket no encontrado');
-    authorize(principal, 'TICKET_COMMENT', ticket);
+    // TICKET_VIEW es mas amplia que TICKET_COMMENT: tambien deja ver (no
+    // comentar) un PENDIENTE sin asignar, que es lo que un soporte puede
+    // tomar desde el tablero (RF041 / tablero-autorizacion).
+    authorize(principal, 'TICKET_VIEW', ticket);
     return jsonSuccess(ticket);
   } catch (error) { return jsonError(toApiError(error)); }
 }

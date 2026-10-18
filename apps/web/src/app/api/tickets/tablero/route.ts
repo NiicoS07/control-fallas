@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { ApiError, jsonError, jsonSuccess, toApiError } from '@/lib/api/rest';
 import { parsePrioridad, parseTipoReporte } from '@/lib/api/ticket-clasificacion';
-import { authorize, requireTenant } from '@/lib/auth/authorize';
+import { authorize, isAuthorized, requireTenant } from '@/lib/auth/authorize';
 import { authenticateRequest } from '@/lib/auth/session';
 import { inicioDeDia, inicioDelDiaSiguiente } from '@/lib/fechas';
 import { prisma } from '@/lib/prisma';
@@ -193,6 +193,12 @@ export async function GET(req: NextRequest) {
         cantidadEquipos: fila._count.itemsEquipo,
         fechaReporte: fila.fechaReporte.toISOString(),
         fechaCierre: fila.fechaCierre?.toISOString() ?? null,
+        // La misma regla que decide si `GET /api/tickets/[id]` responde 200
+        // para este usuario (tablero-autorizacion): nunca pueden divergir
+        // porque las calcula la misma `authorize()`.
+        puedeAbrir: isAuthorized(principal, 'TICKET_VIEW', {
+          tenantId, asignadoA: fila.asignadoA, estado: fila.estado,
+        }),
       };
     };
 

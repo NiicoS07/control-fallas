@@ -1,4 +1,4 @@
-import { RolUsuario } from '@prisma/client';
+import { EstadoTicket, RolUsuario } from '@prisma/client';
 import { resolveTenant, TenantResolutionError } from '@control-fallas/realtime-server';
 import { ApiError } from '@/lib/api/rest';
 import type { AuthenticatedPrincipal } from './session';
@@ -28,6 +28,8 @@ export type AuthorizationResource = {
   credentialIds?: string[];
   /** Autor de un registro de mantención (`RegistroMantencion.autorId`). */
   autorId?: string | null;
+  /** Solo la necesita `TICKET_VIEW`, para distinguir un PENDIENTE sin asignar. */
+  estado?: EstadoTicket;
 };
 
 export type AuthorizationAction =
@@ -42,6 +44,7 @@ export type AuthorizationAction =
   | 'TICKET_EDIT'
   | 'TICKET_REOPEN'
   | 'TICKET_COMMENT'
+  | 'TICKET_VIEW'
   | 'EQUIPMENT_READ'
   | 'SPACE_READ'
   | 'MAINTENANCE_EDIT';
@@ -106,7 +109,37 @@ export function authorize(
         (isSupport && resource.asignadoA === principal.id) ||
         (isCredential && resource.reportadoPor === principal.id);
       break;
+    // La misma tarjeta "abrible" que calcula el tablero (RF041): admin
+    // siempre, soporte sobre lo suyo o sobre un PENDIENTE sin asignar (que
+    // puede tomar con `asignar` aunque todavia no lo haga), la credencial
+    // sobre lo que reporto. Deliberadamente mas amplia que TICKET_COMMENT:
+    // ver el ticket antes de tomarlo no habilita a comentarlo.
+    case 'TICKET_VIEW':
+      allowed =
+        isAdmin ||
+        (isSupport && resource.asignadoA === principal.id) ||
+        (isSupport && !resource.asignadoA && resource.estado === EstadoTicket.PENDIENTE) ||
+        (isCredential && resource.reportadoPor === principal.id);
+      break;
   }
 
   if (!allowed) throw new ApiError(403, 'FORBIDDEN', 'Operacion no autorizada');
+}
+
+/**
+ * Variante que no lanza: la usa el tablero para marcar cada tarjeta con la
+ * misma regla que decide si el detalle responde 200, sin interrumpir la
+ * respuesta completa por un 403 de una sola tarjeta.
+ */
+export function isAuthorized(
+  principal: AuthenticatedPrincipal,
+  action: AuthorizationAction,
+  resource: AuthorizationResource,
+): boolean {
+  try {
+    authorize(principal, action, resource);
+    return true;
+  } catch {
+    return false;
+  }
 }
