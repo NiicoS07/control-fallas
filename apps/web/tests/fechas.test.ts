@@ -17,6 +17,7 @@ import {
   inicioDeSemana,
   inicioDelDiaSiguiente,
   instanteDeParametro,
+  mediodiaDeDia,
   partesEnZona,
   primerDiaDelMes,
   rangoDeDias,
@@ -341,6 +342,48 @@ test('formatearFechaHoraOGuion y formatearFechaOGuion: guion en vez de FECHA_INV
     formatearFechaHoraOGuion(new Date('2026-10-11T00:30:00Z'), 'UTC'),
     '11-10-2026, 00:30:00',
   );
+});
+
+test('mediodiaDeDia: el mediodía chileno de un día, sin importar la zona del proceso', () => {
+  // El mismo día en las dos estaciones: la hora de pared sigue siendo las
+  // 12:00, aunque el desfase con UTC cambie (verano UTC-3, invierno UTC-4).
+  assert.equal(formatearFechaHora(mediodiaDeDia('2026-10-16')!), '16-10-2026, 12:00:00');
+  assert.equal(formatearFechaHora(mediodiaDeDia('2026-06-16')!), '16-06-2026, 12:00:00');
+  assert.equal(diaLocal(mediodiaDeDia('2026-10-16')!), '2026-10-16');
+
+  // El caso de la revisión fría: `new Date('2026-10-16T12:00:00')` (sin zona)
+  // se interpreta en la del proceso, y con un desfase de más de 12 horas
+  // respecto de Chile el día chileno resultante corre al anterior.
+  // `mediodiaDeDia` no depende de la zona del proceso.
+  const antes = process.env.TZ;
+  try {
+    process.env.TZ = 'Pacific/Kiritimati'; // UTC+14
+    assert.equal(diaLocal(mediodiaDeDia('2026-10-16')!), '2026-10-16');
+
+    // El bug que describe el hallazgo: la construcción literal sí se corre.
+    const vuelta = new Date('2026-10-16T12:00:00');
+    assert.notEqual(diaLocal(vuelta), '2026-10-16');
+  } finally {
+    if (antes === undefined) delete process.env.TZ;
+    else process.env.TZ = antes;
+  }
+
+  // Lo mismo en una zona muy atrasada respecto de Chile.
+  const antes2 = process.env.TZ;
+  try {
+    process.env.TZ = 'Pacific/Midway'; // UTC-11
+    assert.equal(diaLocal(mediodiaDeDia('2026-10-16')!), '2026-10-16');
+  } finally {
+    if (antes2 === undefined) delete process.env.TZ;
+    else process.env.TZ = antes2;
+  }
+
+  // Igual que `inicioDeDia`: inválido si no es `YYYY-MM-DD` o el día no existe.
+  assert.equal(mediodiaDeDia('no-es-fecha'), null);
+  assert.equal(mediodiaDeDia('2026-13-45'), null);
+
+  // Con otra zona explícita.
+  assert.equal(formatearFechaHora(mediodiaDeDia('2026-10-16', 'UTC')!, 'UTC'), '16-10-2026, 12:00:00');
 });
 
 test('rangoDeDias lanza con un extremo inválido, en vez de devolver un Date roto', () => {

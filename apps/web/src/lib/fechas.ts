@@ -239,6 +239,24 @@ export function inicioDelDiaSiguiente(
   return inicioDeDia(sumarDias(fecha, 1), zona);
 }
 
+/**
+ * Mediodía de un día local `YYYY-MM-DD`, en la zona dada.
+ *
+ * Es para cuando hay que inventarle una hora a un día sin hora —un
+ * `<input type="date">`— y mediodía importa porque ningún huso lo corre al
+ * día anterior ni al siguiente. Pero mediodía **de pared** no es un desfase
+ * fijo: con el horario de verano cambia, así que no sirve sumarle 12 horas de
+ * reloj a `inicioDeDia` (eso sería mediodía más o menos la hora que cambió
+ * ese día); se construye directamente la hora de pared 12:00 de ese día, como
+ * hace `inicioDeDia` con la 00:00.
+ */
+export function mediodiaDeDia(fecha: string, zona: string = ZONA_HORARIA_CHILE): Date | null {
+  const partes = partesDeDia(fecha);
+  if (!partes) return null;
+  const instante = instanteDeHoraLocal(partes[0], partes[1], partes[2], 12, 0, 0, 0, zona);
+  return diaLocal(instante, zona) === fecha ? instante : null;
+}
+
 const FECHA_INVALIDA_INSTANTE = () => new Date(NaN);
 
 /**

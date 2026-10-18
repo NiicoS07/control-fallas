@@ -1109,7 +1109,7 @@ export default function LaboratorioViewPage() {
                                     ? "bg-amber-50 dark:bg-amber-900/10 border-amber-200 dark:border-amber-900/40"
                                     : "bg-gray-50 dark:bg-zinc-800 border-gray-200 dark:border-zinc-700"
                                 }`}>
-                                  <div className="flex items-start justify-between gap-2 mb-1">
+                                  <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-0.5 mb-1">
                                     <h4 className="font-semibold text-gray-900 dark:text-white text-xs">
                                       {evento.tipo}
                                     </h4>
