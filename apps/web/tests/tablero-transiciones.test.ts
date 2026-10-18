@@ -37,6 +37,10 @@ function tarjeta(over: Partial<TarjetaTablero> = {}): TarjetaTablero {
     cantidadEquipos: 1,
     fechaReporte: '2026-10-01T12:00:00.000Z',
     fechaCierre: null,
+    // El mapa de transiciones no mira `puedeAbrir`: lo calcula el servidor y
+    // lo consume la UI (ver `tablero-integration.test.ts`). Se fija en `true`
+    // para no acoplar estos tests, que son de lógica pura, a esa regla.
+    puedeAbrir: true,
     ...over,
   };
 }

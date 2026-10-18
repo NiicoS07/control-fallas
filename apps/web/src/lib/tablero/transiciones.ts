@@ -69,6 +69,14 @@ export type TarjetaTablero = {
   fechaReporte: string;
   /** ISO, solo en cerrados y cancelados. */
   fechaCierre: string | null;
+  /**
+   * `true` si este usuario puede abrir el detalle (`GET /api/tickets/[id]`
+   * responde 200 con el mismo usuario). Lo calcula el servidor con la misma
+   * regla de `authorize()` que usa el detalle, para que nunca puedan
+   * divergir. Una tarjeta con `false` no ofrece enlace ni arrastre: queda
+   * marcada "asignado a X" para no perder la visión general.
+   */
+  puedeAbrir: boolean;
 };
 
 /* ------------------------------ Orden ------------------------------ */

@@ -1,7 +1,7 @@
 "use client";
 
 import { useDraggable } from "@dnd-kit/core";
-import { GripVertical, Monitor, User } from "lucide-react";
+import { GripVertical, Lock, Monitor, User } from "lucide-react";
 import {
   PRIORIDAD_LABEL,
   PrioridadBadge,
@@ -52,27 +52,38 @@ export default function TarjetaTicket({
   // La API responde 409 a un cambio de prioridad en un ticket cerrado o
   // cancelado, así que ahí el control no se ofrece.
   const puedeRepriorizar = !ESTADOS_TERMINALES.includes(tarjeta.estado);
+  // Sin enlace ni arrastre si el usuario no puede abrir el detalle (lo
+  // calcula el servidor con la misma regla de `authorize()`): el tablero no
+  // promete una tarjeta que después responde 403.
+  const { puedeAbrir } = tarjeta;
 
   return (
     <article
       ref={setNodeRef}
       {...attributes}
       {...listeners}
-      aria-label={`Ticket #${tarjeta.id}: ${tarjeta.titulo}`}
-      onClick={() => onAbrir(tarjeta.id)}
+      aria-disabled={!puedeAbrir || undefined}
+      aria-label={
+        puedeAbrir
+          ? `Ticket #${tarjeta.id}: ${tarjeta.titulo}`
+          : `Ticket #${tarjeta.id}: ${tarjeta.titulo}. Sin acceso: lo tiene ${tarjeta.asignadoANombre || "otra persona"}.`
+      }
+      onClick={puedeAbrir ? () => onAbrir(tarjeta.id) : undefined}
       onKeyDown={(e) => {
         // El arrastre con teclado lo da el `KeyboardSensor` que registra el
         // tablero (espacio levanta y suelta, las flechas cambian de columna);
         // lo que `useDraggable` aporta son los atributos ARIA que lo anuncian.
         // Enter queda libre para abrir el detalle.
-        if (e.key === "Enter") {
+        if (e.key === "Enter" && puedeAbrir) {
           e.preventDefault();
           onAbrir(tarjeta.id);
         }
       }}
-      className={`group block w-full cursor-pointer rounded-xl border border-gray-200/80 bg-white p-3 text-left transition hover:border-[var(--brand-accent)]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] dark:border-zinc-700/60 dark:bg-zinc-800 dark:hover:border-[var(--brand-accent)]/50 ${
-        isDragging ? "opacity-40" : ""
-      }`}
+      className={`group block w-full rounded-xl border border-gray-200/80 bg-white p-3 text-left transition dark:border-zinc-700/60 dark:bg-zinc-800 ${
+        puedeAbrir
+          ? "cursor-pointer hover:border-[var(--brand-accent)]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] dark:hover:border-[var(--brand-accent)]/50"
+          : "cursor-default opacity-70"
+      } ${isDragging ? "opacity-40" : ""}`}
     >
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
@@ -101,7 +112,11 @@ export default function TarjetaTicket({
         </div>
         <div className="flex min-w-0 items-center gap-1">
           <dt className="sr-only">Asignado a</dt>
-          <User className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          {puedeAbrir ? (
+            <User className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          ) : (
+            <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          )}
           <dd className="truncate">{tarjeta.asignadoANombre || "Sin asignar"}</dd>
         </div>
         <div className="flex items-center gap-1">
