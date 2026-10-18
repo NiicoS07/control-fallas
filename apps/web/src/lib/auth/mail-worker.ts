@@ -20,6 +20,9 @@ export type AuthMailAdapter = {
     recipient: string;
     token: string;
     expiresAt: Date;
+    /// RF046: contenido ya congelado al encolar (ver materializeAuthMail);
+    /// null significa "sin plantilla propia", usar los textos fijos de siempre.
+    mailContentSnapshot: Prisma.JsonValue | null;
   }): Promise<void>;
 };
 
@@ -91,6 +94,7 @@ export async function dispatchOneAuthMail(
       recipient: delivery.recipient,
       token,
       expiresAt: delivery.expiresAt,
+      mailContentSnapshot: delivery.mailContentSnapshot,
     });
     await prisma.authMailDelivery.updateMany({
       where: { id: delivery.id, status: AuthMailStatus.PROCESSING, leaseOwner: workerId },

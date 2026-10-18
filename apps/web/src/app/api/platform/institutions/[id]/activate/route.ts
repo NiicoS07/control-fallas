@@ -88,6 +88,9 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
           recipient: admin.email,
           token,
           expiresAt: tokenExpiresAt,
+          tenantId: id,
+          recipientNombre: admin.nombre,
+          recipientRol: admin.rol,
         });
 
         // 5. Designate primary admin, drop onboarding staging, flip to ACTIVE.

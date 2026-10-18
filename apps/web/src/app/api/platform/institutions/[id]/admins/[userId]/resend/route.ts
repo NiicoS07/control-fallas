@@ -52,6 +52,9 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
           recipient: before.email,
           token,
           expiresAt,
+          tenantId,
+          recipientNombre: before.nombre,
+          recipientRol: before.rol,
         });
         await writePlatformAuditLog(tx, {
           tenantId,

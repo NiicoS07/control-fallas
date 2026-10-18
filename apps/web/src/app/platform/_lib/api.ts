@@ -1,5 +1,8 @@
 import { apiFetch, apiJson, RestClientError } from '@/lib/api/client';
-import type { InstitutionDetail, InstitutionListResponse, QuotaLimits, TenantStatus } from './types';
+import type {
+  InstitutionDetail, InstitutionListResponse, MailTemplateFields, MailTemplateRow, MailTemplateType,
+  MailTemplatesResponse, QuotaLimits, TenantStatus,
+} from './types';
 
 export { RestClientError };
 
@@ -188,4 +191,34 @@ export function listActivity(filters: ActivityFilters) {
 export function activityExportUrl(filters: ActivityFilters): string {
   const qs = activitySearchParams(filters).toString();
   return `/api/platform/activity/export.csv${qs ? `?${qs}` : ''}`;
+}
+
+export function getMailTemplates(tenantId: string) {
+  return apiJson<MailTemplatesResponse>(`/api/platform/institutions/${tenantId}/mail-templates`);
+}
+
+export function saveMailTemplate(tenantId: string, input: {
+  template: MailTemplateType;
+  expectedTemplateVersion: number | null;
+  fields: MailTemplateFields;
+}) {
+  return apiJson<MailTemplateRow & { tenantId: string; template: MailTemplateType }>(
+    `/api/platform/institutions/${tenantId}/mail-templates`,
+    {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        template: input.template,
+        expectedTemplateVersion: input.expectedTemplateVersion,
+        ...input.fields,
+      }),
+    },
+  );
+}
+
+export function previewMailTemplate(tenantId: string, input: { template: MailTemplateType } & MailTemplateFields) {
+  return apiJson<{ subject: string; html: string }>(
+    `/api/platform/institutions/${tenantId}/mail-templates/preview`,
+    { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) },
+  );
 }

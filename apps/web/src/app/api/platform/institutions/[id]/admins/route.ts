@@ -125,6 +125,9 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
           recipient: email,
           token,
           expiresAt,
+          tenantId,
+          recipientNombre: user.nombre,
+          recipientRol: user.rol,
         });
         await emitDomainEvents(tx, tenantId, context, { kind: EventActorKind.USER, id: superadmin.id, role: superadmin.role }, [{
           aggregateType: AggregateType.USER, aggregateId: user.id, aggregateVersion: user.version,

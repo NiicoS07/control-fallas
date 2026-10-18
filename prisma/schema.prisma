@@ -219,6 +219,7 @@ model Tenant {
   onboarding        TenantOnboarding?
   platformAuditLogs PlatformAuditLog[]
   tenantRevocations TenantRevocation[]
+  mailTemplates     TenantMailTemplate[]
 
   @@index([status])
 }
@@ -379,12 +380,42 @@ model AuthMailDelivery {
   expiresAt       DateTime
   sentAt          DateTime?
   lastError       String?
+  /// RF046: contenido de TenantMailTemplate ya resuelto (variables sustituidas,
+  /// menos la URL de accion) al momento de encolar. Null = el tenant no tenia
+  /// plantilla propia para este tipo; el adapter usa los textos fijos de
+  /// siempre. Se congela aqui -y no se vuelve a resolver en el adapter- para
+  /// que un reintento del worker nunca cambie el texto a mitad de camino si el
+  /// admin edita o re-versiona la plantilla entre el encolado y el envio.
+  mailContentSnapshot Json?
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
 
   @@unique([commandId, template, recipient])
   @@index([status, leaseExpiresAt])
   @@index([expiresAt])
+}
+
+/// RF046: plantilla de correo personalizable por tenant, una fila por tipo de
+/// AuthMailTemplate. Solo cambia los textos; la estructura del correo sigue
+/// siendo el componente react-email, y el logo/colores salen de TenantBranding.
+/// La URL del boton (activar/restablecer) la pone siempre el sistema.
+model TenantMailTemplate {
+  id         String           @id @default(cuid())
+  tenantId   String
+  tenant     Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  template   AuthMailTemplate
+  subject    String
+  greeting   String
+  body       String
+  buttonText String
+  footer     String
+  /// CAS para el PUT y ancla de `AuthMailDelivery.mailContentSnapshot.templateVersion`.
+  version    Int              @default(1)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  @@unique([tenantId, template])
+  @@map("tenant_mail_templates")
 }
 
 model AuthRateLimit {

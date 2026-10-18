@@ -237,6 +237,9 @@ test('database-backed replay, collision, in-flight, mail dedupe and revocation s
       recipient: user.email,
       token: randomBytes(32).toString('hex'),
       expiresAt: new Date(Date.now() + 60_000),
+      tenantId: user.tenantId,
+      recipientNombre: user.nombre,
+      recipientRol: user.rol,
     };
     await prisma.$transaction((tx) => materializeAuthMail(tx, mailInput));
     await assert.rejects(prisma.$transaction((tx) => materializeAuthMail(tx, mailInput)));
@@ -2798,6 +2801,11 @@ test('user and credential producers emit UserChanged/CredentialChanged with auth
     assert.equal((await prisma.credencialDocente.findUniqueOrThrow({ where: { id: foreignCredential.id } })).version, 1);
   } finally {
     if (pushDevice) await prisma.pushDevice.deleteMany({ where: { id: pushDevice.id } });
+    // user.create materializes an AuthMailDelivery (ACTIVATION) for every new
+    // user — left uncleaned, a PENDING row survives across test-file runs and
+    // is claimed ahead of a later run's own fixture by dispatchOneAuthMail's
+    // oldest-first order (observed corrupting the mail-dedupe test above).
+    await prisma.authMailDelivery.deleteMany({ where: { recipient: { in: [admin.email, activationUser.email, `new-${suffix}@example.test`] } } });
     await prisma.eventDelivery.deleteMany({ where: { tenantId: { in: [tenant.id, foreignTenant.id] } } });
     await prisma.domainEvent.deleteMany({ where: { tenantId: { in: [tenant.id, foreignTenant.id] } } });
     await prisma.auditLog.deleteMany({ where: { tenantId: { in: [tenant.id, foreignTenant.id] } } });

@@ -179,3 +179,26 @@ export type ActivityListResponse = {
   items: ActivityRow[];
   nextCursor: string | null;
 };
+
+export type MailTemplateType = 'ACTIVATION' | 'RESET_PASSWORD';
+
+export type MailTemplateFields = {
+  subject: string;
+  greeting: string;
+  body: string;
+  buttonText: string;
+  footer: string;
+};
+
+export type MailTemplateRow = MailTemplateFields & { version: number };
+
+export type MailTemplatesResponse = {
+  tenantId: string;
+  templates: Record<MailTemplateType, MailTemplateRow | null>;
+  variables: Record<MailTemplateType, string[]>;
+};
+
+export const MAIL_TEMPLATE_LABELS: Record<MailTemplateType, string> = {
+  ACTIVATION: 'Activación de cuenta',
+  RESET_PASSWORD: 'Restablecer contraseña',
+};

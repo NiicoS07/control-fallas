@@ -30,7 +30,8 @@
     "test:tablero-transiciones": "cross-env NODE_ENV=test tsx --test tests/tablero-transiciones.test.ts",
     "test:tablero-integration": "cross-env NODE_ENV=test TZ=UTC tsx --test tests/tablero-integration.test.ts",
     "test:tablero-filtros": "cross-env NODE_ENV=test tsx --test tests/tablero-filtros.test.ts",
-    "test:tablero-teclado": "cross-env NODE_ENV=test tsx --test tests/tablero-teclado.test.ts"
+    "test:tablero-teclado": "cross-env NODE_ENV=test tsx --test tests/tablero-teclado.test.ts",
+    "test:mail-templates": "cross-env NODE_ENV=test tsx --test tests/mail-templates-integration.test.ts"
   },
   "prisma": {
     "seed": "tsx ../../prisma/seed.ts"
