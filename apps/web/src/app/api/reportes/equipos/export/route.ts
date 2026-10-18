@@ -6,10 +6,11 @@ import { ApiError, jsonError, toApiError } from '@/lib/api/rest';
 import { authenticateRequest } from '@/lib/auth/session';
 import {
   anchosXlsx,
-  COLUMNAS_HISTORIAL_EQUIPOS,
   encabezados,
   filasParaCsv,
   filasParaXlsx,
+  type ExportColumn,
+  type HistorialEquipoExport,
 } from '@/lib/export/columns';
 import {
   buildCsv,
@@ -20,6 +21,11 @@ import {
   type FormatoExport,
 } from '@/lib/export/csv';
 import { filtroRangoFechas, formatearFechaHora } from '@/lib/fechas';
+import { DEFAULT_BRANDING } from '@/lib/branding/defaults';
+import { resolverLogoParaPdf } from '@/lib/reportTemplates/logoPdf';
+import { generarPdfConPlantilla } from '@/lib/reportTemplates/pdfPlantilla';
+import { columnasEfectivasHistorialEquipos } from '@/lib/reportTemplates/servicio';
+import { hojaXlsxConPlantilla, type EncabezadoHojaPlantilla } from '@/lib/reportTemplates/xlsxPlantilla';
 
 const corsHeaders = {
   'Access-Control-Allow-Methods': 'GET, OPTIONS',
@@ -102,45 +108,74 @@ export async function GET(req: NextRequest) {
     }
 
     // El nombre del archivo lleva la institución, así que un export de un
-    // tenant no se confunde con el de otro en la carpeta de descargas.
+    // tenant no se confunde con el de otro en la carpeta de descargas. De
+    // paso trae la plantilla del tenant (RF045) y el branding que necesita
+    // el PDF cuando hay plantilla.
     const tenant = await prisma.tenant.findUnique({
       where: { id: principal.tenantId },
-      select: { slug: true },
+      select: {
+        slug: true,
+        branding: { select: { primaryColor: true, logoAsset: { select: { bytes: true, mimeType: true } } } },
+        reportTemplates: { where: { tipo: 'HISTORIAL_EQUIPOS' }, take: 1 },
+      },
     });
     const cabeceras = cabecerasDescarga(formato, tenant?.slug ?? null);
+    const plantilla = tenant?.reportTemplates?.[0] ?? null;
+    const columnas = columnasEfectivasHistorialEquipos(plantilla);
 
     if (formato === 'csv') {
-      return generateCSV(historial, cabeceras);
+      return generateCSV(historial, cabeceras, columnas);
     }
     if (formato === 'xlsx') {
-      return generateExcel(historial, cabeceras);
+      return generateExcel(historial, cabeceras, columnas, plantilla);
     }
-    return generatePDF(historial, cabeceras);
+    // Sin plantilla, el PDF sigue siendo exactamente el de antes.
+    if (!plantilla) return generatePDF(historial, cabeceras);
+
+    const { logo, aviso } = resolverLogoParaPdf(plantilla.mostrarLogo ? tenant?.branding?.logoAsset : null);
+    if (aviso) console.warn(`[reportes/equipos/export] ${aviso}`);
+    const buffer = generarPdfConPlantilla({
+      titulo: plantilla.titulo,
+      encabezadoTexto: plantilla.encabezadoTexto,
+      pieTexto: plantilla.pieTexto,
+      orientacion: plantilla.orientacion,
+      columnas,
+      filas: historial,
+      totalLabel: `Total de registros: ${historial.length}`,
+      colorPrimario: tenant?.branding?.primaryColor ?? DEFAULT_BRANDING.primaryColor,
+      logo,
+    });
+    return new NextResponse(buffer, { headers: cabeceras });
   } catch (error) {
     return jsonError(toApiError(error));
   }
 }
 
-function generateCSV(historial: any[], headers: Record<string, string>) {
+function generateCSV(historial: any[], headers: Record<string, string>, columnas: readonly ExportColumn<HistorialEquipoExport>[]) {
   const csv = buildCsv(
-    encabezados(COLUMNAS_HISTORIAL_EQUIPOS),
-    filasParaCsv(COLUMNAS_HISTORIAL_EQUIPOS, historial),
+    encabezados(columnas),
+    filasParaCsv(columnas, historial),
   );
 
   return new NextResponse(csv, { headers });
 }
 
-function generateExcel(historial: any[], headers: Record<string, string>) {
-  // Preparar datos para Excel con las mismas columnas que el CSV
-  const data = filasParaXlsx(COLUMNAS_HISTORIAL_EQUIPOS, historial);
+function generateExcel(
+  historial: any[],
+  headers: Record<string, string>,
+  columnas: readonly ExportColumn<HistorialEquipoExport>[],
+  plantilla: EncabezadoHojaPlantilla | null,
+) {
+  // Sin plantilla: igual que antes, solo la tabla. Con plantilla: título y
+  // encabezado arriba de la tabla (RF045), que sigue siendo filtrable.
+  const ws = plantilla
+    ? hojaXlsxConPlantilla(columnas, historial, plantilla)
+    : XLSX.utils.json_to_sheet(filasParaXlsx(columnas, historial), { header: encabezados(columnas) });
+  if (!plantilla) ws['!cols'] = anchosXlsx(columnas);
 
   // Crear workbook
-  const ws = XLSX.utils.json_to_sheet(data, { header: encabezados(COLUMNAS_HISTORIAL_EQUIPOS) });
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Historial Equipos');
-
-  // Ajustar ancho de columnas
-  ws['!cols'] = anchosXlsx(COLUMNAS_HISTORIAL_EQUIPOS);
 
   // Generar buffer
   const buffer = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
