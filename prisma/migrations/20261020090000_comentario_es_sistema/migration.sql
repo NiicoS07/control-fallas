@@ -5,14 +5,18 @@
 -- no viene.
 ALTER TABLE "ComentarioTicket" ADD COLUMN "esSistema" BOOLEAN NOT NULL DEFAULT false;
 
+-- `trim()` sin argumentos solo quita espacios, no tabs ni saltos de linea;
+-- `String.prototype.trim()` en JS si los quita. `regexp_replace` con la clase
+-- `\s` replica eso, para que un mensaje historico con un '\n' o '\t' antes del
+-- prefijo clasifique igual que la heuristica TS (hallazgo 1 de la revision fria).
 UPDATE "ComentarioTicket"
 SET "esSistema" = true
 WHERE
-  lower(trim(mensaje)) LIKE '[cancelacion]%'
-  OR lower(trim(mensaje)) LIKE '[cancelación]%'
-  OR lower(trim(mensaje)) LIKE '[edicion]%'
-  OR lower(trim(mensaje)) LIKE '[edición]%'
-  OR lower(trim(mensaje)) LIKE '[reapertura]%'
-  OR lower(trim(mensaje)) LIKE '[cierre]%'
-  OR trim(mensaje) ~* '\stom[oó] este ticket\.$'
-  OR trim(mensaje) ~* '\sliber[oó] este ticket\.$';
+  lower(regexp_replace(mensaje, '^\s+|\s+$', '', 'g')) LIKE '[cancelacion]%'
+  OR lower(regexp_replace(mensaje, '^\s+|\s+$', '', 'g')) LIKE '[cancelación]%'
+  OR lower(regexp_replace(mensaje, '^\s+|\s+$', '', 'g')) LIKE '[edicion]%'
+  OR lower(regexp_replace(mensaje, '^\s+|\s+$', '', 'g')) LIKE '[edición]%'
+  OR lower(regexp_replace(mensaje, '^\s+|\s+$', '', 'g')) LIKE '[reapertura]%'
+  OR lower(regexp_replace(mensaje, '^\s+|\s+$', '', 'g')) LIKE '[cierre]%'
+  OR regexp_replace(mensaje, '^\s+|\s+$', '', 'g') ~* '\stom[oó] este ticket\.$'
+  OR regexp_replace(mensaje, '^\s+|\s+$', '', 'g') ~* '\sliber[oó] este ticket\.$';

@@ -224,6 +224,10 @@ test('el backfill de la migracion marca los casos correctos y no marca un mensaj
       '[Edición] Ticket actualizado',
       '[Reapertura] El problema persiste',
       '[Cierre] Se reemplazó el cable',
+      // Hallazgo 1 de la revision fria: un '\n' antes del prefijo. `trim()` en
+      // Postgres solo quita espacios, no saltos de linea; `regexp_replace`
+      // con la clase `\s` si los quita, igual que `.trim()` en JS.
+      '\n[Cierre] Historico con salto de linea antes del prefijo',
     ];
     const esperaHumano = [
       'Encontre un problema de cierre en el equipo',
