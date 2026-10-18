@@ -50,6 +50,9 @@ export async function POST(request: NextRequest) {
           recipient: user.email,
           token,
           expiresAt,
+          tenantId: user.tenantId,
+          recipientNombre: user.nombre,
+          recipientRol: user.rol,
         });
         return successOutcome({ userId: user.id }, context.meta, 202);
       },

@@ -1,15 +1,41 @@
 import { AuthMailTemplate } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
-import { sendActivationEmail, sendPasswordResetEmail } from '@/lib/email/send';
+import { sendActivationEmail, sendPasswordResetEmail, sendTenantMailTemplate } from '@/lib/email/send';
+import { resolveMailBranding } from '@/lib/email/resolve-mail-branding';
+import type { MailContentSnapshot } from './mail-delivery';
 import type { AuthMailAdapter } from './mail-worker';
 
+function baseUrl(): string {
+  return process.env.NEXTAUTH_URL || 'http://localhost:3000';
+}
+
 export const authMailAdapter: AuthMailAdapter = {
-  async send({ template, recipient, token }) {
+  async send({ template, recipient, token, mailContentSnapshot }) {
     const usuario = await prisma.usuario.findUnique({
       where: { email: recipient },
-      select: { nombre: true, rol: true },
+      select: { nombre: true, rol: true, tenantId: true },
     });
     const nombre = usuario?.nombre ?? recipient;
+
+    const snapshot = mailContentSnapshot as unknown as MailContentSnapshot | null;
+    if (snapshot && usuario?.tenantId) {
+      const branding = await resolveMailBranding(usuario.tenantId);
+      const baseUrlValue = baseUrl();
+      const buttonUrl = template === AuthMailTemplate.ACTIVATION
+        ? `${baseUrlValue}/auth/activate?token=${token}`
+        : `${baseUrlValue}/auth/reset-password?token=${token}`;
+      await sendTenantMailTemplate({
+        to: recipient,
+        subject: snapshot.subject,
+        greeting: snapshot.greeting,
+        bodyText: snapshot.body,
+        buttonText: snapshot.buttonText,
+        buttonUrl,
+        footer: snapshot.footer,
+        branding,
+      });
+      return;
+    }
 
     switch (template) {
       case AuthMailTemplate.ACTIVATION:

@@ -116,6 +116,9 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
             recipient: before.email,
             token,
             expiresAt,
+            tenantId,
+            recipientNombre: before.nombre,
+            recipientRol: before.rol,
           });
           await writeAudit(tx, tenantId, superadmin.id, context.commandId, before, updated, null);
         } else {

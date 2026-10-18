@@ -115,6 +115,9 @@ export async function POST(request: NextRequest) {
           recipient: email,
           token,
           expiresAt,
+          tenantId,
+          recipientNombre: user.nombre,
+          recipientRol: user.rol,
         });
         await emitDomainEvents(tx, tenantId, context, actorFromPrincipal(principal), [{
           aggregateType: AggregateType.USER, aggregateId: user.id, aggregateVersion: user.version,

@@ -1,6 +1,7 @@
 import { transporter, EMAIL_FROM } from './client';
 import { ActivationEmail } from './templates/activation';
 import { ResetPasswordEmail } from './templates/reset-password';
+import { TenantMailEmail, TenantMailBranding } from './templates/tenant-mail';
 import { ReactElement } from 'react';
 import { render } from '@react-email/render';
 
@@ -22,7 +23,7 @@ export async function sendEmail({ to, subject, react }: SendEmailParams) {
     });
 
     console.log('Email enviado:', info.messageId);
-    return { success: true, messageId: info.messageId };
+    return { success: true, messageId: info.messageId, info };
   } catch (error) {
     console.error('Error al enviar email:', error);
     throw error;
@@ -68,6 +69,37 @@ export async function sendPasswordResetEmail(
     react: ResetPasswordEmail({
       nombre,
       resetUrl,
+    }) as ReactElement,
+  });
+}
+
+/**
+ * RF046: correo de activacion/reseteo con la plantilla propia de un tenant
+ * (textos ya resueltos y congelados al encolar) mas el logo/colores de su
+ * TenantBranding. Un tenant sin plantilla nunca llega aqui — sigue el
+ * camino de siempre (sendActivationEmail/sendPasswordResetEmail), byte a
+ * byte igual que antes de este ticket.
+ */
+export async function sendTenantMailTemplate(input: {
+  to: string;
+  subject: string;
+  greeting: string;
+  bodyText: string;
+  buttonText: string;
+  buttonUrl: string;
+  footer: string;
+  branding: TenantMailBranding;
+}) {
+  return sendEmail({
+    to: input.to,
+    subject: input.subject,
+    react: TenantMailEmail({
+      greeting: input.greeting,
+      bodyText: input.bodyText,
+      buttonText: input.buttonText,
+      buttonUrl: input.buttonUrl,
+      footer: input.footer,
+      branding: input.branding,
     }) as ReactElement,
   });
 }

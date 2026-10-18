@@ -53,6 +53,8 @@ export async function POST(request: NextRequest) {
           recipient: email,
           token,
           expiresAt,
+          tenantId: user.tenantId,
+          recipientNombre: user.nombre,
         });
       }
       return successOutcome({ message: UNIFORM_MESSAGE }, context.meta, 202);
