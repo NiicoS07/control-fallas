@@ -73,6 +73,31 @@ async function resourceExists(tenantId, scope, id) {
   return !!await model.findFirst({ where: { id:numeric ? Number(id) : id, tenantId }, select: { id:true } });
 }
 
+// Hand-ported from `TICKET_VIEW` in apps/web/src/lib/auth/authorize.ts (same
+// predicate, same case order) because apps/realtime-worker has no TS/tsx
+// runtime to import it directly -- the same constraint documented above for
+// claimDeliveries/dispatchOutbox. `scope.subscribe` on `ticket:{id}` used to
+// only check tenant membership (ticket 1 of this fix): any authenticated
+// principal of the tenant could join any ticket's room regardless of
+// assignment/estado/reportadoPor. Keep this in lockstep with authorize.ts;
+// apps/realtime-worker/test/ticket-view-authorization.integration.test.js
+// pins the same case matrix as apps/web/tests/auth-contract.test.ts to catch
+// drift.
+function canViewTicket(principal, ticket) {
+  if (principal.kind === 'USER' && principal.role === 'ADMIN') return true;
+  if (principal.kind === 'USER' && principal.role === 'SOPORTE_TECNICO') {
+    if (ticket.asignadoA === principal.id) return true;
+    return !ticket.asignadoA && ticket.estado === 'PENDIENTE';
+  }
+  if (principal.kind === 'DESKTOP_CREDENTIAL') return ticket.reportadoPor === principal.id;
+  return false;
+}
+
+async function ticketForScopeAuth(tenantId, id) {
+  if (!/^\d+$/.test(id)) return null;
+  return prisma.ticket.findFirst({ where: { id: Number(id), tenantId }, select: { asignadoA:true, estado:true, reportadoPor:true } });
+}
+
 const httpServer = createServer(async (req, res) => {
   if (req.url === '/livez') return json(res, 200, { status:'ok' });
   if (req.url === '/readyz' || req.url === '/ws/health') return json(res, ready ? 200 : 503, { status: ready ? 'ready' : 'not_ready', contractVersion: 1, checkedAt: new Date().toISOString() });
@@ -101,7 +126,25 @@ io.on('connection', socket => {
   const p=socket.data.principal; const automatic=[p.role==='ADMIN' ? room(p.tenantId,'role','admin') : p.role==='SOPORTE_TECNICO' ? room(p.tenantId,'role','support') : null, room(p.tenantId,p.kind==='USER'?'user':'credential',p.id)].filter(Boolean); socket.join(automatic);
   const principalKey=`${p.tenantId}:${p.kind}:${p.id}`; if (!socketsByPrincipal.has(principalKey)) socketsByPrincipal.set(principalKey,new Set()); socketsByPrincipal.get(principalKey).add(socket);
   if (!socketsByTenant.has(p.tenantId)) socketsByTenant.set(p.tenantId,new Set()); socketsByTenant.get(p.tenantId).add(socket);
-  socket.on('scope.subscribe', async (message, ack=()=>{}) => { try { if (!message || message.schemaVersion!==1 || !allowed.has(message.scopeType) || (resourceScopes.has(message.scopeType) !== Boolean(message.resourceId))) return ack({schemaVersion:1,requestId:message?.requestId,accepted:false,required:false,queryKeys:[],reason:'BAD_REQUEST'}); if (message.resourceId && !await resourceExists(p.tenantId,message.scopeType,String(message.resourceId))) return ack({schemaVersion:1,requestId:message.requestId,accepted:false,required:false,queryKeys:[],reason:'NOT_FOUND'}); const canonicalScope=room(p.tenantId,message.scopeType,message.resourceId); socket.join(canonicalScope); ack({schemaVersion:1,requestId:message.requestId,accepted:true,canonicalScope,required:false,queryKeys:[]}); } catch { ack({schemaVersion:1,requestId:message?.requestId,accepted:false,required:false,queryKeys:[],reason:'BAD_REQUEST'}); } });
+  socket.on('scope.subscribe', async (message, ack=()=>{}) => {
+    try {
+      if (!message || message.schemaVersion!==1 || !allowed.has(message.scopeType) || (resourceScopes.has(message.scopeType) !== Boolean(message.resourceId))) {
+        return ack({schemaVersion:1,requestId:message?.requestId,accepted:false,required:false,queryKeys:[],reason:'BAD_REQUEST'});
+      }
+      if (message.resourceId) {
+        if (message.scopeType === 'ticket') {
+          const ticket = await ticketForScopeAuth(p.tenantId, String(message.resourceId));
+          if (!ticket) return ack({schemaVersion:1,requestId:message.requestId,accepted:false,required:false,queryKeys:[],reason:'NOT_FOUND'});
+          if (!canViewTicket(p, ticket)) return ack({schemaVersion:1,requestId:message.requestId,accepted:false,required:false,queryKeys:[],reason:'FORBIDDEN'});
+        } else if (!await resourceExists(p.tenantId, message.scopeType, String(message.resourceId))) {
+          return ack({schemaVersion:1,requestId:message.requestId,accepted:false,required:false,queryKeys:[],reason:'NOT_FOUND'});
+        }
+      }
+      const canonicalScope=room(p.tenantId,message.scopeType,message.resourceId);
+      socket.join(canonicalScope);
+      ack({schemaVersion:1,requestId:message.requestId,accepted:true,canonicalScope,required:false,queryKeys:[]});
+    } catch { ack({schemaVersion:1,requestId:message?.requestId,accepted:false,required:false,queryKeys:[],reason:'BAD_REQUEST'}); }
+  });
   socket.on('scope.unsubscribe',(m,ack=()=>{}) => { const prefix=`tenant:${p.tenantId}:`; if (!m || m.schemaVersion!==1 || typeof m.canonicalScope!=='string' || !m.canonicalScope.startsWith(prefix)) return ack({schemaVersion:1,requestId:m?.requestId,accepted:false,reason:'BAD_REQUEST'}); socket.leave(m.canonicalScope); ack({schemaVersion:1,requestId:m.requestId,accepted:true}); });
   socket.on('disconnect',()=>{ const set=socketsByPrincipal.get(principalKey); set?.delete(socket); if (!set?.size) socketsByPrincipal.delete(principalKey); const tenantSet=socketsByTenant.get(p.tenantId); tenantSet?.delete(socket); if (!tenantSet?.size) socketsByTenant.delete(p.tenantId); });
 });

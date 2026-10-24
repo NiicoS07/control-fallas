@@ -1,12 +1,53 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
-import { IdempotencyStatus, RolUsuario } from '@prisma/client';
+import { EstadoTicket, IdempotencyStatus, RolUsuario } from '@prisma/client';
 import { classifyIdempotencyRecord } from '../src/lib/api/idempotency';
 import { apiFetch } from '../src/lib/api/client';
 import { ApiError, createRequestMeta, successOutcome } from '../src/lib/api/rest';
 import { authorize, isAuthorized } from '../src/lib/auth/authorize';
 import { assertSessionFresh, assertTenantAccessible, type AuthenticatedPrincipal } from '../src/lib/auth/session';
+
+type TicketViewCase = {
+  id: string;
+  descripcion: string;
+  principal: { kind: 'USER' | 'DESKTOP_CREDENTIAL'; role?: 'ADMIN' | 'SOPORTE_TECNICO' };
+  ticket: { asignadoA: 'self' | 'other' | null; estado: string; reportadoPor: 'self' | 'other' | null };
+  esperado: boolean;
+};
+
+/**
+ * Fixture compartida con apps/realtime-worker/test/ticket-view-authorization.integration.test.js
+ * (ver apps/web/tests/fixtures/ticket-view-matrix.json). Ambos consumidores la recorren de forma
+ * independiente para que una divergencia futura entre TICKET_VIEW (aqui) y canViewTicket (el
+ * hand-port del worker) falle en al menos una suite, en vez de que las dos listas de casos
+ * escritas a mano coincidan solo por disciplina del autor.
+ */
+const TICKET_VIEW_MATRIX_PATH = path.resolve(__dirname, './fixtures/ticket-view-matrix.json');
+const ticketViewMatrix: { requiredCaseIds: string[]; cases: TicketViewCase[] } = JSON.parse(
+  readFileSync(TICKET_VIEW_MATRIX_PATH, 'utf8'),
+);
+
+function principalFor(tenantId: string, principal: TicketViewCase['principal']): AuthenticatedPrincipal {
+  if (principal.kind === 'DESKTOP_CREDENTIAL') {
+    return {
+      kind: 'DESKTOP_CREDENTIAL', id: 'self-id', tenantId, tenantAccessEpoch: 0,
+      role: 'DESKTOP_CREDENTIAL', authEpoch: 0, sessionId: 'session-self', expiresAt: new Date(Date.now() + 60_000),
+      username: 'credencial-self',
+    };
+  }
+  return {
+    kind: 'USER', id: 'self-id', tenantId, tenantAccessEpoch: 0,
+    role: principal.role === 'ADMIN' ? RolUsuario.ADMIN : RolUsuario.SOPORTE_TECNICO,
+    authEpoch: 0, sessionId: 'session-self', expiresAt: new Date(Date.now() + 60_000), email: 'self@example.test',
+  };
+}
+
+function resolveRef(ref: 'self' | 'other' | null): string | null {
+  if (ref === null) return null;
+  return ref === 'self' ? 'self-id' : 'other-id';
+}
 
 const admin: AuthenticatedPrincipal = {
   kind: 'USER',
@@ -284,5 +325,30 @@ test('web API boundary reuses one mutation key and unwraps the normative envelop
     assert.equal(keys[1], keys[0]);
   } finally {
     globalThis.fetch = originalFetch;
+  }
+});
+
+test('ticket-view-matrix.json covers every required TICKET_VIEW branch', () => {
+  const caseIds = new Set(ticketViewMatrix.cases.map((c) => c.id));
+  for (const requiredId of ticketViewMatrix.requiredCaseIds) {
+    assert.ok(caseIds.has(requiredId), `falta el caso obligatorio "${requiredId}" en ticket-view-matrix.json`);
+  }
+});
+
+test('TICKET_VIEW: paridad con ticket-view-matrix.json (compartida con el worker de realtime)', () => {
+  const tenantId = 'tenant-matrix';
+  for (const testCase of ticketViewMatrix.cases) {
+    const principal = principalFor(tenantId, testCase.principal);
+    const resource = {
+      tenantId,
+      asignadoA: resolveRef(testCase.ticket.asignadoA),
+      estado: testCase.ticket.estado as EstadoTicket,
+      reportadoPor: resolveRef(testCase.ticket.reportadoPor),
+    };
+    assert.equal(
+      isAuthorized(principal, 'TICKET_VIEW', resource),
+      testCase.esperado,
+      `caso "${testCase.id}" (${testCase.descripcion}): esperaba ${testCase.esperado}`,
+    );
   }
 });
