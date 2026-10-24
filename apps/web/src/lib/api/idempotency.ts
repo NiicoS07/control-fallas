@@ -41,6 +41,16 @@ const RETRY_ATTEMPTS = 12;
 const RETRY_BACKOFF_BASE_MS = 25;
 const RETRY_BACKOFF_CAP_MS = 800;
 const RETRYABLE_PRISMA_CODES = new Set(['P2034', 'P2028']);
+// Cada ciclo P2028 cuesta por si solo hasta el timeout completo de la
+// transaccion (5000ms, ver mas abajo): el conteo de intentos por si solo no
+// basta para acotar la latencia si varios ciclos caros se encadenan. Se
+// observo en la corrida real (100 credenciales): sin este tope, algunas
+// respuestas 409/201 tardaron hasta 28s porque el request siguio reintentando
+// a traves de varios timeouts de 5s seguidos. Un tope de reloj de pared, no
+// de intentos, deja que los conflictos baratos (P2034, milisegundos) se
+// reintenten muchas veces, pero corta despues de absorber como mucho un
+// timeout caro de mas.
+const RETRY_WALL_CLOCK_BUDGET_MS = 6_000;
 
 function isRetryableTransactionError(error: unknown): boolean {
   const code = (error as { code?: unknown } | null)?.code;
@@ -299,6 +309,7 @@ export async function withIdempotency(input: IdempotentCommandInput) {
   );
 
   let outcome: StoredHttpOutcome | undefined;
+  const retryStartedAt = Date.now();
   for (let attempt = 0; attempt < RETRY_ATTEMPTS; attempt += 1) {
     try {
       outcome = await runTransaction();
@@ -306,6 +317,7 @@ export async function withIdempotency(input: IdempotentCommandInput) {
     } catch (error) {
       if (!isRetryableTransactionError(error)) throw error;
       if (attempt === RETRY_ATTEMPTS - 1) break;
+      if (Date.now() - retryStartedAt >= RETRY_WALL_CLOCK_BUDGET_MS) break;
       await sleep(retryBackoffMs(attempt));
     }
   }
