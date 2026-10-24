@@ -1,14 +1,20 @@
-// Parity: this file pins the same case matrix as `TICKET_VIEW` in
-// apps/web/src/lib/auth/authorize.ts (apps/web/tests/auth-contract.test.ts,
-// "TICKET_VIEW: a support can open their own, an unassigned PENDIENTE, but
-// nothing else") against the worker's hand-ported `canViewTicket`
-// (apps/realtime-worker/src/index.js). A support/credential who cannot open
-// a ticket's REST detail must not be able to join its `ticket:{id}` socket
-// room either; the real `scope.subscribe` handler is exercised end to end,
-// not a copy of the predicate.
+// Parity: this file exercises the real `scope.subscribe` handler end to end
+// (not a copy of the predicate) against two sources:
+// 1. A hand-written set of behavioral cases below (canonicalScope value,
+//    NOT_FOUND vs FORBIDDEN, no frame leaks after a rejected subscribe) that
+//    the shared matrix can't express.
+// 2. `apps/web/tests/fixtures/ticket-view-matrix.json`, the same JSON fixture
+//    `apps/web/tests/auth-contract.test.ts` runs against `isAuthorized()`. A
+//    future branch added to `TICKET_VIEW` (apps/web/src/lib/auth/authorize.ts)
+//    without updating `canViewTicket`'s hand-port (apps/realtime-worker/src/
+//    index.js) fails here once a matching case is added to the fixture,
+//    instead of two independently-written case lists silently agreeing by
+//    author discipline alone.
 const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const { spawn } = require('node:child_process');
+const path = require('node:path');
+const { readFileSync } = require('node:fs');
 const test = require('node:test');
 const { PrismaClient, RolUsuario } = require('@prisma/client');
 const { encode } = require('next-auth/jwt');
@@ -19,6 +25,9 @@ const authSecret = 'ticket-realtime-authz-nextauth-secret';
 const port = 46_000 + (process.pid % 10_000);
 const base = `http://127.0.0.1:${port}`;
 let worker;
+
+const TICKET_VIEW_MATRIX_PATH = path.resolve(__dirname, '../../web/tests/fixtures/ticket-view-matrix.json');
+const ticketViewMatrix = JSON.parse(readFileSync(TICKET_VIEW_MATRIX_PATH, 'utf8'));
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const within = (promise, ms, label) => Promise.race([promise, sleep(ms).then(() => { throw new Error(label); })]);
@@ -44,6 +53,51 @@ async function connect(accessToken) {
   return socket;
 }
 function subscribe(socket, message) { return new Promise(resolve => socket.emit('scope.subscribe', message, resolve)); }
+
+/**
+ * Materializes one `ticket-view-matrix.json` case as real tenant/principal/
+ * ticket rows and a connected, authenticated socket for its principal.
+ * 'other' resolves to a freshly created entity of the kind the ticket field
+ * expects (a support user for `asignadoA`, a credential for `reportadoPor`),
+ * never the test's own principal, so the matrix's "ajeno" cases are genuinely
+ * someone else's row, not a coincidental id match.
+ */
+async function buildMatrixCase(testCase) {
+  const suffix = `${Date.now()}-${testCase.id}-${Math.random().toString(36).slice(2, 8)}`;
+  const tenant = await prisma.tenant.create({ data: { status: 'ACTIVE', slug: `tvm-${suffix}`, nombre: testCase.id } });
+
+  let principalId, token;
+  if (testCase.principal.kind === 'DESKTOP_CREDENTIAL') {
+    const credential = await makeCredential(tenant, `self-${suffix}`);
+    principalId = credential.id;
+    token = await credentialToken(credential);
+  } else {
+    const rol = testCase.principal.role === 'ADMIN' ? RolUsuario.ADMIN : RolUsuario.SOPORTE_TECNICO;
+    const user = await makeUser(tenant, rol, `self-${suffix}`);
+    principalId = user.id;
+    token = await userToken(user);
+  }
+
+  const resolveAsignadoA = async (ref) => {
+    if (ref === 'self') return principalId;
+    if (ref === 'other') return (await makeUser(tenant, RolUsuario.SOPORTE_TECNICO, `other-support-${suffix}`)).id;
+    return null;
+  };
+  const resolveReportadoPor = async (ref) => {
+    if (ref === 'self') return principalId;
+    if (ref === 'other') return (await makeCredential(tenant, `other-credential-${suffix}`)).id;
+    return null;
+  };
+
+  const ticket = await makeTicket(tenant, suffix, {
+    asignadoA: await resolveAsignadoA(testCase.ticket.asignadoA),
+    estado: testCase.ticket.estado,
+    reportadoPor: await resolveReportadoPor(testCase.ticket.reportadoPor),
+  });
+
+  const socket = await connect(token);
+  return { socket, ticket };
+}
 
 test.before(async () => {
   await prisma.realtimeConfig.upsert({ where: { id: 'default' }, create: { id: 'default', configVersion: 1, mode: 'socket', effectiveAt: new Date(0) }, update: { configVersion: 1, mode: 'socket', effectiveAt: new Date(0) } });
@@ -179,3 +233,20 @@ test('subscribing to a ticket id that does not exist in the caller\'s tenant is 
   assert.equal(crossTenantAck.reason, 'NOT_FOUND');
   socket.close();
 });
+
+test('ticket-view-matrix.json covers every required TICKET_VIEW branch', () => {
+  const caseIds = new Set(ticketViewMatrix.cases.map(c => c.id));
+  for (const requiredId of ticketViewMatrix.requiredCaseIds) {
+    assert.ok(caseIds.has(requiredId), `falta el caso obligatorio "${requiredId}" en ticket-view-matrix.json`);
+  }
+});
+
+for (const testCase of ticketViewMatrix.cases) {
+  test(`scope.subscribe ticket:{id} matrix case "${testCase.id}": ${testCase.descripcion}`, async () => {
+    const { socket, ticket } = await buildMatrixCase(testCase);
+    const ack = await subscribe(socket, { schemaVersion: 1, requestId: 'matrix', scopeType: 'ticket', resourceId: String(ticket.id) });
+    assert.equal(ack.accepted, testCase.esperado, `caso "${testCase.id}": esperaba accepted=${testCase.esperado}, reason=${ack.reason}`);
+    if (!testCase.esperado) assert.equal(ack.reason, 'FORBIDDEN');
+    socket.close();
+  });
+}

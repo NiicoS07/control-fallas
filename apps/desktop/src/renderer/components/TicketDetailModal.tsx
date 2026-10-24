@@ -405,31 +405,6 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, o
       }
       if (!data || !data.type) return;
 
-      // Evento de comentario nuevo
-      if (data.type === 'ticket-comment' && data.ticketId === localTicket.id) {
-        console.log('💬 [Chat Realtime] Nuevo comentario recibido:', data);
-        const fetchStartTime = Date.now();
-
-        // Recargar el ticket completo para obtener el comentario actualizado
-        invoke<any>('ticket.detail', { id: localTicket.id })
-          .then(tickets => {
-            if (tickets && tickets.length > 0) {
-              console.log('✅ [Chat Realtime] Ticket actualizado, comentarios:', tickets[0].comentarios?.length);
-              setLocalTicket(prevTicket => ({
-                ...tickets[0],
-                comentarios: tickets[0].comentarios ? [...tickets[0].comentarios].sort((a, b) =>
-                  new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
-                ) : []
-              }));
-
-              // Limpiar mensajes pendientes que ya fueron enviados
-              console.log('🧹 [Chat Realtime] Limpiando mensajes optimistas pendientes');
-              setPendingComments([]);
-            }
-          })
-          .catch(error => console.error('❌ [Chat Realtime] Error al recargar comentarios:', error));
-      }
-
       // Evento de mensajes marcados como leídos
       if (data.type === 'messages-read' && data.ticketId === localTicket.id) {
         console.log('✅ [Chat Realtime] Mensajes marcados como leídos:', data);

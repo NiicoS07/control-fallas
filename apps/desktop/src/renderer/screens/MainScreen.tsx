@@ -633,23 +633,6 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
           }
           break;
 
-        case 'ticket-comment':
-          // Solo actualizar el ticket específico
-          if (data.ticketId) {
-            updateTicket(data.ticketId);
-          }
-          // Agregar notificación SOLO si el mensaje es del técnico (no del profesor)
-          if (data.ticketId && data.autorNombre && data.mensaje && data.autorTipo === 'SOPORTE_TECNICO') {
-            addNotification(
-              'message',
-              `💬 Nuevo mensaje de ${data.autorNombre}`,
-              data.mensaje.length > 100 ? data.mensaje.substring(0, 100) + '...' : data.mensaje,
-              data.ticketId,
-              true // Abrir directamente el chat
-            );
-          }
-          break;
-
         case 'messages-read':
           // Mensajes marcados como leídos - solo actualizar el ticket específico
           // No necesitamos hacer nada aquí porque el TicketDetailModal ya maneja esto

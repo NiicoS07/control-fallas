@@ -1,0 +1,79 @@
+{
+  "description": "Matriz de paridad para la regla TICKET_VIEW (apps/web/src/lib/auth/authorize.ts) y su hand-port canViewTicket (apps/realtime-worker/src/index.js). apps/web/tests/auth-contract.test.ts la recorre contra isAuthorized(); apps/realtime-worker/test/ticket-view-authorization.integration.test.js la recorre creando el tenant/principal/ticket que cada caso describe y verificando el ack real de scope.subscribe. 'self'/'other'/null en asignadoA/reportadoPor se resuelven contra el id del propio principal del caso ('self'), un id distinto cualquiera del mismo tenant ('other'), o ausencia de asignacion/reporte (null). requiredCaseIds es la lista de ramas obligatorias de TICKET_VIEW: si un caso se borra de 'cases' sin quitar su id de aqui, el test de cobertura de ambos consumidores falla.",
+  "requiredCaseIds": [
+    "admin-ve-asignado-a-otro",
+    "admin-ve-sin-asignar-no-pendiente",
+    "soporte-propio-cualquier-estado",
+    "soporte-pendiente-sin-asignar",
+    "soporte-asignado-a-otro",
+    "soporte-sin-asignar-no-pendiente",
+    "soporte-reabierto-sigue-asignado-a-otro",
+    "credencial-propio",
+    "credencial-ajeno"
+  ],
+  "cases": [
+    {
+      "id": "admin-ve-asignado-a-otro",
+      "descripcion": "Admin ve cualquier ticket del tenant, incluso asignado a otro soporte",
+      "principal": { "kind": "USER", "role": "ADMIN" },
+      "ticket": { "asignadoA": "other", "estado": "EN_REVISION", "reportadoPor": "other" },
+      "esperado": true
+    },
+    {
+      "id": "admin-ve-sin-asignar-no-pendiente",
+      "descripcion": "Admin ve un ticket sin asignar fuera de PENDIENTE (CANCELADO): el admin no depende del tercer termino de TICKET_VIEW",
+      "principal": { "kind": "USER", "role": "ADMIN" },
+      "ticket": { "asignadoA": null, "estado": "CANCELADO", "reportadoPor": null },
+      "esperado": true
+    },
+    {
+      "id": "soporte-propio-cualquier-estado",
+      "descripcion": "Soporte ve su propio ticket asignado, en cualquier estado (REPARADO)",
+      "principal": { "kind": "USER", "role": "SOPORTE_TECNICO" },
+      "ticket": { "asignadoA": "self", "estado": "REPARADO", "reportadoPor": "other" },
+      "esperado": true
+    },
+    {
+      "id": "soporte-pendiente-sin-asignar",
+      "descripcion": "Soporte ve un PENDIENTE sin asignar porque lo puede tomar",
+      "principal": { "kind": "USER", "role": "SOPORTE_TECNICO" },
+      "ticket": { "asignadoA": null, "estado": "PENDIENTE", "reportadoPor": "other" },
+      "esperado": true
+    },
+    {
+      "id": "soporte-asignado-a-otro",
+      "descripcion": "Soporte no ve el ticket asignado a otro soporte",
+      "principal": { "kind": "USER", "role": "SOPORTE_TECNICO" },
+      "ticket": { "asignadoA": "other", "estado": "EN_REVISION", "reportadoPor": "other" },
+      "esperado": false
+    },
+    {
+      "id": "soporte-sin-asignar-no-pendiente",
+      "descripcion": "Soporte no ve un ticket sin asignar fuera de PENDIENTE (CANCELADO): el tercer termino exige PENDIENTE explicitamente",
+      "principal": { "kind": "USER", "role": "SOPORTE_TECNICO" },
+      "ticket": { "asignadoA": null, "estado": "CANCELADO", "reportadoPor": "other" },
+      "esperado": false
+    },
+    {
+      "id": "soporte-reabierto-sigue-asignado-a-otro",
+      "descripcion": "Ticket reabierto (estado PENDIENTE tras reabrir) pero todavia asignado a otro soporte: el segundo termino decide (asignadoA no es null) y el tercero no aplica, aunque el estado sea PENDIENTE",
+      "principal": { "kind": "USER", "role": "SOPORTE_TECNICO" },
+      "ticket": { "asignadoA": "other", "estado": "PENDIENTE", "reportadoPor": "other" },
+      "esperado": false
+    },
+    {
+      "id": "credencial-propio",
+      "descripcion": "La credencial docente ve el ticket que ella misma reporto",
+      "principal": { "kind": "DESKTOP_CREDENTIAL" },
+      "ticket": { "asignadoA": null, "estado": "PENDIENTE", "reportadoPor": "self" },
+      "esperado": true
+    },
+    {
+      "id": "credencial-ajeno",
+      "descripcion": "La credencial docente no ve el ticket que reporto otra credencial",
+      "principal": { "kind": "DESKTOP_CREDENTIAL" },
+      "ticket": { "asignadoA": null, "estado": "PENDIENTE", "reportadoPor": "other" },
+      "esperado": false
+    }
+  ]
+}
