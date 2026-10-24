@@ -23,7 +23,9 @@ import { GET as getComentarios, POST as postComentario } from '../src/app/api/ti
  * `GET /api/tickets/[id]/comentarios` (ticket "realtime-web-mejoras"):
  * refetch liviano para cuando el único changeKind de un evento es
  * `commented`. Debe compartir tenant y autorizacion con el detalle
- * (`TICKET_COMMENT`) y devolver `esSistema`.
+ * (`TICKET_VIEW`, no `TICKET_COMMENT`: ver el ticket antes de tomarlo no
+ * habilita a comentarlo, pero sí a refrescar lo que ya se puede ver) y
+ * devolver `esSistema`.
  */
 
 type Escenario = Awaited<ReturnType<typeof crearEscenario>>;
@@ -140,6 +142,30 @@ test('un soporte no asignado no puede leer los comentarios: 403, igual que el de
     const comentariosRes = await getComentarios(pedir(`/api/tickets/${e.ticket.id}/comentarios`, 'GET', e.otroSupportToken), { params: { id: String(e.ticket.id) } });
     assert.equal(detalleRes.status, 403);
     assert.equal(comentariosRes.status, 403);
+  } finally {
+    await limpiar(e);
+  }
+});
+
+test('un soporte sin asignar puede leer los comentarios de un PENDIENTE sin asignar (paridad con TICKET_VIEW del detalle)', async () => {
+  const e = await crearEscenario('pendiente-sin-asignar');
+  try {
+    await prisma.ticket.update({
+      where: { id: e.ticket.id },
+      data: { estado: 'PENDIENTE', asignadoA: null, asignadoANombre: null },
+    });
+    await postComentario(
+      pedir(`/api/tickets/${e.ticket.id}/comentarios`, 'POST', e.adminToken, { mensaje: 'Equipo reportado, aun sin tomar' }),
+      { params: { id: String(e.ticket.id) } },
+    );
+    const detalleRes = await getTicketDetail(pedir(`/api/tickets/${e.ticket.id}`, 'GET', e.otroSupportToken), { params: { id: String(e.ticket.id) } });
+    const comentariosRes = await getComentarios(pedir(`/api/tickets/${e.ticket.id}/comentarios`, 'GET', e.otroSupportToken), { params: { id: String(e.ticket.id) } });
+    // Antes de este fix, el detalle (TICKET_VIEW) dejaba ver el PENDIENTE sin
+    // asignar pero esta ruta (TICKET_COMMENT) respondia 403 al refrescar los
+    // comentarios: la misma tarjeta que el tablero ofrece como "abrible" no
+    // podia refrescar su conversacion.
+    assert.equal(detalleRes.status, 200);
+    assert.equal(comentariosRes.status, 200);
   } finally {
     await limpiar(e);
   }

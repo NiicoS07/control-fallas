@@ -11,9 +11,11 @@ import { prisma } from '@/lib/prisma';
  * Refetch liviano para RF024: cuando el único cambio de un evento es
  * `commented`, alcanza con volver a pedir los comentarios en vez del
  * detalle completo (ver `tipoRefetchParaEvento`). Misma autorizacion y mismo
- * tenant que `GET /api/tickets/[id]` -- `TICKET_COMMENT`, el mismo predicado
- * que ya protege el detalle y el POST de esta ruta -- para que esto nunca
- * sea una puerta mas permisiva al mismo recurso.
+ * tenant que `GET /api/tickets/[id]` -- `TICKET_VIEW`, el mismo predicado que
+ * ya protege el detalle -- para que un soporte que puede ver un PENDIENTE sin
+ * asignar (RF041 / tablero-autorizacion) no reciba 403 al refrescar los
+ * comentarios de ese mismo ticket. El POST sigue con `TICKET_COMMENT`, mas
+ * estricta: ver el ticket antes de tomarlo no habilita a comentarlo.
  */
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   try {
@@ -21,10 +23,10 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     const ticketId = numericId(params.id, 'Ticket ID');
     const ticket = await prisma.ticket.findUnique({
       where: { id: ticketId },
-      select: { tenantId: true, reportadoPor: true, asignadoA: true },
+      select: { tenantId: true, reportadoPor: true, asignadoA: true, estado: true },
     });
     if (!ticket) throw new ApiError(404, 'NOT_FOUND', 'Ticket no encontrado');
-    authorize(principal, 'TICKET_COMMENT', ticket);
+    authorize(principal, 'TICKET_VIEW', ticket);
     const comentarios = await prisma.comentarioTicket.findMany({
       where: { tenantId: ticket.tenantId, ticketId },
       orderBy: { createdAt: 'desc' },
