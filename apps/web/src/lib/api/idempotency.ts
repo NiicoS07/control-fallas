@@ -13,24 +13,39 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3
 const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 const CLAIM_LEASE_MS = 30 * 1000;
 
-// Reintento de la transaccion Serializable ante P2034 (deadlock o conflicto
-// de escritura; Prisma mapea ahi tanto 40P01 como 40001). Backoff exponencial
-// con jitter total para romper el efecto manada: sin esto, varios comandos
-// que chocan en el mismo commit vuelven a chocar en el reintento inmediato
-// siguiente porque reintentan todos a la vez. Diagnosticado reproduciendo N
-// creaciones de ticket simultaneas contra un Postgres efimero con
-// log_lock_waits: el log mostro "could not serialize access due to
-// read/write dependencies" (40001, no un deadlock clasico) -- cada
-// ticket.create escribe EventDelivery en los mismos destinos compartidos del
-// tenant (role:admin, role:support, tickets:list), asi que bajo Serializable
-// cualquier par de creaciones concurrentes en el mismo tenant puede chocar
-// ahi aunque sus equipos no se toquen. En la prueba de carga de pico (100
-// credenciales) esto se vio como 43% de 500 en ticket.create. 12 intentos
-// resuelven la gran mayoria; lo que sigue chocando tras agotarlos cae a un
-// 503 limpio (ver mas abajo), nunca a un 500.
+// Reintento de la transaccion Serializable ante contencion real. Backoff
+// exponencial con jitter total para romper el efecto manada: sin esto, varios
+// comandos que chocan en el mismo commit vuelven a chocar en el reintento
+// inmediato siguiente porque reintentan todos a la vez. Diagnosticado
+// reproduciendo N creaciones de ticket simultaneas: a escala chica, contra un
+// Postgres efimero con log_lock_waits, el log mostro "could not serialize
+// access due to read/write dependencies" (40001/P2034, no un deadlock
+// clasico) -- cada ticket.create escribe EventDelivery en los mismos destinos
+// compartidos del tenant (role:admin, role:support, tickets:list), asi que
+// bajo Serializable cualquier par de creaciones concurrentes en el mismo
+// tenant puede chocar ahi aunque sus equipos no se toquen. A la escala real
+// de la prueba de carga (100 credenciales, next start en produccion, CPU
+// compartida) aparecio ademas un segundo modo: un intento individual puede
+// superar el timeout de transaccion interactiva de Prisma (5000ms por
+// defecto) bajo contencion sostenida, y eso se reporta como P2028
+// (TransactionManagerError: "Transaction already closed: ... cannot be
+// executed on an expired transaction"), una clase de error distinta de
+// PrismaClientKnownRequestError que el filtro original (solo P2034) dejaba
+// pasar crudo. Reintentarlo es seguro: Prisma hace rollback completo de la
+// transaccion expirada antes de reportar el error, nunca deja nada a medio
+// commitear. En la prueba de carga de pico (100 credenciales) esto se vio
+// como 43% de 500 en ticket.create. 12 intentos resuelven la gran mayoria; lo
+// que sigue chocando tras agotarlos cae a un 503 limpio (ver mas abajo),
+// nunca a un 500.
 const RETRY_ATTEMPTS = 12;
 const RETRY_BACKOFF_BASE_MS = 25;
 const RETRY_BACKOFF_CAP_MS = 800;
+const RETRYABLE_PRISMA_CODES = new Set(['P2034', 'P2028']);
+
+function isRetryableTransactionError(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === 'string' && RETRYABLE_PRISMA_CODES.has(code);
+}
 
 function retryBackoffMs(attempt: number): number {
   return Math.random() * Math.min(RETRY_BACKOFF_CAP_MS, RETRY_BACKOFF_BASE_MS * 2 ** attempt);
@@ -289,8 +304,7 @@ export async function withIdempotency(input: IdempotentCommandInput) {
       outcome = await runTransaction();
       break;
     } catch (error) {
-      const retryable = error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034';
-      if (!retryable) throw error;
+      if (!isRetryableTransactionError(error)) throw error;
       if (attempt === RETRY_ATTEMPTS - 1) break;
       await sleep(retryBackoffMs(attempt));
     }
