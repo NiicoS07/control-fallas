@@ -5,6 +5,8 @@ import { io, Socket } from 'socket.io-client';
 import { randomUUID } from 'crypto';
 import * as dotenv from 'dotenv';
 import { PRESET_SERVERS, validateServerUrl, resolveServerUrl } from './serverUrl';
+import { fetchNoRedirect, RedirectNotAllowedError } from './serverHealth';
+import { createRequestEpochGuard } from './requestEpoch';
 
 // The renderer bundle reads .env at webpack build time; the main process
 // only sees real OS environment variables unless it loads .env itself.
@@ -21,6 +23,11 @@ let realtimeSocket: Socket | null = null;
 let lifecycleTimer: NodeJS.Timeout | null = null;
 let currentRealtimeStatus: { status: string; detail?: string } = { status: 'DISCONNECTED' };
 let brandingOffline = false;
+// Se incrementa en cada config.server.set. Las operaciones en vuelo (renovación,
+// branding, realtime) capturan la época vigente al empezar y descartan su
+// resultado si cambió al volver, para no aplicar sesión/branding/socket de un
+// servidor que el usuario ya abandonó.
+const serverEpoch = createRequestEpochGuard();
 
 const allowedOperations: Record<string, { method: string; path: (input: any) => string; auth?: boolean }> = {
   'system.health': { method: 'GET', path: () => '/api/health' },
@@ -70,10 +77,10 @@ function validateInput(operationId: string, input: any) {
     if (!exactKeys(['body']) || !input.body || typeof input.body !== 'object' || Array.isArray(input.body)) throw new Error('INVALID_INPUT');
   } else if (keys.length !== 0) throw new Error('INVALID_INPUT');
 }
-function connectRealtime() {
+function connectRealtime(urlOverride?: string) {
   const current = session(); if (!current?.accessToken) return;
   realtimeSocket?.disconnect();
-  realtimeSocket = io(apiBase(), { path: '/socket.io/', transports: ['websocket'], auth: { token: current.accessToken, accessToken: current.accessToken, clientKind: 'ELECTRON', contractVersion: 1 } });
+  realtimeSocket = io(urlOverride ?? apiBase(), { path: '/socket.io/', transports: ['websocket'], auth: { token: current.accessToken, accessToken: current.accessToken, clientKind: 'ELECTRON', contractVersion: 1 } });
   realtimeSocket.on('connect', () => emitStatus('CONNECTED'));
   realtimeSocket.on('disconnect', reason => emitStatus('DISCONNECTED', reason));
   realtimeSocket.on('connect_error', error => emitStatus('ERROR', error.message));
@@ -117,14 +124,18 @@ async function refreshBranding() {
   const principal = store.get('principal') as any;
   const slug = principal?.tenantSlug;
   if (!slug) return;
+  const epoch = serverEpoch.current();
+  const base = apiBase();
   try {
     const etag = store.get('brandingEtag') as string | undefined;
     const headers: Record<string, string> = {};
     if (etag) headers['if-none-match'] = etag;
-    const response = await fetch(`${apiBase()}/api/public/institutions/${encodeURIComponent(slug)}/branding`, { headers });
+    const response = await fetchNoRedirect(`${base}/api/public/institutions/${encodeURIComponent(slug)}/branding`, { headers });
+    if (serverEpoch.isStale(epoch)) return;
     if (response.status === 304) { brandingOffline = false; return; }
     if (!response.ok) { brandingOffline = true; return; }
     const payload: any = await response.json();
+    if (serverEpoch.isStale(epoch)) return;
     const data = payload?.data ?? payload;
     const snapshot = {
       schemaVersion: data.schemaVersion,
@@ -133,7 +144,7 @@ async function refreshBranding() {
       availability: data.availability,
       primaryColor: data.primaryColor,
       accentColor: data.accentColor,
-      logoUrl: data.logoUrl ? `${apiBase()}${data.logoUrl}` : null,
+      logoUrl: data.logoUrl ? `${base}${data.logoUrl}` : null,
       logoFondoActivo: Boolean(data.logoFondoActivo),
       logoFondoColor: data.logoFondoColor || '#FFFFFF',
       brandingVersion: data.brandingVersion,
@@ -144,6 +155,7 @@ async function refreshBranding() {
     brandingOffline = false;
     mainWindow?.webContents.send('control-fallas:branding-updated', brandingSnapshot());
   } catch {
+    if (serverEpoch.isStale(epoch)) return;
     brandingOffline = true;
   }
 }
@@ -152,21 +164,35 @@ async function refreshLifecycle() {
   void refreshBranding();
   const current = session();
   if (!current?.accessToken) return;
+  const epoch = serverEpoch.current();
+  const base = apiBase();
   try {
     const authHeaders = { authorization: `Bearer ${current.accessToken}`, 'content-type': 'application/json' };
     if (current.expiresAt && new Date(current.expiresAt).getTime() - Date.now() <= 5 * 60_000) {
-      const response = await fetch(`${apiBase()}/api/auth/renew`, { method: 'POST', headers: { ...authHeaders, 'idempotency-key': randomUUID() }, body: '{}' });
+      const response = await fetchNoRedirect(`${base}/api/auth/renew`, { method: 'POST', headers: { ...authHeaders, 'idempotency-key': randomUUID() }, body: '{}' });
+      if (serverEpoch.isStale(epoch)) return;
       if (response.status === 401) { clearSession(); realtimeSocket?.disconnect(); mainWindow?.webContents.send('control-fallas:session-revoked'); return; }
-      if (response.ok) { const payload: any = await response.json(); writeSession(payload.data.session); connectRealtime(); return; }
+      if (response.ok) {
+        const payload: any = await response.json();
+        if (serverEpoch.isStale(epoch)) return;
+        writeSession(payload.data.session);
+        connectRealtime(base);
+        return;
+      }
     }
-    const configResponse = await fetch(`${apiBase()}/api/realtime/config`, { headers: authHeaders });
+    const configResponse = await fetchNoRedirect(`${base}/api/realtime/config`, { headers: authHeaders });
+    if (serverEpoch.isStale(epoch)) return;
     if (!configResponse.ok) return;
     const config: any = await configResponse.json();
+    if (serverEpoch.isStale(epoch)) return;
     const value = config.data ?? config;
     const effective = new Date(value.effectiveAt).getTime() <= Date.now();
     if (value.mode === 'rest_only' && effective) { realtimeSocket?.disconnect(); emitStatus('REST_ONLY'); }
-    else if (!realtimeSocket?.connected) connectRealtime();
-  } catch (error: any) { emitStatus('ERROR', error?.message || 'LIFECYCLE_UNAVAILABLE'); }
+    else if (!realtimeSocket?.connected) connectRealtime(base);
+  } catch (error: any) {
+    if (serverEpoch.isStale(epoch)) return;
+    emitStatus('ERROR', error?.message || 'LIFECYCLE_UNAVAILABLE');
+  }
 }
 
 ipcMain.handle('control-fallas:invoke', async (_event, operationId: string, input: any = {}) => {
@@ -185,10 +211,11 @@ ipcMain.handle('control-fallas:invoke', async (_event, operationId: string, inpu
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 5000);
     try {
-      const response = await fetch(`${validation.url}/api/health`, { signal: controller.signal });
+      const response = await fetchNoRedirect(`${validation.url}/api/health`, { signal: controller.signal });
       if (!response.ok) return { status: 'error', error: 'UNHEALTHY' };
       return { status: 'ok', latencyMs: Date.now() - startedAt };
     } catch (error: any) {
+      if (error instanceof RedirectNotAllowedError) return { status: 'error', error: 'REDIRECTED' };
       return { status: 'error', error: error?.name === 'AbortError' ? 'TIMEOUT' : 'UNREACHABLE' };
     } finally {
       clearTimeout(timeout);
@@ -203,6 +230,7 @@ ipcMain.handle('control-fallas:invoke', async (_event, operationId: string, inpu
     } else {
       store.delete('serverUrl');
     }
+    serverEpoch.next();
     realtimeSocket?.disconnect();
     realtimeSocket = null;
     emitStatus('DISCONNECTED');
@@ -232,8 +260,12 @@ ipcMain.handle('control-fallas:invoke', async (_event, operationId: string, inpu
   const current = session();
   if (operation.auth) { if (!current?.accessToken) throw new Error('AUTH_REQUIRED'); headers.authorization = `Bearer ${current.accessToken}`; }
   if (operation.method !== 'GET') headers['idempotency-key'] = randomUUID();
-  const response = await fetch(`${apiBase()}${operation.path(input)}`, { method: operation.method, headers, body: operation.method === 'GET' ? undefined : JSON.stringify(input.body ?? input) });
+  const epoch = serverEpoch.current();
+  const base = apiBase();
+  const response = await fetchNoRedirect(`${base}${operation.path(input)}`, { method: operation.method, headers, body: operation.method === 'GET' ? undefined : JSON.stringify(input.body ?? input) });
+  if (serverEpoch.isStale(epoch)) throw Object.assign(new Error('SERVER_CHANGED'), { status: 409 });
   const payload = response.status === 204 ? null : await response.json();
+  if (serverEpoch.isStale(epoch)) throw Object.assign(new Error('SERVER_CHANGED'), { status: 409 });
   if (!response.ok) throw Object.assign(new Error(payload?.error?.code || 'REQUEST_FAILED'), { status: response.status, payload });
   if (operationId === 'auth.desktopLogin') {
     const s = payload.data.session;
@@ -241,7 +273,7 @@ ipcMain.handle('control-fallas:invoke', async (_event, operationId: string, inpu
     const principal = { id: credential.id, username: credential.username, descripcion: credential.descripcion, equiposAsignados: credential.equiposAsignados, sessionId: s.sessionId, authEpoch: s.authEpoch, tenantSlug: payload.data.tenantSlug, type: 'DESKTOP_CREDENTIAL' };
     writeSession({ accessToken: s.accessToken, sessionId: s.sessionId, authEpoch: s.authEpoch, expiresAt: s.expiresAt });
     store.set('principal', principal);
-    connectRealtime();
+    connectRealtime(base);
     void refreshBranding();
     return principal;
   }

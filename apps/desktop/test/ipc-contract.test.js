@@ -44,7 +44,7 @@ test('la lista cerrada de operaciones incluye la configuración del servidor', (
 test('main owns encrypted session and Socket lifecycle', () => {
   const main = readFileSync(path.join(root, 'src/main/main.ts'), 'utf8');
   assert.match(main, /safeStorage\.encryptString/);
-  assert.match(main, /io\(apiBase\(\)/);
+  assert.match(main, /io\(urlOverride \?\? apiBase\(\)/);
   assert.match(main, /realtimeSeenEventIds/);
   assert.match(main, /gapDetected/);
   assert.match(main, /REST_ONLY/);

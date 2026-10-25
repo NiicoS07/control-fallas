@@ -38,8 +38,10 @@ const ERROR_LABELS: Record<string, string> = {
   CREDENTIALS_NOT_ALLOWED: 'La URL no puede incluir usuario ni contraseña.',
   FRAGMENT_NOT_ALLOWED: 'La URL no puede incluir un fragmento (#).',
   PATH_NOT_ALLOWED: 'La URL no puede incluir una ruta, solo protocolo y dominio.',
+  HOST_NOT_ALLOWED: 'Ese host no es un destino válido.',
   HTTPS_REQUIRED: 'Fuera de la red local se exige https://.',
   UNHEALTHY: 'El servidor respondió, pero no está saludable.',
+  REDIRECTED: 'El servidor redirige a otra URL; no se sigue por seguridad.',
   TIMEOUT: 'El servidor no respondió a tiempo.',
   UNREACHABLE: 'No se pudo contactar al servidor.',
 };

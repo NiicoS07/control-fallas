@@ -56,6 +56,36 @@ test('rechaza entradas vacías o que no parsean como URL', () => {
   assert.equal(validateServerUrl('no-es-una-url').error, 'INVALID_URL');
 });
 
+test('acepta http en el loopback IPv6 ([::1]), igual que en 127.0.0.1', () => {
+  for (const input of ['http://[::1]', 'http://[::1]:3000', 'http://[0:0:0:0:0:0:0:1]']) {
+    const result = validateServerUrl(input);
+    assert.equal(result.ok, true, `${input} debería ser válida`);
+  }
+});
+
+test('acepta http en direcciones IPv6 privadas: único local (fc00::/7) y link-local (fe80::/10)', () => {
+  for (const input of ['http://[fc00::1]', 'http://[fd12:3456::1]', 'http://[fe80::1]', 'http://[fe80::1]:3000', 'http://[febf::1]']) {
+    const result = validateServerUrl(input);
+    assert.equal(result.ok, true, `${input} debería ser válida`);
+  }
+});
+
+test('rechaza http en IPv6 fuera de los rangos privados (exige https)', () => {
+  for (const input of ['http://[2001:db8::1]', 'http://[fec0::1]']) {
+    const result = validateServerUrl(input);
+    assert.equal(result.ok, false, `${input} no debería ser válida`);
+    assert.equal(result.error, 'HTTPS_REQUIRED');
+  }
+});
+
+test('rechaza 0.0.0.0 y :: (hosts "sin destino") con cualquier protocolo', () => {
+  for (const input of ['http://0.0.0.0', 'https://0.0.0.0', 'http://[::]', 'https://[::]', 'http://[0:0:0:0:0:0:0:0]']) {
+    const result = validateServerUrl(input);
+    assert.equal(result.ok, false, `${input} no debería ser válida`);
+    assert.equal(result.error, 'HOST_NOT_ALLOWED');
+  }
+});
+
 test('resolveServerUrl: lo guardado por el usuario gana sobre el .env y sobre el valor por defecto', () => {
   const result = resolveServerUrl({ saved: 'http://localhost:3000', envUrl: 'https://control-fallas.dev', packaged: false });
   assert.deepEqual(result, { url: 'http://localhost:3000', source: 'saved' });
@@ -109,4 +139,42 @@ test('config.server.check nunca manda cabeceras de autorización ni el token de 
   assert.doesNotMatch(block, /authorization/i);
   assert.doesNotMatch(block, /accessToken/);
   assert.doesNotMatch(block, /session\(\)/);
+});
+
+test('ninguna petición hacia el servidor configurado usa fetch directo: todas pasan por fetchNoRedirect', () => {
+  const main = readFileSync(path.join(__dirname, '..', 'src', 'main', 'main.ts'), 'utf8');
+  // No debería quedar ningún `fetch(` suelto: todo pasa por fetchNoRedirect(...).
+  assert.doesNotMatch(main, /\bfetch\(/);
+  assert.match(main, /fetchNoRedirect\(`\$\{base\}\/api\/public\/institutions/); // refreshBranding
+  assert.match(main, /fetchNoRedirect\(`\$\{base\}\/api\/auth\/renew/); // refreshLifecycle (renovación)
+  assert.match(main, /fetchNoRedirect\(`\$\{base\}\/api\/realtime\/config/); // refreshLifecycle (config)
+  assert.match(main, /fetchNoRedirect\(`\$\{base\}\$\{operation\.path\(input\)\}`/); // dispatcher genérico
+  assert.match(main, /fetchNoRedirect\(`\$\{validation\.url\}\/api\/health`/); // config.server.check
+});
+
+test('config.server.set incrementa la época ANTES de limpiar sesión/branding/socket', () => {
+  const main = readFileSync(path.join(__dirname, '..', 'src', 'main', 'main.ts'), 'utf8');
+  const start = main.indexOf("operationId === 'config.server.set'");
+  const end = main.indexOf("operationId === 'realtime.applied'", start);
+  const block = main.slice(start, end);
+  const epochIndex = block.indexOf('serverEpoch.next()');
+  const clearIndex = block.indexOf('clearSession()');
+  assert.ok(epochIndex >= 0, 'no se encontró serverEpoch.next() en config.server.set');
+  assert.ok(clearIndex >= 0, 'no se encontró clearSession() en config.server.set');
+  assert.ok(epochIndex < clearIndex, 'serverEpoch.next() debe llamarse antes de clearSession()');
+});
+
+test('refreshLifecycle y refreshBranding descartan su resultado si la época cambió mientras esperaban la red', () => {
+  const main = readFileSync(path.join(__dirname, '..', 'src', 'main', 'main.ts'), 'utf8');
+  const lifecycleStart = main.indexOf('async function refreshLifecycle');
+  const lifecycleEnd = main.indexOf('ipcMain.handle', lifecycleStart);
+  const lifecycleBlock = main.slice(lifecycleStart, lifecycleEnd);
+  assert.match(lifecycleBlock, /serverEpoch\.current\(\)/);
+  assert.match(lifecycleBlock, /serverEpoch\.isStale\(epoch\)/);
+
+  const brandingStart = main.indexOf('async function refreshBranding');
+  const brandingEnd = main.indexOf('async function refreshLifecycle', brandingStart);
+  const brandingBlock = main.slice(brandingStart, brandingEnd);
+  assert.match(brandingBlock, /serverEpoch\.current\(\)/);
+  assert.match(brandingBlock, /serverEpoch\.isStale\(epoch\)/);
 });
