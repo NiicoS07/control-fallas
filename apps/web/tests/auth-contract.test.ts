@@ -240,3 +240,54 @@ test('web API boundary reuses one mutation key and unwraps the normative envelop
     globalThis.fetch = originalFetch;
   }
 });
+
+test('web API boundary reintenta un 503 WRITE_CONFLICT con la misma clave y respeta Retry-After', async () => {
+  const originalFetch = globalThis.fetch;
+  const keys: string[] = [];
+  let calls = 0;
+  globalThis.fetch = async (_input, init) => {
+    calls += 1;
+    keys.push(new Headers(init?.headers).get('idempotency-key') ?? '');
+    if (calls === 1) {
+      return Response.json(
+        { error: { code: 'WRITE_CONFLICT', message: 'El servidor esta bajo alta contencion de escritura, reintenta en un momento' }, meta: { requestId: 'a', serverTime: 'now' } },
+        { status: 503, headers: { 'retry-after': '0.001' } },
+      );
+    }
+    return Response.json({ data: { id: 9 }, meta: { requestId: 'b', serverTime: 'now' } });
+  };
+  try {
+    const response = await apiFetch('http://localhost/api/tickets', {
+      method: 'POST', body: JSON.stringify({ equipos: [{ equipoId: 1 }] }), headers: { 'content-type': 'application/json' },
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { id: 9 });
+    assert.equal(calls, 2);
+    assert.match(keys[0], /^[0-9a-f-]{36}$/i);
+    assert.equal(keys[1], keys[0]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('web API boundary deja pasar un 503 WRITE_CONFLICT persistente con el mensaje en espanol de la API, sin reintentar indefinidamente', async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    return Response.json(
+      { error: { code: 'WRITE_CONFLICT', message: 'El servidor esta bajo alta contencion de escritura, reintenta en un momento' }, meta: { requestId: 'a', serverTime: 'now' } },
+      { status: 503, headers: { 'retry-after': '0.001' } },
+    );
+  };
+  try {
+    const response = await apiFetch('http://localhost/api/tickets', {
+      method: 'POST', body: JSON.stringify({ equipos: [{ equipoId: 1 }] }), headers: { 'content-type': 'application/json' },
+    });
+    assert.equal(response.status, 503);
+    assert.equal(calls, 3, 'debe agotar sus 3 intentos, no reintentar sin limite');
+    assert.deepEqual(await response.json(), { error: 'El servidor esta bajo alta contencion de escritura, reintenta en un momento', code: 'WRITE_CONFLICT' });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

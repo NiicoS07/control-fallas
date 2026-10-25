@@ -44,9 +44,19 @@ export async function apiFetch(input: RequestInfo | URL, init: RequestInit = {})
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
       response = await globalThis.fetch(input, { ...init, method, headers });
-      if (response.status !== 409) break;
+      if (response.status !== 409 && response.status !== 503) break;
       const payload = await response.clone().json().catch(() => null) as { error?: { code?: string } } | null;
-      if (payload?.error?.code !== 'IDEMPOTENCY_IN_FLIGHT' || attempt === 2) break;
+      // Mismas credenciales de reintento que un 409 IDEMPOTENCY_IN_FLIGHT:
+      // misma idempotency-key (ya fijada arriba, reutilizada en cada vuelta
+      // del loop), respeta Retry-After. 503 WRITE_CONFLICT es la contencion
+      // de escritura que withIdempotency reporta cuando se le agotan sus
+      // propios reintentos del lado del servidor (ticket
+      // deadlock-crear-ticket) -- casi siempre se resuelve sola si el
+      // cliente espera un momento y reintenta.
+      const code = payload?.error?.code;
+      const retryable = (response.status === 409 && code === 'IDEMPOTENCY_IN_FLIGHT')
+        || (response.status === 503 && code === 'WRITE_CONFLICT');
+      if (!retryable || attempt === 2) break;
       const retrySeconds = Math.min(2, Math.max(0, Number(response.headers.get('retry-after')) || 1));
       await new Promise((resolve) => setTimeout(resolve, retrySeconds * 1000));
     } catch (error) {

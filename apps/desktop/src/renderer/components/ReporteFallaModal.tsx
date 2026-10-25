@@ -41,7 +41,11 @@ function mensajeErrorCrearTicket(code: string | undefined): string {
     case 'CONFLICT':
       return 'Uno de los equipos seleccionados ya tiene un reporte activo. Actualiza la lista e inténtalo de nuevo.';
     default:
-      return 'Error al enviar el reporte';
+      // Cualquier otro codigo (BAD_REQUEST, NOT_FOUND, FORBIDDEN, etc.) no
+      // tiene traduccion propia: se mantiene el texto generico, pero sin
+      // perder el codigo crudo, que antes de esta traduccion era lo unico
+      // que soporte/debugging podia ver.
+      return code ? `Error al enviar el reporte (${code})` : 'Error al enviar el reporte';
   }
 }
 

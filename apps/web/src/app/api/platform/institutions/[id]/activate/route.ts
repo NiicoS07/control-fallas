@@ -36,6 +36,15 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       principalKind: PrincipalKind.USER,
       principalId: superadmin.id,
       body: { id, expectedTenantVersion },
+      // cloneTenantCatalog clona el catalogo base fila por fila (necesita el
+      // id generado de cada fila para remapear FKs en la siguiente, no puede
+      // usar createMany) -- con un catalogo de tamano moderado puede acercarse
+      // o superar el timeout de transaccion por defecto sin que haya ninguna
+      // contencion real. Mas tiempo, y un P2028 aqui es "esta operacion
+      // necesita mas tiempo", no "reintenta": reintentarlo solo repetiria el
+      // mismo trabajo lento desde cero (revisión fría del ticket
+      // deadlock-crear-ticket, hallazgo #1).
+      retryPolicy: { txTimeoutMs: 30_000, wallClockBudgetMs: 35_000, retryOnTxTimeout: false },
       execute: async (tx, context) => {
         // 1. Lock tenant, validate PREPARATION + version + readiness.
         const before = await loadTenantForCommand(tx, id);
