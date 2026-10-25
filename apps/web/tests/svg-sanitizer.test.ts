@@ -156,3 +156,40 @@ test('sanitizeSvg: limites contra abuso en <style> — texto gigante y demasiada
     SvgSanitizeError,
   );
 });
+
+// --- Endurecimiento (revision fria de be75378) ---
+
+test('sanitizeSvg: font-family con nombres entre comillas se normaliza, cualquier otra comilla literal se rechaza', () => {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><defs><style>
+    .quoted { font-family: 'Arial Black', "Helvetica Neue", Verdana; }
+    .mismatched { font-family: 'Arial Black"; }
+    .embedded { font-family: 'Arial "Black'; }
+    .quote-elsewhere { fill: "red; stroke: red"; }
+  </style></defs>
+    <text class="quoted">a</text>
+    <text class="mismatched">b</text>
+    <text class="embedded">c</text>
+    <rect class="quote-elsewhere" width="1" height="1"/>
+  </svg>`;
+  const out = dec(sanitizeSvg(enc(svg)));
+  // Illustrator/Inkscape exportan font-family con nombres entre comillas: se conservan sin
+  // comillas en vez de descartar la declaracion entera.
+  assert.match(out, /<text style="font-family:Arial Black, Helvetica Neue, Verdana">a<\/text>/);
+  // comillas que no delimitan un nombre completo (desparejadas o anidadas) no son "un nombre
+  // con comillas": se rechazan como cualquier otra comilla literal.
+  assert.match(out, /<text>b<\/text>/);
+  assert.match(out, /<text>c<\/text>/);
+  // cualquier otra propiedad con una comilla literal se rechaza completa, sin confiar en que
+  // el serializador la vuelva a escapar correctamente aguas abajo.
+  assert.match(out, /<rect width="1" height="1"\/>/);
+  assert.ok(!out.includes('"red') && !out.includes("red'"));
+});
+
+test('sanitizeSvg: un class= mas largo que MAX_ATTR_LENGTH se ignora, igual que cualquier otro atributo fuera de rango', () => {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><defs><style>.ok{fill:#e31c19}</style></defs>
+    <rect class="${'x'.repeat(200_001)} ok" width="1" height="1"/>
+  </svg>`;
+  const out = dec(sanitizeSvg(enc(svg)));
+  assert.match(out, /<rect width="1" height="1"\/>/, `class demasiado largo no debe aplicar ninguna regla: ${out}`);
+  assert.ok(!out.includes('#e31c19'));
+});

@@ -49,7 +49,10 @@ const ALLOWED_STYLE_PROPERTIES = new Set([
 ]);
 
 const ID_PATTERN = /^[A-Za-z][\w.:-]*$/;
-const DANGEROUS_VALUE = /javascript:|vbscript:|data:|expression\s*\(|@import|&#|\\|<|>/i;
+// Quotes are rejected unconditionally: the only legitimate quoted value (`font-family`) is
+// normalized to its unquoted form by `unquoteFontFamily` before this ever runs, so a quote that
+// reaches here is never trusted to be re-escaped correctly by whatever consumes the output later.
+const DANGEROUS_VALUE = /javascript:|vbscript:|data:|expression\s*\(|@import|&#|\\|<|>|["']/i;
 // Only a bare class token (`.cls-1`), never an element/id/descendant/pseudo-class selector.
 const SIMPLE_CLASS_SELECTOR = /^\.[A-Za-z_][\w-]*$/;
 
@@ -111,13 +114,42 @@ function safeValue(value: string): boolean {
   return value.length <= MAX_ATTR_LENGTH && !DANGEROUS_VALUE.test(value) && safeLocalUrls(value);
 }
 
+/**
+ * Editors (Illustrator included) quote `font-family` names (`'Arial Black'`): strip matching
+ * quotes per comma-separated name instead of rejecting the whole declaration outright, since
+ * `DANGEROUS_VALUE` treats any remaining quote as unconditionally unsafe. A name with a
+ * mismatched or embedded quote is not "quoted font name" — reject it like anything else.
+ */
+function unquoteFontFamily(value: string): string | null {
+  const names: string[] = [];
+  for (const raw of value.split(',')) {
+    const name = raw.trim();
+    const quote = name[0];
+    if ((quote === '"' || quote === "'") && name.length >= 2 && name[name.length - 1] === quote) {
+      const inner = name.slice(1, -1);
+      if (inner.includes('"') || inner.includes("'") || !inner) return null;
+      names.push(inner);
+      continue;
+    }
+    if (!name || name.includes('"') || name.includes("'")) return null;
+    names.push(name);
+  }
+  return names.length > 0 ? names.join(', ') : null;
+}
+
 function parseDeclaration(declaration: string): StyleDeclaration | null {
   const separator = declaration.indexOf(':');
   if (separator < 0) return null;
   const property = declaration.slice(0, separator).trim().toLowerCase();
-  const propertyValue = declaration.slice(separator + 1).trim();
-  if (ALLOWED_STYLE_PROPERTIES.has(property) && propertyValue && safeValue(propertyValue)) return [property, propertyValue];
-  return null;
+  if (!ALLOWED_STYLE_PROPERTIES.has(property)) return null;
+  let propertyValue = declaration.slice(separator + 1).trim();
+  if (!propertyValue) return null;
+  if (property === 'font-family') {
+    const unquoted = unquoteFontFamily(propertyValue);
+    if (unquoted === null) return null;
+    propertyValue = unquoted;
+  }
+  return safeValue(propertyValue) ? [property, propertyValue] : null;
 }
 
 function sanitizeStyle(value: string): string | null {
@@ -253,7 +285,9 @@ function sanitizeAttributes(
       continue;
     }
     if (name === 'class') {
-      classAttr = value; // resolved below into `style`; `class` itself never survives
+      // Resolved below into `style`; `class` itself never survives either way. Same length
+      // check as every other attribute before it drives any further work.
+      if (value.length <= MAX_ATTR_LENGTH) classAttr = value;
       continue;
     }
     if (name === 'style') {
