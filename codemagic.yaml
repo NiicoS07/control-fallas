@@ -23,5 +23,7 @@ workflows:
           cp -R build/ios/iphoneos/Runner.app build/ipa/Payload/
           cd build/ipa
           zip -qry ControlFallas-unsigned.ipa Payload
+          ls -l "$PWD/ControlFallas-unsigned.ipa"
     artifacts:
+      - build/ipa/*.ipa
       - apps/mobile_flutter/build/ipa/*.ipa
