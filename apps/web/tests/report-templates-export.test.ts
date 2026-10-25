@@ -181,7 +181,7 @@ test('PDF: titulo, encabezado y pie al largo maximo se envuelven dentro del anch
   // Cada linea que `splitTextToSize` habria producido con el mismo ancho que
   // usa el generador mide, con `getTextWidth`, menos que ese ancho — y esas
   // lineas son justamente las que terminan impresas en el PDF.
-  const anchoTitulo = 210 - 2 * 15 - 2 * 18; // pageWidth - 2*margin - 2*logoAncho, igual que pdfPlantilla.ts
+  const anchoTitulo = 210 - 2 * 15 - 2 * 18; // pageWidth - 2*margin - 2*reservaLateral (sin logo: 18), igual que pdfPlantilla.ts
   medidor.setFont('helvetica', 'bold');
   medidor.setFontSize(18);
   const lineasTitulo = medidor.splitTextToSize(titulo, anchoTitulo) as string[];

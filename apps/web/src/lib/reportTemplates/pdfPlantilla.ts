@@ -46,11 +46,20 @@ export function generarPdfConPlantilla<T>(opciones: OpcionesPdfPlantilla<T>) {
   const primario = hexARgb(opciones.colorPrimario);
   let y = margin;
 
-  const logoAncho = 18;
+  // El logo se encaja en una caja de 40 x 18 mm conservando su proporción: un
+  // cuadrado fijo aplastaba los logos horizontales (el de INACAP es ~3,7:1).
+  const logoAncho = 40;
   const logoAlto = 18;
+  // Espacio que se reserva a cada lado del título centrado. Sin logo se
+  // mantienen los 18 mm de antes, para no envolver más de la cuenta.
+  const reservaLateral = opciones.logo ? logoAncho : 18;
   if (opciones.logo) {
     try {
-      doc.addImage(opciones.logo.bytes, opciones.logo.formato, margin, y, logoAncho, logoAlto);
+      const { width, height } = doc.getImageProperties(opciones.logo.bytes);
+      const escala = width > 0 && height > 0 ? Math.min(logoAncho / width, logoAlto / height) : 0;
+      const ancho = escala ? width * escala : logoAlto;
+      const alto = escala ? height * escala : logoAlto;
+      doc.addImage(opciones.logo.bytes, opciones.logo.formato, margin, y + (logoAlto - alto) / 2, ancho, alto);
     } catch {
       // Un logo corrupto no debe tumbar el PDF: se sigue sin él.
     }
@@ -62,7 +71,7 @@ export function generarPdfConPlantilla<T>(opciones: OpcionesPdfPlantilla<T>) {
   doc.setFontSize(18);
   doc.setFont('helvetica', 'bold');
   doc.setTextColor(0, 0, 0);
-  const anchoTitulo = pageWidth - 2 * margin - 2 * logoAncho;
+  const anchoTitulo = pageWidth - 2 * margin - 2 * reservaLateral;
   const lineasTitulo = doc.splitTextToSize(opciones.titulo, anchoTitulo);
   doc.text(lineasTitulo, pageWidth / 2, y + 8, { align: 'center' });
   y += 14 + (lineasTitulo.length - 1) * 7.5;
@@ -70,7 +79,7 @@ export function generarPdfConPlantilla<T>(opciones: OpcionesPdfPlantilla<T>) {
   if (opciones.encabezadoTexto) {
     doc.setFontSize(10);
     doc.setFont('helvetica', 'normal');
-    const lineas = doc.splitTextToSize(opciones.encabezadoTexto, pageWidth - 2 * margin - 2 * logoAncho);
+    const lineas = doc.splitTextToSize(opciones.encabezadoTexto, pageWidth - 2 * margin - 2 * reservaLateral);
     doc.text(lineas, pageWidth / 2, y, { align: 'center' });
     y += lineas.length * 5 + 2;
   }
