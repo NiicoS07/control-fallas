@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
+import { BrandedLogo } from "@/components/branding/BrandedLogo";
 import { getInstitution, publishBranding, RestClientError } from "../../../_lib/api";
+import { hasLowContrast, sampleLogoLowContrastRatio } from "../../../_lib/logo-contrast";
 import { fetchPublishedLogoAsFile, LogoRasterizeError, rasterizeLogoToPng } from "../../../_lib/rasterize-logo";
 import type { InstitutionDetail } from "../../../_lib/types";
 
@@ -13,6 +15,8 @@ type LocalDraft = {
   primaryColor: string;
   accentColor: string;
   secondaryColor: string;
+  logoFondoActivo: boolean;
+  logoFondoColor: string;
   logo: File | null;
   logoPreviewUrl: string | null;
   /** Variante PNG rasterizada en el navegador para el `logo` de arriba; null si no hace falta (ya es PNG). */
@@ -31,6 +35,7 @@ export default function InstitucionBrandingPage() {
   const [success, setSuccess] = useState(false);
   const [rasterizing, setRasterizing] = useState(false);
   const [generatingVariant, setGeneratingVariant] = useState(false);
+  const [contrastWarning, setContrastWarning] = useState(false);
 
   function load() {
     setError(null);
@@ -41,6 +46,8 @@ export default function InstitucionBrandingPage() {
         primaryColor: d.branding?.primaryColor ?? "#0f172a",
         accentColor: d.branding?.accentColor ?? "#2563eb",
         secondaryColor: d.branding?.secondaryColor ?? d.branding?.primaryColor ?? "#0f172a",
+        logoFondoActivo: d.branding?.logoFondoActivo ?? false,
+        logoFondoColor: d.branding?.logoFondoColor ?? "#FFFFFF",
         logo: null,
         logoPreviewUrl: null,
         logoPng: null,
@@ -61,6 +68,8 @@ export default function InstitucionBrandingPage() {
       primaryColor: detail.branding?.primaryColor ?? "#0f172a",
       accentColor: detail.branding?.accentColor ?? "#2563eb",
       secondaryColor: detail.branding?.secondaryColor ?? detail.branding?.primaryColor ?? "#0f172a",
+      logoFondoActivo: detail.branding?.logoFondoActivo ?? false,
+      logoFondoColor: detail.branding?.logoFondoColor ?? "#FFFFFF",
       logo: null,
       logoPreviewUrl: null,
       logoPng: null,
@@ -106,6 +115,8 @@ export default function InstitucionBrandingPage() {
         primaryColor: detail.branding.primaryColor,
         accentColor: detail.branding.accentColor,
         secondaryColor: detail.branding.secondaryColor,
+        logoFondoActivo: detail.branding.logoFondoActivo,
+        logoFondoColor: detail.branding.logoFondoColor,
         logo: null,
         logoPng,
       });
@@ -132,6 +143,8 @@ export default function InstitucionBrandingPage() {
         primaryColor: draft.primaryColor,
         accentColor: draft.accentColor,
         secondaryColor: draft.secondaryColor,
+        logoFondoActivo: draft.logoFondoActivo,
+        logoFondoColor: draft.logoFondoColor,
         logo: draft.logo,
         logoPng: draft.logoPng,
       });
@@ -149,10 +162,34 @@ export default function InstitucionBrandingPage() {
     }
   }
 
+  const logoUrlForContrast = draft?.logoPreviewUrl
+    ?? (detail?.branding?.logoAssetId ? `/api/public/branding-assets/${detail.branding.logoAssetId}` : null);
+
+  useEffect(() => {
+    if (!draft || draft.logoFondoActivo || !logoUrlForContrast) {
+      setContrastWarning(false);
+      return;
+    }
+    let cancelled = false;
+    sampleLogoLowContrastRatio(logoUrlForContrast, draft.primaryColor).then((ratio) => {
+      if (cancelled) return;
+      setContrastWarning(ratio !== null && hasLowContrast(ratio));
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft?.logoFondoActivo, draft?.primaryColor, logoUrlForContrast]);
+
   if (!detail || !draft) return <p className="text-sm text-[var(--cf-gris-texto)]">Cargando…</p>;
 
   const hasChanges = detail.branding
-    ? draft.primaryColor !== detail.branding.primaryColor || draft.accentColor !== detail.branding.accentColor || draft.secondaryColor !== detail.branding.secondaryColor || draft.logo !== null
+    ? draft.primaryColor !== detail.branding.primaryColor
+      || draft.accentColor !== detail.branding.accentColor
+      || draft.secondaryColor !== detail.branding.secondaryColor
+      || draft.logoFondoActivo !== detail.branding.logoFondoActivo
+      || draft.logoFondoColor !== detail.branding.logoFondoColor
+      || draft.logo !== null
     : true;
 
   return (
@@ -217,6 +254,29 @@ export default function InstitucionBrandingPage() {
               </button>
             )}
           </div>
+          <div>
+            <label className="flex items-center gap-2 text-sm font-medium">
+              <input
+                type="checkbox"
+                checked={draft.logoFondoActivo}
+                onChange={(e) => setDraft((d) => (d ? { ...d, logoFondoActivo: e.target.checked } : d))}
+                className="h-4 w-4 rounded border-[var(--cf-borde)]"
+              />
+              Fondo detrás del logo
+            </label>
+            <input
+              type="color"
+              value={draft.logoFondoColor}
+              onChange={(e) => setDraft((d) => (d ? { ...d, logoFondoColor: e.target.value } : d))}
+              disabled={!draft.logoFondoActivo}
+              className="mt-1 h-10 w-full rounded-md border border-[var(--cf-borde)] disabled:opacity-50"
+            />
+            {contrastWarning && (
+              <p className="mt-2 rounded-md bg-amber-50 p-2 text-xs text-amber-800">
+                El logo tiene poco contraste con el color principal. Considera activar el fondo detrás del logo.
+              </p>
+            )}
+          </div>
           <div className="flex gap-2">
             <button
               type="button"
@@ -254,10 +314,18 @@ export default function InstitucionBrandingPage() {
             className={`flex items-center gap-3 rounded-md p-4 text-white ${surface === "movil" ? "h-40 w-40 flex-col justify-center rounded-3xl mx-auto" : "h-20"}`}
             style={{ backgroundColor: draft.primaryColor }}
           >
-            {draft.logoPreviewUrl && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={draft.logoPreviewUrl} alt="Logo" className="h-8 w-8 rounded object-contain bg-[var(--cf-superficie)] p-1" />
-            )}
+            {/* Mismo componente que el navbar real (BrandedLogo): sin el recuadro
+                blanco fijo que tenía antes esta vista previa, para que no pueda
+                divergir de lo que ven los usuarios reales. */}
+            <BrandedLogo
+              logoUrl={logoUrlForContrast}
+              displayName={draft.nombre}
+              fondoActivo={draft.logoFondoActivo}
+              fondoColor={draft.logoFondoColor}
+              imageClassName="h-8 w-auto"
+              fallbackClassName="flex h-8 w-8 items-center justify-center rounded-full bg-white text-sm font-bold text-[var(--brand-primary)]"
+              plain
+            />
             <span className="rounded px-2 py-1 text-xs font-medium" style={{ backgroundColor: draft.accentColor }}>
               {draft.nombre}
             </span>

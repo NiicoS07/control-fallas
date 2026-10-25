@@ -47,6 +47,16 @@ export function validateHexColor(value: unknown, field: string): string {
   return value;
 }
 
+/** Parsea un booleano de FormData ("true"/"false"); ausente o vacío cae al valor por defecto. */
+export function parseBooleanFormField(value: unknown, field: string, fallback: boolean): boolean {
+  if (value === null || value === undefined) return fallback;
+  const str = String(value).trim().toLowerCase();
+  if (str === '') return fallback;
+  if (str === 'true') return true;
+  if (str === 'false') return false;
+  throw new ApiError(400, 'BAD_REQUEST', `${field} debe ser true o false`);
+}
+
 export function validateExpectedBrandingVersion(value: unknown): number | null {
   if (value === null || value === undefined) return null;
   if (typeof value === 'string' && /^\d+$/.test(value)) return Number(value);
@@ -125,6 +135,8 @@ export function canonicalBrandingBody(input: {
   primaryColor: string;
   accentColor: string;
   secondaryColor: string;
+  logoFondoActivo: boolean;
+  logoFondoColor: string;
   logoSha256: string | null;
   logoPngSha256: string | null;
 }) {
@@ -133,6 +145,8 @@ export function canonicalBrandingBody(input: {
     primaryColor: input.primaryColor,
     accentColor: input.accentColor,
     secondaryColor: input.secondaryColor,
+    logoFondoActivo: input.logoFondoActivo,
+    logoFondoColor: input.logoFondoColor,
     logoSha256: input.logoSha256,
     logoPngSha256: input.logoPngSha256,
   };
@@ -144,6 +158,8 @@ export type PublishBrandingInput = {
   primaryColor: string;
   accentColor: string;
   secondaryColor: string;
+  logoFondoActivo: boolean;
+  logoFondoColor: string;
   logo: ValidatedLogo | null;
   /// Variante PNG rasterizada en el navegador. Requerida por la ruta cuando
   /// `logo` no es ya PNG; también puede venir sola (sin `logo`) para generar
@@ -224,6 +240,8 @@ export async function publishBranding(
       primaryColor: existing.primaryColor,
       accentColor: existing.accentColor,
       secondaryColor: existing.secondaryColor,
+      logoFondoActivo: existing.logoFondoActivo,
+      logoFondoColor: existing.logoFondoColor,
       logoSha256: await resolveSha256(existing.logoAssetId),
       logoPngSha256: await resolveSha256(existing.logoPngAssetId),
       version: existing.version,
@@ -237,6 +255,8 @@ export async function publishBranding(
       primaryColor: input.primaryColor,
       accentColor: input.accentColor,
       secondaryColor: input.secondaryColor,
+      logoFondoActivo: input.logoFondoActivo,
+      logoFondoColor: input.logoFondoColor,
       logoAssetId,
       logoPngAssetId,
       version: 1,
@@ -245,6 +265,8 @@ export async function publishBranding(
       primaryColor: input.primaryColor,
       accentColor: input.accentColor,
       secondaryColor: input.secondaryColor,
+      logoFondoActivo: input.logoFondoActivo,
+      logoFondoColor: input.logoFondoColor,
       logoAssetId,
       logoPngAssetId,
       version: { increment: 1 },
@@ -255,6 +277,8 @@ export async function publishBranding(
     primaryColor: saved.primaryColor,
     accentColor: saved.accentColor,
     secondaryColor: saved.secondaryColor,
+    logoFondoActivo: saved.logoFondoActivo,
+    logoFondoColor: saved.logoFondoColor,
     logoSha256: input.logo?.sha256 ?? beforeSnapshot?.logoSha256 ?? null,
     logoPngSha256: input.logoPng?.sha256 ?? (input.logo?.mimeType === 'image/png' ? input.logo.sha256 : null) ?? beforeSnapshot?.logoPngSha256 ?? null,
     version: saved.version,

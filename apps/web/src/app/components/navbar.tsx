@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { useSession, signOut } from "next-auth/react";
 import { usePathname } from "next/navigation";
-import Image from "next/image";
+import { BrandedLogo } from "@/components/branding/BrandedLogo";
 import {
   Home,
   Activity,
@@ -101,20 +101,14 @@ export default function Navbar() {
             href="/inicio"
             className="flex items-center space-x-3 rtl:space-x-reverse"
           >
-            {branding.logoUrl ? (
-              <Image
-                src={branding.logoUrl}
-                unoptimized // el logo puede ser SVG; el optimizador de next/image no lo acepta
-                alt={`Logo ${branding.displayName}`}
-                width={512}
-                height={512}
-                className="h-8 w-auto"
-              />
-            ) : (
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-sm font-bold text-[var(--brand-primary)]">
-                {branding.displayName.charAt(0).toUpperCase()}
-              </span>
-            )}
+            <BrandedLogo
+              logoUrl={branding.logoUrl}
+              displayName={branding.displayName}
+              fondoActivo={branding.logoFondoActivo}
+              fondoColor={branding.logoFondoColor}
+              imageClassName="h-8 w-auto"
+              fallbackClassName="flex h-8 w-8 items-center justify-center rounded-full bg-white text-sm font-bold text-[var(--brand-primary)]"
+            />
           </a>
 
           {/* CONTROLES DERECHA */}

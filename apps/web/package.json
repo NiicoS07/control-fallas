@@ -44,7 +44,8 @@
     "test:realtime-scope-join-tracker": "cross-env NODE_ENV=test tsx --test tests/realtime-scope-join-tracker.test.ts",
     "test:ticket-events-broadcast": "cross-env NODE_ENV=test tsx --test tests/ticket-events-broadcast.test.ts",
     "test:ticket-realtime-refetch": "cross-env NODE_ENV=test tsx --test tests/ticket-realtime-refetch.test.ts",
-    "test:ticket-comentarios-get": "cross-env NODE_ENV=test tsx --test tests/ticket-comentarios-get-integration.test.ts"
+    "test:ticket-comentarios-get": "cross-env NODE_ENV=test tsx --test tests/ticket-comentarios-get-integration.test.ts",
+    "test:logo-contrast": "cross-env NODE_ENV=test tsx --test tests/logo-contrast.test.ts"
   },
   "prisma": {
     "seed": "tsx ../../prisma/seed.ts"

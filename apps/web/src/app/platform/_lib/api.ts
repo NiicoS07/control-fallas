@@ -65,6 +65,8 @@ export async function publishBranding(id: string, input: {
   primaryColor: string;
   accentColor: string;
   secondaryColor: string;
+  logoFondoActivo: boolean;
+  logoFondoColor: string;
   logo: File | null;
   logoPng?: File | null;
 }) {
@@ -73,10 +75,13 @@ export async function publishBranding(id: string, input: {
   form.set('primaryColor', input.primaryColor);
   form.set('accentColor', input.accentColor);
   form.set('secondaryColor', input.secondaryColor);
+  form.set('logoFondoActivo', String(input.logoFondoActivo));
+  form.set('logoFondoColor', input.logoFondoColor);
   if (input.logo) form.set('logo', input.logo);
   if (input.logoPng) form.set('logoPng', input.logoPng);
   return apiJson<{
     tenantId: string; version: number; primaryColor: string; accentColor: string; secondaryColor: string;
+    logoFondoActivo: boolean; logoFondoColor: string;
     logoAssetId: string | null; logoPngAssetId: string | null;
   }>(
     `/api/platform/institutions/${id}/branding`,

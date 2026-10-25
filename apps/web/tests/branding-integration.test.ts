@@ -119,6 +119,8 @@ test('publish/dedupe/version-conflict/oversize/svg-sanitization/secondary-color 
     const created = await createResponse.json();
     assert.equal(created.data.version, 1);
     assert.equal(created.data.secondaryColor, '#112233', 'sin secondaryColor, por defecto igual al primario');
+    assert.equal(created.data.logoFondoActivo, false, 'sin logoFondoActivo, por defecto apagado');
+    assert.equal(created.data.logoFondoColor, '#FFFFFF', 'sin logoFondoColor, por defecto blanco');
     assert.ok(created.data.logoAssetId);
     const firstAssetId = created.data.logoAssetId;
 
@@ -200,6 +202,105 @@ test('publish/dedupe/version-conflict/oversize/svg-sanitization/secondary-color 
   }
 });
 
+test('fondo del logo (ticket fondo-logo-branding): valida el hex, guarda con el draft/publish y respeta el CAS', async () => {
+  const suffix = `${Date.now()}-${process.pid}`;
+  const { token } = await createSuperadmin(suffix);
+  const tenant = await prisma.tenant.create({
+    data: { status: TenantStatus.ACTIVE, slug: `fondo-logo-${suffix}`, nombre: `Fondo logo tenant ${suffix}` },
+  });
+
+  try {
+    // Hex inválido para logoFondoColor se rechaza igual que los otros colores.
+    const invalidForm = new FormData();
+    invalidForm.set('expectedBrandingVersion', '');
+    invalidForm.set('primaryColor', '#111111');
+    invalidForm.set('accentColor', '#222222');
+    invalidForm.set('logoFondoActivo', 'true');
+    invalidForm.set('logoFondoColor', 'not-a-hex');
+    const invalidResponse = await publishBrandingRoute(publishRequest(tenant.id, token, invalidForm), { params: Promise.resolve({ id: tenant.id }) });
+    assert.equal(invalidResponse.status, 400);
+
+    // Valor no booleano para logoFondoActivo se rechaza.
+    const invalidBoolForm = new FormData();
+    invalidBoolForm.set('expectedBrandingVersion', '');
+    invalidBoolForm.set('primaryColor', '#111111');
+    invalidBoolForm.set('accentColor', '#222222');
+    invalidBoolForm.set('logoFondoActivo', 'si');
+    const invalidBoolResponse = await publishBrandingRoute(publishRequest(tenant.id, token, invalidBoolForm), { params: Promise.resolve({ id: tenant.id }) });
+    assert.equal(invalidBoolResponse.status, 400);
+
+    // Publica con el fondo encendido y un color propio: se guarda igual que los demás campos, con su CAS.
+    const onForm = new FormData();
+    onForm.set('expectedBrandingVersion', '');
+    onForm.set('primaryColor', '#DC2626');
+    onForm.set('accentColor', '#1F2937');
+    onForm.set('logoFondoActivo', 'true');
+    onForm.set('logoFondoColor', '#F8FAFC');
+    const onResponse = await publishBrandingRoute(publishRequest(tenant.id, token, onForm), { params: Promise.resolve({ id: tenant.id }) });
+    assert.equal(onResponse.status, 200);
+    const onSaved = await onResponse.json();
+    assert.equal(onSaved.data.version, 1);
+    assert.equal(onSaved.data.logoFondoActivo, true);
+    assert.equal(onSaved.data.logoFondoColor, '#F8FAFC');
+
+    // CAS por versión: una version vieja se rechaza igual que para los otros campos.
+    const staleForm = new FormData();
+    staleForm.set('expectedBrandingVersion', '');
+    staleForm.set('primaryColor', '#000000');
+    staleForm.set('accentColor', '#ffffff');
+    staleForm.set('logoFondoActivo', 'false');
+    const staleResponse = await publishBrandingRoute(publishRequest(tenant.id, token, staleForm), { params: Promise.resolve({ id: tenant.id }) });
+    assert.equal(staleResponse.status, 409);
+
+    // Republicar con la version correcta y el fondo apagado: respeta el CAS y persiste el cambio.
+    const offForm = new FormData();
+    offForm.set('expectedBrandingVersion', '1');
+    offForm.set('primaryColor', '#DC2626');
+    offForm.set('accentColor', '#1F2937');
+    offForm.set('logoFondoActivo', 'false');
+    const offResponse = await publishBrandingRoute(publishRequest(tenant.id, token, offForm), { params: Promise.resolve({ id: tenant.id }) });
+    assert.equal(offResponse.status, 200);
+    const offSaved = await offResponse.json();
+    assert.equal(offSaved.data.version, 2);
+    assert.equal(offSaved.data.logoFondoActivo, false);
+    assert.equal(offSaved.data.logoFondoColor, '#FFFFFF', 'sin logoFondoColor, por defecto blanco');
+
+    const auditLog = await prisma.platformAuditLog.findFirstOrThrow({ where: { tenantId: tenant.id }, orderBy: { createdAt: 'desc' } });
+    const after = auditLog.afterSnapshot as Record<string, unknown>;
+    assert.equal(after.logoFondoActivo, false, 'el audit log debe reflejar el fondo');
+  } finally {
+    await prisma.platformAuditLog.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.tenantBranding.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.tenantBrandingAsset.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.tenant.delete({ where: { id: tenant.id } });
+    await prisma.usuario.deleteMany({ where: { email: `superadmin-${suffix}@example.test` } });
+  }
+});
+
+test('fondo del logo: una institución publicada antes de este ticket (sin los campos) sigue funcionando igual, con el fondo apagado', async () => {
+  const suffix = `${Date.now()}-${process.pid}`;
+  // Simula una fila insertada antes de que existieran estas columnas: nunca pasa
+  // por la ruta (que siempre las setea), así que se crea directo con Prisma
+  // omitiéndolas — toma los defaults de la migración aditiva.
+  const tenant = await prisma.tenant.create({
+    data: { status: TenantStatus.ACTIVE, slug: `legacy-fondo-${suffix}`, nombre: `Legacy fondo ${suffix}` },
+  });
+  await prisma.tenantBranding.create({
+    data: { tenantId: tenant.id, primaryColor: '#DC2626', accentColor: '#1F2937', secondaryColor: '#DC2626' },
+  });
+
+  try {
+    const response = await publicBrandingRoute(new NextRequest(`http://localhost/api/public/institutions/${tenant.slug}/branding`), { params: Promise.resolve({ slug: tenant.slug }) });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.data.logoFondoActivo, false);
+    assert.equal(body.data.logoFondoColor, '#FFFFFF');
+  } finally {
+    await prisma.tenantBranding.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.tenant.delete({ where: { id: tenant.id } });
+  }
+});
+
 test('public branding endpoint: ACTIVE/SUSPENDED expose branding, PREPARATION/ARCHIVED 404, ETag/304', async () => {
   const suffix = `${Date.now()}-${process.pid}`;
   const logoBytes = solidColorPng1x1(50, 60, 70);
@@ -211,7 +312,7 @@ test('public branding endpoint: ACTIVE/SUSPENDED expose branding, PREPARATION/AR
         data: { tenantId: tenant.id, sha256: `sha-${tenant.id}`, mimeType: 'image/png', bytes: new Uint8Array(logoBytes), byteLength: logoBytes.length },
       });
       await prisma.tenantBranding.create({
-        data: { tenantId: tenant.id, primaryColor: '#DC2626', accentColor: '#1F2937', secondaryColor: '#DC2626', logoAssetId: asset.id },
+        data: { tenantId: tenant.id, primaryColor: '#DC2626', accentColor: '#1F2937', secondaryColor: '#DC2626', logoFondoActivo: true, logoFondoColor: '#FFFFFF', logoAssetId: asset.id },
       });
     }
     return tenant;
@@ -230,6 +331,8 @@ test('public branding endpoint: ACTIVE/SUSPENDED expose branding, PREPARATION/AR
     assert.equal(activeBody.data.schemaVersion, 1);
     assert.equal(activeBody.data.brandingVersion, 1);
     assert.ok(activeBody.data.logoUrl?.startsWith('/api/public/branding-assets/'));
+    assert.equal(activeBody.data.logoFondoActivo, true);
+    assert.equal(activeBody.data.logoFondoColor, '#FFFFFF');
     assert.equal(activeBody.data.tenantId, undefined);
     const etag = activeResponse.headers.get('etag');
     assert.equal(etag, '"branding-1"');

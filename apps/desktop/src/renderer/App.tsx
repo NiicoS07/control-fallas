@@ -8,6 +8,8 @@ export interface Branding {
   primaryColor?: string | null;
   accentColor?: string | null;
   logoUrl?: string | null;
+  logoFondoActivo?: boolean;
+  logoFondoColor?: string | null;
   offline?: boolean;
   stale?: boolean;
 }

@@ -140,6 +140,8 @@ export default function NewInstitutionWizardPage() {
         primaryColor: draft.primaryColor,
         accentColor: draft.accentColor,
         secondaryColor: draft.secondaryColor,
+        logoFondoActivo: false,
+        logoFondoColor: "#FFFFFF",
         logo: draft.logo,
       });
       setDraft((d) => ({ ...d, brandingVersion: saved.version, logo: null }));
