@@ -7,7 +7,7 @@ const { decode } = require('next-auth/jwt');
 const { decryptPushToken, hasFcmCredentials, sendFcmDataOnly } = require('./fcm');
 
 const prisma = new PrismaClient();
-const port = Number(process.env.WS_PORT || 3001);
+const port = Number(process.env.WS_PORT || 3002);
 const leaseMs = 15_000;
 const nonceTtlMs = 10 * 60_000;
 const maxBody = 256 * 1024;
