@@ -27,6 +27,20 @@ test('preload exposes only the closed controlFallas bridge', () => {
   assert.match(preload, /onSessionRevoked/);
 });
 
+test('la lista cerrada de operaciones incluye la configuración del servidor', () => {
+  const preload = readFileSync(path.join(root, 'src/main/preload.ts'), 'utf8');
+  const [, operationsLiteral] = preload.match(/const operations = new Set\((\[[^\]]*\])\)/) || [];
+  assert.ok(operationsLiteral, 'no se encontró la lista cerrada de operaciones en preload.ts');
+  const operations = JSON.parse(operationsLiteral.replace(/'/g, '"'));
+  for (const operationId of ['config.server.get', 'config.server.check', 'config.server.set']) {
+    assert.ok(operations.includes(operationId), `falta ${operationId} en la lista cerrada`);
+  }
+  const main = readFileSync(path.join(root, 'src/main/main.ts'), 'utf8');
+  for (const operationId of operations) {
+    assert.match(main, new RegExp(`operationId === '${operationId.replace(/\./g, '\\.')}'|'${operationId.replace(/\./g, '\\.')}':`), `${operationId} no está implementado en main.ts`);
+  }
+});
+
 test('main owns encrypted session and Socket lifecycle', () => {
   const main = readFileSync(path.join(root, 'src/main/main.ts'), 'utf8');
   assert.match(main, /safeStorage\.encryptString/);

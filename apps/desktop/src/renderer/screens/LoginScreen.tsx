@@ -1,6 +1,7 @@
-﻿import React, { useState } from 'react';
-import { Eye, EyeOff, LogIn } from 'lucide-react';
+﻿import React, { useEffect, useState } from 'react';
+import { Eye, EyeOff, LogIn, Settings } from 'lucide-react';
 import ControlFallasSymbol from '../components/ControlFallasSymbol';
+import ServerConfigModal, { type ServerConfigSnapshot } from '../components/ServerConfigModal';
 import { invoke } from '../lib/ipc';
 import type { Branding } from '../App';
 
@@ -22,6 +23,14 @@ function LoginScreen({ onLogin, notice, branding }: LoginScreenProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [serverUrl, setServerUrl] = useState<string | null>(null);
+  const [showServerConfig, setShowServerConfig] = useState(false);
+
+  useEffect(() => {
+    invoke<ServerConfigSnapshot>('config.server.get')
+      .then(snapshot => setServerUrl(snapshot.url))
+      .catch(() => setServerUrl(null));
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -52,6 +61,15 @@ function LoginScreen({ onLogin, notice, branding }: LoginScreenProps) {
         <div className="pointer-events-none absolute -top-28 left-1/4 h-96 w-96 rounded-full bg-[#9CC3F5]/25 blur-3xl" />
         <div className="pointer-events-none absolute bottom-[-20%] right-1/5 h-[28rem] w-[28rem] rounded-full bg-[#2F5FB8]/10 blur-3xl" />
       </div>
+
+      <button
+        type="button"
+        onClick={() => setShowServerConfig(true)}
+        className="absolute right-6 top-6 z-20 inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white/80 px-3 py-2 text-xs font-semibold text-gray-600 shadow-sm transition hover:border-gray-300 hover:text-gray-800"
+      >
+        <Settings className="h-4 w-4" />
+        Servidor
+      </button>
 
       <div className="relative z-10 mx-auto flex min-h-screen w-full max-w-6xl flex-col items-center justify-center px-6 py-16">
 
@@ -181,7 +199,7 @@ function LoginScreen({ onLogin, notice, branding }: LoginScreenProps) {
             </form>
 
             <div className="mt-6 rounded-2xl border border-gray-200/80 bg-gray-50 px-4 py-3 text-xs text-gray-500 shadow-sm">
-              Servidor institucional: <span className="font-mono text-gray-700">control-fallas.dev</span>
+              Servidor actual: <span className="font-mono text-gray-700">{serverUrl || 'cargando...'}</span>
             </div>
           </div>
         </div>
@@ -191,6 +209,12 @@ function LoginScreen({ onLogin, notice, branding }: LoginScreenProps) {
         </p>
       </div>
 
+      {showServerConfig && (
+        <ServerConfigModal
+          onClose={() => setShowServerConfig(false)}
+          onSaved={(snapshot) => setServerUrl(snapshot.url)}
+        />
+      )}
     </section>
   );
 }

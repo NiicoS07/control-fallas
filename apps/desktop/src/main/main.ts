@@ -4,6 +4,7 @@ import Store from 'electron-store';
 import { io, Socket } from 'socket.io-client';
 import { randomUUID } from 'crypto';
 import * as dotenv from 'dotenv';
+import { PRESET_SERVERS, validateServerUrl } from './serverUrl';
 
 // The renderer bundle reads .env at webpack build time; the main process
 // only sees real OS environment variables unless it loads .env itself.
@@ -39,7 +40,9 @@ const allowedOperations: Record<string, { method: string; path: (input: any) => 
   'realtime.config.get': { method: 'GET', path: () => '/api/realtime/config', auth: true },
 };
 
-function apiBase() { return String(process.env.CONTROL_FALLAS_API_URL || (app.isPackaged ? 'https://control-fallas.dev' : 'http://localhost:3000')).replace(/\/$/, ''); }
+function defaultApiBase() { return String(process.env.CONTROL_FALLAS_API_URL || (app.isPackaged ? 'https://control-fallas.dev' : 'http://localhost:3000')).replace(/\/$/, ''); }
+function apiBase() { const saved = store.get('serverUrl') as string | undefined; return saved || defaultApiBase(); }
+function serverConfigSnapshot() { const saved = store.get('serverUrl') as string | undefined; return { url: saved || defaultApiBase(), isDefault: !saved, presets: PRESET_SERVERS }; }
 function writeSession(value: any) {
   const bytes = Buffer.from(JSON.stringify(value));
   if (!safeStorage.isEncryptionAvailable()) throw new Error('SECURE_STORAGE_UNAVAILABLE');
@@ -170,6 +173,47 @@ ipcMain.handle('control-fallas:invoke', async (_event, operationId: string, inpu
   if (operationId === 'auth.session') return session() ? (store.get('principal') || null) : null;
   if (operationId === 'realtime.status') return currentRealtimeStatus;
   if (operationId === 'tenant.branding.get') return brandingSnapshot();
+  if (operationId === 'config.server.get') {
+    if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).length !== 0) throw new Error('INVALID_INPUT');
+    return serverConfigSnapshot();
+  }
+  if (operationId === 'config.server.check') {
+    if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).length !== 1 || typeof input.url !== 'string') throw new Error('INVALID_INPUT');
+    const validation = validateServerUrl(input.url);
+    if (!validation.ok) return { status: 'error', error: validation.error };
+    const startedAt = Date.now();
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5000);
+    try {
+      const response = await fetch(`${validation.url}/api/health`, { signal: controller.signal });
+      if (!response.ok) return { status: 'error', error: 'UNHEALTHY' };
+      return { status: 'ok', latencyMs: Date.now() - startedAt };
+    } catch (error: any) {
+      return { status: 'error', error: error?.name === 'AbortError' ? 'TIMEOUT' : 'UNREACHABLE' };
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+  if (operationId === 'config.server.set') {
+    if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).length !== 1 || !('url' in input) || !(input.url === null || typeof input.url === 'string')) throw new Error('INVALID_INPUT');
+    if (typeof input.url === 'string') {
+      const validation = validateServerUrl(input.url);
+      if (!validation.ok) throw new Error(validation.error);
+      store.set('serverUrl', validation.url);
+    } else {
+      store.delete('serverUrl');
+    }
+    realtimeSocket?.disconnect();
+    realtimeSocket = null;
+    emitStatus('DISCONNECTED');
+    clearSession();
+    store.delete('brandingSnapshot');
+    store.delete('brandingEtag');
+    brandingOffline = false;
+    mainWindow?.webContents.send('control-fallas:branding-updated', brandingSnapshot());
+    mainWindow?.webContents.send('control-fallas:session-revoked', 'SERVER_CHANGED');
+    return serverConfigSnapshot();
+  }
   if (operationId === 'realtime.applied') {
     if (!input || typeof input.eventId !== 'string' || Object.keys(input).length !== 1) throw new Error('INVALID_INPUT');
     const pending = ((store.get('realtimePendingInvalidations') as Record<string, any> | undefined) || {});
