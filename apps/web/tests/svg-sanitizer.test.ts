@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 
 import { looksLikeSvg, sanitizeSvg, SvgSanitizeError } from '../src/lib/platform/svg-sanitizer';
@@ -49,4 +51,108 @@ test('looksLikeSvg distinguishes svg from other content', () => {
   assert.equal(looksLikeSvg(enc('<?xml version="1.0"?>\n<!-- x -->\n<svg viewBox="0 0 1 1"/>')), true);
   assert.equal(looksLikeSvg(enc('<html></html>')), false);
   assert.equal(looksLikeSvg(new Uint8Array([0x89, 0x50, 0x4e, 0x47])), false);
+});
+
+// --- `<style>` por clase (logo real de INACAP) ---
+
+const INACAP_FIXTURE_PATH = path.resolve(__dirname, './fixtures/logo-inacap-style-clases.svg');
+
+test('sanitizeSvg: inlinea una regla simple por clase del logo real de INACAP', () => {
+  const bytes = readFileSync(INACAP_FIXTURE_PATH);
+  const out = dec(sanitizeSvg(new Uint8Array(bytes)));
+  assert.match(out, /<polygon[^>]*style="fill:#e31c19"/);
+  assert.ok(!out.includes('<style'), `no debe quedar <style>: ${out}`);
+  assert.ok(!/\bclass=/.test(out), `no debe quedar class=: ${out}`);
+});
+
+test('sanitizeSvg: precedencia — ultima regla gana, inline y atributo de presentacion no se pisan, clase inexistente', () => {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><defs><style>
+    .a, .b { fill: #111111; stroke: #222222; }
+    .a { fill: #333333; }
+    .only-fill { fill: #999999; }
+  </style></defs>
+    <rect class="a b" width="1" height="1"/>
+    <rect class="only-fill" style="fill:#abcabc" width="1" height="1"/>
+    <rect class="only-fill" fill="#fedfed" width="1" height="1"/>
+    <rect class="does-not-exist" width="1" height="1"/>
+  </svg>`;
+  const out = dec(sanitizeSvg(enc(svg)));
+  // ".a" esta en dos reglas ("a, b" y luego "a" sola): para "fill" gana la ultima regla del
+  // stylesheet (#333333), sin importar el orden "a b" del atributo class; "stroke" solo lo
+  // fija la primera regla, asi que se conserva.
+  assert.match(out, /<rect width="1" height="1" style="fill:#333333;stroke:#222222"\/>/);
+  // style="" inline existente no se pisa: "only-fill" pone fill, pero ya hay uno inline.
+  assert.match(out, /<rect style="fill:#abcabc" width="1" height="1"\/>/);
+  // atributo de presentacion existente (fill=) no se pisa, y al quedar sin nada que agregar
+  // no se crea un style="" vacio.
+  assert.match(out, /<rect fill="#fedfed" width="1" height="1"\/>/);
+  assert.ok(!/<rect fill="#fedfed"[^/]*style=/.test(out), `no debe agregar style junto al fill existente: ${out}`);
+  // clase sin ninguna regla que la alcance: no agrega style.
+  assert.match(out, /<rect width="1" height="1"\/>/);
+  assert.ok(!out.includes('<style'));
+  assert.ok(!/\bclass=/.test(out));
+});
+
+test('sanitizeSvg: descarta selectores que no son una clase simple', () => {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><defs><style>
+    rect { fill: #111111; }
+    #ida { fill: #222222; }
+    .a rect { fill: #333333; }
+    * { fill: #444444; }
+    .a:hover { fill: #555555; }
+    .ok { fill: #666666; }
+  </style></defs><rect class="a ok" width="1" height="1"/></svg>`;
+  const out = dec(sanitizeSvg(enc(svg)));
+  assert.match(out, /style="fill:#666666"/, `solo .ok debe aplicar: ${out}`);
+  assert.ok(!out.includes('#111111') && !out.includes('#222222') && !out.includes('#333333') && !out.includes('#444444') && !out.includes('#555555'));
+});
+
+test('sanitizeSvg: ataques en reglas por clase quedan fuera', () => {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><defs><style>
+    @import url(https://evil.test/x.css);
+    @font-face { font-family: 'x'; src: url(https://evil.test/x.woff); }
+    @media screen { .cls-1 { fill: #000000; } }
+    .cls-1 { fill: url(javascript:alert(1)); stroke: expression(alert(1)); }
+    .cls-2 { behavior: url(evil.htc); -moz-binding: url(evil.xml#x); fill: #777777; }
+    .cls-3 { fill: \\6a avascript:alert(1); }
+  </style></defs>
+    <rect class="cls-1" width="1" height="1"/>
+    <rect class="cls-2" width="1" height="1"/>
+    <rect class="cls-3" width="1" height="1"/>
+  </svg>`;
+  const out = dec(sanitizeSvg(enc(svg)));
+  for (const forbidden of ['evil', 'javascript', 'expression', 'behavior', '-moz-binding', '\\6a', '@import', '@font-face', '@media', '<style']) {
+    assert.ok(!out.includes(forbidden), `no debe contener ${forbidden}: ${out}`);
+  }
+  // cls-2 descarta behavior/-moz-binding (no estan en la allowlist) pero conserva fill, que si lo esta.
+  assert.match(out, /<rect width="1" height="1" style="fill:#777777"\/>/);
+  // cls-1 y cls-3 no dejan ninguna declaracion segura: sin style.
+  assert.match(out, /<rect width="1" height="1"\/>/);
+});
+
+test('sanitizeSvg: </style><script> no sobrevive — el parser XML ya cierra la etiqueta', () => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><defs><style>.a{fill:#123456}</style><script>alert(1)</script></defs><rect class="a" width="1" height="1"/></svg>';
+  const out = dec(sanitizeSvg(enc(svg)));
+  assert.ok(!/script|alert/i.test(out), `no debe contener script/alert: ${out}`);
+  assert.match(out, /style="fill:#123456"/);
+});
+
+test('sanitizeSvg: limites contra abuso en <style> — texto gigante y demasiadas reglas/declaraciones', () => {
+  const hugeStyle = `.a{${'fill:#000000;'.repeat(60_000)}}`;
+  assert.throws(
+    () => sanitizeSvg(enc(`<svg xmlns="http://www.w3.org/2000/svg"><defs><style>${hugeStyle}</style></defs></svg>`)),
+    SvgSanitizeError,
+  );
+
+  const manyRules = Array.from({ length: 300 }, (_, i) => `.c${i}{fill:#000000}`).join('\n');
+  assert.throws(
+    () => sanitizeSvg(enc(`<svg xmlns="http://www.w3.org/2000/svg"><defs><style>${manyRules}</style></defs></svg>`)),
+    SvgSanitizeError,
+  );
+
+  const manyDeclarations = `.a{${Array.from({ length: 1500 }, (_, i) => `fill:#${(i % 10).toString().repeat(6)}`).join(';')}}`;
+  assert.throws(
+    () => sanitizeSvg(enc(`<svg xmlns="http://www.w3.org/2000/svg"><defs><style>${manyDeclarations}</style></defs></svg>`)),
+    SvgSanitizeError,
+  );
 });

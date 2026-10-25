@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 
 import { sanitizeSvgFileForRaster } from '../src/app/platform/_lib/rasterize-logo';
@@ -34,6 +36,17 @@ test('sanitizeSvgFileForRaster: un SVG con <script> y <image> embebidos sale sin
 test('sanitizeSvgFileForRaster: un SVG invalido (DTD/entidades) se rechaza antes de llegar al canvas', async () => {
   const withDtd = '<!DOCTYPE svg [<!ENTITY x "y">]><svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>';
   await assert.rejects(() => sanitizeSvgFileForRaster(svgFile(withDtd)));
+});
+
+test('sanitizeSvgFileForRaster: el logo real de INACAP (clase + <style>) sale con el cuadrado rojo en linea', async () => {
+  const markup = readFileSync(path.resolve(__dirname, './fixtures/logo-inacap-style-clases.svg'), 'utf8');
+  const sanitized = await sanitizeSvgFileForRaster(svgFile(markup, 'logo-inacap-style-clases.svg'));
+  const text = await sanitized.text();
+  // Esto es lo que rasterizeLogoToPng dibuja en el canvas: si este SVG tiene el fill correcto en
+  // linea, el PNG resultante tiene el cuadrado rojo (ver el ticket svg-style-clases).
+  assert.match(text, /<polygon[^>]*style="fill:#e31c19"/);
+  assert.ok(!text.includes('<style'), `el SVG a rasterizar no debe tener <style>: ${text}`);
+  assert.ok(!/\bclass=/.test(text), `el SVG a rasterizar no debe tener class=: ${text}`);
 });
 
 test('sanitizeSvgFileForRaster: un archivo que no es SVG (PNG/WebP) se devuelve sin tocar', async () => {
