@@ -16,6 +16,7 @@ import 'theme/app_theme.dart';
 import 'services/notification_service.dart';
 import 'services/realtime_service.dart';
 import 'widgets/brand_logo.dart';
+import 'widgets/fps_overlay.dart';
 
 // NavigatorKey global para navegación desde notificaciones
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
@@ -106,7 +107,7 @@ class MyApp extends StatelessWidget {
                     accessibilityProvider.textScale,
                   ),
                 ),
-                child: child!,
+                child: FpsOverlay(child: child!),
               );
             },
           );
