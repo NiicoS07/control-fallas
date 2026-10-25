@@ -7,6 +7,8 @@ export type TenantBrandingView = {
   primaryColor: string;
   accentColor: string;
   secondaryColor: string;
+  logoFondoActivo: boolean;
+  logoFondoColor: string;
 };
 
 // Control de Fallas brand palette (identidad visual kit), used whenever no
@@ -18,4 +20,6 @@ export const DEFAULT_BRANDING: TenantBrandingView = {
   primaryColor: "#1D3A6B",
   accentColor: "#2F5FB8",
   secondaryColor: "#1D3A6B",
+  logoFondoActivo: false,
+  logoFondoColor: "#FFFFFF",
 };

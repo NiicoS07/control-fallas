@@ -495,6 +495,12 @@ model TenantBranding {
   /// al mismo asset que `logoAssetId` — no se duplica.
   logoPngAssetId String?
   logoPngAsset   TenantBrandingAsset? @relation("TenantBrandingLogoPng", fields: [tenantId, logoPngAssetId], references: [tenantId, id])
+  /// Recuadro redondeado detrás del logo (ticket fondo-logo-branding), para
+  /// cuando el logo se pierde contra el color principal. Apagado por
+  /// defecto: instituciones ya publicadas no cambian de aspecto.
+  logoFondoActivo Boolean @default(false)
+  /// Color del recuadro cuando `logoFondoActivo` está encendido.
+  logoFondoColor  String  @default("#FFFFFF")
   version      Int      @default(1)
   publishedAt  DateTime @default(now())
   updatedAt    DateTime @updatedAt

@@ -7,6 +7,7 @@ import { requireSuperadmin } from '@/lib/auth/superadmin';
 import { prisma } from '@/lib/prisma';
 import {
   canonicalBrandingBody,
+  parseBooleanFormField,
   publishBranding,
   validateExpectedBrandingVersion,
   validateHexColor,
@@ -38,6 +39,12 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     const secondaryColor = secondaryRaw === null || String(secondaryRaw).trim() === ''
       ? primaryColor
       : validateHexColor(secondaryRaw, 'secondaryColor');
+
+    const logoFondoActivo = parseBooleanFormField(form.get('logoFondoActivo'), 'logoFondoActivo', false);
+    const logoFondoColorRaw = form.get('logoFondoColor');
+    const logoFondoColor = logoFondoColorRaw === null || String(logoFondoColorRaw).trim() === ''
+      ? '#FFFFFF'
+      : validateHexColor(logoFondoColorRaw, 'logoFondoColor');
 
     const logoField = form.get('logo');
     const logo = logoField instanceof File && logoField.size > 0
@@ -71,6 +78,8 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       primaryColor,
       accentColor,
       secondaryColor,
+      logoFondoActivo,
+      logoFondoColor,
       logoSha256: logo?.sha256 ?? null,
       logoPngSha256: logoPng?.sha256 ?? null,
     });
@@ -88,6 +97,8 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
           primaryColor,
           accentColor,
           secondaryColor,
+          logoFondoActivo,
+          logoFondoColor,
           logo,
           logoPng,
           actor: superadmin,

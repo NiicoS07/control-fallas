@@ -57,6 +57,8 @@ export type InstitutionDetail = {
     primaryColor: string;
     accentColor: string;
     secondaryColor: string;
+    logoFondoActivo: boolean;
+    logoFondoColor: string;
     logoAssetId: string | null;
     logoMimeType: string | null;
     logoPngAssetId: string | null;

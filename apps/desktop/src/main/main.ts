@@ -131,6 +131,8 @@ async function refreshBranding() {
       primaryColor: data.primaryColor,
       accentColor: data.accentColor,
       logoUrl: data.logoUrl ? `${apiBase()}${data.logoUrl}` : null,
+      logoFondoActivo: Boolean(data.logoFondoActivo),
+      logoFondoColor: data.logoFondoColor || '#FFFFFF',
       brandingVersion: data.brandingVersion,
     };
     store.set('brandingSnapshot', snapshot);

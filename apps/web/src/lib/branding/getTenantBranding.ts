@@ -10,6 +10,8 @@ export type TenantBranding = {
   primaryColor: string;
   accentColor: string;
   secondaryColor: string;
+  logoFondoActivo: boolean;
+  logoFondoColor: string;
   logoUrl: string | null;
 };
 
@@ -48,6 +50,8 @@ export async function fetchTenantBranding(slug: string): Promise<TenantBranding 
       primaryColor: data.primaryColor || DEFAULT_BRAND_PRIMARY,
       accentColor: data.accentColor || DEFAULT_BRAND_ACCENT,
       secondaryColor: data.secondaryColor || data.primaryColor || DEFAULT_BRANDING.secondaryColor,
+      logoFondoActivo: Boolean(data.logoFondoActivo),
+      logoFondoColor: data.logoFondoColor || DEFAULT_BRANDING.logoFondoColor,
       logoUrl: data.logoUrl ?? null,
     };
   } catch {
