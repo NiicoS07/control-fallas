@@ -154,7 +154,13 @@ export async function POST(req: NextRequest) {
           include: { itemsEquipo: true },
         });
         const updatedEquipment = [];
-        for (const item of equipment) {
+        // Bloquea los equipos siempre en el mismo orden (id ascendente), no en
+        // el orden que haya mandado el cliente ni el que devuelva el planner:
+        // dos credenciales del mismo espacio pueden reportar equipos
+        // solapados en orden distinto, y sin un orden fijo eso es un deadlock
+        // clasico (40P01) esperando a pasar bajo concurrencia.
+        const equipmentInLockOrder = [...equipment].sort((a, b) => a.id - b.id);
+        for (const item of equipmentInLockOrder) {
           const bumped = await tx.equipo.update({
             where: { tenantId_id: { tenantId: principal.tenantId, id: item.id }, version: item.version },
             data: { estadoTecnico: 'FALLA_REPORTADA', version: { increment: 1 } },

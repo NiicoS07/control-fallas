@@ -27,6 +27,28 @@ const PRIORIDADES: Array<{ value: Prioridad; label: string }> = [
   { value: 'ALTA', label: 'Alta' },
 ];
 
+// El puente IPC (preload -> ipcRenderer.invoke) no conserva las propiedades
+// extra del Error que lanza el main process (status/payload se pierden al
+// cruzar a Electron), asi que aqui solo llega el `code` crudo de la API como
+// `err.message` ("WRITE_CONFLICT", "CONFLICT", etc.), no el mensaje en
+// español del body. Se traducen los codigos que puede devolver ticket.create
+// bajo contencion (ticket deadlock-crear-ticket): el docente nunca debe ver
+// el codigo tecnico.
+function mensajeErrorCrearTicket(code: string | undefined): string {
+  switch (code) {
+    case 'WRITE_CONFLICT':
+      return 'El servidor está recibiendo muchos reportes a la vez. Espera unos segundos y vuelve a enviarlo.';
+    case 'CONFLICT':
+      return 'Uno de los equipos seleccionados ya tiene un reporte activo. Actualiza la lista e inténtalo de nuevo.';
+    default:
+      // Cualquier otro codigo (BAD_REQUEST, NOT_FOUND, FORBIDDEN, etc.) no
+      // tiene traduccion propia: se mantiene el texto generico, pero sin
+      // perder el codigo crudo, que antes de esta traduccion era lo unico
+      // que soporte/debugging podia ver.
+      return code ? `Error al enviar el reporte (${code})` : 'Error al enviar el reporte';
+  }
+}
+
 interface Equipo {
   id: number;
   codigoQR?: string;
@@ -169,7 +191,7 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, tiposFallaCache = 
         onClose();
       } catch (err: any) {
         console.error('Error al enviar reporte:', err);
-        setError(err.message || 'Error al enviar el reporte');
+        setError(mensajeErrorCrearTicket(err?.message));
       } finally {
         setSubmitting(false);
       }
@@ -192,7 +214,7 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, tiposFallaCache = 
         onClose();
       } catch (err: any) {
         console.error('Error al enviar reporte:', err);
-        setError(err.message || 'Error al enviar el reporte');
+        setError(mensajeErrorCrearTicket(err?.message));
       } finally {
         setSubmitting(false);
       }

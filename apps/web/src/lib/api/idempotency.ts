@@ -13,6 +13,107 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3
 const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 const CLAIM_LEASE_MS = 30 * 1000;
 
+// Reintento de la transaccion Serializable ante contencion real. Backoff
+// exponencial con jitter total para romper el efecto manada: sin esto, varios
+// comandos que chocan en el mismo commit vuelven a chocar en el reintento
+// inmediato siguiente porque reintentan todos a la vez. Diagnosticado
+// reproduciendo N creaciones de ticket simultaneas: a escala chica, contra un
+// Postgres efimero con log_lock_waits, el log mostro "could not serialize
+// access due to read/write dependencies" (40001/P2034, no un deadlock
+// clasico) -- cada ticket.create escribe EventDelivery en los mismos destinos
+// compartidos del tenant (role:admin, role:support, tickets:list), asi que
+// bajo Serializable cualquier par de creaciones concurrentes en el mismo
+// tenant puede chocar ahi aunque sus equipos no se toquen. A la escala real
+// de la prueba de carga (100 credenciales, next start en produccion, CPU
+// compartida) aparecio ademas un segundo modo: un intento individual puede
+// superar el timeout de transaccion interactiva de Prisma (5000ms por
+// defecto) bajo contencion sostenida, y eso se reporta como P2028
+// (TransactionManagerError: "Transaction already closed: ... cannot be
+// executed on an expired transaction"), una clase de error distinta de
+// PrismaClientKnownRequestError que el filtro original (solo P2034) dejaba
+// pasar crudo. Reintentarlo es seguro: Prisma hace rollback completo de la
+// transaccion expirada antes de reportar el error, nunca deja nada a medio
+// commitear. En la prueba de carga de pico (100 credenciales) esto se vio
+// como 43% de 500 en ticket.create. 12 intentos resuelven la gran mayoria; lo
+// que sigue chocando tras agotarlos cae a un 503 limpio (ver mas abajo),
+// nunca a un 500.
+//
+// Esta politica es global por defecto, pero algunas rutas no encajan: hacen
+// trabajo secuencial inherentemente lento dentro del mismo `tx` (clonar un
+// catalogo fila por fila para remapear FKs, emitir cientos de DomainEvent de
+// una creacion por lote) que puede acercarse o superar el timeout de
+// transaccion de Prisma **sin que haya ninguna contencion real que resolver
+// reintentando**. Para esas rutas, `IdempotentCommandInput.retryPolicy`
+// permite subir `txTimeoutMs` (la operacion simplemente necesita mas tiempo)
+// y desactivar `retryOnTxTimeout` (reintentar un P2028 asi solo duplica el
+// costo sin cambiar el resultado: la segunda pasada vuelve a tardar lo mismo
+// haciendo el mismo trabajo desde cero). Ver platform/institutions/[id]/
+// activate/route.ts y equipos_api/lote/route.ts.
+const DEFAULT_RETRY_ATTEMPTS = 12;
+const RETRY_BACKOFF_BASE_MS = 25;
+const RETRY_BACKOFF_CAP_MS = 800;
+const DEFAULT_RETRY_WALL_CLOCK_BUDGET_MS = 6_000;
+// Mismo valor que Prisma usa por defecto cuando no se pasa `timeout`
+// explicito a `$transaction`; se nombra aqui para que quede expuesto como
+// parte de la politica configurable en vez de un default implicito del motor.
+const DEFAULT_TX_TIMEOUT_MS = 5_000;
+
+export type RetryPolicy = {
+  /** Tope de intentos de la transaccion completa (claim + commando + outbox). */
+  maxAttempts?: number;
+  /**
+   * Tope de tiempo total ya gastado reintentando, ademas del tope de
+   * intentos: un solo ciclo P2028 puede costar por si solo el timeout
+   * completo de la transaccion, asi que el conteo de intentos no basta para
+   * acotar la latencia si varios ciclos caros se encadenan.
+   */
+  wallClockBudgetMs?: number;
+  /** `timeout` que recibe `prisma.$transaction` (ms de pared por intento). */
+  txTimeoutMs?: number;
+  /**
+   * Si una ruta sabe que su propio trabajo (no la contencion con otros
+   * requests) puede agotar `txTimeoutMs`, debe poner esto en `false`: un
+   * P2028 ahi no es "intenta de nuevo", es "esta operacion necesita mas
+   * `txTimeoutMs`". Reintentarlo solo repite el mismo trabajo lento desde
+   * cero. Default `true` (el caso comun: P2028 bajo contencion real).
+   */
+  retryOnTxTimeout?: boolean;
+};
+
+type ResolvedRetryPolicy = Required<RetryPolicy>;
+
+const DEFAULT_RETRY_POLICY: ResolvedRetryPolicy = {
+  maxAttempts: DEFAULT_RETRY_ATTEMPTS,
+  wallClockBudgetMs: DEFAULT_RETRY_WALL_CLOCK_BUDGET_MS,
+  txTimeoutMs: DEFAULT_TX_TIMEOUT_MS,
+  retryOnTxTimeout: true,
+};
+
+function resolveRetryPolicy(override?: RetryPolicy): ResolvedRetryPolicy {
+  return { ...DEFAULT_RETRY_POLICY, ...override };
+}
+
+type ErrorClassification = 'serialization_conflict' | 'tx_timeout' | 'pool_timeout' | 'unknown';
+
+function classifyPrismaError(error: unknown): ErrorClassification {
+  const code = (error as { code?: unknown } | null)?.code;
+  if (code === 'P2034') return 'serialization_conflict';
+  if (code === 'P2028') return 'tx_timeout';
+  // P2024: "This request could not be processed because the connection pool
+  // is exhausted" -- nunca se reintenta dentro del mismo request: presionar
+  // mas un pool ya agotado empeora las cosas, no las arregla.
+  if (code === 'P2024') return 'pool_timeout';
+  return 'unknown';
+}
+
+function retryBackoffMs(attempt: number): number {
+  return Math.random() * Math.min(RETRY_BACKOFF_CAP_MS, RETRY_BACKOFF_BASE_MS * 2 ** attempt);
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 type StoredHeaders = Record<string, string>;
 
 export function classifyIdempotencyRecord(
@@ -38,6 +139,8 @@ export type IdempotentCommandInput = {
   principalId: string;
   body: unknown;
   execute: (tx: Prisma.TransactionClient, context: CommandContext) => Promise<StoredHttpOutcome>;
+  /** Ver el comentario de `RetryPolicy` mas arriba. Omitido = politica por defecto. */
+  retryPolicy?: RetryPolicy;
 };
 
 export async function cleanupExpiredIdempotencyRecords(batchSize = 500): Promise<number> {
@@ -201,6 +304,8 @@ export async function withIdempotency(input: IdempotentCommandInput) {
     meta: createRequestMeta(claimed.requestId),
   };
 
+  const policy = resolveRetryPolicy(input.retryPolicy);
+
   const runTransaction = () => prisma.$transaction(
     async (tx) => {
       // Snapshot the actor before the domain command. Commands such as user or
@@ -253,20 +358,60 @@ export async function withIdempotency(input: IdempotentCommandInput) {
       });
       return result;
     },
-    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: policy.txTimeoutMs },
   );
 
   let outcome: StoredHttpOutcome | undefined;
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  const retryStartedAt = Date.now();
+  let lastAttemptDurationMs = 0;
+  for (let attempt = 0; attempt < policy.maxAttempts; attempt += 1) {
+    if (attempt > 0) {
+      // Revisa el presupuesto *antes* de lanzar el intento, no solo despues
+      // de que falle: si el ultimo intento ya costo tanto como lo que queda
+      // de presupuesto, lanzar otro igual de caro no va a alcanzar a
+      // terminar dentro de la ventana. Mejor no empezarlo.
+      const elapsed = Date.now() - retryStartedAt;
+      if (elapsed + lastAttemptDurationMs > policy.wallClockBudgetMs) break;
+    }
+    const attemptStartedAt = Date.now();
     try {
       outcome = await runTransaction();
       break;
     } catch (error) {
-      const retryable = error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034';
-      if (!retryable || attempt === 2) throw error;
+      lastAttemptDurationMs = Date.now() - attemptStartedAt;
+      const classification = classifyPrismaError(error);
+      const retryable = classification === 'serialization_conflict'
+        || (classification === 'tx_timeout' && policy.retryOnTxTimeout);
+      if (!retryable) {
+        // P2024 (pool agotado) y un P2028 que la ruta marco como "no es
+        // contencion, es trabajo lento" (retryOnTxTimeout: false) son
+        // errores reconocidos pero deliberadamente no se reintentan dentro
+        // del mismo request: caen directo al 503 limpio de abajo. Cualquier
+        // otro error sigue siendo crudo, sin cambios de comportamiento.
+        if (classification === 'unknown') throw error;
+        break;
+      }
+      if (attempt === policy.maxAttempts - 1) break;
+      await sleep(retryBackoffMs(attempt));
     }
   }
-  if (!outcome) throw new Error('El comando no produjo outcome');
+  if (!outcome) {
+    // Los reintentos se agotaron, o el error reconocido (P2024, o P2028 sin
+    // reintento) nunca se reintento. La transaccion nunca confirmo nada, asi
+    // que la clave no queda bloqueando un reintento inmediato: se libera el
+    // claim en vez de dejarlo IN_FLIGHT por el resto del lease.
+    await prisma.idempotencyRecord.delete({ where: { id: claimed.id } }).catch(() => {});
+    outcome = errorOutcome(
+      new ApiError(
+        503,
+        'WRITE_CONFLICT',
+        'El servidor esta bajo alta contencion de escritura, reintenta en un momento',
+        undefined,
+        { 'retry-after': '1' },
+      ),
+      context.meta,
+    );
+  }
 
   return responseFromOutcome(outcome);
 }

@@ -18,6 +18,14 @@ export async function POST(req: NextRequest) {
     authorize(principal, 'ADMIN', { tenantId });
     const body = await req.json().catch(() => ({}));
     return withIdempotency({ request: req, routeId: 'equipment.batchCreate', principalKind: PrincipalKind.USER, principalId: principal.id, body,
+      // cantidad llega hasta 500: emitDomainEvents hace un DomainEvent+N
+      // EventDelivery por equipo creado, secuencial (appendDomainEvents no
+      // batchea, necesita el eventId/orden de cada fila). Con el cupo maximo
+      // esto puede acercarse o superar el timeout de transaccion por defecto
+      // sin contencion real de por medio -- mismo caso que
+      // platform.tenant.activate (revisión fría del ticket
+      // deadlock-crear-ticket, hallazgo #1).
+      retryPolicy: { txTimeoutMs: 20_000, wallClockBudgetMs: 25_000, retryOnTxTimeout: false },
       execute: async (tx, context) => {
         if ('tenantId' in body || 'tenantSlug' in body) throw new ApiError(400, 'BAD_REQUEST', 'El tenant se deriva de la sesion');
         const tipoId = Number(body.tipoId); const cantidad = Number(body.cantidad);
