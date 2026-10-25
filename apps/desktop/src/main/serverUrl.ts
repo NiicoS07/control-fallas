@@ -46,3 +46,26 @@ export function validateServerUrl(input: string): ServerUrlValidation {
   if (parsed.protocol === 'http:' && !isPrivateOrLocalHost(parsed.hostname)) return { ok: false, error: 'HTTPS_REQUIRED' };
   return { ok: true, url: parsed.origin };
 }
+
+// Resolución del servidor activo. La URL guardada por el usuario gana sobre
+// la variable de entorno, que gana sobre el valor por defecto empaquetado.
+export type ServerUrlSource = 'saved' | 'env' | 'default';
+
+export interface ResolvedServerUrl {
+  url: string;
+  source: ServerUrlSource;
+}
+
+export interface ResolveServerUrlOptions {
+  saved?: string | null;
+  envUrl?: string | null;
+  packaged: boolean;
+}
+
+export function resolveServerUrl({ saved, envUrl, packaged }: ResolveServerUrlOptions): ResolvedServerUrl {
+  const savedTrimmed = saved?.trim();
+  if (savedTrimmed) return { url: savedTrimmed.replace(/\/$/, ''), source: 'saved' };
+  const envTrimmed = envUrl?.trim();
+  if (envTrimmed) return { url: envTrimmed.replace(/\/$/, ''), source: 'env' };
+  return { url: packaged ? 'https://control-fallas.dev' : 'http://localhost:3000', source: 'default' };
+}

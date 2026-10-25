@@ -4,7 +4,7 @@ import Store from 'electron-store';
 import { io, Socket } from 'socket.io-client';
 import { randomUUID } from 'crypto';
 import * as dotenv from 'dotenv';
-import { PRESET_SERVERS, validateServerUrl } from './serverUrl';
+import { PRESET_SERVERS, validateServerUrl, resolveServerUrl } from './serverUrl';
 
 // The renderer bundle reads .env at webpack build time; the main process
 // only sees real OS environment variables unless it loads .env itself.
@@ -40,9 +40,9 @@ const allowedOperations: Record<string, { method: string; path: (input: any) => 
   'realtime.config.get': { method: 'GET', path: () => '/api/realtime/config', auth: true },
 };
 
-function defaultApiBase() { return String(process.env.CONTROL_FALLAS_API_URL || (app.isPackaged ? 'https://control-fallas.dev' : 'http://localhost:3000')).replace(/\/$/, ''); }
-function apiBase() { const saved = store.get('serverUrl') as string | undefined; return saved || defaultApiBase(); }
-function serverConfigSnapshot() { const saved = store.get('serverUrl') as string | undefined; return { url: saved || defaultApiBase(), isDefault: !saved, presets: PRESET_SERVERS }; }
+function resolvedServerUrl() { return resolveServerUrl({ saved: store.get('serverUrl') as string | undefined, envUrl: process.env.CONTROL_FALLAS_API_URL, packaged: app.isPackaged }); }
+function apiBase() { return resolvedServerUrl().url; }
+function serverConfigSnapshot() { const resolved = resolvedServerUrl(); return { url: resolved.url, source: resolved.source, presets: PRESET_SERVERS }; }
 function writeSession(value: any) {
   const bytes = Buffer.from(JSON.stringify(value));
   if (!safeStorage.isEncryptionAvailable()) throw new Error('SECURE_STORAGE_UNAVAILABLE');

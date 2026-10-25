@@ -3,7 +3,7 @@ const { readFileSync } = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 
-const { validateServerUrl, PRESET_SERVERS } = require('../src/main/serverUrl.ts');
+const { validateServerUrl, PRESET_SERVERS, resolveServerUrl } = require('../src/main/serverUrl.ts');
 
 test('acepta los servidores predefinidos', () => {
   for (const preset of PRESET_SERVERS) {
@@ -54,6 +54,38 @@ test('rechaza credenciales, rutas y fragmentos en la URL', () => {
 test('rechaza entradas vacías o que no parsean como URL', () => {
   assert.equal(validateServerUrl('').error, 'INVALID_URL');
   assert.equal(validateServerUrl('no-es-una-url').error, 'INVALID_URL');
+});
+
+test('resolveServerUrl: lo guardado por el usuario gana sobre el .env y sobre el valor por defecto', () => {
+  const result = resolveServerUrl({ saved: 'http://localhost:3000', envUrl: 'https://control-fallas.dev', packaged: false });
+  assert.deepEqual(result, { url: 'http://localhost:3000', source: 'saved' });
+});
+
+test('resolveServerUrl: sin URL guardada, el .env gana sobre el valor por defecto (caso real: .env apunta a producción)', () => {
+  const result = resolveServerUrl({ saved: undefined, envUrl: 'https://control-fallas.dev', packaged: false });
+  assert.deepEqual(result, { url: 'https://control-fallas.dev', source: 'env' });
+});
+
+test('resolveServerUrl: sin URL guardada ni .env, usa el valor por defecto según si está empaquetada', () => {
+  assert.deepEqual(resolveServerUrl({ saved: undefined, envUrl: undefined, packaged: false }), { url: 'http://localhost:3000', source: 'default' });
+  assert.deepEqual(resolveServerUrl({ saved: undefined, envUrl: undefined, packaged: true }), { url: 'https://control-fallas.dev', source: 'default' });
+});
+
+test('resolveServerUrl: "Restablecer" (sin URL guardada) vuelve al .env cuando existe, no al valor por defecto', () => {
+  const result = resolveServerUrl({ saved: null, envUrl: 'https://control-fallas.dev', packaged: false });
+  assert.equal(result.source, 'env');
+  assert.equal(result.url, 'https://control-fallas.dev');
+});
+
+test('resolveServerUrl normaliza la barra final tanto en lo guardado como en el .env', () => {
+  assert.equal(resolveServerUrl({ saved: 'http://localhost:3000/', envUrl: null, packaged: false }).url, 'http://localhost:3000');
+  assert.equal(resolveServerUrl({ saved: null, envUrl: 'https://control-fallas.dev/', packaged: false }).url, 'https://control-fallas.dev');
+});
+
+test("config.server.get y config.server.set exponen 'source' (no un simple isDefault)", () => {
+  const main = readFileSync(path.join(__dirname, '..', 'src', 'main', 'main.ts'), 'utf8');
+  assert.match(main, /serverConfigSnapshot[\s\S]{0,200}source:\s*resolved\.source/);
+  assert.doesNotMatch(main, /isDefault/);
 });
 
 test('config.server.set limpia la sesión, el branding y desconecta el realtime', () => {

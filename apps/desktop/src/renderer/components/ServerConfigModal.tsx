@@ -8,11 +8,19 @@ export interface ServerPreset {
   url: string;
 }
 
+export type ServerUrlSource = 'saved' | 'env' | 'default';
+
 export interface ServerConfigSnapshot {
   url: string;
-  isDefault: boolean;
+  source: ServerUrlSource;
   presets: ServerPreset[];
 }
+
+const SOURCE_LABELS: Record<ServerUrlSource, string> = {
+  saved: 'Guardado en la app',
+  env: 'Definido en .env',
+  default: 'Por defecto',
+};
 
 type CheckStatus =
   | { state: 'checking' }
@@ -50,6 +58,8 @@ function ServerConfigModal({ onClose, onSaved }: ServerConfigModalProps) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [currentUrl, setCurrentUrl] = useState('');
+  const [currentSource, setCurrentSource] = useState<ServerUrlSource>('default');
 
   async function checkUrl(url: string) {
     if (!url) return;
@@ -73,6 +83,8 @@ function ServerConfigModal({ onClose, onSaved }: ServerConfigModalProps) {
         if (!active) return;
         setPresets(snapshot.presets);
         setSelectedUrl(snapshot.url);
+        setCurrentUrl(snapshot.url);
+        setCurrentSource(snapshot.source);
         const isPreset = snapshot.presets.some(preset => preset.url === snapshot.url);
         setUsingCustom(!isPreset);
         if (!isPreset) setCustomUrl(snapshot.url);
@@ -163,6 +175,12 @@ function ServerConfigModal({ onClose, onSaved }: ServerConfigModalProps) {
           <div className="mt-6 flex items-center justify-center py-8 text-sm text-gray-500">Cargando configuración...</div>
         ) : (
           <div className="mt-6 space-y-4">
+            <div className="rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3">
+              <p className="text-xs font-medium text-gray-500">Servidor actual</p>
+              <p className="font-mono text-sm text-gray-800">{currentUrl}</p>
+              <p className="mt-1 text-xs text-gray-500">{SOURCE_LABELS[currentSource]}</p>
+            </div>
+
             <div className="space-y-2">
               {presets.map(preset => (
                 <button
