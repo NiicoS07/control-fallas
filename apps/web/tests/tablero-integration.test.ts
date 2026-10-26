@@ -17,15 +17,12 @@ import { issueAccessSession } from '../src/lib/auth/session';
 import { prisma } from '../src/lib/prisma';
 import { GET as getTablero } from '../src/app/api/tickets/tablero/route';
 import { GET as getTicketDetail } from '../src/app/api/tickets/[id]/route';
-import type { EstadoTablero, TarjetaTablero } from '../src/lib/tablero/transiciones';
+import type { EstadoTablero, TarjetaTablero } from '../src/lib/tablero/columnas';
 
 /**
  * La ruta del tablero (RF041): que agrupe por columna, que ordene como manda el
  * requisito, que los filtros filtren y —lo que más importa— que nunca deje ver
  * un ticket de otro tenant.
- *
- * El mapa de transiciones no se prueba acá: es lógica pura y vive en
- * `tablero-transiciones.test.ts`, sin base de datos.
  */
 
 type Escenario = Awaited<ReturnType<typeof crearEscenario>>;

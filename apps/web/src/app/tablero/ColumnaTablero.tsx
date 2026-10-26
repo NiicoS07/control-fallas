@@ -1,49 +1,28 @@
-"use client";
-
-import { useDroppable } from "@dnd-kit/core";
-import { ESTADO_LABEL, ESTADOS_TERMINALES, type EstadoTablero } from "@/lib/tablero/transiciones";
+import { ESTADO_LABEL, ESTADOS_TERMINALES, type EstadoTablero } from "@/lib/tablero/columnas";
 
 /**
- * Una columna del tablero: la zona donde se suelta una tarjeta.
- *
- * Mientras hay un arrastre en curso, la columna dice si acepta esa tarjeta
- * (borde de marca punteado) o no (se atenúa). El "no" se marca bajando el
- * contraste y no con rojo: en esta interfaz el rojo significa que algo salió
- * mal, y una columna que no corresponde no es un error todavía.
+ * Una columna del tablero: solo lectura. Las tarjetas no se mueven entre
+ * columnas; el estado avanza por el proceso normal (la app móvil).
  */
 export default function ColumnaTablero({
   estado,
   total,
   mostradas,
   recortada,
-  aceptaArrastre,
-  hayArrastre,
   children,
 }: {
   estado: EstadoTablero;
   total: number;
   mostradas: number;
   recortada: boolean;
-  aceptaArrastre: boolean;
-  hayArrastre: boolean;
   children: React.ReactNode;
 }) {
-  const { isOver, setNodeRef } = useDroppable({ id: estado });
-  const resaltada = hayArrastre && aceptaArrastre;
-  const descartada = hayArrastre && !aceptaArrastre;
   const terminal = ESTADOS_TERMINALES.includes(estado);
 
   return (
     <section
-      ref={setNodeRef}
       aria-label={`${ESTADO_LABEL[estado]} (${total})`}
-      className={`flex min-w-[15rem] flex-1 flex-col rounded-xl border bg-gray-50/80 transition-colors dark:bg-zinc-900/50 ${
-        resaltada
-          ? isOver
-            ? "border-dashed border-[var(--brand-primary)] tablero-columna-activa"
-            : "border-dashed border-[var(--brand-accent)]/50"
-          : "border-gray-200/70 dark:border-zinc-700/50"
-      } ${descartada ? "opacity-50" : ""}`}
+      className="flex min-w-[15rem] flex-1 flex-col rounded-xl border border-gray-200/70 bg-gray-50/80 dark:border-zinc-700/50 dark:bg-zinc-900/50"
     >
       <header className="flex items-baseline justify-between gap-2 px-3 pt-3 pb-2">
         <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-200">
@@ -58,7 +37,7 @@ export default function ColumnaTablero({
         {children}
         {mostradas === 0 && (
           <p className="px-1 py-6 text-center text-xs text-gray-400 dark:text-gray-500">
-            {hayArrastre && aceptaArrastre ? "Suelta la tarjeta acá" : "Sin tickets"}
+            Sin tickets
           </p>
         )}
         {recortada && (

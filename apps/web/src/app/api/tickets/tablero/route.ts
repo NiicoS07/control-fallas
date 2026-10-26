@@ -12,7 +12,7 @@ import {
   ordenarColumna,
   type EstadoTablero,
   type TarjetaTablero,
-} from '@/lib/tablero/transiciones';
+} from '@/lib/tablero/columnas';
 
 /**
  * GET /api/tickets/tablero — una vista del tablero de reportes (RF041).
