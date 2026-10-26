@@ -19,24 +19,30 @@ const testDir = path.dirname(fileURLToPath(import.meta.url));
 const tableroDir = path.resolve(testDir, '../src/app/tablero');
 const leer = (archivo: string) => fs.readFileSync(path.join(tableroDir, archivo), 'utf8');
 
+/** Los tres archivos de la vista: el que orquesta y los dos que dibuja. */
+const ARCHIVOS_TABLERO = ['TableroReportes.tsx', 'TarjetaTicket.tsx', 'ColumnaTablero.tsx'];
+
 test('la vista del tablero no importa dnd-kit', () => {
-  for (const archivo of ['TableroReportes.tsx', 'TarjetaTicket.tsx', 'ColumnaTablero.tsx']) {
+  for (const archivo of ARCHIVOS_TABLERO) {
     const fuente = leer(archivo);
     assert.ok(!fuente.includes('@dnd-kit'), `${archivo} no debería depender de @dnd-kit`);
   }
 });
 
 test('la vista del tablero no llama a los comandos de transición de estado', () => {
-  const fuente = leer('TableroReportes.tsx');
-  for (const comando of ['/asignar', '/liberar', '/close', '/cancelar']) {
-    assert.ok(
-      !fuente.includes(comando),
-      `TableroReportes.tsx no debería invocar el comando ${comando}`,
-    );
+  // Los tres archivos, no solo el que orquesta: hoy `TarjetaTicket.tsx` y
+  // `ColumnaTablero.tsx` solo reciben callbacks y no llaman a ningún
+  // endpoint, pero si alguno agregara una acción de cambio de estado en el
+  // futuro, este barrido tiene que detectarla igual.
+  for (const archivo of ARCHIVOS_TABLERO) {
+    const fuente = leer(archivo);
+    for (const comando of ['/asignar', '/liberar', '/close', '/cancelar']) {
+      assert.ok(!fuente.includes(comando), `${archivo} no debería invocar el comando ${comando}`);
+    }
   }
   // El único PATCH que la vista sigue haciendo es el de prioridad, que no es
   // un cambio de estado.
-  assert.ok(fuente.includes('/prioridad'));
+  assert.ok(leer('TableroReportes.tsx').includes('/prioridad'));
 });
 
 test('el modal de confirmación de transición ya no existe', () => {

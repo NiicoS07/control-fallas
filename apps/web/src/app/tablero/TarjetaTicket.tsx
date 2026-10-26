@@ -49,6 +49,7 @@ export default function TarjetaTicket({
 
   return (
     <article
+      role="button"
       aria-disabled={!puedeAbrir || undefined}
       aria-label={
         puedeAbrir
