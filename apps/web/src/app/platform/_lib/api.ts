@@ -7,20 +7,18 @@ import type {
 export { RestClientError };
 
 export type ListFilters = {
-  search?: string;
+  q?: string;
   status?: TenantStatus;
-  quotaAlert?: string;
-  primaryAdminState?: string;
-  cursor?: string;
+  page?: number;
+  pageSize?: number;
 };
 
 export function listInstitutions(filters: ListFilters): Promise<InstitutionListResponse> {
   const params = new URLSearchParams();
-  if (filters.search) params.set('search', filters.search);
+  if (filters.q) params.set('q', filters.q);
   if (filters.status) params.set('status', filters.status);
-  if (filters.quotaAlert) params.set('quotaAlert', filters.quotaAlert);
-  if (filters.primaryAdminState) params.set('primaryAdminState', filters.primaryAdminState);
-  if (filters.cursor) params.set('cursor', filters.cursor);
+  if (filters.page) params.set('page', String(filters.page));
+  if (filters.pageSize) params.set('pageSize', String(filters.pageSize));
   const qs = params.toString();
   return apiJson<InstitutionListResponse>(`/api/platform/institutions${qs ? `?${qs}` : ''}`);
 }

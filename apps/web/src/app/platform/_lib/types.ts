@@ -18,7 +18,9 @@ export type InstitutionListItem = {
 
 export type InstitutionListResponse = {
   items: InstitutionListItem[];
-  nextCursor: string | null;
+  total: number;
+  page: number;
+  pageSize: number;
 };
 
 export type QuotaLimits = {
