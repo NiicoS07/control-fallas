@@ -16,11 +16,17 @@ export type InstitutionListItem = {
   quotaAlert: QuotaAlertLevel | null;
 };
 
+export type InstitutionsResumen = {
+  byStatus: Record<TenantStatus, number>;
+  pendingPrimaryAdmin: number;
+};
+
 export type InstitutionListResponse = {
   items: InstitutionListItem[];
   total: number;
   page: number;
   pageSize: number;
+  resumen: InstitutionsResumen;
 };
 
 export type QuotaLimits = {

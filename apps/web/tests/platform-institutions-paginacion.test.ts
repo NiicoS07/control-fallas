@@ -13,6 +13,7 @@ import { NextRequest } from 'next/server';
 import { issueAccessSession } from '../src/lib/auth/session';
 import { prisma } from '../src/lib/prisma';
 import { GET as listInstitutions } from '../src/app/api/platform/institutions/route';
+import { resolveOutOfRangePage } from '../src/app/platform/_lib/pagination';
 
 async function createSuperadmin(suffix: string) {
   const user = await prisma.usuario.create({
@@ -157,4 +158,125 @@ test('institutions.list: solo el superadmin accede', async () => {
   } finally {
     await cleanupTenants([tenant.id]);
   }
+});
+
+test('institutions.list: el resumen cuenta por estado y admin. pendiente sobre el total filtrado por q, sin el filtro de status', async () => {
+  const suffix = `${Date.now()}-${process.pid}-resumen`;
+  const mkTenant = (nombreSuffix: string, status: TenantStatus) => prisma.tenant.create({
+    data: { status, slug: `ip-${suffix}-${nombreSuffix}`, nombre: `${nombreSuffix} ${suffix}` },
+  });
+
+  const activeWithAdmin = await mkTenant('activo-con-admin', TenantStatus.ACTIVE);
+  const activeNoAdmin = await mkTenant('activo-sin-admin', TenantStatus.ACTIVE);
+  const suspendedInvited = await mkTenant('suspendido-invitado', TenantStatus.SUSPENDED);
+  const archived = await mkTenant('archivado', TenantStatus.ARCHIVED);
+  const tenantIds = [activeWithAdmin.id, activeNoAdmin.id, suspendedInvited.id, archived.id];
+
+  try {
+    const adminActive = await prisma.usuario.create({
+      data: {
+        tenantId: activeWithAdmin.id, email: `ip-pa-active-${suffix}@example.test`, rol: RolUsuario.ADMIN,
+        nombre: 'Admin', apellido: 'Activo', rut: `ip-pa-a-${suffix}`, telefono: '900000010',
+        emailVerificado: true, accountState: UserAccountState.ACTIVE,
+      },
+    });
+    await prisma.tenant.update({ where: { id: activeWithAdmin.id }, data: { primaryAdminId: adminActive.id } });
+
+    const adminInvited = await prisma.usuario.create({
+      data: {
+        tenantId: suspendedInvited.id, email: `ip-pa-invited-${suffix}@example.test`, rol: RolUsuario.ADMIN,
+        nombre: 'Admin', apellido: 'Invitado', rut: `ip-pa-i-${suffix}`, telefono: '900000011',
+        emailVerificado: false, accountState: UserAccountState.INVITED,
+      },
+    });
+    await prisma.tenant.update({ where: { id: suspendedInvited.id }, data: { primaryAdminId: adminInvited.id } });
+
+    // El archivado tambien tiene admin principal resuelto: no debe contar como pendiente,
+    // y aisla la asercion de abajo a solo los dos casos realmente pendientes.
+    const adminArchived = await prisma.usuario.create({
+      data: {
+        tenantId: archived.id, email: `ip-pa-archived-${suffix}@example.test`, rol: RolUsuario.ADMIN,
+        nombre: 'Admin', apellido: 'Archivado', rut: `ip-pa-ar-${suffix}`, telefono: '900000012',
+        emailVerificado: true, accountState: UserAccountState.ACTIVE,
+      },
+    });
+    await prisma.tenant.update({ where: { id: archived.id }, data: { primaryAdminId: adminArchived.id } });
+
+    const { token } = await createSuperadmin(suffix);
+
+    const noStatusFilter = await listInstitutions(req(`http://localhost/api/platform/institutions?q=${suffix}`, token));
+    const bodyNoFilter = await noStatusFilter.json();
+    assert.equal(bodyNoFilter.data.resumen.byStatus.ACTIVE, 2);
+    assert.equal(bodyNoFilter.data.resumen.byStatus.SUSPENDED, 1);
+    assert.equal(bodyNoFilter.data.resumen.byStatus.ARCHIVED, 1);
+    assert.equal(bodyNoFilter.data.resumen.byStatus.PREPARATION, 0);
+    // activeNoAdmin (NONE) + suspendedInvited (INVITED).
+    assert.equal(bodyNoFilter.data.resumen.pendingPrimaryAdmin, 2);
+
+    // Con status=ACTIVE el listado se filtra, pero el resumen sigue reflejando todos los estados.
+    const withStatusFilter = await listInstitutions(req(`http://localhost/api/platform/institutions?q=${suffix}&status=ACTIVE`, token));
+    const bodyWithFilter = await withStatusFilter.json();
+    assert.equal(bodyWithFilter.data.total, 2);
+    assert.deepEqual(bodyWithFilter.data.resumen, bodyNoFilter.data.resumen);
+  } finally {
+    await prisma.tenant.updateMany({ where: { id: { in: tenantIds } }, data: { primaryAdminId: null } });
+    await cleanupTenants(tenantIds);
+  }
+});
+
+test('institutions.list: q escapa los comodines de LIKE (%, _) para buscar por subcadena literal', async () => {
+  const suffix = `${Date.now()}-${process.pid}-like`;
+  const tenantUnderscore = await prisma.tenant.create({
+    data: { status: TenantStatus.ACTIVE, slug: `ip-like-us-${suffix}`, nombre: `Alfa_${suffix}` },
+  });
+  const tenantPercent = await prisma.tenant.create({
+    data: { status: TenantStatus.ACTIVE, slug: `ip-like-pc-${suffix}`, nombre: `Beta_${suffix}` },
+  });
+  const tenantIds = [tenantUnderscore.id, tenantPercent.id];
+  try {
+    const { token } = await createSuperadmin(suffix);
+
+    // "_" sin escapar es un comodin de LIKE ("cualquier caracter"): buscar
+    // "A_fa_<suffix>" matchearia "Alfa_<suffix>" aunque el "_" de la busqueda
+    // no coincide literalmente con la "l" del nombre.
+    const underscoreWildcard = await listInstitutions(req(
+      `http://localhost/api/platform/institutions?q=${encodeURIComponent(`A_fa_${suffix}`)}`, token,
+    ));
+    assert.equal((await underscoreWildcard.json()).data.total, 0);
+
+    // El mismo "_" literal, en la posicion correcta, si debe encontrar el tenant.
+    const underscoreLiteral = await listInstitutions(req(
+      `http://localhost/api/platform/institutions?q=${encodeURIComponent(`Alfa_${suffix}`)}`, token,
+    ));
+    const bodyUnderscoreLiteral = await underscoreLiteral.json();
+    assert.equal(bodyUnderscoreLiteral.data.total, 1);
+    assert.equal(bodyUnderscoreLiteral.data.items[0].id, tenantUnderscore.id);
+
+    // "%" sin escapar matchea cero o mas caracteres: buscar "Be%ta_<suffix>"
+    // matchearia "Beta_<suffix>" porque el "%" de en medio se reduce a nada.
+    const percentWildcard = await listInstitutions(req(
+      `http://localhost/api/platform/institutions?q=${encodeURIComponent(`Be%ta_${suffix}`)}`, token,
+    ));
+    assert.equal((await percentWildcard.json()).data.total, 0);
+
+    // El literal "Beta_<suffix>" (sin "%") si debe encontrar ese tenant.
+    const percentLiteral = await listInstitutions(req(
+      `http://localhost/api/platform/institutions?q=${encodeURIComponent(`Beta_${suffix}`)}`, token,
+    ));
+    const bodyPercentLiteral = await percentLiteral.json();
+    assert.equal(bodyPercentLiteral.data.total, 1);
+    assert.equal(bodyPercentLiteral.data.items[0].id, tenantPercent.id);
+  } finally {
+    await cleanupTenants(tenantIds);
+  }
+});
+
+test('resolveOutOfRangePage: reubica a la ultima pagina valida solo cuando page esta fuera de rango y hay resultados', () => {
+  assert.equal(resolveOutOfRangePage(45, 20, 3), null); // ultima pagina real es 3 (ceil(45/20)=3), no esta fuera de rango.
+  assert.equal(resolveOutOfRangePage(45, 20, 1), null);
+  assert.equal(resolveOutOfRangePage(45, 20, 2), null);
+  assert.equal(resolveOutOfRangePage(45, 20, 99), 3);
+  assert.equal(resolveOutOfRangePage(5, 20, 2), 1); // una sola pagina: se reubica a 1.
+  assert.equal(resolveOutOfRangePage(0, 20, 1), null); // sin resultados no es "fuera de rango".
+  assert.equal(resolveOutOfRangePage(0, 20, 5), null);
 });

@@ -9,9 +9,11 @@ import {
   QUOTA_ALERT_LABELS,
   STATUS_LABELS,
   type InstitutionListItem,
+  type InstitutionsResumen,
   type QuotaAlertLevel,
   type TenantStatus,
 } from "./_lib/types";
+import { resolveOutOfRangePage } from "./_lib/pagination";
 import { formatearFechaHoraOGuion } from "@/lib/fechas";
 
 const STATUS_OPTIONS: TenantStatus[] = ["PREPARATION", "ACTIVE", "SUSPENDED", "ARCHIVED"];
@@ -66,6 +68,7 @@ function PlatformDashboardContent() {
   const [searchInput, setSearchInput] = useState(q);
   const [items, setItems] = useState<InstitutionListItem[] | null>(null);
   const [total, setTotal] = useState<number | null>(null);
+  const [resumen, setResumen] = useState<InstitutionsResumen | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -109,8 +112,14 @@ function PlatformDashboardContent() {
     })
       .then((res) => {
         if (cancelled) return;
+        const redirectTo = resolveOutOfRangePage(res.total, PAGE_SIZE, page);
+        if (redirectTo !== null) {
+          updateParams({ page: redirectTo > 1 ? String(redirectTo) : "" });
+          return;
+        }
         setItems(res.items);
         setTotal(res.total);
+        setResumen(res.resumen);
       })
       .catch((err: unknown) => {
         if (cancelled) return;
@@ -122,7 +131,7 @@ function PlatformDashboardContent() {
     return () => {
       cancelled = true;
     };
-  }, [q, status, page]);
+  }, [q, status, page, updateParams]);
 
   const totalPages = total !== null ? Math.max(1, Math.ceil(total / PAGE_SIZE)) : null;
   const rangeStart = total && total > 0 ? (page - 1) * PAGE_SIZE + 1 : 0;
@@ -139,6 +148,21 @@ function PlatformDashboardContent() {
           Crear institución
         </Link>
       </div>
+
+      {resumen && (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {STATUS_OPTIONS.filter((s) => s !== "ARCHIVED").map((s) => (
+            <div key={s} className="rounded-lg border border-[var(--cf-borde)] bg-[var(--cf-superficie)] p-4">
+              <p className="text-xs text-[var(--cf-gris-texto)]">{STATUS_LABELS[s]}</p>
+              <p className="text-2xl font-semibold">{resumen.byStatus[s]}</p>
+            </div>
+          ))}
+          <div className="rounded-lg border border-[var(--cf-borde)] bg-[var(--cf-superficie)] p-4">
+            <p className="text-xs text-[var(--cf-gris-texto)]">Admin. principal pendiente</p>
+            <p className="text-2xl font-semibold text-amber-700 dark:text-amber-400">{resumen.pendingPrimaryAdmin}</p>
+          </div>
+        </div>
+      )}
 
       <form
         className="flex flex-wrap gap-3 rounded-lg border border-[var(--cf-borde)] bg-[var(--cf-superficie)] p-4"
