@@ -252,7 +252,10 @@ test('fondo del logo (ticket fondo-logo-branding): valida el hex, guarda con el 
     const staleResponse = await publishBrandingRoute(publishRequest(tenant.id, token, staleForm), { params: Promise.resolve({ id: tenant.id }) });
     assert.equal(staleResponse.status, 409);
 
-    // Republicar con la version correcta y el fondo apagado: respeta el CAS y persiste el cambio.
+    // Republicar con la version correcta y el fondo apagado, sin mandar
+    // logoFondoColor: a diferencia de los otros colores, el campo ausente
+    // conserva lo ya guardado (deuda del ticket anterior) en vez de caer a
+    // '#FFFFFF' — el toggle y el color son independientes.
     const offForm = new FormData();
     offForm.set('expectedBrandingVersion', '1');
     offForm.set('primaryColor', '#DC2626');
@@ -263,11 +266,25 @@ test('fondo del logo (ticket fondo-logo-branding): valida el hex, guarda con el 
     const offSaved = await offResponse.json();
     assert.equal(offSaved.data.version, 2);
     assert.equal(offSaved.data.logoFondoActivo, false);
-    assert.equal(offSaved.data.logoFondoColor, '#FFFFFF', 'sin logoFondoColor, por defecto blanco');
+    assert.equal(offSaved.data.logoFondoColor, '#F8FAFC', 'logoFondoColor ausente conserva lo ya publicado');
 
     const auditLog = await prisma.platformAuditLog.findFirstOrThrow({ where: { tenantId: tenant.id }, orderBy: { createdAt: 'desc' } });
     const after = auditLog.afterSnapshot as Record<string, unknown>;
     assert.equal(after.logoFondoActivo, false, 'el audit log debe reflejar el fondo');
+
+    // Republicar sin mandar NINGUNO de los dos campos: ambos conservan lo ya
+    // publicado (true/#F8FAFC de más arriba... en este punto false/#F8FAFC),
+    // no caen a los defaults de un tenant nuevo.
+    const omittedForm = new FormData();
+    omittedForm.set('expectedBrandingVersion', '2');
+    omittedForm.set('primaryColor', '#DC2626');
+    omittedForm.set('accentColor', '#1F2937');
+    const omittedResponse = await publishBrandingRoute(publishRequest(tenant.id, token, omittedForm), { params: Promise.resolve({ id: tenant.id }) });
+    assert.equal(omittedResponse.status, 200);
+    const omittedSaved = await omittedResponse.json();
+    assert.equal(omittedSaved.data.version, 3);
+    assert.equal(omittedSaved.data.logoFondoActivo, false, 'logoFondoActivo ausente conserva lo ya publicado');
+    assert.equal(omittedSaved.data.logoFondoColor, '#F8FAFC', 'logoFondoColor ausente conserva lo ya publicado');
   } finally {
     await prisma.platformAuditLog.deleteMany({ where: { tenantId: tenant.id } });
     await prisma.tenantBranding.deleteMany({ where: { tenantId: tenant.id } });

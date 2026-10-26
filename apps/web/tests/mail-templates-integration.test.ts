@@ -378,6 +378,50 @@ test('RF046: render sin plantilla es identico al correo actual; con plantilla us
   }
 });
 
+test('fondo-logo-correo-footer: el logo del correo respeta logoFondoActivo/logoFondoColor (vista previa, sin enviar nada)', async () => {
+  const suffix = `${Date.now()}-${process.pid}`;
+  const { token, user: superUser } = await createSuperadmin(suffix);
+  const tenant = await prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: `mt-fondo-${suffix}`, nombre: `MT fondo ${suffix}` } });
+  const asset = await prisma.tenantBrandingAsset.create({
+    data: { tenantId: tenant.id, sha256: `sha-fondo-${suffix}`, mimeType: 'image/png', bytes: solidColorPng1x1(1, 2, 3), byteLength: 1 },
+  });
+  await prisma.tenantBranding.create({
+    data: {
+      tenantId: tenant.id, primaryColor: '#111111', accentColor: '#222222', secondaryColor: '#111111',
+      logoAssetId: asset.id, logoPngAssetId: asset.id, logoFondoActivo: false, logoFondoColor: '#FFFFFF',
+    },
+  });
+
+  try {
+    // Fondo apagado: el correo queda igual que hoy, logo directo sobre el header, sin recuadro.
+    const offResponse = await previewMailTemplate(
+      req(`http://localhost/api/platform/institutions/${tenant.id}/mail-templates/preview`, 'POST', token, { template: 'ACTIVATION', ...VALID_FIELDS }),
+      { params: Promise.resolve({ id: tenant.id }) },
+    );
+    assert.equal(offResponse.status, 200);
+    const offBody = await offResponse.json();
+    assert.match(offBody.data.html, /class="logo"/);
+    assert.doesNotMatch(offBody.data.html, /<table/);
+
+    // Fondo encendido: el logo va en un recuadro armado con tabla + estilos en
+    // linea (no con una clase del <style> del head), pintado con logoFondoColor.
+    await prisma.tenantBranding.update({ where: { tenantId: tenant.id }, data: { logoFondoActivo: true, logoFondoColor: '#FFEEDD' } });
+    const onResponse = await previewMailTemplate(
+      req(`http://localhost/api/platform/institutions/${tenant.id}/mail-templates/preview`, 'POST', token, { template: 'ACTIVATION', ...VALID_FIELDS }),
+      { params: Promise.resolve({ id: tenant.id }) },
+    );
+    assert.equal(onResponse.status, 200);
+    const onBody = await onResponse.json();
+    assert.match(onBody.data.html, /<table/);
+    assert.match(onBody.data.html, /#FFEEDD/);
+  } finally {
+    await prisma.tenantBranding.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.tenantBrandingAsset.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.tenant.delete({ where: { id: tenant.id } });
+    await prisma.usuario.delete({ where: { id: superUser.id } });
+  }
+});
+
 test('RF046: las variables se escapan — un nombre con HTML no se renderiza como markup', async () => {
   const suffix = `${Date.now()}-${process.pid}`;
   const tenant = await prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: `mt-esc-${suffix}`, nombre: `MT escape ${suffix}` } });

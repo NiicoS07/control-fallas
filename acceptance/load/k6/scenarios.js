@@ -112,11 +112,13 @@ export function navegacion() {
   // primera): si todas las VUs abrieran siempre el mismo ticket se generaría
   // una contienda artificial sobre su `version` (CAS) que ningún usuario real
   // produciría, e inflaría los 409/500 de concurrencia sin decir nada de
-  // RNF14.
+  // RNF14. Solo se consideran tarjetas con `puedeAbrir: true`: un usuario
+  // real nunca intenta abrir una que el tablero ya le muestra sin permiso,
+  // así que incluirlas solo generaría 403 legítimos que inflan el umbral.
   let ticketId = null;
   try {
     const columnas = tablero.json('data.columnas') || [];
-    const todas = columnas.flatMap((columna) => columna.tarjetas || []);
+    const todas = columnas.flatMap((columna) => columna.tarjetas || []).filter((tarjeta) => tarjeta.puedeAbrir);
     if (todas.length) ticketId = todas[Math.floor(Math.random() * todas.length)].id;
   } catch { /* estructura inesperada: se reporta como miss, no como fallo duro */ }
 
@@ -128,7 +130,15 @@ export function navegacion() {
       const comentario = http.post(
         `${BASE_URL}/api/tickets/${ticketId}/comentarios`,
         JSON.stringify({ mensaje: `Comentario de carga ${uuidv4()}` }),
-        { jar: webJar, headers: { 'Content-Type': 'application/json', 'Idempotency-Key': uuidv4() }, tags: { tipo: 'frecuente', endpoint: 'comentario' } },
+        {
+          jar: webJar,
+          headers: { 'Content-Type': 'application/json', 'Idempotency-Key': uuidv4() },
+          tags: { tipo: 'frecuente', endpoint: 'comentario' },
+          // El 409 por colisión de CAS es un resultado esperado (ver el check
+          // de abajo): sin esto, k6 lo cuenta igual como fallo en el umbral
+          // agregado `http_req_failed`, que no sabe de checks.
+          responseCallback: http.expectedStatuses(201, 409),
+        },
       );
       check(comentario, { 'comentario 2xx|409': (r) => r.status === 201 || r.status === 409 });
     }
@@ -169,7 +179,11 @@ export function escritorio() {
     const crear = http.post(
       `${BASE_URL}/api/tickets`,
       JSON.stringify({ tipo: 'FALLA', equipos: [{ equipoId: disponible.id, descripcion: 'Falla generada por la prueba de carga' }] }),
-      { headers: { ...headers, 'Content-Type': 'application/json', 'Idempotency-Key': uuidv4() }, tags: { tipo: 'frecuente', endpoint: 'ticket_crear' } },
+      {
+        headers: { ...headers, 'Content-Type': 'application/json', 'Idempotency-Key': uuidv4() },
+        tags: { tipo: 'frecuente', endpoint: 'ticket_crear' },
+        responseCallback: http.expectedStatuses(201, 409),
+      },
     );
     check(crear, { 'crear ticket 201|409': (r) => r.status === 201 || r.status === 409 });
   } else {
@@ -182,7 +196,11 @@ export function escritorio() {
         const editar = http.post(
           `${BASE_URL}/api/tickets/${propio.id}/comentarios`,
           JSON.stringify({ mensaje: `Seguimiento de carga ${uuidv4()}` }),
-          { headers: { ...headers, 'Content-Type': 'application/json', 'Idempotency-Key': uuidv4() }, tags: { tipo: 'frecuente', endpoint: 'comentario_escritorio' } },
+          {
+            headers: { ...headers, 'Content-Type': 'application/json', 'Idempotency-Key': uuidv4() },
+            tags: { tipo: 'frecuente', endpoint: 'comentario_escritorio' },
+            responseCallback: http.expectedStatuses(201, 409),
+          },
         );
         check(editar, { 'editar/comentar 2xx|409': (r) => r.status === 201 || r.status === 409 });
       }

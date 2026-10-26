@@ -5,6 +5,8 @@ export interface TenantMailBranding {
   logoUrl: string | null;
   primaryColor: string;
   accentColor: string;
+  logoFondoActivo: boolean;
+  logoFondoColor: string;
 }
 
 interface TenantMailProps {
@@ -88,7 +90,29 @@ export const TenantMailEmail: React.FC<TenantMailProps> = ({
     <body>
       <div className="container">
         <div className="header">
-          {branding.logoUrl && <img src={branding.logoUrl} alt={branding.displayName} className="logo" />}
+          {branding.logoUrl && (
+            branding.logoFondoActivo ? (
+              // Recuadro del logo con tabla + estilos en línea, no una clase
+              // del <style> del <head>: Outlook de escritorio (y otros
+              // clientes) no aplican CSS de un <div> ahí de forma confiable,
+              // pero sí el background-color de una celda de tabla. El
+              // border-radius es una mejora que Outlook de escritorio ignora
+              // (Word no lo soporta en ningún elemento): ahí el recuadro
+              // queda cuadrado, pero el fondo —que es lo que de verdad
+              // importa para la legibilidad del logo— se respeta igual.
+              <table role="presentation" cellPadding={0} cellSpacing={0} border={0} align="center" style={{ margin: '0 auto 10px' }}>
+                <tbody>
+                  <tr>
+                    <td style={{ backgroundColor: branding.logoFondoColor, borderRadius: '12px', padding: '6px 10px' }}>
+                      <img src={branding.logoUrl} alt={branding.displayName} style={{ maxHeight: '48px', display: 'block' }} />
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            ) : (
+              <img src={branding.logoUrl} alt={branding.displayName} className="logo" />
+            )
+          )}
           <h1>{branding.displayName}</h1>
         </div>
         <div className="content">
