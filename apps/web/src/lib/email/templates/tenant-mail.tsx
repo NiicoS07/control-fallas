@@ -92,10 +92,14 @@ export const TenantMailEmail: React.FC<TenantMailProps> = ({
         <div className="header">
           {branding.logoUrl && (
             branding.logoFondoActivo ? (
-              // Recuadro del logo con tabla + estilos en línea: los clientes de
-              // correo (Outlook de escritorio en particular) no soportan border
-              // radius/background en un <div>, así que se arma con una celda de
-              // tabla en vez de depender del <style> del <head>.
+              // Recuadro del logo con tabla + estilos en línea, no una clase
+              // del <style> del <head>: Outlook de escritorio (y otros
+              // clientes) no aplican CSS de un <div> ahí de forma confiable,
+              // pero sí el background-color de una celda de tabla. El
+              // border-radius es una mejora que Outlook de escritorio ignora
+              // (Word no lo soporta en ningún elemento): ahí el recuadro
+              // queda cuadrado, pero el fondo —que es lo que de verdad
+              // importa para la legibilidad del logo— se respeta igual.
               <table role="presentation" cellPadding={0} cellSpacing={0} border={0} align="center" style={{ margin: '0 auto 10px' }}>
                 <tbody>
                   <tr>

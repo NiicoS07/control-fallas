@@ -130,7 +130,15 @@ export function navegacion() {
       const comentario = http.post(
         `${BASE_URL}/api/tickets/${ticketId}/comentarios`,
         JSON.stringify({ mensaje: `Comentario de carga ${uuidv4()}` }),
-        { jar: webJar, headers: { 'Content-Type': 'application/json', 'Idempotency-Key': uuidv4() }, tags: { tipo: 'frecuente', endpoint: 'comentario' } },
+        {
+          jar: webJar,
+          headers: { 'Content-Type': 'application/json', 'Idempotency-Key': uuidv4() },
+          tags: { tipo: 'frecuente', endpoint: 'comentario' },
+          // El 409 por colisión de CAS es un resultado esperado (ver el check
+          // de abajo): sin esto, k6 lo cuenta igual como fallo en el umbral
+          // agregado `http_req_failed`, que no sabe de checks.
+          responseCallback: http.expectedStatuses(201, 409),
+        },
       );
       check(comentario, { 'comentario 2xx|409': (r) => r.status === 201 || r.status === 409 });
     }
@@ -171,7 +179,11 @@ export function escritorio() {
     const crear = http.post(
       `${BASE_URL}/api/tickets`,
       JSON.stringify({ tipo: 'FALLA', equipos: [{ equipoId: disponible.id, descripcion: 'Falla generada por la prueba de carga' }] }),
-      { headers: { ...headers, 'Content-Type': 'application/json', 'Idempotency-Key': uuidv4() }, tags: { tipo: 'frecuente', endpoint: 'ticket_crear' } },
+      {
+        headers: { ...headers, 'Content-Type': 'application/json', 'Idempotency-Key': uuidv4() },
+        tags: { tipo: 'frecuente', endpoint: 'ticket_crear' },
+        responseCallback: http.expectedStatuses(201, 409),
+      },
     );
     check(crear, { 'crear ticket 201|409': (r) => r.status === 201 || r.status === 409 });
   } else {
@@ -184,7 +196,11 @@ export function escritorio() {
         const editar = http.post(
           `${BASE_URL}/api/tickets/${propio.id}/comentarios`,
           JSON.stringify({ mensaje: `Seguimiento de carga ${uuidv4()}` }),
-          { headers: { ...headers, 'Content-Type': 'application/json', 'Idempotency-Key': uuidv4() }, tags: { tipo: 'frecuente', endpoint: 'comentario_escritorio' } },
+          {
+            headers: { ...headers, 'Content-Type': 'application/json', 'Idempotency-Key': uuidv4() },
+            tags: { tipo: 'frecuente', endpoint: 'comentario_escritorio' },
+            responseCallback: http.expectedStatuses(201, 409),
+          },
         );
         check(editar, { 'editar/comentar 2xx|409': (r) => r.status === 201 || r.status === 409 });
       }
