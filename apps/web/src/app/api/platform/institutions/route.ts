@@ -11,11 +11,29 @@ import { computeQuotaUsage, quotaAlertLevel, type QuotaAlertLevel } from '@/lib/
 import { prisma } from '@/lib/prisma';
 
 const STATUS_VALUES = new Set<string>(Object.values(TenantStatus));
-const ALERT_VALUES = new Set<QuotaAlertLevel>(['NORMAL', 'WARNING', 'AT_LIMIT', 'OVER_QUOTA']);
-const ADMIN_STATE_VALUES = new Set(['NONE', 'INVITED', 'ACTIVE', 'DISABLED']);
+const DEFAULT_PAGE_SIZE = 20;
+const MAX_PAGE_SIZE = 100;
 
 function primaryAdminState(tenant: { primaryAdmin: { accountState: UserAccountState } | null }): string {
   return tenant.primaryAdmin ? tenant.primaryAdmin.accountState : 'NONE';
+}
+
+function parsePositiveInt(raw: string | null, label: string): number | undefined {
+  if (raw === null) return undefined;
+  if (!/^\d+$/.test(raw)) throw new ApiError(400, 'BAD_REQUEST', `${label} invalido`);
+  const value = Number(raw);
+  if (!Number.isSafeInteger(value) || value < 1) throw new ApiError(400, 'BAD_REQUEST', `${label} invalido`);
+  return value;
+}
+
+/**
+ * Prisma no escapa `%`/`_` dentro del valor de `contains`: Postgres los
+ * interpreta como comodines de ILIKE aunque el usuario los haya escrito de
+ * forma literal. Se escapan aqui (y el `\` previo, para no romper el escape)
+ * para que la busqueda sea por subcadena literal.
+ */
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, (char) => `\\${char}`);
 }
 
 export async function GET(request: NextRequest) {
@@ -24,45 +42,58 @@ export async function GET(request: NextRequest) {
     requireSuperadmin(principal);
 
     const { searchParams } = new URL(request.url);
-    const search = searchParams.get('search')?.trim() || undefined;
+    const q = searchParams.get('q')?.trim() || undefined;
     const statusParam = searchParams.get('status');
-    const quotaAlertParam = searchParams.get('quotaAlert');
-    const primaryAdminStateParam = searchParams.get('primaryAdminState');
-    const cursor = searchParams.get('cursor') || undefined;
-    const limit = Math.min(100, Math.max(1, Number(searchParams.get('limit')) || 20));
+    const page = parsePositiveInt(searchParams.get('page'), 'page') ?? 1;
+    const pageSize = parsePositiveInt(searchParams.get('pageSize'), 'pageSize') ?? DEFAULT_PAGE_SIZE;
 
     if (statusParam && !STATUS_VALUES.has(statusParam)) throw new ApiError(400, 'BAD_REQUEST', 'status invalido');
-    if (quotaAlertParam && !ALERT_VALUES.has(quotaAlertParam as QuotaAlertLevel)) {
-      throw new ApiError(400, 'BAD_REQUEST', 'quotaAlert invalido');
-    }
-    if (primaryAdminStateParam && !ADMIN_STATE_VALUES.has(primaryAdminStateParam)) {
-      throw new ApiError(400, 'BAD_REQUEST', 'primaryAdminState invalido');
-    }
+    if (pageSize > MAX_PAGE_SIZE) throw new ApiError(400, 'BAD_REQUEST', 'pageSize invalido');
+
+    // Base de busqueda (solo `q`), compartida entre el listado y el resumen:
+    // el resumen por estado no tiene sentido si se le aplica el filtro de
+    // `status` que el usuario esta mirando (quedaria un solo balde).
+    const searchWhere: Prisma.TenantWhereInput = q
+      ? {
+        OR: [
+          { nombre: { contains: escapeLikePattern(q), mode: 'insensitive' } },
+          { slug: { contains: escapeLikePattern(q), mode: 'insensitive' } },
+        ],
+      }
+      : {};
 
     const where: Prisma.TenantWhereInput = {
+      ...searchWhere,
       status: statusParam ? (statusParam as TenantStatus) : { not: TenantStatus.ARCHIVED },
     };
-    if (search) {
-      where.OR = [
-        { nombre: { contains: search, mode: 'insensitive' } },
-        { slug: { contains: search, mode: 'insensitive' } },
-      ];
-    }
 
-    const rows = await prisma.tenant.findMany({
-      where,
-      orderBy: { id: 'asc' },
-      take: limit + 1,
-      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
-      include: {
-        quota: true,
-        primaryAdmin: { select: { id: true, email: true, nombre: true, accountState: true } },
-      },
-    });
-    const hasMore = rows.length > limit;
-    const page = hasMore ? rows.slice(0, limit) : rows;
+    const [total, rows, statusGroups, pendingPrimaryAdmin] = await Promise.all([
+      prisma.tenant.count({ where }),
+      prisma.tenant.findMany({
+        where,
+        orderBy: [{ nombre: 'asc' }, { id: 'asc' }],
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        include: {
+          quota: true,
+          primaryAdmin: { select: { id: true, email: true, nombre: true, accountState: true } },
+        },
+      }),
+      prisma.tenant.groupBy({ by: ['status'], where: searchWhere, _count: true }),
+      prisma.tenant.count({
+        where: {
+          AND: [
+            searchWhere,
+            { OR: [{ primaryAdminId: null }, { primaryAdmin: { accountState: UserAccountState.INVITED } }] },
+          ],
+        },
+      }),
+    ]);
 
-    const items = await Promise.all(page.map(async (tenant) => {
+    const byStatus = Object.fromEntries(Object.values(TenantStatus).map((s) => [s, 0])) as Record<TenantStatus, number>;
+    for (const group of statusGroups) byStatus[group.status] = group._count;
+
+    const items = await Promise.all(rows.map(async (tenant) => {
       const usage = await computeQuotaUsage(prisma, tenant.id);
       const alert: QuotaAlertLevel | null = tenant.quota
         ? ([
@@ -86,16 +117,7 @@ export async function GET(request: NextRequest) {
       };
     }));
 
-    const filtered = items.filter((item) => {
-      if (quotaAlertParam && item.quotaAlert !== quotaAlertParam) return false;
-      if (primaryAdminStateParam && item.primaryAdminState !== primaryAdminStateParam) return false;
-      return true;
-    });
-
-    return jsonSuccess({
-      items: filtered,
-      nextCursor: hasMore ? page[page.length - 1]?.id ?? null : null,
-    });
+    return jsonSuccess({ items, total, page, pageSize, resumen: { byStatus, pendingPrimaryAdmin } });
   } catch (error) {
     return jsonError(toApiError(error));
   }
