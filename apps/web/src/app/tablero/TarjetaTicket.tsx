@@ -1,20 +1,18 @@
 "use client";
 
-import { useDraggable } from "@dnd-kit/core";
-import { GripVertical, Lock, Monitor, User } from "lucide-react";
+import { Lock, Monitor, User } from "lucide-react";
 import {
   PRIORIDAD_LABEL,
   PrioridadBadge,
   TipoReporteBadge,
   type PrioridadTicket,
 } from "@/components/ui/ClasificacionTicket";
-import { ESTADOS_TERMINALES, type TarjetaTablero } from "@/lib/tablero/transiciones";
+import { ESTADOS_TERMINALES, type TarjetaTablero } from "@/lib/tablero/columnas";
 
 /**
- * Una tarjeta del tablero (RF041). Es arrastrable completa, pero el clic abre
- * el detalle: `@dnd-kit` distingue los dos con la distancia mínima de
- * activación que configura el tablero, y el control de prioridad se queda los
- * eventos de puntero para que tocarlo no empiece un arrastre.
+ * Una tarjeta del tablero (RF041), de solo lectura: el clic (o Enter) abre el
+ * detalle si el usuario puede verlo; el estado no se cambia desde acá. El
+ * único control propio es el de prioridad, que no es un cambio de estado.
  */
 
 /** "hace 3 días" en una tarjeta es más legible que una fecha. */
@@ -32,58 +30,45 @@ export function antiguedad(desdeIso: string, ahora = Date.now()): string {
 
 export default function TarjetaTicket({
   tarjeta,
-  arrastrable,
   onAbrir,
   onPrioridad,
   prioridadEnCurso,
 }: {
   tarjeta: TarjetaTablero;
-  arrastrable: boolean;
   onAbrir: (id: number) => void;
   onPrioridad: (tarjeta: TarjetaTablero, prioridad: PrioridadTicket) => void;
   prioridadEnCurso: boolean;
 }) {
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
-    id: tarjeta.id,
-    disabled: !arrastrable,
-    data: { tarjeta },
-  });
-
   // La API responde 409 a un cambio de prioridad en un ticket cerrado o
   // cancelado, así que ahí el control no se ofrece.
   const puedeRepriorizar = !ESTADOS_TERMINALES.includes(tarjeta.estado);
-  // Sin enlace ni arrastre si el usuario no puede abrir el detalle (lo
-  // calcula el servidor con la misma regla de `authorize()`): el tablero no
-  // promete una tarjeta que después responde 403.
+  // Sin enlace si el usuario no puede abrir el detalle (lo calcula el
+  // servidor con la misma regla de `authorize()`): el tablero no promete una
+  // tarjeta que después responde 403.
   const { puedeAbrir } = tarjeta;
 
   return (
     <article
-      ref={setNodeRef}
-      {...attributes}
-      {...listeners}
+      role="button"
       aria-disabled={!puedeAbrir || undefined}
       aria-label={
         puedeAbrir
           ? `Ticket #${tarjeta.id}: ${tarjeta.titulo}`
           : `Ticket #${tarjeta.id}: ${tarjeta.titulo}. Sin acceso: lo tiene ${tarjeta.asignadoANombre || "otra persona"}.`
       }
+      tabIndex={puedeAbrir ? 0 : undefined}
       onClick={puedeAbrir ? () => onAbrir(tarjeta.id) : undefined}
       onKeyDown={(e) => {
-        // El arrastre con teclado lo da el `KeyboardSensor` que registra el
-        // tablero (espacio levanta y suelta, las flechas cambian de columna);
-        // lo que `useDraggable` aporta son los atributos ARIA que lo anuncian.
-        // Enter queda libre para abrir el detalle.
         if (e.key === "Enter" && puedeAbrir) {
           e.preventDefault();
           onAbrir(tarjeta.id);
         }
       }}
-      className={`group block w-full rounded-xl border border-gray-200/80 bg-white p-3 text-left transition dark:border-zinc-700/60 dark:bg-zinc-800 ${
+      className={`block w-full rounded-xl border border-gray-200/80 bg-white p-3 text-left transition dark:border-zinc-700/60 dark:bg-zinc-800 ${
         puedeAbrir
           ? "cursor-pointer hover:border-[var(--brand-accent)]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] dark:hover:border-[var(--brand-accent)]/50"
           : "cursor-default opacity-70"
-      } ${isDragging ? "opacity-40" : ""}`}
+      }`}
     >
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
@@ -128,10 +113,9 @@ export default function TarjetaTicket({
       {puedeRepriorizar && (
         <div
           className="mt-2 flex items-center justify-between gap-2"
-          // El control vive dentro de la tarjeta arrastrable: sin esto, abrir
-          // el desplegable empezaría un arrastre y el clic abriría el detalle.
+          // El control vive dentro de la tarjeta clicable: sin esto, el clic
+          // en el desplegable también abriría el detalle.
           onClick={(e) => e.stopPropagation()}
-          onPointerDown={(e) => e.stopPropagation()}
           onKeyDown={(e) => e.stopPropagation()}
         >
           <label htmlFor={`prioridad-${tarjeta.id}`} className="sr-only">
@@ -150,12 +134,6 @@ export default function TarjetaTicket({
               </option>
             ))}
           </select>
-          {arrastrable && (
-            <GripVertical
-              className="h-4 w-4 shrink-0 text-gray-300 transition group-hover:text-gray-400 dark:text-zinc-600 dark:group-hover:text-zinc-500"
-              aria-hidden="true"
-            />
-          )}
         </div>
       )}
     </article>
