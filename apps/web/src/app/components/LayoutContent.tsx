@@ -1,9 +1,9 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import Image from "next/image";
 import Navbar from "./navbar";
 import Breadcrumbs from "./Breadcrumbs";
+import { BrandedLogo } from "@/components/branding/BrandedLogo";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { useBranding } from "@/contexts/BrandingContext";
 
@@ -44,23 +44,14 @@ export default function LayoutContent({ children }: { children: React.ReactNode 
               className="text-gray-300 hover:text-white transition p-2 rounded-lg hover:bg-[var(--brand-primary)] dark:hover:bg-zinc-700"
             >
               <span className="sr-only">{branding.displayName}</span>
-              {branding.logoUrl ? (
-                <Image
-                  className="h-6 w-auto"
-                  src={branding.logoUrl}
-                  unoptimized // el logo puede ser SVG; el optimizador de next/image no lo acepta
-                  alt={`Logo ${branding.displayName}`}
-                  width={512}
-                  height={512}
-                />
-              ) : (
-                <span
-                  className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--brand-primary)] text-[10px] font-bold text-white"
-                  aria-hidden="true"
-                >
-                  {branding.displayName.charAt(0).toUpperCase()}
-                </span>
-              )}
+              <BrandedLogo
+                logoUrl={branding.logoUrl}
+                displayName={branding.displayName}
+                fondoActivo={branding.logoFondoActivo}
+                fondoColor={branding.logoFondoColor}
+                imageClassName="h-6 w-auto"
+                fallbackClassName="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--brand-primary)] text-[10px] font-bold text-white"
+              />
             </a>
             <a
               href="https://github.com/NiicoS07/control-fallas"

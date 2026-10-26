@@ -40,10 +40,16 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       ? primaryColor
       : validateHexColor(secondaryRaw, 'secondaryColor');
 
-    const logoFondoActivo = parseBooleanFormField(form.get('logoFondoActivo'), 'logoFondoActivo', false);
+    // Ausente (vs. un valor explícito): se conserva lo ya publicado en vez de
+    // caer a un default fijo (ver publishBranding), igual que ya hacía
+    // logoAssetId/logoPngAssetId con el logo.
+    const logoFondoActivoRaw = form.get('logoFondoActivo');
+    const logoFondoActivo = logoFondoActivoRaw === null || String(logoFondoActivoRaw).trim() === ''
+      ? undefined
+      : parseBooleanFormField(logoFondoActivoRaw, 'logoFondoActivo', false);
     const logoFondoColorRaw = form.get('logoFondoColor');
     const logoFondoColor = logoFondoColorRaw === null || String(logoFondoColorRaw).trim() === ''
-      ? '#FFFFFF'
+      ? undefined
       : validateHexColor(logoFondoColorRaw, 'logoFondoColor');
 
     const logoField = form.get('logo');

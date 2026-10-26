@@ -112,11 +112,13 @@ export function navegacion() {
   // primera): si todas las VUs abrieran siempre el mismo ticket se generaría
   // una contienda artificial sobre su `version` (CAS) que ningún usuario real
   // produciría, e inflaría los 409/500 de concurrencia sin decir nada de
-  // RNF14.
+  // RNF14. Solo se consideran tarjetas con `puedeAbrir: true`: un usuario
+  // real nunca intenta abrir una que el tablero ya le muestra sin permiso,
+  // así que incluirlas solo generaría 403 legítimos que inflan el umbral.
   let ticketId = null;
   try {
     const columnas = tablero.json('data.columnas') || [];
-    const todas = columnas.flatMap((columna) => columna.tarjetas || []);
+    const todas = columnas.flatMap((columna) => columna.tarjetas || []).filter((tarjeta) => tarjeta.puedeAbrir);
     if (todas.length) ticketId = todas[Math.floor(Math.random() * todas.length)].id;
   } catch { /* estructura inesperada: se reporta como miss, no como fallo duro */ }
 

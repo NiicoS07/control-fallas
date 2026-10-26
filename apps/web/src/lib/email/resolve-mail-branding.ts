@@ -17,7 +17,14 @@ export async function resolveMailBranding(tenantId: string): Promise<TenantMailB
     prisma.tenant.findUnique({ where: { id: tenantId }, select: { nombre: true } }),
     prisma.tenantBranding.findUnique({
       where: { tenantId },
-      select: { primaryColor: true, accentColor: true, logoAssetId: true, logoPngAssetId: true },
+      select: {
+        primaryColor: true,
+        accentColor: true,
+        logoAssetId: true,
+        logoPngAssetId: true,
+        logoFondoActivo: true,
+        logoFondoColor: true,
+      },
     }),
   ]);
   // La variante PNG se prefiere siempre: Outlook de escritorio y otros
@@ -29,5 +36,7 @@ export async function resolveMailBranding(tenantId: string): Promise<TenantMailB
     primaryColor: branding?.primaryColor ?? DEFAULT_BRANDING.primaryColor,
     accentColor: branding?.accentColor ?? DEFAULT_BRANDING.accentColor,
     logoUrl: logoAssetId ? `${baseUrl()}/api/public/branding-assets/${logoAssetId}` : null,
+    logoFondoActivo: branding?.logoFondoActivo ?? DEFAULT_BRANDING.logoFondoActivo,
+    logoFondoColor: branding?.logoFondoColor ?? DEFAULT_BRANDING.logoFondoColor,
   };
 }

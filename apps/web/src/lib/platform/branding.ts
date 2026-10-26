@@ -135,8 +135,8 @@ export function canonicalBrandingBody(input: {
   primaryColor: string;
   accentColor: string;
   secondaryColor: string;
-  logoFondoActivo: boolean;
-  logoFondoColor: string;
+  logoFondoActivo: boolean | undefined;
+  logoFondoColor: string | undefined;
   logoSha256: string | null;
   logoPngSha256: string | null;
 }) {
@@ -158,8 +158,12 @@ export type PublishBrandingInput = {
   primaryColor: string;
   accentColor: string;
   secondaryColor: string;
-  logoFondoActivo: boolean;
-  logoFondoColor: string;
+  /// Ausente (vs. `false`/un hex): el PUT no trajo el campo. A diferencia de
+  /// los demás colores, no cae a un default fijo — conserva lo ya publicado
+  /// (igual que `logoAssetId`/`logoPngAssetId` más abajo), para que un PUT
+  /// que no lo manda no apague un fondo ya encendido.
+  logoFondoActivo: boolean | undefined;
+  logoFondoColor: string | undefined;
   logo: ValidatedLogo | null;
   /// Variante PNG rasterizada en el navegador. Requerida por la ruta cuando
   /// `logo` no es ya PNG; también puede venir sola (sin `logo`) para generar
@@ -212,6 +216,10 @@ export async function publishBranding(
 
   let logoAssetId = existing?.logoAssetId ?? null;
   let logoPngAssetId = existing?.logoPngAssetId ?? null;
+  // Mismo patrón que los assets de arriba: un PUT que no trae el campo
+  // conserva lo ya publicado, en vez de apagar/blanquear el fondo.
+  const logoFondoActivo = input.logoFondoActivo ?? existing?.logoFondoActivo ?? false;
+  const logoFondoColor = input.logoFondoColor ?? existing?.logoFondoColor ?? '#FFFFFF';
 
   if (input.logo) {
     logoAssetId = await upsertBrandingAsset(tx, input.tenantId, input.logo);
@@ -255,8 +263,8 @@ export async function publishBranding(
       primaryColor: input.primaryColor,
       accentColor: input.accentColor,
       secondaryColor: input.secondaryColor,
-      logoFondoActivo: input.logoFondoActivo,
-      logoFondoColor: input.logoFondoColor,
+      logoFondoActivo,
+      logoFondoColor,
       logoAssetId,
       logoPngAssetId,
       version: 1,
@@ -265,8 +273,8 @@ export async function publishBranding(
       primaryColor: input.primaryColor,
       accentColor: input.accentColor,
       secondaryColor: input.secondaryColor,
-      logoFondoActivo: input.logoFondoActivo,
-      logoFondoColor: input.logoFondoColor,
+      logoFondoActivo,
+      logoFondoColor,
       logoAssetId,
       logoPngAssetId,
       version: { increment: 1 },

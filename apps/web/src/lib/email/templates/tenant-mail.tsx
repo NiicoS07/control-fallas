@@ -5,6 +5,8 @@ export interface TenantMailBranding {
   logoUrl: string | null;
   primaryColor: string;
   accentColor: string;
+  logoFondoActivo: boolean;
+  logoFondoColor: string;
 }
 
 interface TenantMailProps {
@@ -88,7 +90,25 @@ export const TenantMailEmail: React.FC<TenantMailProps> = ({
     <body>
       <div className="container">
         <div className="header">
-          {branding.logoUrl && <img src={branding.logoUrl} alt={branding.displayName} className="logo" />}
+          {branding.logoUrl && (
+            branding.logoFondoActivo ? (
+              // Recuadro del logo con tabla + estilos en línea: los clientes de
+              // correo (Outlook de escritorio en particular) no soportan border
+              // radius/background en un <div>, así que se arma con una celda de
+              // tabla en vez de depender del <style> del <head>.
+              <table role="presentation" cellPadding={0} cellSpacing={0} border={0} align="center" style={{ margin: '0 auto 10px' }}>
+                <tbody>
+                  <tr>
+                    <td style={{ backgroundColor: branding.logoFondoColor, borderRadius: '12px', padding: '6px 10px' }}>
+                      <img src={branding.logoUrl} alt={branding.displayName} style={{ maxHeight: '48px', display: 'block' }} />
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            ) : (
+              <img src={branding.logoUrl} alt={branding.displayName} className="logo" />
+            )
+          )}
           <h1>{branding.displayName}</h1>
         </div>
         <div className="content">
