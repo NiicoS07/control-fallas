@@ -8,6 +8,7 @@ import { prisma } from '@/lib/prisma';
 import {
   canonicalBrandingBody,
   parseBooleanFormField,
+  parseRangedIntFormField,
   parseThemeFormField,
   publishBranding,
   validateExpectedBrandingVersion,
@@ -15,6 +16,16 @@ import {
   validateLogoFile,
   validatePngVariantFile,
 } from '@/lib/platform/branding';
+import {
+  isValidLogoPadding,
+  isValidLogoRadiusPercent,
+  isValidLogoSizeDesktop,
+  isValidLogoSizeWeb,
+  LOGO_PADDING_DEFAULT,
+  LOGO_RADIUS_PERCENT_DEFAULT,
+  LOGO_SIZE_DESKTOP_DEFAULT,
+  LOGO_SIZE_WEB_DEFAULT,
+} from '@control-fallas/shared';
 
 export const dynamic = 'force-dynamic';
 
@@ -53,6 +64,26 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       ? undefined
       : validateHexColor(logoFondoColorRaw, 'logoFondoColor');
 
+    // Mismo patrón de "ausente conserva lo publicado" que logoFondoActivo/
+    // logoFondoColor arriba (ver parseRangedIntFormField): un PUT que no
+    // manda el campo no lo resetea a su default.
+    const logoPaddingRaw = form.get('logoPadding');
+    const logoPadding = logoPaddingRaw === null || String(logoPaddingRaw).trim() === ''
+      ? undefined
+      : parseRangedIntFormField(logoPaddingRaw, 'logoPadding', LOGO_PADDING_DEFAULT, isValidLogoPadding);
+    const logoRadiusPercentRaw = form.get('logoRadiusPercent');
+    const logoRadiusPercent = logoRadiusPercentRaw === null || String(logoRadiusPercentRaw).trim() === ''
+      ? undefined
+      : parseRangedIntFormField(logoRadiusPercentRaw, 'logoRadiusPercent', LOGO_RADIUS_PERCENT_DEFAULT, isValidLogoRadiusPercent);
+    const logoSizeWebRaw = form.get('logoSizeWeb');
+    const logoSizeWeb = logoSizeWebRaw === null || String(logoSizeWebRaw).trim() === ''
+      ? undefined
+      : parseRangedIntFormField(logoSizeWebRaw, 'logoSizeWeb', LOGO_SIZE_WEB_DEFAULT, isValidLogoSizeWeb);
+    const logoSizeDesktopRaw = form.get('logoSizeDesktop');
+    const logoSizeDesktop = logoSizeDesktopRaw === null || String(logoSizeDesktopRaw).trim() === ''
+      ? undefined
+      : parseRangedIntFormField(logoSizeDesktopRaw, 'logoSizeDesktop', LOGO_SIZE_DESKTOP_DEFAULT, isValidLogoSizeDesktop);
+
     const theme = parseThemeFormField(form.get('theme'));
 
     const logoField = form.get('logo');
@@ -89,6 +120,10 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       secondaryColor,
       logoFondoActivo,
       logoFondoColor,
+      logoPadding,
+      logoRadiusPercent,
+      logoSizeWeb,
+      logoSizeDesktop,
       logoSha256: logo?.sha256 ?? null,
       logoPngSha256: logoPng?.sha256 ?? null,
       theme,
@@ -109,6 +144,10 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
           secondaryColor,
           logoFondoActivo,
           logoFondoColor,
+          logoPadding,
+          logoRadiusPercent,
+          logoSizeWeb,
+          logoSizeDesktop,
           theme,
           logo,
           logoPng,

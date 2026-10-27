@@ -49,8 +49,14 @@ export default function LayoutContent({ children }: { children: React.ReactNode 
                 displayName={branding.displayName}
                 fondoActivo={branding.logoFondoActivo}
                 fondoColor={branding.logoFondoColor}
-                imageClassName="h-6 w-auto"
-                fallbackClassName="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--brand-primary)] text-[10px] font-bold text-white"
+                fondoPadding={branding.logoPadding}
+                fondoRadiusPercent={branding.logoRadiusPercent}
+                // El logo del footer es decorativo y siempre chico (fuera del
+                // alcance de este ticket, que solo hace ajustable la navbar y
+                // el encabezado de escritorio): tamaño fijo, igual que hoy (h-6).
+                sizePx={24}
+                imageClassName="w-auto"
+                fallbackClassName="flex items-center justify-center rounded-full bg-[var(--brand-primary)] text-[10px] font-bold text-white"
               />
             </a>
             <a

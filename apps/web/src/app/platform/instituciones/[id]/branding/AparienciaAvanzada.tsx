@@ -13,9 +13,12 @@ import {
 import {
   applyThemePreset,
   groupContrastWarning,
+  INVERTIBLE_GROUPS,
   isGroupCustomized,
+  isGroupInverted,
   matchingPreset,
   resetThemeGroup,
+  setGroupInvert,
   setThemeField,
   THEME_GROUP_FIELDS,
   THEME_GROUP_KEYS,
@@ -32,7 +35,13 @@ type AparienciaAvanzadaProps = {
   logoUrl: string | null;
   logoFondoActivo: boolean;
   logoFondoColor: string;
+  logoPadding: number;
+  logoRadiusPercent: number;
+  logoSizeWeb: number;
+  logoSizeDesktop: number;
 };
+
+const HEX_COLOR_PATTERN = /^#[0-9A-Fa-f]{6}$/;
 
 function ContrastNotice({ brand, theme, group }: { brand: BrandColors; theme: TenantTheme | null; group: ThemeGroupKey }) {
   const light = groupContrastWarning(brand, theme, group, "light");
@@ -60,6 +69,20 @@ function ThemeGroupEditor({
   const customized = isGroupCustomized(theme, group);
   const effective = resolveTheme(brand, theme).light[group] as unknown as Record<string, string>;
   const idPrefix = useId();
+  const invertible = INVERTIBLE_GROUPS.includes(group);
+  const inverted = invertible && isGroupInverted(theme, group);
+
+  // `bg`/`border` pueden resolver a 'transparent' cuando el grupo está
+  // invertido (ver resolve.ts): el selector de color sigue mostrando el
+  // color de relleno de base (el mismo que se usaría sin invertir), que
+  // sigue siendo el valor que este campo edita.
+  function swatchValue(field: string): string {
+    const resolved = effective[field];
+    if (resolved && HEX_COLOR_PATTERN.test(resolved)) return resolved;
+    const custom = (theme?.[group] as Record<string, string> | undefined)?.[field];
+    if (custom && HEX_COLOR_PATTERN.test(custom)) return custom;
+    return group === "buttonSecondary" ? brand.secondaryColor : brand.primaryColor;
+  }
 
   return (
     <div className="rounded-lg border border-[var(--cf-borde)] p-3">
@@ -74,15 +97,29 @@ function ThemeGroupEditor({
             {customized ? "personalizado" : "por defecto"}
           </span>
         </div>
-        <button
-          type="button"
-          onClick={() => onThemeChange(resetThemeGroup(theme, group))}
-          disabled={!customized}
-          className="inline-flex items-center gap-1 rounded-md border border-[var(--cf-borde)] px-2 py-1 text-xs hover:bg-[var(--cf-fondo)] disabled:opacity-40"
-        >
-          <RotateCcw className="h-3 w-3" />
-          Restablecer este grupo
-        </button>
+        <div className="flex items-center gap-2">
+          {invertible && (
+            <button
+              type="button"
+              aria-pressed={inverted}
+              onClick={() => onThemeChange(setGroupInvert(theme, group, !inverted))}
+              className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs hover:bg-[var(--cf-fondo)] ${
+                inverted ? "border-[var(--cf-boton)] bg-[var(--cf-boton)] text-white hover:bg-[var(--cf-boton)]" : "border-[var(--cf-borde)]"
+              }`}
+            >
+              Invertir
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => onThemeChange(resetThemeGroup(theme, group))}
+            disabled={!customized}
+            className="inline-flex items-center gap-1 rounded-md border border-[var(--cf-borde)] px-2 py-1 text-xs hover:bg-[var(--cf-fondo)] disabled:opacity-40"
+          >
+            <RotateCcw className="h-3 w-3" />
+            Restablecer este grupo
+          </button>
+        </div>
       </div>
 
       <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -96,7 +133,7 @@ function ThemeGroupEditor({
               <input
                 id={inputId}
                 type="color"
-                value={effective[field] ?? "#000000"}
+                value={swatchValue(field)}
                 onChange={(e) => onThemeChange(setThemeField(theme, group, field, e.target.value.toUpperCase()))}
                 className="mt-1 h-8 w-full rounded-md border border-[var(--cf-borde)]"
               />
@@ -118,6 +155,10 @@ export function AparienciaAvanzada({
   logoUrl,
   logoFondoActivo,
   logoFondoColor,
+  logoPadding,
+  logoRadiusPercent,
+  logoSizeWeb,
+  logoSizeDesktop,
 }: AparienciaAvanzadaProps) {
   const [open, setOpen] = useState(false);
   const [surface, setSurface] = useState<PreviewSurfaceTheme>("web");
@@ -205,6 +246,10 @@ export function AparienciaAvanzada({
                 logoUrl={logoUrl}
                 logoFondoActivo={logoFondoActivo}
                 logoFondoColor={logoFondoColor}
+                logoPadding={logoPadding}
+                logoRadiusPercent={logoRadiusPercent}
+                logoSizeWeb={logoSizeWeb}
+                logoSizeDesktop={logoSizeDesktop}
                 surface={surface}
                 darkMode={darkMode}
               />

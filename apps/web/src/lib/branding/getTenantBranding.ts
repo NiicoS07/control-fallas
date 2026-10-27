@@ -2,7 +2,16 @@ import "server-only";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth/config";
 import { DEFAULT_BRANDING } from "@/lib/branding/defaults";
-import { resolveTheme, validateTenantTheme, type ResolvedTheme, type TenantTheme } from "@control-fallas/shared";
+import {
+  isValidLogoPadding,
+  isValidLogoRadiusPercent,
+  isValidLogoSizeDesktop,
+  isValidLogoSizeWeb,
+  resolveTheme,
+  validateTenantTheme,
+  type ResolvedTheme,
+  type TenantTheme,
+} from "@control-fallas/shared";
 
 export type TenantBranding = {
   slug: string;
@@ -13,6 +22,10 @@ export type TenantBranding = {
   secondaryColor: string;
   logoFondoActivo: boolean;
   logoFondoColor: string;
+  logoPadding: number;
+  logoRadiusPercent: number;
+  logoSizeWeb: number;
+  logoSizeDesktop: number;
   logoUrl: string | null;
   theme: ResolvedTheme;
 };
@@ -66,6 +79,10 @@ export async function fetchTenantBranding(slug: string): Promise<TenantBranding 
       secondaryColor,
       logoFondoActivo: Boolean(data.logoFondoActivo),
       logoFondoColor: data.logoFondoColor || DEFAULT_BRANDING.logoFondoColor,
+      logoPadding: isValidLogoPadding(data.logoPadding) ? data.logoPadding : DEFAULT_BRANDING.logoPadding,
+      logoRadiusPercent: isValidLogoRadiusPercent(data.logoRadiusPercent) ? data.logoRadiusPercent : DEFAULT_BRANDING.logoRadiusPercent,
+      logoSizeWeb: isValidLogoSizeWeb(data.logoSizeWeb) ? data.logoSizeWeb : DEFAULT_BRANDING.logoSizeWeb,
+      logoSizeDesktop: isValidLogoSizeDesktop(data.logoSizeDesktop) ? data.logoSizeDesktop : DEFAULT_BRANDING.logoSizeDesktop,
       logoUrl: data.logoUrl ?? null,
       theme: resolveTheme({ primaryColor, accentColor, secondaryColor }, theme),
     };

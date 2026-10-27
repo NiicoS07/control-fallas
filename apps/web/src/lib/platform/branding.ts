@@ -7,6 +7,16 @@ import { looksLikeSvg, sanitizeSvg, SvgSanitizeError } from './svg-sanitizer';
 import { parsePngStructure } from './png-validator';
 import { MAX_LOGO_PNG_DIMENSION } from './logo-png-limits';
 import { validateTenantTheme, type TenantTheme } from '@control-fallas/shared';
+import {
+  isValidLogoPadding,
+  isValidLogoRadiusPercent,
+  isValidLogoSizeDesktop,
+  isValidLogoSizeWeb,
+  LOGO_PADDING_DEFAULT,
+  LOGO_RADIUS_PERCENT_DEFAULT,
+  LOGO_SIZE_DESKTOP_DEFAULT,
+  LOGO_SIZE_WEB_DEFAULT,
+} from '@control-fallas/shared';
 
 export { MAX_LOGO_PNG_DIMENSION };
 
@@ -56,6 +66,26 @@ export function parseBooleanFormField(value: unknown, field: string, fallback: b
   if (str === 'true') return true;
   if (str === 'false') return false;
   throw new ApiError(400, 'BAD_REQUEST', `${field} debe ser true o false`);
+}
+
+/**
+ * Parsea un entero de FormData validado con `isValid` (rangos estrictos de
+ * packages/shared/branding/logo.ts); ausente o vacío cae al valor por
+ * defecto, igual patrón que parseBooleanFormField.
+ */
+export function parseRangedIntFormField(
+  value: unknown,
+  field: string,
+  fallback: number,
+  isValid: (value: unknown) => boolean,
+): number {
+  if (value === null || value === undefined) return fallback;
+  const str = String(value).trim();
+  if (str === '') return fallback;
+  if (!/^-?\d+$/.test(str)) throw new ApiError(400, 'BAD_REQUEST', `${field} debe ser un entero`);
+  const parsed = Number(str);
+  if (!isValid(parsed)) throw new ApiError(400, 'BAD_REQUEST', `${field} fuera de rango`);
+  return parsed;
 }
 
 /**
@@ -164,6 +194,10 @@ export function canonicalBrandingBody(input: {
   secondaryColor: string;
   logoFondoActivo: boolean | undefined;
   logoFondoColor: string | undefined;
+  logoPadding: number | undefined;
+  logoRadiusPercent: number | undefined;
+  logoSizeWeb: number | undefined;
+  logoSizeDesktop: number | undefined;
   logoSha256: string | null;
   logoPngSha256: string | null;
   theme: TenantTheme | null | undefined;
@@ -175,6 +209,10 @@ export function canonicalBrandingBody(input: {
     secondaryColor: input.secondaryColor,
     logoFondoActivo: input.logoFondoActivo,
     logoFondoColor: input.logoFondoColor,
+    logoPadding: input.logoPadding,
+    logoRadiusPercent: input.logoRadiusPercent,
+    logoSizeWeb: input.logoSizeWeb,
+    logoSizeDesktop: input.logoSizeDesktop,
     logoSha256: input.logoSha256,
     logoPngSha256: input.logoPngSha256,
     theme: input.theme,
@@ -193,6 +231,13 @@ export type PublishBrandingInput = {
   /// que no lo manda no apague un fondo ya encendido.
   logoFondoActivo: boolean | undefined;
   logoFondoColor: string | undefined;
+  /// Padding/redondeo/tamaño por superficie del logo (ticket
+  /// branding-logo-botones): mismo patrón de "ausente conserva lo
+  /// publicado" que logoFondoActivo/logoFondoColor arriba.
+  logoPadding: number | undefined;
+  logoRadiusPercent: number | undefined;
+  logoSizeWeb: number | undefined;
+  logoSizeDesktop: number | undefined;
   /// Igual patrón que logoFondoActivo/logoFondoColor: `undefined` conserva
   /// el tema ya publicado; `null` lo limpia (todo vuelve a derivarse); un
   /// valor ya conserva el resultado de `parseThemeFormField`/`validateTenantTheme`.
@@ -253,6 +298,10 @@ export async function publishBranding(
   // conserva lo ya publicado, en vez de apagar/blanquear el fondo.
   const logoFondoActivo = input.logoFondoActivo ?? existing?.logoFondoActivo ?? false;
   const logoFondoColor = input.logoFondoColor ?? existing?.logoFondoColor ?? '#FFFFFF';
+  const logoPadding = input.logoPadding ?? existing?.logoPadding ?? LOGO_PADDING_DEFAULT;
+  const logoRadiusPercent = input.logoRadiusPercent ?? existing?.logoRadiusPercent ?? LOGO_RADIUS_PERCENT_DEFAULT;
+  const logoSizeWeb = input.logoSizeWeb ?? existing?.logoSizeWeb ?? LOGO_SIZE_WEB_DEFAULT;
+  const logoSizeDesktop = input.logoSizeDesktop ?? existing?.logoSizeDesktop ?? LOGO_SIZE_DESKTOP_DEFAULT;
   // Mismo patrón: `theme` ausente en el PUT conserva el tema ya publicado
   // (sea cual sea); solo un `theme` explícito (objeto validado o `null` para
   // limpiarlo) lo reemplaza.
@@ -289,6 +338,10 @@ export async function publishBranding(
       secondaryColor: existing.secondaryColor,
       logoFondoActivo: existing.logoFondoActivo,
       logoFondoColor: existing.logoFondoColor,
+      logoPadding: existing.logoPadding,
+      logoRadiusPercent: existing.logoRadiusPercent,
+      logoSizeWeb: existing.logoSizeWeb,
+      logoSizeDesktop: existing.logoSizeDesktop,
       logoSha256: await resolveSha256(existing.logoAssetId),
       logoPngSha256: await resolveSha256(existing.logoPngAssetId),
       theme: existing.theme,
@@ -305,6 +358,10 @@ export async function publishBranding(
       secondaryColor: input.secondaryColor,
       logoFondoActivo,
       logoFondoColor,
+      logoPadding,
+      logoRadiusPercent,
+      logoSizeWeb,
+      logoSizeDesktop,
       logoAssetId,
       logoPngAssetId,
       theme: theme === null ? Prisma.JsonNull : (theme as unknown as Prisma.InputJsonValue),
@@ -316,6 +373,10 @@ export async function publishBranding(
       secondaryColor: input.secondaryColor,
       logoFondoActivo,
       logoFondoColor,
+      logoPadding,
+      logoRadiusPercent,
+      logoSizeWeb,
+      logoSizeDesktop,
       logoAssetId,
       logoPngAssetId,
       theme: theme === null ? Prisma.JsonNull : (theme as unknown as Prisma.InputJsonValue),
@@ -329,6 +390,10 @@ export async function publishBranding(
     secondaryColor: saved.secondaryColor,
     logoFondoActivo: saved.logoFondoActivo,
     logoFondoColor: saved.logoFondoColor,
+    logoPadding: saved.logoPadding,
+    logoRadiusPercent: saved.logoRadiusPercent,
+    logoSizeWeb: saved.logoSizeWeb,
+    logoSizeDesktop: saved.logoSizeDesktop,
     logoSha256: input.logo?.sha256 ?? beforeSnapshot?.logoSha256 ?? null,
     logoPngSha256: input.logoPng?.sha256 ?? (input.logo?.mimeType === 'image/png' ? input.logo.sha256 : null) ?? beforeSnapshot?.logoPngSha256 ?? null,
     theme: saved.theme,

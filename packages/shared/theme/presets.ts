@@ -58,8 +58,13 @@ function institucional(brand: BrandColors): TenantTheme {
   return {
     schemaVersion: 1,
     navbar: { ...navbar },
-    buttonPrimary: { ...buttonPrimary },
-    buttonSecondary: { ...buttonSecondary },
+    // Selección explícita de campos, no un spread: resolveTheme(brand, null)
+    // también devuelve `border`/`bg`/`invert` (derivados, no editables) en
+    // estos dos grupos desde el ticket branding-logo-botones —
+    // `validateTenantTheme` los rechazaría como claves desconocidas del
+    // esquema. `bg` es un HexColor real acá porque invert es false sin tema.
+    buttonPrimary: { bg: buttonPrimary.bg as HexColor, text: buttonPrimary.text, hoverBg: buttonPrimary.hoverBg },
+    buttonSecondary: { border: buttonSecondary.border, text: buttonSecondary.text },
   };
 }
 

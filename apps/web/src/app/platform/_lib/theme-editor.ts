@@ -57,10 +57,31 @@ export const THEME_GROUP_FIELDS: Record<ThemeGroupKey, ReadonlyArray<{ field: st
   ],
 };
 
-type ThemeGroupValue = Partial<Record<string, HexColor>>;
+type ThemeGroupValue = Partial<Record<string, HexColor | boolean>>;
 
 function groupOf(theme: TenantTheme | null, group: ThemeGroupKey): ThemeGroupValue | undefined {
   return theme ? (theme[group] as ThemeGroupValue | undefined) : undefined;
+}
+
+/** Grupos con interruptor "Invertir" (ticket branding-logo-botones). */
+export const INVERTIBLE_GROUPS: readonly ThemeGroupKey[] = ['buttonPrimary', 'buttonSecondary'];
+
+export function isGroupInverted(theme: TenantTheme | null, group: ThemeGroupKey): boolean {
+  return Boolean(groupOf(theme, group)?.invert);
+}
+
+/** Fija (o apaga) el interruptor "Invertir" de un grupo sin tocar sus colores. */
+export function setGroupInvert(theme: TenantTheme | null, group: ThemeGroupKey, invert: boolean): TenantTheme {
+  const currentGroup: Record<string, HexColor | boolean | undefined> = { ...(groupOf(theme, group) ?? {}) };
+  if (invert) currentGroup.invert = true;
+  else delete currentGroup.invert;
+  const rest: Record<string, unknown> = { ...(theme ?? {}), schemaVersion: 1 };
+  // Grupo sin ningún campo propio (ni colores ni invert): se quita, igual
+  // que resetThemeGroup, para que isGroupCustomized lo siga viendo "por
+  // defecto" sin depender de la limpieza de validateTenantTheme al publicar.
+  if (Object.keys(currentGroup).length > 0) rest[group] = currentGroup;
+  else delete rest[group];
+  return rest as unknown as TenantTheme;
 }
 
 /** "personalizado" si el grupo tiene al menos un campo propio; "por defecto" si no. */
@@ -103,9 +124,13 @@ export function applyThemePreset(theme: TenantTheme | null, preset: TenantTheme)
  * significado. */
 function themesEqual(a: TenantTheme, b: TenantTheme): boolean {
   return THEME_GROUP_KEYS.every((group) => {
-    const ga = (groupOf(a, group) ?? {}) as Record<string, HexColor | undefined>;
-    const gb = (groupOf(b, group) ?? {}) as Record<string, HexColor | undefined>;
-    return THEME_GROUP_FIELDS[group].every(({ field }) => ga[field] === gb[field]);
+    const ga = (groupOf(a, group) ?? {}) as Record<string, HexColor | boolean | undefined>;
+    const gb = (groupOf(b, group) ?? {}) as Record<string, HexColor | boolean | undefined>;
+    const colorsEqual = THEME_GROUP_FIELDS[group].every(({ field }) => ga[field] === gb[field]);
+    // Ningún preset fija "invert": si el tema actual lo tiene encendido en un
+    // grupo invertible, ya no coincide con ese preset aunque los colores sí.
+    const invertEqual = !INVERTIBLE_GROUPS.includes(group) || Boolean(ga.invert) === Boolean(gb.invert);
+    return colorsEqual && invertEqual;
   });
 }
 
@@ -139,10 +164,21 @@ const MIN_CONTRAST = 4.5;
 export type ThemeContrastWarning = { ratio: number; min: number };
 
 /**
+ * Fondo real contra el que se lee el texto de un botón: su propio `bg`
+ * resuelto, salvo que sea literalmente 'transparent' (botón principal sin
+ * invertir hoy; secundario sin invertir hoy, o principal SÍ invertido), en
+ * cuyo caso lo que de verdad se ve detrás es la página.
+ */
+function effectiveButtonBg(bg: HexColor | 'transparent', mode: "light" | "dark"): HexColor {
+  if (bg !== 'transparent') return bg;
+  return mode === "dark" ? PAGE_BACKGROUND_DARK : PAGE_BACKGROUND_LIGHT;
+}
+
+/**
  * Aviso de contraste no bloqueante de un grupo, en un modo dado: null si
- * pasa el mínimo (4.5:1). navbar/footer/buttonPrimary comparan su propio
- * texto contra su propio fondo; buttonSecondary compara su texto contra la
- * página real, porque no tiene fondo propio.
+ * pasa el mínimo (4.5:1). navbar/footer comparan su propio texto contra su
+ * propio fondo; los botones comparan contra lo que de verdad se ve detrás
+ * (su propio fondo, o la página si están en contorno — ver `effectiveButtonBg`).
  */
 export function groupContrastWarning(
   brand: BrandColors,
@@ -158,9 +194,9 @@ export function groupContrastWarning(
       case "footer":
         return contrastRatio(tokens.footer.text, tokens.footer.bg);
       case "buttonPrimary":
-        return contrastRatio(tokens.buttonPrimary.text, tokens.buttonPrimary.bg);
+        return contrastRatio(tokens.buttonPrimary.text, effectiveButtonBg(tokens.buttonPrimary.bg, mode));
       case "buttonSecondary":
-        return contrastRatio(tokens.buttonSecondary.text, mode === "dark" ? PAGE_BACKGROUND_DARK : PAGE_BACKGROUND_LIGHT);
+        return contrastRatio(tokens.buttonSecondary.text, effectiveButtonBg(tokens.buttonSecondary.bg, mode));
     }
   })();
   if (ratio >= MIN_CONTRAST) return null;

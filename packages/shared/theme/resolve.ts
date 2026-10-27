@@ -34,14 +34,21 @@ export interface FooterTokens {
 }
 
 export interface ButtonPrimaryTokens {
-  bg: HexColor;
+  /** `'transparent'` cuando `invert` está encendido: el relleno pasa al contorno. */
+  bg: HexColor | 'transparent';
   text: HexColor;
   hoverBg: HexColor;
+  /** Color del borde visible; coincide con `bg` (invisible) cuando no está invertido. */
+  border: HexColor | 'transparent';
+  invert: boolean;
 }
 
 export interface ButtonSecondaryTokens {
   border: HexColor;
   text: HexColor;
+  /** `'transparent'` de contorno (hoy); un color real cuando `invert` rellena el botón. */
+  bg: HexColor | 'transparent';
+  invert: boolean;
 }
 
 export interface ThemeTokens {
@@ -164,18 +171,39 @@ function resolveFooter(custom: TenantTheme['footer']): { light: FooterTokens; da
   };
 }
 
+/**
+ * `invert` (ticket branding-logo-botones) cambia el botón principal de
+ * relleno a contorno reusando los mismos colores: `bg` pasa a `text`/`border`
+ * (ya no hay recuadro, por eso `bg` literalmente se vuelve 'transparent' —
+ * no un color de página, para que funcione sobre cualquier superficie, igual
+ * que hoy funciona `border: 1px solid transparent` sin invertir).
+ */
 function resolveButtonPrimary(brand: BrandColors, custom: TenantTheme['buttonPrimary']): { light: ButtonPrimaryTokens; dark: ButtonPrimaryTokens } {
   const bg = custom?.bg ?? brand.primaryColor;
-  const text = custom?.text ?? readableTextOn(bg);
   const hoverBg = custom?.hoverBg ?? brand.accentColor;
-  const light: ButtonPrimaryTokens = { bg, text, hoverBg };
-  const dark: ButtonPrimaryTokens = custom
-    ? {
-      bg: adjustColorForDarkMode(bg),
-      text: custom?.text ?? readableTextOn(adjustColorForDarkMode(bg)),
-      hoverBg: adjustColorForDarkMode(hoverBg),
+  const invert = custom?.invert ?? false;
+
+  function build(resolvedBg: HexColor, resolvedHoverBg: HexColor): ButtonPrimaryTokens {
+    if (!invert) {
+      return {
+        bg: resolvedBg,
+        text: custom?.text ?? readableTextOn(resolvedBg),
+        hoverBg: resolvedHoverBg,
+        border: 'transparent',
+        invert: false,
+      };
     }
-    : light;
+    return {
+      bg: 'transparent',
+      text: custom?.text ?? resolvedBg,
+      hoverBg: resolvedHoverBg,
+      border: resolvedBg,
+      invert: true,
+    };
+  }
+
+  const light = build(bg, hoverBg);
+  const dark = custom ? build(adjustColorForDarkMode(bg), adjustColorForDarkMode(hoverBg)) : light;
   return { light, dark };
 }
 
@@ -188,14 +216,35 @@ function resolveButtonPrimary(brand: BrandColors, custom: TenantTheme['buttonPri
 // defecto siga siendo exactamente el de hoy.
 const BUTTON_SECONDARY_DARK_WHITE_MIX = 0.45;
 
+/**
+ * `invert` (ticket branding-logo-botones) cambia el botón secundario de
+ * contorno (hoy) a relleno, reusando el mismo color: `border` pasa a `bg`.
+ * El texto, si no está personalizado, se deriva por contraste contra ese
+ * nuevo fondo (igual patrón que el resto de los grupos) en vez de quedar en
+ * el mismo tono que el fondo, que sería ilegible.
+ */
 function resolveButtonSecondary(brand: BrandColors, custom: TenantTheme['buttonSecondary']): { light: ButtonSecondaryTokens; dark: ButtonSecondaryTokens } {
   const border = custom?.border ?? brand.secondaryColor;
   const text = custom?.text ?? brand.secondaryColor;
-  const light: ButtonSecondaryTokens = { border, text };
-  const dark: ButtonSecondaryTokens = {
-    border: mixHex(border, '#FFFFFF', BUTTON_SECONDARY_DARK_WHITE_MIX),
-    text: mixHex(text, '#FFFFFF', BUTTON_SECONDARY_DARK_WHITE_MIX),
-  };
+  const invert = custom?.invert ?? false;
+
+  const borderDark = mixHex(border, '#FFFFFF', BUTTON_SECONDARY_DARK_WHITE_MIX);
+  const textDarkBase = mixHex(text, '#FFFFFF', BUTTON_SECONDARY_DARK_WHITE_MIX);
+
+  function build(resolvedBorder: HexColor, nonInvertedText: HexColor): ButtonSecondaryTokens {
+    if (!invert) {
+      return { border: resolvedBorder, text: nonInvertedText, bg: 'transparent', invert: false };
+    }
+    return {
+      border: resolvedBorder,
+      text: custom?.text ?? readableTextOn(resolvedBorder),
+      bg: resolvedBorder,
+      invert: true,
+    };
+  }
+
+  const light = build(border, text);
+  const dark = build(borderDark, textDarkBase);
   return { light, dark };
 }
 

@@ -11,6 +11,7 @@ import ReporteFallaModal from "../components/ReporteFallaModal";
 import TicketDetailModal from "../components/TicketDetailModal";
 import EditTicketModal from "../components/EditTicketModal";
 import { invoke } from "../lib/ipc";
+import { LOGO_PADDING_DEFAULT, LOGO_RADIUS_PERCENT_DEFAULT, LOGO_SIZE_DESKTOP_DEFAULT, logoRadiusPx } from "@shared/branding";
 import {
   MapPin,
   AlertCircle,
@@ -1021,24 +1022,33 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
         <div className="mx-auto flex w-full max-w-[95%] items-center justify-between px-4 py-3">
           <div className="flex items-center gap-4">
             {branding?.logoUrl ? (
-              branding.logoFondoActivo ? (
-                <span
-                  className="inline-flex items-center justify-center rounded-xl p-1.5"
-                  style={{ backgroundColor: branding.logoFondoColor || '#FFFFFF' }}
-                >
+              (() => {
+                const logoHeight = branding.logoSizeDesktop ?? LOGO_SIZE_DESKTOP_DEFAULT;
+                return branding.logoFondoActivo ? (
+                  <span
+                    className="inline-flex items-center justify-center"
+                    style={{
+                      backgroundColor: branding.logoFondoColor || '#FFFFFF',
+                      padding: branding.logoPadding ?? LOGO_PADDING_DEFAULT,
+                      borderRadius: logoRadiusPx(branding.logoRadiusPercent ?? LOGO_RADIUS_PERCENT_DEFAULT),
+                    }}
+                  >
+                    <img
+                      src={branding.logoUrl}
+                      alt={brandName}
+                      className="w-auto object-contain"
+                      style={{ height: logoHeight }}
+                    />
+                  </span>
+                ) : (
                   <img
                     src={branding.logoUrl}
                     alt={brandName}
-                    className="h-[4.5rem] w-auto object-contain"
+                    className="w-auto object-contain drop-shadow"
+                    style={{ height: logoHeight }}
                   />
-                </span>
-              ) : (
-                <img
-                  src={branding.logoUrl}
-                  alt={brandName}
-                  className="h-[4.5rem] w-auto object-contain drop-shadow"
-                />
-              )
+                );
+              })()
             ) : (
               <div
                 className="flex h-[3.5rem] w-[3.5rem] items-center justify-center rounded-xl bg-white/15 text-xl font-bold text-white"

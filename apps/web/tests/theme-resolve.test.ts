@@ -185,8 +185,8 @@ test('resolveTheme completo: los 4 grupos personalizados devuelven exactamente l
   assert.deepEqual(resolved.light, {
     navbar: { bg: '#D0161B', text: '#FFFFFF', active: '#FDE68A' },
     footer: { bg: '#111827', text: '#E5E7EB', link: '#E5E7EB' },
-    buttonPrimary: { bg: '#D0161B', text: '#FFFFFF', hoverBg: '#9B1016' },
-    buttonSecondary: { border: '#D0161B', text: '#D0161B' },
+    buttonPrimary: { bg: '#D0161B', text: '#FFFFFF', hoverBg: '#9B1016', border: 'transparent', invert: false },
+    buttonSecondary: { border: '#D0161B', text: '#D0161B', bg: 'transparent', invert: false },
   });
 });
 
@@ -249,4 +249,75 @@ test('resolveTheme footer: bg personalizado sin texto deriva el texto por contra
   // ilegible; debe derivarse negro/blanco por contraste, igual que el navbar.
   assert.equal(resolved.light.footer.text, readableTextOn('#F9FAFB'));
   assert.notEqual(resolved.light.footer.text, '#D1D5DB');
+});
+
+// Botones invertibles (ticket branding-logo-botones): "Invertir" cambia de
+// relleno a contorno reusando los mismos colores. Apagado (por defecto),
+// todo queda exactamente igual que antes de este ticket.
+
+test('resolveTheme: invert apagado (u omitido) en los botones reproduce exactamente el relleno/contorno de siempre', () => {
+  const sinInvert = resolveTheme(DEFAULT_BRAND, null);
+  const conInvertFalse = resolveTheme(DEFAULT_BRAND, {
+    schemaVersion: 1,
+    buttonPrimary: { invert: false },
+    buttonSecondary: { invert: false },
+  });
+  assert.deepEqual(conInvertFalse, sinInvert);
+  assert.equal(sinInvert.light.buttonPrimary.invert, false);
+  assert.equal(sinInvert.light.buttonPrimary.border, 'transparent');
+  assert.equal(sinInvert.light.buttonSecondary.invert, false);
+  assert.equal(sinInvert.light.buttonSecondary.bg, 'transparent');
+});
+
+test('resolveTheme: botón principal invertido pasa de relleno a contorno con los mismos colores', () => {
+  const resolved = resolveTheme(DEFAULT_BRAND, { schemaVersion: 1, buttonPrimary: { invert: true } });
+  assert.equal(resolved.light.buttonPrimary.invert, true);
+  assert.equal(resolved.light.buttonPrimary.bg, 'transparent');
+  assert.equal(resolved.light.buttonPrimary.border, DEFAULT_BRAND.primaryColor);
+  assert.equal(resolved.light.buttonPrimary.text, DEFAULT_BRAND.primaryColor);
+  // hoverBg no cambia de significado: sigue siendo el acento.
+  assert.equal(resolved.light.buttonPrimary.hoverBg, DEFAULT_BRAND.accentColor);
+});
+
+test('resolveTheme: botón principal invertido respeta un texto propio en vez del color de relleno', () => {
+  const resolved = resolveTheme(DEFAULT_BRAND, {
+    schemaVersion: 1,
+    buttonPrimary: { invert: true, text: '#112233' },
+  });
+  assert.equal(resolved.light.buttonPrimary.text, '#112233');
+  assert.equal(resolved.light.buttonPrimary.border, DEFAULT_BRAND.primaryColor);
+});
+
+test('resolveTheme: botón principal invertido también se resuelve en modo oscuro (ajusta el color de marca igual que sin invertir)', () => {
+  const resolved = resolveTheme(DEFAULT_BRAND, { schemaVersion: 1, buttonPrimary: { bg: '#FDE68A', invert: true } });
+  assert.equal(resolved.dark.buttonPrimary.invert, true);
+  assert.equal(resolved.dark.buttonPrimary.bg, 'transparent');
+  assert.notEqual(resolved.dark.buttonPrimary.border, resolved.light.buttonPrimary.border);
+  assert.ok(relativeLuminance(resolved.dark.buttonPrimary.border as string) < relativeLuminance(resolved.light.buttonPrimary.border as string));
+});
+
+test('resolveTheme: botón secundario invertido pasa de contorno a relleno con el mismo color', () => {
+  const resolved = resolveTheme(DEFAULT_BRAND, { schemaVersion: 1, buttonSecondary: { invert: true } });
+  assert.equal(resolved.light.buttonSecondary.invert, true);
+  assert.equal(resolved.light.buttonSecondary.bg, DEFAULT_BRAND.secondaryColor);
+  assert.equal(resolved.light.buttonSecondary.border, DEFAULT_BRAND.secondaryColor);
+  // Sin texto propio, se deriva por contraste contra el nuevo fondo (ya no
+  // puede quedar en el mismo tono que el fondo: sería ilegible).
+  assert.equal(resolved.light.buttonSecondary.text, readableTextOn(DEFAULT_BRAND.secondaryColor));
+});
+
+test('resolveTheme: botón secundario invertido respeta un texto propio', () => {
+  const resolved = resolveTheme(DEFAULT_BRAND, {
+    schemaVersion: 1,
+    buttonSecondary: { invert: true, text: '#FDE68A' },
+  });
+  assert.equal(resolved.light.buttonSecondary.text, '#FDE68A');
+  assert.equal(resolved.light.buttonSecondary.bg, DEFAULT_BRAND.secondaryColor);
+});
+
+test('resolveTheme: botón secundario invertido también se resuelve en modo oscuro', () => {
+  const resolved = resolveTheme(DEFAULT_BRAND, { schemaVersion: 1, buttonSecondary: { invert: true } });
+  assert.equal(resolved.dark.buttonSecondary.invert, true);
+  assert.notEqual(resolved.dark.buttonSecondary.bg, resolved.light.buttonSecondary.bg);
+  assert.equal(resolved.dark.buttonSecondary.bg, resolved.dark.buttonSecondary.border);
 });

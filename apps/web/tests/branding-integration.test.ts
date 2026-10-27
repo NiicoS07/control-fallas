@@ -312,9 +312,104 @@ test('fondo del logo: una institución publicada antes de este ticket (sin los c
     const body = await response.json();
     assert.equal(body.data.logoFondoActivo, false);
     assert.equal(body.data.logoFondoColor, '#FFFFFF');
+    // Tamaño/padding/redondeo (ticket branding-logo-botones): defaults de la
+    // migración aditiva, reproducen exactamente el aspecto de siempre en la
+    // web (el único cambio a propósito es el default de escritorio).
+    assert.equal(body.data.logoPadding, 6);
+    assert.equal(body.data.logoRadiusPercent, 30);
+    assert.equal(body.data.logoSizeWeb, 32);
+    assert.equal(body.data.logoSizeDesktop, 48);
   } finally {
     await prisma.tenantBranding.deleteMany({ where: { tenantId: tenant.id } });
     await prisma.tenant.delete({ where: { id: tenant.id } });
+  }
+});
+
+test('tamaño/padding/redondeo del logo (ticket branding-logo-botones): valida rangos, guarda con el draft/publish y respeta el CAS', async () => {
+  const suffix = `${Date.now()}-${process.pid}`;
+  const { token } = await createSuperadmin(suffix);
+  const tenant = await prisma.tenant.create({
+    data: { status: TenantStatus.ACTIVE, slug: `logo-size-${suffix}`, nombre: `Logo size tenant ${suffix}` },
+  });
+
+  try {
+    // No es un entero -> rechazado.
+    const nonIntForm = new FormData();
+    nonIntForm.set('expectedBrandingVersion', '');
+    nonIntForm.set('primaryColor', '#111111');
+    nonIntForm.set('accentColor', '#222222');
+    nonIntForm.set('logoPadding', '3.5');
+    const nonIntResponse = await publishBrandingRoute(publishRequest(tenant.id, token, nonIntForm), { params: Promise.resolve({ id: tenant.id }) });
+    assert.equal(nonIntResponse.status, 400);
+
+    // Fuera de rango (por campo) -> rechazado.
+    const outOfRangeCases: Array<[string, string]> = [
+      ['logoPadding', '33'],
+      ['logoRadiusPercent', '101'],
+      ['logoRadiusPercent', '-1'],
+      ['logoSizeWeb', '15'],
+      ['logoSizeWeb', '97'],
+      ['logoSizeDesktop', '121'],
+    ];
+    for (const [field, value] of outOfRangeCases) {
+      const form = new FormData();
+      form.set('expectedBrandingVersion', '');
+      form.set('primaryColor', '#111111');
+      form.set('accentColor', '#222222');
+      form.set(field, value);
+      const response = await publishBrandingRoute(publishRequest(tenant.id, token, form), { params: Promise.resolve({ id: tenant.id }) });
+      assert.equal(response.status, 400, `${field}=${value} debería rechazarse`);
+    }
+
+    // Publica con valores propios dentro de rango: se guardan igual que los demás campos.
+    const onForm = new FormData();
+    onForm.set('expectedBrandingVersion', '');
+    onForm.set('primaryColor', '#DC2626');
+    onForm.set('accentColor', '#1F2937');
+    onForm.set('logoPadding', '10');
+    onForm.set('logoRadiusPercent', '50');
+    onForm.set('logoSizeWeb', '40');
+    onForm.set('logoSizeDesktop', '60');
+    const onResponse = await publishBrandingRoute(publishRequest(tenant.id, token, onForm), { params: Promise.resolve({ id: tenant.id }) });
+    assert.equal(onResponse.status, 200);
+    const onSaved = await onResponse.json();
+    assert.equal(onSaved.data.version, 1);
+    assert.equal(onSaved.data.logoPadding, 10);
+    assert.equal(onSaved.data.logoRadiusPercent, 50);
+    assert.equal(onSaved.data.logoSizeWeb, 40);
+    assert.equal(onSaved.data.logoSizeDesktop, 60);
+
+    // CAS por versión.
+    const staleForm = new FormData();
+    staleForm.set('expectedBrandingVersion', '');
+    staleForm.set('primaryColor', '#000000');
+    staleForm.set('accentColor', '#ffffff');
+    const staleResponse = await publishBrandingRoute(publishRequest(tenant.id, token, staleForm), { params: Promise.resolve({ id: tenant.id }) });
+    assert.equal(staleResponse.status, 409);
+
+    // Republicar sin mandar ninguno de los 4 campos: conservan lo ya publicado, no caen a los defaults de un tenant nuevo.
+    const omittedForm = new FormData();
+    omittedForm.set('expectedBrandingVersion', '1');
+    omittedForm.set('primaryColor', '#DC2626');
+    omittedForm.set('accentColor', '#1F2937');
+    const omittedResponse = await publishBrandingRoute(publishRequest(tenant.id, token, omittedForm), { params: Promise.resolve({ id: tenant.id }) });
+    assert.equal(omittedResponse.status, 200);
+    const omittedSaved = await omittedResponse.json();
+    assert.equal(omittedSaved.data.version, 2);
+    assert.equal(omittedSaved.data.logoPadding, 10, 'logoPadding ausente conserva lo ya publicado');
+    assert.equal(omittedSaved.data.logoRadiusPercent, 50, 'logoRadiusPercent ausente conserva lo ya publicado');
+    assert.equal(omittedSaved.data.logoSizeWeb, 40, 'logoSizeWeb ausente conserva lo ya publicado');
+    assert.equal(omittedSaved.data.logoSizeDesktop, 60, 'logoSizeDesktop ausente conserva lo ya publicado');
+
+    const auditLog = await prisma.platformAuditLog.findFirstOrThrow({ where: { tenantId: tenant.id }, orderBy: { createdAt: 'desc' } });
+    const after = auditLog.afterSnapshot as Record<string, unknown>;
+    assert.equal(after.logoPadding, 10, 'el audit log debe reflejar el padding');
+  } finally {
+    await prisma.platformAuditLog.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.tenantBranding.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.tenantBrandingAsset.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.tenant.delete({ where: { id: tenant.id } });
+    await prisma.usuario.deleteMany({ where: { email: `superadmin-${suffix}@example.test` } });
   }
 });
 

@@ -8,6 +8,7 @@ import { PRESET_SERVERS, validateServerUrl, resolveServerUrl } from './serverUrl
 import { fetchNoRedirect, RedirectNotAllowedError } from './serverHealth';
 import { createRequestEpochGuard } from './requestEpoch';
 import { resolveTheme, validateTenantTheme } from '@shared/theme';
+import { isValidLogoPadding, isValidLogoRadiusPercent, isValidLogoSizeDesktop, LOGO_PADDING_DEFAULT, LOGO_RADIUS_PERCENT_DEFAULT, LOGO_SIZE_DESKTOP_DEFAULT } from '@shared/branding';
 import { deriveSnapshotTheme } from './brandingSnapshotTheme';
 
 // The renderer bundle reads .env at webpack build time; the main process
@@ -166,6 +167,12 @@ async function refreshBranding() {
       logoUrl: data.logoUrl ? `${base}${data.logoUrl}` : null,
       logoFondoActivo: Boolean(data.logoFondoActivo),
       logoFondoColor: data.logoFondoColor || '#FFFFFF',
+      // Defensa en profundidad (igual patrón que logoFondoActivo/logoFondoColor):
+      // valida rangos acá también, no solo al publicar, por si la API pública
+      // quedara con un valor corrupto.
+      logoPadding: isValidLogoPadding(data.logoPadding) ? data.logoPadding : LOGO_PADDING_DEFAULT,
+      logoRadiusPercent: isValidLogoRadiusPercent(data.logoRadiusPercent) ? data.logoRadiusPercent : LOGO_RADIUS_PERCENT_DEFAULT,
+      logoSizeDesktop: isValidLogoSizeDesktop(data.logoSizeDesktop) ? data.logoSizeDesktop : LOGO_SIZE_DESKTOP_DEFAULT,
       brandingVersion: data.brandingVersion,
       // Escritorio no tiene modo oscuro: solo se manda la variante clara
       // (ticket tema-base, punto "escritorio"). Default defensivo si algo

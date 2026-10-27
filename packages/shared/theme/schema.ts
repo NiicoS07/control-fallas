@@ -29,11 +29,15 @@ export interface TenantThemeButtonPrimary {
   bg?: HexColor;
   text?: HexColor;
   hoverBg?: HexColor;
+  /** Invierte de relleno a contorno (ticket branding-logo-botones), usando los mismos colores. Apagado por defecto: igual que hoy. */
+  invert?: boolean;
 }
 
 export interface TenantThemeButtonSecondary {
   border?: HexColor;
   text?: HexColor;
+  /** Invierte de contorno a relleno (ticket branding-logo-botones), usando los mismos colores. Apagado por defecto: igual que hoy. */
+  invert?: boolean;
 }
 
 export interface TenantTheme {
@@ -49,9 +53,12 @@ const HEX_COLOR_PATTERN = /^#[0-9A-Fa-f]{6}$/;
 const THEME_GROUPS: Record<string, readonly string[]> = {
   navbar: ['bg', 'text', 'active'],
   footer: ['bg', 'text', 'link'],
-  buttonPrimary: ['bg', 'text', 'hoverBg'],
-  buttonSecondary: ['border', 'text'],
+  buttonPrimary: ['bg', 'text', 'hoverBg', 'invert'],
+  buttonSecondary: ['border', 'text', 'invert'],
 };
+
+/** Campos booleanos (no-hex) de cualquier grupo: hoy solo "invert". */
+const BOOLEAN_FIELDS = new Set(['invert']);
 
 const ALLOWED_TOP_LEVEL_KEYS = new Set(['schemaVersion', ...Object.keys(THEME_GROUPS)]);
 
@@ -97,10 +104,20 @@ export function validateTenantTheme(raw: unknown): ThemeValidationResult {
         return { ok: false, error: `Clave desconocida en ${group}: ${fieldKey}` };
       }
     }
-    const resolvedGroup: Record<string, HexColor> = {};
+    const resolvedGroup: Record<string, HexColor | boolean> = {};
     for (const field of fields) {
       const fieldValue = groupObj[field];
       if (fieldValue === undefined) continue;
+      if (BOOLEAN_FIELDS.has(field)) {
+        if (typeof fieldValue !== 'boolean') {
+          return { ok: false, error: `${group}.${field} debe ser true o false` };
+        }
+        // `invert: false` explícito es idéntico a no mandarlo: no se guarda,
+        // para que el tema siga siendo "sin ningún grupo personalizado" (y
+        // se normalice a null al publicar) cuando nada más cambió.
+        if (fieldValue) resolvedGroup[field] = true;
+        continue;
+      }
       if (typeof fieldValue !== 'string' || !HEX_COLOR_PATTERN.test(fieldValue)) {
         return { ok: false, error: `${group}.${field} debe ser un color hex #RRGGBB` };
       }

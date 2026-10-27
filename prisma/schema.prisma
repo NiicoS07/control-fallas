@@ -501,6 +501,23 @@ model TenantBranding {
   logoFondoActivo Boolean @default(false)
   /// Color del recuadro cuando `logoFondoActivo` está encendido.
   logoFondoColor  String  @default("#FFFFFF")
+  /// Padding del recuadro del fondo, en px (ticket branding-logo-botones).
+  /// Default = 6 (`p-1.5` de siempre): reproduce exactamente el aspecto
+  /// actual en instituciones ya publicadas.
+  logoPadding       Int @default(6)
+  /// Redondeo del recuadro del fondo, 0 (sin redondeo) a 100 (totalmente
+  /// redondeado). Default = 30 (ver logoRadiusPx en
+  /// packages/shared/branding/logo.ts): equivale a los 12px de `rounded-xl`
+  /// de siempre.
+  logoRadiusPercent Int @default(30)
+  /// Alto del logo en la navbar web, en px. Default = 32 (`h-8` de siempre).
+  logoSizeWeb       Int @default(32)
+  /// Alto del logo en el encabezado de escritorio, en px. Default = 48, NO
+  /// 72 (antes fijo en el código, `h-[4.5rem]`): el ticket pide bajarlo a
+  /// algo razonable porque ocupaba casi todo el alto del encabezado. Es la
+  /// única excepción a "reproduce exactamente el comportamiento actual" — a
+  /// propósito, pedida por el usuario.
+  logoSizeDesktop   Int @default(48)
   /// Personalización por elemento (navbar, footer, botones) del ticket
   /// tema-base: JSON validado en el servidor (ver resolveTheme en
   /// @control-fallas/shared), versión 1. Nula para toda institución que no
