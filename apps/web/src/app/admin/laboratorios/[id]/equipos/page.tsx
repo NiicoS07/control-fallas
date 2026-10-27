@@ -1731,7 +1731,7 @@ export default function AsignarEquiposPage() {
               <button
                 onClick={asignarEquiposAutomaticamente}
                 disabled={autoAssigning || selectedAutoEquipos.length === 0}
-                className="px-4 py-2 text-sm bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed"
+                className="px-4 py-2 text-sm bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)] text-[var(--theme-button-primary-text)] rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {autoAssigning ? "Asignando..." : "Asignar seleccionados"}
               </button>

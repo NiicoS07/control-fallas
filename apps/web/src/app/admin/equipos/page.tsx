@@ -48,7 +48,7 @@ function etiquetaFiltroEstadoTecnico(s: (typeof ESTADOS_TECNICOS)[number]): stri
 
 /* ---------- estilos ---------- */
 const btnPrimary =
-  "inline-flex items-center justify-center gap-2 h-9 px-3 rounded-lg bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white text-sm font-medium shadow transition-colors";
+  "inline-flex items-center justify-center gap-2 h-9 px-3 rounded-lg bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)] text-[var(--theme-button-primary-text)] text-sm font-medium shadow transition-colors";
 const btnSecondary =
   "btn-secondary inline-flex items-center justify-center gap-2 h-9 px-3 rounded-lg text-sm font-medium transition-colors";
 
@@ -647,7 +647,7 @@ export default function GestionEquiposPage() {
             <button
               disabled={loadingLote || !tipoId || !marcaId || !modeloId}
               onClick={registrarLote}
-              className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white font-medium shadow-md hover:shadow-lg transition disabled:opacity-50 disabled:cursor-not-allowed"
+              className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)] text-[var(--theme-button-primary-text)] font-medium shadow-md hover:shadow-lg transition disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <TrendingUp className="w-4 h-4" />
               {loadingLote ? "Registrando..." : "Registrar lote"}
@@ -1020,7 +1020,7 @@ export default function GestionEquiposPage() {
                 </button>
                 <button
                   onClick={guardarEdicion}
-                  className="h-9 rounded-lg px-4 text-sm text-white bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="h-9 rounded-lg px-4 text-sm text-[var(--theme-button-primary-text)] bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)] disabled:opacity-50 disabled:cursor-not-allowed"
                   disabled={saving}
                 >
                   {saving ? "Guardando..." : "Guardar"}

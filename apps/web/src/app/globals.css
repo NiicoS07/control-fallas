@@ -248,19 +248,27 @@
   }
 }
 
-/* Botón secundario del branding de la institución (contorno con --brand-secondary). */
+/* Botones principal y secundario del tema por institución (ticket
+   tema-base): leen --theme-button-*, emitidas junto a las --brand-* en un
+   <style> que ya resuelve el valor correcto de modo oscuro (ver
+   themeCssVars.ts) — por eso no hace falta un override `.dark` aquí. */
 @layer components {
+  .btn-primary {
+    background-color: var(--theme-button-primary-bg, #1D3A6B);
+    color: var(--theme-button-primary-text, #FFFFFF);
+    border: 1px solid transparent;
+  }
+  .btn-primary:hover:not(:disabled) {
+    background-color: var(--theme-button-primary-hover-bg, #2F5FB8);
+  }
+
   .btn-secondary {
-    border: 1px solid var(--brand-secondary, #1D3A6B);
-    color: var(--brand-secondary, #1D3A6B);
+    border: 1px solid var(--theme-button-secondary-border, #1D3A6B);
+    color: var(--theme-button-secondary-text, #1D3A6B);
     background-color: transparent;
   }
   .btn-secondary:hover:not(:disabled) {
-    background-color: color-mix(in srgb, var(--brand-secondary, #1D3A6B) 10%, transparent);
-  }
-  .dark .btn-secondary {
-    color: color-mix(in srgb, var(--brand-secondary, #1D3A6B) 55%, white);
-    border-color: color-mix(in srgb, var(--brand-secondary, #1D3A6B) 55%, white);
+    background-color: color-mix(in srgb, var(--theme-button-secondary-border, #1D3A6B) 10%, transparent);
   }
 }
 

@@ -21,6 +21,11 @@ module.exports = {
   },
   resolve: {
     extensions: ['.ts', '.js'],
+    alias: {
+      // Resuelve a la carpeta fuente (no al symlink de node_modules), que
+      // el loader de arriba sí procesa — igual que el alias del renderer.
+      '@shared': path.resolve(__dirname, '../../packages/shared'),
+    },
   },
   node: {
     __dirname: false,

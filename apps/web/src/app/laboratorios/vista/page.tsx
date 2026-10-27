@@ -284,7 +284,7 @@ export default function VistaLaboratoriosPage() {
           </p>
           <Link
             href={`/admin/laboratorios/${lab.id}/layout`}
-            className="px-4 py-2 bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white text-sm rounded-lg shadow-sm transition"
+            className="px-4 py-2 bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)] text-[var(--theme-button-primary-text)] text-sm rounded-lg shadow-sm transition"
           >
             Definir layout del laboratorio
           </Link>
@@ -305,7 +305,7 @@ export default function VistaLaboratoriosPage() {
           </p>
           <Link
             href={`/admin/laboratorios/${lab.id}/layout`}
-            className="px-4 py-2 bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white text-sm rounded-lg shadow-sm transition"
+            className="px-4 py-2 bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)] text-[var(--theme-button-primary-text)] text-sm rounded-lg shadow-sm transition"
           >
             Configurar layout
           </Link>
@@ -358,7 +358,7 @@ export default function VistaLaboratoriosPage() {
           </div>
           <Link
             href="/admin/laboratorios"
-            className="px-4 py-2 bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white text-sm rounded-lg shadow transition"
+            className="px-4 py-2 bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)] text-[var(--theme-button-primary-text)] text-sm rounded-lg shadow transition"
           >
             Gestionar Laboratorios
           </Link>
@@ -372,7 +372,7 @@ export default function VistaLaboratoriosPage() {
               <p className="text-gray-500 mb-4">No hay laboratorios registrados.</p>
               <Link
                 href="/admin/laboratorios"
-                className="inline-block px-4 py-2 bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white rounded-lg"
+                className="inline-block px-4 py-2 bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)] text-[var(--theme-button-primary-text)] rounded-lg"
               >
                 Crear primer laboratorio
               </Link>

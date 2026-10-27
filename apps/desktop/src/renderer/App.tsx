@@ -2,14 +2,25 @@
 import LoginScreen from './screens/LoginScreen';
 import MainScreen from './screens/MainScreen';
 
+// Tokens ya resueltos (ver @shared/theme resolveTheme) para el encabezado y
+// los botones del escritorio — solo la variante clara: el escritorio no
+// tiene modo oscuro.
+export interface DesktopThemeTokens {
+  navbar: { bg: string; text: string; active: string };
+  buttonPrimary: { bg: string; text: string; hoverBg: string };
+  buttonSecondary: { border: string; text: string };
+}
+
 export interface Branding {
   displayName?: string | null;
   availability?: 'AVAILABLE' | 'SUSPENDED';
   primaryColor?: string | null;
   accentColor?: string | null;
+  secondaryColor?: string | null;
   logoUrl?: string | null;
   logoFondoActivo?: boolean;
   logoFondoColor?: string | null;
+  theme?: DesktopThemeTokens | null;
   offline?: boolean;
   stale?: boolean;
 }
@@ -21,6 +32,30 @@ function applyBranding(branding: Branding | null) {
   else root.removeProperty('--color-primary');
   if (branding?.accentColor) root.setProperty('--color-primary-hover', branding.accentColor);
   else root.removeProperty('--color-primary-hover');
+
+  // Encabezado y botones (ticket tema-base): tokens ya resueltos, con
+  // default defensivo a los mismos valores de siempre (primaryColor/
+  // accentColor) cuando no hay tema personalizado.
+  const theme = branding?.theme;
+  if (theme) {
+    root.setProperty('--theme-navbar-bg', theme.navbar.bg);
+    root.setProperty('--theme-navbar-text', theme.navbar.text);
+    root.setProperty('--theme-navbar-active', theme.navbar.active);
+    root.setProperty('--theme-button-primary-bg', theme.buttonPrimary.bg);
+    root.setProperty('--theme-button-primary-text', theme.buttonPrimary.text);
+    root.setProperty('--theme-button-primary-hover-bg', theme.buttonPrimary.hoverBg);
+    root.setProperty('--theme-button-secondary-border', theme.buttonSecondary.border);
+    root.setProperty('--theme-button-secondary-text', theme.buttonSecondary.text);
+  } else {
+    root.removeProperty('--theme-navbar-bg');
+    root.removeProperty('--theme-navbar-text');
+    root.removeProperty('--theme-navbar-active');
+    root.removeProperty('--theme-button-primary-bg');
+    root.removeProperty('--theme-button-primary-text');
+    root.removeProperty('--theme-button-primary-hover-bg');
+    root.removeProperty('--theme-button-secondary-border');
+    root.removeProperty('--theme-button-secondary-text');
+  }
 }
 
 interface User {

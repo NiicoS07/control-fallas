@@ -7,6 +7,8 @@ import * as dotenv from 'dotenv';
 import { PRESET_SERVERS, validateServerUrl, resolveServerUrl } from './serverUrl';
 import { fetchNoRedirect, RedirectNotAllowedError } from './serverHealth';
 import { createRequestEpochGuard } from './requestEpoch';
+import { resolveTheme, validateTenantTheme } from '@shared/theme';
+import { deriveSnapshotTheme } from './brandingSnapshotTheme';
 
 // The renderer bundle reads .env at webpack build time; the main process
 // only sees real OS environment variables unless it loads .env itself.
@@ -115,9 +117,17 @@ function connectRealtime(urlOverride?: string) {
   realtimeSocket.on('session.revoked', (payload: any) => { clearSession(); realtimeSocket?.disconnect(); mainWindow?.webContents.send('control-fallas:session-revoked', payload?.reason === 'TENANT_SUSPENDED' ? 'TENANT_SUSPENDED' : 'REVOKED'); });
 }
 
+/**
+ * Único punto de salida del snapshot guardado (lo usan tanto la consulta
+ * IPC `tenant.branding.get` como el evento `branding-updated`): deriva
+ * `theme` cuando falta (snapshot de antes de este ticket, ver
+ * `deriveSnapshotTheme`) para que el renderer nunca tenga que distinguir el
+ * formato viejo del nuevo.
+ */
 function brandingSnapshot() {
   const snapshot = (store.get('brandingSnapshot') as any) || null;
-  return { ...(snapshot || {}), offline: brandingOffline, stale: brandingOffline && !!snapshot };
+  const theme = deriveSnapshotTheme(snapshot);
+  return { ...(snapshot || {}), theme, offline: brandingOffline, stale: brandingOffline && !!snapshot };
 }
 
 async function refreshBranding() {
@@ -137,17 +147,31 @@ async function refreshBranding() {
     const payload: any = await response.json();
     if (serverEpoch.isStale(epoch)) return;
     const data = payload?.data ?? payload;
+    const primaryColor = data.primaryColor;
+    const accentColor = data.accentColor;
+    const secondaryColor = data.secondaryColor || primaryColor;
+    // Defensa en profundidad (igual que getTenantBranding.ts en la web): el
+    // tema ya se validó al publicarlo, pero esto no confía ciegamente en lo
+    // que haya quedado en la fila antes de resolverlo.
+    const themeResult = validateTenantTheme(data.theme ?? null);
+    const theme = themeResult.ok ? themeResult.value : null;
     const snapshot = {
       schemaVersion: data.schemaVersion,
       slug: data.slug,
       displayName: data.displayName,
       availability: data.availability,
-      primaryColor: data.primaryColor,
-      accentColor: data.accentColor,
+      primaryColor,
+      accentColor,
+      secondaryColor,
       logoUrl: data.logoUrl ? `${base}${data.logoUrl}` : null,
       logoFondoActivo: Boolean(data.logoFondoActivo),
       logoFondoColor: data.logoFondoColor || '#FFFFFF',
       brandingVersion: data.brandingVersion,
+      // Escritorio no tiene modo oscuro: solo se manda la variante clara
+      // (ticket tema-base, punto "escritorio"). Default defensivo si algo
+      // en la resolución fallara: igual que hoy (el fallback de
+      // resolveTheme con theme=null reproduce primaryColor/accentColor).
+      theme: resolveTheme({ primaryColor, accentColor, secondaryColor }, theme).light,
     };
     store.set('brandingSnapshot', snapshot);
     const newEtag = response.headers.get('etag');

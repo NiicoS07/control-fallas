@@ -940,7 +940,7 @@ export default function LayoutLaboratorioPage() {
           <button
             onClick={handleSave}
             disabled={saving || !unsaved}
-            className="inline-flex items-center gap-2 bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white px-6 py-3 rounded-lg shadow-md disabled:opacity-50 disabled:cursor-not-allowed transition font-medium"
+            className="inline-flex items-center gap-2 bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)] text-[var(--theme-button-primary-text)] px-6 py-3 rounded-lg shadow-md disabled:opacity-50 disabled:cursor-not-allowed transition font-medium"
           >
             <Save className={`w-5 h-5 ${saving ? "animate-pulse" : ""}`} />
             {saving ? "Guardando..." : "Guardar Layout"}

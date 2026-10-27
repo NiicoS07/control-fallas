@@ -6,6 +6,7 @@ import type { SuperadminPrincipal } from '@/lib/auth/superadmin';
 import { looksLikeSvg, sanitizeSvg, SvgSanitizeError } from './svg-sanitizer';
 import { parsePngStructure } from './png-validator';
 import { MAX_LOGO_PNG_DIMENSION } from './logo-png-limits';
+import { validateTenantTheme, type TenantTheme } from '@control-fallas/shared';
 
 export { MAX_LOGO_PNG_DIMENSION };
 
@@ -55,6 +56,32 @@ export function parseBooleanFormField(value: unknown, field: string, fallback: b
   if (str === 'true') return true;
   if (str === 'false') return false;
   throw new ApiError(400, 'BAD_REQUEST', `${field} debe ser true o false`);
+}
+
+/**
+ * `undefined`: el PUT no trajo el campo `theme` (conservar lo publicado, igual
+ * que logoFondoActivo). `null`: limpia la personalización (todo vuelve a
+ * derivarse). Cualquier otro valor se parsea como JSON y se valida de forma
+ * estricta con `validateTenantTheme` — claves desconocidas o valores que no
+ * sean un hex de 6 dígitos se rechazan, para que el tema no sea una puerta a
+ * inyectar CSS.
+ */
+export function parseThemeFormField(value: unknown): TenantTheme | null | undefined {
+  if (value === null || value === undefined) return undefined;
+  const str = String(value).trim();
+  if (str === '') return undefined;
+  if (str === 'null') return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(str);
+  } catch {
+    throw new ApiError(400, 'BAD_REQUEST', 'theme debe ser JSON válido');
+  }
+  const result = validateTenantTheme(parsed);
+  if (!result.ok) {
+    throw new ApiError(400, 'BAD_REQUEST', `theme invalido: ${result.error}`);
+  }
+  return result.value;
 }
 
 export function validateExpectedBrandingVersion(value: unknown): number | null {
@@ -139,6 +166,7 @@ export function canonicalBrandingBody(input: {
   logoFondoColor: string | undefined;
   logoSha256: string | null;
   logoPngSha256: string | null;
+  theme: TenantTheme | null | undefined;
 }) {
   return {
     expectedBrandingVersion: input.expectedBrandingVersion,
@@ -149,6 +177,7 @@ export function canonicalBrandingBody(input: {
     logoFondoColor: input.logoFondoColor,
     logoSha256: input.logoSha256,
     logoPngSha256: input.logoPngSha256,
+    theme: input.theme,
   };
 }
 
@@ -164,6 +193,10 @@ export type PublishBrandingInput = {
   /// que no lo manda no apague un fondo ya encendido.
   logoFondoActivo: boolean | undefined;
   logoFondoColor: string | undefined;
+  /// Igual patrón que logoFondoActivo/logoFondoColor: `undefined` conserva
+  /// el tema ya publicado; `null` lo limpia (todo vuelve a derivarse); un
+  /// valor ya conserva el resultado de `parseThemeFormField`/`validateTenantTheme`.
+  theme: TenantTheme | null | undefined;
   logo: ValidatedLogo | null;
   /// Variante PNG rasterizada en el navegador. Requerida por la ruta cuando
   /// `logo` no es ya PNG; también puede venir sola (sin `logo`) para generar
@@ -220,6 +253,12 @@ export async function publishBranding(
   // conserva lo ya publicado, en vez de apagar/blanquear el fondo.
   const logoFondoActivo = input.logoFondoActivo ?? existing?.logoFondoActivo ?? false;
   const logoFondoColor = input.logoFondoColor ?? existing?.logoFondoColor ?? '#FFFFFF';
+  // Mismo patrón: `theme` ausente en el PUT conserva el tema ya publicado
+  // (sea cual sea); solo un `theme` explícito (objeto validado o `null` para
+  // limpiarlo) lo reemplaza.
+  const theme: TenantTheme | null = input.theme === undefined
+    ? ((existing?.theme as unknown as TenantTheme | null | undefined) ?? null)
+    : input.theme;
 
   if (input.logo) {
     logoAssetId = await upsertBrandingAsset(tx, input.tenantId, input.logo);
@@ -252,6 +291,7 @@ export async function publishBranding(
       logoFondoColor: existing.logoFondoColor,
       logoSha256: await resolveSha256(existing.logoAssetId),
       logoPngSha256: await resolveSha256(existing.logoPngAssetId),
+      theme: existing.theme,
       version: existing.version,
     }
     : null;
@@ -267,6 +307,7 @@ export async function publishBranding(
       logoFondoColor,
       logoAssetId,
       logoPngAssetId,
+      theme: theme === null ? Prisma.JsonNull : (theme as unknown as Prisma.InputJsonValue),
       version: 1,
     },
     update: {
@@ -277,6 +318,7 @@ export async function publishBranding(
       logoFondoColor,
       logoAssetId,
       logoPngAssetId,
+      theme: theme === null ? Prisma.JsonNull : (theme as unknown as Prisma.InputJsonValue),
       version: { increment: 1 },
     },
   });
@@ -289,6 +331,7 @@ export async function publishBranding(
     logoFondoColor: saved.logoFondoColor,
     logoSha256: input.logo?.sha256 ?? beforeSnapshot?.logoSha256 ?? null,
     logoPngSha256: input.logoPng?.sha256 ?? (input.logo?.mimeType === 'image/png' ? input.logo.sha256 : null) ?? beforeSnapshot?.logoPngSha256 ?? null,
+    theme: saved.theme,
     version: saved.version,
   };
 

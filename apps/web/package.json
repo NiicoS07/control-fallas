@@ -45,7 +45,9 @@
     "test:ticket-realtime-refetch": "cross-env NODE_ENV=test tsx --test tests/ticket-realtime-refetch.test.ts",
     "test:ticket-comentarios-get": "cross-env NODE_ENV=test tsx --test tests/ticket-comentarios-get-integration.test.ts",
     "test:logo-contrast": "cross-env NODE_ENV=test tsx --test tests/logo-contrast.test.ts",
-    "test:platform-institutions-paginacion": "cross-env NODE_ENV=test tsx --test tests/platform-institutions-paginacion.test.ts"
+    "test:platform-institutions-paginacion": "cross-env NODE_ENV=test tsx --test tests/platform-institutions-paginacion.test.ts",
+    "test:theme-resolve": "cross-env NODE_ENV=test tsx --test tests/theme-resolve.test.ts",
+    "test:theme-branding-integration": "cross-env NODE_ENV=test tsx --test tests/theme-branding-integration.test.ts"
   },
   "prisma": {
     "seed": "tsx ../../prisma/seed.ts"

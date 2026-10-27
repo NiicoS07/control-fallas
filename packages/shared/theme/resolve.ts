@@ -1,0 +1,177 @@
+/**
+ * resolveTheme: función pura que combina el tema personalizado (si existe)
+ * con los colores de marca para producir todos los tokens finales, en sus
+ * variantes claro y oscuro. La usan la web, el escritorio y, más adelante,
+ * los correos — así que no depende del DOM ni de Next.js.
+ *
+ * Regla central (ticket tema-base): sin personalización, cada token se
+ * deriva de los colores actuales con los mismos valores que ya se ven hoy en
+ * la web, para que `resolveTheme` sobre un tema nulo no cambie nada.
+ */
+
+import type { TenantTheme } from './schema';
+import type { HexColor } from './contrast';
+import { mixHex, readableTextOn, relativeLuminance } from './contrast';
+
+export interface BrandColors {
+  primaryColor: HexColor;
+  accentColor: HexColor;
+  secondaryColor: HexColor;
+}
+
+export interface NavbarTokens {
+  bg: HexColor;
+  text: HexColor;
+  active: HexColor;
+}
+
+export interface FooterTokens {
+  bg: HexColor;
+  text: HexColor;
+  link: HexColor;
+}
+
+export interface ButtonPrimaryTokens {
+  bg: HexColor;
+  text: HexColor;
+  hoverBg: HexColor;
+}
+
+export interface ButtonSecondaryTokens {
+  border: HexColor;
+  text: HexColor;
+}
+
+export interface ThemeTokens {
+  navbar: NavbarTokens;
+  footer: FooterTokens;
+  buttonPrimary: ButtonPrimaryTokens;
+  buttonSecondary: ButtonSecondaryTokens;
+}
+
+export interface ResolvedTheme {
+  light: ThemeTokens;
+  dark: ThemeTokens;
+}
+
+// Footer hoy no se deriva de la marca: usa el zinc-800/zinc-900 fijo de
+// siempre (ver LayoutContent.tsx), independiente de primaryColor. Esto
+// preserva "con theme = null, la web se ve igual que hoy" exactamente.
+const FOOTER_DEFAULT_BG_LIGHT: HexColor = '#27272A'; // zinc-800
+const FOOTER_DEFAULT_BG_DARK: HexColor = '#18181B'; // zinc-900
+const FOOTER_DEFAULT_TEXT: HexColor = '#D1D5DB'; // gray-300 (igual en ambos modos: el footer ya es oscuro)
+
+/**
+ * Ajuste automático de un fondo para modo oscuro (sin pedir un segundo
+ * color en los datos): un fondo muy claro se oscurece para no deslumbrar
+ * sobre una interfaz oscura; uno casi negro se aclara un poco para no
+ * perderse contra la página. Los colores de marca típicos (tonos medios o
+ * saturados, como el primario/acento por defecto) caen fuera de ambos
+ * umbrales y no cambian — así el navbar y los botones sin personalizar se
+ * ven igual en modo oscuro que hoy.
+ */
+export function adjustColorForDarkMode(hex: HexColor): HexColor {
+  const lum = relativeLuminance(hex);
+  if (lum > 0.55) return mixHex(hex, '#000000', 0.3);
+  if (lum < 0.02) return mixHex(hex, '#FFFFFF', 0.22);
+  return hex;
+}
+
+/** Variante oscura del footer: siempre un poco más oscuro que el claro, para
+ * que siga leyéndose como parte de una página oscura (igual que hoy, que pasa
+ * de zinc-800 a zinc-900 sin que eso dependa de la marca). */
+function footerDarkBg(lightBg: HexColor, customized: boolean): HexColor {
+  if (!customized) return FOOTER_DEFAULT_BG_DARK;
+  return mixHex(lightBg, '#000000', 0.15);
+}
+
+function resolveNavbar(brand: BrandColors, custom: TenantTheme['navbar']): { light: NavbarTokens; dark: NavbarTokens } {
+  const bg = custom?.bg ?? brand.primaryColor;
+  const text = custom?.text ?? readableTextOn(bg);
+  const active = custom?.active ?? brand.accentColor;
+  const light: NavbarTokens = { bg, text, active };
+  const dark: NavbarTokens = custom
+    ? {
+      bg: adjustColorForDarkMode(bg),
+      text: custom?.text ?? readableTextOn(adjustColorForDarkMode(bg)),
+      active: adjustColorForDarkMode(active),
+    }
+    : light;
+  return { light, dark };
+}
+
+function resolveFooter(custom: TenantTheme['footer']): { light: FooterTokens; dark: FooterTokens } {
+  const customized = Boolean(custom && Object.keys(custom).length > 0);
+  const bg = custom?.bg ?? FOOTER_DEFAULT_BG_LIGHT;
+  const text = custom?.text ?? FOOTER_DEFAULT_TEXT;
+  const link = custom?.link ?? text;
+  const light: FooterTokens = { bg, text, link };
+  const darkBg = footerDarkBg(bg, Boolean(custom?.bg));
+  const dark: FooterTokens = customized
+    ? { bg: darkBg, text: custom?.text ?? FOOTER_DEFAULT_TEXT, link: custom?.link ?? custom?.text ?? FOOTER_DEFAULT_TEXT }
+    : { bg: FOOTER_DEFAULT_BG_DARK, text: FOOTER_DEFAULT_TEXT, link: FOOTER_DEFAULT_TEXT };
+  return { light, dark };
+}
+
+function resolveButtonPrimary(brand: BrandColors, custom: TenantTheme['buttonPrimary']): { light: ButtonPrimaryTokens; dark: ButtonPrimaryTokens } {
+  const bg = custom?.bg ?? brand.primaryColor;
+  const text = custom?.text ?? readableTextOn(bg);
+  const hoverBg = custom?.hoverBg ?? brand.accentColor;
+  const light: ButtonPrimaryTokens = { bg, text, hoverBg };
+  const dark: ButtonPrimaryTokens = custom
+    ? {
+      bg: adjustColorForDarkMode(bg),
+      text: custom?.text ?? readableTextOn(adjustColorForDarkMode(bg)),
+      hoverBg: adjustColorForDarkMode(hoverBg),
+    }
+    : light;
+  return { light, dark };
+}
+
+// El botón secundario (contorno) hoy siempre se aclara en modo oscuro con
+// `color-mix(in srgb, secondaryColor 55%, white)` (ver `.dark .btn-secondary`
+// en globals.css antes de este ticket) — a diferencia del navbar y el botón
+// principal, que no cambian. CSS color-mix pesa el PRIMER color al 55%, así
+// que el blanco aporta el 45% restante: se mantiene ese mismo aclarado fijo
+// (no el umbral genérico de `adjustColorForDarkMode`) para que el valor por
+// defecto siga siendo exactamente el de hoy.
+const BUTTON_SECONDARY_DARK_WHITE_MIX = 0.45;
+
+function resolveButtonSecondary(brand: BrandColors, custom: TenantTheme['buttonSecondary']): { light: ButtonSecondaryTokens; dark: ButtonSecondaryTokens } {
+  const border = custom?.border ?? brand.secondaryColor;
+  const text = custom?.text ?? brand.secondaryColor;
+  const light: ButtonSecondaryTokens = { border, text };
+  const dark: ButtonSecondaryTokens = {
+    border: mixHex(border, '#FFFFFF', BUTTON_SECONDARY_DARK_WHITE_MIX),
+    text: mixHex(text, '#FFFFFF', BUTTON_SECONDARY_DARK_WHITE_MIX),
+  };
+  return { light, dark };
+}
+
+/**
+ * Resuelve todos los tokens finales. `theme` es el JSON crudo ya validado
+ * (o null/undefined si la institución no personalizó nada): esta función no
+ * vuelve a validar, así que no debe recibir datos sin pasar por
+ * `validateTenantTheme` primero.
+ */
+export function resolveTheme(brand: BrandColors, theme: TenantTheme | null | undefined): ResolvedTheme {
+  const navbar = resolveNavbar(brand, theme?.navbar);
+  const footer = resolveFooter(theme?.footer);
+  const buttonPrimary = resolveButtonPrimary(brand, theme?.buttonPrimary);
+  const buttonSecondary = resolveButtonSecondary(brand, theme?.buttonSecondary);
+
+  return {
+    light: {
+      navbar: navbar.light,
+      footer: footer.light,
+      buttonPrimary: buttonPrimary.light,
+      buttonSecondary: buttonSecondary.light,
+    },
+    dark: {
+      navbar: navbar.dark,
+      footer: footer.dark,
+      buttonPrimary: buttonPrimary.dark,
+      buttonSecondary: buttonSecondary.dark,
+    },
+  };
+}

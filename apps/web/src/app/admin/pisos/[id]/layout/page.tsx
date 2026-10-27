@@ -444,7 +444,7 @@ export default function PisoLayoutGeneratorPage() {
           <button
             onClick={handleSave}
             disabled={saving || !unsaved || tieneLabs}
-            className="inline-flex items-center gap-2 bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white px-6 py-3 rounded-lg shadow-md disabled:opacity-50 disabled:cursor-not-allowed transition font-medium"
+            className="inline-flex items-center gap-2 bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)] text-[var(--theme-button-primary-text)] px-6 py-3 rounded-lg shadow-md disabled:opacity-50 disabled:cursor-not-allowed transition font-medium"
           >
             <Save className={`w-5 h-5 ${saving ? 'animate-pulse' : ''}`} />
             {saving ? "Guardando..." : "Guardar layout"}
@@ -485,7 +485,7 @@ export default function PisoLayoutGeneratorPage() {
                     handleLabelChange(modalCelda.x, modalCelda.y, modalCelda.label);
                     setModalCelda(null);
                   }}
-                  className="px-4 py-2 text-sm bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white rounded-lg transition"
+                  className="px-4 py-2 text-sm bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)] text-[var(--theme-button-primary-text)] rounded-lg transition"
                 >
                   Guardar
                 </button>
@@ -696,7 +696,7 @@ export default function PisoLayoutGeneratorPage() {
               </button>
               <button
                 onClick={handleConfirmAccept}
-                className="px-4 py-2 text-sm bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white rounded-lg transition"
+                className="px-4 py-2 text-sm bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)] text-[var(--theme-button-primary-text)] rounded-lg transition"
               >
                 {confirmModal.confirmText ?? "Confirmar"}
               </button>

@@ -6,6 +6,7 @@ import { SessionValidator } from "@/components/SessionValidator";
 import { BrandingProvider } from "@/contexts/BrandingContext";
 import { DEFAULT_BRANDING } from "@/lib/branding/defaults";
 import { getTenantBrandingForSession } from "@/lib/branding/getTenantBranding";
+import { buildThemeStyleTag } from "@/lib/branding/themeCssVars";
 
 const themeScript = `
 (function() {
@@ -40,11 +41,16 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     "--brand-accent": branding?.accentColor ?? DEFAULT_BRANDING.accentColor,
     "--brand-secondary": branding?.secondaryColor ?? DEFAULT_BRANDING.secondaryColor,
   } as React.CSSProperties;
+  // Tokens de navbar/footer/botones (ticket tema-base): claro y oscuro se
+  // emiten juntos en un <style>, no en el style inline de arriba, porque la
+  // variante oscura necesita su propio selector `.dark` (ver themeCssVars.ts).
+  const themeStyleTag = buildThemeStyleTag(branding?.theme ?? DEFAULT_BRANDING.theme);
 
   return (
     <html lang="es" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <style dangerouslySetInnerHTML={{ __html: themeStyleTag }} />
       </head>
       <body
         className="bg-slate-50 dark:bg-zinc-900 flex flex-col min-h-dvh transition-colors"

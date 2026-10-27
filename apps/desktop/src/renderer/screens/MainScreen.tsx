@@ -1010,11 +1010,12 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
       </div>
 
       <header
-        className="sticky top-0 z-20 border-b text-white shadow-lg backdrop-blur"
+        className="sticky top-0 z-20 border-b shadow-lg backdrop-blur"
         style={{
-          borderColor: 'color-mix(in srgb, var(--color-primary-hover) 40%, transparent)',
-          background: 'linear-gradient(to right, var(--color-primary), var(--color-primary-hover), var(--color-primary-hover))',
-          boxShadow: '0 10px 15px -3px color-mix(in srgb, var(--color-primary-hover) 20%, transparent)',
+          color: 'var(--theme-navbar-text)',
+          borderColor: 'color-mix(in srgb, var(--theme-navbar-active) 40%, transparent)',
+          background: 'linear-gradient(to right, var(--theme-navbar-bg), var(--theme-navbar-active), var(--theme-navbar-active))',
+          boxShadow: '0 10px 15px -3px color-mix(in srgb, var(--theme-navbar-active) 20%, transparent)',
         }}
       >
         <div className="mx-auto flex w-full max-w-[95%] items-center justify-between px-4 py-3">
@@ -1048,15 +1049,18 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
             )}
 
             <div>
-              <p className="text-[0.7rem] font-semibold uppercase tracking-[0.35em] text-white/80">
+              <p
+                className="text-[0.7rem] font-semibold uppercase tracking-[0.35em]"
+                style={{ color: 'color-mix(in srgb, var(--theme-navbar-text) 80%, transparent)' }}
+              >
                 {"APLICACI\u00D3N DE ESCRITORIO"}
               </p>
-              <h1 className="text-lg font-semibold text-white">Control de Fallas</h1>
+              <h1 className="text-lg font-semibold" style={{ color: 'var(--theme-navbar-text)' }}>Control de Fallas</h1>
             </div>
           </div>
 
           <div className="flex items-center gap-4">
-            <p className="text-sm font-semibold text-white">
+            <p className="text-sm font-semibold" style={{ color: 'var(--theme-navbar-text)' }}>
               {user.name || user.username || "Usuario"}
             </p>
 

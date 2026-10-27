@@ -69,7 +69,7 @@ export default function Navbar() {
   return (
     <>
       {/* NAVBAR SUPERIOR */}
-      <nav className="bg-[var(--brand-primary)] fixed w-full z-30 top-0 start-0 border-b border-[var(--brand-accent)] shadow">
+      <nav className="bg-[var(--theme-navbar-bg)] fixed w-full z-30 top-0 start-0 border-b border-[var(--brand-accent)] shadow">
         <div className="max-w-screen-xl flex flex-wrap items-center justify-between mx-auto p-4">
           {/* BOTÓN MENU (solo móvil) */}
           <button
@@ -77,7 +77,7 @@ export default function Navbar() {
             data-drawer-show="mobile-menu"
             aria-controls="mobile-menu"
             type="button"
-            className="inline-flex items-center p-2 w-10 h-10 justify-center text-white rounded-lg md:hidden hover:bg-[var(--brand-accent)] focus:outline-none focus:ring-2 focus:ring-gray-200"
+            className="inline-flex items-center p-2 w-10 h-10 justify-center text-[var(--theme-navbar-text)] rounded-lg md:hidden hover:bg-[var(--brand-accent)] focus:outline-none focus:ring-2 focus:ring-gray-200"
           >
             <svg
               className="w-5 h-5"
@@ -193,8 +193,8 @@ export default function Navbar() {
               <li>
                 <a
                   href="/inicio"
-                  className={`flex items-center gap-1.5 py-2 px-3 text-white rounded md:p-0 hover:text-gray-200 transition-colors ${
-                    isActive("/inicio") ? "font-semibold text-white" : ""
+                  className={`flex items-center gap-1.5 py-2 px-3 text-[var(--theme-navbar-text)] rounded md:p-0 hover:text-gray-200 transition-colors ${
+                    isActive("/inicio") ? "font-semibold" : ""
                   }`}
                 >
                   <Home className="w-4 h-4" />
@@ -208,8 +208,8 @@ export default function Navbar() {
               <li>
                 <a
                   href="/tablero"
-                  className={`flex items-center gap-1.5 py-2 px-3 text-white rounded md:p-0 hover:text-gray-200 transition-colors ${
-                    isActive("/tablero") ? "font-semibold text-white" : ""
+                  className={`flex items-center gap-1.5 py-2 px-3 text-[var(--theme-navbar-text)] rounded md:p-0 hover:text-gray-200 transition-colors ${
+                    isActive("/tablero") ? "font-semibold" : ""
                   }`}
                 >
                   <Columns3 className="w-4 h-4" />
@@ -222,7 +222,7 @@ export default function Navbar() {
                 <button
                   id="dropdownMonitoreo"
                   data-dropdown-toggle="dropdownMenuMonitoreo"
-                  className={`flex items-center gap-1.5 justify-between w-full py-2 px-3 text-white rounded md:p-0 hover:text-gray-200 transition-colors ${
+                  className={`flex items-center gap-1.5 justify-between w-full py-2 px-3 text-[var(--theme-navbar-text)] rounded md:p-0 hover:text-gray-200 transition-colors ${
                     isMonitoreoActive() ? "font-semibold" : ""
                   }`}
                 >
@@ -282,7 +282,7 @@ export default function Navbar() {
                 <button
                   id="dropdownEspacios"
                   data-dropdown-toggle="dropdownMenuEspacios"
-                  className={`flex items-center gap-1.5 justify-between w-full py-2 px-3 text-white rounded md:p-0 hover:text-gray-200 transition-colors ${
+                  className={`flex items-center gap-1.5 justify-between w-full py-2 px-3 text-[var(--theme-navbar-text)] rounded md:p-0 hover:text-gray-200 transition-colors ${
                     isActive("/admin/pisos") || isActive("/admin/laboratorios") || isActive("/laboratorios/vista") || isActive("/admin/aulas") || isActive("/aulas/vista") ? "font-semibold" : ""
                   }`}
                 >
@@ -376,7 +376,7 @@ export default function Navbar() {
               <li>
                 <a
                   href="/admin/equipos"
-                  className={`flex items-center gap-1.5 py-2 px-3 text-white rounded md:p-0 hover:text-gray-200 transition-colors ${
+                  className={`flex items-center gap-1.5 py-2 px-3 text-[var(--theme-navbar-text)] rounded md:p-0 hover:text-gray-200 transition-colors ${
                     isActive("/admin/equipos") ? "font-semibold" : ""
                   }`}
                 >
@@ -391,7 +391,7 @@ export default function Navbar() {
                   <button
                     id="dropdownMantenciones"
                     data-dropdown-toggle="dropdownMenuMantenciones"
-                    className={`flex items-center gap-1.5 justify-between w-full py-2 px-3 text-white rounded md:p-0 hover:text-gray-200 transition-colors ${
+                    className={`flex items-center gap-1.5 justify-between w-full py-2 px-3 text-[var(--theme-navbar-text)] rounded md:p-0 hover:text-gray-200 transition-colors ${
                       isMantencionesActive() ? "font-semibold" : ""
                     }`}
                   >
@@ -435,7 +435,7 @@ export default function Navbar() {
                   <button
                     id="dropdownAdmin"
                     data-dropdown-toggle="dropdownMenuAdmin"
-                    className={`flex items-center gap-1.5 justify-between w-full py-2 px-3 text-white rounded md:p-0 hover:text-gray-200 transition-colors ${
+                    className={`flex items-center gap-1.5 justify-between w-full py-2 px-3 text-[var(--theme-navbar-text)] rounded md:p-0 hover:text-gray-200 transition-colors ${
                       isActive("/admin/usuarios") || isActive("/admin/credenciales") || isActive("/admin/auditoria") || isActive("/admin/categorias-mantencion") || isActive("/admin/plantillas") || isActive("/admin/plantillas-correo") ? "font-semibold" : ""
                     }`}
                   >
@@ -516,16 +516,16 @@ export default function Navbar() {
       {/* SIDEBAR (solo móvil) */}
       <div
         id="mobile-menu"
-        className="fixed top-0 left-0 z-40 w-72 h-screen transition-transform -translate-x-full bg-[var(--brand-primary)] dark:bg-[var(--brand-accent)] shadow-xl overflow-y-auto"
+        className="fixed top-0 left-0 z-40 w-72 h-screen transition-transform -translate-x-full bg-[var(--theme-navbar-bg)] dark:bg-[var(--brand-accent)] shadow-xl overflow-y-auto"
         tabIndex={-1}
         aria-labelledby="drawer-label"
       >
         <div className="flex items-center justify-between p-4 border-b border-[var(--brand-accent)]/70">
-          <div className="text-white font-semibold text-lg">Menú</div>
+          <div className="text-[var(--theme-navbar-text)] font-semibold text-lg">Menú</div>
           <button
             data-drawer-hide="mobile-menu"
             aria-controls="mobile-menu"
-            className="text-white hover:bg-[var(--brand-accent)]/80 rounded-lg p-2 transition-colors"
+            className="text-[var(--theme-navbar-text)] hover:bg-[var(--brand-accent)]/80 rounded-lg p-2 transition-colors"
           >
             <svg
               className="w-5 h-5"
@@ -540,12 +540,12 @@ export default function Navbar() {
         </div>
 
         <nav className="p-4">
-          <ul className="space-y-1 text-white font-medium">
+          <ul className="space-y-1 text-[var(--theme-navbar-text)] font-medium">
             <li>
               <a
                 href="/inicio"
                 className={`flex items-center gap-2 py-2.5 px-3 rounded-lg transition-colors ${
-                  isActive('/inicio') ? 'bg-[var(--brand-accent)]/90' : 'hover:bg-[var(--brand-accent)]/80'
+                  isActive('/inicio') ? 'bg-[var(--theme-navbar-active)]/90' : 'hover:bg-[var(--brand-accent)]/80'
                 }`}
               >
                 <Home className="w-4 h-4" />
@@ -557,7 +557,7 @@ export default function Navbar() {
               <a
                 href="/tablero"
                 className={`flex items-center gap-2 py-2.5 px-3 rounded-lg transition-colors ${
-                  isActive('/tablero') ? 'bg-[var(--brand-accent)]/90' : 'hover:bg-[var(--brand-accent)]/80'
+                  isActive('/tablero') ? 'bg-[var(--theme-navbar-active)]/90' : 'hover:bg-[var(--brand-accent)]/80'
                 }`}
               >
                 <Columns3 className="w-4 h-4" />
@@ -720,7 +720,7 @@ export default function Navbar() {
               <a
                 href="/admin/equipos"
                 className={`flex items-center gap-2 py-2.5 px-3 rounded-lg transition-colors ${
-                  isActive('/admin/equipos') ? 'bg-[var(--brand-accent)]/90' : 'hover:bg-[var(--brand-accent)]/80'
+                  isActive('/admin/equipos') ? 'bg-[var(--theme-navbar-active)]/90' : 'hover:bg-[var(--brand-accent)]/80'
                 }`}
               >
                 <Monitor className="w-4 h-4" />

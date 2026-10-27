@@ -170,7 +170,7 @@ export default function BuscadorEquiposPage() {
             <button
               onClick={fetchEquipos}
               disabled={loading}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white rounded-lg transition-colors disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)] text-[var(--theme-button-primary-text)] rounded-lg transition-colors disabled:opacity-50"
             >
               <RefreshCcw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
               Actualizar
@@ -301,7 +301,7 @@ export default function BuscadorEquiposPage() {
                     <div className="pt-3 border-t border-gray-200 dark:border-zinc-700">
                       <Link
                         href={`/admin/equipos/detalle/${equipo.id}`}
-                        className="w-full flex items-center justify-center gap-1.5 px-3 py-2 text-sm font-medium bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white rounded-lg transition-colors"
+                        className="w-full flex items-center justify-center gap-1.5 px-3 py-2 text-sm font-medium bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)] text-[var(--theme-button-primary-text)] rounded-lg transition-colors"
                       >
                         Ver Detalle
                         <ExternalLink className="w-3.5 h-3.5" />

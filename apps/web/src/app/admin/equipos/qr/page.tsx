@@ -388,7 +388,7 @@ export default function QREquiposPage() {
           <button
             onClick={generarPDF}
             disabled={selectedIds.size === 0 || generatingPDF}
-            className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white font-medium shadow disabled:opacity-50 disabled:cursor-not-allowed"
+            className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)] text-[var(--theme-button-primary-text)] font-medium shadow disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {generatingPDF ? (
               <>
@@ -723,7 +723,7 @@ export default function QREquiposPage() {
                 <button
                   onClick={generarPDFPorLaboratorio}
                   disabled={!laboratorioDescarga || generatingByLab}
-                  className="h-9 px-4 rounded-lg bg-[var(--brand-primary)] text-white text-sm font-semibold hover:bg-[var(--brand-accent)] disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="h-9 px-4 rounded-lg bg-[var(--theme-button-primary-bg)] text-[var(--theme-button-primary-text)] text-sm font-semibold hover:bg-[var(--theme-button-primary-hover-bg)] disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {generatingByLab ? "Generando..." : "Descargar"}
                 </button>

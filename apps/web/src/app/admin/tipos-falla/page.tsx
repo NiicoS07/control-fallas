@@ -24,7 +24,7 @@ type TipoFalla = {
 
 /* ---------- estilos ---------- */
 const btnPrimary =
-  "inline-flex items-center justify-center gap-2 h-9 px-3 rounded-lg bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white text-sm font-medium shadow";
+  "inline-flex items-center justify-center gap-2 h-9 px-3 rounded-lg bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)] text-[var(--theme-button-primary-text)] text-sm font-medium shadow";
 const btnGhost =
   "btn-secondary inline-flex items-center justify-center gap-2 h-9 px-3 rounded-lg text-sm";
 
@@ -459,7 +459,7 @@ export default function TiposFallaPage() {
               </button>
               <button
                 onClick={guardarTipoFalla}
-                className="h-9 rounded-lg px-4 text-sm text-white bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] disabled:opacity-50 disabled:cursor-not-allowed"
+                className="h-9 rounded-lg px-4 text-sm text-[var(--theme-button-primary-text)] bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)] disabled:opacity-50 disabled:cursor-not-allowed"
                 disabled={saving || !nombre.trim()}
               >
                 {saving ? "Guardando..." : editando ? "Guardar Cambios" : "Crear"}
