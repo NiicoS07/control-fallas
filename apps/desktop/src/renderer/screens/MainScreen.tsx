@@ -966,6 +966,20 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
     setShowEditModal(true); // Abrir modal de edición
   }, []);
 
+  // El modal de "Reportar Falla" ofrece editar el ticket activo en vez de
+  // crear otro (409 EQUIPO_CON_TICKET_ACTIVO). Se refresca `tickets` antes
+  // de abrir EditTicketModal: ese conflicto recien se detecto en el
+  // servidor, así que puede ser mas nuevo que la última carga de esta
+  // lista, y EditTicketModal necesita encontrarlo ahí (igual que
+  // handleEditTicket, que confía en que ya está cargado).
+  const handleEditTicketFromReporte = useCallback(async (ticketId: number) => {
+    setSelectedSlot(null);
+    setSelectedSlots([]);
+    await fetchTickets();
+    setSelectedTicketId(ticketId);
+    setShowEditModal(true);
+  }, [fetchTickets]);
+
   const handleEditSuccess = useCallback(() => {
     // Recargar tickets después de editar
     fetchTickets();
@@ -1395,6 +1409,7 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
           onClose={handleCloseModal}
           onSuccess={handleReporteSuccess}
           tiposFallaCache={tiposFallaCache}
+          onEditTicket={handleEditTicketFromReporte}
         />
       )}
 
@@ -1404,6 +1419,7 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
           onClose={handleCloseModal}
           onSuccess={handleReporteSuccess}
           tiposFallaCache={tiposFallaCache}
+          onEditTicket={handleEditTicketFromReporte}
         />
       )}
 

@@ -29,6 +29,22 @@ export async function OPTIONS() {
   return NextResponse.json({}, { headers: corsHeaders });
 }
 
+// Mismo criterio que nombreEquipo() en las paginas de mantenciones: tipo +
+// marca + modelo, con el codigo QR como desambiguador. Solo se usa para el
+// detalle del 409 EQUIPO_CON_TICKET_ACTIVO (el docente ya ve la posicion en
+// su propio mapa; esto es el respaldo cuando esa posicion no esta a mano).
+function nombreEquipoParaConflicto(equipo: {
+  id: number;
+  codigoQR: string | null;
+  tipo?: { nombre: string } | null;
+  marca?: { nombre: string } | null;
+  modelo?: { nombre: string } | null;
+}): string {
+  const partes = [equipo.tipo?.nombre, equipo.marca?.nombre, equipo.modelo?.nombre].filter(Boolean);
+  const base = partes.length ? partes.join(' ') : `Equipo ${equipo.id}`;
+  return equipo.codigoQR ? `${base} · ${equipo.codigoQR}` : base;
+}
+
 // POST /api/tickets - Crear un nuevo ticket de falla
 export async function POST(req: NextRequest) {
   try {
@@ -100,7 +116,13 @@ export async function POST(req: NextRequest) {
           }),
           tx.equipo.findMany({
             where: { tenantId: principal.tenantId, id: { in: ids } },
-            include: { laboratorio: true, aula: true },
+            include: {
+              laboratorio: true,
+              aula: true,
+              tipo: { select: { nombre: true } },
+              marca: { select: { nombre: true } },
+              modelo: { select: { nombre: true } },
+            },
           }),
         ]);
         if (!credential || equipment.length !== ids.length) {
@@ -113,14 +135,45 @@ export async function POST(req: NextRequest) {
         if (!ownSpace || equipment.some((item) => !sameSpace(spaceRefOf(item), ownSpace))) {
           throw new ApiError(403, 'FORBIDDEN', 'Solo puedes reportar equipos del espacio asignado a tu credencial');
         }
-        const activeItems = await tx.ticketEquipoItem.count({
+        // `equipoId: { in: ids }` ya viene acotado por tenant y, por la
+        // comprobacion de arriba, al espacio de esta credencial: la lista de
+        // conflictos nunca puede nombrar un ticket de otro tenant ni un equipo
+        // que esta credencial no pueda reportar.
+        const activeConflicts = await tx.ticketEquipoItem.findMany({
           where: {
             tenantId: principal.tenantId,
             equipoId: { in: ids },
             ticket: { estado: { notIn: ['CERRADO', 'CANCELADO'] } },
           },
+          select: {
+            equipoId: true,
+            ticket: { select: { id: true, estado: true, reportadoPor: true, asignadoA: true } },
+          },
+          distinct: ['equipoId'],
         });
-        if (activeItems > 0) throw new ApiError(409, 'CONFLICT', 'Un equipo ya tiene un ticket activo');
+        if (activeConflicts.length > 0) {
+          const equipoById = new Map(equipment.map((item) => [item.id, item]));
+          throw new ApiError(
+            409,
+            'EQUIPO_CON_TICKET_ACTIVO',
+            'Uno o mas equipos ya tienen un ticket activo',
+            {
+              equipos: activeConflicts.map((conflict) => {
+                const eq = equipoById.get(conflict.equipoId);
+                return {
+                  equipoId: conflict.equipoId,
+                  equipoNombre: eq ? nombreEquipoParaConflicto(eq) : `Equipo ${conflict.equipoId}`,
+                  ticketId: conflict.ticket.id,
+                  estado: conflict.ticket.estado,
+                  // Misma condicion que TICKET_EDIT en authorize.ts: una
+                  // credencial docente solo puede editar el ticket que ella
+                  // misma reporto y que soporte todavia no tomo.
+                  editable: conflict.ticket.reportadoPor === principal.id && !conflict.ticket.asignadoA,
+                };
+              }),
+            },
+          );
+        }
 
         const first = equipment.find((item) => item.id === ids[0])!;
         const locationName = first.laboratorio?.nombre || first.aula?.nombre || 'Sin ubicacion';

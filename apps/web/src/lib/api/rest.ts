@@ -11,6 +11,11 @@ export type ErrorCode =
   | 'FORBIDDEN'
   | 'NOT_FOUND'
   | 'CONFLICT'
+  // POST /api/tickets: uno o mas equipos del reporte ya tienen un ticket
+  // activo (ni CERRADO ni CANCELADO). Es aditivo sobre CONFLICT, que sigue
+  // cubriendo los demas 409 de esta ruta: un cliente que no lo reconozca
+  // sigue viendo el mismo 409 generico de siempre.
+  | 'EQUIPO_CON_TICKET_ACTIVO'
   | 'DEVICE_VERSION_CONFLICT'
   | 'TOKEN_OWNED'
   // The QR render CAS has its own 409 so the client knows to retry with a
