@@ -8,6 +8,7 @@ import { PRESET_SERVERS, validateServerUrl, resolveServerUrl } from './serverUrl
 import { fetchNoRedirect, RedirectNotAllowedError } from './serverHealth';
 import { createRequestEpochGuard } from './requestEpoch';
 import { resolveTheme, validateTenantTheme } from '@shared/theme';
+import { deriveSnapshotTheme } from './brandingSnapshotTheme';
 
 // The renderer bundle reads .env at webpack build time; the main process
 // only sees real OS environment variables unless it loads .env itself.
@@ -116,9 +117,17 @@ function connectRealtime(urlOverride?: string) {
   realtimeSocket.on('session.revoked', (payload: any) => { clearSession(); realtimeSocket?.disconnect(); mainWindow?.webContents.send('control-fallas:session-revoked', payload?.reason === 'TENANT_SUSPENDED' ? 'TENANT_SUSPENDED' : 'REVOKED'); });
 }
 
+/**
+ * Único punto de salida del snapshot guardado (lo usan tanto la consulta
+ * IPC `tenant.branding.get` como el evento `branding-updated`): deriva
+ * `theme` cuando falta (snapshot de antes de este ticket, ver
+ * `deriveSnapshotTheme`) para que el renderer nunca tenga que distinguir el
+ * formato viejo del nuevo.
+ */
 function brandingSnapshot() {
   const snapshot = (store.get('brandingSnapshot') as any) || null;
-  return { ...(snapshot || {}), offline: brandingOffline, stale: brandingOffline && !!snapshot };
+  const theme = deriveSnapshotTheme(snapshot);
+  return { ...(snapshot || {}), theme, offline: brandingOffline, stale: brandingOffline && !!snapshot };
 }
 
 async function refreshBranding() {
