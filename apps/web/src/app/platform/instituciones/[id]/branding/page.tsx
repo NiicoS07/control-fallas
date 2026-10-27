@@ -2,11 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
+import type { TenantTheme } from "@control-fallas/shared";
 import { BrandedLogo } from "@/components/branding/BrandedLogo";
 import { getInstitution, publishBranding, RestClientError } from "../../../_lib/api";
 import { hasLowContrast, sampleLogoLowContrastRatio } from "../../../_lib/logo-contrast";
 import { fetchPublishedLogoAsFile, LogoRasterizeError, rasterizeLogoToPng } from "../../../_lib/rasterize-logo";
+import { normalizeThemeForPublish } from "../../../_lib/theme-editor";
 import type { InstitutionDetail } from "../../../_lib/types";
+import { AparienciaAvanzada } from "./AparienciaAvanzada";
 
 type PreviewSurface = "web" | "escritorio" | "movil";
 
@@ -22,6 +25,8 @@ type LocalDraft = {
   /** Variante PNG rasterizada en el navegador para el `logo` de arriba; null si no hace falta (ya es PNG). */
   logoPng: File | null;
   logoPngPreviewUrl: string | null;
+  /** Apariencia avanzada (navbar/footer/botones). `null`: nada personalizado, todo se deriva. */
+  theme: TenantTheme | null;
 };
 
 export default function InstitucionBrandingPage() {
@@ -52,6 +57,7 @@ export default function InstitucionBrandingPage() {
         logoPreviewUrl: null,
         logoPng: null,
         logoPngPreviewUrl: null,
+        theme: d.branding?.theme ?? null,
       });
     }).catch((err) => setError(err instanceof RestClientError ? err.message : "No se pudo cargar el branding"));
   }
@@ -74,6 +80,7 @@ export default function InstitucionBrandingPage() {
       logoPreviewUrl: null,
       logoPng: null,
       logoPngPreviewUrl: null,
+      theme: detail.branding?.theme ?? null,
     });
     setConfirming(false);
     setSuccess(false);
@@ -147,6 +154,7 @@ export default function InstitucionBrandingPage() {
         logoFondoColor: draft.logoFondoColor,
         logo: draft.logo,
         logoPng: draft.logoPng,
+        theme: normalizeThemeForPublish(draft.theme),
       });
       setSuccess(true);
       setConfirming(false);
@@ -190,6 +198,7 @@ export default function InstitucionBrandingPage() {
       || draft.logoFondoActivo !== detail.branding.logoFondoActivo
       || draft.logoFondoColor !== detail.branding.logoFondoColor
       || draft.logo !== null
+      || JSON.stringify(draft.theme) !== JSON.stringify(detail.branding.theme ?? null)
     : true;
 
   return (
@@ -344,6 +353,16 @@ export default function InstitucionBrandingPage() {
           <p className="text-xs text-[var(--cf-gris-texto)]">Los SVG se sanean al publicar: se eliminan scripts, eventos y referencias externas.</p>
         </div>
       </div>
+
+      <AparienciaAvanzada
+        brand={{ primaryColor: draft.primaryColor, accentColor: draft.accentColor, secondaryColor: draft.secondaryColor }}
+        theme={draft.theme}
+        onThemeChange={(theme) => setDraft((d) => (d ? { ...d, theme } : d))}
+        displayName={draft.nombre}
+        logoUrl={logoUrlForContrast}
+        logoFondoActivo={draft.logoFondoActivo}
+        logoFondoColor={draft.logoFondoColor}
+      />
 
       <div className="rounded-lg border border-[var(--cf-borde)] bg-[var(--cf-superficie)] p-4">
         <p className="text-xs uppercase text-[var(--cf-gris-texto)]">Publicado actualmente</p>

@@ -207,3 +207,46 @@ test('resolveTheme: una institución sin fila de branding personalizado (theme n
   assert.equal(resolved.light.navbar.bg, '#000000');
   assert.ok(resolved.light.navbar.text === '#FFFFFF' || resolved.light.navbar.text === '#000000');
 });
+
+// Hallazgo (bajo) de la revisión de la parte 1 (resolve.ts:103): un
+// footer.text/footer.link personalizado sin footer.bg no se reajustaba al
+// fondo oscuro por defecto. Los 4 tests siguientes cubren el fix.
+
+test('resolveTheme footer: texto personalizado sin bg se respeta en ambos modos cuando los fondos por defecto son cercanos (caso real del hallazgo)', () => {
+  const resolved = resolveTheme(DEFAULT_BRAND, { schemaVersion: 1, footer: { text: '#9CA3AF' } });
+  // Los fondos por defecto (#27272A claro, #18181B oscuro) son ambos oscuros
+  // y cercanos: el texto elegido contra uno pasa también contra el otro, así
+  // que la elección explícita no se pisa en ningún modo.
+  assert.equal(resolved.light.footer.text, '#9CA3AF');
+  assert.equal(resolved.dark.footer.text, '#9CA3AF');
+});
+
+test('resolveTheme footer: texto personalizado sin bg se readapta solo en el modo donde deja de contrastar', () => {
+  // #4B5563 contrasta 6.1:1 contra el bg claro personalizado (#E5E7EB) pero
+  // cae a 4.34:1 (bajo el mínimo 4.5) contra el oscuro derivado automático.
+  const resolved = resolveTheme(DEFAULT_BRAND, {
+    schemaVersion: 1,
+    footer: { bg: '#E5E7EB', text: '#4B5563' },
+  });
+  assert.equal(resolved.light.footer.text, '#4B5563', 'en claro se respeta: ahí sí contrasta');
+  assert.notEqual(resolved.dark.footer.text, '#4B5563', 'en oscuro se readapta: ahí dejaba de contrastar');
+  assert.ok(contrastRatio(resolved.dark.footer.text, resolved.dark.footer.bg) >= 4.5);
+});
+
+test('resolveTheme footer: link sigue la misma regla que el texto (se respeta salvo que falle el contraste en ese modo)', () => {
+  const resolved = resolveTheme(DEFAULT_BRAND, {
+    schemaVersion: 1,
+    footer: { bg: '#E5E7EB', link: '#4B5563' },
+  });
+  assert.equal(resolved.light.footer.link, '#4B5563');
+  assert.notEqual(resolved.dark.footer.link, '#4B5563');
+  assert.ok(contrastRatio(resolved.dark.footer.link, resolved.dark.footer.bg) >= 4.5);
+});
+
+test('resolveTheme footer: bg personalizado sin texto deriva el texto por contraste contra el fondo real (no el gris fijo de siempre)', () => {
+  const resolved = resolveTheme(DEFAULT_BRAND, { schemaVersion: 1, footer: { bg: '#F9FAFB' } });
+  // Con un fondo casi blanco, el gris fijo FOOTER_DEFAULT_TEXT (#D1D5DB) sería
+  // ilegible; debe derivarse negro/blanco por contraste, igual que el navbar.
+  assert.equal(resolved.light.footer.text, readableTextOn('#F9FAFB'));
+  assert.notEqual(resolved.light.footer.text, '#D1D5DB');
+});

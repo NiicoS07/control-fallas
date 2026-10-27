@@ -70,6 +70,10 @@ export type InstitutionDetail = {
     logoAssetId: string | null;
     logoMimeType: string | null;
     logoPngAssetId: string | null;
+    // Apariencia avanzada (ticket tema-editor): navbar/footer/botones. `null`
+    // o ausente: ninguna institución anterior a este ticket lo tenía, se
+    // deriva todo de los 3 colores de arriba (ver `resolveTheme`).
+    theme: import("@control-fallas/shared").TenantTheme | null;
     version: number;
     publishedAt: string;
   } | null;

@@ -47,7 +47,9 @@
     "test:logo-contrast": "cross-env NODE_ENV=test tsx --test tests/logo-contrast.test.ts",
     "test:platform-institutions-paginacion": "cross-env NODE_ENV=test tsx --test tests/platform-institutions-paginacion.test.ts",
     "test:theme-resolve": "cross-env NODE_ENV=test tsx --test tests/theme-resolve.test.ts",
-    "test:theme-branding-integration": "cross-env NODE_ENV=test tsx --test tests/theme-branding-integration.test.ts"
+    "test:theme-presets": "cross-env NODE_ENV=test tsx --test tests/theme-presets.test.ts",
+    "test:theme-branding-integration": "cross-env NODE_ENV=test tsx --test tests/theme-branding-integration.test.ts",
+    "test:theme-editor-state": "cross-env NODE_ENV=test tsx --test tests/theme-editor-state.test.ts"
   },
   "prisma": {
     "seed": "tsx ../../prisma/seed.ts"

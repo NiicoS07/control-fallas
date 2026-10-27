@@ -11,7 +11,14 @@ function safeHex(value: string, fallback: string): string {
   return HEX_COLOR_PATTERN.test(value) ? value : fallback;
 }
 
-function declarations(tokens: ResolvedTheme["light"]): string {
+/**
+ * Declaraciones `--theme-*` de un modo, sin el selector que las envuelve.
+ * Exportada para que la vista previa del editor (tema-editor) pueda armar
+ * el mismo CSS pero en un selector propio (la raíz del bloque de vista
+ * previa, no `:root`), con exactamente el mismo mapeo de variables que usa
+ * la app real — así la vista previa no puede divergir silenciosamente.
+ */
+export function themeTokenDeclarations(tokens: ResolvedTheme["light"]): string {
   return [
     `--theme-navbar-bg: ${safeHex(tokens.navbar.bg, "#1D3A6B")};`,
     `--theme-navbar-text: ${safeHex(tokens.navbar.text, "#FFFFFF")};`,
@@ -35,5 +42,5 @@ function declarations(tokens: ResolvedTheme["light"]): string {
  * componente.
  */
 export function buildThemeStyleTag(theme: ResolvedTheme): string {
-  return `:root { ${declarations(theme.light)} } .dark { ${declarations(theme.dark)} }`;
+  return `:root { ${themeTokenDeclarations(theme.light)} } .dark { ${themeTokenDeclarations(theme.dark)} }`;
 }
