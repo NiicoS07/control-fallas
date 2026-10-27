@@ -11,7 +11,9 @@
 
 import type { TenantTheme } from './schema';
 import type { HexColor } from './contrast';
-import { mixHex, readableTextOn, relativeLuminance } from './contrast';
+import { contrastRatio, mixHex, readableTextOn, relativeLuminance } from './contrast';
+
+const MIN_CONTRAST = 4.5;
 
 export interface BrandColors {
   primaryColor: HexColor;
@@ -62,6 +64,21 @@ const FOOTER_DEFAULT_BG_DARK: HexColor = '#18181B'; // zinc-900
 const FOOTER_DEFAULT_TEXT: HexColor = '#D1D5DB'; // gray-300 (igual en ambos modos: el footer ya es oscuro)
 
 /**
+ * Fondo real de la página detrás de elementos sin fondo propio (el botón
+ * secundario, que es solo texto/borde) — el mismo `bg-slate-50`/
+ * `dark:bg-zinc-900` del `<body>` en `apps/web/src/app/layout.tsx`. Única
+ * fuente para esta constante: el editor (`theme-editor.ts`, el aviso de
+ * contraste) y los temas listos (`presets.ts`, "Alto contraste") deben medir
+ * siempre contra el mismo fondo, nunca cada uno con su propia copia (eso fue
+ * el hallazgo #1 de la revisión de este ticket: "Alto contraste" medía
+ * contra blanco puro en vez de este fondo real, levemente más oscuro, y por
+ * eso un color secundario claro podía quedar bajo 7:1 contra la página
+ * verdadera aunque pasara contra blanco).
+ */
+export const PAGE_BACKGROUND_LIGHT: HexColor = '#F8FAFC'; // bg-slate-50
+export const PAGE_BACKGROUND_DARK: HexColor = '#18181B'; // dark:bg-zinc-900
+
+/**
  * Ajuste automático de un fondo para modo oscuro (sin pedir un segundo
  * color en los datos): un fondo muy claro se oscurece para no deslumbrar
  * sobre una interfaz oscura; uno casi negro se aclara un poco para no
@@ -100,17 +117,51 @@ function resolveNavbar(brand: BrandColors, custom: TenantTheme['navbar']): { lig
   return { light, dark };
 }
 
+/**
+ * Texto (o enlace) del footer para un modo concreto. Sin personalizar, se
+ * deriva por contraste contra el fondo real de ese modo — igual que el
+ * navbar — en vez de quedar fijo en `FOOTER_DEFAULT_TEXT` sin importar qué
+ * fondo se haya elegido (ver `footerDarkBg`: el fondo sí puede cambiar por
+ * institución). Sin ningún `bg` personalizado tampoco, se mantiene el valor
+ * fijo de siempre, para no romper la regresión visual con `theme = null`.
+ *
+ * Personalizado, se respeta tal cual el valor elegido salvo que ya no
+ * alcance el contraste mínimo contra el fondo real de ESE modo (hallazgo de
+ * la revisión de la parte 1: un `footer.text`/`footer.link` fijado sin tocar
+ * `footer.bg` nunca se reverificaba contra el fondo oscuro por defecto). En
+ * ese caso se readapta solo para ese modo — nunca se ignora la elección del
+ * usuario en el modo donde sigue siendo legible.
+ */
+function resolveFooterTextLike(customValue: HexColor | undefined, bgCustomized: boolean, bg: HexColor): HexColor {
+  if (customValue === undefined) {
+    return bgCustomized ? readableTextOn(bg) : FOOTER_DEFAULT_TEXT;
+  }
+  return contrastRatio(customValue, bg) >= MIN_CONTRAST ? customValue : readableTextOn(bg);
+}
+
+/** Igual criterio que `resolveFooterTextLike`, pero el valor derivado (sin
+ * personalizar) es el texto ya resuelto de ese modo, no un fijo aparte —
+ * así el enlace sigue al texto a menos que la institución lo distinga. */
+function resolveFooterLink(customLink: HexColor | undefined, resolvedText: HexColor, bg: HexColor): HexColor {
+  if (customLink === undefined) return resolvedText;
+  return contrastRatio(customLink, bg) >= MIN_CONTRAST ? customLink : readableTextOn(bg);
+}
+
 function resolveFooter(custom: TenantTheme['footer']): { light: FooterTokens; dark: FooterTokens } {
-  const customized = Boolean(custom && Object.keys(custom).length > 0);
-  const bg = custom?.bg ?? FOOTER_DEFAULT_BG_LIGHT;
-  const text = custom?.text ?? FOOTER_DEFAULT_TEXT;
-  const link = custom?.link ?? text;
-  const light: FooterTokens = { bg, text, link };
-  const darkBg = footerDarkBg(bg, Boolean(custom?.bg));
-  const dark: FooterTokens = customized
-    ? { bg: darkBg, text: custom?.text ?? FOOTER_DEFAULT_TEXT, link: custom?.link ?? custom?.text ?? FOOTER_DEFAULT_TEXT }
-    : { bg: FOOTER_DEFAULT_BG_DARK, text: FOOTER_DEFAULT_TEXT, link: FOOTER_DEFAULT_TEXT };
-  return { light, dark };
+  const bgCustomized = Boolean(custom?.bg);
+  const bgLight = custom?.bg ?? FOOTER_DEFAULT_BG_LIGHT;
+  const bgDark = footerDarkBg(bgLight, bgCustomized);
+
+  const textLight = resolveFooterTextLike(custom?.text, bgCustomized, bgLight);
+  const textDark = resolveFooterTextLike(custom?.text, bgCustomized, bgDark);
+
+  const linkLight = resolveFooterLink(custom?.link, textLight, bgLight);
+  const linkDark = resolveFooterLink(custom?.link, textDark, bgDark);
+
+  return {
+    light: { bg: bgLight, text: textLight, link: linkLight },
+    dark: { bg: bgDark, text: textDark, link: linkDark },
+  };
 }
 
 function resolveButtonPrimary(brand: BrandColors, custom: TenantTheme['buttonPrimary']): { light: ButtonPrimaryTokens; dark: ButtonPrimaryTokens } {

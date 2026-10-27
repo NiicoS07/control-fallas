@@ -10,6 +10,7 @@ import { tenantSnapshot, writePlatformAuditLog } from '@/lib/platform/audit';
 import { checkActivationReadiness } from '@/lib/platform/readiness';
 import { computeQuotaUsage, quotaAlertLevel } from '@/lib/platform/quota-usage';
 import { prisma } from '@/lib/prisma';
+import { validateTenantTheme, type TenantTheme } from '@control-fallas/shared';
 
 type RouteParams = { params: Promise<{ id: string }> };
 
@@ -73,6 +74,13 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
           logoAssetId: tenant.branding.logoAssetId,
           logoMimeType: tenant.branding.logoAsset?.mimeType ?? null,
           logoPngAssetId: tenant.branding.logoPngAssetId,
+          // Defensa en profundidad (igual que fetchTenantBranding del lado
+          // público): ya se validó al publicar, pero no se confía ciegamente
+          // en lo que haya quedado en la fila.
+          theme: (() => {
+            const result = validateTenantTheme(tenant.branding.theme);
+            return result.ok ? (result.value as TenantTheme | null) : null;
+          })(),
           version: tenant.branding.version,
           publishedAt: tenant.branding.publishedAt,
         }

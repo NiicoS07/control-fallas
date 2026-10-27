@@ -1,4 +1,5 @@
 import { apiFetch, apiJson, RestClientError } from '@/lib/api/client';
+import type { TenantTheme } from '@control-fallas/shared';
 import type {
   InstitutionDetail, InstitutionListResponse, MailTemplateFields, MailTemplateRow, MailTemplateType,
   MailTemplatesResponse, QuotaLimits, TenantStatus,
@@ -67,6 +68,9 @@ export async function publishBranding(id: string, input: {
   logoFondoColor: string;
   logo: File | null;
   logoPng?: File | null;
+  /// Ausente: conserva el tema ya publicado. `null`: lo limpia (todo vuelve a
+  /// derivarse). Un objeto: lo reemplaza. Mismo patrón que logoFondoActivo.
+  theme?: TenantTheme | null;
 }) {
   const form = new FormData();
   form.set('expectedBrandingVersion', input.expectedBrandingVersion === null ? 'null' : String(input.expectedBrandingVersion));
@@ -77,10 +81,11 @@ export async function publishBranding(id: string, input: {
   form.set('logoFondoColor', input.logoFondoColor);
   if (input.logo) form.set('logo', input.logo);
   if (input.logoPng) form.set('logoPng', input.logoPng);
+  if (input.theme !== undefined) form.set('theme', input.theme === null ? 'null' : JSON.stringify(input.theme));
   return apiJson<{
     tenantId: string; version: number; primaryColor: string; accentColor: string; secondaryColor: string;
     logoFondoActivo: boolean; logoFondoColor: string;
-    logoAssetId: string | null; logoPngAssetId: string | null;
+    logoAssetId: string | null; logoPngAssetId: string | null; theme: TenantTheme | null;
   }>(
     `/api/platform/institutions/${id}/branding`,
     { method: 'PUT', body: form },
