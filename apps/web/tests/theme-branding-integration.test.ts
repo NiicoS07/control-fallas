@@ -160,6 +160,52 @@ test('rechaza un tema con una clave desconocida o un valor no-hex (defensa contr
   }
 });
 
+test('botones invertibles (ticket branding-logo-botones): invert se publica, se valida y se refleja en la respuesta pública', async () => {
+  const suffix = `${Date.now()}-${process.pid}-e`;
+  const { token } = await createSuperadmin(suffix);
+  const tenant = await prisma.tenant.create({
+    data: { status: TenantStatus.ACTIVE, slug: `tema-${suffix}`, nombre: `Tema tenant ${suffix}` },
+  });
+
+  try {
+    // invert no-booleano se rechaza.
+    const invalidForm = baseForm('');
+    invalidForm.set('theme', JSON.stringify({ buttonPrimary: { invert: 'si' } }));
+    const invalidResponse = await publishBrandingRoute(publishRequest(tenant.id, token, invalidForm), { params: Promise.resolve({ id: tenant.id }) });
+    assert.equal(invalidResponse.status, 400);
+
+    // invert: true en ambos botones se publica y queda en la respuesta pública.
+    const theme = { buttonPrimary: { invert: true }, buttonSecondary: { invert: true } };
+    const form = baseForm('');
+    form.set('theme', JSON.stringify(theme));
+    const response = await publishBrandingRoute(publishRequest(tenant.id, token, form), { params: Promise.resolve({ id: tenant.id }) });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.deepEqual(body.data.theme, { schemaVersion: 1, buttonPrimary: { invert: true }, buttonSecondary: { invert: true } });
+
+    const publicResponse = await publicBrandingRoute(
+      new NextRequest(`http://localhost/api/public/institutions/${tenant.slug}/branding`),
+      { params: Promise.resolve({ slug: tenant.slug }) },
+    );
+    const publicBody = await publicResponse.json();
+    assert.deepEqual(publicBody.data.theme, { schemaVersion: 1, buttonPrimary: { invert: true }, buttonSecondary: { invert: true } });
+
+    // invert: false explícito es idéntico a no mandarlo: validateTenantTheme
+    // no guarda el campo (ver schema.ts), así que el grupo queda vacío — el
+    // mismo comportamiento que ya tenía cualquier grupo sin campos.
+    const offForm = baseForm('1');
+    offForm.set('theme', JSON.stringify({ buttonPrimary: { invert: false } }));
+    const offResponse = await publishBrandingRoute(publishRequest(tenant.id, token, offForm), { params: Promise.resolve({ id: tenant.id }) });
+    const offBody = await offResponse.json();
+    assert.deepEqual(offBody.data.theme, { schemaVersion: 1 }, 'invert:false no deja rastro en el grupo (igual que no mandarlo)');
+  } finally {
+    await prisma.platformAuditLog.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.tenantBranding.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.tenant.delete({ where: { id: tenant.id } });
+    await prisma.usuario.deleteMany({ where: { email: `superadmin-tema-${suffix}@example.test` } });
+  }
+});
+
 test('una institución sin theme (nunca publicado) sigue respondiendo con theme: null en el endpoint público', async () => {
   const suffix = `${Date.now()}-${process.pid}-d`;
   const { token } = await createSuperadmin(suffix);

@@ -14,6 +14,10 @@ type ThemePreviewProps = {
   logoUrl: string | null;
   logoFondoActivo: boolean;
   logoFondoColor: string;
+  logoPadding: number;
+  logoRadiusPercent: number;
+  logoSizeWeb: number;
+  logoSizeDesktop: number;
   surface: PreviewSurfaceTheme;
   darkMode: boolean;
 };
@@ -34,6 +38,10 @@ export function ThemePreview({
   logoUrl,
   logoFondoActivo,
   logoFondoColor,
+  logoPadding,
+  logoRadiusPercent,
+  logoSizeWeb,
+  logoSizeDesktop,
   surface,
   darkMode,
 }: ThemePreviewProps) {
@@ -43,6 +51,7 @@ export function ThemePreview({
   const tokens = darkMode ? resolved.dark : resolved.light;
   const pageBg = darkMode ? "#18181B" : "#F8FAFC";
   const pageText = darkMode ? "#F4F4F5" : "#0F172A";
+  const logoSizePx = surface === "escritorio" ? logoSizeDesktop : logoSizeWeb;
 
   return (
     <div
@@ -60,8 +69,11 @@ export function ThemePreview({
                 displayName={displayName}
                 fondoActivo={logoFondoActivo}
                 fondoColor={logoFondoColor}
-                imageClassName="h-6 w-auto"
-                fallbackClassName="flex h-6 w-6 items-center justify-center rounded-full bg-white/90 text-xs font-bold text-[var(--theme-navbar-bg)]"
+                fondoPadding={logoPadding}
+                fondoRadiusPercent={logoRadiusPercent}
+                sizePx={logoSizePx}
+                imageClassName="w-auto"
+                fallbackClassName="flex items-center justify-center rounded-full bg-white/90 text-xs font-bold text-[var(--theme-navbar-bg)]"
                 plain
               />
               <span className="text-xs font-semibold">{displayName}</span>
@@ -107,8 +119,11 @@ export function ThemePreview({
               displayName={displayName}
               fondoActivo={logoFondoActivo}
               fondoColor={logoFondoColor}
-              imageClassName="h-6 w-auto"
-              fallbackClassName="flex h-6 w-6 items-center justify-center rounded-full bg-white/90 text-xs font-bold text-[var(--theme-navbar-bg)]"
+              fondoPadding={logoPadding}
+              fondoRadiusPercent={logoRadiusPercent}
+              sizePx={logoSizePx}
+              imageClassName="w-auto"
+              fallbackClassName="flex items-center justify-center rounded-full bg-white/90 text-xs font-bold text-[var(--theme-navbar-bg)]"
               plain
             />
             <span className="text-sm font-semibold">Control de Fallas — {displayName}</span>

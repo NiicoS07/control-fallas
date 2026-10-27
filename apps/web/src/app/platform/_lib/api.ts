@@ -66,6 +66,13 @@ export async function publishBranding(id: string, input: {
   secondaryColor: string;
   logoFondoActivo: boolean;
   logoFondoColor: string;
+  // Padding/redondeo/tamaño por superficie del logo (ticket
+  // branding-logo-botones): el editor siempre los manda (mismo patrón que
+  // logoFondoActivo/logoFondoColor arriba, no el "ausente conserva" de theme).
+  logoPadding: number;
+  logoRadiusPercent: number;
+  logoSizeWeb: number;
+  logoSizeDesktop: number;
   logo: File | null;
   logoPng?: File | null;
   /// Ausente: conserva el tema ya publicado. `null`: lo limpia (todo vuelve a
@@ -79,12 +86,17 @@ export async function publishBranding(id: string, input: {
   form.set('secondaryColor', input.secondaryColor);
   form.set('logoFondoActivo', String(input.logoFondoActivo));
   form.set('logoFondoColor', input.logoFondoColor);
+  form.set('logoPadding', String(input.logoPadding));
+  form.set('logoRadiusPercent', String(input.logoRadiusPercent));
+  form.set('logoSizeWeb', String(input.logoSizeWeb));
+  form.set('logoSizeDesktop', String(input.logoSizeDesktop));
   if (input.logo) form.set('logo', input.logo);
   if (input.logoPng) form.set('logoPng', input.logoPng);
   if (input.theme !== undefined) form.set('theme', input.theme === null ? 'null' : JSON.stringify(input.theme));
   return apiJson<{
     tenantId: string; version: number; primaryColor: string; accentColor: string; secondaryColor: string;
     logoFondoActivo: boolean; logoFondoColor: string;
+    logoPadding: number; logoRadiusPercent: number; logoSizeWeb: number; logoSizeDesktop: number;
     logoAssetId: string | null; logoPngAssetId: string | null; theme: TenantTheme | null;
   }>(
     `/api/platform/institutions/${id}/branding`,

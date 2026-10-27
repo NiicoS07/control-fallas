@@ -67,6 +67,12 @@ export type InstitutionDetail = {
     secondaryColor: string;
     logoFondoActivo: boolean;
     logoFondoColor: string;
+    // Padding/redondeo/tamaño por superficie del logo (ticket
+    // branding-logo-botones): ver packages/shared/branding/logo.ts.
+    logoPadding: number;
+    logoRadiusPercent: number;
+    logoSizeWeb: number;
+    logoSizeDesktop: number;
     logoAssetId: string | null;
     logoMimeType: string | null;
     logoPngAssetId: string | null;

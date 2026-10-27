@@ -7,8 +7,8 @@ import MainScreen from './screens/MainScreen';
 // tiene modo oscuro.
 export interface DesktopThemeTokens {
   navbar: { bg: string; text: string; active: string };
-  buttonPrimary: { bg: string; text: string; hoverBg: string };
-  buttonSecondary: { border: string; text: string };
+  buttonPrimary: { bg: string; text: string; hoverBg: string; border: string; invert: boolean };
+  buttonSecondary: { border: string; text: string; bg: string; hoverBg: string; invert: boolean };
 }
 
 export interface Branding {
@@ -20,6 +20,10 @@ export interface Branding {
   logoUrl?: string | null;
   logoFondoActivo?: boolean;
   logoFondoColor?: string | null;
+  /** Padding/redondeo/tamaño ajustables del logo (ticket branding-logo-botones); defaults defensivos si falta (snapshot cacheado de antes de este ticket). */
+  logoPadding?: number | null;
+  logoRadiusPercent?: number | null;
+  logoSizeDesktop?: number | null;
   theme?: DesktopThemeTokens | null;
   offline?: boolean;
   stale?: boolean;
@@ -44,8 +48,11 @@ function applyBranding(branding: Branding | null) {
     root.setProperty('--theme-button-primary-bg', theme.buttonPrimary.bg);
     root.setProperty('--theme-button-primary-text', theme.buttonPrimary.text);
     root.setProperty('--theme-button-primary-hover-bg', theme.buttonPrimary.hoverBg);
+    root.setProperty('--theme-button-primary-border', theme.buttonPrimary.border);
     root.setProperty('--theme-button-secondary-border', theme.buttonSecondary.border);
     root.setProperty('--theme-button-secondary-text', theme.buttonSecondary.text);
+    root.setProperty('--theme-button-secondary-bg', theme.buttonSecondary.bg);
+    root.setProperty('--theme-button-secondary-hover-bg', theme.buttonSecondary.hoverBg);
   } else {
     root.removeProperty('--theme-navbar-bg');
     root.removeProperty('--theme-navbar-text');
@@ -53,8 +60,11 @@ function applyBranding(branding: Branding | null) {
     root.removeProperty('--theme-button-primary-bg');
     root.removeProperty('--theme-button-primary-text');
     root.removeProperty('--theme-button-primary-hover-bg');
+    root.removeProperty('--theme-button-primary-border');
     root.removeProperty('--theme-button-secondary-border');
     root.removeProperty('--theme-button-secondary-text');
+    root.removeProperty('--theme-button-secondary-bg');
+    root.removeProperty('--theme-button-secondary-hover-bg');
   }
 }
 

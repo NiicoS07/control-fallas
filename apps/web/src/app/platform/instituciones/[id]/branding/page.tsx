@@ -2,7 +2,16 @@
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import type { TenantTheme } from "@control-fallas/shared";
+import {
+  LOGO_PADDING_MAX,
+  LOGO_PADDING_MIN,
+  LOGO_RADIUS_PERCENT_MAX,
+  LOGO_RADIUS_PERCENT_MIN,
+  LOGO_SIZE_DESKTOP_MAX,
+  LOGO_SIZE_MIN,
+  LOGO_SIZE_WEB_MAX,
+  type TenantTheme,
+} from "@control-fallas/shared";
 import { BrandedLogo } from "@/components/branding/BrandedLogo";
 import { getInstitution, publishBranding, RestClientError } from "../../../_lib/api";
 import { hasLowContrast, sampleLogoLowContrastRatio } from "../../../_lib/logo-contrast";
@@ -20,6 +29,10 @@ type LocalDraft = {
   secondaryColor: string;
   logoFondoActivo: boolean;
   logoFondoColor: string;
+  logoPadding: number;
+  logoRadiusPercent: number;
+  logoSizeWeb: number;
+  logoSizeDesktop: number;
   logo: File | null;
   logoPreviewUrl: string | null;
   /** Variante PNG rasterizada en el navegador para el `logo` de arriba; null si no hace falta (ya es PNG). */
@@ -53,6 +66,10 @@ export default function InstitucionBrandingPage() {
         secondaryColor: d.branding?.secondaryColor ?? d.branding?.primaryColor ?? "#0f172a",
         logoFondoActivo: d.branding?.logoFondoActivo ?? false,
         logoFondoColor: d.branding?.logoFondoColor ?? "#FFFFFF",
+        logoPadding: d.branding?.logoPadding ?? 6,
+        logoRadiusPercent: d.branding?.logoRadiusPercent ?? 30,
+        logoSizeWeb: d.branding?.logoSizeWeb ?? 32,
+        logoSizeDesktop: d.branding?.logoSizeDesktop ?? 48,
         logo: null,
         logoPreviewUrl: null,
         logoPng: null,
@@ -76,6 +93,10 @@ export default function InstitucionBrandingPage() {
       secondaryColor: detail.branding?.secondaryColor ?? detail.branding?.primaryColor ?? "#0f172a",
       logoFondoActivo: detail.branding?.logoFondoActivo ?? false,
       logoFondoColor: detail.branding?.logoFondoColor ?? "#FFFFFF",
+      logoPadding: detail.branding?.logoPadding ?? 6,
+      logoRadiusPercent: detail.branding?.logoRadiusPercent ?? 30,
+      logoSizeWeb: detail.branding?.logoSizeWeb ?? 32,
+      logoSizeDesktop: detail.branding?.logoSizeDesktop ?? 48,
       logo: null,
       logoPreviewUrl: null,
       logoPng: null,
@@ -124,6 +145,10 @@ export default function InstitucionBrandingPage() {
         secondaryColor: detail.branding.secondaryColor,
         logoFondoActivo: detail.branding.logoFondoActivo,
         logoFondoColor: detail.branding.logoFondoColor,
+        logoPadding: detail.branding.logoPadding,
+        logoRadiusPercent: detail.branding.logoRadiusPercent,
+        logoSizeWeb: detail.branding.logoSizeWeb,
+        logoSizeDesktop: detail.branding.logoSizeDesktop,
         logo: null,
         logoPng,
       });
@@ -152,6 +177,10 @@ export default function InstitucionBrandingPage() {
         secondaryColor: draft.secondaryColor,
         logoFondoActivo: draft.logoFondoActivo,
         logoFondoColor: draft.logoFondoColor,
+        logoPadding: draft.logoPadding,
+        logoRadiusPercent: draft.logoRadiusPercent,
+        logoSizeWeb: draft.logoSizeWeb,
+        logoSizeDesktop: draft.logoSizeDesktop,
         logo: draft.logo,
         logoPng: draft.logoPng,
         theme: normalizeThemeForPublish(draft.theme),
@@ -197,6 +226,10 @@ export default function InstitucionBrandingPage() {
       || draft.secondaryColor !== detail.branding.secondaryColor
       || draft.logoFondoActivo !== detail.branding.logoFondoActivo
       || draft.logoFondoColor !== detail.branding.logoFondoColor
+      || draft.logoPadding !== detail.branding.logoPadding
+      || draft.logoRadiusPercent !== detail.branding.logoRadiusPercent
+      || draft.logoSizeWeb !== detail.branding.logoSizeWeb
+      || draft.logoSizeDesktop !== detail.branding.logoSizeDesktop
       || draft.logo !== null
       || JSON.stringify(draft.theme) !== JSON.stringify(detail.branding.theme ?? null)
     : true;
@@ -285,6 +318,67 @@ export default function InstitucionBrandingPage() {
                 El logo tiene poco contraste con el color principal. Considera activar el fondo detrás del logo.
               </p>
             )}
+            <div className="mt-3 grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-[var(--cf-gris-texto)]">
+                  Padding del fondo ({draft.logoPadding}px)
+                </label>
+                <input
+                  type="range"
+                  min={LOGO_PADDING_MIN}
+                  max={LOGO_PADDING_MAX}
+                  value={draft.logoPadding}
+                  disabled={!draft.logoFondoActivo}
+                  onChange={(e) => setDraft((d) => (d ? { ...d, logoPadding: Number(e.target.value) } : d))}
+                  className="mt-1 w-full disabled:opacity-50"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[var(--cf-gris-texto)]">
+                  Redondeo ({draft.logoRadiusPercent}%)
+                </label>
+                <input
+                  type="range"
+                  min={LOGO_RADIUS_PERCENT_MIN}
+                  max={LOGO_RADIUS_PERCENT_MAX}
+                  value={draft.logoRadiusPercent}
+                  disabled={!draft.logoFondoActivo}
+                  onChange={(e) => setDraft((d) => (d ? { ...d, logoRadiusPercent: Number(e.target.value) } : d))}
+                  className="mt-1 w-full disabled:opacity-50"
+                />
+              </div>
+            </div>
+          </div>
+          <div>
+            <label className="block text-sm font-medium">Tamaño del logo</label>
+            <div className="mt-1 grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-[var(--cf-gris-texto)]">
+                  Web ({draft.logoSizeWeb}px)
+                </label>
+                <input
+                  type="range"
+                  min={LOGO_SIZE_MIN}
+                  max={LOGO_SIZE_WEB_MAX}
+                  value={draft.logoSizeWeb}
+                  onChange={(e) => setDraft((d) => (d ? { ...d, logoSizeWeb: Number(e.target.value) } : d))}
+                  className="w-full"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[var(--cf-gris-texto)]">
+                  Escritorio ({draft.logoSizeDesktop}px)
+                </label>
+                <input
+                  type="range"
+                  min={LOGO_SIZE_MIN}
+                  max={LOGO_SIZE_DESKTOP_MAX}
+                  value={draft.logoSizeDesktop}
+                  onChange={(e) => setDraft((d) => (d ? { ...d, logoSizeDesktop: Number(e.target.value) } : d))}
+                  className="w-full"
+                />
+              </div>
+            </div>
           </div>
           <div className="flex gap-2">
             <button
@@ -331,8 +425,11 @@ export default function InstitucionBrandingPage() {
               displayName={draft.nombre}
               fondoActivo={draft.logoFondoActivo}
               fondoColor={draft.logoFondoColor}
-              imageClassName="h-8 w-auto"
-              fallbackClassName="flex h-8 w-8 items-center justify-center rounded-full bg-white text-sm font-bold text-[var(--brand-primary)]"
+              fondoPadding={draft.logoPadding}
+              fondoRadiusPercent={draft.logoRadiusPercent}
+              sizePx={surface === "escritorio" ? draft.logoSizeDesktop : draft.logoSizeWeb}
+              imageClassName="w-auto"
+              fallbackClassName="flex items-center justify-center rounded-full bg-white text-sm font-bold text-[var(--brand-primary)]"
               plain
             />
             <span className="rounded px-2 py-1 text-xs font-medium" style={{ backgroundColor: draft.accentColor }}>
@@ -362,6 +459,10 @@ export default function InstitucionBrandingPage() {
         logoUrl={logoUrlForContrast}
         logoFondoActivo={draft.logoFondoActivo}
         logoFondoColor={draft.logoFondoColor}
+        logoPadding={draft.logoPadding}
+        logoRadiusPercent={draft.logoRadiusPercent}
+        logoSizeWeb={draft.logoSizeWeb}
+        logoSizeDesktop={draft.logoSizeDesktop}
       />
 
       <div className="rounded-lg border border-[var(--cf-borde)] bg-[var(--cf-superficie)] p-4">

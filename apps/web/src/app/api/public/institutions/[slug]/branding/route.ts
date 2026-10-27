@@ -14,7 +14,27 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
     const { slug } = await params;
     const tenant = await prisma.tenant.findUnique({
       where: { slug },
-      select: { id: true, nombre: true, status: true, branding: { select: { primaryColor: true, accentColor: true, secondaryColor: true, logoFondoActivo: true, logoFondoColor: true, logoAssetId: true, theme: true, version: true } } },
+      select: {
+        id: true,
+        nombre: true,
+        status: true,
+        branding: {
+          select: {
+            primaryColor: true,
+            accentColor: true,
+            secondaryColor: true,
+            logoFondoActivo: true,
+            logoFondoColor: true,
+            logoPadding: true,
+            logoRadiusPercent: true,
+            logoSizeWeb: true,
+            logoSizeDesktop: true,
+            logoAssetId: true,
+            theme: true,
+            version: true,
+          },
+        },
+      },
     });
 
     // PREPARATION/ARCHIVED (and unknown slugs) must not leak existence.
@@ -41,6 +61,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
       secondaryColor: tenant.branding.secondaryColor,
       logoFondoActivo: tenant.branding.logoFondoActivo,
       logoFondoColor: tenant.branding.logoFondoColor,
+      logoPadding: tenant.branding.logoPadding,
+      logoRadiusPercent: tenant.branding.logoRadiusPercent,
+      logoSizeWeb: tenant.branding.logoSizeWeb,
+      logoSizeDesktop: tenant.branding.logoSizeDesktop,
       logoUrl: tenant.branding.logoAssetId ? `/api/public/branding-assets/${tenant.branding.logoAssetId}` : null,
       // Tema por elemento (ticket tema-base): JSON crudo ya validado al
       // publicar. `resolveTheme` (de @control-fallas/shared) lo combina con

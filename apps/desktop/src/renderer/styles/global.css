@@ -64,8 +64,11 @@ body {
   --theme-button-primary-bg: #2563eb;
   --theme-button-primary-text: #ffffff;
   --theme-button-primary-hover-bg: #1d4ed8;
+  --theme-button-primary-border: transparent;
   --theme-button-secondary-border: #2563eb;
   --theme-button-secondary-text: #2563eb;
+  --theme-button-secondary-bg: transparent;
+  --theme-button-secondary-hover-bg: #2563eb;
 }
 
 /* Utilidades (estilo Tailwind) */
@@ -270,6 +273,7 @@ select:disabled {
 .btn-primary {
   background: linear-gradient(135deg, var(--theme-button-primary-bg), var(--theme-button-primary-hover-bg));
   color: var(--theme-button-primary-text);
+  border: 1px solid var(--theme-button-primary-border, transparent);
   box-shadow: 0 18px 35px -20px rgba(220, 38, 38, 0.7);
 }
 
@@ -287,11 +291,11 @@ select:disabled {
 .btn-secondary {
   border: 1px solid var(--theme-button-secondary-border);
   color: var(--theme-button-secondary-text);
-  background-color: transparent;
+  background-color: var(--theme-button-secondary-bg, transparent);
 }
 
 .btn-secondary:hover:not(:disabled) {
-  background-color: color-mix(in srgb, var(--theme-button-secondary-border) 10%, transparent);
+  background-color: var(--theme-button-secondary-hover-bg, color-mix(in srgb, var(--theme-button-secondary-border) 10%, transparent));
 }
 
 .btn-secondary:disabled {

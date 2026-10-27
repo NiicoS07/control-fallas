@@ -3,6 +3,12 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  LOGO_PADDING_DEFAULT,
+  LOGO_RADIUS_PERCENT_DEFAULT,
+  LOGO_SIZE_DESKTOP_DEFAULT,
+  LOGO_SIZE_WEB_DEFAULT,
+} from "@control-fallas/shared";
+import {
   activateInstitution,
   createInstitution,
   getInstitution,
@@ -142,6 +148,13 @@ export default function NewInstitutionWizardPage() {
         secondaryColor: draft.secondaryColor,
         logoFondoActivo: false,
         logoFondoColor: "#FFFFFF",
+        // El wizard de alta no ofrece estos controles todavía (igual que ya
+        // decidió el ticket fondo-logo-branding con el interruptor del
+        // fondo): quedan en sus defaults, editables después desde el editor.
+        logoPadding: LOGO_PADDING_DEFAULT,
+        logoRadiusPercent: LOGO_RADIUS_PERCENT_DEFAULT,
+        logoSizeWeb: LOGO_SIZE_WEB_DEFAULT,
+        logoSizeDesktop: LOGO_SIZE_DESKTOP_DEFAULT,
         logo: draft.logo,
       });
       setDraft((d) => ({ ...d, brandingVersion: saved.version, logo: null }));

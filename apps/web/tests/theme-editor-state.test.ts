@@ -7,9 +7,11 @@ import {
   applyThemePreset,
   groupContrastWarning,
   isGroupCustomized,
+  isGroupInverted,
   matchingPreset,
   normalizeThemeForPublish,
   resetThemeGroup,
+  setGroupInvert,
   setThemeField,
 } from '../src/app/platform/_lib/theme-editor';
 
@@ -135,6 +137,45 @@ test('matchingPreset: una personalización en un grupo que el preset no fija tam
   // significa que el tema completo ya no es exactamente lo que produciría
   // elegir "Institucional" desde cero.
   const theme = setThemeField(applyThemePreset(null, generateThemePreset('institucional', BRAND)), 'footer', 'bg', '#111827');
+  assert.equal(matchingPreset(theme, BRAND), null);
+});
+
+test('setGroupInvert: enciende el interruptor sin tocar los colores del grupo', () => {
+  let theme: TenantTheme | null = setThemeField(null, 'buttonPrimary', 'bg', '#D0161B');
+  theme = setGroupInvert(theme, 'buttonPrimary', true);
+  assert.equal(isGroupInverted(theme, 'buttonPrimary'), true);
+  assert.equal(theme.buttonPrimary?.bg, '#D0161B');
+  assert.equal(isGroupCustomized(theme, 'buttonPrimary'), true);
+});
+
+test('setGroupInvert: apagarlo sin ningún color personalizado deja el grupo en "por defecto"', () => {
+  let theme: TenantTheme | null = setGroupInvert(null, 'buttonSecondary', true);
+  assert.equal(isGroupCustomized(theme, 'buttonSecondary'), true);
+  theme = setGroupInvert(theme, 'buttonSecondary', false);
+  assert.equal(isGroupInverted(theme, 'buttonSecondary'), false);
+  assert.equal(isGroupCustomized(theme, 'buttonSecondary'), false);
+  assert.equal(normalizeThemeForPublish(theme), null);
+});
+
+test('setGroupInvert: apagarlo con colores ya personalizados los conserva', () => {
+  let theme: TenantTheme | null = setThemeField(null, 'buttonSecondary', 'border', '#111827');
+  theme = setGroupInvert(theme, 'buttonSecondary', true);
+  theme = setGroupInvert(theme, 'buttonSecondary', false);
+  assert.equal(isGroupInverted(theme, 'buttonSecondary'), false);
+  assert.equal(theme.buttonSecondary?.border, '#111827');
+  assert.equal(isGroupCustomized(theme, 'buttonSecondary'), true);
+});
+
+test('groupContrastWarning: botón principal invertido se mide contra la página real, no contra el fondo (ya es transparente)', () => {
+  let theme: TenantTheme | null = setThemeField(null, 'buttonPrimary', 'bg', '#F5F5F5');
+  theme = setGroupInvert(theme, 'buttonPrimary', true);
+  // Texto claro (igual al "fondo" invertido) sobre la página clara: avisa.
+  const warning = groupContrastWarning(BRAND, theme, 'buttonPrimary', 'light');
+  assert.ok(warning);
+});
+
+test('matchingPreset: invertir un botón deja de coincidir con el preset aunque los colores sean iguales', () => {
+  const theme = setGroupInvert(applyThemePreset(null, generateThemePreset('institucional', BRAND)), 'buttonPrimary', true);
   assert.equal(matchingPreset(theme, BRAND), null);
 });
 

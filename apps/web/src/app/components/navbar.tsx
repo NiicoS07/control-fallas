@@ -106,8 +106,11 @@ export default function Navbar() {
               displayName={branding.displayName}
               fondoActivo={branding.logoFondoActivo}
               fondoColor={branding.logoFondoColor}
-              imageClassName="h-8 w-auto"
-              fallbackClassName="flex h-8 w-8 items-center justify-center rounded-full bg-white text-sm font-bold text-[var(--brand-primary)]"
+              fondoPadding={branding.logoPadding}
+              fondoRadiusPercent={branding.logoRadiusPercent}
+              sizePx={branding.logoSizeWeb}
+              imageClassName="w-auto"
+              fallbackClassName="flex items-center justify-center rounded-full bg-white text-sm font-bold text-[var(--brand-primary)]"
             />
           </a>
 
