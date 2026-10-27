@@ -1,5 +1,5 @@
 {
-  "description": "Matriz de paridad para la regla TICKET_VIEW (apps/web/src/lib/auth/authorize.ts) y su hand-port canViewTicket (apps/realtime-worker/src/index.js). apps/web/tests/auth-contract.test.ts la recorre contra isAuthorized(); apps/realtime-worker/test/ticket-view-authorization.integration.test.js la recorre creando el tenant/principal/ticket que cada caso describe y verificando el ack real de scope.subscribe. 'self'/'other'/null en asignadoA/reportadoPor se resuelven contra el id del propio principal del caso ('self'), un id distinto cualquiera del mismo tenant ('other'), o ausencia de asignacion/reporte (null). requiredCaseIds es la lista de ramas obligatorias de TICKET_VIEW: si un caso se borra de 'cases' sin quitar su id de aqui, el test de cobertura de ambos consumidores falla.",
+  "description": "Matriz de paridad para la regla TICKET_VIEW (apps/web/src/lib/auth/authorize.ts) y su hand-port canViewTicket (apps/realtime-worker/src/index.js). apps/web/tests/auth-contract.test.ts la recorre contra isAuthorized(); apps/realtime-worker/test/ticket-view-authorization.integration.test.js la recorre creando el tenant/principal/ticket que cada caso describe y verificando el ack real de scope.subscribe. 'self'/'other'/null en asignadoA/reportadoPor se resuelven contra el id del propio principal del caso ('self'), un id distinto cualquiera del mismo tenant ('other'), o ausencia de asignacion/reporte (null). Desde tablero-modal-ticket, un soporte ve (solo lectura) cualquier CERRADO/CANCELADO del tenant, sea o no el suyo: son historial, no trabajo en curso de otro soporte. requiredCaseIds es la lista de ramas obligatorias de TICKET_VIEW: si un caso se borra de 'cases' sin quitar su id de aqui, el test de cobertura de ambos consumidores falla.",
   "requiredCaseIds": [
     "admin-ve-asignado-a-otro",
     "admin-ve-sin-asignar-no-pendiente",
@@ -8,6 +8,8 @@
     "soporte-asignado-a-otro",
     "soporte-sin-asignar-no-pendiente",
     "soporte-reabierto-sigue-asignado-a-otro",
+    "soporte-ve-cerrado-de-otro",
+    "soporte-ve-cancelado-sin-asignar",
     "credencial-propio",
     "credencial-ajeno"
   ],
@@ -49,9 +51,9 @@
     },
     {
       "id": "soporte-sin-asignar-no-pendiente",
-      "descripcion": "Soporte no ve un ticket sin asignar fuera de PENDIENTE (CANCELADO): el tercer termino exige PENDIENTE explicitamente",
+      "descripcion": "Soporte no ve un ticket sin asignar fuera de PENDIENTE y fuera de CERRADO/CANCELADO (EN_REVISION): el tercer termino exige PENDIENTE explicitamente, y el cuarto no aplica porque no es terminal",
       "principal": { "kind": "USER", "role": "SOPORTE_TECNICO" },
-      "ticket": { "asignadoA": null, "estado": "CANCELADO", "reportadoPor": "other" },
+      "ticket": { "asignadoA": null, "estado": "EN_REVISION", "reportadoPor": "other" },
       "esperado": false
     },
     {
@@ -60,6 +62,20 @@
       "principal": { "kind": "USER", "role": "SOPORTE_TECNICO" },
       "ticket": { "asignadoA": "other", "estado": "PENDIENTE", "reportadoPor": "other" },
       "esperado": false
+    },
+    {
+      "id": "soporte-ve-cerrado-de-otro",
+      "descripcion": "Soporte ve un CERRADO asignado a otro soporte: decision del usuario, tablero-modal-ticket (son historial, no trabajo en curso)",
+      "principal": { "kind": "USER", "role": "SOPORTE_TECNICO" },
+      "ticket": { "asignadoA": "other", "estado": "CERRADO", "reportadoPor": "other" },
+      "esperado": true
+    },
+    {
+      "id": "soporte-ve-cancelado-sin-asignar",
+      "descripcion": "Soporte ve un CANCELADO sin asignar: el cuarto termino de TICKET_VIEW no exige asignacion ni PENDIENTE para CERRADO/CANCELADO",
+      "principal": { "kind": "USER", "role": "SOPORTE_TECNICO" },
+      "ticket": { "asignadoA": null, "estado": "CANCELADO", "reportadoPor": "other" },
+      "esperado": true
     },
     {
       "id": "credencial-propio",

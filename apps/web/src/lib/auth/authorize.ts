@@ -110,15 +110,21 @@ export function authorize(
         (isCredential && resource.reportadoPor === principal.id);
       break;
     // La misma tarjeta "abrible" que calcula el tablero (RF041): admin
-    // siempre, soporte sobre lo suyo o sobre un PENDIENTE sin asignar (que
-    // puede tomar con `asignar` aunque todavia no lo haga), la credencial
-    // sobre lo que reporto. Deliberadamente mas amplia que TICKET_COMMENT:
-    // ver el ticket antes de tomarlo no habilita a comentarlo.
+    // siempre, soporte sobre lo suyo, sobre un PENDIENTE sin asignar (que
+    // puede tomar con `asignar` aunque todavia no lo haga) o sobre cualquier
+    // CERRADO/CANCELADO del tenant (decision del usuario tras probar el
+    // tablero, tablero-modal-ticket: son historial, no trabajo de otro
+    // soporte en curso), la credencial sobre lo que reporto. Deliberadamente
+    // mas amplia que TICKET_COMMENT: ver el ticket no habilita a comentarlo
+    // (y un CERRADO/CANCELADO tampoco admite comentarios de nadie, eso no
+    // cambia).
     case 'TICKET_VIEW':
       allowed =
         isAdmin ||
         (isSupport && resource.asignadoA === principal.id) ||
         (isSupport && !resource.asignadoA && resource.estado === EstadoTicket.PENDIENTE) ||
+        (isSupport &&
+          (resource.estado === EstadoTicket.CERRADO || resource.estado === EstadoTicket.CANCELADO)) ||
         (isCredential && resource.reportadoPor === principal.id);
       break;
   }

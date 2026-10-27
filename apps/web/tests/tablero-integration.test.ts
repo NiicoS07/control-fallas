@@ -460,6 +460,38 @@ test('puedeAbrir marca lo mio y lo pendiente sin asignar; admin lo abre todo', a
   }
 });
 
+test('puedeAbrir marca cualquier CERRADO/CANCELADO del tenant, aunque sea de otro soporte (tablero-modal-ticket)', async () => {
+  // Decisión del usuario tras probar el tablero: un soporte puede abrir
+  // (solo lectura) cualquier ticket CERRADO o CANCELADO del tenant, no solo
+  // los suyos o los PENDIENTE sin asignar. Lo que sigue bloqueado es lo
+  // abierto (EN_REVISION/REPARADO) de otro soporte.
+  const e = await crearEscenario('cerrados-abiertos');
+  try {
+    const cerradoDeOtro = await crearTicket(e, {
+      estado: 'CERRADO', asignadoA: e.otroSupport.id, asignadoANombre: 'Otro', fechaCierre: new Date(),
+    });
+    const canceladoSinAsignar = await crearTicket(e, { estado: 'CANCELADO', fechaCierre: new Date() });
+    const enRevisionDeOtro = await crearTicket(e, {
+      estado: 'EN_REVISION', asignadoA: e.otroSupport.id, asignadoANombre: 'Otro',
+    });
+
+    const { payload } = await tablero('', e.supportToken);
+    const tarjetas = payload.data!.columnas.flatMap((c) => c.tarjetas);
+    const porId = new Map(tarjetas.map((t) => [t.id, t]));
+    assert.equal(porId.get(cerradoDeOtro.id)!.puedeAbrir, true, 'un cerrado de otro soporte se puede ver');
+    assert.equal(porId.get(canceladoSinAsignar.id)!.puedeAbrir, true, 'un cancelado se puede ver aunque no sea PENDIENTE');
+    assert.equal(porId.get(enRevisionDeOtro.id)!.puedeAbrir, false, 'lo abierto de otro soporte sigue bloqueado');
+
+    // El invariante no cambia: lo que el tablero marca abrible responde 200
+    // en el detalle real, con el mismo usuario.
+    assert.equal((await detalle(cerradoDeOtro.id, e.supportToken)).status, 200);
+    assert.equal((await detalle(canceladoSinAsignar.id, e.supportToken)).status, 200);
+    assert.equal((await detalle(enRevisionDeOtro.id, e.supportToken)).status, 403);
+  } finally {
+    await limpiar(e);
+  }
+});
+
 test('cada tarjeta que un usuario puede abrir responde 200 en su propio detalle (soporte A, soporte B, admin)', async () => {
   // El invariante que pide el ticket: ningun usuario ve una tarjeta abrible
   // que despues le responda 403, verificado contra la ruta de detalle real,

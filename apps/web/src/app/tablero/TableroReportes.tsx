@@ -9,6 +9,7 @@ import { apiFetch, apiJson } from "@/lib/api/client";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import { publicarTicketMutado } from "@/lib/realtime/ticket-events";
 import { PRIORIDAD_LABEL, type PrioridadTicket } from "@/components/ui/ClasificacionTicket";
+import TicketDetalleModal from "@/components/tickets/TicketDetalleModal";
 import { ESTADOS_TABLERO, ordenarColumna, type EstadoTablero, type RolTablero, type TarjetaTablero } from "@/lib/tablero/columnas";
 import {
   aConsulta,
@@ -76,6 +77,9 @@ export default function TableroReportes() {
   const [recargando, setRecargando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [prioridadEnCurso, setPrioridadEnCurso] = useState<number | null>(null);
+  // El detalle se abre en un modal (tablero-modal-ticket), no navegando a
+  // `/tickets/[id]`: el enlace a la página completa queda dentro del modal.
+  const [ticketAbiertoId, setTicketAbiertoId] = useState<number | null>(null);
   /** Lo último que pasó, para el lector de pantalla (los `toast` no le llegan). */
   const [aviso, setAviso] = useState("");
 
@@ -251,7 +255,7 @@ export default function TableroReportes() {
     [columnas, avisar, pedirRecarga],
   );
 
-  const abrirDetalle = useCallback((id: number) => router.push(`/tickets/${id}`), [router]);
+  const abrirDetalle = useCallback((id: number) => setTicketAbiertoId(id), []);
 
   const totalVisible = columnas.reduce((suma, columna) => suma + columna.total, 0);
 
@@ -325,6 +329,8 @@ export default function TableroReportes() {
           ))}
         </div>
       )}
+
+      <TicketDetalleModal ticketId={ticketAbiertoId} onClose={() => setTicketAbiertoId(null)} />
     </div>
   );
 }
