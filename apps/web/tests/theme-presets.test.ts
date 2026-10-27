@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
   contrastRatio,
   generateThemePreset,
+  PAGE_BACKGROUND_LIGHT,
   readableTextOn,
   relativeLuminance,
   resolveTheme,
@@ -65,11 +66,27 @@ test('tema listo "alto contraste": navbar, footer y botón principal alcanzan AA
   assert.ok(contrastRatio(resolved.buttonPrimary.bg, resolved.buttonPrimary.text) >= 7);
 });
 
-test('tema listo "alto contraste": el botón secundario alcanza AAA (7:1) contra una página clara', () => {
+test('tema listo "alto contraste": el botón secundario alcanza AAA (7:1) contra la página real (no contra blanco puro)', () => {
   const theme = generateThemePreset('alto-contraste', INACAP);
   const resolved = resolveTheme(INACAP, theme).light;
-  assert.ok(contrastRatio(resolved.buttonSecondary.text, '#FFFFFF') >= 7);
+  assert.ok(contrastRatio(resolved.buttonSecondary.text, PAGE_BACKGROUND_LIGHT) >= 7);
 });
+
+// Hallazgo #1 (medio) de la revisión: medir contra blanco puro dejaba pasar
+// colores secundarios claros que no llegaban a 7:1 contra la página real
+// (#F8FAFC, levemente más oscura que blanco). Estos casos extremos son los
+// que reprodujo la revisión.
+for (const secondaryColor of ['#FFFFFF', '#FEFEFE', '#FFF3E0', '#000000']) {
+  test(`tema listo "alto contraste": secondaryColor ${secondaryColor} también alcanza 7:1 contra la página real`, () => {
+    const brand: BrandColors = { primaryColor: '#D0161B', accentColor: '#9B1016', secondaryColor };
+    const theme = generateThemePreset('alto-contraste', brand);
+    const resolved = resolveTheme(brand, theme).light;
+    assert.ok(
+      contrastRatio(resolved.buttonSecondary.text, PAGE_BACKGROUND_LIGHT) >= 7,
+      `contraste insuficiente para secondaryColor=${secondaryColor}: ${contrastRatio(resolved.buttonSecondary.text, PAGE_BACKGROUND_LIGHT)}`,
+    );
+  });
+}
 
 test('tema listo "alto contraste": con una institución cuyo color principal ya es casi negro, no distorsiona el matiz (no hace falta oscurecer más)', () => {
   const brand: BrandColors = { primaryColor: '#0A0A0A', accentColor: '#1A1A1A', secondaryColor: '#111111' };

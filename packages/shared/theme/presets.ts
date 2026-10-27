@@ -13,7 +13,7 @@
 import type { TenantTheme } from './schema';
 import type { HexColor } from './contrast';
 import { contrastRatio, mixHex, readableTextOn } from './contrast';
-import { resolveTheme, type BrandColors } from './resolve';
+import { PAGE_BACKGROUND_LIGHT, resolveTheme, type BrandColors } from './resolve';
 
 export type ThemePresetId = 'institucional' | 'barra-oscura' | 'alto-contraste';
 
@@ -96,9 +96,13 @@ const HIGH_CONTRAST_TARGET = 7;
  * "Alto contraste": empuja navbar, footer y botón principal hacia negro
  * (conservando el matiz de marca) hasta asegurar AAA (7:1) contra su propio
  * texto automático; el botón secundario (que se ve como texto/borde sobre
- * la página, no como fondo) se oscurece hasta asegurar 7:1 contra una
- * página clara. El modo oscuro de cada grupo lo sigue ajustando
- * `resolveTheme` como con cualquier otro tema personalizado.
+ * la página, no como fondo) se oscurece hasta asegurar 7:1 contra la página
+ * real (`PAGE_BACKGROUND_LIGHT`, la misma constante que usa el aviso de
+ * contraste del editor — nunca blanco puro: medir contra blanco puro deja
+ * pasar colores que no llegan a 7:1 contra el fondo real, levemente más
+ * oscuro, ver hallazgo #1 de la revisión de este ticket). El modo oscuro de
+ * cada grupo lo sigue ajustando `resolveTheme` como con cualquier otro tema
+ * personalizado.
  */
 function altoContraste(brand: BrandColors): TenantTheme {
   const navbarBg = darkenUntil(brand.primaryColor, bestContrastOn, HIGH_CONTRAST_TARGET);
@@ -106,7 +110,7 @@ function altoContraste(brand: BrandColors): TenantTheme {
   const buttonPrimaryBg = darkenUntil(brand.primaryColor, bestContrastOn, HIGH_CONTRAST_TARGET);
   const buttonSecondaryColor = darkenUntil(
     brand.secondaryColor,
-    (candidate) => contrastRatio(candidate, '#FFFFFF'),
+    (candidate) => contrastRatio(candidate, PAGE_BACKGROUND_LIGHT),
     HIGH_CONTRAST_TARGET,
   );
   return {

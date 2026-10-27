@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { ChevronDown, ChevronRight, Moon, RotateCcw, Sun } from "lucide-react";
 import {
   generateThemePreset,
@@ -14,6 +14,7 @@ import {
   applyThemePreset,
   groupContrastWarning,
   isGroupCustomized,
+  matchingPreset,
   resetThemeGroup,
   setThemeField,
   THEME_GROUP_FIELDS,
@@ -58,6 +59,7 @@ function ThemeGroupEditor({
 }) {
   const customized = isGroupCustomized(theme, group);
   const effective = resolveTheme(brand, theme).light[group] as unknown as Record<string, string>;
+  const idPrefix = useId();
 
   return (
     <div className="rounded-lg border border-[var(--cf-borde)] p-3">
@@ -84,17 +86,23 @@ function ThemeGroupEditor({
       </div>
 
       <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {THEME_GROUP_FIELDS[group].map(({ field, label }) => (
-          <div key={field}>
-            <label className="block text-xs font-medium text-[var(--cf-gris-texto)]">{label}</label>
-            <input
-              type="color"
-              value={effective[field] ?? "#000000"}
-              onChange={(e) => onThemeChange(setThemeField(theme, group, field, e.target.value.toUpperCase()))}
-              className="mt-1 h-8 w-full rounded-md border border-[var(--cf-borde)]"
-            />
-          </div>
-        ))}
+        {THEME_GROUP_FIELDS[group].map(({ field, label }) => {
+          const inputId = `${idPrefix}-${field}`;
+          return (
+            <div key={field}>
+              <label htmlFor={inputId} className="block text-xs font-medium text-[var(--cf-gris-texto)]">
+                {label}
+              </label>
+              <input
+                id={inputId}
+                type="color"
+                value={effective[field] ?? "#000000"}
+                onChange={(e) => onThemeChange(setThemeField(theme, group, field, e.target.value.toUpperCase()))}
+                className="mt-1 h-8 w-full rounded-md border border-[var(--cf-borde)]"
+              />
+            </div>
+          );
+        })}
       </div>
 
       <ContrastNotice brand={brand} theme={theme} group={group} />
@@ -114,6 +122,7 @@ export function AparienciaAvanzada({
   const [open, setOpen] = useState(false);
   const [surface, setSurface] = useState<PreviewSurfaceTheme>("web");
   const [darkMode, setDarkMode] = useState(false);
+  const activePreset = matchingPreset(theme, brand);
 
   return (
     <div className="rounded-lg border border-[var(--cf-borde)] bg-[var(--cf-superficie)]">
@@ -135,8 +144,13 @@ export function AparienciaAvanzada({
                 <button
                   key={presetId}
                   type="button"
+                  aria-pressed={activePreset === presetId}
                   onClick={() => onThemeChange(applyThemePreset(theme, generateThemePreset(presetId, brand)))}
-                  className="rounded-md border border-[var(--cf-borde)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--cf-fondo)]"
+                  className={`rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-[var(--cf-fondo)] ${
+                    activePreset === presetId
+                      ? "border-[var(--cf-boton)] bg-[var(--cf-boton)] text-white hover:bg-[var(--cf-boton)]"
+                      : "border-[var(--cf-borde)]"
+                  }`}
                 >
                   {THEME_PRESET_LABELS[presetId]}
                 </button>
@@ -153,9 +167,11 @@ export function AparienciaAvanzada({
 
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex gap-1 rounded-md border border-[var(--cf-borde)] p-0.5">
+                <div role="tablist" aria-label="Superficie de la vista previa" className="flex gap-1 rounded-md border border-[var(--cf-borde)] p-0.5">
                   <button
                     type="button"
+                    role="tab"
+                    aria-selected={surface === "web"}
                     onClick={() => setSurface("web")}
                     className={`rounded px-2 py-1 text-xs font-medium ${surface === "web" ? "bg-[var(--cf-boton)] text-white" : ""}`}
                   >
@@ -163,6 +179,8 @@ export function AparienciaAvanzada({
                   </button>
                   <button
                     type="button"
+                    role="tab"
+                    aria-selected={surface === "escritorio"}
                     onClick={() => setSurface("escritorio")}
                     className={`rounded px-2 py-1 text-xs font-medium ${surface === "escritorio" ? "bg-[var(--cf-boton)] text-white" : ""}`}
                   >

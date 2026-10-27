@@ -7,6 +7,7 @@ import {
   applyThemePreset,
   groupContrastWarning,
   isGroupCustomized,
+  matchingPreset,
   normalizeThemeForPublish,
   resetThemeGroup,
   setThemeField,
@@ -111,4 +112,41 @@ test('groupContrastWarning: un botón secundario con texto muy claro sobre la p�
   theme = setThemeField(theme, 'buttonSecondary', 'border', '#F5F5F5');
   const warning = groupContrastWarning(BRAND, theme, 'buttonSecondary', 'light');
   assert.ok(warning);
+});
+
+test('matchingPreset: sin tema, ningún preset está activo', () => {
+  assert.equal(matchingPreset(null, BRAND), null);
+});
+
+test('matchingPreset: justo después de elegir un tema listo, ese preset queda activo', () => {
+  for (const preset of ['institucional', 'barra-oscura', 'alto-contraste'] as const) {
+    const theme = applyThemePreset(null, generateThemePreset(preset, BRAND));
+    assert.equal(matchingPreset(theme, BRAND), preset);
+  }
+});
+
+test('matchingPreset: retocar un campo después de elegir un tema lo deja sin preset activo', () => {
+  const theme = setThemeField(applyThemePreset(null, generateThemePreset('barra-oscura', BRAND)), 'navbar', 'active', '#FDE68A');
+  assert.equal(matchingPreset(theme, BRAND), null);
+});
+
+test('matchingPreset: una personalización en un grupo que el preset no fija también lo deja sin preset activo', () => {
+  // "Institucional" no define footer: tener un footer personalizado encima
+  // significa que el tema completo ya no es exactamente lo que produciría
+  // elegir "Institucional" desde cero.
+  const theme = setThemeField(applyThemePreset(null, generateThemePreset('institucional', BRAND)), 'footer', 'bg', '#111827');
+  assert.equal(matchingPreset(theme, BRAND), null);
+});
+
+test('matchingPreset: no depende del orden de las claves', () => {
+  const preset = generateThemePreset('barra-oscura', BRAND);
+  // Mismos valores, claves en otro orden (footer antes que navbar).
+  const reordenado: TenantTheme = {
+    schemaVersion: 1,
+    footer: preset.footer,
+    buttonSecondary: preset.buttonSecondary,
+    navbar: preset.navbar,
+    buttonPrimary: preset.buttonPrimary,
+  };
+  assert.equal(matchingPreset(reordenado, BRAND), 'barra-oscura');
 });

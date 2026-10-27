@@ -7,10 +7,15 @@
 
 import {
   contrastRatio,
+  generateThemePreset,
+  PAGE_BACKGROUND_DARK,
+  PAGE_BACKGROUND_LIGHT,
   resolveTheme,
+  THEME_PRESET_IDS,
   type BrandColors,
   type HexColor,
   type TenantTheme,
+  type ThemePresetId,
 } from "@control-fallas/shared";
 
 export type ThemeGroupKey = "navbar" | "footer" | "buttonPrimary" | "buttonSecondary";
@@ -92,6 +97,36 @@ export function applyThemePreset(theme: TenantTheme | null, preset: TenantTheme)
   return { ...(theme ?? {}), ...preset, schemaVersion: 1 };
 }
 
+/** Compara dos temas campo por campo (los campos conocidos de cada grupo),
+ * sin depender del orden de las claves — a diferencia de comparar el JSON
+ * como texto, que un `{...a, ...b}` puede reordenar sin cambiar el
+ * significado. */
+function themesEqual(a: TenantTheme, b: TenantTheme): boolean {
+  return THEME_GROUP_KEYS.every((group) => {
+    const ga = (groupOf(a, group) ?? {}) as Record<string, HexColor | undefined>;
+    const gb = (groupOf(b, group) ?? {}) as Record<string, HexColor | undefined>;
+    return THEME_GROUP_FIELDS[group].every(({ field }) => ga[field] === gb[field]);
+  });
+}
+
+/**
+ * El tema listo (si alguno) cuyo resultado coincide exactamente con el tema
+ * actual, o `null` si no coincide con ninguno (porque no se eligió ninguno
+ * todavía, o porque se retocó algo después de elegirlo, o porque queda una
+ * personalización en un grupo que ese preset no fija). Derivado en cada
+ * llamada a partir de `theme`/`brand` — no hay un "preset seleccionado"
+ * guardado por separado que se pueda desincronizar del tema real (p.ej. al
+ * descartar cambios o restablecer un grupo): así el botón del tema activo en
+ * el editor (`aria-pressed`) siempre refleja el estado real.
+ */
+export function matchingPreset(theme: TenantTheme | null, brand: BrandColors): ThemePresetId | null {
+  if (!theme) return null;
+  for (const presetId of THEME_PRESET_IDS) {
+    if (themesEqual(generateThemePreset(presetId, brand), theme)) return presetId;
+  }
+  return null;
+}
+
 /** Un tema sin ningún grupo personalizado es, para publicar, lo mismo que "sin tema": se envía `null` para no dejar un objeto vacío guardado donde antes no había ninguno. */
 export function normalizeThemeForPublish(theme: TenantTheme | null): TenantTheme | null {
   if (!theme) return null;
@@ -100,12 +135,6 @@ export function normalizeThemeForPublish(theme: TenantTheme | null): TenantTheme
 }
 
 const MIN_CONTRAST = 4.5;
-
-// La página real detrás del botón secundario (no tiene fondo propio: se ve
-// como texto/borde sobre la página) — mismo bg-slate-50/dark:bg-zinc-900
-// del <body> en layout.tsx.
-const PAGE_BG_LIGHT: HexColor = "#F8FAFC";
-const PAGE_BG_DARK: HexColor = "#18181B";
 
 export type ThemeContrastWarning = { ratio: number; min: number };
 
@@ -131,7 +160,7 @@ export function groupContrastWarning(
       case "buttonPrimary":
         return contrastRatio(tokens.buttonPrimary.text, tokens.buttonPrimary.bg);
       case "buttonSecondary":
-        return contrastRatio(tokens.buttonSecondary.text, mode === "dark" ? PAGE_BG_DARK : PAGE_BG_LIGHT);
+        return contrastRatio(tokens.buttonSecondary.text, mode === "dark" ? PAGE_BACKGROUND_DARK : PAGE_BACKGROUND_LIGHT);
     }
   })();
   if (ratio >= MIN_CONTRAST) return null;

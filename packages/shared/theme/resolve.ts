@@ -64,6 +64,21 @@ const FOOTER_DEFAULT_BG_DARK: HexColor = '#18181B'; // zinc-900
 const FOOTER_DEFAULT_TEXT: HexColor = '#D1D5DB'; // gray-300 (igual en ambos modos: el footer ya es oscuro)
 
 /**
+ * Fondo real de la página detrás de elementos sin fondo propio (el botón
+ * secundario, que es solo texto/borde) — el mismo `bg-slate-50`/
+ * `dark:bg-zinc-900` del `<body>` en `apps/web/src/app/layout.tsx`. Única
+ * fuente para esta constante: el editor (`theme-editor.ts`, el aviso de
+ * contraste) y los temas listos (`presets.ts`, "Alto contraste") deben medir
+ * siempre contra el mismo fondo, nunca cada uno con su propia copia (eso fue
+ * el hallazgo #1 de la revisión de este ticket: "Alto contraste" medía
+ * contra blanco puro en vez de este fondo real, levemente más oscuro, y por
+ * eso un color secundario claro podía quedar bajo 7:1 contra la página
+ * verdadera aunque pasara contra blanco).
+ */
+export const PAGE_BACKGROUND_LIGHT: HexColor = '#F8FAFC'; // bg-slate-50
+export const PAGE_BACKGROUND_DARK: HexColor = '#18181B'; // dark:bg-zinc-900
+
+/**
  * Ajuste automático de un fondo para modo oscuro (sin pedir un segundo
  * color en los datos): un fondo muy claro se oscurece para no deslumbrar
  * sobre una interfaz oscura; uno casi negro se aclara un poco para no
