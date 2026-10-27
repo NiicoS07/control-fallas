@@ -487,7 +487,7 @@ export default function UsuariosPage() {
       <div className="mb-6">
         <button
           onClick={() => setShowNewUserModal(true)}
-          className="flex items-center justify-center gap-2 bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white px-4 py-2.5 rounded-lg font-medium transition-colors"
+          className="flex items-center justify-center gap-2 bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)] text-[var(--theme-button-primary-text)] px-4 py-2.5 rounded-lg font-medium transition-colors"
         >
           <UserPlus className="w-5 h-5" />
           Nuevo Soporte Técnico
@@ -872,7 +872,7 @@ export default function UsuariosPage() {
                 <button
                   type="submit"
                   disabled={isCreating}
-                  className="flex-1 px-4 py-2 bg-[var(--brand-primary)] text-white rounded-lg hover:bg-[var(--brand-accent)] transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                  className="flex-1 px-4 py-2 bg-[var(--theme-button-primary-bg)] text-[var(--theme-button-primary-text)] rounded-lg hover:bg-[var(--theme-button-primary-hover-bg)] transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                 >
                   {isCreating ? (
                     <>

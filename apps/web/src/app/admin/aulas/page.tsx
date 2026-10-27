@@ -666,7 +666,7 @@ export default function GestorAulasPage() {
         <div className="mt-5">
           <Link
             href={RUTA_GESTION_AULAS}
-            className="inline-flex items-center justify-center px-1 py-1 rounded-lg bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white text-sm font-medium shadow"
+            className="inline-flex items-center justify-center px-1 py-1 rounded-lg bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)] text-[var(--theme-button-primary-text)] text-sm font-medium shadow"
           >
             Gestionar aulas
           </Link>
@@ -733,7 +733,7 @@ export default function GestorAulasPage() {
                   </p>
                   <button
                     onClick={() => (window.location.href = "/admin/pisos")}
-                    className="px-4 py-2 bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white text-sm rounded-lg shadow-sm transition"
+                    className="px-4 py-2 bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)] text-[var(--theme-button-primary-text)] text-sm rounded-lg shadow-sm transition"
                   >
                     Crear piso de aulas
                   </button>

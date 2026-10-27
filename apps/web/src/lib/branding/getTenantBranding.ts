@@ -2,6 +2,7 @@ import "server-only";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth/config";
 import { DEFAULT_BRANDING } from "@/lib/branding/defaults";
+import { resolveTheme, validateTenantTheme, type ResolvedTheme, type TenantTheme } from "@control-fallas/shared";
 
 export type TenantBranding = {
   slug: string;
@@ -13,6 +14,7 @@ export type TenantBranding = {
   logoFondoActivo: boolean;
   logoFondoColor: string;
   logoUrl: string | null;
+  theme: ResolvedTheme;
 };
 
 // Tenants without a configured branding row (or any fetch failure) fall back
@@ -40,19 +42,32 @@ export async function fetchTenantBranding(slug: string): Promise<TenantBranding 
       { next: { revalidate: 60 } },
     );
     if (!res.ok) return null;
-    const envelope = (await res.json()) as { data?: Partial<TenantBranding> & { schemaVersion?: number } };
+    // El tema crudo de la API es TenantTheme | null, no los tokens ya
+    // resueltos: por eso el envelope lo tipa como `unknown` y se valida
+    // antes de pasarlo a resolveTheme (defensa en profundidad — ya se validó
+    // una vez al publicar, pero esto no confía ciegamente en lo que haya
+    // quedado en la fila).
+    const envelope = (await res.json()) as {
+      data?: Partial<Omit<TenantBranding, "theme">> & { schemaVersion?: number; theme?: unknown };
+    };
     const data = envelope?.data;
     if (!data || typeof data.slug !== "string") return null;
+    const primaryColor = data.primaryColor || DEFAULT_BRAND_PRIMARY;
+    const accentColor = data.accentColor || DEFAULT_BRAND_ACCENT;
+    const secondaryColor = data.secondaryColor || data.primaryColor || DEFAULT_BRANDING.secondaryColor;
+    const themeResult = validateTenantTheme(data.theme ?? null);
+    const theme: TenantTheme | null = themeResult.ok ? themeResult.value : null;
     return {
       slug: data.slug,
       displayName: data.displayName ?? data.slug,
       availability: data.availability === "SUSPENDED" ? "SUSPENDED" : "AVAILABLE",
-      primaryColor: data.primaryColor || DEFAULT_BRAND_PRIMARY,
-      accentColor: data.accentColor || DEFAULT_BRAND_ACCENT,
-      secondaryColor: data.secondaryColor || data.primaryColor || DEFAULT_BRANDING.secondaryColor,
+      primaryColor,
+      accentColor,
+      secondaryColor,
       logoFondoActivo: Boolean(data.logoFondoActivo),
       logoFondoColor: data.logoFondoColor || DEFAULT_BRANDING.logoFondoColor,
       logoUrl: data.logoUrl ?? null,
+      theme: resolveTheme({ primaryColor, accentColor, secondaryColor }, theme),
     };
   } catch {
     return null;

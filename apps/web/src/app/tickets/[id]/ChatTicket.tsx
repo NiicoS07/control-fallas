@@ -383,7 +383,7 @@ export default function ChatTicket({
           <button
             type="button"
             onClick={() => irAlFinal(true)}
-            className="absolute bottom-3 left-1/2 -translate-x-1/2 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[var(--brand-primary)] text-white text-xs font-medium shadow-lg hover:bg-[var(--brand-accent)] transition"
+            className="absolute bottom-3 left-1/2 -translate-x-1/2 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[var(--theme-button-primary-bg)] text-[var(--theme-button-primary-text)] text-xs font-medium shadow-lg hover:bg-[var(--theme-button-primary-hover-bg)] transition"
           >
             <ArrowDown className="w-3.5 h-3.5" />
             {mensajesSinLeer === 1 ? "Mensaje nuevo" : `${mensajesSinLeer} mensajes nuevos`}
@@ -421,7 +421,7 @@ export default function ChatTicket({
             <button
               type="submit"
               disabled={!mensaje.trim()}
-              className="inline-flex items-center gap-2 rounded-lg bg-[var(--brand-primary)] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[var(--brand-accent)] disabled:opacity-50 disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-2 rounded-lg bg-[var(--theme-button-primary-bg)] px-4 py-2 text-sm font-semibold text-[var(--theme-button-primary-text)] transition hover:bg-[var(--theme-button-primary-hover-bg)] disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Send className="w-4 h-4" />
               Enviar

@@ -331,7 +331,7 @@ export default function NuevaMantencionPage() {
             <button
               type="submit"
               disabled={!puedeGuardar}
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-medium text-white transition hover:bg-[var(--brand-accent)] disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[var(--theme-button-primary-bg)] px-5 text-sm font-medium text-[var(--theme-button-primary-text)] transition hover:bg-[var(--theme-button-primary-hover-bg)] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {guardando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
               {guardando ? "Guardando..." : "Registrar"}

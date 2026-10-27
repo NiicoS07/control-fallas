@@ -501,6 +501,13 @@ model TenantBranding {
   logoFondoActivo Boolean @default(false)
   /// Color del recuadro cuando `logoFondoActivo` está encendido.
   logoFondoColor  String  @default("#FFFFFF")
+  /// Personalización por elemento (navbar, footer, botones) del ticket
+  /// tema-base: JSON validado en el servidor (ver resolveTheme en
+  /// @control-fallas/shared), versión 1. Nula para toda institución que no
+  /// haya usado el editor avanzado: todos los tokens se derivan entonces de
+  /// primaryColor/accentColor/secondaryColor y la web/escritorio se ven
+  /// igual que antes de este campo.
+  theme        Json?
   version      Int      @default(1)
   publishedAt  DateTime @default(now())
   updatedAt    DateTime @updatedAt

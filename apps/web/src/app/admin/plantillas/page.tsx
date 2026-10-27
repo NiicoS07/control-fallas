@@ -45,7 +45,7 @@ export default function AdminPlantillasPage() {
         tipo={tipo}
         tipoLabel={REPORTES.find((r) => r.tipo === tipo)!.label}
         client={client}
-        claseBotonPrimario="bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)]"
+        claseBotonPrimario="bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)]"
       />
     </div>
   );

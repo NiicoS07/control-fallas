@@ -7,6 +7,7 @@ import * as dotenv from 'dotenv';
 import { PRESET_SERVERS, validateServerUrl, resolveServerUrl } from './serverUrl';
 import { fetchNoRedirect, RedirectNotAllowedError } from './serverHealth';
 import { createRequestEpochGuard } from './requestEpoch';
+import { resolveTheme, validateTenantTheme } from '@shared/theme';
 
 // The renderer bundle reads .env at webpack build time; the main process
 // only sees real OS environment variables unless it loads .env itself.
@@ -137,17 +138,31 @@ async function refreshBranding() {
     const payload: any = await response.json();
     if (serverEpoch.isStale(epoch)) return;
     const data = payload?.data ?? payload;
+    const primaryColor = data.primaryColor;
+    const accentColor = data.accentColor;
+    const secondaryColor = data.secondaryColor || primaryColor;
+    // Defensa en profundidad (igual que getTenantBranding.ts en la web): el
+    // tema ya se validó al publicarlo, pero esto no confía ciegamente en lo
+    // que haya quedado en la fila antes de resolverlo.
+    const themeResult = validateTenantTheme(data.theme ?? null);
+    const theme = themeResult.ok ? themeResult.value : null;
     const snapshot = {
       schemaVersion: data.schemaVersion,
       slug: data.slug,
       displayName: data.displayName,
       availability: data.availability,
-      primaryColor: data.primaryColor,
-      accentColor: data.accentColor,
+      primaryColor,
+      accentColor,
+      secondaryColor,
       logoUrl: data.logoUrl ? `${base}${data.logoUrl}` : null,
       logoFondoActivo: Boolean(data.logoFondoActivo),
       logoFondoColor: data.logoFondoColor || '#FFFFFF',
       brandingVersion: data.brandingVersion,
+      // Escritorio no tiene modo oscuro: solo se manda la variante clara
+      // (ticket tema-base, punto "escritorio"). Default defensivo si algo
+      // en la resolución fallara: igual que hoy (el fallback de
+      // resolveTheme con theme=null reproduce primaryColor/accentColor).
+      theme: resolveTheme({ primaryColor, accentColor, secondaryColor }, theme).light,
     };
     store.set('brandingSnapshot', snapshot);
     const newEtag = response.headers.get('etag');

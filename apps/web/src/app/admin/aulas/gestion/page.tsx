@@ -282,7 +282,7 @@ export default function GestionAulasPage() {
             </div>
             <button
               type="submit"
-              className="px-4 py-2 bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white rounded-lg shadow-sm disabled:opacity-50 disabled:cursor-not-allowed self-end"
+              className="px-4 py-2 bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)] text-[var(--theme-button-primary-text)] rounded-lg shadow-sm disabled:opacity-50 disabled:cursor-not-allowed self-end"
               disabled={creating}
             >
               {creating ? "Creando..." : "Crear"}
@@ -296,7 +296,7 @@ export default function GestionAulasPage() {
             <h3 className="font-semibold text-gray-700">Listado de aulas</h3>
             <button
               onClick={() => setSortDesc(!sortDesc)}
-              className="w-8 h-8 flex items-center justify-center rounded-full bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white transition shadow-md"
+              className="w-8 h-8 flex items-center justify-center rounded-full bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)] text-[var(--theme-button-primary-text)] transition shadow-md"
               title={sortDesc ? "Ordenar ascendente" : "Ordenar descendente"}
             >
               <ArrowUpDown className="w-4 h-4" />
@@ -493,7 +493,7 @@ export default function GestionAulasPage() {
               </button>
               <button
                 onClick={handleGuardarCambios}
-                className="px-4 py-2 text-sm bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white rounded disabled:opacity-50 disabled:cursor-not-allowed"
+                className="px-4 py-2 text-sm bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)] text-[var(--theme-button-primary-text)] rounded disabled:opacity-50 disabled:cursor-not-allowed"
                 disabled={editing}
               >
                 {editing ? "Guardando..." : "Guardar cambios"}

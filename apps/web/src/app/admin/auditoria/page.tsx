@@ -271,7 +271,7 @@ export default function AuditoriaPage() {
 
             <button
               onClick={() => fetchLogs(paginaActual)}
-              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[var(--brand-primary)] rounded-lg hover:bg-[var(--brand-accent)] transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-[var(--theme-button-primary-text)] bg-[var(--theme-button-primary-bg)] rounded-lg hover:bg-[var(--theme-button-primary-hover-bg)] transition-colors"
             >
               <Search className="w-4 h-4" />
               Buscar

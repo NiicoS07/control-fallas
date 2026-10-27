@@ -33,15 +33,15 @@ export default function LayoutContent({ children }: { children: React.ReactNode 
       </main>
 
       {/* FOOTER */}
-      <footer className="w-full bg-zinc-800 dark:bg-zinc-900 mt-auto shadow px-4 sm:px-6 lg:px-8 py-6">
+      <footer className="w-full bg-[var(--theme-footer-bg)] mt-auto shadow px-4 sm:px-6 lg:px-8 py-6">
         <div className="sm:flex sm:items-center sm:justify-between">
-          <p className="mb-4 text-sm text-center text-gray-300 sm:mb-0">
+          <p className="mb-4 text-sm text-center text-[var(--theme-footer-text)] sm:mb-0">
             © {new Date().getFullYear()} {branding.displayName} · Control de Fallas. Todos los derechos reservados.
           </p>
           <div className="flex justify-center items-center space-x-3">
             <a
               href="/inicio"
-              className="text-gray-300 hover:text-white transition p-2 rounded-lg hover:bg-[var(--brand-primary)] dark:hover:bg-zinc-700"
+              className="text-[var(--theme-footer-link)] hover:text-white transition p-2 rounded-lg hover:bg-[var(--brand-primary)] dark:hover:bg-zinc-700"
             >
               <span className="sr-only">{branding.displayName}</span>
               <BrandedLogo
@@ -56,7 +56,7 @@ export default function LayoutContent({ children }: { children: React.ReactNode 
             <a
               href="https://github.com/NiicoS07/control-fallas"
               target="_blank"
-              className="text-gray-300 hover:text-white transition p-2 rounded-lg hover:bg-slate-700 dark:hover:bg-zinc-700"
+              className="text-[var(--theme-footer-link)] hover:text-white transition p-2 rounded-lg hover:bg-slate-700 dark:hover:bg-zinc-700"
             >
               <span className="sr-only">GitHub</span>
               <svg

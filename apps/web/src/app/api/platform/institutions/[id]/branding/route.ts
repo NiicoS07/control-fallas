@@ -8,6 +8,7 @@ import { prisma } from '@/lib/prisma';
 import {
   canonicalBrandingBody,
   parseBooleanFormField,
+  parseThemeFormField,
   publishBranding,
   validateExpectedBrandingVersion,
   validateHexColor,
@@ -52,6 +53,8 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       ? undefined
       : validateHexColor(logoFondoColorRaw, 'logoFondoColor');
 
+    const theme = parseThemeFormField(form.get('theme'));
+
     const logoField = form.get('logo');
     const logo = logoField instanceof File && logoField.size > 0
       ? await validateLogoFile(logoField)
@@ -88,6 +91,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       logoFondoColor,
       logoSha256: logo?.sha256 ?? null,
       logoPngSha256: logoPng?.sha256 ?? null,
+      theme,
     });
 
     return withIdempotency({
@@ -105,6 +109,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
           secondaryColor,
           logoFondoActivo,
           logoFondoColor,
+          theme,
           logo,
           logoPng,
           actor: superadmin,

@@ -57,7 +57,7 @@ export default function InicioPage() {
       {/* Botón flotante para abrir Drawer en móvil */}
       <button
         onClick={() => setShowDrawer(true)}
-        className="md:hidden fixed bottom-4 right-4 bg-[var(--brand-primary)] text-white px-4 py-2 rounded-lg shadow-lg"
+        className="md:hidden fixed bottom-4 right-4 bg-[var(--theme-button-primary-bg)] text-[var(--theme-button-primary-text)] px-4 py-2 rounded-lg shadow-lg"
       >
         Fallas recientes
       </button>

@@ -44,7 +44,7 @@ type ModalData =
 
 /* ---------- estilos reutilizables ---------- */
 const btnPrimary =
-  "inline-flex items-center justify-center gap-2 h-9 px-3 rounded-lg bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white text-sm font-medium whitespace-nowrap shadow shrink-0 transition-colors disabled:opacity-50 disabled:cursor-not-allowed";
+  "inline-flex items-center justify-center gap-2 h-9 px-3 rounded-lg bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)] text-[var(--theme-button-primary-text)] text-sm font-medium whitespace-nowrap shadow shrink-0 transition-colors disabled:opacity-50 disabled:cursor-not-allowed";
 
 const btnSecondary =
   "inline-flex items-center justify-center gap-2 h-9 px-3 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 text-sm font-medium whitespace-nowrap transition-colors";
@@ -747,7 +747,7 @@ export default function CatalogoPage() {
         {currentTipo && (
           <button
             onClick={() => setShowConfig(true)}
-            className="inline-flex items-center justify-center gap-2 h-9 px-3 rounded-lg bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white text-sm font-medium whitespace-nowrap shadow shrink-0 transition-colors"
+            className="inline-flex items-center justify-center gap-2 h-9 px-3 rounded-lg bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)] text-[var(--theme-button-primary-text)] text-sm font-medium whitespace-nowrap shadow shrink-0 transition-colors"
             title="Configuración del tipo"
           >
             <Settings className="w-4 h-4" />

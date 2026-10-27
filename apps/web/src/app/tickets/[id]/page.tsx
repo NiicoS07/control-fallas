@@ -315,7 +315,7 @@ export default function DetalleTicketPage() {
           </p>
           <button
             onClick={() => router.back()}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-[var(--brand-primary)] hover:bg-[var(--brand-accent)] text-white rounded-lg transition"
+            className="inline-flex items-center gap-2 px-4 py-2 bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)] text-[var(--theme-button-primary-text)] rounded-lg transition"
           >
             <ArrowLeft className="w-4 h-4" />
             Volver
