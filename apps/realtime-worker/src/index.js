@@ -87,7 +87,8 @@ function canViewTicket(principal, ticket) {
   if (principal.kind === 'USER' && principal.role === 'ADMIN') return true;
   if (principal.kind === 'USER' && principal.role === 'SOPORTE_TECNICO') {
     if (ticket.asignadoA === principal.id) return true;
-    return !ticket.asignadoA && ticket.estado === 'PENDIENTE';
+    if (!ticket.asignadoA && ticket.estado === 'PENDIENTE') return true;
+    return ticket.estado === 'CERRADO' || ticket.estado === 'CANCELADO';
   }
   if (principal.kind === 'DESKTOP_CREDENTIAL') return ticket.reportadoPor === principal.id;
   return false;

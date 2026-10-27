@@ -88,7 +88,7 @@ test('role and ownership predicates allow only the contracted actors', () => {
   );
 });
 
-test('TICKET_VIEW: a support can open their own, an unassigned PENDIENTE, but nothing else', () => {
+test('TICKET_VIEW: a support can open their own, an unassigned PENDIENTE, and any CERRADO/CANCELADO, but nothing else', () => {
   const support = { ...admin, id: 'support-a', role: RolUsuario.SOPORTE_TECNICO };
 
   // Lo suyo, en cualquier estado.
@@ -99,17 +99,27 @@ test('TICKET_VIEW: a support can open their own, an unassigned PENDIENTE, but no
   assert.doesNotThrow(() =>
     authorize(support, 'TICKET_VIEW', { tenantId: 'tenant-a', asignadoA: null, estado: 'PENDIENTE' }),
   );
-  // Lo de otro soporte: no.
+  // Lo de otro soporte, abierto (EN_REVISION): no.
   assert.throws(
     () => authorize(support, 'TICKET_VIEW', { tenantId: 'tenant-a', asignadoA: 'support-b', estado: 'EN_REVISION' }),
     (error: unknown) => error instanceof ApiError && error.status === 403,
   );
-  // Sin asignar pero ya fuera de PENDIENTE (alcanzable al iniciar una
-  // reparación sin haber tomado el ticket): decisión A lo deja solo para
-  // "lo mío más lo que puedo tomar", y tomar es solo desde PENDIENTE.
+  // Sin asignar pero ya fuera de PENDIENTE y fuera de CERRADO/CANCELADO
+  // (alcanzable al iniciar una reparación sin haber tomado el ticket):
+  // decisión A lo deja solo para "lo mío más lo que puedo tomar", y tomar es
+  // solo desde PENDIENTE.
   assert.throws(
     () => authorize(support, 'TICKET_VIEW', { tenantId: 'tenant-a', asignadoA: null, estado: 'EN_REVISION' }),
     (error: unknown) => error instanceof ApiError && error.status === 403,
+  );
+  // CERRADO o CANCELADO de otro soporte: sí, aunque no sea suyo ni lo pueda
+  // tomar (decisión del usuario, tablero-modal-ticket: son historial). No
+  // habilita a comentar, esa regla no cambia (TICKET_COMMENT es otra acción).
+  assert.doesNotThrow(() =>
+    authorize(support, 'TICKET_VIEW', { tenantId: 'tenant-a', asignadoA: 'support-b', estado: 'CERRADO' }),
+  );
+  assert.doesNotThrow(() =>
+    authorize(support, 'TICKET_VIEW', { tenantId: 'tenant-a', asignadoA: null, estado: 'CANCELADO' }),
   );
   // El admin lo abre todo.
   assert.doesNotThrow(() =>
@@ -117,9 +127,14 @@ test('TICKET_VIEW: a support can open their own, an unassigned PENDIENTE, but no
   );
 
   // TICKET_VIEW es mas amplia que TICKET_COMMENT a propósito: ver un
-  // PENDIENTE sin asignar no habilita a comentarlo todavía.
+  // PENDIENTE sin asignar no habilita a comentarlo todavía, y un CERRADO de
+  // otro soporte tampoco (nadie comenta un ticket cerrado o cancelado).
   assert.throws(
     () => authorize(support, 'TICKET_COMMENT', { tenantId: 'tenant-a', asignadoA: null, estado: 'PENDIENTE' }),
+    (error: unknown) => error instanceof ApiError && error.status === 403,
+  );
+  assert.throws(
+    () => authorize(support, 'TICKET_COMMENT', { tenantId: 'tenant-a', asignadoA: 'support-b', estado: 'CERRADO' }),
     (error: unknown) => error instanceof ApiError && error.status === 403,
   );
 
@@ -131,6 +146,10 @@ test('TICKET_VIEW: a support can open their own, an unassigned PENDIENTE, but no
   assert.equal(
     isAuthorized(support, 'TICKET_VIEW', { tenantId: 'tenant-a', asignadoA: 'support-b', estado: 'EN_REVISION' }),
     false,
+  );
+  assert.equal(
+    isAuthorized(support, 'TICKET_VIEW', { tenantId: 'tenant-a', asignadoA: 'support-b', estado: 'CANCELADO' }),
+    true,
   );
 });
 
