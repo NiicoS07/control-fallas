@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 import { ChevronDown, ChevronRight, Moon, RotateCcw, Sun } from "lucide-react";
 import {
   generateThemePreset,
+  HEX_COLOR_PATTERN,
   resolveTheme,
   THEME_PRESET_IDS,
   THEME_PRESET_LABELS,
@@ -40,8 +41,6 @@ type AparienciaAvanzadaProps = {
   logoSizeWeb: number;
   logoSizeDesktop: number;
 };
-
-const HEX_COLOR_PATTERN = /^#[0-9A-Fa-f]{6}$/;
 
 function ContrastNotice({ brand, theme, group }: { brand: BrandColors; theme: TenantTheme | null; group: ThemeGroupKey }) {
   const light = groupContrastWarning(brand, theme, group, "light");

@@ -8,7 +8,7 @@ import MainScreen from './screens/MainScreen';
 export interface DesktopThemeTokens {
   navbar: { bg: string; text: string; active: string };
   buttonPrimary: { bg: string; text: string; hoverBg: string; border: string; invert: boolean };
-  buttonSecondary: { border: string; text: string; bg: string; invert: boolean };
+  buttonSecondary: { border: string; text: string; bg: string; hoverBg: string; invert: boolean };
 }
 
 export interface Branding {
@@ -52,6 +52,7 @@ function applyBranding(branding: Branding | null) {
     root.setProperty('--theme-button-secondary-border', theme.buttonSecondary.border);
     root.setProperty('--theme-button-secondary-text', theme.buttonSecondary.text);
     root.setProperty('--theme-button-secondary-bg', theme.buttonSecondary.bg);
+    root.setProperty('--theme-button-secondary-hover-bg', theme.buttonSecondary.hoverBg);
   } else {
     root.removeProperty('--theme-navbar-bg');
     root.removeProperty('--theme-navbar-text');
@@ -63,6 +64,7 @@ function applyBranding(branding: Branding | null) {
     root.removeProperty('--theme-button-secondary-border');
     root.removeProperty('--theme-button-secondary-text');
     root.removeProperty('--theme-button-secondary-bg');
+    root.removeProperty('--theme-button-secondary-hover-bg');
   }
 }
 

@@ -68,6 +68,7 @@ body {
   --theme-button-secondary-border: #2563eb;
   --theme-button-secondary-text: #2563eb;
   --theme-button-secondary-bg: transparent;
+  --theme-button-secondary-hover-bg: #2563eb;
 }
 
 /* Utilidades (estilo Tailwind) */
@@ -294,7 +295,7 @@ select:disabled {
 }
 
 .btn-secondary:hover:not(:disabled) {
-  background-color: color-mix(in srgb, var(--theme-button-secondary-border) 10%, transparent);
+  background-color: var(--theme-button-secondary-hover-bg, color-mix(in srgb, var(--theme-button-secondary-border) 10%, transparent));
 }
 
 .btn-secondary:disabled {

@@ -41,6 +41,7 @@ export function themeTokenDeclarations(tokens: ResolvedTheme["light"]): string {
     `--theme-button-secondary-border: ${safeHex(tokens.buttonSecondary.border, "#1D3A6B")};`,
     `--theme-button-secondary-text: ${safeHex(tokens.buttonSecondary.text, "#1D3A6B")};`,
     `--theme-button-secondary-bg: ${safeButtonColor(tokens.buttonSecondary.bg, "transparent")};`,
+    `--theme-button-secondary-hover-bg: ${safeHex(tokens.buttonSecondary.hoverBg, "#1D3A6B")};`,
   ].join(' ');
 }
 

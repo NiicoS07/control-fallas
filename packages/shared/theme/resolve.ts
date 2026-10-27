@@ -48,6 +48,15 @@ export interface ButtonSecondaryTokens {
   text: HexColor;
   /** `'transparent'` de contorno (hoy); un color real cuando `invert` rellena el botón. */
   bg: HexColor | 'transparent';
+  /**
+   * Fondo final en `:hover` (fixup de la revisión: antes el CSS improvisaba
+   * un `color-mix(... 10%, transparent)` pensado solo para el contorno, que
+   * con el relleno invertido dejaba el botón casi invisible). Siempre un hex
+   * real — nunca 'transparent' — y siempre con >= 4.5:1 contra `text` por
+   * construcción (ver `hoverBackgroundFor`), para que el CSS no tenga que
+   * adivinar ni el color de fondo ni si el contraste alcanza.
+   */
+  hoverBg: HexColor;
   invert: boolean;
 }
 
@@ -172,38 +181,80 @@ function resolveFooter(custom: TenantTheme['footer']): { light: FooterTokens; da
 }
 
 /**
+ * Fixup de la revisión de este ticket: un hover improvisado en CSS (reusar
+ * el mismo tono de marca que el texto, o mezclar hacia transparente) podía
+ * quedar en ~1.85:1 de contraste o directamente invisible con botones
+ * invertidos. Esta función SIEMPRE devuelve un fondo con `contrastRatio(text,
+ * resultado) >= target`: parte de `base` (el tinte "ideal", el que mejor se
+ * ve) y, solo si no alcanza, se mueve hacia blanco o negro — el que dé más
+ * contraste contra `text` — en pasos de 5%. Nunca puede fallar: en el límite
+ * (mezcla 100%), `contrastRatio(text, blanco) * contrastRatio(text, negro) ===
+ * 21` siempre (propiedad de la fórmula de contraste de WCAG), así que el
+ * mayor de los dos es siempre >= sqrt(21) ≈ 4.58, por encima del mínimo
+ * (4.5). Cuanto más alto el contraste ya en `base`, menos se aleja del tinte
+ * original — en el caso común (colores de marca típicos) ni se mueve.
+ */
+function hoverBackgroundFor(base: HexColor, text: HexColor, target = MIN_CONTRAST): HexColor {
+  if (contrastRatio(text, base) >= target) return base;
+  const toward: HexColor = contrastRatio(text, '#FFFFFF') >= contrastRatio(text, '#000000') ? '#FFFFFF' : '#000000';
+  let amount = 0;
+  let candidate: HexColor = base;
+  while (contrastRatio(text, candidate) < target && amount < 1) {
+    amount = Math.min(1, amount + 0.05);
+    candidate = mixHex(base, toward, amount);
+  }
+  return candidate;
+}
+
+// Tintes de partida para `hoverBackgroundFor` (ver ahí la garantía de
+// contraste): sutiles a propósito, para que el hover se sienta como un
+// matiz y no un cambio brusco — `hoverBackgroundFor` los empuja más solo si
+// hiciera falta para llegar a 4.5:1.
+const HOVER_TINT_PRIMARY_INVERTED = 0.16; // tinte del acento sobre la página, para el contorno invertido
+const HOVER_TINT_SECONDARY_OUTLINE = 0.10; // igual al 10% que ya usaba el CSS de siempre para el contorno
+const HOVER_DARKEN_SECONDARY_FILLED = 0.12; // oscurece el relleno, como ya hace cualquier botón sólido en hover
+
+/**
  * `invert` (ticket branding-logo-botones) cambia el botón principal de
  * relleno a contorno reusando los mismos colores: `bg` pasa a `text`/`border`
  * (ya no hay recuadro, por eso `bg` literalmente se vuelve 'transparent' —
  * no un color de página, para que funcione sobre cualquier superficie, igual
  * que hoy funciona `border: 1px solid transparent` sin invertir).
+ *
+ * El hover sin invertir no cambia (mismo `hoverBg` sólido de siempre).
+ * Invertido, el hover pasa a ser un tinte del acento sobre el fondo de la
+ * página (`hoverBackgroundFor`), con el mismo texto de marca que ya se usa
+ * en reposo — nunca el texto sobre un fondo de la misma familia de color
+ * (el bug que reportó la revisión).
  */
 function resolveButtonPrimary(brand: BrandColors, custom: TenantTheme['buttonPrimary']): { light: ButtonPrimaryTokens; dark: ButtonPrimaryTokens } {
   const bg = custom?.bg ?? brand.primaryColor;
-  const hoverBg = custom?.hoverBg ?? brand.accentColor;
+  const hoverAccent = custom?.hoverBg ?? brand.accentColor;
   const invert = custom?.invert ?? false;
 
-  function build(resolvedBg: HexColor, resolvedHoverBg: HexColor): ButtonPrimaryTokens {
+  function build(resolvedBg: HexColor, resolvedHoverAccent: HexColor, pageBg: HexColor): ButtonPrimaryTokens {
     if (!invert) {
       return {
         bg: resolvedBg,
         text: custom?.text ?? readableTextOn(resolvedBg),
-        hoverBg: resolvedHoverBg,
+        hoverBg: resolvedHoverAccent,
         border: 'transparent',
         invert: false,
       };
     }
+    const text = custom?.text ?? resolvedBg;
+    const hoverBase = mixHex(pageBg, resolvedHoverAccent, HOVER_TINT_PRIMARY_INVERTED);
     return {
       bg: 'transparent',
-      text: custom?.text ?? resolvedBg,
-      hoverBg: resolvedHoverBg,
+      text,
+      hoverBg: hoverBackgroundFor(hoverBase, text),
       border: resolvedBg,
       invert: true,
     };
   }
 
-  const light = build(bg, hoverBg);
-  const dark = custom ? build(adjustColorForDarkMode(bg), adjustColorForDarkMode(hoverBg)) : light;
+  const light = build(bg, hoverAccent, PAGE_BACKGROUND_LIGHT);
+  const dark = custom ? build(adjustColorForDarkMode(bg), adjustColorForDarkMode(hoverAccent), PAGE_BACKGROUND_DARK) : light;
   return { light, dark };
 }
 
@@ -222,6 +273,19 @@ const BUTTON_SECONDARY_DARK_WHITE_MIX = 0.45;
  * El texto, si no está personalizado, se deriva por contraste contra ese
  * nuevo fondo (igual patrón que el resto de los grupos) en vez de quedar en
  * el mismo tono que el fondo, que sería ilegible.
+ *
+ * `hoverBg` (fixup de la revisión): antes el CSS mezclaba `border` 10% sobre
+ * transparente SIEMPRE, pensado para el contorno (ahí funciona: un tinte
+ * leve sobre lo que sea que esté detrás). Con el relleno invertido, ese
+ * mismo cálculo convertía un botón sólido en uno casi transparente al pasar
+ * el mouse — exactamente lo opuesto al feedback que un hover debería dar.
+ * Ahora se resuelve en los dos sentidos: sin invertir, un tinte de 10% sobre
+ * el fondo de la página (mismo resultado visual que el `color-mix` de
+ * siempre, ya que mezclar X% sobre transparente y luego pintarlo sobre un
+ * fondo sólido da matemáticamente el mismo color que mezclar X% directo
+ * contra ese fondo); invertido, el relleno se oscurece un poco (como
+ * cualquier botón sólido en hover). `hoverBackgroundFor` garantiza >= 4.5:1
+ * contra el texto en ambos casos.
  */
 function resolveButtonSecondary(brand: BrandColors, custom: TenantTheme['buttonSecondary']): { light: ButtonSecondaryTokens; dark: ButtonSecondaryTokens } {
   const border = custom?.border ?? brand.secondaryColor;
@@ -231,20 +295,30 @@ function resolveButtonSecondary(brand: BrandColors, custom: TenantTheme['buttonS
   const borderDark = mixHex(border, '#FFFFFF', BUTTON_SECONDARY_DARK_WHITE_MIX);
   const textDarkBase = mixHex(text, '#FFFFFF', BUTTON_SECONDARY_DARK_WHITE_MIX);
 
-  function build(resolvedBorder: HexColor, nonInvertedText: HexColor): ButtonSecondaryTokens {
+  function build(resolvedBorder: HexColor, nonInvertedText: HexColor, pageBg: HexColor): ButtonSecondaryTokens {
     if (!invert) {
-      return { border: resolvedBorder, text: nonInvertedText, bg: 'transparent', invert: false };
+      const hoverBase = mixHex(pageBg, resolvedBorder, HOVER_TINT_SECONDARY_OUTLINE);
+      return {
+        border: resolvedBorder,
+        text: nonInvertedText,
+        bg: 'transparent',
+        hoverBg: hoverBackgroundFor(hoverBase, nonInvertedText),
+        invert: false,
+      };
     }
+    const filledText = custom?.text ?? readableTextOn(resolvedBorder);
+    const hoverBase = mixHex(resolvedBorder, '#000000', HOVER_DARKEN_SECONDARY_FILLED);
     return {
       border: resolvedBorder,
-      text: custom?.text ?? readableTextOn(resolvedBorder),
+      text: filledText,
       bg: resolvedBorder,
+      hoverBg: hoverBackgroundFor(hoverBase, filledText),
       invert: true,
     };
   }
 
-  const light = build(border, text);
-  const dark = build(borderDark, textDarkBase);
+  const light = build(border, text, PAGE_BACKGROUND_LIGHT);
+  const dark = build(borderDark, textDarkBase, PAGE_BACKGROUND_DARK);
   return { light, dark };
 }
 

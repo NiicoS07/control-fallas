@@ -111,3 +111,24 @@ test('temas listos: el texto derivado siempre es blanco o negro (readableTextOn)
     assert.equal(theme.navbar?.text, readableTextOn(theme.navbar!.bg!));
   }
 });
+
+// Fixup de la revisión de branding-logo-botones: ningún tema listo fija
+// `invert` (son sobre todo relleno, el aspecto de hoy). Si el superadmin
+// elige un tema listo y DESPUÉS invierte un botón desde el editor, el hover
+// sigue garantizado >= 4.5:1 — resolveTheme lo calcula igual sin importar de
+// dónde vengan los colores (de un preset o escritos a mano).
+for (const preset of ['institucional', 'barra-oscura', 'alto-contraste'] as const) {
+  test(`tema listo "${preset}" + botones invertidos después desde el editor: el hover sigue garantizado >= 4.5:1`, () => {
+    const base = generateThemePreset(preset, INACAP);
+    const invertido = {
+      ...base,
+      buttonPrimary: { ...base.buttonPrimary, invert: true },
+      buttonSecondary: { ...base.buttonSecondary, invert: true },
+    };
+    const resolved = resolveTheme(INACAP, invertido);
+    assert.ok(contrastRatio(resolved.light.buttonPrimary.text, resolved.light.buttonPrimary.hoverBg) >= 4.5);
+    assert.ok(contrastRatio(resolved.dark.buttonPrimary.text, resolved.dark.buttonPrimary.hoverBg) >= 4.5);
+    assert.ok(contrastRatio(resolved.light.buttonSecondary.text, resolved.light.buttonSecondary.hoverBg) >= 4.5);
+    assert.ok(contrastRatio(resolved.dark.buttonSecondary.text, resolved.dark.buttonSecondary.hoverBg) >= 4.5);
+  });
+}

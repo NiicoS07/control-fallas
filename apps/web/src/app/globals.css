@@ -268,7 +268,12 @@
     background-color: var(--theme-button-secondary-bg, transparent);
   }
   .btn-secondary:hover:not(:disabled) {
-    background-color: color-mix(in srgb, var(--theme-button-secondary-border, #1D3A6B) 10%, transparent);
+    /* Fixup de la revisión: antes mezclaba el borde 10% sobre transparente
+       SIEMPRE, pensado solo para el contorno — con el relleno invertido eso
+       volvía el botón casi invisible al pasar el mouse. Ahora resolveTheme
+       ya calcula el color final correcto para los dos casos (contorno o
+       relleno), garantizado >= 4.5:1 contra el texto (ver resolve.ts). */
+    background-color: var(--theme-button-secondary-hover-bg, color-mix(in srgb, var(--theme-button-secondary-border, #1D3A6B) 10%, transparent));
   }
 }
 

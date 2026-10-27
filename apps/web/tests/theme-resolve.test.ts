@@ -182,12 +182,17 @@ test('resolveTheme completo: los 4 grupos personalizados devuelven exactamente l
     buttonPrimary: { bg: '#D0161B', text: '#FFFFFF', hoverBg: '#9B1016' },
     buttonSecondary: { border: '#D0161B', text: '#D0161B' },
   });
-  assert.deepEqual(resolved.light, {
-    navbar: { bg: '#D0161B', text: '#FFFFFF', active: '#FDE68A' },
-    footer: { bg: '#111827', text: '#E5E7EB', link: '#E5E7EB' },
-    buttonPrimary: { bg: '#D0161B', text: '#FFFFFF', hoverBg: '#9B1016', border: 'transparent', invert: false },
-    buttonSecondary: { border: '#D0161B', text: '#D0161B', bg: 'transparent', invert: false },
-  });
+  assert.deepEqual(resolved.light.navbar, { bg: '#D0161B', text: '#FFFFFF', active: '#FDE68A' });
+  assert.deepEqual(resolved.light.footer, { bg: '#111827', text: '#E5E7EB', link: '#E5E7EB' });
+  // hoverBg del botón principal sin invertir sigue siendo el valor publicado
+  // tal cual (no cambia de significado — ver fixup de hover de la revisión).
+  assert.deepEqual(resolved.light.buttonPrimary, { bg: '#D0161B', text: '#FFFFFF', hoverBg: '#9B1016', border: 'transparent', invert: false });
+  // buttonSecondary.hoverBg es nuevo (fixup de la revisión): se verifica por
+  // contraste en los tests de hover de más abajo, no con un hex fijo acá.
+  assert.equal(resolved.light.buttonSecondary.border, '#D0161B');
+  assert.equal(resolved.light.buttonSecondary.text, '#D0161B');
+  assert.equal(resolved.light.buttonSecondary.bg, 'transparent');
+  assert.equal(resolved.light.buttonSecondary.invert, false);
 });
 
 test('resolveTheme modo oscuro: un navbar personalizado con un fondo muy claro se oscurece en modo oscuro', () => {
@@ -275,8 +280,12 @@ test('resolveTheme: botón principal invertido pasa de relleno a contorno con lo
   assert.equal(resolved.light.buttonPrimary.bg, 'transparent');
   assert.equal(resolved.light.buttonPrimary.border, DEFAULT_BRAND.primaryColor);
   assert.equal(resolved.light.buttonPrimary.text, DEFAULT_BRAND.primaryColor);
-  // hoverBg no cambia de significado: sigue siendo el acento.
-  assert.equal(resolved.light.buttonPrimary.hoverBg, DEFAULT_BRAND.accentColor);
+  // hoverBg SÍ cambia de significado al invertir (fixup de la revisión): ya
+  // no es el acento sólido tal cual (eso dejaba el texto de marca sobre un
+  // fondo de la misma familia, ~1.85:1 — ver los tests de hover más abajo),
+  // sino un tinte del acento garantizado >= 4.5:1 contra el texto.
+  assert.notEqual(resolved.light.buttonPrimary.hoverBg, DEFAULT_BRAND.accentColor);
+  assert.notEqual(resolved.light.buttonPrimary.hoverBg, 'transparent');
 });
 
 test('resolveTheme: botón principal invertido respeta un texto propio en vez del color de relleno', () => {
@@ -320,4 +329,70 @@ test('resolveTheme: botón secundario invertido también se resuelve en modo osc
   assert.equal(resolved.dark.buttonSecondary.invert, true);
   assert.notEqual(resolved.dark.buttonSecondary.bg, resolved.light.buttonSecondary.bg);
   assert.equal(resolved.dark.buttonSecondary.bg, resolved.dark.buttonSecondary.border);
+});
+
+// Fixup de la revisión (hallazgo #1, alto): el hover de un botón invertido
+// quedaba en ~1.85:1 de contraste (principal) o prácticamente invisible
+// (secundario) con los colores por defecto de la app. `hoverBg` ahora se
+// resuelve en `resolveTheme` con una garantía matemática de >= 4.5:1 contra
+// el texto (ver `hoverBackgroundFor` en resolve.ts) — se verifica acá con
+// varios colores de marca, incluidos los extremos (blanco, negro) y el
+// default real de la app, en claro y en oscuro, invertido y sin invertir.
+
+const MIN_CONTRAST = 4.5;
+
+const HOVER_TEST_BRANDS: Array<[string, BrandColors]> = [
+  ['por defecto de la app', DEFAULT_BRAND],
+  ['INACAP (rojo)', { primaryColor: '#D0161B', accentColor: '#9B1016', secondaryColor: '#1F2937' }],
+  ['blanco', { primaryColor: '#FFFFFF', accentColor: '#EEEEEE', secondaryColor: '#FFFFFF' }],
+  ['negro', { primaryColor: '#000000', accentColor: '#111111', secondaryColor: '#000000' }],
+  ['gris medio (peor caso teórico: contraste parejo contra blanco y negro)', { primaryColor: '#777777', accentColor: '#888888', secondaryColor: '#777777' }],
+];
+
+for (const [label, brand] of HOVER_TEST_BRANDS) {
+  test(`resolveTheme hover: botón principal invertido alcanza >= 4.5:1 en hover, claro y oscuro (marca ${label})`, () => {
+    const resolved = resolveTheme(brand, { schemaVersion: 1, buttonPrimary: { invert: true } });
+    const lightRatio = contrastRatio(resolved.light.buttonPrimary.text, resolved.light.buttonPrimary.hoverBg);
+    const darkRatio = contrastRatio(resolved.dark.buttonPrimary.text, resolved.dark.buttonPrimary.hoverBg);
+    assert.ok(lightRatio >= MIN_CONTRAST, `claro: ${lightRatio}:1 (marca ${label})`);
+    assert.ok(darkRatio >= MIN_CONTRAST, `oscuro: ${darkRatio}:1 (marca ${label})`);
+    // El hover nunca es el literal 'transparent' (ver hallazgo: el bug
+    // original era precisamente que el fondo real en hover no era el que
+    // CSS asumía).
+    assert.notEqual(resolved.light.buttonPrimary.hoverBg, 'transparent');
+  });
+
+  test(`resolveTheme hover: botón secundario invertido (relleno) alcanza >= 4.5:1 en hover, claro y oscuro (marca ${label})`, () => {
+    const resolved = resolveTheme(brand, { schemaVersion: 1, buttonSecondary: { invert: true } });
+    const lightRatio = contrastRatio(resolved.light.buttonSecondary.text, resolved.light.buttonSecondary.hoverBg);
+    const darkRatio = contrastRatio(resolved.dark.buttonSecondary.text, resolved.dark.buttonSecondary.hoverBg);
+    assert.ok(lightRatio >= MIN_CONTRAST, `claro: ${lightRatio}:1 (marca ${label})`);
+    assert.ok(darkRatio >= MIN_CONTRAST, `oscuro: ${darkRatio}:1 (marca ${label})`);
+  });
+
+  test(`resolveTheme hover: botón secundario sin invertir (contorno, hoy) también alcanza >= 4.5:1 en hover (marca ${label})`, () => {
+    const resolved = resolveTheme(brand, null);
+    const lightRatio = contrastRatio(resolved.light.buttonSecondary.text, resolved.light.buttonSecondary.hoverBg);
+    const darkRatio = contrastRatio(resolved.dark.buttonSecondary.text, resolved.dark.buttonSecondary.hoverBg);
+    assert.ok(lightRatio >= MIN_CONTRAST, `claro: ${lightRatio}:1 (marca ${label})`);
+    assert.ok(darkRatio >= MIN_CONTRAST, `oscuro: ${darkRatio}:1 (marca ${label})`);
+  });
+}
+
+test('resolveTheme hover: botón principal sin invertir no cambia de significado (sigue siendo el acento, igual que antes del fixup)', () => {
+  const resolved = resolveTheme(DEFAULT_BRAND, null);
+  assert.equal(resolved.light.buttonPrimary.hoverBg, DEFAULT_BRAND.accentColor);
+  assert.equal(resolved.dark.buttonPrimary.hoverBg, DEFAULT_BRAND.accentColor);
+});
+
+test('resolveTheme hover: el texto propio del botón invertido se sigue respetando y el hover igual garantiza contraste contra ese texto', () => {
+  const resolved = resolveTheme(DEFAULT_BRAND, {
+    schemaVersion: 1,
+    buttonPrimary: { invert: true, text: '#FDE68A' },
+    buttonSecondary: { invert: true, text: '#FDE68A' },
+  });
+  assert.equal(resolved.light.buttonPrimary.text, '#FDE68A');
+  assert.ok(contrastRatio('#FDE68A', resolved.light.buttonPrimary.hoverBg) >= MIN_CONTRAST);
+  assert.equal(resolved.light.buttonSecondary.text, '#FDE68A');
+  assert.ok(contrastRatio('#FDE68A', resolved.light.buttonSecondary.hoverBg) >= MIN_CONTRAST);
 });

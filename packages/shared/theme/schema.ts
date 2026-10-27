@@ -48,7 +48,12 @@ export interface TenantTheme {
   buttonSecondary?: TenantThemeButtonSecondary;
 }
 
-const HEX_COLOR_PATTERN = /^#[0-9A-Fa-f]{6}$/;
+/**
+ * Patrón de un hex de 6 dígitos. Exportado (fixup de la revisión de
+ * branding-logo-botones, hallazgo #3) para que el editor no mantenga su
+ * propia copia literal sincronizada a mano (ver `AparienciaAvanzada.tsx`).
+ */
+export const HEX_COLOR_PATTERN = /^#[0-9A-Fa-f]{6}$/;
 
 const THEME_GROUPS: Record<string, readonly string[]> = {
   navbar: ['bg', 'text', 'active'],
