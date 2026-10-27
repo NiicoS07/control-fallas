@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, AlertCircle, Send, Cpu, Edit3 } from 'lucide-react';
 import { invoke } from '../lib/ipc';
+import { describirErrorCrearTicket, estadoTicketLabel, type ErrorCrearTicket } from '../lib/ticketCreateErrors';
 
 type TipoReporte = 'FALLA' | 'MANTENCION';
 type Prioridad = 'BAJA' | 'MEDIA' | 'ALTA';
@@ -26,28 +27,6 @@ const PRIORIDADES: Array<{ value: Prioridad; label: string }> = [
   { value: 'MEDIA', label: 'Media' },
   { value: 'ALTA', label: 'Alta' },
 ];
-
-// El puente IPC (preload -> ipcRenderer.invoke) no conserva las propiedades
-// extra del Error que lanza el main process (status/payload se pierden al
-// cruzar a Electron), asi que aqui solo llega el `code` crudo de la API como
-// `err.message` ("WRITE_CONFLICT", "CONFLICT", etc.), no el mensaje en
-// español del body. Se traducen los codigos que puede devolver ticket.create
-// bajo contencion (ticket deadlock-crear-ticket): el docente nunca debe ver
-// el codigo tecnico.
-function mensajeErrorCrearTicket(code: string | undefined): string {
-  switch (code) {
-    case 'WRITE_CONFLICT':
-      return 'El servidor está recibiendo muchos reportes a la vez. Espera unos segundos y vuelve a enviarlo.';
-    case 'CONFLICT':
-      return 'Uno de los equipos seleccionados ya tiene un reporte activo. Actualiza la lista e inténtalo de nuevo.';
-    default:
-      // Cualquier otro codigo (BAD_REQUEST, NOT_FOUND, FORBIDDEN, etc.) no
-      // tiene traduccion propia: se mantiene el texto generico, pero sin
-      // perder el codigo crudo, que antes de esta traduccion era lo unico
-      // que soporte/debugging podia ver.
-      return code ? `Error al enviar el reporte (${code})` : 'Error al enviar el reporte';
-  }
-}
 
 interface Equipo {
   id: number;
@@ -75,6 +54,10 @@ interface ReporteFallaModalProps {
   onClose: () => void;
   onSuccess: () => void;
   tiposFallaCache?: TipoFalla[];
+  // Un equipo con ticket activo (409 EQUIPO_CON_TICKET_ACTIVO) ofrece editar
+  // ese ticket en vez de reportar de nuevo. MainScreen decide que hacer con
+  // el id (cerrar este modal y abrir EditTicketModal).
+  onEditTicket?: (ticketId: number) => void;
 }
 
 interface EquipoFalla {
@@ -83,11 +66,11 @@ interface EquipoFalla {
   descripcion: string;
 }
 
-function ReporteFallaModal({ slot, slots, onClose, onSuccess, tiposFallaCache = [] }: ReporteFallaModalProps) {
+function ReporteFallaModal({ slot, slots, onClose, onSuccess, tiposFallaCache = [], onEditTicket }: ReporteFallaModalProps) {
   const [tiposFalla, setTiposFalla] = useState<TipoFalla[]>(tiposFallaCache);
   const [loadingTipos, setLoadingTipos] = useState(tiposFallaCache.length === 0);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ErrorCrearTicket | null>(null);
 
   // Estado para modal de edición de equipo individual (modo múltiple)
   const [editingEquipoIndex, setEditingEquipoIndex] = useState<number | null>(null);
@@ -171,7 +154,7 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, tiposFallaCache = 
     setError(null);
 
     if (!tipoReporte) {
-      setError('Elige si es una falla o una mantención');
+      setError({ mensaje: 'Elige si es una falla o una mantención' });
       return;
     }
 
@@ -191,7 +174,7 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, tiposFallaCache = 
         onClose();
       } catch (err: any) {
         console.error('Error al enviar reporte:', err);
-        setError(mensajeErrorCrearTicket(err?.message));
+        setError(describirErrorCrearTicket({ code: err?.code, details: err?.details }));
       } finally {
         setSubmitting(false);
       }
@@ -214,11 +197,19 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, tiposFallaCache = 
         onClose();
       } catch (err: any) {
         console.error('Error al enviar reporte:', err);
-        setError(mensajeErrorCrearTicket(err?.message));
+        setError(describirErrorCrearTicket({ code: err?.code, details: err?.details }));
       } finally {
         setSubmitting(false);
       }
     }
+  };
+
+  // Posicion en el mapa del laboratorio (lo que el docente reconoce, "PC
+  // (3,2)") para el equipo de un conflicto, si ese equipo esta en este
+  // mismo modal; si no, se cae al nombre que mando la API.
+  const posicionConflicto = (equipoId: number): string | null => {
+    const s = equiposData.find((item) => item.equipo?.id === equipoId);
+    return s ? `${s.equipo!.tipo.nombre} (${s.x + 1}, ${s.y + 1})` : null;
   };
 
   return (
@@ -560,7 +551,38 @@ function ReporteFallaModal({ slot, slots, onClose, onSuccess, tiposFallaCache = 
           {error && (
             <div className="bg-red-50 border border-red-200 rounded-lg p-3 flex items-start gap-2">
               <AlertCircle className="w-5 h-5 text-red-600 flex-shrink-0 mt-0.5" />
-              <p className="text-sm text-red-700">{error}</p>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm text-red-700">{error.mensaje}</p>
+                {error.conflictos && error.conflictos.length > 0 && (
+                  <ul className="mt-2 space-y-1.5">
+                    {error.conflictos.map((conflicto) => (
+                      <li
+                        key={conflicto.equipoId}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-white/60 border border-red-100 px-2 py-1.5"
+                      >
+                        <span className="text-xs text-red-800">
+                          {posicionConflicto(conflicto.equipoId) || conflicto.equipoNombre}
+                          {' — '}ticket #{conflicto.ticketId} ({estadoTicketLabel(conflicto.estado)})
+                        </span>
+                        {conflicto.editable ? (
+                          <button
+                            type="button"
+                            onClick={() => onEditTicket?.(conflicto.ticketId)}
+                            className="inline-flex items-center gap-1 rounded-md border border-red-300 bg-white px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50 transition-colors"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            Editar ese ticket
+                          </button>
+                        ) : (
+                          <span className="text-xs text-gray-500 italic">
+                            Soporte ya lo está atendiendo, no se puede editar aquí
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
             </div>
           )}
 

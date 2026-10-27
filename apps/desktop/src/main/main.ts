@@ -219,7 +219,42 @@ async function refreshLifecycle() {
   }
 }
 
+// El contextBridge/ipcRenderer.invoke de Electron solo entrega `name` y
+// `message` cuando un handler rechaza con un Error: cualquier propiedad
+// extra (`status`, `payload`, con el codigo y los `details` en espanol de
+// la API) se pierde, y el renderer termina viendo el texto generico que
+// envuelve Electron ("Error invoking remote method ...: Error: CONFLICT").
+// Para que el codigo y los `details` lleguen intactos, un fallo de operacion
+// ya no rechaza la promesa: se resuelve con este objeto plano marcado, que
+// si sobrevive la serializacion porque no es un Error. El renderer
+// (`lib/ipc.ts`) lo detecta y recien ahi lo convierte en la excepcion que el
+// resto del codigo espera.
+function ipcErrorEnvelope(error: unknown): { __ipcError: true; code: string; status?: number; message?: string; details?: unknown } {
+  const err = error as any;
+  const status = typeof err?.status === 'number' ? err.status : undefined;
+  const payload = err?.payload;
+  const apiCode = typeof payload?.error?.code === 'string' ? payload.error.code : undefined;
+  const rawCode = typeof err?.message === 'string' ? err.message : undefined;
+  // Solo un codigo con esta forma (nuestras propias constantes, p.ej.
+  // 'INVALID_INPUT' o el `code` de la API) se deja pasar: el texto de una
+  // excepcion inesperada (TypeError, fallo de red) nunca llega al renderer
+  // tal cual, para no filtrar un mensaje interno.
+  const codeLike = (value: string | undefined) => !!value && /^[A-Z][A-Z0-9_]*$/.test(value);
+  const code = apiCode || (codeLike(rawCode) ? rawCode! : 'INTERNAL_ERROR');
+  const message = typeof payload?.error?.message === 'string' ? payload.error.message : undefined;
+  const details = payload?.error?.details;
+  return { __ipcError: true, code, status, message, details };
+}
+
 ipcMain.handle('control-fallas:invoke', async (_event, operationId: string, input: any = {}) => {
+  try {
+    return await handleInvoke(operationId, input);
+  } catch (error) {
+    return ipcErrorEnvelope(error);
+  }
+});
+
+async function handleInvoke(operationId: string, input: any) {
   if (operationId === 'auth.session') return session() ? (store.get('principal') || null) : null;
   if (operationId === 'realtime.status') return currentRealtimeStatus;
   if (operationId === 'tenant.branding.get') return brandingSnapshot();
@@ -307,7 +342,7 @@ ipcMain.handle('control-fallas:invoke', async (_event, operationId: string, inpu
   // renderer sees the same shape regardless of which helper the route used.
   const isEnvelope = payload && typeof payload === 'object' && !Array.isArray(payload) && 'data' in payload && 'meta' in payload;
   return isEnvelope ? payload.data : payload;
-});
+}
 
 function createWindow() {
   const iconPath = app.isPackaged
