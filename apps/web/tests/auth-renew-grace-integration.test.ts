@@ -276,3 +276,93 @@ test('renovar con un token ya vencido queda auditado sin guardar el token', asyn
     await prisma.tenant.delete({ where: { id: tenant.id } });
   }
 });
+
+test('renovaciones concurrentes del mismo token: exactamente una gana, el resto recibe un 409 limpio (nunca una excepcion cruda)', async () => {
+  // Revision de f0fb312, hallazgo 1: SessionRevocation.sessionId es @unique,
+  // asi que dos POST /renew paralelos con el MISMO token (mismo sessionId
+  // original, distintas Idempotency-Key, por lo que withIdempotency no las
+  // deduplica) antes solo producian 1 exito y el resto una excepcion de
+  // Prisma sin envolver. Ahora deben ser 1 exito + 409 RENEW_CONFLICT limpio.
+  const suffix = `renew-race-${Date.now()}-${process.pid}`;
+  const tenant = await prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: `rr-${suffix}`, nombre: suffix } });
+  const credential = await prisma.credencialDocente.create({
+    data: { tenantId: tenant.id, username: `desk-race-${suffix}`, passwordHash: 'not-used', activo: true },
+  });
+  try {
+    const token = await issueDesktopTokenWithAge({
+      credentialId: credential.id, tenantId: tenant.id, tenantAccessEpoch: tenant.accessEpoch,
+      authEpoch: credential.authEpoch, username: credential.username, maxAgeSeconds: -(60 * 60),
+    });
+    const CONCURRENT = 5;
+    const responses = await Promise.all(
+      Array.from({ length: CONCURRENT }, () => renewRoute(renewRequest(token.accessToken))),
+    );
+    const statuses = responses.map((response) => response.status).sort((a, b) => a - b);
+    assert.deepEqual(statuses, [200, 409, 409, 409, 409], 'exactamente una renovacion gana, el resto queda en 409 limpio');
+
+    const bodies = await Promise.all(responses.map((response) => response.json()));
+    const losers = bodies.filter((_, index) => responses[index].status === 409);
+    for (const loser of losers) {
+      assert.equal(loser.error.code, 'RENEW_CONFLICT');
+    }
+    const winnerBody = bodies[responses.findIndex((response) => response.status === 200)];
+    assert.ok(winnerBody.data.session.accessToken);
+
+    // El sessionId ORIGINAL (compartido por las 5 solicitudes) quedo
+    // revocado exactamente una vez, no cinco (la transaccion perdedora
+    // nunca llega a confirmar nada mas alla del 409 limpio).
+    assert.equal(
+      await prisma.sessionRevocation.count({ where: { sessionId: token.sessionId } }),
+      1,
+    );
+  } finally {
+    await prisma.idempotencyRecord.deleteMany({ where: { principalId: credential.id } });
+    await prisma.sessionRevocation.deleteMany({ where: { principalId: credential.id } });
+    await prisma.authRateLimit.deleteMany({ where: { routeId: 'auth.renew' } });
+    await prisma.auditLog.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.credencialDocente.delete({ where: { id: credential.id } });
+    await prisma.tenant.delete({ where: { id: tenant.id } });
+  }
+});
+
+test('renew tiene rate limit por principal: pasado el tope responde 429 con Retry-After', async () => {
+  // Revision de f0fb312, hallazgo 2: el punto 5 del alcance pide un rate
+  // limit explicito para que no se pueda inflar SessionRevocation/AuditLog
+  // renovando en loop. Encadena renovaciones reales (cada una emite un
+  // sessionId nuevo) para probar que el limite es POR PRINCIPAL, no por
+  // sessionId (que nunca se repite).
+  const suffix = `renew-ratelimit-${Date.now()}-${process.pid}`;
+  const tenant = await prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: `rl-${suffix}`, nombre: suffix } });
+  const credential = await prisma.credencialDocente.create({
+    data: { tenantId: tenant.id, username: `desk-rl-${suffix}`, passwordHash: 'not-used', activo: true },
+  });
+  try {
+    let currentToken = (await issueAccessSession({
+      kind: 'DESKTOP_CREDENTIAL', id: credential.id, tenantId: tenant.id, tenantAccessEpoch: tenant.accessEpoch,
+      role: 'DESKTOP_CREDENTIAL', authEpoch: credential.authEpoch, username: credential.username,
+    })).accessToken;
+
+    const statuses: number[] = [];
+    for (let i = 0; i < 24; i += 1) {
+      const response = await renewRoute(renewRequest(currentToken));
+      statuses.push(response.status);
+      if (response.status === 200) {
+        currentToken = (await response.json()).data.session.accessToken;
+      } else {
+        assert.equal(response.status, 429);
+        assert.ok(response.headers.get('retry-after'));
+        assert.equal((await response.json()).error.code, 'RATE_LIMITED');
+        break;
+      }
+    }
+    assert.ok(statuses.includes(429), 'debe haber bloqueado al menos una renovacion dentro de las 24 encadenadas');
+    assert.ok(statuses.filter((status) => status === 200).length >= 15, 'el uso legitimo (bien por debajo del tope) no debe verse afectado');
+  } finally {
+    await prisma.idempotencyRecord.deleteMany({ where: { principalId: credential.id } });
+    await prisma.sessionRevocation.deleteMany({ where: { principalId: credential.id } });
+    await prisma.authRateLimit.deleteMany({ where: { routeId: 'auth.renew' } });
+    await prisma.auditLog.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.credencialDocente.delete({ where: { id: credential.id } });
+    await prisma.tenant.delete({ where: { id: tenant.id } });
+  }
+});

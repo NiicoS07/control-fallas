@@ -35,6 +35,11 @@ export type ErrorCode =
   // agotaron. Nunca un 500: el cliente puede reintentar, con la misma clave
   // o una nueva, de inmediato.
   | 'WRITE_CONFLICT'
+  // POST /api/auth/renew: dos renovaciones concurrentes del MISMO token
+  // (mismo sessionId original) chocan reusando ese sessionId; la perdedora
+  // recibe esto en vez de una excepcion cruda. El cliente debe tratarlo
+  // igual que un 5xx (reintentar, nunca como el 401 que cerraria sesion).
+  | 'RENEW_CONFLICT'
   | 'RATE_LIMITED'
   | 'ENDPOINT_RETIRED'
   | 'GLOBAL_IDENTITY_CONFLICT'

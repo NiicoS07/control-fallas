@@ -104,25 +104,46 @@ async function readSessionState(): Promise<StoredSessionState> {
 // evita que el chequeo de arranque y el timer de 60s (`refreshLifecycle`)
 // disparen dos renovaciones a la vez para el mismo token (la segunda
 // chocaría con la primera en el servidor, que revoca el sessionId viejo al
-// renovar).
+// renovar). Aplica el resultado (writeSession/clearSession/connectRealtime/
+// aviso de sesión revocada) UNA sola vez, dentro de esta misma función: como
+// el arranque y el timer comparten el mismo `Promise`, si cada llamador
+// aplicara el resultado por su cuenta el renderer recibiría el aviso de
+// sesión revocada duplicado (o reconectaría el socket dos veces) la primera
+// vez que arranca con el token ya vencido.
 let renewInFlight: Promise<RenewAttemptOutcome> | null = null;
 function renewSessionOnce(accessToken: string): Promise<RenewAttemptOutcome> {
   if (renewInFlight) return renewInFlight;
+  const epoch = serverEpoch.current();
   const run = (async (): Promise<RenewAttemptOutcome> => {
-    try {
-      const base = apiBase();
-      const response = await fetchNoRedirect(`${base}/api/auth/renew`, {
-        method: 'POST',
-        headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json', 'idempotency-key': randomUUID() },
-        body: '{}',
-      });
-      if (response.status === 401) return { kind: 'REJECTED' };
-      if (!response.ok) return { kind: 'UNAVAILABLE' };
-      const payload: any = await response.json();
-      return { kind: 'SUCCESS', session: payload.data.session as StoredSession };
-    } catch {
-      return { kind: 'UNAVAILABLE' };
+    const outcome = await (async (): Promise<RenewAttemptOutcome> => {
+      try {
+        const base = apiBase();
+        const response = await fetchNoRedirect(`${base}/api/auth/renew`, {
+          method: 'POST',
+          headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json', 'idempotency-key': randomUUID() },
+          body: '{}',
+        });
+        if (response.status === 401) return { kind: 'REJECTED' };
+        if (!response.ok) return { kind: 'UNAVAILABLE' };
+        const payload: any = await response.json();
+        return { kind: 'SUCCESS', session: payload.data.session as StoredSession };
+      } catch {
+        return { kind: 'UNAVAILABLE' };
+      }
+    })();
+    // El usuario pudo cambiar de servidor mientras esta renovación estaba en
+    // vuelo: no aplicar un resultado que ya no corresponde al servidor
+    // vigente (config.server.set ya limpió su propia sesión por su cuenta).
+    if (serverEpoch.isStale(epoch)) return outcome;
+    if (outcome.kind === 'SUCCESS') {
+      writeSession(outcome.session);
+      connectRealtime(apiBase());
+    } else if (outcome.kind === 'REJECTED') {
+      clearSession();
+      realtimeSocket?.disconnect();
+      mainWindow?.webContents.send('control-fallas:session-revoked');
     }
+    return outcome;
   })();
   renewInFlight = run.finally(() => { renewInFlight = null; });
   return renewInFlight;
@@ -135,6 +156,8 @@ function renewSessionOnce(accessToken: string): Promise<RenewAttemptOutcome> {
  * (`RenewAttemptOutcome.REJECTED`) cierra la sesión; sin red o con el
  * servidor caído la conserva y, agotados los reintentos acotados, queda
  * en manos del timer normal de 60s, que sigue intentando indefinidamente.
+ * `renewSessionOnce` ya aplicó el resultado (escribir/borrar la sesión,
+ * avisar al renderer): aquí solo se decide si hay que seguir reintentando.
  */
 async function runStartupRenewal(): Promise<void> {
   const storedState = await readSessionState();
@@ -142,21 +165,9 @@ async function runStartupRenewal(): Promise<void> {
 
   let delay = RENEW_RETRY_INITIAL_DELAY_MS;
   for (let attempt = 0; attempt < RENEW_RETRY_MAX_ATTEMPTS; attempt += 1) {
-    const epoch = serverEpoch.current();
     const outcome = await renewSessionOnce(storedState.session.accessToken);
-    if (serverEpoch.isStale(epoch)) return;
     const action = decideStartupAction(storedState, Date.now(), outcome);
-    if (action.type === 'APPLY_SESSION') {
-      writeSession(action.session);
-      connectRealtime(apiBase());
-      return;
-    }
-    if (action.type === 'CLEAR_SESSION') {
-      clearSession();
-      realtimeSocket?.disconnect();
-      mainWindow?.webContents.send('control-fallas:session-revoked');
-      return;
-    }
+    if (action.type === 'APPLY_SESSION' || action.type === 'CLEAR_SESSION') return;
     // KEEP_SESSION (sin red / 5xx): espera con backoff y reintenta.
     await new Promise((resolve) => setTimeout(resolve, delay));
     delay = nextRenewRetryDelayMs(delay);
@@ -299,10 +310,11 @@ async function refreshLifecycle() {
   try {
     const authHeaders = { authorization: `Bearer ${current.accessToken}`, 'content-type': 'application/json' };
     if (current.expiresAt && needsRenew(current, Date.now())) {
+      // renewSessionOnce ya aplicó el resultado (escribir/borrar la sesión,
+      // conectar el realtime, avisar al renderer) una sola vez, aunque este
+      // tick y el chequeo de arranque compartan el mismo intento en vuelo.
       const outcome = await renewSessionOnce(current.accessToken);
-      if (serverEpoch.isStale(epoch)) return;
-      if (outcome.kind === 'REJECTED') { clearSession(); realtimeSocket?.disconnect(); mainWindow?.webContents.send('control-fallas:session-revoked'); return; }
-      if (outcome.kind === 'SUCCESS') { writeSession(outcome.session); connectRealtime(base); return; }
+      if (outcome.kind === 'REJECTED' || outcome.kind === 'SUCCESS') return;
       // UNAVAILABLE (sin red, 5xx, servidor caído): conserva la sesión y
       // sigue abajo con el chequeo de realtime; el próximo tick (60s)
       // vuelve a intentar la renovación.
