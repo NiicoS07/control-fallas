@@ -1,6 +1,8 @@
 import { randomUUID } from 'crypto';
 import { PrincipalKind, RolUsuario } from '@prisma/client';
 import { encode, getToken } from 'next-auth/jwt';
+import { errors as joseErrors, jwtDecrypt } from 'jose';
+import hkdf from '@panva/hkdf';
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { ApiError } from '@/lib/api/rest';
@@ -38,6 +40,21 @@ export type SessionIssuancePrincipal =
   | Omit<DesktopPrincipal, 'sessionId' | 'expiresAt'>;
 
 const ACCESS_TOKEN_SECONDS = 8 * 60 * 60;
+
+/**
+ * Ventana de gracia deslizante, solo para CREDENCIAL DE SALA (`DESKTOP_CREDENTIAL`):
+ * el renew acepta un token cuyo `exp` ya pasó si no hace más de esto que venció,
+ * y cada renovación corre la ventana contra el nuevo vencimiento. Existe porque
+ * los docentes no conocen la credencial de la sala (la ingresa una vez quien
+ * instala el equipo): sin esto, apagar el PC una noche basta para que la app
+ * vuelva al login y nadie en la sala sepa qué contraseña poner. USER (admin y
+ * soporte) nunca pasa por esta gracia: su vencimiento sigue siendo definitivo.
+ * Riesgo aceptado: un token robado sirve hasta 30 días deslizantes; mitigado
+ * por el cifrado de `safeStorage` en el escritorio, la revocación inmediata
+ * (`SessionRevocation`) y que desactivar la credencial la corta al instante
+ * (ver `credenciales-docente/[id]/route.ts`, que no depende de esta ventana).
+ */
+export const DESKTOP_RENEW_GRACE_SECONDS = 30 * 24 * 60 * 60;
 
 export function assertSessionFresh(input: {
   sessionId: string;
@@ -128,18 +145,63 @@ function claimString(token: Record<string, unknown>, ...names: string[]): string
   return undefined;
 }
 
+function extractBearerToken(request: NextRequest): string | null {
+  const header = request.headers.get('authorization');
+  if (!header?.startsWith('Bearer ')) return null;
+  const raw = header.slice('Bearer '.length);
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
+/**
+ * Deriva la misma clave de cifrado que `next-auth/jwt`'s `encode`/`decode`
+ * (HKDF-SHA256, sin sal) y descifra el JWE con una tolerancia de reloj
+ * propia en vez de los 15s fijos de next-auth. Es lo único que permite
+ * aceptar, a propósito, un token `DESKTOP_CREDENTIAL` cuyo `exp` ya pasó
+ * (dentro de `DESKTOP_RENEW_GRACE_SECONDS`): la firma/autenticación AEAD
+ * (A256GCM) se sigue verificando igual, así que un token manipulado o con
+ * otra clave se sigue rechazando.
+ */
+async function decodeWithClockTolerance(
+  rawToken: string,
+  secret: string,
+  clockToleranceSeconds: number,
+): Promise<Record<string, unknown>> {
+  const encryptionKey = await hkdf('sha256', secret, '', 'NextAuth.js Generated Encryption Key', 32);
+  const { payload } = await jwtDecrypt(rawToken, encryptionKey, { clockTolerance: clockToleranceSeconds });
+  return payload as Record<string, unknown>;
+}
+
 export async function authenticateRequest(
   request: NextRequest,
-  options: { bearerOnly?: boolean } = {},
+  options: { bearerOnly?: boolean; allowDesktopRenewGrace?: boolean } = {},
 ): Promise<AuthenticatedPrincipal> {
   if (options.bearerOnly && !request.headers.get('authorization')?.startsWith('Bearer ')) {
     throw new ApiError(401, 'AUTH_REQUIRED', 'Bearer token requerido');
   }
 
+  let raw: Record<string, unknown> | null = null;
   const token = await getToken({ req: request, secret: authSecret() });
-  if (!token) throw new ApiError(401, 'AUTH_REQUIRED', 'Autenticacion requerida');
+  if (token) {
+    raw = token as Record<string, unknown>;
+  } else if (options.allowDesktopRenewGrace) {
+    const bearerToken = extractBearerToken(request);
+    if (bearerToken) {
+      try {
+        raw = await decodeWithClockTolerance(bearerToken, authSecret(), DESKTOP_RENEW_GRACE_SECONDS);
+      } catch (error) {
+        if (error instanceof joseErrors.JWTExpired) {
+          throw new ApiError(401, 'AUTH_EXPIRED', 'La sesion expiro');
+        }
+        throw new ApiError(401, 'AUTH_REVOKED', 'La sesion no cumple el contrato vigente');
+      }
+    }
+  }
+  if (!raw) throw new ApiError(401, 'AUTH_REQUIRED', 'Autenticacion requerida');
 
-  const raw = token as Record<string, unknown>;
   const id = claimString(raw, 'id', 'sub');
   const sessionId = claimString(raw, 'sessionId', 'jti');
   const principalKind = claimString(raw, 'principalKind', 'type') ?? 'USER';
@@ -150,7 +212,13 @@ export async function authenticateRequest(
   if (!id || !sessionId || tokenEpoch === undefined || exp === undefined) {
     throw new ApiError(401, 'AUTH_REVOKED', 'La sesion no cumple el contrato vigente');
   }
-  if (exp * 1000 <= Date.now()) {
+  // La gracia solo existe para CREDENCIAL DE SALA: si el token ya vencido
+  // (lo que llegados a este punto ya pasó por la ventana de 30 dias cuando
+  // vino por el branch de arriba, o esta vencido por <15s y entró via
+  // getToken) resulta ser de USER, el vencimiento sigue siendo definitivo.
+  const isDesktopCredential = principalKind === PrincipalKind.DESKTOP_CREDENTIAL || principalKind === 'DESKTOP_CREDENTIAL';
+  const expired = exp * 1000 <= Date.now();
+  if (expired && !(options.allowDesktopRenewGrace && isDesktopCredential)) {
     throw new ApiError(401, 'AUTH_EXPIRED', 'La sesion expiro');
   }
 

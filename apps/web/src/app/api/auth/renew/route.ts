@@ -14,8 +14,15 @@ export async function POST(request: NextRequest) {
   try {
     // authenticateRequest already re-validates tenant status/epoch as of the
     // request, but re-checks here too: nothing must be able to mint a fresh,
-    // longer-lived token from data staler than "right now".
-    const principal = await authenticateRequest(request, { bearerOnly: true });
+    // longer-lived token from data staler than "right now". Solo este
+    // endpoint habilita la ventana de gracia de CREDENCIAL DE SALA
+    // (DESKTOP_RENEW_GRACE_SECONDS en session.ts): el resto de las rutas
+    // sigue rechazando un token vencido sin excepción.
+    const principal = await authenticateRequest(request, { bearerOnly: true, allowDesktopRenewGrace: true });
+    // Si authenticateRequest aceptó un token ya vencido (solo posible para
+    // DESKTOP_CREDENTIAL, dentro de la ventana), queda registrado para
+    // auditoría/monitoreo sin guardar el token en sí.
+    const renewedFromExpiredToken = principal.expiresAt.getTime() <= Date.now();
     const tenant = principal.tenantId
       ? await prisma.tenant.findUnique({
           where: { id: principal.tenantId },
@@ -72,6 +79,28 @@ export async function POST(request: NextRequest) {
             reason: RevocationReason.RENEW,
           },
         });
+        // Registro explícito (sin el token) de cada renovación hecha con un
+        // token ya vencido: solo puede pasar para CREDENCIAL DE SALA dentro
+        // de la ventana de gracia, y es la señal a vigilar si se quiere
+        // detectar uso de una sesión robada mucho después de su vencimiento.
+        if (renewedFromExpiredToken && principal.kind === 'DESKTOP_CREDENTIAL') {
+          await tx.auditLog.create({
+            data: {
+              tenantId: principal.tenantId,
+              accion: 'AUTH_RENEW_EXPIRED_GRACE',
+              entidad: 'CredencialDocente',
+              entidadId: principal.id,
+              usuarioId: principal.id,
+              usuarioNombre: principal.username,
+              usuarioTipo: 'DESKTOP_CREDENTIAL',
+              descripcion: `Credencial ${principal.username} renovó sesión con token vencido dentro de la ventana de gracia`,
+              metadata: {
+                sessionId: principal.sessionId,
+                tokenExpiredAt: principal.expiresAt.toISOString(),
+              },
+            },
+          });
+        }
         return successOutcome({ session }, context.meta);
       },
     });

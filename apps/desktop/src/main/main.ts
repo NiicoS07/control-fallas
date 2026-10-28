@@ -10,6 +10,17 @@ import { createRequestEpochGuard } from './requestEpoch';
 import { resolveTheme, validateTenantTheme } from '@shared/theme';
 import { isValidLogoPadding, isValidLogoRadiusPercent, isValidLogoSizeDesktop, LOGO_PADDING_DEFAULT, LOGO_RADIUS_PERCENT_DEFAULT, LOGO_SIZE_DESKTOP_DEFAULT } from '@shared/branding';
 import { deriveSnapshotTheme } from './brandingSnapshotTheme';
+import {
+  RENEW_RETRY_INITIAL_DELAY_MS,
+  RENEW_RETRY_MAX_ATTEMPTS,
+  RenewAttemptOutcome,
+  StoredSession,
+  StoredSessionState,
+  decideStartupAction,
+  needsRenew,
+  nextRenewRetryDelayMs,
+  waitForSecureStorage,
+} from './sessionStartup';
 
 // The renderer bundle reads .env at webpack build time; the main process
 // only sees real OS environment variables unless it loads .env itself.
@@ -64,6 +75,94 @@ function session(): any {
   try { return JSON.parse(safeStorage.decryptString(Buffer.from(encoded, 'base64'))); } catch { return null; }
 }
 function clearSession() { store.delete('encryptedSession'); store.delete('principal'); }
+
+/**
+ * A diferencia de `session()` (usado en el resto del archivo, que trata
+ * "no disponible todavía" igual que "no hay sesión"), esta variante async
+ * distingue ambos casos: reintenta `safeStorage.isEncryptionAvailable()`
+ * unos segundos antes de concluir que no puede leer la sesión, y nunca
+ * borra lo guardado por eso (ticket "sesión persistente del escritorio",
+ * problema de `safeStorage` recién arrancado en Linux). La usan el handler
+ * IPC `auth.session` y la renovación de arranque, no el resto del archivo.
+ */
+async function readSessionState(): Promise<StoredSessionState> {
+  const available = safeStorage.isEncryptionAvailable() || await waitForSecureStorage({
+    isAvailable: () => safeStorage.isEncryptionAvailable(),
+    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  });
+  if (!available) return { kind: 'UNREADABLE' };
+  const encoded = store.get('encryptedSession');
+  if (typeof encoded !== 'string') return { kind: 'NONE' };
+  try {
+    return { kind: 'PRESENT', session: JSON.parse(safeStorage.decryptString(Buffer.from(encoded, 'base64'))) };
+  } catch {
+    return { kind: 'UNREADABLE' };
+  }
+}
+
+// Único punto que llama a POST /api/auth/renew: un `Promise` compartido
+// evita que el chequeo de arranque y el timer de 60s (`refreshLifecycle`)
+// disparen dos renovaciones a la vez para el mismo token (la segunda
+// chocaría con la primera en el servidor, que revoca el sessionId viejo al
+// renovar).
+let renewInFlight: Promise<RenewAttemptOutcome> | null = null;
+function renewSessionOnce(accessToken: string): Promise<RenewAttemptOutcome> {
+  if (renewInFlight) return renewInFlight;
+  const run = (async (): Promise<RenewAttemptOutcome> => {
+    try {
+      const base = apiBase();
+      const response = await fetchNoRedirect(`${base}/api/auth/renew`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json', 'idempotency-key': randomUUID() },
+        body: '{}',
+      });
+      if (response.status === 401) return { kind: 'REJECTED' };
+      if (!response.ok) return { kind: 'UNAVAILABLE' };
+      const payload: any = await response.json();
+      return { kind: 'SUCCESS', session: payload.data.session as StoredSession };
+    } catch {
+      return { kind: 'UNAVAILABLE' };
+    }
+  })();
+  renewInFlight = run.finally(() => { renewInFlight = null; });
+  return renewInFlight;
+}
+
+/**
+ * Se dispara una vez al arrancar (desde `app.whenReady`), sin bloquear la
+ * ventana: si la sesión guardada ya venció o está por vencer, intenta
+ * renovarla con reintentos acotados (backoff). Solo un 401 real
+ * (`RenewAttemptOutcome.REJECTED`) cierra la sesión; sin red o con el
+ * servidor caído la conserva y, agotados los reintentos acotados, queda
+ * en manos del timer normal de 60s, que sigue intentando indefinidamente.
+ */
+async function runStartupRenewal(): Promise<void> {
+  const storedState = await readSessionState();
+  if (storedState.kind !== 'PRESENT' || !needsRenew(storedState.session, Date.now())) return;
+
+  let delay = RENEW_RETRY_INITIAL_DELAY_MS;
+  for (let attempt = 0; attempt < RENEW_RETRY_MAX_ATTEMPTS; attempt += 1) {
+    const epoch = serverEpoch.current();
+    const outcome = await renewSessionOnce(storedState.session.accessToken);
+    if (serverEpoch.isStale(epoch)) return;
+    const action = decideStartupAction(storedState, Date.now(), outcome);
+    if (action.type === 'APPLY_SESSION') {
+      writeSession(action.session);
+      connectRealtime(apiBase());
+      return;
+    }
+    if (action.type === 'CLEAR_SESSION') {
+      clearSession();
+      realtimeSocket?.disconnect();
+      mainWindow?.webContents.send('control-fallas:session-revoked');
+      return;
+    }
+    // KEEP_SESSION (sin red / 5xx): espera con backoff y reintenta.
+    await new Promise((resolve) => setTimeout(resolve, delay));
+    delay = nextRenewRetryDelayMs(delay);
+  }
+}
+
 function emitStatus(status: string, detail?: string) { currentRealtimeStatus = { status, detail }; mainWindow?.webContents.send('control-fallas:realtime-status', currentRealtimeStatus); }
 function validateInput(operationId: string, input: any) {
   const keys = Object.keys(input);
@@ -199,17 +298,14 @@ async function refreshLifecycle() {
   const base = apiBase();
   try {
     const authHeaders = { authorization: `Bearer ${current.accessToken}`, 'content-type': 'application/json' };
-    if (current.expiresAt && new Date(current.expiresAt).getTime() - Date.now() <= 5 * 60_000) {
-      const response = await fetchNoRedirect(`${base}/api/auth/renew`, { method: 'POST', headers: { ...authHeaders, 'idempotency-key': randomUUID() }, body: '{}' });
+    if (current.expiresAt && needsRenew(current, Date.now())) {
+      const outcome = await renewSessionOnce(current.accessToken);
       if (serverEpoch.isStale(epoch)) return;
-      if (response.status === 401) { clearSession(); realtimeSocket?.disconnect(); mainWindow?.webContents.send('control-fallas:session-revoked'); return; }
-      if (response.ok) {
-        const payload: any = await response.json();
-        if (serverEpoch.isStale(epoch)) return;
-        writeSession(payload.data.session);
-        connectRealtime(base);
-        return;
-      }
+      if (outcome.kind === 'REJECTED') { clearSession(); realtimeSocket?.disconnect(); mainWindow?.webContents.send('control-fallas:session-revoked'); return; }
+      if (outcome.kind === 'SUCCESS') { writeSession(outcome.session); connectRealtime(base); return; }
+      // UNAVAILABLE (sin red, 5xx, servidor caído): conserva la sesión y
+      // sigue abajo con el chequeo de realtime; el próximo tick (60s)
+      // vuelve a intentar la renovación.
     }
     const configResponse = await fetchNoRedirect(`${base}/api/realtime/config`, { headers: authHeaders });
     if (serverEpoch.isStale(epoch)) return;
@@ -262,7 +358,7 @@ ipcMain.handle('control-fallas:invoke', async (_event, operationId: string, inpu
 });
 
 async function handleInvoke(operationId: string, input: any) {
-  if (operationId === 'auth.session') return session() ? (store.get('principal') || null) : null;
+  if (operationId === 'auth.session') return (await readSessionState()).kind === 'PRESENT' ? (store.get('principal') || null) : null;
   if (operationId === 'realtime.status') return currentRealtimeStatus;
   if (operationId === 'tenant.branding.get') return brandingSnapshot();
   if (operationId === 'config.server.get') {
@@ -411,6 +507,10 @@ app.whenReady().then(() => {
   void refreshBranding();
   lifecycleTimer = setInterval(refreshLifecycle, 60_000);
   lifecycleTimer.unref();
+  // No bloquea la ventana: si hace falta renovar, reintenta con backoff en
+  // segundo plano (ver runStartupRenewal) mientras la UI ya muestra lo que
+  // tenga (sesión + estado sin conexión), nunca el login, por un fallo de red.
+  void runStartupRenewal();
   void refreshLifecycle();
 
   app.on('activate', () => {
