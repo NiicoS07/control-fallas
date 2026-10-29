@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { hydrateLayoutEquipos } from '@/lib/api/equipment-command';
+import { hydrateLayoutEquipos, spaceRefOf } from '@/lib/api/equipment-command';
 import { ApiError, jsonError, jsonSuccess, toApiError } from '@/lib/api/rest';
 import { numericId } from '@/lib/api/ticket-command';
 import { authorize } from '@/lib/auth/authorize';
@@ -15,6 +15,20 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       equipos: { include: { tipo: true, marca: true, modelo: true, credencialDocente: { select: { id: true, username: true } } } },
     } });
     if (!lab) throw new ApiError(404, 'NOT_FOUND', 'Laboratorio no encontrado');
+    // Antes del 403 generico de SPACE_READ: una credencial sin ningun equipo
+    // propio con espacio (sin equipo, o el equipo quedo sin laboratorio/aula)
+    // esta huerfana, no mirando el espacio de otra credencial. Solo se evalua
+    // dentro del tenant de la propia credencial, para no filtrar nada sobre
+    // un laboratorio de otro tenant antes del 404 de `authorize`.
+    if (principal.kind === 'DESKTOP_CREDENTIAL' && principal.tenantId === lab.tenantId) {
+      const ownEquipo = await prisma.equipo.findFirst({
+        where: { tenantId: principal.tenantId, credencialDocenteId: principal.id },
+        select: { laboratorioId: true, aulaId: true },
+      });
+      if (!ownEquipo || !spaceRefOf(ownEquipo)) {
+        throw new ApiError(403, 'CREDENCIAL_SIN_EQUIPO', 'Esta sala no tiene un equipo asignado. Avisa al administrador.');
+      }
+    }
     authorize(principal, 'SPACE_READ', { tenantId: lab.tenantId,
       credentialIds: lab.equipos.map(({ credencialDocenteId }) => credencialDocenteId).filter((value): value is string => Boolean(value)) });
     const equipment = principal.kind === 'DESKTOP_CREDENTIAL'

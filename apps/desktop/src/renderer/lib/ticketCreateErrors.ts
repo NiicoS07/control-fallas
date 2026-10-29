@@ -60,6 +60,8 @@ export function describirErrorCrearTicket(error: { code?: string; details?: unkn
       return { code, mensaje: 'El servidor está recibiendo muchos reportes a la vez. Espera unos segundos y vuelve a enviarlo.' };
     case 'CONFLICT':
       return { code, mensaje: 'Uno de los equipos seleccionados ya tiene un reporte activo. Actualiza la lista e inténtalo de nuevo.' };
+    case 'CREDENCIAL_SIN_EQUIPO':
+      return { code, mensaje: 'Esta sala no tiene un equipo asignado. Avisa al administrador.' };
     default:
       // Cualquier otro codigo (BAD_REQUEST, NOT_FOUND, FORBIDDEN, etc.) no
       // tiene traduccion propia: se mantiene un texto generico, pero sin

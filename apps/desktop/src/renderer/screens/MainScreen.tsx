@@ -11,6 +11,7 @@ import ReporteFallaModal from "../components/ReporteFallaModal";
 import TicketDetailModal from "../components/TicketDetailModal";
 import EditTicketModal from "../components/EditTicketModal";
 import { invoke } from "../lib/ipc";
+import { describirErrorLaboratorio } from "../lib/labDetailErrors";
 import { LOGO_PADDING_DEFAULT, LOGO_RADIUS_PERCENT_DEFAULT, LOGO_SIZE_DESKTOP_DEFAULT, logoRadiusPx } from "@shared/branding";
 import {
   MapPin,
@@ -302,7 +303,7 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
       setErrorLab(null);
     } catch (error: any) {
       console.error("[MainScreen] error al cargar laboratorio:", error);
-      setErrorLab(error.message || "No se pudo cargar el laboratorio.");
+      setErrorLab(describirErrorLaboratorio(error.code));
     } finally {
       setLoadingLab(false);
     }

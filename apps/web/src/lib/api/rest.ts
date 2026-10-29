@@ -57,6 +57,20 @@ export type ErrorCode =
   | 'ONBOARDING_VERSION_CONFLICT'
   | 'PRIMARY_ADMIN_REQUIRED'
   | 'USER_VERSION_CONFLICT'
+  // Una credencial de sala sin ningun equipo propio asignado a un espacio
+  // (el equipo quedo sin laboratorio/aula, o no tiene equipo) no es lo mismo
+  // que pedir el espacio de otra credencial: el escritorio debe mostrar un
+  // mensaje propio ("avisa al administrador"), no el FORBIDDEN generico.
+  | 'CREDENCIAL_SIN_EQUIPO'
+  // PUT /api/laboratorios|aulas/[id] con layoutJson y confirmUnassign: el
+  // cliente declara que equipos espera desasignar con este guardado, pero la
+  // membresia real en la base (no el snapshot que el cliente cargo al abrir
+  // el editor) desasigna alguno que no estaba en esa lista -- un equipo
+  // asignado por fuera del editor, o un guardado ajeno que ya se commiteo
+  // mientras este cliente editaba. El comando rechaza el guardado entero en
+  // vez de desasignarlo en silencio; `details.equiposDesasignados` trae la
+  // lista real para que el cliente reabra el modal de confirmacion con ella.
+  | 'LAYOUT_IMPACT_MISMATCH'
   | 'INTERNAL_ERROR';
 
 export class ApiError extends Error {
