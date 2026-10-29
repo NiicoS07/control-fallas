@@ -53,6 +53,46 @@ export function hydrateLayoutEquipos(layoutJson: unknown, equiposById: Map<numbe
   );
 }
 
+/** Best-effort scan for a read path: unlike `equipmentSlotsInLayout` (write-path grammar check), this never throws on malformed layout data. */
+function layoutEquipoIds(layoutJson: unknown): number[] {
+  if (!Array.isArray(layoutJson)) return [];
+  const ids = new Set<number>();
+  for (const row of layoutJson) {
+    if (!Array.isArray(row)) continue;
+    for (const slot of row) {
+      if (!slot || typeof slot !== 'object' || (slot as any).equipoId == null) continue;
+      const id = Number((slot as any).equipoId);
+      if (Number.isInteger(id)) ids.add(id);
+    }
+  }
+  return [...ids];
+}
+
+/** Full shape `hydrateLayoutEquipos` embeds per slot, matching the single-space detail routes (`laboratorios/[id]`, `aulas/[id]`). */
+export const equipmentHydrationInclude = {
+  tipo: true, marca: true, modelo: true, credencialDocente: { select: { id: true, username: true } },
+} satisfies Prisma.EquipoInclude;
+
+/**
+ * Hydrates `layoutJson` across many spaces (labs or aulas) with a single
+ * `equipo.findMany`, keyed by every `equipoId` referenced in their layouts —
+ * not by each space's own `equipos` relation, so an equipo whose layout slot
+ * is stale relative to its current location still resolves to the live row.
+ * Avoids the N+1 a per-space hydration would cost on a list endpoint.
+ */
+export async function hydrateSpacesLayout<T extends { layoutJson: unknown }>(
+  tx: { equipo: { findMany: (args: any) => Promise<any[]> } },
+  tenantId: string,
+  spaces: T[],
+): Promise<T[]> {
+  const ids = new Set<number>();
+  for (const space of spaces) for (const id of layoutEquipoIds(space.layoutJson)) ids.add(id);
+  if (ids.size === 0) return spaces;
+  const equipos = await tx.equipo.findMany({ where: { tenantId, id: { in: [...ids] } }, include: equipmentHydrationInclude });
+  const equiposById = new Map(equipos.map((equipo) => [equipo.id, equipo]));
+  return spaces.map((space) => ({ ...space, layoutJson: hydrateLayoutEquipos(space.layoutJson, equiposById) }));
+}
+
 /**
  * A single Equipo per lab/aula carries the docente CredencialDocente used to
  * log into the desktop app; that credential reports on (and must hear about)

@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { PrincipalKind } from '@prisma/client';
 import { withIdempotency } from '@/lib/api/idempotency';
 import { ApiError, jsonError, jsonSuccess, successOutcome, toApiError } from '@/lib/api/rest';
+import { hydrateSpacesLayout } from '@/lib/api/equipment-command';
 import {
   AggregateType, DomainEventType, actorFromPrincipal, emitDomainEvents, spaceQueryKeys, spaceScopes,
 } from '@/lib/api/realtime-events';
@@ -14,7 +15,8 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
   try { const principal = await authenticateRequest(req); if (!principal.tenantId) throw new ApiError(403, 'FORBIDDEN', 'Operacion no autorizada');
-    return jsonSuccess(await prisma.aula.findMany({ where: { tenantId: principal.tenantId, ...(principal.kind === 'DESKTOP_CREDENTIAL' ? { equipos: { some: { credencialDocenteId: principal.id } } } : {}) }, include: { piso: true }, orderBy: { id: 'asc' } }));
+    const aulas = await prisma.aula.findMany({ where: { tenantId: principal.tenantId, ...(principal.kind === 'DESKTOP_CREDENTIAL' ? { equipos: { some: { credencialDocenteId: principal.id } } } : {}) }, include: { piso: true }, orderBy: { id: 'asc' } });
+    return jsonSuccess(await hydrateSpacesLayout(prisma, principal.tenantId, aulas));
   } catch (error) { return jsonError(toApiError(error)); }
 }
 
