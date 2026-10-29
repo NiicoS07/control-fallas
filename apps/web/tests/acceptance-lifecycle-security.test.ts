@@ -92,6 +92,7 @@ async function cleanupTenant(tenantId: string) {
   await prisma.marcaTipo.deleteMany({ where: { tenantId } });
   await prisma.marca.deleteMany({ where: { tenantId } });
   await prisma.tipoFalla.deleteMany({ where: { tenantId } });
+  await prisma.categoriaMantencion.deleteMany({ where: { tenantId } });
   await prisma.loteRegistro.deleteMany({ where: { tenantId } });
   await prisma.tipoEquipo.deleteMany({ where: { tenantId } });
   await prisma.aula.deleteMany({ where: { tenantId } });
