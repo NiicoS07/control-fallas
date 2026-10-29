@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_flutter/services/realtime_service.dart';
@@ -104,5 +106,36 @@ void main() {
       ),
       isFalse,
     );
+  });
+
+  test(
+    'decodeEventFrame reads the Uint8List the worker actually emits for domain.event',
+    () {
+      final bytes = Uint8List.fromList(utf8.encode(jsonEncode(frame('event-9', 1))));
+      final decoded = RealtimeService.decodeEventFrame(bytes);
+      expect(decoded, isNotNull);
+      expect(decoded!['eventId'], 'event-9');
+      expect(decoded['queryKeys'], contains('tenant:t1:tickets:list'));
+    },
+  );
+
+  test('decodeEventFrame also reads a ByteBuffer and a List<int>', () {
+    final bytes = Uint8List.fromList(utf8.encode(jsonEncode(frame('event-10', 1))));
+    expect(RealtimeService.decodeEventFrame(bytes.buffer)!['eventId'], 'event-10');
+    expect(
+      RealtimeService.decodeEventFrame(bytes.toList())!['eventId'],
+      'event-10',
+    );
+  });
+
+  test('decodeEventFrame still accepts a plain Map (non-binary transports)', () {
+    final decoded = RealtimeService.decodeEventFrame(frame('event-11', 1));
+    expect(decoded!['eventId'], 'event-11');
+  });
+
+  test('decodeEventFrame rejects garbage without throwing', () {
+    expect(RealtimeService.decodeEventFrame('not json'), isNull);
+    expect(RealtimeService.decodeEventFrame(42), isNull);
+    expect(RealtimeService.decodeEventFrame(null), isNull);
   });
 }
