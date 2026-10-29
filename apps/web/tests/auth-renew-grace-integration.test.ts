@@ -14,7 +14,7 @@ loadEnv({ path: path.resolve(testDir, '../.env') });
 import { encode } from 'next-auth/jwt';
 import { RolUsuario, TenantStatus, UserAccountState } from '@prisma/client';
 import { NextRequest } from 'next/server';
-import { DESKTOP_RENEW_GRACE_SECONDS, issueAccessSession } from '../src/lib/auth/session';
+import { DESKTOP_RENEW_GRACE_SECONDS, USER_RENEW_GRACE_SECONDS, issueAccessSession } from '../src/lib/auth/session';
 import { hashPassword } from '../src/lib/auth/password';
 import { prisma } from '../src/lib/prisma';
 import { POST as renewRoute } from '../src/app/api/auth/renew/route';
@@ -90,14 +90,24 @@ async function issueUserTokenWithAge(input: {
   return { accessToken, sessionId };
 }
 
-const renewRequest = (accessToken: string) => new NextRequest('http://localhost/api/auth/renew', {
+const renewRequest = (accessToken: string, ip?: string) => new NextRequest('http://localhost/api/auth/renew', {
   method: 'POST',
-  headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json', 'idempotency-key': randomUUID() },
+  headers: {
+    authorization: `Bearer ${accessToken}`,
+    'content-type': 'application/json',
+    'idempotency-key': randomUUID(),
+    ...(ip ? { 'x-forwarded-for': ip } : {}),
+  },
   body: '{}',
 });
 
 test('DESKTOP_RENEW_GRACE_SECONDS es una constante de 30 dias (ventana facil de cambiar, con valor fijado)', () => {
   assert.equal(DESKTOP_RENEW_GRACE_SECONDS, 30 * 24 * 60 * 60);
+});
+
+test('USER_RENEW_GRACE_SECONDS es una constante de 14 dias (mas corta que la de sala, con valor fijado)', () => {
+  assert.equal(USER_RENEW_GRACE_SECONDS, 14 * 24 * 60 * 60);
+  assert.ok(USER_RENEW_GRACE_SECONDS < DESKTOP_RENEW_GRACE_SECONDS);
 });
 
 test('renew de CREDENCIAL DE SALA: ventana de gracia, revocacion, authEpoch, tenant y USER sin gracia', async () => {
@@ -201,14 +211,16 @@ test('renew de CREDENCIAL DE SALA: ventana de gracia, revocacion, authEpoch, ten
     assert.equal((await suspendedResponse.json()).error.code, 'TENANT_SUSPENDED');
     await prisma.tenant.update({ where: { id: tenant.id }, data: { status: TenantStatus.ACTIVE } });
 
-    // 8) El principal USER (admin/soporte) vencido sigue rechazado aun
-    // dentro de los mismos 30 dias: la gracia es exclusiva de la sala. El
+    // 8) El principal USER (admin/soporte) vencido FUERA de su propia
+    // ventana (14 dias, mas corta que los 30 de la sala) sigue rechazado. El
     // chequeo de expiracion corta antes de tocar tenant/epoch, asi que el
-    // tenantAccessEpoch del token no importa aqui.
+    // tenantAccessEpoch del token no importa aqui. El caso "USER DENTRO de
+    // los 14 dias se acepta" tiene su propio test dedicado mas abajo.
     const freshUser = await prisma.usuario.findUniqueOrThrow({ where: { id: user.id } });
+    const fifteenDaysAgo = -(15 * 24 * 60 * 60);
     const expiredUserToken = await issueUserTokenWithAge({
       userId: user.id, tenantId: tenant.id, tenantAccessEpoch: 0,
-      authEpoch: freshUser.authEpoch, role: freshUser.rol, email: freshUser.email, maxAgeSeconds: oneDayAgo,
+      authEpoch: freshUser.authEpoch, role: freshUser.rol, email: freshUser.email, maxAgeSeconds: fifteenDaysAgo,
     });
     const expiredUserResponse = await renewRoute(renewRequest(expiredUserToken.accessToken));
     assert.equal(expiredUserResponse.status, 401);
@@ -231,6 +243,190 @@ test('renew de CREDENCIAL DE SALA: ventana de gracia, revocacion, authEpoch, ten
     await prisma.credencialDocente.delete({ where: { id: credential.id } });
     await prisma.usuario.delete({ where: { id: user.id } });
     await prisma.tenant.delete({ where: { id: tenant.id } });
+  }
+});
+
+test('renew de USER (admin/soporte): ventana de gracia de 14 dias, borde exacto, revocacion, authEpoch, accountState y tenant', async () => {
+  const suffix = `renew-user-grace-${Date.now()}-${process.pid}`;
+  const tenant = await prisma.tenant.create({
+    data: { status: TenantStatus.ACTIVE, slug: `ug-${suffix}`, nombre: `User grace ${suffix}` },
+  });
+  const user = await prisma.usuario.create({
+    data: {
+      tenantId: tenant.id, email: `admin-${suffix}@example.test`, nombre: 'Admin movil', rut: `UG-${suffix}`,
+      telefono: '000', rol: RolUsuario.ADMIN, activo: true, accountState: UserAccountState.ACTIVE, emailVerificado: true,
+      authCredential: { create: { passwordHash: await hashPassword('Password1!') } },
+    },
+  });
+  const oneDayAgo = -(24 * 60 * 60);
+  const fifteenDaysAgo = -(15 * 24 * 60 * 60);
+
+  try {
+    // 1) Vencido DENTRO de la ventana de USER (1 dia, igual que el caso que
+    // reporto el usuario con el celular): el renew lo acepta y emite sesion
+    // nueva, exactamente como para la credencial de sala.
+    const withinGrace = await issueUserTokenWithAge({
+      userId: user.id, tenantId: tenant.id, tenantAccessEpoch: tenant.accessEpoch,
+      authEpoch: user.authEpoch, role: user.rol, email: user.email, maxAgeSeconds: oneDayAgo,
+    });
+    const withinGraceResponse = await renewRoute(renewRequest(withinGrace.accessToken));
+    assert.equal(withinGraceResponse.status, 200);
+    const withinGraceBody = await withinGraceResponse.json();
+    assert.ok(withinGraceBody.data.session.accessToken);
+    assert.notEqual(withinGraceBody.data.session.sessionId, withinGrace.sessionId);
+    assert.ok(new Date(withinGraceBody.data.session.expiresAt).getTime() > Date.now());
+
+    // 1b) La renovacion con token vencido de un USER tenant-scoped tambien
+    // queda auditada (punto 3 del alcance: "mismo resguardo que el
+    // escritorio"), con los datos correctos para este tipo de principal.
+    const userGraceLog = await prisma.auditLog.findFirstOrThrow({
+      where: { tenantId: tenant.id, accion: 'AUTH_RENEW_EXPIRED_GRACE', entidadId: user.id },
+    });
+    assert.equal(userGraceLog.entidad, 'Usuario');
+    assert.equal(userGraceLog.usuarioTipo, user.rol);
+    assert.equal(userGraceLog.usuarioNombre, user.email);
+    const userGraceMetadata = userGraceLog.metadata as Record<string, unknown>;
+    assert.equal(userGraceMetadata.sessionId, withinGrace.sessionId);
+    assert.equal(JSON.stringify(userGraceMetadata).includes(withinGrace.accessToken), false);
+
+    // 2) Borde exacto de los 14 dias: vencido (14 dias - 60s) se acepta;
+    // vencido (14 dias + 60s) se rechaza. Sin off-by-one en ningun sentido,
+    // mismo patron que la verificacion de seguridad hizo para la sala.
+    const justInsideWindow = await issueUserTokenWithAge({
+      userId: user.id, tenantId: tenant.id, tenantAccessEpoch: tenant.accessEpoch,
+      authEpoch: user.authEpoch, role: user.rol, email: user.email,
+      maxAgeSeconds: -(USER_RENEW_GRACE_SECONDS - 60),
+    });
+    const justInsideResponse = await renewRoute(renewRequest(justInsideWindow.accessToken));
+    assert.equal(justInsideResponse.status, 200);
+
+    const justOutsideWindow = await issueUserTokenWithAge({
+      userId: user.id, tenantId: tenant.id, tenantAccessEpoch: tenant.accessEpoch,
+      authEpoch: user.authEpoch, role: user.rol, email: user.email,
+      maxAgeSeconds: -(USER_RENEW_GRACE_SECONDS + 60),
+    });
+    const justOutsideResponse = await renewRoute(renewRequest(justOutsideWindow.accessToken));
+    assert.equal(justOutsideResponse.status, 401);
+    assert.equal((await justOutsideResponse.json()).error.code, 'AUTH_EXPIRED');
+
+    // 3) Vencido fuera de la ventana de USER (15 dias) pero DENTRO de la
+    // ventana de la sala (30 dias): confirma que la ventana aplicada es la
+    // de USER, no la mayor de las dos (que el decode si tolera).
+    const beyondUserWindow = await issueUserTokenWithAge({
+      userId: user.id, tenantId: tenant.id, tenantAccessEpoch: tenant.accessEpoch,
+      authEpoch: user.authEpoch, role: user.rol, email: user.email, maxAgeSeconds: fifteenDaysAgo,
+    });
+    const beyondUserWindowResponse = await renewRoute(renewRequest(beyondUserWindow.accessToken));
+    assert.equal(beyondUserWindowResponse.status, 401);
+    assert.equal((await beyondUserWindowResponse.json()).error.code, 'AUTH_EXPIRED');
+
+    // 4) Firma invalida/manipulada: aun vencido dentro de la ventana, se
+    // rechaza (la autenticacion AEAD del JWE se sigue verificando).
+    const toTamper = await issueUserTokenWithAge({
+      userId: user.id, tenantId: tenant.id, tenantAccessEpoch: tenant.accessEpoch,
+      authEpoch: user.authEpoch, role: user.rol, email: user.email, maxAgeSeconds: oneDayAgo,
+    });
+    const parts = toTamper.accessToken.split('.');
+    const lastPart = parts[parts.length - 1];
+    parts[parts.length - 1] = (lastPart[0] === 'A' ? 'B' : 'A') + lastPart.slice(1);
+    const tamperedResponse = await renewRoute(renewRequest(parts.join('.')));
+    assert.equal(tamperedResponse.status, 401);
+
+    // 5) Sesion revocada: el renew valido (1) dejo una SessionRevocation
+    // para el sessionId original; reintentar con el MISMO token vencido
+    // debe rechazarse por revocacion, no solo por expirar.
+    const revokedAgain = await renewRoute(renewRequest(withinGrace.accessToken));
+    assert.equal(revokedAgain.status, 401);
+    assert.equal((await revokedAgain.json()).error.code, 'AUTH_REVOKED');
+
+    // 6) authEpoch obsoleto (p.ej. cambio de contrasena): un token vencido
+    // dentro de la ventana con un authEpoch que ya no coincide se rechaza.
+    const staleEpoch = await issueUserTokenWithAge({
+      userId: user.id, tenantId: tenant.id, tenantAccessEpoch: tenant.accessEpoch,
+      authEpoch: user.authEpoch + 1, role: user.rol, email: user.email, maxAgeSeconds: oneDayAgo,
+    });
+    const staleEpochResponse = await renewRoute(renewRequest(staleEpoch.accessToken));
+    assert.equal(staleEpochResponse.status, 401);
+    assert.equal((await staleEpochResponse.json()).error.code, 'AUTH_REVOKED');
+
+    // 7) Usuario desactivado: corta la sesion de inmediato, tambien dentro
+    // de la ventana de gracia (requisito explicito del ticket — "revisa que
+    // un USER desactivado no pueda renovar").
+    const beforeDeactivate = await issueUserTokenWithAge({
+      userId: user.id, tenantId: tenant.id, tenantAccessEpoch: tenant.accessEpoch,
+      authEpoch: user.authEpoch, role: user.rol, email: user.email, maxAgeSeconds: oneDayAgo,
+    });
+    await prisma.usuario.update({
+      where: { id: user.id },
+      data: { accountState: UserAccountState.DISABLED, authEpoch: { increment: 1 } },
+    });
+    const deactivatedResponse = await renewRoute(renewRequest(beforeDeactivate.accessToken));
+    assert.equal(deactivatedResponse.status, 401);
+    assert.equal((await deactivatedResponse.json()).error.code, 'PRINCIPAL_INACTIVE');
+    const reactivated = await prisma.usuario.update({
+      where: { id: user.id },
+      data: { accountState: UserAccountState.ACTIVE, authEpoch: { increment: 1 } },
+    });
+
+    // 8) Institucion suspendida: un token de USER vencido dentro de la
+    // ventana, pero con la institucion suspendida, se rechaza.
+    const activeTenantToken = await issueUserTokenWithAge({
+      userId: user.id, tenantId: tenant.id, tenantAccessEpoch: tenant.accessEpoch,
+      authEpoch: reactivated.authEpoch, role: user.rol, email: user.email, maxAgeSeconds: oneDayAgo,
+    });
+    await prisma.tenant.update({ where: { id: tenant.id }, data: { status: TenantStatus.SUSPENDED, accessEpoch: { increment: 1 } } });
+    const suspendedResponse = await renewRoute(renewRequest(activeTenantToken.accessToken));
+    assert.equal(suspendedResponse.status, 401);
+    assert.equal((await suspendedResponse.json()).error.code, 'TENANT_SUSPENDED');
+    await prisma.tenant.update({ where: { id: tenant.id }, data: { status: TenantStatus.ACTIVE } });
+  } finally {
+    await prisma.idempotencyRecord.deleteMany({ where: { principalId: user.id } });
+    await prisma.sessionRevocation.deleteMany({ where: { principalId: user.id } });
+    await prisma.authRateLimit.deleteMany({ where: { routeId: 'auth.renew' } });
+    await prisma.auditLog.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.usuario.delete({ where: { id: user.id } });
+    await prisma.tenant.delete({ where: { id: tenant.id } });
+  }
+});
+
+test('renew de SUPERADMIN (sin tenant) vencido dentro de la ventana de USER: la gracia no depende de un tenant', async () => {
+  // SUPERADMIN es el unico principal USER con tenantId null. El renew debe
+  // seguir aceptandolo dentro de la ventana de gracia sin tocar ningun
+  // chequeo de tenant (assertTenantAccessible nunca se llama para el), y el
+  // registro de auditoria de la renovacion con token vencido debe poder
+  // escribirse igual (cae en la fila de compatibilidad 'tenant_default').
+  const suffix = `renew-superadmin-${Date.now()}-${process.pid}`;
+  const user = await prisma.usuario.create({
+    data: {
+      tenantId: null, email: `super-${suffix}@example.test`, nombre: 'Super admin', rut: `SA-${suffix}`,
+      telefono: '000', rol: RolUsuario.SUPERADMIN, activo: true, accountState: UserAccountState.ACTIVE, emailVerificado: true,
+      authCredential: { create: { passwordHash: await hashPassword('Password1!') } },
+    },
+  });
+  try {
+    const expired = await issueUserTokenWithAge({
+      userId: user.id, tenantId: null, tenantAccessEpoch: null,
+      authEpoch: user.authEpoch, role: user.rol, email: user.email, maxAgeSeconds: -(24 * 60 * 60),
+    });
+    const response = await renewRoute(renewRequest(expired.accessToken));
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.ok(body.data.session.accessToken);
+
+    const graceLog = await prisma.auditLog.findFirstOrThrow({
+      where: { accion: 'AUTH_RENEW_EXPIRED_GRACE', entidadId: user.id },
+    });
+    assert.equal(graceLog.tenantId, 'tenant_default');
+    assert.equal(graceLog.entidad, 'Usuario');
+    assert.equal(graceLog.usuarioTipo, RolUsuario.SUPERADMIN);
+    const metadata = graceLog.metadata as Record<string, unknown>;
+    assert.equal(JSON.stringify(metadata).includes(expired.accessToken), false);
+  } finally {
+    await prisma.idempotencyRecord.deleteMany({ where: { principalId: user.id } });
+    await prisma.sessionRevocation.deleteMany({ where: { principalId: user.id } });
+    await prisma.authRateLimit.deleteMany({ where: { routeId: 'auth.renew' } });
+    await prisma.auditLog.deleteMany({ where: { entidadId: user.id } });
+    await prisma.usuario.delete({ where: { id: user.id } });
   }
 });
 
@@ -363,6 +559,62 @@ test('renew tiene rate limit por principal: pasado el tope responde 429 con Retr
     await prisma.authRateLimit.deleteMany({ where: { routeId: 'auth.renew' } });
     await prisma.auditLog.deleteMany({ where: { tenantId: tenant.id } });
     await prisma.credencialDocente.delete({ where: { id: credential.id } });
+    await prisma.tenant.delete({ where: { id: tenant.id } });
+  }
+});
+
+test('rate limit de renew es por IP+principal: un USER con varios dispositivos en redes distintas no comparte cupo', async () => {
+  // Punto 3 del alcance: "verifica... que el limite por principal.id no
+  // moleste a un usuario con varios dispositivos". La clave real de
+  // enforceAuthRateLimit combina IP + principal.id (rate-limit.ts), no solo
+  // principal.id: un admin/soporte con el celular en datos moviles y otro
+  // dispositivo en otra red (el caso tipico) tiene cupos independientes.
+  // Agota el cupo del "celular" (IP A) y confirma que el "navegador/otro
+  // dispositivo" del MISMO usuario (IP B) sigue renovando con normalidad.
+  const suffix = `renew-multidispositivo-${Date.now()}-${process.pid}`;
+  const tenant = await prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: `md-${suffix}`, nombre: suffix } });
+  const user = await prisma.usuario.create({
+    data: {
+      tenantId: tenant.id, email: `multi-${suffix}@example.test`, nombre: 'Admin multi-dispositivo', rut: `MD-${suffix}`,
+      telefono: '000', rol: RolUsuario.ADMIN, activo: true, accountState: UserAccountState.ACTIVE, emailVerificado: true,
+      authCredential: { create: { passwordHash: await hashPassword('Password1!') } },
+    },
+  });
+  const ipA = '203.0.113.10';
+  const ipB = '198.51.100.20';
+  try {
+    let currentTokenA = (await issueAccessSession({
+      kind: 'USER', id: user.id, tenantId: tenant.id, tenantAccessEpoch: tenant.accessEpoch,
+      role: user.rol, authEpoch: user.authEpoch, email: user.email,
+    })).accessToken;
+
+    let exhausted = false;
+    for (let i = 0; i < 24; i += 1) {
+      const response = await renewRoute(renewRequest(currentTokenA, ipA));
+      if (response.status === 200) {
+        currentTokenA = (await response.json()).data.session.accessToken;
+      } else {
+        assert.equal(response.status, 429, `IP A deberia agotar su propio cupo (intento ${i})`);
+        exhausted = true;
+        break;
+      }
+    }
+    assert.ok(exhausted, 'la IP A debe terminar bloqueada por su propio cupo');
+
+    // El mismo principal.id, desde OTRA IP, no esta bloqueado: su cupo es
+    // independiente porque la clave de enforceAuthRateLimit combina IP+id.
+    const tokenB = (await issueAccessSession({
+      kind: 'USER', id: user.id, tenantId: tenant.id, tenantAccessEpoch: tenant.accessEpoch,
+      role: user.rol, authEpoch: user.authEpoch, email: user.email,
+    })).accessToken;
+    const responseB = await renewRoute(renewRequest(tokenB, ipB));
+    assert.equal(responseB.status, 200, 'otro dispositivo del mismo usuario en otra red no debe verse afectado');
+  } finally {
+    await prisma.idempotencyRecord.deleteMany({ where: { principalId: user.id } });
+    await prisma.sessionRevocation.deleteMany({ where: { principalId: user.id } });
+    await prisma.authRateLimit.deleteMany({ where: { routeId: 'auth.renew' } });
+    await prisma.auditLog.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.usuario.delete({ where: { id: user.id } });
     await prisma.tenant.delete({ where: { id: tenant.id } });
   }
 });

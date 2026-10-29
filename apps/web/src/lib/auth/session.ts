@@ -42,19 +42,44 @@ export type SessionIssuancePrincipal =
 const ACCESS_TOKEN_SECONDS = 8 * 60 * 60;
 
 /**
- * Ventana de gracia deslizante, solo para CREDENCIAL DE SALA (`DESKTOP_CREDENTIAL`):
+ * Ventana de gracia deslizante para CREDENCIAL DE SALA (`DESKTOP_CREDENTIAL`):
  * el renew acepta un token cuyo `exp` ya pasó si no hace más de esto que venció,
  * y cada renovación corre la ventana contra el nuevo vencimiento. Existe porque
  * los docentes no conocen la credencial de la sala (la ingresa una vez quien
  * instala el equipo): sin esto, apagar el PC una noche basta para que la app
- * vuelva al login y nadie en la sala sepa qué contraseña poner. USER (admin y
- * soporte) nunca pasa por esta gracia: su vencimiento sigue siendo definitivo.
- * Riesgo aceptado: un token robado sirve hasta 30 días deslizantes; mitigado
- * por el cifrado de `safeStorage` en el escritorio, la revocación inmediata
- * (`SessionRevocation`) y que desactivar la credencial la corta al instante
- * (ver `credenciales-docente/[id]/route.ts`, que no depende de esta ventana).
+ * vuelva al login y nadie en la sala sepa qué contraseña poner.
+ * Riesgo aceptado: un token robado sirve indefinidamente mientras se renueve
+ * al menos una vez cada 30 días (sin renovar, caduca a los 30 días de la
+ * última renovación); mitigado por el cifrado de `safeStorage` en el
+ * escritorio, la revocación inmediata (`SessionRevocation`), el rate limit de
+ * `renew` y que desactivar la credencial la corta al instante (ver
+ * `credenciales-docente/[id]/route.ts`, que no depende de esta ventana).
  */
 export const DESKTOP_RENEW_GRACE_SECONDS = 30 * 24 * 60 * 60;
+
+/**
+ * Ventana de gracia deslizante para principales `USER` (admin y soporte) con
+ * token bearer — típicamente la app móvil, que solo renueva al volver a
+ * primer plano. Mismo mecanismo que `DESKTOP_RENEW_GRACE_SECONDS` (tolerancia
+ * de reloj en `renew`), pero más corta: a diferencia de la credencial de
+ * sala (un secreto compartido que vive en el equipo físico de un laboratorio,
+ * con controles de acceso propios del lugar), un `USER` es una cuenta nominal
+ * en un dispositivo personal — el modelo de amenaza relevante es la pérdida o
+ * el robo de ESE dispositivo, no un PC de sala. 14 días cubre con margen el
+ * caso que reportó el usuario (un celular sin abrir la app de un día para
+ * otro) y cualquier viaje corto sin conectividad, sin igualar la ventana de
+ * un equipo fijo de laboratorio.
+ * Mismo riesgo aceptado que la sala, en una ventana menor: un token de admin
+ * o soporte robado sirve indefinidamente mientras se renueve al menos una
+ * vez cada 14 días; mitigado por `FlutterSecureStorage` (Keychain/Keystore)
+ * en el celular, la revocación inmediata, el rate limit de `renew` y que
+ * cambiar la contraseña o desactivar al usuario corta la sesión al instante
+ * (bump de `authEpoch` / `accountState`, verificado por `assertSessionFresh`
+ * antes que nada, con o sin gracia). Un tope absoluto de vida de la sesión
+ * (forzar login real cada N meses sin importar cuánto se haya renovado)
+ * queda como mejora futura, no implementada en este alcance.
+ */
+export const USER_RENEW_GRACE_SECONDS = 14 * 24 * 60 * 60;
 
 export function assertSessionFresh(input: {
   sessionId: string;
@@ -160,10 +185,14 @@ function extractBearerToken(request: NextRequest): string | null {
  * Deriva la misma clave de cifrado que `next-auth/jwt`'s `encode`/`decode`
  * (HKDF-SHA256, sin sal) y descifra el JWE con una tolerancia de reloj
  * propia en vez de los 15s fijos de next-auth. Es lo único que permite
- * aceptar, a propósito, un token `DESKTOP_CREDENTIAL` cuyo `exp` ya pasó
- * (dentro de `DESKTOP_RENEW_GRACE_SECONDS`): la firma/autenticación AEAD
- * (A256GCM) se sigue verificando igual, así que un token manipulado o con
- * otra clave se sigue rechazando.
+ * aceptar, a propósito, un token cuyo `exp` ya pasó (dentro de
+ * `DESKTOP_RENEW_GRACE_SECONDS` o `USER_RENEW_GRACE_SECONDS`, según el
+ * principal — ver el chequeo de abajo en `authenticateRequest`, que aplica
+ * la ventana correcta una vez que el payload revela de qué tipo es): la
+ * firma/autenticación AEAD (A256GCM) se sigue verificando igual, así que un
+ * token manipulado o con otra clave se sigue rechazando. El `clockTolerance`
+ * que se le pasa a `jose` aquí es solo la cota máxima (la mayor de las dos
+ * ventanas) para que el decode no falle antes de saber el tipo de principal.
  */
 async function decodeWithClockTolerance(
   rawToken: string,
@@ -191,7 +220,10 @@ export async function authenticateRequest(
     const bearerToken = extractBearerToken(request);
     if (bearerToken) {
       try {
-        raw = await decodeWithClockTolerance(bearerToken, authSecret(), DESKTOP_RENEW_GRACE_SECONDS);
+        // Cota maxima: el payload (y por lo tanto la ventana aplicable segun
+        // su tipo de principal) todavia no se conoce en este punto.
+        const maxGraceSeconds = Math.max(DESKTOP_RENEW_GRACE_SECONDS, USER_RENEW_GRACE_SECONDS);
+        raw = await decodeWithClockTolerance(bearerToken, authSecret(), maxGraceSeconds);
       } catch (error) {
         if (error instanceof joseErrors.JWTExpired) {
           throw new ApiError(401, 'AUTH_EXPIRED', 'La sesion expiro');
@@ -212,13 +244,17 @@ export async function authenticateRequest(
   if (!id || !sessionId || tokenEpoch === undefined || exp === undefined) {
     throw new ApiError(401, 'AUTH_REVOKED', 'La sesion no cumple el contrato vigente');
   }
-  // La gracia solo existe para CREDENCIAL DE SALA: si el token ya vencido
-  // (lo que llegados a este punto ya pasó por la ventana de 30 dias cuando
-  // vino por el branch de arriba, o esta vencido por <15s y entró via
-  // getToken) resulta ser de USER, el vencimiento sigue siendo definitivo.
+  // La gracia aplica una ventana distinta segun el tipo de principal: mas
+  // larga para CREDENCIAL DE SALA, mas corta para USER (ver constantes mas
+  // arriba). El decode de mas arriba ya tolero hasta la mayor de las dos, asi
+  // que aqui se vuelve a comparar contra la ventana que de verdad aplica a
+  // ESTE principal — un USER vencido por, digamos, 20 dias llega vivo del
+  // decode (20 < 30, la cota maxima) pero igual debe rechazarse (20 > 14).
   const isDesktopCredential = principalKind === PrincipalKind.DESKTOP_CREDENTIAL || principalKind === 'DESKTOP_CREDENTIAL';
+  const graceSeconds = isDesktopCredential ? DESKTOP_RENEW_GRACE_SECONDS : USER_RENEW_GRACE_SECONDS;
   const expired = exp * 1000 <= Date.now();
-  if (expired && !(options.allowDesktopRenewGrace && isDesktopCredential)) {
+  const withinGrace = options.allowDesktopRenewGrace && exp * 1000 + graceSeconds * 1000 > Date.now();
+  if (expired && !withinGrace) {
     throw new ApiError(401, 'AUTH_EXPIRED', 'La sesion expiro');
   }
 
