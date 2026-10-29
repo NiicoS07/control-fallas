@@ -1,5 +1,13 @@
 "use client";
-import { apiFetch } from "@/lib/api/client";
+import { RestClientError, apiFetch, apiJson } from "@/lib/api/client";
+import {
+  calcularImpactoLayout,
+  extraerEquiposDeLayout,
+  parseEquiposDesasignadosDeDetalle,
+  type EquipoResumenLayout,
+  type SlotLayout,
+  type SlotType,
+} from "@/lib/layout-equipment-impact";
 
 import { useEffect, useState, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -18,16 +26,7 @@ import {
 } from "lucide-react";
 import { AulaBlueprintOverlay } from "../../components/AulaBlueprintOverlay";
 
-// Tipos de slots permitidos para Aulas
-type SlotType = "PROYECTOR" | "VACIO";
-
-interface Slot {
-  id: string;
-  x: number;
-  y: number;
-  type: SlotType;
-  label?: string;
-}
+type Slot = SlotLayout;
 
 interface LayoutConfig {
   rows: number;
@@ -58,8 +57,10 @@ export default function LayoutAulaPage() {
   const [unsaved, setUnsaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [currentTool, setCurrentTool] = useState<SlotType | null>(null);
+  const [pendingSave, setPendingSave] = useState<{ equiposDesasignados: EquipoResumenLayout[]; gridParaGuardar: Slot[][] } | null>(null);
 
   const initialJson = useRef<string>("");
+  const equiposAsignadosRef = useRef<Map<number, EquipoResumenLayout>>(new Map());
 
   useEffect(() => {
     async function fetchData() {
@@ -71,6 +72,7 @@ export default function LayoutAulaPage() {
         if (aulaData.layoutJson && Array.isArray(aulaData.layoutJson) && aulaData.layoutJson.length > 0) {
           setGrid(aulaData.layoutJson);
           initialJson.current = JSON.stringify(aulaData.layoutJson);
+          equiposAsignadosRef.current = extraerEquiposDeLayout(aulaData.layoutJson);
 
           const rows = aulaData.layoutJson.length;
           const cols = aulaData.layoutJson[0]?.length || 0;
@@ -161,32 +163,52 @@ export default function LayoutAulaPage() {
     setUnsaved(true);
   }
 
-  async function handleSave() {
+  function handleSave() {
+    const impacto = calcularImpactoLayout(grid, equiposAsignadosRef.current);
+    if (impacto.equiposDesasignados.length > 0) {
+      setPendingSave(impacto);
+      return;
+    }
+    ejecutarGuardado(impacto);
+  }
+
+  // Un solo comando de layout: el servidor (`applyAuthoritativeEquipmentLayout`)
+  // reconcilia FK, estado operativo, historial y auditoria atomicamente contra
+  // el grid propuesto. `confirmUnassign` manda los equipoId que esta vista
+  // previa local encontro; si la membresia REAL en la base desasigna a
+  // alguien que no esta en esa lista, el servidor rechaza el guardado entero
+  // con 409 LAYOUT_IMPACT_MISMATCH en vez de desasignarlo en silencio, y el
+  // catch de abajo reabre el modal con la lista real que vino en el error.
+  async function ejecutarGuardado(impacto: { equiposDesasignados: EquipoResumenLayout[]; gridParaGuardar: Slot[][] }) {
     setSaving(true);
     try {
-      const cleanGrid = grid.map((row) =>
-        row.map((slot) => ({
-          ...slot,
-          equipoId: undefined,
-          equipo: undefined,
-        }))
-      );
-
-      const res = await apiFetch(`/api/aulas/${aulaId}`, {
+      await apiJson(`/api/aulas/${aulaId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ layoutJson: cleanGrid }),
+        body: JSON.stringify({
+          layoutJson: impacto.gridParaGuardar,
+          confirmUnassign: impacto.equiposDesasignados.map((equipo) => equipo.id),
+        }),
       });
 
-      if (!res.ok) {
-        throw new Error("Error al guardar");
+      setGrid(impacto.gridParaGuardar);
+      initialJson.current = JSON.stringify(impacto.gridParaGuardar);
+      for (const equipo of impacto.equiposDesasignados) {
+        equiposAsignadosRef.current.delete(equipo.id);
       }
-
-      setGrid(cleanGrid);
-      initialJson.current = JSON.stringify(cleanGrid);
       setUnsaved(false);
-      toast.success("Layout guardado correctamente.");
+      setPendingSave(null);
+      toast.success(
+        impacto.equiposDesasignados.length > 0
+          ? `Layout guardado. Equipos desasignados: ${impacto.equiposDesasignados.length}.`
+          : "Layout guardado correctamente."
+      );
     } catch (error) {
+      if (error instanceof RestClientError && error.code === "LAYOUT_IMPACT_MISMATCH") {
+        setPendingSave({ equiposDesasignados: parseEquiposDesasignadosDeDetalle(error.details), gridParaGuardar: impacto.gridParaGuardar });
+        toast.error("El aula cambió desde que abriste el editor. Revisa la lista actualizada y confirma de nuevo.");
+        return;
+      }
       console.error("Error al guardar:", error);
       toast.error("No se pudo guardar el layout");
     } finally {
@@ -397,6 +419,72 @@ export default function LayoutAulaPage() {
           </button>
         </div>
       </main>
+
+      {pendingSave && (
+        <div
+          className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
+          onClick={() => { if (!saving) setPendingSave(null); }}
+        >
+          <div
+            className="bg-white dark:bg-zinc-900 rounded-xl shadow-2xl w-full max-w-lg overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 dark:border-zinc-800">
+              <h3 className="text-lg font-semibold text-gray-900 dark:text-white">Este guardado desasignará equipos</h3>
+              <button
+                onClick={() => { if (!saving) setPendingSave(null); }}
+                className="text-gray-500 hover:text-gray-700 dark:hover:text-gray-200"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4">
+              <div className="flex items-start gap-3 bg-amber-50 border border-amber-200 text-amber-900 rounded-lg p-3">
+                <AlertTriangle className="w-5 h-5 mt-0.5 flex-shrink-0" />
+                <div className="text-sm">
+                  <p className="font-semibold">
+                    {pendingSave.equiposDesasignados.length === 1
+                      ? "Se desasignará 1 equipo."
+                      : `Se desasignarán ${pendingSave.equiposDesasignados.length} equipos.`}
+                  </p>
+                  <p className="mt-1">Quedarán sin aula y pasarán a estado INACTIVO.</p>
+                </div>
+              </div>
+
+              <ul className="max-h-48 overflow-y-auto divide-y divide-gray-100 dark:divide-zinc-800 text-sm">
+                {pendingSave.equiposDesasignados.map((equipo) => (
+                  <li key={equipo.id} className="py-2 flex flex-wrap items-center justify-between gap-2">
+                    <span>{equipo.tipoNombre}{equipo.codigoQR ? ` · ${equipo.codigoQR}` : ""}</span>
+                    {equipo.credencialDocenteId && (
+                      <span className="text-xs text-red-700 bg-red-50 border border-red-200 rounded px-2 py-0.5">
+                        La credencial {equipo.credencialUsername ?? equipo.credencialDocenteId} dejará de poder reportar fallas
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="px-6 py-4 border-t border-gray-200 dark:border-zinc-800 flex justify-end gap-2">
+              <button
+                onClick={() => { if (!saving) setPendingSave(null); }}
+                disabled={saving}
+                className="btn-secondary px-4 py-2 text-sm rounded-lg transition"
+              >
+                Cancelar
+              </button>
+              <button
+                onClick={() => ejecutarGuardado(pendingSave)}
+                disabled={saving}
+                className="px-4 py-2 text-sm bg-red-600 hover:bg-red-700 text-white rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {saving ? "Guardando..." : "Confirmar y guardar"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

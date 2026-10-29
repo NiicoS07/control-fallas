@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { PrincipalKind } from '@prisma/client';
 import { withIdempotency } from '@/lib/api/idempotency';
 import { ApiError, emptyOutcome, jsonError, jsonSuccess, successOutcome, toApiError } from '@/lib/api/rest';
-import { applyAuthoritativeEquipmentLayout, cleanFloorLayoutReference, hydrateLayoutEquipos } from '@/lib/api/equipment-command';
+import { applyAuthoritativeEquipmentLayout, cleanFloorLayoutReference, hydrateLayoutEquipos, parseConfirmedUnassignIds } from '@/lib/api/equipment-command';
 import {
   AggregateType, DomainEventType, type DomainEventDraft, actorFromPrincipal, emitDomainEvents,
   spaceQueryKeys, spaceScopes, spaceTransitionQueryKeys,
@@ -46,7 +46,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
         if (body.layoutJson !== undefined) {
           const result = await applyAuthoritativeEquipmentLayout(tx, {
             tenantId, kind: 'lab', current, next: { nombre, numero, pisoId, layoutJson: body.layoutJson },
-            responsible: principalName(principal),
+            responsible: principalName(principal), confirmedUnassignIds: parseConfirmedUnassignIds(body),
           });
           await emitDomainEvents(tx, tenantId, context, actorFromPrincipal(principal), result.drafts);
           return successOutcome(result.updated, context.meta);

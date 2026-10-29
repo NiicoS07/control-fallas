@@ -85,6 +85,17 @@ export function orderSpaceRefs(refs: SpaceRef[]): SpaceRef[] {
   return [...refs].sort((a, b) => (a.kind === b.kind ? a.id - b.id : a.kind.localeCompare(b.kind)));
 }
 
+/** Parsea `body.confirmUnassign` para el PUT de layout: `undefined` si el campo no vino (contrato viejo, sin chequeo), un array de enteros si vino. */
+export function parseConfirmedUnassignIds(body: Record<string, unknown>): number[] | undefined {
+  if (body.confirmUnassign === undefined) return undefined;
+  if (!Array.isArray(body.confirmUnassign)) throw new ApiError(400, 'BAD_REQUEST', 'confirmUnassign debe ser un arreglo de equipoId');
+  return body.confirmUnassign.map((value) => {
+    const id = Number(value);
+    if (!Number.isInteger(id) || id <= 0) throw new ApiError(400, 'BAD_REQUEST', 'confirmUnassign debe ser un arreglo de equipoId');
+    return id;
+  });
+}
+
 type Grid = Record<string, unknown>[][];
 
 function asGrid(layout: unknown): Grid | null {
@@ -131,6 +142,7 @@ type AtomicSpaceRow = {
 type AtomicEquipment = {
   id: number;
   version: number;
+  codigoQR: string | null;
   estadoOperativo: EstadoOperativo;
   estadoTecnico: 'OK' | 'FALLA_REPORTADA' | 'EN_REPARACION' | 'REPARADO';
   laboratorioId: number | null;
@@ -147,7 +159,29 @@ type AtomicEquipment = {
   };
   laboratorio: { pisoId: number | null } | null;
   aula: { pisoId: number | null } | null;
+  credencialDocente: { username: string } | null;
 };
+
+/** Forma que el cliente (layout-equipment-impact.ts) espera en `details.equiposDesasignados`. */
+export type EquipoDesasignadoResumen = {
+  id: number;
+  codigoQR: string | null;
+  tipoNombre: string;
+  rol: 'ESTUDIANTE' | 'DOCENTE' | null;
+  credencialDocenteId: string | null;
+  credencialUsername: string | null;
+};
+
+function resumenEquipoDesasignado(item: AtomicEquipment): EquipoDesasignadoResumen {
+  return {
+    id: item.id,
+    codigoQR: item.codigoQR,
+    tipoNombre: item.tipo.nombre,
+    rol: item.rol,
+    credencialDocenteId: item.credencialDocenteId,
+    credencialUsername: item.credencialDocente?.username ?? null,
+  };
+}
 
 export type AtomicLayoutResult = {
   updated: AtomicSpaceRow;
@@ -181,6 +215,16 @@ export async function applyAuthoritativeEquipmentLayout(
     current: AtomicSpaceRow;
     next: { nombre: string; numero: string | null; pisoId: number | null; layoutJson: unknown };
     responsible: string;
+    // Equipos que el cliente ya mostro y confirmo que este guardado va a
+    // desasignar. `undefined` (el campo no vino en el body) deja el comando
+    // igual que siempre, para no romper a los demas llamadores (equipos/page
+    // y similares) que ya expresan la intencion completa en el grid mismo y
+    // no tienen el problema de foto vieja que este chequeo resuelve. Un
+    // array (incluso vacio) activa la verificacion: todo equipo que la
+    // membresia REAL de la base vaya a desasignar de este espacio tiene que
+    // estar en esta lista, o el comando entero se rechaza antes de escribir
+    // nada.
+    confirmedUnassignIds?: number[];
   },
 ): Promise<AtomicLayoutResult> {
   const { tenantId, kind, current, next } = input;
@@ -212,6 +256,7 @@ export async function applyAuthoritativeEquipmentLayout(
       tipo: { select: { nombre: true, allowLaboratorio: true, allowAula: true, maxPorLaboratorio: true, maxPorAula: true } },
       laboratorio: { select: { pisoId: true } },
       aula: { select: { pisoId: true } },
+      credencialDocente: { select: { username: true } },
     },
     orderBy: { id: 'asc' },
   }) as AtomicEquipment[] : [];
@@ -275,6 +320,28 @@ export async function applyAuthoritativeEquipmentLayout(
       const group = oldSpaceRemovals.get(key) ?? { ref: beforeRef, equipmentIds: [] };
       group.equipmentIds.push(item.id);
       oldSpaceRemovals.set(key, group);
+    }
+  }
+
+  // Fuente de verdad del impacto: no lo que el cliente creia saber al cargar
+  // el editor (su layoutJson pudo nunca haber visto un equipo asignado por
+  // FK directa, o quedar viejo si otro guardado se commiteo despues), sino
+  // los equipos que esta misma transaccion -- contra la membresia real de la
+  // tabla Equipo, recien leida arriba -- va a sacar de este espacio. Antes
+  // de escribir nada: si el cliente opto por el contrato estricto
+  // (`confirmedUnassignIds` presente) y la realidad desasigna a alguien que
+  // no confirmo, se rechaza el comando completo en vez de hacerlo en
+  // silencio.
+  if (input.confirmedUnassignIds !== undefined) {
+    const realUnassignedIds = plans
+      .filter((plan) => sameSpace(spaceRefOf(plan.before), targetRef) && !sameSpace(spaceRefOf(plan.after), targetRef))
+      .map((plan) => plan.before.id);
+    const confirmed = new Set(input.confirmedUnassignIds);
+    const sinConfirmar = realUnassignedIds.filter((id) => !confirmed.has(id));
+    if (sinConfirmar.length) {
+      throw new ApiError(409, 'LAYOUT_IMPACT_MISMATCH', 'Este guardado desasignaria equipos que no fueron confirmados', {
+        equiposDesasignados: realUnassignedIds.map((id) => resumenEquipoDesasignado(byId.get(id)!)),
+      });
     }
   }
 

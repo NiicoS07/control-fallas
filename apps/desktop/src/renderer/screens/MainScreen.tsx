@@ -303,7 +303,7 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
       setErrorLab(null);
     } catch (error: any) {
       console.error("[MainScreen] error al cargar laboratorio:", error);
-      setErrorLab(describirErrorLaboratorio(error.code || error.message));
+      setErrorLab(describirErrorLaboratorio(error.code));
     } finally {
       setLoadingLab(false);
     }

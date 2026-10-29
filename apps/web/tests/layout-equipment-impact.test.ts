@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { calcularImpactoLayout, extraerEquiposDeLayout, type EquipoResumenLayout, type SlotLayout } from '../src/lib/layout-equipment-impact';
+import { calcularImpactoLayout, extraerEquiposDeLayout, parseEquiposDesasignadosDeDetalle, type EquipoResumenLayout, type SlotLayout } from '../src/lib/layout-equipment-impact';
 
 /**
  * Ticket "layout-guardado-no-desasigna": el editor de layout guardaba sin
@@ -112,4 +112,41 @@ test('extraerEquiposDeLayout: un layout vacio o sin equipos no revienta y devuel
   assert.equal(extraerEquiposDeLayout(null).size, 0);
   assert.equal(extraerEquiposDeLayout([]).size, 0);
   assert.equal(extraerEquiposDeLayout([[{ id: '0-0', x: 0, y: 0, type: 'PASILLO' }]]).size, 0);
+});
+
+test('calcularImpactoLayout: el editor de aulas (solo PROYECTOR/VACIO) reusa la misma logica sin cambios', () => {
+  const equipos = new Map([[9, equipo({ id: 9, tipoNombre: 'Proyector Epson' })]]);
+  // "Borrar/Vaciar" en el editor de aulas deja el slot en VACIO sin soltar
+  // el equipoId -- igual que PASILLO en laboratorios, debe caer.
+  const grid: SlotLayout[][] = [[slot({ type: 'VACIO', equipoId: 9 })]];
+
+  const { equiposDesasignados, gridParaGuardar } = calcularImpactoLayout(grid, equipos);
+
+  assert.equal(equiposDesasignados.length, 1);
+  assert.equal(equiposDesasignados[0].id, 9);
+  assert.equal(gridParaGuardar[0][0].equipoId, undefined);
+});
+
+test('parseEquiposDesasignadosDeDetalle: lee la lista real que manda el 409 LAYOUT_IMPACT_MISMATCH', () => {
+  const details = {
+    equiposDesasignados: [
+      { id: 6, codigoQR: 'DOC-1', tipoNombre: 'PC Docente', rol: 'DOCENTE', credencialDocenteId: 'cred-1', credencialUsername: 'sala-504' },
+      { id: 1, codigoQR: null, tipoNombre: 'PC Estudiante', rol: 'ESTUDIANTE', credencialDocenteId: null, credencialUsername: null },
+    ],
+  };
+
+  const resultado = parseEquiposDesasignadosDeDetalle(details);
+
+  assert.equal(resultado.length, 2);
+  assert.equal(resultado[0].id, 6);
+  assert.equal(resultado[0].credencialUsername, 'sala-504');
+  assert.equal(resultado[1].credencialDocenteId, null);
+});
+
+test('parseEquiposDesasignadosDeDetalle: un detalle ausente, nulo o malformado no revienta', () => {
+  assert.deepEqual(parseEquiposDesasignadosDeDetalle(undefined), []);
+  assert.deepEqual(parseEquiposDesasignadosDeDetalle(null), []);
+  assert.deepEqual(parseEquiposDesasignadosDeDetalle({}), []);
+  assert.deepEqual(parseEquiposDesasignadosDeDetalle({ equiposDesasignados: 'no-array' }), []);
+  assert.deepEqual(parseEquiposDesasignadosDeDetalle({ equiposDesasignados: [null, 42, { id: 'no-numero' }] }), []);
 });

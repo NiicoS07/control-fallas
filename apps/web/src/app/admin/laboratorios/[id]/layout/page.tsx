@@ -1,8 +1,9 @@
 "use client";
-import { apiFetch } from "@/lib/api/client";
+import { RestClientError, apiFetch, apiJson } from "@/lib/api/client";
 import {
   calcularImpactoLayout,
   extraerEquiposDeLayout,
+  parseEquiposDesasignadosDeDetalle,
   type EquipoResumenLayout,
   type SlotLayout,
   type SlotType,
@@ -337,20 +338,24 @@ export default function LayoutLaboratorioPage() {
 
   // Un solo comando de layout: el servidor (`applyAuthoritativeEquipmentLayout`)
   // reconcilia FK, estado operativo, historial y auditoria atomicamente contra
-  // el grid propuesto. Si va a desasignar equipos, handleSave ya pidio
-  // confirmacion explicita antes de llegar aqui.
+  // el grid propuesto. `confirmUnassign` manda los equipoId que esta vista
+  // previa local encontro; si la membresia REAL en la base desasigna a
+  // alguien que no esta en esa lista (un equipo asignado por fuera del
+  // editor, o un guardado ajeno que ya se commiteo mientras esta pagina
+  // seguia abierta con datos viejos), el servidor rechaza el guardado entero
+  // con 409 LAYOUT_IMPACT_MISMATCH en vez de desasignarlo en silencio, y el
+  // catch de abajo reabre el modal con la lista real que vino en el error.
   async function ejecutarGuardado(impacto: { equiposDesasignados: EquipoResumenLayout[]; gridParaGuardar: Slot[][] }) {
     setSaving(true);
     try {
-      const res = await apiFetch(`/api/laboratorios/${labId}`, {
+      await apiJson(`/api/laboratorios/${labId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ layoutJson: impacto.gridParaGuardar }),
+        body: JSON.stringify({
+          layoutJson: impacto.gridParaGuardar,
+          confirmUnassign: impacto.equiposDesasignados.map((equipo) => equipo.id),
+        }),
       });
-
-      if (!res.ok) {
-        throw new Error("Error al guardar");
-      }
 
       setGrid(impacto.gridParaGuardar);
       initialJson.current = JSON.stringify(impacto.gridParaGuardar);
@@ -365,6 +370,11 @@ export default function LayoutLaboratorioPage() {
           : "Layout guardado correctamente."
       );
     } catch (error) {
+      if (error instanceof RestClientError && error.code === "LAYOUT_IMPACT_MISMATCH") {
+        setPendingSave({ equiposDesasignados: parseEquiposDesasignadosDeDetalle(error.details), gridParaGuardar: impacto.gridParaGuardar });
+        toast.error("El laboratorio cambió desde que abriste el editor. Revisa la lista actualizada y confirma de nuevo.");
+        return;
+      }
       console.error("Error al guardar:", error);
       toast.error("No se pudo guardar el layout");
     } finally {

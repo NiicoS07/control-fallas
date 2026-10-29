@@ -14,6 +14,8 @@ import { NextRequest } from 'next/server';
 import { issueAccessSession } from '../src/lib/auth/session';
 import { prisma } from '../src/lib/prisma';
 import { PUT as putLaboratorio } from '../src/app/api/laboratorios/[id]/route';
+import { PUT as putAula } from '../src/app/api/aulas/[id]/route';
+import { PUT as putEquipo } from '../src/app/api/equipos_api/[id]/route';
 
 /**
  * Ticket "layout-guardado-no-desasigna": `handleSave` del editor de layout
@@ -103,7 +105,16 @@ const pedir = (id: number, token: string, body: unknown) =>
 
 const put = (e: Escenario, body: unknown) => putLaboratorio(pedir(e.laboratorio.id, e.adminToken, body), { params: { id: String(e.laboratorio.id) } });
 
-const cuerpo = async (response: Response) => (await response.json()) as { data?: any; error?: { code?: string; message?: string } };
+const pedirEquipo = (id: number, token: string, body: unknown) =>
+  new NextRequest(`http://localhost/api/equipos_api/${id}`, {
+    method: 'PUT',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', 'idempotency-key': randomUUID() },
+    body: JSON.stringify(body),
+  });
+
+const putEq = (e: Escenario, equipoId: number, body: unknown) => putEquipo(pedirEquipo(equipoId, e.adminToken, body), { params: { id: String(equipoId) } });
+
+const cuerpo = async (response: Response) => (await response.json()) as { data?: any; error?: { code?: string; message?: string; details?: unknown } };
 
 test('PUT con el mismo layoutJson no desasigna ni toca ningun equipo', async () => {
   const e = await crearEscenario('sin-cambios');
@@ -202,5 +213,190 @@ test('PUT con un slot incompatible (equipo ESTUDIANTE en slot DOCENTE) da 409 y 
     assert.equal(historial, 0, 'un comando rechazado no debe dejar historial parcial');
   } finally {
     await limpiar(e);
+  }
+});
+
+/**
+ * Revision fria del commit 444453e (hallazgo 2, ALTO): `calcularImpactoLayout`
+ * en el cliente solo conoce los equipos que el `layoutJson` ya traia al
+ * cargar el editor. El servidor desasigna segun la membresia REAL de la
+ * tabla Equipo, que puede divergir de ese snapshot en al menos dos
+ * escenarios: un equipo asignado por FK directa (fuera del editor de
+ * layout) que nunca entra al layoutJson, y un segundo guardado hecho sobre
+ * una foto vieja porque otro guardado ya se commiteo. `confirmUnassign`
+ * declara que equipos el cliente espera desasignar; si la realidad
+ * desasigna a alguien fuera de esa lista, el comando entero se rechaza con
+ * 409 LAYOUT_IMPACT_MISMATCH (y la lista real en los detalles) en vez de
+ * desasignarlo en silencio. Cuando el campo no viene (el contrato viejo,
+ * usado por equipos/page.tsx y similares), el chequeo se salta por
+ * completo -- eso ya lo cubren los tests de arriba sin `confirmUnassign`.
+ */
+
+test('confirmUnassign que coincide con el impacto real: el guardado procede normalmente', async () => {
+  const e = await crearEscenario('confirm-coincide');
+  try {
+    const layoutSinEquipos = [
+      [
+        { id: '0-0', x: 0, y: 0, type: 'ESTUDIANTE' },
+        { id: '1-0', x: 1, y: 0, type: 'DOCENTE' },
+      ],
+    ];
+    const response = await put(e, { layoutJson: layoutSinEquipos, confirmUnassign: [e.equipoEstudiante.id, e.equipoDocente.id] });
+    const payload = await cuerpo(response);
+    assert.equal(response.status, 200, JSON.stringify(payload));
+
+    const estudiante = await prisma.equipo.findUniqueOrThrow({ where: { id: e.equipoEstudiante.id } });
+    assert.equal(estudiante.laboratorioId, null);
+  } finally {
+    await limpiar(e);
+  }
+});
+
+test('confirmUnassign: [] con impacto real no vacio da 409 LAYOUT_IMPACT_MISMATCH y no escribe nada', async () => {
+  const e = await crearEscenario('confirm-vacio');
+  try {
+    const layoutSinEquipos = [
+      [
+        { id: '0-0', x: 0, y: 0, type: 'ESTUDIANTE' },
+        { id: '1-0', x: 1, y: 0, type: 'DOCENTE' },
+      ],
+    ];
+    const response = await put(e, { layoutJson: layoutSinEquipos, confirmUnassign: [] });
+    const payload = await cuerpo(response);
+    assert.equal(response.status, 409, JSON.stringify(payload));
+    assert.equal(payload.error?.code, 'LAYOUT_IMPACT_MISMATCH');
+    const equiposDesasignados = (payload.error?.details as any)?.equiposDesasignados ?? [];
+    assert.deepEqual(
+      equiposDesasignados.map((eq: any) => eq.id).sort((a: number, b: number) => a - b),
+      [e.equipoEstudiante.id, e.equipoDocente.id].sort((a, b) => a - b),
+    );
+    const docenteDetalle = equiposDesasignados.find((eq: any) => eq.id === e.equipoDocente.id);
+    assert.equal(docenteDetalle.credencialDocenteId, e.credential.id);
+    assert.equal(docenteDetalle.credencialUsername, e.credential.username);
+
+    const estudiante = await prisma.equipo.findUniqueOrThrow({ where: { id: e.equipoEstudiante.id } });
+    const labSinCambios = await prisma.laboratorio.findUniqueOrThrow({ where: { id: e.laboratorio.id } });
+    assert.equal(estudiante.laboratorioId, e.laboratorio.id, 'el rechazo no debe haber escrito nada');
+    assert.equal(labSinCambios.version, e.laboratorio.version);
+    const historial = await prisma.historialEquipo.count({ where: { tenantId: e.tenant.id } });
+    assert.equal(historial, 0);
+  } finally {
+    await limpiar(e);
+  }
+});
+
+test('hallazgo 2a: un equipo asignado por FK directa (fuera del editor) nunca aparece en el layoutJson; guardar sin cambios lo desasignaria igual y el servidor lo rechaza', async () => {
+  const e = await crearEscenario('fk-directa');
+  try {
+    const equipoHuerfano = await prisma.equipo.create({
+      data: { tenantId: e.tenant.id, tipoId: e.tipoEstudiante.id, codigoQR: `HUERFANO-${e.tenant.id}`, rol: 'ESTUDIANTE' },
+    });
+    // Asignacion por fuera del editor de layout: PUT directo a equipos_api.
+    const asignacion = await putEq(e, equipoHuerfano.id, { laboratorioId: e.laboratorio.id, estadoOperativo: 'ACTIVO' });
+    assert.equal(asignacion.status, 200, JSON.stringify(await cuerpo(asignacion)));
+
+    const huerfanoAsignado = await prisma.equipo.findUniqueOrThrow({ where: { id: equipoHuerfano.id } });
+    assert.equal(huerfanoAsignado.laboratorioId, e.laboratorio.id, 'precondicion: el huerfano quedo asignado por FK, no por el layout');
+
+    // El editor de layout (su snapshot nunca vio al huerfano) guarda SIN
+    // tocar nada -- el mismo layoutJson de siempre, confirmUnassign vacio,
+    // porque su calculo de impacto local no encontro ningun equipo afectado.
+    const response = await put(e, { layoutJson: e.layoutInicial, confirmUnassign: [] });
+    const payload = await cuerpo(response);
+    assert.equal(response.status, 409, JSON.stringify(payload));
+    assert.equal(payload.error?.code, 'LAYOUT_IMPACT_MISMATCH');
+    const ids = ((payload.error?.details as any)?.equiposDesasignados ?? []).map((eq: any) => eq.id);
+    assert.deepEqual(ids, [equipoHuerfano.id]);
+
+    const huerfanoSinTocar = await prisma.equipo.findUniqueOrThrow({ where: { id: equipoHuerfano.id } });
+    assert.equal(huerfanoSinTocar.laboratorioId, e.laboratorio.id, 'el rechazo no debe haber desasignado al huerfano');
+  } finally {
+    await limpiar(e);
+  }
+});
+
+test('hallazgo 2b: dos guardados secuenciales -- el segundo con una foto vieja no desasigna lo que el primero acaba de asignar', async () => {
+  const e = await crearEscenario('dos-sesiones');
+  try {
+    const equipoNuevo = await prisma.equipo.create({
+      data: { tenantId: e.tenant.id, tipoId: e.tipoEstudiante.id, codigoQR: `NUEVO-${e.tenant.id}`, rol: 'ESTUDIANTE' },
+    });
+
+    // Admin B (o la misma persona en otra pestaña) agrega el equipo nuevo a
+    // un tercer slot y guarda primero -- exito, se commitea.
+    const layoutDeB = [
+      [
+        { id: '0-0', x: 0, y: 0, type: 'ESTUDIANTE', equipoId: e.equipoEstudiante.id },
+        { id: '1-0', x: 1, y: 0, type: 'DOCENTE', equipoId: e.equipoDocente.id },
+        { id: '2-0', x: 2, y: 0, type: 'ESTUDIANTE', equipoId: equipoNuevo.id },
+      ],
+    ];
+    const respuestaB = await put(e, { layoutJson: layoutDeB, confirmUnassign: [] });
+    assert.equal(respuestaB.status, 200, JSON.stringify(await cuerpo(respuestaB)));
+    const nuevoTrasB = await prisma.equipo.findUniqueOrThrow({ where: { id: equipoNuevo.id } });
+    assert.equal(nuevoTrasB.laboratorioId, e.laboratorio.id, 'precondicion: B asigno el equipo nuevo con exito');
+
+    // Admin A nunca recargo: su grid sigue siendo el layoutInicial (2
+    // slots, sin el equipo nuevo). Guarda sin saber que B ya commiteo.
+    const respuestaA = await put(e, { layoutJson: e.layoutInicial, confirmUnassign: [] });
+    const payloadA = await cuerpo(respuestaA);
+    assert.equal(respuestaA.status, 409, JSON.stringify(payloadA));
+    assert.equal(payloadA.error?.code, 'LAYOUT_IMPACT_MISMATCH');
+    const ids = ((payloadA.error?.details as any)?.equiposDesasignados ?? []).map((eq: any) => eq.id);
+    assert.deepEqual(ids, [equipoNuevo.id]);
+
+    const nuevoTrasA = await prisma.equipo.findUniqueOrThrow({ where: { id: equipoNuevo.id } });
+    assert.equal(nuevoTrasA.laboratorioId, e.laboratorio.id, 'el guardado de A (rechazado) no debe haber tocado lo que B asigno');
+  } finally {
+    await limpiar(e);
+  }
+});
+
+test('aulas: el mismo chequeo de impacto aplica a PUT /api/aulas/[id] (confirmUnassign vacio con impacto real da 409)', async () => {
+  const suffix = `aula-${Date.now()}-${process.pid}-${Math.floor(Math.random() * 1e6)}`;
+  const tenant = await prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: `layout-${suffix}`, nombre: `Layout ${suffix}` } });
+  const admin = await prisma.usuario.create({
+    data: {
+      tenantId: tenant.id, email: `layout-admin-${suffix}@example.test`, nombre: 'Admin', apellido: 'Layout',
+      rut: `LAYOUT-${suffix}`, telefono: '900000000', rol: RolUsuario.ADMIN, activo: true,
+      accountState: UserAccountState.ACTIVE, emailVerificado: true,
+      authCredential: { create: { passwordHash: 'integration-not-used' } },
+    },
+  });
+  const adminSession = await issueAccessSession({
+    kind: 'USER', id: admin.id, tenantId: tenant.id, tenantAccessEpoch: 0, role: admin.rol, authEpoch: 0, email: admin.email,
+  });
+  const tipoProyector = await prisma.tipoEquipo.create({ data: { tenantId: tenant.id, nombre: `Proyector ${suffix}`, allowLaboratorio: false, allowAula: true } });
+  const proyector = await prisma.equipo.create({ data: { tenantId: tenant.id, tipoId: tipoProyector.id, codigoQR: `PROY-${suffix}` } });
+  const aulaCreada = await prisma.aula.create({ data: { tenantId: tenant.id, nombre: `Aula ${suffix}` } });
+  const layoutInicial = [[{ id: '0-0', x: 0, y: 0, type: 'PROYECTOR', equipoId: proyector.id }]];
+  const aula = await prisma.aula.update({ where: { id: aulaCreada.id }, data: { layoutJson: layoutInicial } });
+  await prisma.equipo.update({ where: { id: proyector.id }, data: { aulaId: aula.id, estadoOperativo: 'ACTIVO' } });
+
+  try {
+    const layoutSinProyector = [[{ id: '0-0', x: 0, y: 0, type: 'VACIO' }]];
+    const response = await putAula(
+      new NextRequest(`http://localhost/api/aulas/${aula.id}`, {
+        method: 'PUT',
+        headers: { authorization: `Bearer ${adminSession.accessToken}`, 'content-type': 'application/json', 'idempotency-key': randomUUID() },
+        body: JSON.stringify({ layoutJson: layoutSinProyector, confirmUnassign: [] }),
+      }),
+      { params: { id: String(aula.id) } },
+    );
+    const payload = await cuerpo(response);
+    assert.equal(response.status, 409, JSON.stringify(payload));
+    assert.equal(payload.error?.code, 'LAYOUT_IMPACT_MISMATCH');
+    const ids = ((payload.error?.details as any)?.equiposDesasignados ?? []).map((eq: any) => eq.id);
+    assert.deepEqual(ids, [proyector.id]);
+
+    const proyectorSinTocar = await prisma.equipo.findUniqueOrThrow({ where: { id: proyector.id } });
+    assert.equal(proyectorSinTocar.aulaId, aula.id);
+  } finally {
+    await prisma.equipo.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.tipoEquipo.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.aula.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.authCredential.deleteMany({ where: { userId: admin.id } });
+    await prisma.usuario.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.tenant.delete({ where: { id: tenant.id } });
   }
 });
