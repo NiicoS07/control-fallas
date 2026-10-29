@@ -117,10 +117,7 @@ export default function MapaPisos() {
       case "EN_REPARACION":
         return ["Equipos en reparación"];
       case "REPARADO":
-        // Ya no es un paso del flujo normal (el ticket deja el equipo
-        // directo en OK al resolverlo): si aparece es porque se asignó a
-        // mano o es un dato anterior a ese cambio.
-        return ["Equipos marcados como reparados a mano"];
+        return ["Equipos reparados (pendiente cierre de ticket)"];
       case "DADO_BAJA":
         return ["Equipos dados de baja"];
       case "INACTIVO":

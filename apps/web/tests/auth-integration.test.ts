@@ -1064,8 +1064,11 @@ test('remaining ticket producers emit the exact aggregate multiset and reject cr
       ].sort());
 
     assert.equal((await closeTicket(request(`/api/tickets/${close.id}/close`, 'POST', { comentario: 'Done' }), { params: { id: String(close.id) } })).status, 200);
-    assert.deepEqual(await aggregateMultiset(close.id), ['TICKET:closed:v2']);
-    assert.equal((await prisma.equipo.findUniqueOrThrow({ where: { id: closeEquipment.id } })).version, 1);
+    // close normalizes every REPARADO equipo of the ticket back to OK, in the
+    // same transaction: closeEquipment started in REPARADO (set up above) and
+    // must bump version/emit here. The item itself is not touched by close.
+    assert.deepEqual(await aggregateMultiset(close.id), ['EQUIPMENT:status:v2', 'TICKET:closed:v2']);
+    assert.equal((await prisma.equipo.findUniqueOrThrow({ where: { id: closeEquipment.id } })).version, 2);
     assert.equal((await prisma.ticketEquipoItem.findUniqueOrThrow({ where: { id: closeItem.id } })).version, 1);
 
     assert.equal((await reopenTicket(request(`/api/tickets/${reopen.id}/reabrir`, 'POST', {
@@ -2890,10 +2893,10 @@ test('equipos/[id]/detalle repairs counter rises on mark_resolved, independent o
       body: JSON.stringify({ action: 'mark_resolved', notasTecnico: 'Fixed' }),
     }), { params: { id: String(item.id) } });
     assert.equal(resolve.status, 200);
-    // mark_resolved normalizes the equipo straight to OK (ticket.close no
-    // longer touches it); the repairs tile must not depend on the equipo
-    // ever sitting in the transient 'REPARADO' estadoTecnico.
-    assert.equal((await prisma.equipo.findUniqueOrThrow({ where: { id: equipment.id } })).estadoTecnico, 'OK');
+    // mark_resolved leaves the equipo in the transient 'REPARADO' (ticket.close
+    // is what normalizes it to OK); the repairs tile counts by the Item's
+    // estado, so it must not depend on which estadoTecnico the equipo is in.
+    assert.equal((await prisma.equipo.findUniqueOrThrow({ where: { id: equipment.id } })).estadoTecnico, 'REPARADO');
 
     const after = await (await equipmentDetail(detailRequest(), { params: { id: String(equipment.id) } })).json();
     assert.equal(after.data.statistics.repairs, 1);
