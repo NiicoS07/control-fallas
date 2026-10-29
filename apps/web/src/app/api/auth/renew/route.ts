@@ -127,30 +127,47 @@ export async function POST(request: NextRequest) {
         // que corresponda a este principal, y es la señal a vigilar si se
         // quiere detectar uso de una sesión robada mucho después de su
         // vencimiento. Cubre tanto CREDENCIAL DE SALA como USER (admin y
-        // soporte, p.ej. desde el celular).
+        // soporte, p.ej. desde el celular) con tenant real.
+        //
+        // SUPERADMIN (el unico USER con tenantId null) es un caso aparte:
+        // AuditLog.tenantId no es nullable, y 'tenant_default' NO es una fila
+        // neutra de compatibilidad — es el tenant real de INACAP (sembrado
+        // por la migracion de fundacion multi-tenant). Escribir ahi la
+        // renovacion de un SUPERADMIN filtraria su email y su actividad al
+        // GET /api/auditoria de cualquier ADMIN de ese tenant (hallazgo de
+        // seguridad en la revision de fbe6d29). PlatformAuditLog tampoco
+        // sirve: su tenantId tampoco es nullable, mismo problema. Hasta que
+        // exista una tabla de auditoria de plataforma sin esa restriccion
+        // (fuera de este alcance: requiere migracion), un SUPERADMIN que
+        // renueva con gracia solo queda en un log de servidor estructurado,
+        // nunca en una tabla visible por tenant.
         if (renewedFromExpiredToken) {
-          const name = principalName(principal);
-          await tx.auditLog.create({
-            data: {
-              // SUPERADMIN (unico USER con tenantId null) no tiene un tenant
-              // propio: AuditLog.tenantId no es nullable, asi que cae en la
-              // misma fila de compatibilidad ('tenant_default', sembrada por
-              // la migracion de fundacion multi-tenant) que usan los
-              // registros de auditoria sin tenant explicito en otras rutas.
-              tenantId: principal.tenantId ?? 'tenant_default',
-              accion: 'AUTH_RENEW_EXPIRED_GRACE',
-              entidad: principal.kind === 'USER' ? 'Usuario' : 'CredencialDocente',
-              entidadId: principal.id,
-              usuarioId: principal.id,
-              usuarioNombre: name,
-              usuarioTipo: principal.kind === 'USER' ? principal.role : 'DESKTOP_CREDENTIAL',
-              descripcion: `${principal.kind === 'USER' ? 'Usuario' : 'Credencial'} ${name} renovó sesión con token vencido dentro de la ventana de gracia`,
-              metadata: {
-                sessionId: principal.sessionId,
-                tokenExpiredAt: principal.expiresAt.toISOString(),
+          if (principal.tenantId) {
+            const name = principalName(principal);
+            await tx.auditLog.create({
+              data: {
+                tenantId: principal.tenantId,
+                accion: 'AUTH_RENEW_EXPIRED_GRACE',
+                entidad: principal.kind === 'USER' ? 'Usuario' : 'CredencialDocente',
+                entidadId: principal.id,
+                usuarioId: principal.id,
+                usuarioNombre: name,
+                usuarioTipo: principal.kind === 'USER' ? principal.role : 'DESKTOP_CREDENTIAL',
+                descripcion: `${principal.kind === 'USER' ? 'Usuario' : 'Credencial'} ${name} renovó sesión con token vencido dentro de la ventana de gracia`,
+                metadata: {
+                  sessionId: principal.sessionId,
+                  tokenExpiredAt: principal.expiresAt.toISOString(),
+                },
               },
-            },
-          });
+            });
+          } else {
+            console.warn('[auth/renew] AUTH_RENEW_EXPIRED_GRACE (SUPERADMIN, sin tabla de auditoria por tenant)', {
+              principalId: principal.id,
+              usuarioTipo: principal.role,
+              sessionId: principal.sessionId,
+              tokenExpiredAt: principal.expiresAt.toISOString(),
+            });
+          }
         }
         return successOutcome({ session }, context.meta);
       },

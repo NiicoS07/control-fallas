@@ -18,6 +18,7 @@ import { DESKTOP_RENEW_GRACE_SECONDS, USER_RENEW_GRACE_SECONDS, issueAccessSessi
 import { hashPassword } from '../src/lib/auth/password';
 import { prisma } from '../src/lib/prisma';
 import { POST as renewRoute } from '../src/app/api/auth/renew/route';
+import { GET as auditoriaRoute } from '../src/app/api/auditoria/route';
 
 function authSecret(): string {
   const secret = process.env.NEXTAUTH_SECRET;
@@ -389,12 +390,17 @@ test('renew de USER (admin/soporte): ventana de gracia de 14 dias, borde exacto,
   }
 });
 
-test('renew de SUPERADMIN (sin tenant) vencido dentro de la ventana de USER: la gracia no depende de un tenant', async () => {
+test('renew de SUPERADMIN (sin tenant) vencido dentro de la ventana de USER: la gracia no depende de un tenant, y NO escribe en AuditLog', async () => {
   // SUPERADMIN es el unico principal USER con tenantId null. El renew debe
   // seguir aceptandolo dentro de la ventana de gracia sin tocar ningun
-  // chequeo de tenant (assertTenantAccessible nunca se llama para el), y el
-  // registro de auditoria de la renovacion con token vencido debe poder
-  // escribirse igual (cae en la fila de compatibilidad 'tenant_default').
+  // chequeo de tenant (assertTenantAccessible nunca se llama para el).
+  //
+  // Lo que YA NO debe pasar (hallazgo de seguridad en la revision de
+  // fbe6d29): el registro de AUTH_RENEW_EXPIRED_GRACE NO debe caer en
+  // ninguna fila de AuditLog, porque 'tenant_default' no es neutro — es el
+  // tenant real de INACAP, y cualquier fila ahi es visible por su ADMIN via
+  // GET /api/auditoria. El test de la fuga (con el repro completo del ADMIN
+  // consultando su propia auditoria) esta mas abajo.
   const suffix = `renew-superadmin-${Date.now()}-${process.pid}`;
   const user = await prisma.usuario.create({
     data: {
@@ -413,20 +419,112 @@ test('renew de SUPERADMIN (sin tenant) vencido dentro de la ventana de USER: la 
     const body = await response.json();
     assert.ok(body.data.session.accessToken);
 
-    const graceLog = await prisma.auditLog.findFirstOrThrow({
+    const graceLogCount = await prisma.auditLog.count({
       where: { accion: 'AUTH_RENEW_EXPIRED_GRACE', entidadId: user.id },
     });
-    assert.equal(graceLog.tenantId, 'tenant_default');
-    assert.equal(graceLog.entidad, 'Usuario');
-    assert.equal(graceLog.usuarioTipo, RolUsuario.SUPERADMIN);
-    const metadata = graceLog.metadata as Record<string, unknown>;
-    assert.equal(JSON.stringify(metadata).includes(expired.accessToken), false);
+    assert.equal(graceLogCount, 0, 'la renovacion con gracia de un SUPERADMIN no debe crear ninguna fila de AuditLog');
+    // Tampoco en NINGUN tenant: comprobacion mas amplia, no solo scoped a
+    // este entidadId, para descartar que haya caido en otro lado por error.
+    const anyLogForThisSuperadmin = await prisma.auditLog.count({
+      where: { accion: 'AUTH_RENEW_EXPIRED_GRACE', usuarioId: user.id },
+    });
+    assert.equal(anyLogForThisSuperadmin, 0);
   } finally {
     await prisma.idempotencyRecord.deleteMany({ where: { principalId: user.id } });
     await prisma.sessionRevocation.deleteMany({ where: { principalId: user.id } });
     await prisma.authRateLimit.deleteMany({ where: { routeId: 'auth.renew' } });
     await prisma.auditLog.deleteMany({ where: { entidadId: user.id } });
     await prisma.usuario.delete({ where: { id: user.id } });
+  }
+});
+
+test('GET /api/auditoria: el ADMIN de tenant_default NO ve la renovacion con gracia de un SUPERADMIN (fuga cerrada), pero SI ve la de su propio USER/DESKTOP_CREDENTIAL', async () => {
+  // Repro exacto de la revision de fbe6d29, hallazgo 1: antes de este
+  // fixup, el fallback `principal.tenantId ?? 'tenant_default'` del audit
+  // log de renew hacia que la renovacion de un SUPERADMIN apareciera en el
+  // GET /api/auditoria de CUALQUIER ADMIN de 'tenant_default' (el tenant
+  // real de INACAP, sembrado por la migracion de fundacion multi-tenant),
+  // con su email y su actividad. Este test prueba que la fuga esta cerrada
+  // Y que el mecanismo de auditoria sigue funcionando con normalidad para
+  // principales con tenant real (USER y DESKTOP_CREDENTIAL) en ese mismo
+  // tenant — no es que se rompio la auditoria para todos, solo se cerro el
+  // hueco de SUPERADMIN.
+  const suffix = `renew-auditoria-leak-${Date.now()}-${process.pid}`;
+  const superadmin = await prisma.usuario.create({
+    data: {
+      tenantId: null, email: `super-leak-${suffix}@example.test`, nombre: 'Super leak', rut: `SL-${suffix}`,
+      telefono: '000', rol: RolUsuario.SUPERADMIN, activo: true, accountState: UserAccountState.ACTIVE, emailVerificado: true,
+      authCredential: { create: { passwordHash: await hashPassword('Password1!') } },
+    },
+  });
+  const tenant = await prisma.tenant.findUniqueOrThrow({ where: { id: 'tenant_default' } });
+  const admin = await prisma.usuario.create({
+    data: {
+      tenantId: tenant.id, email: `admin-leak-${suffix}@example.test`, nombre: 'Admin tenant default', rut: `AL-${suffix}`,
+      telefono: '000', rol: RolUsuario.ADMIN, activo: true, accountState: UserAccountState.ACTIVE, emailVerificado: true,
+      authCredential: { create: { passwordHash: await hashPassword('Password1!') } },
+    },
+  });
+  const credential = await prisma.credencialDocente.create({
+    data: { tenantId: tenant.id, username: `desk-leak-${suffix}`, passwordHash: 'not-used', activo: true },
+  });
+  try {
+    // 1) El SUPERADMIN renueva con un token vencido dentro de la ventana de
+    // gracia: igual que antes, se acepta (200), pero ya no deja fila en
+    // AuditLog (ver el test anterior).
+    const expiredSuperadmin = await issueUserTokenWithAge({
+      userId: superadmin.id, tenantId: null, tenantAccessEpoch: null,
+      authEpoch: superadmin.authEpoch, role: superadmin.rol, email: superadmin.email, maxAgeSeconds: -(24 * 60 * 60),
+    });
+    const superadminResponse = await renewRoute(renewRequest(expiredSuperadmin.accessToken));
+    assert.equal(superadminResponse.status, 200);
+
+    // 2) Un DESKTOP_CREDENTIAL de ESE MISMO tenant tambien renueva con
+    // gracia: control positivo, debe seguir quedando auditado como siempre.
+    const expiredCredential = await issueDesktopTokenWithAge({
+      credentialId: credential.id, tenantId: tenant.id, tenantAccessEpoch: tenant.accessEpoch,
+      authEpoch: credential.authEpoch, username: credential.username, maxAgeSeconds: -(24 * 60 * 60),
+    });
+    const credentialResponse = await renewRoute(renewRequest(expiredCredential.accessToken));
+    assert.equal(credentialResponse.status, 200);
+
+    // 3) El ADMIN de tenant_default consulta SU PROPIA auditoria (lo que ya
+    // hace hoy en produccion, scoped a su propio tenantId).
+    const adminSession = await issueAccessSession({
+      kind: 'USER', id: admin.id, tenantId: tenant.id, tenantAccessEpoch: tenant.accessEpoch,
+      role: admin.rol, authEpoch: admin.authEpoch, email: admin.email,
+    });
+    const auditoriaRequest = new NextRequest(
+      'http://localhost/api/auditoria?accion=AUTH_RENEW_EXPIRED_GRACE&limite=100',
+      { headers: { authorization: `Bearer ${adminSession.accessToken}` } },
+    );
+    const auditoriaResponse = await auditoriaRoute(auditoriaRequest);
+    assert.equal(auditoriaResponse.status, 200);
+    const auditoriaBody = await auditoriaResponse.json();
+    const logs = auditoriaBody.data.logs as Array<Record<string, unknown>>;
+
+    // La fuga esta cerrada: ninguna fila corresponde al SUPERADMIN.
+    const leaked = logs.some((log) => log.entidadId === superadmin.id || log.usuarioId === superadmin.id);
+    assert.equal(leaked, false, 'el ADMIN de tenant_default no debe ver la renovacion con gracia del SUPERADMIN');
+    assert.ok(
+      !JSON.stringify(logs).includes(superadmin.email),
+      'el email del SUPERADMIN no debe aparecer en la auditoria que ve el ADMIN de otro tenant',
+    );
+
+    // Control positivo: la renovacion del DESKTOP_CREDENTIAL de su PROPIO
+    // tenant si debe aparecer — la auditoria sigue funcionando con
+    // normalidad para principales con tenant real.
+    const credentialLog = logs.find((log) => log.entidadId === credential.id);
+    assert.ok(credentialLog, 'la renovacion con gracia de la credencial del propio tenant debe seguir auditada');
+    assert.equal(credentialLog!.usuarioTipo, 'DESKTOP_CREDENTIAL');
+  } finally {
+    await prisma.idempotencyRecord.deleteMany({ where: { principalId: { in: [superadmin.id, admin.id, credential.id] } } });
+    await prisma.sessionRevocation.deleteMany({ where: { principalId: { in: [superadmin.id, admin.id, credential.id] } } });
+    await prisma.authRateLimit.deleteMany({ where: { routeId: 'auth.renew' } });
+    await prisma.auditLog.deleteMany({ where: { entidadId: { in: [superadmin.id, admin.id, credential.id] } } });
+    await prisma.credencialDocente.delete({ where: { id: credential.id } });
+    await prisma.usuario.delete({ where: { id: superadmin.id } });
+    await prisma.usuario.delete({ where: { id: admin.id } });
   }
 });
 
