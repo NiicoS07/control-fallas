@@ -5,6 +5,7 @@ const test = require('node:test');
 
 const { toRendererError, IpcInvokeError } = require('../src/renderer/lib/ipc.ts');
 const { describirErrorCrearTicket, estadoTicketLabel } = require('../src/renderer/lib/ticketCreateErrors.ts');
+const { describirErrorLaboratorio } = require('../src/renderer/lib/labDetailErrors.ts');
 
 const root = path.resolve(__dirname, '..');
 
@@ -75,4 +76,23 @@ test('estadoTicketLabel traduce los tres estados activos y deja pasar uno descon
   assert.equal(estadoTicketLabel('EN_REVISION'), 'En revisión');
   assert.equal(estadoTicketLabel('REPARADO'), 'Reparado');
   assert.equal(estadoTicketLabel('ALGO_NUEVO'), 'ALGO_NUEVO');
+});
+
+// Ticket "layout-guardado-no-desasigna": una credencial de sala sin ningun
+// equipo con espacio (sin equipo, o el equipo quedo sin laboratorio/aula) ya
+// no muestra el FORBIDDEN crudo del servidor.
+test('describirErrorCrearTicket: CREDENCIAL_SIN_EQUIPO muestra el mensaje claro, no el codigo crudo', () => {
+  const resultado = describirErrorCrearTicket({ code: 'CREDENCIAL_SIN_EQUIPO' });
+  assert.equal(resultado.mensaje, 'Esta sala no tiene un equipo asignado. Avisa al administrador.');
+  assert.equal(resultado.conflictos, undefined);
+});
+
+test('describirErrorLaboratorio: CREDENCIAL_SIN_EQUIPO tiene su propio mensaje', () => {
+  assert.equal(describirErrorLaboratorio('CREDENCIAL_SIN_EQUIPO'), 'Esta sala no tiene un equipo asignado. Avisa al administrador.');
+});
+
+test('describirErrorLaboratorio: cualquier otro codigo (FORBIDDEN real, NOT_FOUND, etc.) mantiene un texto generico con el codigo visible', () => {
+  assert.equal(describirErrorLaboratorio('FORBIDDEN'), 'No se pudo cargar el laboratorio (FORBIDDEN)');
+  assert.equal(describirErrorLaboratorio('NOT_FOUND'), 'No se pudo cargar el laboratorio (NOT_FOUND)');
+  assert.equal(describirErrorLaboratorio(undefined), 'No se pudo cargar el laboratorio.');
 });

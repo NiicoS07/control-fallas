@@ -993,6 +993,10 @@ export default function AsignarEquiposPage() {
 
   const totalSlots = grid.flat().filter((s) => s.type !== "PASILLO" && s.type !== "BLOQUEADO").length;
   const slotsOcupados = grid.flat().filter((s) => s.equipoId).length;
+  // Advertencia barata (item 5 del ticket layout-guardado-no-desasigna): si
+  // ningun equipo del laboratorio porta una credencial de sala, el escritorio
+  // de esa sala no podra reportar fallas hasta que se asigne una.
+  const sinCredencialDeSala = slotsOcupados > 0 && !grid.flat().some((s) => s.equipo?.credencialDocenteId);
 
   return (
     <div className="flex flex-col min-h-screen bg-gray-50 dark:bg-zinc-950">
@@ -1060,6 +1064,18 @@ export default function AsignarEquiposPage() {
               <div>
                 <p className="text-sm font-semibold">Movimiento bloqueado</p>
                 <p className="text-sm mt-1">{bloqueoTickets.mensaje || "Hay tickets abiertos en este laboratorio. Cierra o mueve los tickets antes de reorganizar los equipos."}</p>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {sinCredencialDeSala && (
+          <div className="mb-6 bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-4 shadow-sm">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-amber-600 mt-0.5" />
+              <div>
+                <p className="text-sm font-semibold">Sin credencial de sala asignada</p>
+                <p className="text-sm mt-1">Ningún equipo de este laboratorio tiene una credencial de sala. El escritorio no podrá reportar fallas hasta que se asigne una.</p>
               </div>
             </div>
           </div>
@@ -1780,6 +1796,25 @@ export default function AsignarEquiposPage() {
                   </p>
                 </div>
               </div>
+
+              {(() => {
+                const equiposAQuitar = grid.flat().filter((s) => s.equipo && s.equipoId).map((s) => s.equipo!);
+                if (equiposAQuitar.length === 0) return null;
+                return (
+                  <ul className="max-h-40 overflow-y-auto divide-y divide-gray-100 dark:divide-zinc-800 text-sm">
+                    {equiposAQuitar.map((equipo) => (
+                      <li key={equipo.id} className="py-2 flex flex-wrap items-center justify-between gap-2">
+                        <span>{equipo.tipo?.nombre}{equipo.codigoQR ? ` · ${equipo.codigoQR}` : ""}</span>
+                        {equipo.credencialDocenteId && (
+                          <span className="text-xs text-red-700 bg-red-50 border border-red-200 rounded px-2 py-0.5">
+                            La credencial {equipo.credencialDocente?.username ?? equipo.credencialDocenteId} dejará de poder reportar fallas
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                );
+              })()}
 
               <label className="flex items-start gap-2 text-sm text-gray-800 dark:text-gray-200">
                 <input

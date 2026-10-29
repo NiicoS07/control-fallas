@@ -57,6 +57,11 @@ export type ErrorCode =
   | 'ONBOARDING_VERSION_CONFLICT'
   | 'PRIMARY_ADMIN_REQUIRED'
   | 'USER_VERSION_CONFLICT'
+  // Una credencial de sala sin ningun equipo propio asignado a un espacio
+  // (el equipo quedo sin laboratorio/aula, o no tiene equipo) no es lo mismo
+  // que pedir el espacio de otra credencial: el escritorio debe mostrar un
+  // mensaje propio ("avisa al administrador"), no el FORBIDDEN generico.
+  | 'CREDENCIAL_SIN_EQUIPO'
   | 'INTERNAL_ERROR';
 
 export class ApiError extends Error {

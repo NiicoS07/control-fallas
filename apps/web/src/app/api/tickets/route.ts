@@ -132,7 +132,14 @@ export async function POST(req: NextRequest) {
         // reports failures for the whole space (lab/aula), not just its own
         // equipo.
         const ownSpace = ownEquipo ? spaceRefOf(ownEquipo) : null;
-        if (!ownSpace || equipment.some((item) => !sameSpace(spaceRefOf(item), ownSpace))) {
+        // Sin espacio propio (sin equipo, o el equipo quedo sin
+        // laboratorio/aula) no es "reporto equipos de otro espacio": es una
+        // credencial huerfana, y el escritorio necesita distinguirla del
+        // FORBIDDEN real para no mostrar un mensaje generico.
+        if (!ownSpace) {
+          throw new ApiError(403, 'CREDENCIAL_SIN_EQUIPO', 'Esta sala no tiene un equipo asignado. Avisa al administrador.');
+        }
+        if (equipment.some((item) => !sameSpace(spaceRefOf(item), ownSpace))) {
           throw new ApiError(403, 'FORBIDDEN', 'Solo puedes reportar equipos del espacio asignado a tu credencial');
         }
         // `equipoId: { in: ids }` ya viene acotado por tenant y, por la
