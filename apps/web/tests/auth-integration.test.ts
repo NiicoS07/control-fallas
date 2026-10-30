@@ -726,6 +726,210 @@ test('ticket.item.update emits an ordered item/equipment event pair and rejects 
   }
 });
 
+test('ticket.close normalizes every REPARADO equipo together, driven end-to-end through report/start_repair/mark_resolved/close (1 and 3 equipos)', async () => {
+  const suffix = `multi-repair-${Date.now()}-${process.pid}`;
+  const tenant = await prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: suffix, nombre: suffix } });
+  const admin = await prisma.usuario.create({ data: {
+    tenantId: tenant.id, email: `multi-admin-${suffix}@example.test`, nombre: 'Multi admin', rut: `MULTI-${suffix}`,
+    telefono: '70', rol: RolUsuario.ADMIN, activo: true, accountState: UserAccountState.ACTIVE, emailVerificado: true,
+    authCredential: { create: { passwordHash: 'integration-not-used' } },
+  } });
+  const type = await prisma.tipoEquipo.create({ data: { tenantId: tenant.id, nombre: `Multi type ${suffix}` } });
+  const credential = await prisma.credencialDocente.create({ data: {
+    tenantId: tenant.id, username: `multi-cred-${suffix}`, passwordHash: 'integration-not-used', descripcion: 'Multi lab',
+  } });
+  const lab = await prisma.laboratorio.create({ data: { tenantId: tenant.id, nombre: `Multi lab ${suffix}` } });
+  const [anchor, second, third, solo] = await Promise.all([
+    prisma.equipo.create({ data: { tenantId: tenant.id, tipoId: type.id, codigoQR: `ANCHOR-${suffix}`, credencialDocenteId: credential.id, laboratorioId: lab.id } }),
+    prisma.equipo.create({ data: { tenantId: tenant.id, tipoId: type.id, codigoQR: `SECOND-${suffix}`, laboratorioId: lab.id } }),
+    prisma.equipo.create({ data: { tenantId: tenant.id, tipoId: type.id, codigoQR: `THIRD-${suffix}`, laboratorioId: lab.id } }),
+    prisma.equipo.create({ data: { tenantId: tenant.id, tipoId: type.id, codigoQR: `SOLO-${suffix}`, laboratorioId: lab.id } }),
+  ]);
+  const credentialSession = await issueAccessSession({
+    kind: 'DESKTOP_CREDENTIAL', id: credential.id, tenantId: tenant.id, tenantAccessEpoch: 0, role: 'DESKTOP_CREDENTIAL',
+    authEpoch: credential.authEpoch, username: credential.username,
+  });
+  const adminSession = await issueAccessSession({ kind: 'USER', id: admin.id, tenantId: tenant.id, tenantAccessEpoch: 0, role: admin.rol, authEpoch: admin.authEpoch, email: admin.email });
+  const credRequest = (path: string, body: unknown) => new NextRequest(`http://localhost${path}`, {
+    method: 'POST', headers: { authorization: `Bearer ${credentialSession.accessToken}`, 'content-type': 'application/json', 'idempotency-key': randomUUID() }, body: JSON.stringify(body),
+  });
+  const adminRequest = (path: string, method: string, body: unknown) => new NextRequest(`http://localhost${path}`, {
+    method, headers: { authorization: `Bearer ${adminSession.accessToken}`, 'content-type': 'application/json', 'idempotency-key': randomUUID() }, body: JSON.stringify(body),
+  });
+
+  let ticketId: number | undefined;
+  let soloTicketId: number | undefined;
+  try {
+    // ---- 3 equipos, reportados juntos: reparar de a uno (ver REPARADO en cada uno sin tocar los demas), cerrar y ver todos en OK ----
+    const createResponse = await createTicket(credRequest('/api/tickets', {
+      equipos: [anchor, second, third].map((eq) => ({ equipoId: eq.id, descripcion: `Falla ${eq.codigoQR}` })),
+      titulo: 'Multi equipo', tipo: 'FALLA',
+    }));
+    assert.equal(createResponse.status, 201);
+    ticketId = (await createResponse.json()).data.id;
+    const items = await prisma.ticketEquipoItem.findMany({ where: { tenantId: tenant.id, ticketId } });
+    assert.equal(items.length, 3);
+    const itemFor = (equipoId: number) => items.find((item) => item.equipoId === equipoId)!;
+
+    for (const eq of [anchor, second, third]) {
+      const item = itemFor(eq.id);
+      assert.equal((await updateTicketItem(adminRequest(`/api/tickets/items/${item.id}`, 'PATCH', { action: 'start_repair', qrCode: eq.codigoQR }), { params: { id: String(item.id) } })).status, 200);
+      assert.equal((await prisma.equipo.findUniqueOrThrow({ where: { id: eq.id } })).estadoTecnico, 'EN_REPARACION');
+      assert.equal((await updateTicketItem(adminRequest(`/api/tickets/items/${item.id}`, 'PATCH', { action: 'mark_resolved', notasTecnico: `Fixed ${eq.codigoQR}` }), { params: { id: String(item.id) } })).status, 200);
+      assert.equal((await prisma.equipo.findUniqueOrThrow({ where: { id: eq.id } })).estadoTecnico, 'REPARADO');
+      // Reparar un equipo no debe tocar a los demas que siguen en curso o ya reparados.
+      for (const other of [anchor, second, third].filter((candidate) => candidate.id !== eq.id)) {
+        const otherState = (await prisma.equipo.findUniqueOrThrow({ where: { id: other.id } })).estadoTecnico;
+        assert.notEqual(otherState, 'OK', `${other.codigoQR} no debe normalizarse antes del cierre`);
+      }
+    }
+    assert.equal((await prisma.ticket.findUniqueOrThrow({ where: { id: ticketId } })).estado, 'REPARADO');
+
+    const closeResponse = await closeTicket(adminRequest(`/api/tickets/${ticketId}/close`, 'POST', { comentario: 'Listo' }), { params: { id: String(ticketId) } });
+    assert.equal(closeResponse.status, 200);
+    for (const eq of [anchor, second, third]) {
+      assert.equal((await prisma.equipo.findUniqueOrThrow({ where: { id: eq.id } })).estadoTecnico, 'OK');
+    }
+    const closeEvent = await prisma.domainEvent.findFirstOrThrow({ where: { tenantId: tenant.id, aggregateType: 'TICKET', aggregateId: String(ticketId), changeKinds: { has: 'closed' } } });
+    const closeCommandEvents = await prisma.domainEvent.findMany({ where: { tenantId: tenant.id, correlationId: closeEvent.correlationId } });
+    // Los 3 equipos pasan a OK juntos, en la misma transaccion del cierre: un EquipmentChanged por equipo, mas el TicketChanged.
+    assert.deepEqual(closeCommandEvents.map((event) => `${event.aggregateType}:${event.changeKinds.join('+')}`).sort(), [
+      'EQUIPMENT:status', 'EQUIPMENT:status', 'EQUIPMENT:status', 'TICKET:closed',
+    ]);
+    assert.deepEqual(
+      closeCommandEvents.filter((event) => event.aggregateType === 'EQUIPMENT').map((event) => event.aggregateId).sort(),
+      [anchor, second, third].map((eq) => String(eq.id)).sort(),
+    );
+    const closeHistory = await prisma.historialEquipo.findMany({ where: { tenantId: tenant.id, equipoId: { in: [anchor.id, second.id, third.id] }, detalle: `Ticket #${ticketId} cerrado` } });
+    assert.equal(closeHistory.length, 3);
+    assert.ok(closeHistory.every((row) => row.estadoTecnicoAnterior === 'REPARADO' && row.estadoTecnicoNuevo === 'OK'));
+
+    // ---- 1 equipo, el mismo camino real ----
+    const soloCreateResponse = await createTicket(credRequest('/api/tickets', {
+      equipos: [{ equipoId: solo.id, descripcion: `Falla ${solo.codigoQR}` }], titulo: 'Solo equipo', tipo: 'FALLA',
+    }));
+    assert.equal(soloCreateResponse.status, 201);
+    soloTicketId = (await soloCreateResponse.json()).data.id;
+    const soloItem = await prisma.ticketEquipoItem.findFirstOrThrow({ where: { tenantId: tenant.id, ticketId: soloTicketId } });
+    assert.equal((await updateTicketItem(adminRequest(`/api/tickets/items/${soloItem.id}`, 'PATCH', { action: 'start_repair', qrCode: solo.codigoQR }), { params: { id: String(soloItem.id) } })).status, 200);
+    assert.equal((await updateTicketItem(adminRequest(`/api/tickets/items/${soloItem.id}`, 'PATCH', { action: 'mark_resolved', notasTecnico: 'Fixed solo' }), { params: { id: String(soloItem.id) } })).status, 200);
+    assert.equal((await prisma.equipo.findUniqueOrThrow({ where: { id: solo.id } })).estadoTecnico, 'REPARADO');
+    assert.equal((await prisma.ticket.findUniqueOrThrow({ where: { id: soloTicketId } })).estado, 'REPARADO');
+    assert.equal((await closeTicket(adminRequest(`/api/tickets/${soloTicketId}/close`, 'POST', {}), { params: { id: String(soloTicketId) } })).status, 200);
+    assert.equal((await prisma.equipo.findUniqueOrThrow({ where: { id: solo.id } })).estadoTecnico, 'OK');
+    const soloCloseEvent = await prisma.domainEvent.findFirstOrThrow({ where: { tenantId: tenant.id, aggregateType: 'TICKET', aggregateId: String(soloTicketId), changeKinds: { has: 'closed' } } });
+    const soloCommandEvents = await prisma.domainEvent.findMany({ where: { tenantId: tenant.id, correlationId: soloCloseEvent.correlationId } });
+    assert.deepEqual(soloCommandEvents.map((event) => `${event.aggregateType}:${event.changeKinds.join('+')}`).sort(), ['EQUIPMENT:status', 'TICKET:closed']);
+  } finally {
+    await prisma.eventDelivery.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.domainEvent.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.auditLog.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.idempotencyRecord.deleteMany({ where: { principalId: { in: [admin.id, credential.id] } } });
+    await prisma.comentarioTicket.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.ticketEquipoItem.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.ticket.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.historialEquipo.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.equipo.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.laboratorio.delete({ where: { id: lab.id } });
+    await prisma.credencialDocente.delete({ where: { id: credential.id } });
+    await prisma.tipoEquipo.delete({ where: { id: type.id } });
+    await prisma.usuario.delete({ where: { id: admin.id } });
+    await prisma.tenant.delete({ where: { id: tenant.id } });
+  }
+});
+
+test('ticket.close salta un equipo modificado externamente a OK (no lo toca, no falla); mark_resolved no retrocede un equipo ya en OK', async () => {
+  const suffix = `repair-skip-${Date.now()}-${process.pid}`;
+  const tenant = await prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: suffix, nombre: suffix } });
+  const admin = await prisma.usuario.create({ data: {
+    tenantId: tenant.id, email: `skip-admin-${suffix}@example.test`, nombre: 'Skip admin', rut: `SKIP-${suffix}`,
+    telefono: '71', rol: RolUsuario.ADMIN, activo: true, accountState: UserAccountState.ACTIVE, emailVerificado: true,
+    authCredential: { create: { passwordHash: 'integration-not-used' } },
+  } });
+  const type = await prisma.tipoEquipo.create({ data: { tenantId: tenant.id, nombre: `Skip type ${suffix}` } });
+  const adminSession = await issueAccessSession({ kind: 'USER', id: admin.id, tenantId: tenant.id, tenantAccessEpoch: 0, role: admin.rol, authEpoch: admin.authEpoch, email: admin.email });
+  const adminRequest = (path: string, method: string, body: unknown) => new NextRequest(`http://localhost${path}`, {
+    method, headers: { authorization: `Bearer ${adminSession.accessToken}`, 'content-type': 'application/json', 'idempotency-key': randomUUID() }, body: JSON.stringify(body),
+  });
+
+  // ---- Parte A: close salta un equipo que otra via dejo en OK antes del cierre ----
+  const equipoA = await prisma.equipo.create({ data: { tenantId: tenant.id, tipoId: type.id, codigoQR: `SKIP-A-${suffix}`, estadoTecnico: 'EN_REPARACION' } });
+  const equipoB = await prisma.equipo.create({ data: { tenantId: tenant.id, tipoId: type.id, codigoQR: `SKIP-B-${suffix}`, estadoTecnico: 'EN_REPARACION' } });
+  const ticket = await prisma.ticket.create({ data: { tenantId: tenant.id, titulo: 'Skip close', estado: 'EN_REVISION' } });
+  const [itemA, itemB] = await Promise.all([
+    prisma.ticketEquipoItem.create({ data: { tenantId: tenant.id, ticketId: ticket.id, equipoId: equipoA.id, descripcionFalla: 'A', estado: 'EN_REVISION' } }),
+    prisma.ticketEquipoItem.create({ data: { tenantId: tenant.id, ticketId: ticket.id, equipoId: equipoB.id, descripcionFalla: 'B', estado: 'EN_REVISION' } }),
+  ]);
+  // ---- Parte B: mark_resolved no debe retroceder un equipo que ya esta en OK por otra via ----
+  const equipoC = await prisma.equipo.create({ data: { tenantId: tenant.id, tipoId: type.id, codigoQR: `SKIP-C-${suffix}`, estadoTecnico: 'EN_REPARACION' } });
+  const ticketC = await prisma.ticket.create({ data: { tenantId: tenant.id, titulo: 'No regression', estado: 'EN_REVISION' } });
+  const itemC = await prisma.ticketEquipoItem.create({ data: { tenantId: tenant.id, ticketId: ticketC.id, equipoId: equipoC.id, descripcionFalla: 'C', estado: 'EN_REVISION' } });
+
+  try {
+    // Parte A: ambos items se resuelven por la ruta real; A y B quedan en REPARADO, el ticket pasa a REPARADO.
+    assert.equal((await updateTicketItem(adminRequest(`/api/tickets/items/${itemA.id}`, 'PATCH', { action: 'mark_resolved', notasTecnico: 'Fixed A' }), { params: { id: String(itemA.id) } })).status, 200);
+    assert.equal((await prisma.equipo.findUniqueOrThrow({ where: { id: equipoA.id } })).estadoTecnico, 'REPARADO');
+    assert.equal((await prisma.ticket.findUniqueOrThrow({ where: { id: ticket.id } })).estado, 'EN_REVISION', 'el ticket no pasa a REPARADO hasta que el ultimo item se resuelva');
+    assert.equal((await updateTicketItem(adminRequest(`/api/tickets/items/${itemB.id}`, 'PATCH', { action: 'mark_resolved', notasTecnico: 'Fixed B' }), { params: { id: String(itemB.id) } })).status, 200);
+    assert.equal((await prisma.equipo.findUniqueOrThrow({ where: { id: equipoB.id } })).estadoTecnico, 'REPARADO');
+    assert.equal((await prisma.ticket.findUniqueOrThrow({ where: { id: ticket.id } })).estado, 'REPARADO');
+
+    // Un admin fuerza A a OK por fuera del flujo del ticket (equipment.status), antes del cierre.
+    assert.equal((await updateEquipmentStatus(adminRequest(`/api/equipos_api/${equipoA.id}/status`, 'PATCH', { estadoTecnico: 'OK' }), { params: { id: String(equipoA.id) } })).status, 200);
+    const equipoAAfterExternal = await prisma.equipo.findUniqueOrThrow({ where: { id: equipoA.id } });
+    assert.equal(equipoAAfterExternal.estadoTecnico, 'OK');
+
+    const closeResponse = await closeTicket(adminRequest(`/api/tickets/${ticket.id}/close`, 'POST', {}), { params: { id: String(ticket.id) } });
+    assert.equal(closeResponse.status, 200, 'el cierre no debe fallar aunque un equipo ya no este en REPARADO');
+
+    const equipoAAfterClose = await prisma.equipo.findUniqueOrThrow({ where: { id: equipoA.id } });
+    assert.equal(equipoAAfterClose.estadoTecnico, 'OK');
+    assert.equal(equipoAAfterClose.version, equipoAAfterExternal.version, 'close no debe tocar un equipo que ya no esta en REPARADO');
+    const equipoBAfterClose = await prisma.equipo.findUniqueOrThrow({ where: { id: equipoB.id } });
+    assert.equal(equipoBAfterClose.estadoTecnico, 'OK');
+
+    const closeEvent = await prisma.domainEvent.findFirstOrThrow({ where: { tenantId: tenant.id, aggregateType: 'TICKET', aggregateId: String(ticket.id), changeKinds: { has: 'closed' } } });
+    const closeCommandEvents = await prisma.domainEvent.findMany({ where: { tenantId: tenant.id, correlationId: closeEvent.correlationId } });
+    // Solo B produce un EquipmentChanged de cierre; A quedo fuera de REPARADO antes del commit y no genera evento.
+    assert.deepEqual(closeCommandEvents.map((event) => `${event.aggregateType}:${event.changeKinds.join('+')}`).sort(), ['EQUIPMENT:status', 'TICKET:closed']);
+    assert.equal(closeCommandEvents.find((event) => event.aggregateType === 'EQUIPMENT')!.aggregateId, String(equipoB.id));
+    const closeHistoryA = await prisma.historialEquipo.findMany({ where: { tenantId: tenant.id, equipoId: equipoA.id, detalle: `Ticket #${ticket.id} cerrado` } });
+    assert.equal(closeHistoryA.length, 0, 'no hay historial de cierre para el equipo que el cierre salto');
+
+    // Parte B: un admin fuerza C a OK a mitad de la reparacion (antes de mark_resolved).
+    assert.equal((await updateEquipmentStatus(adminRequest(`/api/equipos_api/${equipoC.id}/status`, 'PATCH', { estadoTecnico: 'OK' }), { params: { id: String(equipoC.id) } })).status, 200);
+    const equipoCAfterExternal = await prisma.equipo.findUniqueOrThrow({ where: { id: equipoC.id } });
+    assert.equal(equipoCAfterExternal.estadoTecnico, 'OK');
+
+    const resolveResponse = await updateTicketItem(adminRequest(`/api/tickets/items/${itemC.id}`, 'PATCH', { action: 'mark_resolved', notasTecnico: 'Fixed C' }), { params: { id: String(itemC.id) } });
+    assert.equal(resolveResponse.status, 200);
+    const equipoCAfterResolve = await prisma.equipo.findUniqueOrThrow({ where: { id: equipoC.id } });
+    assert.equal(equipoCAfterResolve.estadoTecnico, 'OK', 'mark_resolved no debe retroceder un equipo que ya esta en OK por otra via');
+    assert.equal(equipoCAfterResolve.version, equipoCAfterExternal.version, 'mark_resolved no debe tocar la version del equipo si lo deja intacto');
+    assert.equal((await prisma.ticketEquipoItem.findUniqueOrThrow({ where: { id: itemC.id } })).estado, 'REPARADO', 'el item si se resuelve, independiente del equipo');
+    assert.equal((await prisma.ticket.findUniqueOrThrow({ where: { id: ticketC.id } })).estado, 'REPARADO');
+
+    // Por correlationId del propio comando mark_resolved, no por aggregateId: los
+    // contadores de Ticket/TicketEquipoItem/Equipo son independientes y un id
+    // puede coincidir numericamente con el de un equipo de otra parte del test.
+    const resolveItemEvent = await prisma.domainEvent.findFirstOrThrow({ where: { tenantId: tenant.id, aggregateType: 'TICKET_ITEM', aggregateId: String(itemC.id), changeKinds: { has: 'status' } } });
+    const resolveEvents = await prisma.domainEvent.findMany({ where: { tenantId: tenant.id, correlationId: resolveItemEvent.correlationId } });
+    assert.deepEqual(resolveEvents.map((event) => event.aggregateType).sort(), ['TICKET', 'TICKET_ITEM'].sort(), 'mark_resolved no emite EquipmentChanged si no toco el equipo');
+  } finally {
+    await prisma.eventDelivery.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.domainEvent.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.auditLog.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.idempotencyRecord.deleteMany({ where: { principalId: admin.id } });
+    await prisma.ticketEquipoItem.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.ticket.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.historialEquipo.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.equipo.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.tipoEquipo.delete({ where: { id: type.id } });
+    await prisma.usuario.delete({ where: { id: admin.id } });
+    await prisma.tenant.delete({ where: { id: tenant.id } });
+  }
+});
+
 test('ticket.edit rejects an item present in both the update and delete sets before writing', async () => {
   const suffix = `edit-overlap-${Date.now()}-${process.pid}`;
   const tenant = await prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: suffix, nombre: suffix } });
