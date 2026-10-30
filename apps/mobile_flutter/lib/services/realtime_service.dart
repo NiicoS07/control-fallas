@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
@@ -249,10 +251,10 @@ class RealtimeService with WidgetsBindingObserver {
     _socket = socket;
     socket.onConnect((_) => unawaited(_resyncScopes()));
     socket.on('domain.event', (data) {
-      if (data is Map)
-        unawaited(
-          ingestEvent(Map<String, dynamic>.from(data), source: 'socket'),
-        );
+      final frame = decodeEventFrame(data);
+      if (frame != null) {
+        unawaited(ingestEvent(frame, source: 'socket'));
+      }
     });
     socket.on('session.revoked', (payload) {
       Map? data;
@@ -454,6 +456,34 @@ class RealtimeService with WidgetsBindingObserver {
       'occurredAt':
           data['occurredAt'] ?? DateTime.now().toUtc().toIso8601String(),
     }, source: 'fcm');
+  }
+
+  /// The worker emits `domain.event` as a raw Buffer (see
+  /// `apps/realtime-worker/src/index.js` emitBatch, `io.to(...).emit(...,
+  /// Buffer.from(...))`), not a JSON object — the same binary frame the web
+  /// client decodes in `providers/socket.ts`'s onDomainEvent via
+  /// TextDecoder + JSON.parse. socket_io_client's binary reconstruction
+  /// (socket_io_common's Binary._reconstructPacket) hands this listener the
+  /// raw bytes (Uint8List/ByteBuffer/List<int>), never a Map, so the old `if
+  /// (data is Map)` check silently dropped every socket event.
+  @visibleForTesting
+  static Map<String, dynamic>? decodeEventFrame(dynamic data) {
+    try {
+      if (data is Map) return Map<String, dynamic>.from(data);
+      List<int>? bytes;
+      if (data is Uint8List) {
+        bytes = data;
+      } else if (data is ByteBuffer) {
+        bytes = data.asUint8List();
+      } else if (data is List<int>) {
+        bytes = data;
+      }
+      if (bytes == null) return null;
+      final decoded = jsonDecode(utf8.decode(bytes));
+      return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<bool> ingestEvent(
