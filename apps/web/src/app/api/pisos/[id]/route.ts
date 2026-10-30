@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { PrincipalKind, TipoPisoEnum } from '@prisma/client';
 import { withIdempotency } from '@/lib/api/idempotency';
 import { ApiError, emptyOutcome, jsonError, jsonSuccess, successOutcome, toApiError } from '@/lib/api/rest';
+import { hydrateSpacesLayout } from '@/lib/api/equipment-command';
 import {
   AggregateType, DomainEventType, actorFromPrincipal, emitDomainEvents, floorQueryKeys, floorScopes,
 } from '@/lib/api/realtime-events';
@@ -19,7 +20,19 @@ async function authorizeFloorCommand(tenantId: string, id: number) {
 
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   try { const principal = await authenticateRequest(req); const id = numericId(params.id); const item = await prisma.piso.findUnique({ where: { id }, include: { laboratorios: { include: { equipos: true } }, aulas: { include: { equipos: true } } } });
-    if (!item) throw new ApiError(404, 'NOT_FOUND', 'Piso no encontrado'); authorize(principal, 'SPACE_READ', { ...item, credentialIds: [...item.laboratorios.flatMap((space) => space.equipos), ...item.aulas.flatMap((space) => space.equipos)].map((equipment) => equipment.credencialDocenteId).filter((credentialId): credentialId is string => Boolean(credentialId)) }); return jsonSuccess(item);
+    if (!item) throw new ApiError(404, 'NOT_FOUND', 'Piso no encontrado'); authorize(principal, 'SPACE_READ', { ...item, credentialIds: [...item.laboratorios.flatMap((space) => space.equipos), ...item.aulas.flatMap((space) => space.equipos)].map((equipment) => equipment.credencialDocenteId).filter((credentialId): credentialId is string => Boolean(credentialId)) });
+    // Same stale-embedded-layoutJson gap as the list endpoint, re-zipped by id.
+    const [hydratedLabs, hydratedAulas] = await Promise.all([
+      hydrateSpacesLayout(prisma, item.tenantId, item.laboratorios),
+      hydrateSpacesLayout(prisma, item.tenantId, item.aulas),
+    ]);
+    const labsById = new Map(hydratedLabs.map((lab) => [lab.id, lab]));
+    const aulasById = new Map(hydratedAulas.map((aula) => [aula.id, aula]));
+    return jsonSuccess({
+      ...item,
+      laboratorios: item.laboratorios.map((lab) => labsById.get(lab.id) ?? lab),
+      aulas: item.aulas.map((aula) => aulasById.get(aula.id) ?? aula),
+    });
   } catch (error) { return jsonError(toApiError(error)); }
 }
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
