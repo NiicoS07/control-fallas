@@ -52,9 +52,9 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       // nunca envió el dato. Son los items de ticket que llegaron a REPARADO
       // (mark_resolved) para este equipo, más las reparaciones que soporte
       // anotó por su cuenta. No se cuenta por `estadoTecnicoNuevo` del
-      // historial: ticket.close ya no normaliza el equipo pasando por
-      // 'REPARADO' (mark_resolved salta directo a 'OK'), así que ese valor
-      // transitorio deja de escribirse en el camino normal.
+      // historial porque el equipo vuelve a pasar a 'OK' al cerrar el
+      // ticket: contar por el Item evita depender de en qué estadoTecnico
+      // quedó el equipo en ese momento.
       repairs:
         equipment.ticketItems.filter((item) => item.estado === 'REPARADO').length +
         maintenance.filter((row) => row.clase === 'REPARACION').length,

@@ -1456,7 +1456,7 @@ export default function AsignarEquiposPage() {
                           : "bg-white text-gray-600 border border-gray-200 hover:border-amber-300 hover:bg-amber-50"
                       }`}
                     >
-                      {estado === "REPARADO" ? "REPARADO (manual)" : estado.replace(/_/g, " ")}
+                      {estado.replace(/_/g, " ")}
                     </button>
                   ))}
                 </div>

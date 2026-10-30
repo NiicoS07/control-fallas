@@ -607,7 +607,7 @@ export default function AsignarEquiposAulaPage() {
                           : "bg-white dark:bg-zinc-900 text-gray-600 dark:text-gray-200 border border-gray-200 dark:border-zinc-700 hover:border-indigo-300 hover:bg-indigo-50 dark:hover:bg-zinc-800"
                       }`}
                     >
-                      {estado === "REPARADO" ? "REPARADO (manual)" : estado.replace(/_/g, " ")}
+                      {estado.replace(/_/g, " ")}
                     </button>
                   ))}
                 </div>
