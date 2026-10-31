@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -15,6 +16,7 @@ import 'theme/app_theme.dart';
 import 'services/notification_service.dart';
 import 'services/realtime_service.dart';
 import 'widgets/brand_logo.dart';
+import 'widgets/fps_overlay.dart';
 
 // NavigatorKey global para navegación desde notificaciones
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
@@ -31,8 +33,14 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await RealtimeService.instance.initialize();
 
+  // iOS no tiene Firebase configurado (appId de relleno y sin APNs en cuenta
+  // gratuita): inicializarlo ahí cierra la app al arrancar.
+  final firebaseDisponible =
+      kIsWeb || defaultTargetPlatform != TargetPlatform.iOS;
+
   // Inicializar Firebase
   try {
+    if (!firebaseDisponible) throw UnsupportedError('Firebase no disponible');
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
     );
@@ -99,7 +107,7 @@ class MyApp extends StatelessWidget {
                     accessibilityProvider.textScale,
                   ),
                 ),
-                child: child!,
+                child: FpsOverlay(child: child!),
               );
             },
           );

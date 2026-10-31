@@ -1,0 +1,29 @@
+workflows:
+  ios-unsigned-ipa:
+    name: iOS IPA sin firmar (sideload)
+    max_build_duration: 30
+    instance_type: mac_mini_m2
+    environment:
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+    working_directory: apps/mobile_flutter
+    scripts:
+      - name: Dependencias de Flutter
+        script: flutter pub get
+      - name: Dependencias de CocoaPods
+        script: |
+          cd ios
+          pod install
+      - name: Compilar iOS release sin firmar
+        script: flutter build ios --release --no-codesign
+      - name: Empaquetar IPA sin firmar
+        script: |
+          rm -rf build/ipa && mkdir -p build/ipa/Payload
+          cp -R build/ios/iphoneos/Runner.app build/ipa/Payload/
+          cd build/ipa
+          zip -qry ControlFallas-unsigned.ipa Payload
+          ls -l "$PWD/ControlFallas-unsigned.ipa"
+    artifacts:
+      - build/ipa/*.ipa
+      - apps/mobile_flutter/build/ipa/*.ipa
