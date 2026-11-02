@@ -166,6 +166,49 @@ test('TICKET_VIEW: a support can open their own, an unassigned PENDIENTE, and an
   );
 });
 
+test('requerimientos: el modulo es de admin y soporte, y la credencial de sala no entra ni a leer', () => {
+  const support = { ...admin, id: 'support-a', role: RolUsuario.SOPORTE_TECNICO };
+  const credencial: AuthenticatedPrincipal = {
+    kind: 'DESKTOP_CREDENTIAL', id: 'credencial-a', tenantId: 'tenant-a', tenantAccessEpoch: 0,
+    role: 'DESKTOP_CREDENTIAL', authEpoch: 0, sessionId: 'session-credencial',
+    expiresAt: new Date(Date.now() + 60_000), username: 'docente-sala-503',
+  };
+  const recurso = { tenantId: 'tenant-a' };
+
+  // Leer y cargar: admin y soporte.
+  for (const accion of ['REQUIREMENT_READ', 'REQUIREMENT_RESPONSE_EDIT'] as const) {
+    assert.doesNotThrow(() => authorize(admin, accion, recurso));
+    assert.doesNotThrow(() => authorize(support, accion, recurso));
+  }
+
+  // El calendario de la campaña (crear, editar el borrador, abrir, cerrar) es
+  // solo del admin: soporte carga respuestas, no abre ni cierra semestres.
+  assert.doesNotThrow(() => authorize(admin, 'REQUIREMENT_CAMPAIGN_MANAGE', recurso));
+  assert.throws(
+    () => authorize(support, 'REQUIREMENT_CAMPAIGN_MANAGE', recurso),
+    (error: unknown) => error instanceof ApiError && error.status === 403,
+  );
+
+  // Y el docente no tiene acceso a nada del módulo, ni siquiera de lectura.
+  for (const accion of [
+    'REQUIREMENT_READ', 'REQUIREMENT_RESPONSE_EDIT', 'REQUIREMENT_CAMPAIGN_MANAGE',
+  ] as const) {
+    assert.throws(
+      () => authorize(credencial, accion, recurso),
+      (error: unknown) => error instanceof ApiError && error.status === 403 && error.code === 'FORBIDDEN',
+      `${accion} debe ser 403 para una credencial de sala`,
+    );
+    assert.equal(isAuthorized(credencial, accion, recurso), false);
+  }
+
+  // El aislamiento entre instituciones se evalúa antes del rol, como siempre:
+  // una campaña de otro tenant es 404, no 403.
+  assert.throws(
+    () => authorize(admin, 'REQUIREMENT_READ', { tenantId: 'tenant-b' }),
+    (error: unknown) => error instanceof ApiError && error.status === 404,
+  );
+});
+
 test('sessionId revocation is scoped to one parallel session while authEpoch revokes all', () => {
   assert.throws(
     () =>
@@ -279,6 +322,9 @@ test('every active domain mutation authenticates before entering the idempotency
     'tickets/items/[id]/route.ts', 'usuarios/route.ts',
     'usuarios/[id]/route.ts', 'usuarios/resend-activation/route.ts', 'credenciales-docente/route.ts',
     'credenciales-docente/[id]/route.ts',
+    'requerimientos/campanas/route.ts', 'requerimientos/campanas/[id]/route.ts',
+    'requerimientos/campanas/[id]/abrir/route.ts', 'requerimientos/campanas/[id]/cerrar/route.ts',
+    'requerimientos/campanas/[id]/respuestas/route.ts',
   ];
   for (const route of routeFiles) {
     const source = readFileSync(new URL(`../src/app/api/${route}`, import.meta.url), 'utf8');
@@ -318,6 +364,8 @@ test('every active JSON read either authenticates or is an explicit public/retir
     'reportes/tickets/export/route.ts', 'tickets/route.ts', 'tickets/[id]/route.ts',
     'tickets/[id]/comentarios/route.ts', 'tickets/recientes/route.ts', 'tipos-falla/route.ts',
     'usuarios/route.ts', 'usuarios/[id]/route.ts',
+    'requerimientos/campanas/route.ts', 'requerimientos/campanas/[id]/route.ts',
+    'requerimientos/campanas/[id]/respuestas/route.ts', 'requerimientos/campanas/[id]/consolidado/route.ts',
     ...publicOrRetired,
   ];
   for (const route of routeFiles) {
