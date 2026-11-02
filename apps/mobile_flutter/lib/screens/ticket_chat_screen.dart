@@ -51,9 +51,7 @@ class _TicketChatScreenState extends State<TicketChatScreen>
       'ticket-chat-${widget.ticket.id}',
       (queryKeys, dirtyAll) async {
         if (dirtyAll ||
-            queryKeys.any(
-              (key) => key.endsWith(':ticket:${widget.ticket.id}'),
-            )) {
+            RealtimeService.invalidatesTicket(queryKeys, widget.ticket.id)) {
           await _reloadTicket();
         }
       },

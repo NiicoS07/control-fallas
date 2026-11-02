@@ -52,9 +52,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
       'ticket-detail-${widget.ticket.id}',
       (queryKeys, dirtyAll) async {
         if (dirtyAll ||
-            queryKeys.any(
-              (key) => key.endsWith(':ticket:${widget.ticket.id}'),
-            )) {
+            RealtimeService.invalidatesTicket(queryKeys, widget.ticket.id)) {
           await _reloadTicket(showLoading: false);
         }
       },

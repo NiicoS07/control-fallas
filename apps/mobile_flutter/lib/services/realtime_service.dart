@@ -458,6 +458,18 @@ class RealtimeService with WidgetsBindingObserver {
     }, source: 'fcm');
   }
 
+  /// ¿Alguna de las claves invalida el detalle de este ticket? El servidor
+  /// emite `tenant:T:tickets:detail:ID` (ver `query-keys.ts`); `tenant:T:ticket:ID`
+  /// es el scope al que se suscribe la pantalla. Las pantallas deben reaccionar
+  /// a ambas: solo mirar el scope dejaba el chat sin actualizarse.
+  static bool invalidatesTicket(Iterable<String> queryKeys, Object ticketId) {
+    return queryKeys.any(
+      (key) =>
+          key.endsWith(':ticket:$ticketId') ||
+          key.endsWith(':tickets:detail:$ticketId'),
+    );
+  }
+
   /// The worker emits `domain.event` as a raw Buffer (see
   /// `apps/realtime-worker/src/index.js` emitBatch, `io.to(...).emit(...,
   /// Buffer.from(...))`), not a JSON object — the same binary frame the web

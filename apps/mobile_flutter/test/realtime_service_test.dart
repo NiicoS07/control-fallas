@@ -138,4 +138,12 @@ void main() {
     expect(RealtimeService.decodeEventFrame(42), isNull);
     expect(RealtimeService.decodeEventFrame(null), isNull);
   });
+
+  test('invalidatesTicket reconoce el detalle del ticket y el scope, y nada más', () {
+    expect(RealtimeService.invalidatesTicket(['tenant:t1:tickets:detail:42'], 42), isTrue);
+    expect(RealtimeService.invalidatesTicket(['tenant:t1:ticket:42'], '42'), isTrue);
+    expect(RealtimeService.invalidatesTicket(['tenant:t1:tickets:detail:421'], 42), isFalse);
+    expect(RealtimeService.invalidatesTicket(['tenant:t1:tickets:list'], 42), isFalse);
+    expect(RealtimeService.invalidatesTicket(const [], 42), isFalse);
+  });
 }
