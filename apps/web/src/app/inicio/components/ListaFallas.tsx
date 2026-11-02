@@ -1,4 +1,5 @@
 "use client";
+import { PRIORIDAD_LABEL, TIPO_REPORTE_LABEL, esPrioridad, esTipoReporte } from '@/lib/tickets/clasificacion-labels';
 import { apiFetch } from "@/lib/api/client";
 
 import { useEffect, useState } from "react";
@@ -6,12 +7,6 @@ import { useRouter } from "next/navigation";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import { AlertCircle, Loader2, RefreshCw } from "lucide-react";
 import { Pagination, usePagination } from "@/app/components/Pagination";
-import {
-  PRIORIDAD_LABEL,
-  PrioridadBadge,
-  TIPO_REPORTE_LABEL,
-  TipoReporteBadge,
-} from "@/components/ui/ClasificacionTicket";
 
 interface ListaFallasProps {
   title?: string;
@@ -31,6 +26,54 @@ interface Ticket {
   cantidadEquipos: number;
   createdAt: Date;
   reportadoPor: string;
+}
+
+
+// En esta lista el color se reserva para el estado: la clasificación va en
+// neutro (el color de marca de la institución puede ser rojo y confundirse
+// con "falla"), y un ticket terminado se apaga por completo.
+const ESTADOS_TERMINADOS = ['CERRADO', 'CANCELADO'];
+
+const BARRA_ESTADO: Record<string, string> = {
+  PENDIENTE: 'border-l-gray-400 dark:border-l-zinc-500',
+  EN_REVISION: 'border-l-blue-500',
+  EN_REPARACION: 'border-l-amber-500',
+  REPARADO: 'border-l-teal-500',
+};
+
+const PUNTO_PRIORIDAD: Record<string, string> = {
+  ALTA: 'bg-red-600',
+  MEDIA: 'bg-amber-500',
+  BAJA: 'bg-gray-400 dark:bg-zinc-500',
+};
+
+const PILDORA_ESTADO: Record<string, string> = {
+  PENDIENTE: 'bg-gray-100 text-gray-800 dark:bg-zinc-700 dark:text-gray-200',
+  EN_REVISION: 'bg-blue-100 text-blue-800 dark:bg-blue-500/20 dark:text-blue-200',
+  EN_REPARACION: 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200',
+  REPARADO: 'bg-teal-100 text-teal-800 dark:bg-teal-500/20 dark:text-teal-200',
+};
+
+function Clasificacion({ tipo, prioridad, terminado }: { tipo: string | null; prioridad: string | null; terminado: boolean }) {
+  const tipoLabel = esTipoReporte(tipo) ? TIPO_REPORTE_LABEL[tipo] : null;
+  const prioLabel = esPrioridad(prioridad) ? PRIORIDAD_LABEL[prioridad] : null;
+  if (!tipoLabel && !prioLabel) return null;
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
+      {tipoLabel && (
+        <span className="rounded-full border border-gray-200 dark:border-zinc-700 px-2 py-0.5">{tipoLabel}</span>
+      )}
+      {prioLabel && prioridad && (
+        <span className="inline-flex items-center gap-1">
+          <span
+            aria-hidden="true"
+            className={`w-2 h-2 rounded-full ${terminado ? 'bg-gray-300 dark:bg-zinc-600' : PUNTO_PRIORIDAD[prioridad]}`}
+          />
+          Prioridad {prioLabel.toLowerCase()}
+        </span>
+      )}
+    </div>
+  );
 }
 
 export default function ListaFallas({ title }: ListaFallasProps = {}) {
@@ -208,12 +251,13 @@ export default function ListaFallas({ title }: ListaFallasProps = {}) {
       <ul className="divide-y divide-gray-200 dark:divide-zinc-700 text-sm">
         {fallasPaginadas.map((f) => {
           const esReporteGrupo = f.cantidadEquipos > 1;
+          const terminado = ESTADOS_TERMINADOS.includes(f.estado);
 
           return (
             <li
               key={f.id}
               onClick={() => router.push(`/tickets/${f.id}`)}
-              className="py-1.5 px-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-zinc-800/80 transition-colors rounded-md"
+              className={`py-1.5 px-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-zinc-800/80 transition-colors rounded-md border-l-4 ${terminado ? 'border-l-transparent opacity-60' : (BARRA_ESTADO[f.estado] ?? 'border-l-transparent')}`}
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="flex-1 min-w-0">
@@ -241,27 +285,16 @@ export default function ListaFallas({ title }: ListaFallasProps = {}) {
                       </p>
                     </>
                   )}
-                  <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                    <TipoReporteBadge tipo={f.tipo} />
-                    <PrioridadBadge prioridad={f.prioridad} />
-                  </div>
+                  <Clasificacion tipo={f.tipo} prioridad={f.prioridad} terminado={terminado} />
                 </div>
                 <span
                   className={`text-xs px-1.5 py-0.5 rounded-full whitespace-nowrap ${
-                    f.estado === 'PENDIENTE'
-                      ? 'bg-gray-100 text-gray-800 dark:bg-zinc-700 dark:text-gray-200'
-                      : f.estado === 'EN_REVISION'
-                      ? 'bg-blue-100 text-blue-800 dark:bg-blue-500/20 dark:text-blue-200'
-                      : f.estado === 'REPARADO'
-                      ? 'bg-green-100 text-green-800 dark:bg-green-500/20 dark:text-green-200'
-                      : f.estado === 'CERRADO'
-                      ? 'bg-green-100 text-green-800 dark:bg-green-500/20 dark:text-green-200'
-                      : f.estado === 'CANCELADO'
-                      ? 'bg-red-100 text-red-800 dark:bg-red-500/20 dark:text-red-200'
-                      : 'bg-gray-100 text-gray-800 dark:bg-zinc-700 dark:text-gray-200'
+                    terminado
+                      ? 'bg-gray-100 text-gray-500 dark:bg-zinc-800 dark:text-gray-400'
+                      : PILDORA_ESTADO[f.estado] ?? PILDORA_ESTADO.PENDIENTE
                   }`}
                 >
-                  {f.estado}
+                  {f.estado === 'CERRADO' ? '✓ CERRADO' : f.estado}
                 </span>
               </div>
             </li>
