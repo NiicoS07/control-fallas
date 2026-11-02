@@ -47,7 +47,10 @@ export type AuthorizationAction =
   | 'TICKET_VIEW'
   | 'EQUIPMENT_READ'
   | 'SPACE_READ'
-  | 'MAINTENANCE_EDIT';
+  | 'MAINTENANCE_EDIT'
+  | 'REQUIREMENT_READ'
+  | 'REQUIREMENT_RESPONSE_EDIT'
+  | 'REQUIREMENT_CAMPAIGN_MANAGE';
 
 /**
  * Tenant mismatch is evaluated before role/resource predicates. This ordering
@@ -133,6 +136,25 @@ export function authorize(
         (isSupport &&
           (resource.estado === EstadoTicket.CERRADO || resource.estado === EstadoTicket.CANCELADO)) ||
         (isCredential && resource.reportadoPor === principal.id);
+      break;
+    // Requerimientos semestrales: el módulo entero es de admin y soporte. Una
+    // credencial de sala (el docente) NO tiene acceso a nada de esto, ni de
+    // lectura — es la decisión de la propuesta, y por eso son acciones propias
+    // y no `SUPPORT_OR_ADMIN`/`ADMIN` reutilizadas: la tabla de permisos del
+    // módulo queda escrita acá y el 403 del docente se contrata en los tests.
+    //
+    // Leer y cargar están separadas aunque hoy coincidan en quién las pasa: la
+    // propuesta ya distingue "cargar respuestas" (soporte) de "crear, abrir y
+    // cerrar" (admin), y una lectura para alguien más (un jefe de carrera, por
+    // ejemplo) se agrega acá sin tocar la escritura.
+    case 'REQUIREMENT_READ':
+    case 'REQUIREMENT_RESPONSE_EDIT':
+      allowed = isAdmin || isSupport;
+      break;
+    // Crear la campaña, corregirla mientras es borrador, abrirla y cerrarla:
+    // solo el admin. Soporte carga respuestas, no maneja el calendario.
+    case 'REQUIREMENT_CAMPAIGN_MANAGE':
+      allowed = isAdmin;
       break;
   }
 
