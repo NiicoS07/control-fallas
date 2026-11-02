@@ -319,7 +319,8 @@ export default function QREquiposPage() {
         });
         if (!res.ok) throw new Error("Error al generar los QR");
         const body = await res.json();
-        generados += (body?.data?.generados ?? []).length;
+        // apiFetch ya entrega la carga útil sin el envoltorio { data, meta }.
+        generados += (body?.generados ?? []).length;
       }
       setSelectedIds(new Set());
       await cargarEquipos();

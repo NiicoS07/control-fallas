@@ -267,7 +267,7 @@ export default function LaboratorioViewPage() {
           body: JSON.stringify({ equipoIds: ids.slice(i, i + 200) }),
         });
         if (!res.ok) throw new Error("Error al generar los QR");
-        generados += ((await res.json())?.data?.generados ?? []).length;
+        generados += ((await res.json())?.generados ?? []).length;
       }
       await fetchData();
       setPdfStatus({ type: "success", message: `Se generaron ${generados} código(s) QR. Ya puedes descargar el PDF.` });
