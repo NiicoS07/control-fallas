@@ -10,7 +10,7 @@
     "dev": "concurrently \"npm run dev:main\" \"npm run dev:renderer\" \"npm run wait-and-start\"",
     "dev:main": "webpack --config webpack.main.config.js --mode development --watch",
     "dev:renderer": "webpack serve --config webpack.renderer.config.js --mode development",
-    "wait-and-start": "wait-on http://localhost:3001 dist/main/main.js && cross-env NODE_ENV=development electron .",
+    "wait-and-start": "wait-on http://localhost:3200 dist/main/main.js && cross-env NODE_ENV=development electron .",
     "build": "npm run build:main && npm run build:renderer",
     "build:main": "webpack --config webpack.main.config.js --mode production",
     "build:renderer": "webpack --config webpack.renderer.config.js --mode production",

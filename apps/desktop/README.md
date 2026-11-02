@@ -21,7 +21,7 @@ npm run dev
 ```
 
 Esto abrirá:
-1. **Webpack Dev Server** en `http://localhost:3001` (renderer process)
+1. **Webpack Dev Server** en `http://localhost:3200` (renderer process)
 2. **Electron** que carga el dev server
 
 ## 📦 Build

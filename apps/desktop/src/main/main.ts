@@ -508,8 +508,8 @@ function createWindow() {
   const isDevelopment = process.env.NODE_ENV === 'development' || !app.isPackaged;
 
   if (isDevelopment) {
-    console.log('Modo desarrollo: cargando desde http://localhost:3001');
-    mainWindow.loadURL('http://localhost:3001');
+    console.log('Modo desarrollo: cargando desde http://localhost:3200');
+    mainWindow.loadURL('http://localhost:3200');
   } else {
     console.log('Modo producción: cargando desde archivo local');
     // En producción, cargar el HTML compilado

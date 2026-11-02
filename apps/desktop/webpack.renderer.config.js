@@ -60,7 +60,7 @@ module.exports = {
     }),
   ],
   devServer: {
-    port: 3001,
+    port: 3200,
     hot: true,
     static: {
       directory: path.join(__dirname, 'public'),
