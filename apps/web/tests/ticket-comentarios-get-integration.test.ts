@@ -93,7 +93,7 @@ test('devuelve los mismos comentarios (con esSistema) que trae el detalle, para 
   const e = await crearEscenario('paridad');
   try {
     await postComentario(
-      pedir(`/api/tickets/${e.ticket.id}/comentarios`, 'POST', e.adminToken, { mensaje: 'Hola, reviso el equipo' }),
+      pedir(`/api/tickets/${e.ticket.id}/comentarios`, 'POST', e.assignedToken, { mensaje: 'Hola, reviso el equipo' }),
       { params: { id: String(e.ticket.id) } },
     );
     await prisma.comentarioTicket.create({
@@ -125,7 +125,7 @@ test('el soporte asignado puede leer los comentarios (igual que el detalle)', as
   const e = await crearEscenario('asignado');
   try {
     await postComentario(
-      pedir(`/api/tickets/${e.ticket.id}/comentarios`, 'POST', e.adminToken, { mensaje: 'Para el soporte asignado' }),
+      pedir(`/api/tickets/${e.ticket.id}/comentarios`, 'POST', e.assignedToken, { mensaje: 'Para el soporte asignado' }),
       { params: { id: String(e.ticket.id) } },
     );
     const res = await getComentarios(pedir(`/api/tickets/${e.ticket.id}/comentarios`, 'GET', e.assignedToken), { params: { id: String(e.ticket.id) } });
@@ -154,10 +154,10 @@ test('un soporte sin asignar puede leer los comentarios de un PENDIENTE sin asig
       where: { id: e.ticket.id },
       data: { estado: 'PENDIENTE', asignadoA: null, asignadoANombre: null },
     });
-    await postComentario(
-      pedir(`/api/tickets/${e.ticket.id}/comentarios`, 'POST', e.adminToken, { mensaje: 'Equipo reportado, aun sin tomar' }),
-      { params: { id: String(e.ticket.id) } },
-    );
+    // Sin asignar solo comentaria quien reporto; el comentario se siembra directo.
+    await prisma.comentarioTicket.create({
+      data: { tenantId: e.tenantA.id, ticketId: e.ticket.id, autorId: e.admin.id, autorNombre: 'Credencial', autorTipo: 'DESKTOP_CREDENTIAL', mensaje: 'Equipo reportado, aun sin tomar', esSistema: false },
+    });
     const detalleRes = await getTicketDetail(pedir(`/api/tickets/${e.ticket.id}`, 'GET', e.otroSupportToken), { params: { id: String(e.ticket.id) } });
     const comentariosRes = await getComentarios(pedir(`/api/tickets/${e.ticket.id}/comentarios`, 'GET', e.otroSupportToken), { params: { id: String(e.ticket.id) } });
     // Antes de este fix, el detalle (TICKET_VIEW) dejaba ver el PENDIENTE sin
@@ -188,6 +188,30 @@ test('un ticket inexistente responde 404', async () => {
   try {
     const res = await getComentarios(pedir('/api/tickets/999999999/comentarios', 'GET', e.adminToken), { params: { id: '999999999' } });
     assert.equal(res.status, 404);
+  } finally {
+    await limpiar(e);
+  }
+});
+
+test('el detalle dice si quien mira puede comentar: solo el soporte asignado y con el ticket abierto (el admin lee)', async () => {
+  const e = await crearEscenario('puede-comentar');
+  try {
+    const puedeComentar = async (token: string) => {
+      const res = await getTicketDetail(pedir(`/api/tickets/${e.ticket.id}`, 'GET', token), { params: { id: String(e.ticket.id) } });
+      assert.equal(res.status, 200);
+      return ((await res.json()).data as { puedeComentar: boolean }).puedeComentar;
+    };
+    assert.equal(await puedeComentar(e.assignedToken), true);
+    assert.equal(await puedeComentar(e.adminToken), false);
+    // El admin tampoco puede escribir por la API (solo leer).
+    const rechazo = await postComentario(
+      pedir(`/api/tickets/${e.ticket.id}/comentarios`, 'POST', e.adminToken, { mensaje: 'No deberia entrar' }),
+      { params: { id: String(e.ticket.id) } },
+    );
+    assert.equal(rechazo.status, 403);
+
+    await prisma.ticket.update({ where: { id: e.ticket.id }, data: { estado: 'CERRADO', fechaCierre: new Date() } });
+    assert.equal(await puedeComentar(e.assignedToken), false);
   } finally {
     await limpiar(e);
   }

@@ -1159,7 +1159,8 @@ test('ticket.create emits Ticket+Item+Equipment DomainEvents and rejects cross-t
     assert.equal(crossTenantResponse.status, 404);
     const crossTenantTicketCount = await prisma.ticket.count({ where: { tenantId: tenant.id, laboratorioId: laboratory.id, titulo: 'Create test' } });
     assert.equal(crossTenantTicketCount, 1, 'only the positive-path ticket should exist; the cross-tenant attempt must not have created one');
-    const foreignEvents = await prisma.domainEvent.count({ where: { aggregateId: String(foreignEquipment.id) } });
+    // Solo eventos de equipo: los ids numericos de ticket/item comparten rango y chocan en una base nueva.
+    const foreignEvents = await prisma.domainEvent.count({ where: { aggregateType: 'EQUIPMENT', aggregateId: String(foreignEquipment.id) } });
     assert.equal(foreignEvents, 0, 'cross-tenant equipoId must never reach appendDomainEvents');
     const foreignFailureResponse = await createTicket(new NextRequest('http://localhost/api/tickets', {
       method: 'POST',
@@ -1197,6 +1198,13 @@ test('remaining ticket producers emit the exact aggregate multiset and reject cr
     telefono: '11', rol: RolUsuario.ADMIN, activo: true, accountState: UserAccountState.ACTIVE, emailVerificado: true,
     authCredential: { create: { passwordHash: 'integration-not-used' } },
   } });
+  // La conversacion del ticket es solo del soporte asignado y de quien reporto:
+  // el admin la ve en modo lectura, asi que el comentario lo escribe un soporte.
+  const supporter = await prisma.usuario.create({ data: {
+    tenantId: tenant.id, email: `support-${suffix}@example.test`, nombre: 'Producer support', rut: `PROD-S-${suffix}`,
+    telefono: '12', rol: RolUsuario.SOPORTE_TECNICO, activo: true, accountState: UserAccountState.ACTIVE, emailVerificado: true,
+    authCredential: { create: { passwordHash: 'integration-not-used' } },
+  } });
   const [type, foreignType] = await Promise.all([
     prisma.tipoEquipo.create({ data: { tenantId: tenant.id, nombre: `Type ${suffix}` } }),
     prisma.tipoEquipo.create({ data: { tenantId: foreignTenant.id, nombre: `Foreign type ${suffix}` } }),
@@ -1220,7 +1228,7 @@ test('remaining ticket producers emit the exact aggregate multiset and reject cr
     prisma.ticket.create({ data: { tenantId: tenant.id, titulo: 'Reopen negative', estado: 'CERRADO', asignadoA: admin.id, asignadoANombre: admin.nombre, fechaCierre: new Date() } }),
     prisma.ticket.create({ data: { tenantId: tenant.id, titulo: 'Cancel', estado: 'PENDIENTE' } }),
     prisma.ticket.create({ data: { tenantId: tenant.id, titulo: 'Edit', estado: 'PENDIENTE' } }),
-    prisma.ticket.create({ data: { tenantId: tenant.id, titulo: 'Comment', estado: 'PENDIENTE' } }),
+    prisma.ticket.create({ data: { tenantId: tenant.id, titulo: 'Comment', estado: 'EN_REVISION', asignadoA: supporter.id, asignadoANombre: supporter.nombre } }),
     prisma.ticket.create({ data: { tenantId: foreignTenant.id, titulo: 'Foreign', estado: 'PENDIENTE' } }),
   ]);
   const [startItem, closeItem, reopenItem, reopenNegativeItem, cancelItem, editItem, removeItem, foreignItem] = await Promise.all([
@@ -1298,19 +1306,28 @@ test('remaining ticket producers emit the exact aggregate multiset and reject cr
       assert.deepEqual(event.queryKeys, [`tenant:${tenant.id}:tickets:detail:${edit.id}`]);
     }
 
-    assert.equal((await commentTicket(request(`/api/tickets/${comment.id}/comentarios`, 'POST', { mensaje: 'Note' }), { params: { id: String(comment.id) } })).status, 201);
+    // El admin no es parte de la conversacion: 403 y nada se escribe.
+    assert.equal((await commentTicket(request(`/api/tickets/${comment.id}/comentarios`, 'POST', { mensaje: 'Admin note' }), { params: { id: String(comment.id) } })).status, 403);
+    assert.equal(await prisma.comentarioTicket.count({ where: { tenantId: tenant.id, ticketId: comment.id } }), 0);
+    const supporterSession = await issueAccessSession({ kind: 'USER', id: supporter.id, tenantId: tenant.id, tenantAccessEpoch: 0, role: supporter.rol, authEpoch: supporter.authEpoch, email: supporter.email });
+    const supporterRequest = new NextRequest(`http://localhost/api/tickets/${comment.id}/comentarios`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${supporterSession.accessToken}`, 'content-type': 'application/json', 'idempotency-key': randomUUID() },
+      body: JSON.stringify({ mensaje: 'Note' }),
+    });
+    assert.equal((await commentTicket(supporterRequest, { params: { id: String(comment.id) } })).status, 201);
     assert.deepEqual(await aggregateMultiset(comment.id), ['TICKET:commented:v2']);
 
     // Exact table oracle for the six commands above. It rejects extra scopes,
     // query keys and deliveries, not merely missing required values.
     const automaticRole = (role: 'admin' | 'support') => ({ family: 'automatic', roomType: 'role', role });
-    const userScope = { family: 'automatic', roomType: 'identity', principalType: 'user', principalId: admin.id };
+    const userScopeFor = (principalId: string) => ({ family: 'automatic', roomType: 'identity', principalType: 'user', principalId });
     const subscribeScope = (scopeType: string, resourceId?: number) => ({
       family: 'subscribe', scopeType, ...(resourceId === undefined ? {} : { resourceId: String(resourceId) }),
     });
-    const expectedTicketScopes = (id: number, assigned: boolean) => [
+    const expectedTicketScopes = (id: number, assigneeId: string | null) => [
       automaticRole('admin'), automaticRole('support'), subscribeScope('tickets'), subscribeScope('ticket', id),
-      ...(assigned ? [userScope] : []),
+      ...(assigneeId ? [userScopeFor(assigneeId)] : []),
     ];
     const destination = (scope: any) => scope.family === 'subscribe'
       ? `tenant:${tenant.id}:${scope.scopeType}${scope.resourceId ? `:${scope.resourceId}` : ''}`
@@ -1323,7 +1340,7 @@ test('remaining ticket producers emit the exact aggregate multiset and reject cr
       { id: reopen.id, assigned: true, ticketKind: 'reopened', ticketKeys: [`tenant:${tenant.id}:tickets:list`, `tenant:${tenant.id}:tickets:detail:${reopen.id}`, `tenant:${tenant.id}:tickets:assigned:${admin.id}`] },
       { id: cancel.id, assigned: false, ticketKind: 'cancelled', ticketKeys: [`tenant:${tenant.id}:tickets:list`, `tenant:${tenant.id}:tickets:detail:${cancel.id}`] },
       { id: edit.id, assigned: false, ticketKind: 'updated', ticketKeys: [`tenant:${tenant.id}:tickets:list`, `tenant:${tenant.id}:tickets:detail:${edit.id}`] },
-      { id: comment.id, assigned: false, ticketKind: 'commented', ticketKeys: [`tenant:${tenant.id}:tickets:detail:${comment.id}`] },
+      { id: comment.id, assigned: true, actor: supporter, ticketKind: 'commented', ticketKeys: [`tenant:${tenant.id}:tickets:detail:${comment.id}`] },
     ];
     for (const oracle of commandOracle) {
       const ticketEvent = await prisma.domainEvent.findFirstOrThrow({
@@ -1333,10 +1350,12 @@ test('remaining ticket producers emit the exact aggregate multiset and reject cr
       for (const event of commandEvents) {
         assert.equal(event.schemaVersion, 1);
         assert.equal(event.actorKind, 'USER');
-        assert.equal(event.actorId, admin.id);
-        assert.equal(event.actorRole, 'ADMIN');
+        // El comentario lo escribe el soporte asignado (el admin no comenta); el resto, el admin.
+        const oracleActor = (oracle as { actor?: typeof supporter }).actor ?? admin;
+        assert.equal(event.actorId, oracleActor.id);
+        assert.equal(event.actorRole, oracleActor.rol);
         assert.match(event.eventId, /^[0-9a-f-]{36}$/i);
-        const ticketScopesExpected = expectedTicketScopes(oracle.id, oracle.assigned);
+        const ticketScopesExpected = expectedTicketScopes(oracle.id, oracle.assigned ? oracleActor.id : null);
         if (event.aggregateType === 'TICKET') {
           assert.equal(event.type, 'TicketChanged');
           assert.deepEqual(event.changeKinds, [oracle.ticketKind]);
@@ -1409,6 +1428,7 @@ test('remaining ticket producers emit the exact aggregate multiset and reject cr
     await prisma.laboratorio.deleteMany({ where: { tenantId: tenant.id } });
     await prisma.piso.deleteMany({ where: { tenantId: tenant.id } });
     await prisma.tipoEquipo.deleteMany({ where: { tenantId: { in: [tenant.id, foreignTenant.id] } } });
+    await prisma.usuario.delete({ where: { id: supporter.id } });
     await prisma.usuario.delete({ where: { id: admin.id } });
     await prisma.tenant.deleteMany({ where: { id: { in: [tenant.id, foreignTenant.id] } } });
   }

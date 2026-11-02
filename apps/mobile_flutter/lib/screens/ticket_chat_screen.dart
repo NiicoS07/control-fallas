@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
+import 'package:provider/provider.dart';
+import '../providers/auth_provider.dart';
 import '../services/api_service.dart';
 import '../services/notification_service.dart';
 import '../services/realtime_service.dart';
@@ -266,6 +268,11 @@ class _TicketChatScreenState extends State<TicketChatScreen>
     final estaCerrado =
         widget.ticket.estado == 'CERRADO' ||
         widget.ticket.estado == 'CANCELADO';
+    // La conversacion es solo entre el soporte asignado y quien reporto: el
+    // resto (otro soporte, admin) la ve en modo lectura. El servidor lo
+    // impone con 403; aqui solo se evita ofrecer un cuadro que no puede enviar.
+    final miId = context.watch<AuthProvider>().user?.id.toString();
+    final esMio = widget.ticket.asignado != null && widget.ticket.asignado!.id == miId;
 
     return Scaffold(
       backgroundColor: palette.background,
@@ -389,7 +396,7 @@ class _TicketChatScreenState extends State<TicketChatScreen>
               border: Border(top: BorderSide(color: palette.border)),
             ),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: widget.ticket.asignado != null && !estaCerrado
+            child: esMio && !estaCerrado
                 ? Row(
                     children: [
                       Expanded(
@@ -462,7 +469,9 @@ class _TicketChatScreenState extends State<TicketChatScreen>
                       child: Text(
                         estaCerrado
                             ? 'Este ticket está ${widget.ticket.estado == 'CANCELADO' ? 'cancelado' : 'cerrado'}. No se pueden enviar más mensajes.'
-                            : 'Debes tomar este ticket para poder enviar mensajes',
+                            : widget.ticket.asignado == null
+                                ? 'Debes tomar este ticket para poder enviar mensajes'
+                                : 'Solo el soporte asignado puede escribir; tú ves la conversación en modo lectura.',
                         style: TextStyle(
                           color: palette.mutedForeground,
                           fontSize: 14,

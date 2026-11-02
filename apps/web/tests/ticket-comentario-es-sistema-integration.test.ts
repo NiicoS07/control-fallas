@@ -187,14 +187,14 @@ test('el POST humano de comentarios siempre escribe esSistema: false, aunque el 
   const e = await crearEscenario('humano');
   try {
     const ticket = await prisma.ticket.create({
-      data: { tenantId: e.tenant.id, titulo: 'Conversacion', estado: 'PENDIENTE' },
+      data: { tenantId: e.tenant.id, titulo: 'Conversacion', estado: 'EN_REVISION', asignadoA: e.support.id, asignadoANombre: e.support.nombre },
     });
 
     // El cliente no tiene como mandar `esSistema`: el body solo trae
     // `mensaje`/`content`, pero si de todas formas viaja en el JSON la ruta lo
     // ignora y escribe false.
     const response = await commentTicket(
-      pedir(`/api/tickets/${ticket.id}/comentarios`, 'POST', e.adminToken, { mensaje: '[Cierre] esto lo escribio una persona', esSistema: true }),
+      pedir(`/api/tickets/${ticket.id}/comentarios`, 'POST', e.supportToken, { mensaje: '[Cierre] esto lo escribio una persona', esSistema: true }),
       { params: { id: String(ticket.id) } },
     );
     assert.equal(response.status, 201);
@@ -281,11 +281,11 @@ test('regresion: un mensaje humano que empieza con "[Cierre]" escrito despues de
   const e = await crearEscenario('regresion');
   try {
     const ticket = await prisma.ticket.create({
-      data: { tenantId: e.tenant.id, titulo: 'Regresion', estado: 'PENDIENTE' },
+      data: { tenantId: e.tenant.id, titulo: 'Regresion', estado: 'EN_REVISION', asignadoA: e.support.id, asignadoANombre: e.support.nombre },
     });
 
     const response = await commentTicket(
-      pedir(`/api/tickets/${ticket.id}/comentarios`, 'POST', e.adminToken, { mensaje: '[Cierre] del contrato de arriendo, no del ticket' }),
+      pedir(`/api/tickets/${ticket.id}/comentarios`, 'POST', e.supportToken, { mensaje: '[Cierre] del contrato de arriendo, no del ticket' }),
       { params: { id: String(ticket.id) } },
     );
     assert.equal(response.status, 201);

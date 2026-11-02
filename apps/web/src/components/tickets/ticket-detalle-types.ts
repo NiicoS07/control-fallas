@@ -66,6 +66,8 @@ export interface TicketDetalle {
   updatedAt: string;
   fechaCierre?: string | null;
   reportadoPor: string;
+  /** Lo calcula el servidor: soporte asignado o quien reportó, con el ticket abierto. */
+  puedeComentar?: boolean;
   itemsEquipo?: ItemEquipo[];
   comentarios?: Comentario[];
   reaperturas?: Reapertura[];
@@ -79,9 +81,11 @@ export interface TicketDetalle {
 export function motivoBloqueoChat(
   estado: string | undefined,
   accesoPerdido: boolean,
+  puedeComentar?: boolean,
 ): string | undefined {
   if (accesoPerdido) return "Ya no tienes acceso a este ticket; recarga o vuelve a abrirlo.";
   if (estado === "CERRADO") return "El ticket está cerrado; reábrelo para seguir conversando.";
   if (estado === "CANCELADO") return "El ticket está cancelado; no se puede seguir conversando.";
+  if (puedeComentar === false) return "Solo el soporte asignado y quien reportó pueden escribir; tú ves la conversación en modo lectura.";
   return undefined;
 }

@@ -137,6 +137,19 @@ test('TICKET_VIEW: a support can open their own, an unassigned PENDIENTE, and an
     () => authorize(support, 'TICKET_COMMENT', { tenantId: 'tenant-a', asignadoA: 'support-b', estado: 'CERRADO' }),
     (error: unknown) => error instanceof ApiError && error.status === 403,
   );
+  // La conversacion es solo entre el soporte asignado y quien reporto: el admin
+  // la ve en modo lectura (sigue pudiendo reabrir), igual que un soporte ajeno.
+  assert.throws(
+    () => authorize(admin, 'TICKET_COMMENT', { tenantId: 'tenant-a', asignadoA: 'support-b', estado: 'EN_REVISION' }),
+    (error: unknown) => error instanceof ApiError && error.status === 403,
+  );
+  assert.throws(
+    () => authorize(support, 'TICKET_COMMENT', { tenantId: 'tenant-a', asignadoA: 'support-b', estado: 'EN_REVISION' }),
+    (error: unknown) => error instanceof ApiError && error.status === 403,
+  );
+  assert.doesNotThrow(() =>
+    authorize(admin, 'TICKET_REOPEN', { tenantId: 'tenant-a', asignadoA: 'support-b', estado: 'CERRADO' }),
+  );
 
   // La variante que no lanza, que usa el tablero para marcar cada tarjeta.
   assert.equal(

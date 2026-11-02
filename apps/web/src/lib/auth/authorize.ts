@@ -103,9 +103,16 @@ export function authorize(
       allowed = isAdmin || (isSupport && resource.autorId === principal.id);
       break;
     case 'TICKET_REOPEN':
-    case 'TICKET_COMMENT':
       allowed =
         isAdmin ||
+        (isSupport && resource.asignadoA === principal.id) ||
+        (isCredential && resource.reportadoPor === principal.id);
+      break;
+    // La conversacion es solo entre el soporte asignado y quien reporto
+    // (docente/sala). Un admin y cualquier otro usuario que no es parte del
+    // ticket lo ven en modo lectura, igual en web, escritorio y movil.
+    case 'TICKET_COMMENT':
+      allowed =
         (isSupport && resource.asignadoA === principal.id) ||
         (isCredential && resource.reportadoPor === principal.id);
       break;

@@ -179,7 +179,7 @@ export function useTicketDetalle(ticketId: number | null) {
 
   useRealtimeTicketDetail(ticketId, alLlegarEvento);
 
-  const bloqueoChat = motivoBloqueoChat(ticket?.estado, accesoPerdido);
+  const bloqueoChat = motivoBloqueoChat(ticket?.estado, accesoPerdido, ticket?.puedeComentar);
 
   /**
    * El badge de prioridad se pinta al instante con lo que ya trae la

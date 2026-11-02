@@ -18,7 +18,13 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     // comentar) un PENDIENTE sin asignar, que es lo que un soporte puede
     // tomar desde el tablero (RF041 / tablero-autorizacion).
     authorize(principal, 'TICKET_VIEW', ticket);
-    return jsonSuccess(ticket);
+    // Los clientes no replican la regla: el servidor dice si quien mira puede
+    // escribir (soporte asignado o quien reporto, y solo con el ticket abierto).
+    let puedeComentar = ticket.estado !== 'CERRADO' && ticket.estado !== 'CANCELADO';
+    if (puedeComentar) {
+      try { authorize(principal, 'TICKET_COMMENT', ticket); } catch { puedeComentar = false; }
+    }
+    return jsonSuccess({ ...ticket, puedeComentar });
   } catch (error) { return jsonError(toApiError(error)); }
 }
 
