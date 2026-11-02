@@ -192,7 +192,17 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, o
   const isCerrado = localTicket.estado?.toUpperCase() === 'CERRADO'; // Solo CERRADO, no CANCELADO (para reabrir)
 
   // Combinar comentarios del servidor con mensajes optimistas pendientes
-  const allComments = [...(localTicket.comentarios || []), ...pendingComments]
+  // Un mensaje ya enviado que el servidor devolvió (mismo texto, enviado tras el
+  // optimista) no se vuelve a mostrar: antes salía duplicado cuando el ticket se
+  // refrescaba por una vía que no limpiaba los pendientes.
+  const serverComments = localTicket.comentarios || [];
+  const visiblePending = pendingComments.filter(p => !(
+    p.status === 'sent' && serverComments.some(c =>
+      c.mensaje === p.mensaje &&
+      new Date(c.createdAt).getTime() >= new Date(p.createdAt).getTime() - 60_000
+    )
+  ));
+  const allComments = [...serverComments, ...visiblePending]
     .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
 
   const handleCancelTicket = async () => {
@@ -489,13 +499,20 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, o
     // Enviar al servidor sin bloquear UI
     (async () => {
       try {
-        const comentarioReal = await invoke('ticket.comment', { id: localTicket.id, body: { mensaje } });
+        const comentarioReal = (await invoke('ticket.comment', { id: localTicket.id, body: { mensaje } })) as NonNullable<Ticket['comentarios']>[number] | null;
 
-        // Marcar mensaje optimista como enviado (no eliminarlo)
-        // Se mantendrá visible hasta que llegue la invalidación canónica o el polling
-        setPendingComments(prev => prev.map(c =>
-          c.id === tempId ? { ...c, status: 'sent' as const } : c
-        ));
+        // El servidor ya devolvió el comentario real: se reemplaza al optimista
+        // (si no, quedaban los dos hasta el siguiente refresco).
+        if (comentarioReal && comentarioReal.id !== undefined) {
+          setLocalTicket(prev => (prev.comentarios || []).some(c => c.id === comentarioReal.id)
+            ? prev
+            : { ...prev, comentarios: [...(prev.comentarios || []), comentarioReal] });
+          setPendingComments(prev => prev.filter(c => c.id !== tempId));
+        } else {
+          setPendingComments(prev => prev.map(c =>
+            c.id === tempId ? { ...c, status: 'sent' as const } : c
+          ));
+        }
 
         console.log('✅ Mensaje enviado correctamente');
 

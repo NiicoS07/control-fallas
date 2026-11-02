@@ -304,14 +304,18 @@ export default function ChatTicket({
               }
 
               const propio = esComentarioPropio(comentario, miAutorId);
+              // El lado lo fija el rol, no quien mira: el soporte siempre a la
+              // derecha y el docente (o quien reportó) a la izquierda, igual para
+              // un admin que solo lee.
+              const derecha = comentario.autorTipo === "SOPORTE_TECNICO";
               const etiqueta = etiquetaAutor(comentario.autorTipo);
               const local = localesPorClave.get(clave);
               const fallo = comentario.fallo === true;
 
               return (
-                <div key={clave} className={`flex ${propio ? "justify-end" : "justify-start"}`}>
+                <div key={clave} className={`flex ${derecha ? "justify-end" : "justify-start"}`}>
                   <div
-                    className={`flex flex-col gap-1 max-w-[80%] ${propio ? "items-end" : "items-start"}`}
+                    className={`flex flex-col gap-1 max-w-[80%] ${derecha ? "items-end" : "items-start"}`}
                   >
                     <span className="text-xs font-semibold text-gray-600 dark:text-gray-400">
                       {propio ? "Tú" : comentario.autorNombre || "Usuario"}
@@ -326,7 +330,7 @@ export default function ChatTicket({
                       className={`rounded-2xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap break-words ${
                         fallo
                           ? "bg-red-50 dark:bg-red-900/30 text-red-900 dark:text-red-100 border border-red-300 dark:border-red-900/50 rounded-br-sm"
-                          : propio
+                          : derecha
                             ? "bg-[var(--brand-primary)] text-white rounded-br-sm"
                             : "bg-white dark:bg-zinc-800 text-gray-800 dark:text-gray-200 border border-gray-200 dark:border-zinc-700 rounded-bl-sm"
                       }`}
