@@ -25,6 +25,7 @@ import {
 import { TipoIcon } from "@/components/ui/TipoIcon";
 import QRCode from "react-qr-code";
 import LoadingSpinner from "@/app/components/LoadingSpinner";
+import { useSession } from "next-auth/react";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import TicketDetalleModal from "@/components/tickets/TicketDetalleModal";
 import { formatearFechaHoraOGuion } from "@/lib/fechas";
@@ -194,6 +195,9 @@ export default function LaboratorioViewPage() {
   const [loadingTickets, setLoadingTickets] = useState(true);
   const [selectedTicket, setSelectedTicket] = useState<any | null>(null);
   const [generatingPdf, setGeneratingPdf] = useState(false);
+  const [generatingQr, setGeneratingQr] = useState(false);
+  const { data: session } = useSession();
+  const esAdmin = (session?.user as { rol?: string } | undefined)?.rol === "ADMIN";
   const [pdfStatus, setPdfStatus] = useState<{ type: "success" | "error" | "info" | ""; message: string }>({ type: "", message: "" });
 
   // Detectar ticket desde URL query params
@@ -241,6 +245,39 @@ export default function LaboratorioViewPage() {
     }
   }
 
+  // Equipos del laboratorio que todavía no tienen código QR (el QR solo se
+  // creaba en el alta, así que un equipo sin él no se podía imprimir).
+  const equiposSinQr = (laboratorio?.layoutJson ?? [])
+    .flat()
+    .map((s) => s.equipo)
+    .filter((eq): eq is Equipo => !!eq && !eq.codigoQR);
+
+  async function generarQrFaltantes() {
+    if (equiposSinQr.length === 0) return;
+    setGeneratingQr(true);
+    setPdfStatus({ type: "", message: "" });
+    try {
+      const ids = equiposSinQr.map((eq) => eq.id);
+      let generados = 0;
+      for (let i = 0; i < ids.length; i += 200) {
+        const res = await apiFetch("/api/equipos_api/generar-qr", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+          body: JSON.stringify({ equipoIds: ids.slice(i, i + 200) }),
+        });
+        if (!res.ok) throw new Error("Error al generar los QR");
+        generados += ((await res.json())?.data?.generados ?? []).length;
+      }
+      await fetchData();
+      setPdfStatus({ type: "success", message: `Se generaron ${generados} código(s) QR. Ya puedes descargar el PDF.` });
+    } catch (e) {
+      console.error("Error generando QR:", e);
+      setPdfStatus({ type: "error", message: "No se pudieron generar los códigos QR." });
+    } finally {
+      setGeneratingQr(false);
+    }
+  }
+
   async function descargarQrPdf() {
     if (!laboratorio?.layoutJson) return;
     const equiposIds = laboratorio.layoutJson
@@ -250,7 +287,7 @@ export default function LaboratorioViewPage() {
       .map((eq) => eq.id);
 
     if (equiposIds.length === 0) {
-      setPdfStatus({ type: "info", message: "No hay equipos con QR en este laboratorio." });
+      setPdfStatus({ type: "info", message: equiposSinQr.length > 0 ? "Estos equipos aún no tienen código QR: genéralos primero." : "No hay equipos con QR en este laboratorio." });
       return;
     }
 
@@ -527,6 +564,15 @@ export default function LaboratorioViewPage() {
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-lg font-semibold">Layout del Laboratorio</h2>
                 <div className="flex items-center gap-3">
+                  {esAdmin && equiposSinQr.length > 0 && (
+                    <button
+                      onClick={generarQrFaltantes}
+                      disabled={generatingQr}
+                      className="flex items-center gap-2 px-3 py-2 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 transition disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {generatingQr ? "Generando..." : `Generar QR (${equiposSinQr.length})`}
+                    </button>
+                  )}
                   <button
                     onClick={descargarQrPdf}
                     disabled={generatingPdf}

@@ -87,10 +87,12 @@ function Modal({
 
 export default function QREquiposPage() {
   const [equipos, setEquipos] = useState<Equipo[]>([]);
+  const [equiposSinQr, setEquiposSinQr] = useState<Equipo[]>([]);
+  const [generandoQr, setGenerandoQr] = useState(false);
   const [loading, setLoading] = useState(true);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [generatingPDF, setGeneratingPDF] = useState(false);
-  const [filtro, setFiltro] = useState<"todos" | "pendientes" | "impresos">("todos");
+  const [filtro, setFiltro] = useState<"todos" | "pendientes" | "impresos" | "sin_qr">("todos");
 
   // Filtros de ubicación
   const [laboratorios, setLaboratorios] = useState<Laboratorio[]>([]);
@@ -153,6 +155,8 @@ export default function QREquiposPage() {
       // Filtrar solo equipos con codigoQR
       const conQR = data.filter((e) => e.codigoQR);
       setEquipos(conQR);
+      // Los que no tienen QR se listan aparte (filtro "Sin QR") para generarles uno.
+      setEquiposSinQr(data.filter((e) => !e.codigoQR));
 
       // Laboratorios con equipos con QR
       const labsSet = new Map<number, { id: number; nombre: string }>();
@@ -190,7 +194,7 @@ export default function QREquiposPage() {
   };
 
   // Filtrar equipos según el estado de impresión y ubicación
-  const equiposFiltrados = equipos.filter((e) => {
+  const equiposFiltrados = (filtro === "sin_qr" ? equiposSinQr : equipos).filter((e) => {
     // Filtro de estado de impresión
     if (filtro === "pendientes" && e.qrImpreso) return false;
     if (filtro === "impresos" && !e.qrImpreso) return false;
@@ -296,6 +300,44 @@ export default function QREquiposPage() {
     }
   };
 
+  const generarQrSeleccionados = async () => {
+    if (selectedIds.size === 0) {
+      showModal("Selección vacía", "Selecciona al menos un equipo sin QR.", "danger");
+      return;
+    }
+    setGenerandoQr(true);
+    try {
+      const ids = Array.from(selectedIds);
+      let generados = 0;
+      // El servidor acepta hasta 200 equipos por llamada.
+      for (let i = 0; i < ids.length; i += 200) {
+        const res = await apiFetch("/api/equipos_api/generar-qr", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+          body: JSON.stringify({ equipoIds: ids.slice(i, i + 200) }),
+        });
+        if (!res.ok) throw new Error("Error al generar los QR");
+        const body = await res.json();
+        generados += (body?.data?.generados ?? []).length;
+      }
+      setSelectedIds(new Set());
+      await cargarEquipos();
+      showModal(
+        "QR generados",
+        <>
+          <p className="mb-2">Se generaron <strong>{generados}</strong> {generados === 1 ? "código QR" : "códigos QR"}.</p>
+          <p className="text-gray-600">Los equipos ya aparecen en &quot;Pendientes&quot;, listos para descargar el PDF.</p>
+        </>,
+        "success"
+      );
+    } catch (error) {
+      console.error("Error:", error);
+      showModal("Error al generar los QR", "No se pudieron generar los códigos. Intenta nuevamente.", "danger");
+    } finally {
+      setGenerandoQr(false);
+    }
+  };
+
   const generarPDF = async () => {
     if (selectedIds.size === 0) {
       showModal("Selección vacía", "Por favor, selecciona al menos un equipo para generar el PDF.", "danger");
@@ -385,23 +427,40 @@ export default function QREquiposPage() {
         </div>
 
         <div className="flex flex-col sm:flex-row gap-2">
-          <button
-            onClick={generarPDF}
-            disabled={selectedIds.size === 0 || generatingPDF}
-            className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)] text-[var(--theme-button-primary-text)] font-medium shadow disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {generatingPDF ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                Generando PDF...
-              </>
-            ) : (
-              <>
-                <Download className="w-4 h-4" />
-                Descargar PDF ({selectedIds.size})
-              </>
-            )}
-          </button>
+          {filtro === "sin_qr" ? (
+            <button
+              onClick={generarQrSeleccionados}
+              disabled={selectedIds.size === 0 || generandoQr}
+              className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)] text-[var(--theme-button-primary-text)] font-medium shadow disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {generandoQr ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Generando QR...
+                </>
+              ) : (
+                <>Generar QR ({selectedIds.size})</>
+              )}
+            </button>
+          ) : (
+            <button
+              onClick={generarPDF}
+              disabled={selectedIds.size === 0 || generatingPDF}
+              className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)] text-[var(--theme-button-primary-text)] font-medium shadow disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {generatingPDF ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Generando PDF...
+                </>
+              ) : (
+                <>
+                  <Download className="w-4 h-4" />
+                  Descargar PDF ({selectedIds.size})
+                </>
+              )}
+            </button>
+          )}
 
           <button
             onClick={() => setModalLabOpen(true)}
@@ -418,7 +477,7 @@ export default function QREquiposPage() {
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-4 pb-4 border-b">
           <div className="flex flex-wrap gap-2">
             <button
-              onClick={() => setFiltro("todos")}
+              onClick={() => { setFiltro("todos"); setSelectedIds(new Set()); }}
               className={`px-4 py-2 rounded-lg text-sm font-medium transition ${
                 filtro === "todos"
                   ? "bg-[var(--brand-primary)] text-white"
@@ -428,7 +487,7 @@ export default function QREquiposPage() {
               Todos ({equipos.length})
             </button>
             <button
-              onClick={() => setFiltro("pendientes")}
+              onClick={() => { setFiltro("pendientes"); setSelectedIds(new Set()); }}
               className={`px-4 py-2 rounded-lg text-sm font-medium transition inline-flex items-center gap-2 ${
                 filtro === "pendientes"
                   ? "bg-amber-600 text-white"
@@ -439,7 +498,7 @@ export default function QREquiposPage() {
               Pendientes ({equiposPendientes})
             </button>
             <button
-              onClick={() => setFiltro("impresos")}
+              onClick={() => { setFiltro("impresos"); setSelectedIds(new Set()); }}
               className={`px-4 py-2 rounded-lg text-sm font-medium transition inline-flex items-center gap-2 ${
                 filtro === "impresos"
                   ? "bg-green-600 text-white"
@@ -448,6 +507,16 @@ export default function QREquiposPage() {
             >
               <CheckCircle2 className="w-4 h-4" />
               Impresos ({equiposImpresos})
+            </button>
+            <button
+              onClick={() => { setFiltro("sin_qr"); setSelectedIds(new Set()); }}
+              className={`px-4 py-2 rounded-lg text-sm font-medium transition inline-flex items-center gap-2 ${
+                filtro === "sin_qr"
+                  ? "bg-gray-800 text-white"
+                  : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+              }`}
+            >
+              Sin QR ({equiposSinQr.length})
             </button>
           </div>
           <button
@@ -584,10 +653,13 @@ export default function QREquiposPage() {
             <Loader2 className="w-6 h-6 animate-spin text-gray-400" />
             <span className="ml-2 text-gray-600">Cargando equipos...</span>
           </div>
-        ) : equipos.length === 0 ? (
+        ) : (filtro === "sin_qr" ? equiposSinQr : equipos).length === 0 ? (
           <div className="text-center py-12">
             <QrCode className="w-12 h-12 mx-auto text-gray-300 mb-3" />
-            <p className="text-gray-600">No hay equipos con código QR</p>
+            <p className="text-gray-600">{filtro === "sin_qr" ? "Todos los equipos ya tienen código QR" : "No hay equipos con código QR"}</p>
+            {filtro !== "sin_qr" && equiposSinQr.length > 0 && (
+              <p className="text-sm text-gray-500 mt-1">Hay {equiposSinQr.length} {equiposSinQr.length === 1 ? "equipo sin QR" : "equipos sin QR"}: usa el filtro &quot;Sin QR&quot; para generarlos.</p>
+            )}
           </div>
         ) : (
           <div className="space-y-2">
@@ -628,7 +700,7 @@ export default function QREquiposPage() {
                       <p className="text-xs text-gray-500 font-medium">
                         Código QR
                       </p>
-                      <p className="font-semibold">{equipo.codigoQR}</p>
+                      <p className="font-semibold">{equipo.codigoQR ?? "Sin QR"}</p>
                     </div>
                     <div>
                       <p className="text-xs text-gray-500 font-medium">Tipo</p>

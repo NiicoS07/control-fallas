@@ -272,7 +272,7 @@ test('every active domain mutation authenticates before entering the idempotency
     'pisos/route.ts', 'pisos/[id]/route.ts', 'catalogo/marcas/route.ts', 'catalogo/marcas/[id]/route.ts',
     'catalogo/modelos/route.ts', 'catalogo/modelos/[id]/route.ts', 'catalogo/tipos/route.ts', 'catalogo/tipos/[id]/route.ts',
     'equipos_api/route.ts', 'equipos_api/[id]/route.ts', 'equipos_api/[id]/status/route.ts',
-    'equipos_api/lote/route.ts', 'equipos_api/generar-qr-pdf/route.ts',
+    'equipos_api/lote/route.ts', 'equipos_api/generar-qr-pdf/route.ts', 'equipos_api/generar-qr/route.ts',
     'tickets/route.ts', 'tickets/[id]/asignar/route.ts', 'tickets/[id]/cancelar/route.ts',
     'tickets/[id]/close/route.ts', 'tickets/[id]/comentarios/route.ts', 'tickets/[id]/editar/route.ts',
     'tickets/[id]/liberar/route.ts', 'tickets/[id]/reabrir/route.ts', 'tickets/[id]/start-repair/route.ts',
