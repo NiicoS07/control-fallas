@@ -276,7 +276,8 @@ test('every active domain mutation authenticates before entering the idempotency
     'tickets/route.ts', 'tickets/[id]/asignar/route.ts', 'tickets/[id]/cancelar/route.ts',
     'tickets/[id]/close/route.ts', 'tickets/[id]/comentarios/route.ts', 'tickets/[id]/editar/route.ts',
     'tickets/[id]/liberar/route.ts', 'tickets/[id]/reabrir/route.ts', 'tickets/[id]/start-repair/route.ts',
-    'tickets/items/[id]/route.ts', 'usuarios/route.ts',
+    'tickets/items/[id]/route.ts', 'tickets/items/[id]/resultado/route.ts',
+    'tickets/items/[id]/falla/route.ts', 'usuarios/route.ts',
     'usuarios/[id]/route.ts', 'usuarios/resend-activation/route.ts', 'credenciales-docente/route.ts',
     'credenciales-docente/[id]/route.ts',
   ];
