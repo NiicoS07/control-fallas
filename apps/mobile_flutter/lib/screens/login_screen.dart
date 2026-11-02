@@ -6,7 +6,9 @@ import '../providers/branding_provider.dart';
 import '../providers/theme_provider.dart';
 import '../theme/app_theme.dart';
 import '../utils/message_helper.dart';
+import '../services/server_config.dart';
 import '../widgets/brand_logo.dart';
+import '../widgets/server_config_sheet.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({Key? key}) : super(key: key);
@@ -138,6 +140,16 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                         textAlign: TextAlign.center,
                       ),
+                      if (ServerConfig.isCustom) ...[
+                        const SizedBox(height: 12),
+                        Text(
+                          'Servidor: ${ServerConfig.current}',
+                          style: textTheme.bodySmall?.copyWith(
+                            color: palette.mutedForeground,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
                       const SizedBox(height: 48),
                       TextFormField(
                         controller: _emailController,
@@ -223,6 +235,36 @@ class _LoginScreenState extends State<LoginScreen> {
                         },
                       ),
                     ],
+                  ),
+                ),
+              ),
+            ),
+            // Engranaje para elegir el servidor (esquina superior izquierda)
+            Positioned(
+              top: 16,
+              left: 16,
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: () async {
+                    final changed = await showServerConfigSheet(context);
+                    if (changed == true && mounted) setState(() {});
+                  },
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: palette.secondary,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: palette.border),
+                    ),
+                    child: Icon(
+                      Icons.settings_outlined,
+                      size: 20,
+                      color: ServerConfig.isCustom
+                          ? Theme.of(context).colorScheme.primary
+                          : palette.mutedForeground,
+                    ),
                   ),
                 ),
               ),

@@ -27,7 +27,7 @@ class RealtimeService with WidgetsBindingObserver {
   RealtimeService._();
   static final RealtimeService instance = RealtimeService._();
 
-  static const origin = String.fromEnvironment(
+  static String origin = const String.fromEnvironment(
     'CF_SOCKET_ORIGIN',
     defaultValue: 'https://control-fallas.dev',
   );

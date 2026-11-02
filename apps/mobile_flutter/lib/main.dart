@@ -15,6 +15,7 @@ import 'package:flutter/services.dart';
 import 'theme/app_theme.dart';
 import 'services/notification_service.dart';
 import 'services/realtime_service.dart';
+import 'services/server_config.dart';
 import 'widgets/brand_logo.dart';
 import 'widgets/fps_overlay.dart';
 
@@ -31,6 +32,7 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 void main() async {
   // Asegurar que los widgets estén inicializados
   WidgetsFlutterBinding.ensureInitialized();
+  await ServerConfig.load();
   await RealtimeService.instance.initialize();
 
   // iOS no tiene Firebase configurado (appId de relleno y sin APNs en cuenta

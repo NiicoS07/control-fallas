@@ -29,11 +29,13 @@ class BrandingFetchResult {
 }
 
 class ApiService {
-  static const String publicOrigin = String.fromEnvironment(
+  // Mutable: el usuario puede cambiar de servidor desde el login
+  // (ver `ServerConfig`). El valor inicial es el de compilación.
+  static String publicOrigin = const String.fromEnvironment(
     'CF_API_ORIGIN',
     defaultValue: 'https://control-fallas.dev',
   );
-  static const String baseUrl = '$publicOrigin/api';
+  static String get baseUrl => '$publicOrigin/api';
   static Future<void> _pushQueue = Future<void>.value();
   final FlutterSecureStorage _storage = const FlutterSecureStorage();
   String? _realtimeEtag;
