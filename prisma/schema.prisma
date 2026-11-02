@@ -950,6 +950,8 @@ model CategoriaMantencion {
   descripcion String?
   activo      Boolean              @default(true)
   registros   RegistroMantencion[]
+  /// Solicitudes clasificadas con esta categoría (`Ticket.tipo = SOLICITUD`).
+  solicitudes Ticket[]
 
   /// CAS y, sobre todo, discriminante del outbox: la unique
   /// (tenantId, aggregateType, aggregateId, aggregateVersion) de DomainEvent
@@ -1023,11 +1025,30 @@ enum EstadoTicket {
   CANCELADO
 }
 
-// Naturaleza del reporte (RF039): una falla que hay que reparar o una
-// mantención planificada. Determina qué tipos de falla se ofrecen al crearlo.
+// Naturaleza del reporte (RF039): una falla que hay que reparar, una
+// mantención planificada o una solicitud de instalación/cambio. Determina qué
+// tipos de falla se ofrecen al crearlo.
+//
+// SOLICITUD es el caso en que nada está roto: pedir que se instale o se cambie
+// algo. Por eso nunca mueve el `estadoTecnico` de ningún equipo, ni al crearla
+// ni al cerrarla, y cada equipo lleva su propio `resultado` en vez de un
+// estado de reparación.
 enum TipoReporte {
   FALLA
   MANTENCION
+  SOLICITUD
+}
+
+/// Cómo quedó un equipo dentro de una SOLICITUD. Vive aparte de `EstadoTicket`
+/// porque una solicitud no repara nada: un equipo puede quedar CON_FALLA sin
+/// que eso cierre ni cancele la solicitud completa (el caso que lo motivó:
+/// instalar la misma imagen en una sala y que crashee solo en algunos
+/// equipos).
+enum ResultadoSolicitud {
+  PENDIENTE
+  APLICADO
+  CON_FALLA
+  OMITIDO
 }
 
 // Prioridad asignada manualmente por el docente al reportar (RF043).
@@ -1081,6 +1102,29 @@ model Ticket {
   // Prioridad elegida al reportar (RF043), modificable después por soporte/admin.
   prioridad PrioridadTicket @default(MEDIA)
 
+  /// Solo en SOLICITUD: se pidió para el laboratorio o aula completo, no solo
+  /// para unos equipos elegidos a mano. Los items se crean igual, uno por
+  /// equipo (cada uno lleva su propio resultado); esto es para que el cliente
+  /// pueda mostrar «Lab 503 completo» en vez de enumerar treinta equipos.
+  alcanceEspacioCompleto Boolean @default(false)
+
+  /// Solo en SOLICITUD: categoría con la que se clasifica (se reutiliza el
+  /// catálogo de mantenciones, RF040) y con la que se anota el
+  /// `RegistroMantencion` al cerrarla.
+  categoriaMantencionId Int?
+  categoriaMantencion   CategoriaMantencion? @relation(fields: [tenantId, categoriaMantencionId], references: [tenantId, id])
+
+  /// Solo en SOLICITUD: se cerró con equipos OMITIDO. El cierre exigió un
+  /// comentario y queda marcado «con excepciones» en el historial.
+  cerradoConExcepciones Boolean @default(false)
+
+  /// Falla abierta desde un equipo CON_FALLA de una solicitud. Apunta al item
+  /// exacto y no al ticket, que es lo que dice de qué equipo salió; un mismo
+  /// item puede llegar a tener más de una falla si se reintenta y vuelve a
+  /// fallar, así que no es único.
+  solicitudItemOrigenId Int?
+  solicitudItemOrigen   TicketEquipoItem? @relation("FallaDesdeSolicitud", fields: [tenantId, solicitudItemOrigenId], references: [tenantId, id])
+
   // Información de quién reportó (credencial docente)
   reportadoPor       String? // ID de CredencialDocente
   reportadoPorNombre String? // Nombre del docente/laboratorio
@@ -1118,6 +1162,8 @@ model Ticket {
   @@index([tenantId, fechaReporte])
   @@index([tenantId, laboratorioId])
   @@index([tenantId, aulaId])
+  @@index([tenantId, categoriaMantencionId])
+  @@index([tenantId, solicitudItemOrigenId])
 }
 
 // Item de equipo dentro de un ticket (como una tarjeta de Trello)
@@ -1146,6 +1192,21 @@ model TicketEquipoItem {
   // Estado individual del item (independiente del ticket principal)
   estado EstadoTicket @default(PENDIENTE)
 
+  /// Solo en los items de una SOLICITUD: cómo quedó este equipo. `null` en los
+  /// items de una falla o mantención, que se rigen por `estado`. En una
+  /// solicitud los dos se mueven juntos: APLICADO y OMITIDO dejan el item en
+  /// REPARADO, PENDIENTE y CON_FALLA lo dejan en PENDIENTE, así que las reglas
+  /// genéricas de ticket (pasar a REPARADO, admitir cierre) siguen valiendo sin
+  /// tocarlas.
+  resultado ResultadoSolicitud?
+
+  /// Texto libre de soporte sobre este equipo en una solicitud: la versión que
+  /// instaló, el método que usó, o el síntoma cuando quedó CON_FALLA.
+  detalle String? @db.Text
+
+  /// Fallas que soporte abrió desde este item cuando quedó CON_FALLA.
+  fallasDerivadas Ticket[] @relation("FallaDesdeSolicitud")
+
   // Notas del técnico para este item
   notasTecnico         String? @db.Text
   // Notas originales que nunca se modifican (para mostrar en la creación del timeline)
@@ -1163,6 +1224,7 @@ model TicketEquipoItem {
   @@index([tenantId, equipoId])
   @@index([tenantId, tipoFallaId])
   @@index([tenantId, estado])
+  @@index([tenantId, resultado])
 }
 
 // Comentarios del ticket (comunicación bidireccional)
