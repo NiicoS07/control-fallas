@@ -431,12 +431,33 @@ async function handleInvoke(operationId: string, input: any) {
   const operation = allowedOperations[operationId];
   if (!operation) throw new Error('INVALID_OPERATION');
   const headers: Record<string, string> = { 'content-type': 'application/json' };
-  const current = session();
-  if (operation.auth) { if (!current?.accessToken) throw new Error('AUTH_REQUIRED'); headers.authorization = `Bearer ${current.accessToken}`; }
+  let current = session();
+  if (operation.auth) {
+    if (!current?.accessToken) throw new Error('AUTH_REQUIRED');
+    // Al arrancar con el token vencido, la renovación corre en segundo plano
+    // y la primera petición del renderer (cargar el lab) salía con el token
+    // viejo y recibía 401. Se espera la renovación antes de pedir; si el
+    // servidor no responde (UNAVAILABLE) se sigue con la sesión guardada.
+    if (current.expiresAt && needsRenew(current, Date.now())) {
+      await renewSessionOnce(current.accessToken);
+      current = session();
+      if (!current?.accessToken) throw new Error('AUTH_REQUIRED');
+    }
+    headers.authorization = `Bearer ${current.accessToken}`;
+  }
   if (operation.method !== 'GET') headers['idempotency-key'] = randomUUID();
   const epoch = serverEpoch.current();
   const base = apiBase();
-  const response = await fetchNoRedirect(`${base}${operation.path(input)}`, { method: operation.method, headers, body: operation.method === 'GET' ? undefined : JSON.stringify(input.body ?? input) });
+  const requestBody = operation.method === 'GET' ? undefined : JSON.stringify(input.body ?? input);
+  const send = (requestHeaders: Record<string, string>) => fetchNoRedirect(`${base}${operation.path(input)}`, { method: operation.method, headers: requestHeaders, body: requestBody });
+  let response = await send(headers);
+  // Un 401 con token no ejecutó nada: renueva una vez y reintenta con el
+  // token nuevo (ventana de gracia del servidor) antes de mostrar el error.
+  if (response.status === 401 && operation.auth && current?.accessToken && !serverEpoch.isStale(epoch)) {
+    const outcome = await renewSessionOnce(current.accessToken);
+    const renewed = outcome.kind === 'SUCCESS' ? session() : null;
+    if (renewed?.accessToken) response = await send({ ...headers, authorization: `Bearer ${renewed.accessToken}` });
+  }
   if (serverEpoch.isStale(epoch)) throw Object.assign(new Error('SERVER_CHANGED'), { status: 409 });
   const payload = response.status === 204 ? null : await response.json();
   if (serverEpoch.isStale(epoch)) throw Object.assign(new Error('SERVER_CHANGED'), { status: 409 });

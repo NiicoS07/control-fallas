@@ -178,3 +178,15 @@ test('refreshLifecycle y refreshBranding descartan su resultado si la época cam
   assert.match(brandingBlock, /serverEpoch\.current\(\)/);
   assert.match(brandingBlock, /serverEpoch\.isStale\(epoch\)/);
 });
+
+test('el dispatcher renueva el token vencido antes de pedir y reintenta una vez ante un 401', () => {
+  const main = readFileSync(path.join(__dirname, '..', 'src', 'main', 'main.ts'), 'utf8');
+  const start = main.indexOf('async function handleInvoke');
+  const end = main.indexOf("if (operationId === 'auth.desktopLogin')", start);
+  const block = main.slice(start, end);
+  const renewBefore = block.indexOf('needsRenew(current');
+  const firstSend = block.indexOf('await send(headers)');
+  assert.ok(renewBefore > -1 && firstSend > renewBefore, 'renueva antes del primer envío');
+  assert.match(block, /response\.status === 401/);
+  assert.equal((block.match(/renewSessionOnce\(/g) || []).length, 2);
+});
