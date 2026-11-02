@@ -3,7 +3,7 @@ import { PRIORIDAD_LABEL, TIPO_REPORTE_LABEL, esPrioridad, esTipoReporte } from 
 import { apiFetch } from "@/lib/api/client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import TicketDetalleModal from "@/components/tickets/TicketDetalleModal";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import { AlertCircle, Loader2, RefreshCw } from "lucide-react";
 import { Pagination, usePagination } from "@/app/components/Pagination";
@@ -77,7 +77,7 @@ function Clasificacion({ tipo, prioridad, terminado }: { tipo: string | null; pr
 }
 
 export default function ListaFallas({ title }: ListaFallasProps = {}) {
-  const router = useRouter();
+  const [ticketAbiertoId, setTicketAbiertoId] = useState<number | null>(null);
   const [fallas, setFallas] = useState<Ticket[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -245,6 +245,7 @@ export default function ListaFallas({ title }: ListaFallasProps = {}) {
   }
 
   return (
+    <>
     <div className="space-y-2">
       {cabecera}
 
@@ -256,7 +257,15 @@ export default function ListaFallas({ title }: ListaFallasProps = {}) {
           return (
             <li
               key={f.id}
-              onClick={() => router.push(`/tickets/${f.id}`)}
+              role="button"
+              tabIndex={0}
+              onClick={() => setTicketAbiertoId(f.id)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setTicketAbiertoId(f.id);
+                }
+              }}
               className={`py-1.5 px-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-zinc-800/80 transition-colors rounded-md border-l-4 ${terminado ? 'border-l-transparent opacity-60' : (BARRA_ESTADO[f.estado] ?? 'border-l-transparent')}`}
             >
               <div className="flex items-start justify-between gap-2">
@@ -312,5 +321,7 @@ export default function ListaFallas({ title }: ListaFallasProps = {}) {
         className="pt-2 border-t border-gray-200 dark:border-zinc-700"
       />
     </div>
+      <TicketDetalleModal ticketId={ticketAbiertoId} onClose={() => setTicketAbiertoId(null)} />
+    </>
   );
 }
