@@ -1,4 +1,5 @@
 'use client';
+import { newUuid } from "@/lib/uuid";
 import { apiFetch } from "@/lib/api/client";
 import { formatearFechaOGuion } from "@/lib/fechas";
 
@@ -157,7 +158,7 @@ export default function CredencialesDocentePage() {
     try {
       const res = await apiFetch('/api/credenciales-docente', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': newUuid() },
         body: JSON.stringify(newCredentialData),
       });
 
@@ -199,7 +200,7 @@ export default function CredencialesDocentePage() {
     try {
       const res = await apiFetch(`/api/credenciales-docente/${id}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': newUuid() },
         body: JSON.stringify({ activo: !currentActive }),
       });
 

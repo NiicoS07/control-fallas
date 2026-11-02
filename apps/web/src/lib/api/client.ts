@@ -1,3 +1,4 @@
+import { newUuid } from '@/lib/uuid';
 export class RestClientError extends Error {
   constructor(
     message: string,
@@ -37,7 +38,7 @@ export async function apiFetch(input: RequestInfo | URL, init: RequestInit = {})
   const headers = new Headers(input instanceof Request ? input.headers : undefined);
   new Headers(init.headers).forEach((value, key) => headers.set(key, value));
   if (MUTATING_METHODS.has(method) && !headers.has('idempotency-key')) {
-    headers.set('idempotency-key', crypto.randomUUID());
+    headers.set('idempotency-key', newUuid());
   }
 
   let response: Response | undefined;

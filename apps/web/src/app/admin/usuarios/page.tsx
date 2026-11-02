@@ -1,4 +1,5 @@
 'use client';
+import { newUuid } from "@/lib/uuid";
 import { apiFetch } from "@/lib/api/client";
 import { formatearFechaOGuion } from "@/lib/fechas";
 
@@ -200,7 +201,7 @@ export default function UsuariosPage() {
     try {
       const res = await apiFetch('/api/usuarios', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': newUuid() },
         body: JSON.stringify(newUserData),
       });
 
@@ -262,7 +263,7 @@ export default function UsuariosPage() {
     try {
       const res = await apiFetch('/api/credenciales-docente', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': newUuid() },
         body: JSON.stringify(newCredentialData),
       });
 
@@ -319,7 +320,7 @@ export default function UsuariosPage() {
     try {
       const res = await apiFetch(endpoint, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': newUuid() },
         body: JSON.stringify({ activo: !currentActive }),
       });
 
@@ -375,7 +376,7 @@ export default function UsuariosPage() {
     try {
       const res = await apiFetch(`/api/usuarios/${selectedUserId}`, {
         method: 'DELETE',
-        headers: { 'Idempotency-Key': crypto.randomUUID() },
+        headers: { 'Idempotency-Key': newUuid() },
       });
 
       if (res.ok) {
@@ -417,7 +418,7 @@ export default function UsuariosPage() {
     try {
       const res = await apiFetch('/api/usuarios/resend-activation', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': newUuid() },
         body: JSON.stringify({ userId: id }),
       });
 

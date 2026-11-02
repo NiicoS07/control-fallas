@@ -1,4 +1,5 @@
 'use client';
+import { newUuid } from "@/lib/uuid";
 import { apiFetch } from "@/lib/api/client";
 
 import { useState, useEffect, Suspense } from 'react';
@@ -103,7 +104,7 @@ function ActivateContent() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Idempotency-Key': crypto.randomUUID(),
+          'Idempotency-Key': newUuid(),
         },
         body: JSON.stringify({ token, password: formData.password }),
       });

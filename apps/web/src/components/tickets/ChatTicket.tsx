@@ -16,6 +16,7 @@
  * crear un segundo comentario.
  */
 
+import { newUuid } from "@/lib/uuid";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
 import { AlertCircle, ArrowDown, Loader2, MessageSquare, RotateCcw, Send, X } from "lucide-react";
@@ -234,7 +235,7 @@ export default function ChatTicket({
 
     const burbuja: BurbujaLocal = {
       id: `temp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      claveIdempotencia: crypto.randomUUID(),
+      claveIdempotencia: newUuid(),
       mensaje: texto,
       autorId: miAutorId,
       autorNombre: "Tú",

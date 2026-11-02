@@ -1,4 +1,5 @@
 "use client";
+import { newUuid } from "@/lib/uuid";
 import { apiFetch } from "@/lib/api/client";
 
 import { useEffect, useState } from "react";
@@ -262,7 +263,7 @@ export default function QREquiposPage() {
     try {
       const res = await apiFetch("/api/equipos_api/generar-qr-pdf", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+        headers: { "Content-Type": "application/json", "Idempotency-Key": newUuid() },
         body: JSON.stringify({ equipoIds: ids }),
       });
 
@@ -313,7 +314,7 @@ export default function QREquiposPage() {
       for (let i = 0; i < ids.length; i += 200) {
         const res = await apiFetch("/api/equipos_api/generar-qr", {
           method: "POST",
-          headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+          headers: { "Content-Type": "application/json", "Idempotency-Key": newUuid() },
           body: JSON.stringify({ equipoIds: ids.slice(i, i + 200) }),
         });
         if (!res.ok) throw new Error("Error al generar los QR");
@@ -348,7 +349,7 @@ export default function QREquiposPage() {
     try {
       const res = await apiFetch("/api/equipos_api/generar-qr-pdf", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+        headers: { "Content-Type": "application/json", "Idempotency-Key": newUuid() },
         body: JSON.stringify({ equipoIds: Array.from(selectedIds) }),
       });
 

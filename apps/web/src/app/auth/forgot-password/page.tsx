@@ -1,4 +1,5 @@
 'use client';
+import { newUuid } from "@/lib/uuid";
 import { apiFetch } from "@/lib/api/client";
 
 import { useState } from 'react';
@@ -35,7 +36,7 @@ export default function ForgotPasswordPage() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Idempotency-Key': crypto.randomUUID(),
+          'Idempotency-Key': newUuid(),
         },
         body: JSON.stringify({ email }),
       });
