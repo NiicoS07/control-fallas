@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { withIdempotency } from '@/lib/api/idempotency';
 import { ApiError, jsonError, successOutcome, toApiError } from '@/lib/api/rest';
 import { loadTicketForCommand, numericId, principalAuthorType, principalName } from '@/lib/api/ticket-command';
+import { esSolicitud } from '@/lib/api/solicitud-command';
 import {
   AggregateType, DomainEventType, actorFromPrincipal, emitDomainEvents,
   equipmentQueryKeys, equipmentScopes, ticketItemQueryKeys, ticketQueryKeys, ticketScopes,
@@ -40,29 +41,39 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         await tx.comentarioTicket.create({ data: { tenantId, ticketId, autorId: principal.id,
           autorNombre: principalName(principal), autorTipo: principalAuthorType(principal), mensaje: `[Reapertura] ${motivo}`, esSistema: true } });
 
-        const ticketCas = await tx.ticket.updateMany({ where: { tenantId, id: ticketId, version: ticket.version }, data: { estado: 'PENDIENTE', fechaCierre: null, version: { increment: 1 } } });
+        const solicitud = esSolicitud(ticket);
+        const ticketCas = await tx.ticket.updateMany({ where: { tenantId, id: ticketId, version: ticket.version }, data: { estado: 'PENDIENTE', fechaCierre: null, ...(solicitud ? { cerradoConExcepciones: false } : {}), version: { increment: 1 } } });
         if (ticketCas.count !== 1) throw new ApiError(409, 'CONFLICT', 'El ticket fue modificado por otra operacion, reintente');
         const updated = await tx.ticket.findUniqueOrThrow({ where: { tenantId_id: { tenantId, id: ticketId } } });
 
         const updatedItems = [];
         for (const item of selectedItems) {
           const itemCas = await tx.ticketEquipoItem.updateMany({ where: { tenantId, id: item.id, version: item.version },
-            data: { estado: 'PENDIENTE', fechaResolucion: null, notasTecnico: null, version: { increment: 1 }, ...(descriptions.get(item.id) ? { descripcionFalla: descriptions.get(item.id)! } : {}) } });
+            data: { estado: 'PENDIENTE', fechaResolucion: null, notasTecnico: null, version: { increment: 1 },
+              // El equipo de una solicitud vuelve a PENDIENTE para ejecutarse de
+              // nuevo. El `detalle` se conserva: es el historial de lo que ya se
+              // probo en ese equipo, y perderlo al reabrir seria perder el motivo.
+              ...(solicitud ? { resultado: 'PENDIENTE' as const } : {}),
+              ...(descriptions.get(item.id) ? { descripcionFalla: descriptions.get(item.id)! } : {}) } });
           if (itemCas.count !== 1) throw new ApiError(409, 'CONFLICT', 'Un item fue modificado por otra operacion, reintente');
           updatedItems.push(await tx.ticketEquipoItem.findUniqueOrThrow({ where: { tenantId_id: { tenantId, id: item.id } } }));
         }
+        // Reabrir una solicitud no pone nada en FALLA_REPORTADA: nada esta roto,
+        // igual que al crearla.
         const updatedEquipment = [];
-        for (const item of selectedItems) {
-          const eqCas = await tx.equipo.updateMany({ where: { tenantId, id: item.equipoId, version: item.equipo.version }, data: { estadoTecnico: 'FALLA_REPORTADA', version: { increment: 1 } } });
-          if (eqCas.count !== 1) throw new ApiError(409, 'CONFLICT', 'Un equipo fue modificado por otra operacion, reintente');
-          updatedEquipment.push(await tx.equipo.findUniqueOrThrow({
-            where: { tenantId_id: { tenantId, id: item.equipoId } },
-            include: { laboratorio: { select: { pisoId: true } }, aula: { select: { pisoId: true } } },
-          }));
+        if (!solicitud) {
+          for (const item of selectedItems) {
+            const eqCas = await tx.equipo.updateMany({ where: { tenantId, id: item.equipoId, version: item.equipo.version }, data: { estadoTecnico: 'FALLA_REPORTADA', version: { increment: 1 } } });
+            if (eqCas.count !== 1) throw new ApiError(409, 'CONFLICT', 'Un equipo fue modificado por otra operacion, reintente');
+            updatedEquipment.push(await tx.equipo.findUniqueOrThrow({
+              where: { tenantId_id: { tenantId, id: item.equipoId } },
+              include: { laboratorio: { select: { pisoId: true } }, aula: { select: { pisoId: true } } },
+            }));
+          }
+          await tx.historialEquipo.createMany({ data: selectedItems.map((item) => ({ tenantId, equipoId: item.equipoId,
+            accion: 'CAMBIO_ESTADO_TECNICO', detalle: `Ticket #${ticketId} reabierto`, responsable: principalName(principal),
+            estadoTecnicoAnterior: item.equipo.estadoTecnico, estadoTecnicoNuevo: 'FALLA_REPORTADA' })) });
         }
-        await tx.historialEquipo.createMany({ data: selectedItems.map((item) => ({ tenantId, equipoId: item.equipoId,
-          accion: 'CAMBIO_ESTADO_TECNICO', detalle: `Ticket #${ticketId} reabierto`, responsable: principalName(principal),
-          estadoTecnicoAnterior: item.equipo.estadoTecnico, estadoTecnicoNuevo: 'FALLA_REPORTADA' })) });
 
         // FCM per the matrix: assigned support, or all active support if the ticket is unassigned.
         const fcmTargets = ticket.asignadoA

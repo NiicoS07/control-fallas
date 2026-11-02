@@ -10,7 +10,14 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     const principal = await authenticateRequest(req);
     const id = numericId(params.id, 'Ticket ID');
     const ticket = await prisma.ticket.findUnique({ where: { id }, include: {
-      itemsEquipo: { include: { equipo: { include: { tipo: true, marca: true, modelo: true, laboratorio: true, aula: true } }, tipoFalla: true } },
+      itemsEquipo: { include: { equipo: { include: { tipo: true, marca: true, modelo: true, laboratorio: true, aula: true } }, tipoFalla: true,
+        // Solo en una solicitud: las fallas que soporte abrio desde este equipo
+        // cuando quedo CON_FALLA. El cliente las necesita para enlazarlas y
+        // para no ofrecer abrir una segunda mientras haya una abierta.
+        fallasDerivadas: { select: { id: true, titulo: true, estado: true, fechaReporte: true }, orderBy: { id: 'desc' } } } },
+      // Y al reves: una falla que nacio de una solicitud dice de cual.
+      solicitudItemOrigen: { select: { id: true, ticketId: true, equipoId: true } },
+      categoriaMantencion: { select: { id: true, nombre: true } },
       comentarios: { orderBy: { createdAt: 'desc' } }, reaperturas: { orderBy: { fechaReapertura: 'asc' } },
     } });
     if (!ticket) throw new ApiError(404, 'NOT_FOUND', 'Ticket no encontrado');

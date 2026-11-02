@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { withIdempotency } from '@/lib/api/idempotency';
 import { ApiError, jsonError, successOutcome, toApiError } from '@/lib/api/rest';
 import { loadTicketForCommand, numericId, principalAuthorType, principalName } from '@/lib/api/ticket-command';
+import { esSolicitud } from '@/lib/api/solicitud-command';
 import {
   AggregateType, DomainEventType, actorFromPrincipal, emitDomainEvents,
   equipmentQueryKeys, equipmentScopes, ticketItemQueryKeys, ticketQueryKeys, ticketScopes,
@@ -36,10 +37,27 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
         if ([...removeIds, ...editedIds].some((id) => !currentIds.has(id))) {
           throw new ApiError(404, 'NOT_FOUND', 'Item del ticket no encontrado');
         }
+        const solicitud = esSolicitud(ticket);
         const addIds = additions.map((item: any) => Number(item.equipoId));
         const equipment = addIds.length ? await tx.equipo.findMany({ where: { tenantId, id: { in: addIds } } }) : [];
         if (equipment.length !== new Set(addIds).size) throw new ApiError(404, 'NOT_FOUND', 'Equipo no encontrado');
-        if (equipment.some((item) => item.estadoTecnico !== 'OK')) throw new ApiError(409, 'CONFLICT', 'Solo se pueden agregar equipos en estado OK');
+        // En una falla, agregar un equipo lo pone en FALLA_REPORTADA, asi que
+        // tiene que venir OK. Una solicitud no lo toca: se le puede pedir una
+        // instalacion a un equipo que ademas tiene una falla abierta.
+        if (!solicitud && equipment.some((item) => item.estadoTecnico !== 'OK')) throw new ApiError(409, 'CONFLICT', 'Solo se pueden agregar equipos en estado OK');
+        // La FK de la falla derivada es RESTRICT: borrar el item la dejaria sin
+        // origen y Postgres rechazaria el borrado con un error crudo.
+        if (solicitud && removeIds.length) {
+          const conFalla = await tx.ticket.findFirst({
+            where: { tenantId, solicitudItemOrigenId: { in: removeIds } },
+            select: { id: true, solicitudItemOrigenId: true },
+          });
+          if (conFalla) {
+            throw new ApiError(409, 'CONFLICT', 'Este equipo tiene una falla abierta desde la solicitud: no se puede quitar', {
+              itemId: conFalla.solicitudItemOrigenId, fallaTicketId: conFalla.id,
+            });
+          }
+        }
         // Tres estados distintos, y hay que distinguirlos: el campo no viene
         // (el item no toca su tipo), viene en `null` (se lo quita) o viene con
         // un id. Un id presente que no sea entero positivo es entrada
@@ -140,6 +158,10 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
             const deleted = await tx.ticketEquipoItem.deleteMany({ where: { tenantId, ticketId, id: item.id, version: item.version } });
             if (deleted.count !== 1) throw new ApiError(409, 'CONFLICT', 'Un item fue modificado por otra operacion, reintente');
             itemEvents.push({ aggregateId: String(item.id), aggregateVersion: item.version + 1, changeKind: 'deleted' });
+            // Una solicitud nunca puso el equipo en FALLA_REPORTADA, asi que
+            // sacarlo de la solicitud no lo normaliza a OK: podria estar en
+            // FALLA_REPORTADA por otro ticket.
+            if (solicitud) continue;
             const eqCas = await tx.equipo.updateMany({ where: { tenantId, id: item.equipoId, version: item.equipo.version }, data: { estadoTecnico: 'OK', version: { increment: 1 } } });
             if (eqCas.count !== 1) throw new ApiError(409, 'CONFLICT', 'Un equipo fue modificado por otra operacion, reintente');
             updatedRemovedEquipment.push(await tx.equipo.findUniqueOrThrow({
@@ -147,8 +169,10 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
               include: { laboratorio: { select: { pisoId: true } }, aula: { select: { pisoId: true } } },
             }));
           }
-          await tx.historialEquipo.createMany({ data: removed.map((item) => ({ tenantId, equipoId: item.equipoId, accion: 'CAMBIO_ESTADO_TECNICO',
-            detalle: `Equipo removido del ticket #${ticketId}`, responsable: principalName(principal), estadoTecnicoAnterior: item.equipo.estadoTecnico, estadoTecnicoNuevo: 'OK' })) });
+          if (!solicitud) {
+            await tx.historialEquipo.createMany({ data: removed.map((item) => ({ tenantId, equipoId: item.equipoId, accion: 'CAMBIO_ESTADO_TECNICO',
+              detalle: `Equipo removido del ticket #${ticketId}`, responsable: principalName(principal), estadoTecnicoAnterior: item.equipo.estadoTecnico, estadoTecnicoNuevo: 'OK' })) });
+          }
         }
 
         const createdItems: { id: number; version: number }[] = [];
@@ -157,12 +181,15 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
           const asignada = additionAsignaciones[index];
           const createdItem = await tx.ticketEquipoItem.create({ data: { tenantId, ticketId,
             equipoId: Number(addition.equipoId), tipoFallaId: asignada.kind === 'asignar' ? asignada.id : null,
-            descripcionFalla: String(addition.descripcionFalla || ''), descripcionFallaOriginal: String(addition.descripcionFalla || '') } });
+            descripcionFalla: String(addition.descripcionFalla || ''), descripcionFallaOriginal: String(addition.descripcionFalla || ''),
+            // Un equipo que entra a una solicitud entra pendiente de ejecutar.
+            ...(solicitud ? { resultado: 'PENDIENTE' as const } : {}) } });
           createdItems.push(createdItem);
           itemEvents.push({ aggregateId: String(createdItem.id), aggregateVersion: createdItem.version, changeKind: 'created' });
         }
         const updatedAddedEquipment: typeof equipment = [];
-        if (addIds.length) {
+        // Agregar un equipo a una solicitud no lo pone en FALLA_REPORTADA.
+        if (addIds.length && !solicitud) {
           for (const item of equipment) {
             const eqCas = await tx.equipo.updateMany({ where: { tenantId, id: item.id, version: item.version }, data: { estadoTecnico: 'FALLA_REPORTADA', version: { increment: 1 } } });
             if (eqCas.count !== 1) throw new ApiError(409, 'CONFLICT', 'Un equipo fue modificado por otra operacion, reintente');
