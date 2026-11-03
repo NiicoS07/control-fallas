@@ -9,6 +9,12 @@ import '../theme/app_theme.dart';
 import '../utils/message_helper.dart';
 import '../widgets/animated_widgets.dart';
 import '../providers/tickets_provider.dart';
+import '../tickets/solicitud_ejecucion.dart' as reglas;
+import '../widgets/solicitud_cerrar.dart';
+import '../widgets/solicitud_equipos.dart';
+import '../widgets/solicitud_reabrir.dart';
+import '../widgets/tipo_reporte_badge.dart';
+import '../providers/auth_provider.dart';
 import 'qr_scanner_screen.dart';
 import 'lab_map_screen.dart';
 import 'ticket_chat_screen.dart';
@@ -145,8 +151,25 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
       );
 
       if (updatedTicket != null && mounted) {
+        var ticket = Ticket.fromJson(updatedTicket);
+        // Una SOLICITUD necesita `itemsEquipo[].fallasDerivadas` para saber
+        // si un equipo CON_FALLA tiene la falla enlazada todavía abierta
+        // (bloquea sus botones); la lista de tickets no lo trae, solo el
+        // detalle. Es un best-effort: TICKET_VIEW puede rechazar esta
+        // llamada con 403 cuando el ticket está asignado a OTRO soporte (el
+        // caso de "Otros Tickets", de solo lectura), y ahí seguimos con los
+        // datos de la lista -- sin botones que ofrecer de todos modos.
+        if (ticket.esSolicitud) {
+          try {
+            final detalle = await _apiService.getTicketById(ticket.id);
+            if (!mounted || reloadSequence != _reloadSequence) return;
+            ticket = Ticket.fromJson(detalle);
+          } catch (_) {
+            // Sin detalle extra: se usa el ticket tal como vino de la lista.
+          }
+        }
         setState(() {
-          _ticket = Ticket.fromJson(updatedTicket);
+          _ticket = ticket;
           // Recalcular si es propietario cuando se actualiza el ticket
           _isOwner =
               _ticket.asignado != null &&
@@ -644,6 +667,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final textTheme = Theme.of(context).textTheme;
+    final usuarioActual = context.watch<AuthProvider>().user;
     // Verificar si todos los items están REPARADO
     final allItemsResolved =
         _ticket.itemsEquipo.isNotEmpty &&
@@ -774,6 +798,8 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                                 spacing: 8,
                                 runSpacing: 8,
                                 children: [
+                                  if (_ticket.esSolicitud)
+                                    TipoReporteBadge(tipo: _ticket.tipo),
                                   _buildInfoChip(
                                     icon: Icons.access_time,
                                     label:
@@ -794,6 +820,18 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                                   ),
                                 ],
                               ),
+                              if (_ticket.esSolicitud &&
+                                  _ticket.estado == 'CERRADO' &&
+                                  _ticket.cerradoConExcepciones) ...[
+                                SizedBox(height: 10),
+                                Text(
+                                  reglas.textoCerradoConExcepciones,
+                                  style: TextStyle(
+                                    color: palette.mutedForeground,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
                         ),
@@ -1205,8 +1243,44 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
 
                   if (_ticket.reaperturas.isNotEmpty) SizedBox(height: 16),
 
-                  // EQUIPOS con seguimiento individual
-                  if (_ticket.itemsEquipo.isNotEmpty)
+                  // Equipos de una SOLICITUD: cada uno lleva su propio
+                  // resultado, no el flujo de reparación por QR/notas de una
+                  // FALLA. El cierre y la reapertura de una solicitud también
+                  // son distintos (ver lib/tickets/solicitud_ejecucion.dart).
+                  if (_ticket.esSolicitud) ...[
+                    SolicitudEquipos(
+                      ticketId: _ticket.id,
+                      items: _ticket.itemsEquipo,
+                      alcanceEspacioCompleto: _ticket.alcanceEspacioCompleto,
+                      ubicacion: _ticket.laboratorioId != null ? 'Laboratorio' : 'Aula',
+                      puedeEjecutar: reglas.puedeEjecutarSolicitud(
+                        userId: usuarioActual?.id,
+                        userRol: usuarioActual?.rol,
+                        asignadoAId: _ticket.asignado?.id,
+                      ),
+                      onCambiado: () => _reloadTicket(showLoading: false),
+                    ),
+                    SizedBox(height: 16),
+                    SolicitudCerrar(
+                      ticket: _ticket,
+                      onCambiado: () {
+                        final ticketsProvider = Provider.of<TicketsProvider>(context, listen: false);
+                        ticketsProvider.refreshTickets();
+                        _reloadTicket(showLoading: false);
+                      },
+                    ),
+                    SizedBox(height: 16),
+                    SolicitudReabrir(
+                      ticket: _ticket,
+                      onCambiado: () {
+                        final ticketsProvider = Provider.of<TicketsProvider>(context, listen: false);
+                        ticketsProvider.refreshTickets();
+                        _reloadTicket(showLoading: false);
+                      },
+                    ),
+                  ]
+                  // EQUIPOS con seguimiento individual (FALLA)
+                  else if (_ticket.itemsEquipo.isNotEmpty)
                     Card(
                       color: palette.card,
                       shape: RoundedRectangleBorder(
@@ -1427,8 +1501,12 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                       ),
                     ),
 
-                  // Botón cerrar ticket (solo si soy propietario y todos están REPARADO)
-                  if (_isOwner &&
+                  // Botón cerrar ticket (solo si soy propietario y todos están REPARADO).
+                  // Una SOLICITUD usa SolicitudCerrar en vez de este botón:
+                  // sus reglas de cierre son distintas (comentario si hay
+                  // omitidos, categoría de mantención si corresponde).
+                  if (!_ticket.esSolicitud &&
+                      _isOwner &&
                       allItemsResolved &&
                       _ticket.estado != 'CERRADO')
                     SizedBox(
