@@ -158,7 +158,7 @@ class _SolicitudCerrarState extends State<SolicitudCerrar> {
           style: ElevatedButton.styleFrom(
             backgroundColor: palette.primary,
             foregroundColor: palette.primaryForeground,
-            disabledBackgroundColor: palette.primary.withOpacity(0.4),
+            disabledBackgroundColor: palette.primary.withValues(alpha: 0.4),
             padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           ),

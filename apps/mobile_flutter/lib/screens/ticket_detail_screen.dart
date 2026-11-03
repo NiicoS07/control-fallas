@@ -10,6 +10,7 @@ import '../utils/message_helper.dart';
 import '../widgets/animated_widgets.dart';
 import '../providers/tickets_provider.dart';
 import '../tickets/solicitud_ejecucion.dart' as reglas;
+import '../utils/reload_sequence.dart';
 import '../widgets/solicitud_cerrar.dart';
 import '../widgets/solicitud_equipos.dart';
 import '../widgets/solicitud_reabrir.dart';
@@ -144,7 +145,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
 
     try {
       final tickets = await _apiService.getAssignedTickets();
-      if (!mounted || reloadSequence != _reloadSequence) return;
+      if (!mounted || !esRecargaVigente(reloadSequence, _reloadSequence)) return;
       final updatedTicket = tickets.firstWhere(
         (t) => t['id'].toString() == _ticket.id.toString(),
         orElse: () => null,
@@ -162,12 +163,18 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
         if (ticket.esSolicitud) {
           try {
             final detalle = await _apiService.getTicketById(ticket.id);
-            if (!mounted || reloadSequence != _reloadSequence) return;
             ticket = Ticket.fromJson(detalle);
           } catch (_) {
             // Sin detalle extra: se usa el ticket tal como vino de la lista.
           }
         }
+        // Repetir la comprobación tras el `await` de arriba (haya tenido
+        // éxito o no): mientras esperaba, otra recarga -- otro llamado, un
+        // evento en vivo -- pudo haber corrido entera y aplicado datos más
+        // nuevos. Sin esto, el `catch` de una petición lenta que finalmente
+        // falla pisaría ese resultado más nuevo con el snapshot viejo de la
+        // lista (ver esRecargaVigente).
+        if (!mounted || !esRecargaVigente(reloadSequence, _reloadSequence)) return;
         setState(() {
           _ticket = ticket;
           // Recalcular si es propietario cuando se actualiza el ticket
