@@ -41,6 +41,27 @@ test('la lista cerrada de operaciones incluye la configuración del servidor', (
   }
 });
 
+// Ticket "solicitud-escritorio": no agrega una operación nueva al puente (la
+// creación de una solicitud reutiliza 'ticket.create', que ya es POST
+// /api/tickets con `tipo` variable). Esta prueba generaliza el contrato: toda
+// llamada a invoke(...) en el renderer -- la use quien la use -- tiene que
+// nombrar una operación que preload.ts ya declaró en su lista cerrada, así
+// que una operación inventada o mal escrita se detecta sola.
+test('toda llamada a invoke() en el renderer usa una operación de la lista cerrada', () => {
+  const preload = readFileSync(path.join(root, 'src/main/preload.ts'), 'utf8');
+  const [, operationsLiteral] = preload.match(/const operations = new Set\((\[[^\]]*\])\)/) || [];
+  assert.ok(operationsLiteral, 'no se encontró la lista cerrada de operaciones en preload.ts');
+  const operations = new Set(JSON.parse(operationsLiteral.replace(/'/g, '"')));
+
+  const renderer = sourceFiles(path.join(root, 'src/renderer'));
+  for (const file of renderer) {
+    const content = readFileSync(file, 'utf8');
+    for (const match of content.matchAll(/\binvoke\(\s*['"]([a-zA-Z0-9_.]+)['"]/g)) {
+      assert.ok(operations.has(match[1]), `${file} invoca '${match[1]}', que no está en la lista cerrada de preload.ts`);
+    }
+  }
+});
+
 test('main owns encrypted session and Socket lifecycle', () => {
   const main = readFileSync(path.join(root, 'src/main/main.ts'), 'utf8');
   assert.match(main, /safeStorage\.encryptString/);
