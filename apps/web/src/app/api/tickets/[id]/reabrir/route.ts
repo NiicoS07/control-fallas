@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { withIdempotency } from '@/lib/api/idempotency';
 import { ApiError, jsonError, successOutcome, toApiError } from '@/lib/api/rest';
-import { loadTicketForCommand, numericId, principalAuthorType, principalName } from '@/lib/api/ticket-command';
+import { loadTicketForTypedCommand, numericId, principalAuthorType, principalName } from '@/lib/api/ticket-command';
 import { esSolicitud } from '@/lib/api/solicitud-command';
 import {
   AggregateType, DomainEventType, actorFromPrincipal, emitDomainEvents,
@@ -22,7 +22,13 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       execute: async (tx, context) => {
         if (!selected.length || selected.some((id: number) => !Number.isInteger(id))) throw new ApiError(400, 'BAD_REQUEST', 'Seleccion de equipos invalida');
         const tenantId = requireTenant(principal);
-        const ticket = await loadTicketForCommand(tx, principal, ticketId, 'TICKET_REOPEN', true);
+        // Una falla la puede pedir de vuelta la credencial que la reportó ("el
+        // problema persiste"). Una solicitud no: reabrirla borra el resultado
+        // de cada equipo seleccionado, así que es del admin o del soporte
+        // asignado.
+        const ticket = await loadTicketForTypedCommand(tx, principal, ticketId, {
+          falla: 'TICKET_REOPEN', solicitud: 'SOLICITUD_REOPEN',
+        });
         if (ticket.estado !== 'CERRADO') throw new ApiError(409, 'CONFLICT', 'Solo se puede reabrir un ticket cerrado');
         const selectedItems = ticket.itemsEquipo.filter((item) => selected.includes(item.id));
         if (selectedItems.length !== new Set(selected).size) throw new ApiError(404, 'NOT_FOUND', 'Item del ticket no encontrado');

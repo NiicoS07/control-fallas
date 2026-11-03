@@ -23,6 +23,12 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     return withIdempotency({ request: req, routeId: 'ticket.close', principalKind: PrincipalKind.USER, principalId: principal.id, body,
       execute: async (tx, context) => {
         const tenantId = requireTenant(principal);
+        // Cerrar una solicitud es del soporte asignado y del admin, que es
+        // exactamente lo que TICKET_CLOSE ya autoriza, asi que no necesita una
+        // accion propia (a diferencia de ejecutarla, que es solo del soporte
+        // asignado: ver SOLICITUD_EXECUTE). El admin cierra porque cerrar es
+        // administrar el ticket, no ejecutarlo: la decision esta anotada en el
+        // ticket del artifact.
         const ticket = await loadTicketForCommand(tx, principal, ticketId, 'TICKET_CLOSE', true);
         const solicitud = esSolicitud(ticket);
         // Una solicitud no se rige por el estado del ticket sino por el
@@ -50,9 +56,15 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
           } else {
             categoriaId = ticket.categoriaMantencionId;
           }
-          // El registro de mantencion exige laboratorio: una solicitud de aula
-          // se cierra igual, solo sin anotarse en la bitacora (y entonces la
-          // categoria tampoco hace falta).
+          // EXCEPCION CONOCIDA, a proposito y pendiente de decision de
+          // producto: `RegistroMantencion.laboratorioId` es obligatorio, asi
+          // que una solicitud de **aula** se cierra igual pero NO se anota en
+          // la bitacora interna, y entonces tampoco se le exige categoria. El
+          // cierre devuelve `registroMantencionId: null` justamente para que el
+          // cliente lo sepa y no lo de por hecho. No es un olvido: anotarla
+          // obligaria a relajar esa columna a opcional, que ya no seria una
+          // migracion aditiva. Si la decision cambia, hay que tocar el modelo,
+          // no esta rama del `if`.
           if (ticket.laboratorioId) {
             if (categoriaId === null) {
               throw new ApiError(400, 'BAD_REQUEST', 'Indica la categoria de mantencion con la que se anota el cierre');

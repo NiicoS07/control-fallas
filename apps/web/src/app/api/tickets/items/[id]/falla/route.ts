@@ -53,8 +53,13 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
           },
         });
         if (!item) throw new ApiError(404, 'NOT_FOUND', 'Item no encontrado');
-        authorize(principal, 'TICKET_REPAIR', item.ticket);
-        if (!esSolicitud(item.ticket)) {
+        const esDeSolicitud = esSolicitud(item.ticket);
+        // Igual que marcar un resultado: abrir la falla enlazada es parte de
+        // ejecutar la solicitud, así que es solo del soporte asignado. El
+        // `authorize()` va antes de la comprobación del tipo para no delatar un
+        // ticket de otro tenant (ver loadTicketForTypedCommand).
+        authorize(principal, esDeSolicitud ? 'SOLICITUD_EXECUTE' : 'TICKET_REPAIR', item.ticket);
+        if (!esDeSolicitud) {
           throw new ApiError(409, 'CONFLICT', 'Solo se abre una falla enlazada desde un equipo de una solicitud');
         }
         if (item.resultado !== ResultadoSolicitud.CON_FALLA) {

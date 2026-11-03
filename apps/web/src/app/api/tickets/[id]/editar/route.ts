@@ -31,6 +31,14 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
           throw new ApiError(400, 'BAD_REQUEST', 'Cada item solo puede modificarse o eliminarse una vez por comando');
         }
         const tenantId = requireTenant(principal);
+        // TICKET_EDIT sirve igual para una solicitud: esta ruta nunca cambia el
+        // `resultado` de un equipo (solo pone PENDIENTE en los items nuevos),
+        // asi que no es un camino para ejecutarla por la puerta de atras. La
+        // credencial que la pidio solo edita mientras no este asignada, y una
+        // solicitud sin asignar no tiene ningun resultado marcado; el admin
+        // puede sacar un equipo del alcance, que es la misma potestad que ya
+        // tiene sobre una falla, y se le niega si ese equipo tiene una falla
+        // derivada (mas abajo).
         const ticket = await loadTicketForCommand(tx, principal, ticketId, 'TICKET_EDIT', true);
         if (['CERRADO', 'CANCELADO'].includes(ticket.estado)) throw new ApiError(409, 'CONFLICT', 'El ticket no admite edicion');
         const currentIds = new Set(ticket.itemsEquipo.map((item) => item.id));

@@ -551,52 +551,149 @@ test('solicitud.item.linkFailure: un equipo que no esta CON_FALLA no admite fall
   }
 });
 
-test('solicitud: permisos -- el docente no ejecuta y el soporte no asignado no escribe; el admin si', async () => {
-  const e = await crearEscenario('permisos');
+test('solicitud: ejecutarla es SOLO del soporte asignado -- ni el docente, ni un soporte ajeno, ni el admin', async () => {
+  const e = await crearEscenario('ejecuta');
+  try {
+    const { items } = await crearSolicitud(e, {
+      equipos: [{ equipoId: e.equipoA.id }], categoriaMantencionId: e.categoria.id,
+    });
+
+    // Marcar el resultado de un equipo.
+    const marcarCon = [
+      ['la credencial docente que la pidio', e.credentialToken],
+      ['un soporte que no la tiene asignada', e.otherSupportToken],
+      // El admin ve, cierra y reabre, pero no ejecuta: ejecutar es estar en la
+      // sala con el equipo delante. Es la unica accion de ticket que no tiene.
+      ['el admin', e.adminToken],
+    ] as const;
+    for (const [quien, token] of marcarCon) {
+      const response = await marcar(e, items[0].id, { resultado: 'APLICADO' }, token);
+      assert.equal(response.status, 403, `${quien}: esperaba 403, vino ${response.status}: ${JSON.stringify(await cuerpo(response))}`);
+      const falla = await linkFailure(
+        pedir(`/api/tickets/items/${items[0].id}/falla`, 'POST', token, { descripcion: 'x' }),
+        { params: { id: String(items[0].id) } },
+      );
+      assert.equal(falla.status, 403, `${quien} abriendo falla enlazada: esperaba 403, vino ${falla.status}`);
+    }
+    // Ninguno de los 403 escribio nada.
+    assert.equal((await prisma.ticketEquipoItem.findUniqueOrThrow({ where: { id: items[0].id } })).resultado, 'PENDIENTE');
+    assert.equal(await prisma.ticket.count({ where: { tenantId: e.tenant.id, solicitudItemOrigenId: { not: null } } }), 0);
+    assert.equal((await prisma.equipo.findUniqueOrThrow({ where: { id: e.equipoA.id } })).estadoTecnico, 'OK');
+
+    // El soporte asignado si.
+    const asignado = await marcar(e, items[0].id, { resultado: 'APLICADO' }, e.supportToken);
+    assert.equal(asignado.status, 200, JSON.stringify(await cuerpo(asignado)));
+  } finally {
+    await limpiar(e);
+  }
+});
+
+test('solicitud: reabrirla es del admin o del soporte asignado -- la credencial que la pidio NO', async () => {
+  const e = await crearEscenario('reabre');
   try {
     const { ticketId, items } = await crearSolicitud(e, {
       equipos: [{ equipoId: e.equipoA.id }], categoriaMantencionId: e.categoria.id,
     });
+    await marcar(e, items[0].id, { resultado: 'APLICADO' });
 
-    // La credencial docente que la pidio no la ejecuta.
-    const docente = await marcar(e, items[0].id, { resultado: 'APLICADO' }, e.credentialToken);
-    assert.equal(docente.status, 403, JSON.stringify(await cuerpo(docente)));
-
-    // Un soporte que no la tiene asignada tampoco.
-    const ajeno = await marcar(e, items[0].id, { resultado: 'APLICADO' }, e.otherSupportToken);
-    assert.equal(ajeno.status, 403, JSON.stringify(await cuerpo(ajeno)));
-    const ajenoFalla = await linkFailure(
-      pedir(`/api/tickets/items/${items[0].id}/falla`, 'POST', e.otherSupportToken, { descripcion: 'x' }),
-      { params: { id: String(items[0].id) } },
-    );
-    assert.equal(ajenoFalla.status, 403);
-    assert.equal((await prisma.ticketEquipoItem.findUniqueOrThrow({ where: { id: items[0].id } })).resultado, 'PENDIENTE');
-
-    // El admin si: ve y actua sobre cualquier solicitud del tenant.
-    const admin = await marcar(e, items[0].id, { resultado: 'APLICADO' }, e.adminToken);
-    assert.equal(admin.status, 200, JSON.stringify(await cuerpo(admin)));
-
-    // Y puede reabrirla despues de cerrada.
+    // Cerrar es del soporte asignado y del admin.
     const cierre = await closeTicket(
-      pedir(`/api/tickets/${ticketId}/close`, 'POST', e.adminToken, {}),
+      pedir(`/api/tickets/${ticketId}/close`, 'POST', e.supportToken, {}),
       { params: { id: String(ticketId) } },
     );
     assert.equal(cierre.status, 200, JSON.stringify(await cuerpo(cierre)));
-    const reapertura = await reopenTicket(
-      pedir(`/api/tickets/${ticketId}/reabrir`, 'POST', e.adminToken, {
+
+    const reabrir = (token: string) => reopenTicket(
+      pedir(`/api/tickets/${ticketId}/reabrir`, 'POST', token, {
         equiposSeleccionados: [items[0].id], motivo: 'Hay que repetirlo',
       }),
       { params: { id: String(ticketId) } },
     );
-    assert.equal(reapertura.status, 200, JSON.stringify(await cuerpo(reapertura)));
+
+    // Reabrir borra el resultado de cada equipo, asi que no lo pide quien
+    // encargo la solicitud. En una falla si puede (ver el test de regresion).
+    const docente = await reabrir(e.credentialToken);
+    assert.equal(docente.status, 403, JSON.stringify(await cuerpo(docente)));
+    const ajeno = await reabrir(e.otherSupportToken);
+    assert.equal(ajeno.status, 403, JSON.stringify(await cuerpo(ajeno)));
+    // Los 403 no tocaron nada: sigue cerrada y aplicada.
+    assert.equal((await prisma.ticket.findUniqueOrThrow({ where: { id: ticketId } })).estado, 'CERRADO');
+    assert.equal((await prisma.ticketEquipoItem.findUniqueOrThrow({ where: { id: items[0].id } })).resultado, 'APLICADO');
+    assert.equal(await prisma.ticketReapertura.count({ where: { tenantId: e.tenant.id } }), 0);
+
+    // El admin si, y resetea el resultado.
+    const porAdmin = await reabrir(e.adminToken);
+    assert.equal(porAdmin.status, 200, JSON.stringify(await cuerpo(porAdmin)));
     const ticket = await prisma.ticket.findUniqueOrThrow({ where: { id: ticketId } });
     assert.equal(ticket.estado, 'PENDIENTE');
     assert.equal(ticket.cerradoConExcepciones, false);
-    const item = await prisma.ticketEquipoItem.findUniqueOrThrow({ where: { id: items[0].id } });
-    assert.equal(item.resultado, 'PENDIENTE');
+    assert.equal((await prisma.ticketEquipoItem.findUniqueOrThrow({ where: { id: items[0].id } })).resultado, 'PENDIENTE');
     // Reabrir una solicitud tampoco pone nada en FALLA_REPORTADA.
     assert.equal((await prisma.equipo.findUniqueOrThrow({ where: { id: e.equipoA.id } })).estadoTecnico, 'OK');
     assert.equal(await prisma.historialEquipo.count({ where: { tenantId: e.tenant.id } }), 0);
+
+    // Y el soporte asignado tambien: se vuelve a ejecutar, cerrar y reabrir.
+    await marcar(e, items[0].id, { resultado: 'APLICADO' });
+    const segundoCierre = await closeTicket(
+      pedir(`/api/tickets/${ticketId}/close`, 'POST', e.supportToken, {}),
+      { params: { id: String(ticketId) } },
+    );
+    assert.equal(segundoCierre.status, 200, JSON.stringify(await cuerpo(segundoCierre)));
+    const porSoporte = await reabrir(e.supportToken);
+    assert.equal(porSoporte.status, 200, JSON.stringify(await cuerpo(porSoporte)));
+    assert.equal((await prisma.ticket.findUniqueOrThrow({ where: { id: ticketId } })).estado, 'PENDIENTE');
+  } finally {
+    await limpiar(e);
+  }
+});
+
+test('regresion: una FALLA conserva sus permisos -- el admin repara y la credencial que reporto reabre', async () => {
+  const e = await crearEscenario('regresion-falla');
+  try {
+    const creada = await createTicket(pedir('/api/tickets', 'POST', e.credentialToken, {
+      tipo: 'FALLA', equipos: [{ equipoId: e.equipoA.id, descripcion: 'No prende' }],
+    }));
+    const payload = await cuerpo(creada);
+    assert.equal(creada.status, 201, JSON.stringify(payload));
+    const ticketId = Number(payload.data?.id);
+    await prisma.ticket.update({
+      where: { tenantId_id: { tenantId: e.tenant.id, id: ticketId } },
+      data: { asignadoA: e.support.id, asignadoANombre: 'Soporte Solic', version: { increment: 1 } },
+    });
+    const item = await prisma.ticketEquipoItem.findFirstOrThrow({ where: { tenantId: e.tenant.id, ticketId } });
+
+    // El admin repara una falla aunque no la tenga asignada: TICKET_REPAIR no
+    // cambio, solo se le sumo SOLICITUD_EXECUTE al lado.
+    const inicia = await updateItem(
+      pedir(`/api/tickets/items/${item.id}`, 'PATCH', e.adminToken, { action: 'start_repair', qrCode: e.equipoA.codigoQR }),
+      { params: { id: String(item.id) } },
+    );
+    assert.equal(inicia.status, 200, JSON.stringify(await cuerpo(inicia)));
+    const resuelve = await updateItem(
+      pedir(`/api/tickets/items/${item.id}`, 'PATCH', e.adminToken, { action: 'mark_resolved', notasTecnico: 'Cambie la fuente' }),
+      { params: { id: String(item.id) } },
+    );
+    assert.equal(resuelve.status, 200, JSON.stringify(await cuerpo(resuelve)));
+
+    const cierre = await closeTicket(
+      pedir(`/api/tickets/${ticketId}/close`, 'POST', e.adminToken, { comentario: 'Reparado' }),
+      { params: { id: String(ticketId) } },
+    );
+    assert.equal(cierre.status, 200, JSON.stringify(await cuerpo(cierre)));
+    // Cerrar una falla si normaliza el equipo (eso tampoco cambio).
+    assert.equal((await prisma.equipo.findUniqueOrThrow({ where: { id: e.equipoA.id } })).estadoTecnico, 'OK');
+
+    // Y la credencial que la reporto puede pedir la reapertura: "el problema
+    // persiste". Esto es lo que una solicitud NO permite.
+    const reapertura = await reopenTicket(
+      pedir(`/api/tickets/${ticketId}/reabrir`, 'POST', e.credentialToken, {
+        equiposSeleccionados: [item.id], motivo: 'Volvio a pasar',
+      }),
+      { params: { id: String(ticketId) } },
+    );
+    assert.equal(reapertura.status, 200, JSON.stringify(await cuerpo(reapertura)));
+    assert.equal((await prisma.ticket.findUniqueOrThrow({ where: { id: ticketId } })).estado, 'PENDIENTE');
+    assert.equal((await prisma.equipo.findUniqueOrThrow({ where: { id: e.equipoA.id } })).estadoTecnico, 'FALLA_REPORTADA');
   } finally {
     await limpiar(e);
   }

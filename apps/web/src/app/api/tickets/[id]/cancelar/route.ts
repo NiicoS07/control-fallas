@@ -19,6 +19,11 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     return withIdempotency({ request: req, routeId: 'ticket.cancel', principalKind: principalKind(principal), principalId: principal.id, body,
       execute: async (tx, context) => {
         const tenantId = requireTenant(principal);
+        // TICKET_CANCEL sirve igual para una solicitud y no necesita una accion
+        // propia: cancelar exige que el ticket este PENDIENTE y sin asignar, y
+        // una solicitud sin asignar no puede tener ningun resultado marcado
+        // (ejecutarla es solo del soporte asignado, SOLICITUD_EXECUTE). Es
+        // decir, por aqui nunca se pierde trabajo ya hecho.
         const ticket = await loadTicketForCommand(tx, principal, ticketId, 'TICKET_CANCEL', true);
         if (ticket.asignadoA) throw new ApiError(409, 'CONFLICT', 'No se puede cancelar un ticket asignado');
         if (ticket.estado !== 'PENDIENTE') throw new ApiError(409, 'CONFLICT', 'Solo se puede cancelar un ticket pendiente');

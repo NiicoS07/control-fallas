@@ -40,10 +40,14 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
         const item = await tx.ticketEquipoItem.findUnique({ where: { id: itemId }, include: { ticket: true } });
         if (!item) throw new ApiError(404, 'NOT_FOUND', 'Item no encontrado');
-        // Mismas acciones que el soporte asignado (o el admin) ya tiene sobre un
-        // ticket: el docente que pidió la solicitud no la ejecuta.
-        authorize(principal, 'TICKET_REPAIR', item.ticket);
-        if (!esSolicitud(item.ticket)) {
+        const solicitud = esSolicitud(item.ticket);
+        // Ejecutar una solicitud es solo del soporte asignado: ni el admin ni
+        // el docente que la pidió marcan resultados. El `authorize()` va antes
+        // de la comprobación del tipo para que un ticket de otro tenant siga
+        // saliendo 404 y no un 409 que delataría que existe (ver
+        // loadTicketForTypedCommand).
+        authorize(principal, solicitud ? 'SOLICITUD_EXECUTE' : 'TICKET_REPAIR', item.ticket);
+        if (!solicitud) {
           throw new ApiError(409, 'CONFLICT', 'Solo los equipos de una solicitud llevan resultado');
         }
         if (!['PENDIENTE', 'EN_REVISION', 'REPARADO'].includes(item.ticket.estado)) {

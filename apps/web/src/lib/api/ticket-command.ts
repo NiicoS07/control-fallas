@@ -1,4 +1,4 @@
-import { EstadoTicket, Prisma } from '@prisma/client';
+import { EstadoTicket, Prisma, TipoReporte } from '@prisma/client';
 import { ApiError } from './rest';
 import { authorize, AuthorizationAction } from '@/lib/auth/authorize';
 import type { AuthenticatedPrincipal } from '@/lib/auth/session';
@@ -26,12 +26,33 @@ export async function loadTicketForCommand(
   action: AuthorizationAction,
   _includeItems = false,
 ) {
+  return loadTicketForTypedCommand(tx, principal, ticketId, { falla: action, solicitud: action });
+}
+
+/**
+ * Para los comandos cuya autorización depende de si el ticket es una solicitud
+ * o una falla: una solicitud la ejecuta solo su soporte asignado y la reabren
+ * solo admin o ese soporte, mientras que en una falla el admin repara y la
+ * credencial que reportó puede pedir la reapertura.
+ *
+ * El `authorize()` va **antes** de cualquier comprobación del tipo, y por eso
+ * la acción se elige leyendo el ticket pero sin haber respondido nada todavía:
+ * `authorize()` evalúa el tenant primero, así que un ticket de otro tenant
+ * sigue saliendo como 404 con cualquiera de las dos acciones, y nunca como un
+ * 403 o un 409 que delataría que existe.
+ */
+export async function loadTicketForTypedCommand(
+  tx: Prisma.TransactionClient,
+  principal: AuthenticatedPrincipal,
+  ticketId: number,
+  acciones: { falla: AuthorizationAction; solicitud: AuthorizationAction },
+) {
   const ticket = await tx.ticket.findUnique({
     where: { id: ticketId },
     include: { itemsEquipo: { include: { equipo: true } } },
   });
   if (!ticket) throw new ApiError(404, 'NOT_FOUND', 'Ticket no encontrado');
-  authorize(principal, action, ticket);
+  authorize(principal, ticket.tipo === TipoReporte.SOLICITUD ? acciones.solicitud : acciones.falla, ticket);
   return ticket;
 }
 

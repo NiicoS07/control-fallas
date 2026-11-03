@@ -166,6 +166,56 @@ test('TICKET_VIEW: a support can open their own, an unassigned PENDIENTE, and an
   );
 });
 
+test('SOLICITUD_EXECUTE / SOLICITUD_REOPEN: ejecutar una solicitud es solo del soporte asignado; reabrirla, de el o del admin', () => {
+  const asignado = { ...admin, id: 'support-a', role: RolUsuario.SOPORTE_TECNICO };
+  const ajeno = { ...admin, id: 'support-b', role: RolUsuario.SOPORTE_TECNICO };
+  const credencial: AuthenticatedPrincipal = {
+    kind: 'DESKTOP_CREDENTIAL', id: 'cred-a', tenantId: 'tenant-a', tenantAccessEpoch: 0,
+    role: 'DESKTOP_CREDENTIAL', authEpoch: 0, sessionId: 'session-cred',
+    expiresAt: new Date(Date.now() + 60_000), username: 'credencial-a',
+  };
+  const solicitud = { tenantId: 'tenant-a', asignadoA: 'support-a', reportadoPor: 'cred-a' };
+
+  // Ejecutar: marcar el resultado de cada equipo y abrir la falla enlazada. Es
+  // la unica accion de ticket que el admin NO tiene.
+  assert.equal(isAuthorized(asignado, 'SOLICITUD_EXECUTE', solicitud), true);
+  assert.equal(isAuthorized(admin, 'SOLICITUD_EXECUTE', solicitud), false);
+  assert.equal(isAuthorized(ajeno, 'SOLICITUD_EXECUTE', solicitud), false);
+  assert.equal(isAuthorized(credencial, 'SOLICITUD_EXECUTE', solicitud), false);
+  // Y sin asignar no la ejecuta nadie: hay que tomarla primero.
+  assert.equal(isAuthorized(asignado, 'SOLICITUD_EXECUTE', { ...solicitud, asignadoA: null }), false);
+
+  // Reabrir: resetea los resultados, asi que no lo pide quien la encargo.
+  assert.equal(isAuthorized(admin, 'SOLICITUD_REOPEN', solicitud), true);
+  assert.equal(isAuthorized(asignado, 'SOLICITUD_REOPEN', solicitud), true);
+  assert.equal(isAuthorized(ajeno, 'SOLICITUD_REOPEN', solicitud), false);
+  assert.equal(isAuthorized(credencial, 'SOLICITUD_REOPEN', solicitud), false);
+
+  // En una FALLA nada de esto cambia: el admin repara y la credencial que
+  // reporto puede pedir la reapertura (es la regresion que importa).
+  assert.equal(isAuthorized(admin, 'TICKET_REPAIR', solicitud), true);
+  assert.equal(isAuthorized(credencial, 'TICKET_REOPEN', solicitud), true);
+
+  // Cerrar una solicitud no necesita accion propia: TICKET_CLOSE ya es
+  // "soporte asignado o admin", que es justo la regla acordada.
+  assert.equal(isAuthorized(admin, 'TICKET_CLOSE', solicitud), true);
+  assert.equal(isAuthorized(asignado, 'TICKET_CLOSE', solicitud), true);
+  assert.equal(isAuthorized(credencial, 'TICKET_CLOSE', solicitud), false);
+  assert.equal(isAuthorized(ajeno, 'TICKET_CLOSE', solicitud), false);
+
+  // El tenant se evalua antes que el rol: una solicitud de otro tenant es 404
+  // con las acciones nuevas igual que con las viejas, y nunca un 403 que
+  // delataria que existe.
+  assert.throws(
+    () => authorize(asignado, 'SOLICITUD_EXECUTE', { ...solicitud, tenantId: 'tenant-b' }),
+    (error: unknown) => error instanceof ApiError && error.status === 404 && error.code === 'NOT_FOUND',
+  );
+  assert.throws(
+    () => authorize(admin, 'SOLICITUD_REOPEN', { ...solicitud, tenantId: 'tenant-b' }),
+    (error: unknown) => error instanceof ApiError && error.status === 404,
+  );
+});
+
 test('sessionId revocation is scoped to one parallel session while authEpoch revokes all', () => {
   assert.throws(
     () =>
