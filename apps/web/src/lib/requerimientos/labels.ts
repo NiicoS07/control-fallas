@@ -29,6 +29,16 @@ export const ESTADO_RESPUESTA_LABEL: Record<EstadoRespuesta, string> = {
   CARGADA: 'Cargada',
 };
 
+/**
+ * Lo mismo más `NO_INCLUIDO`, el estado sintético que usa el consolidado para
+ * un espacio que no formó parte de una campaña ya cerrada (se creó después).
+ * No existe en la base: ver `EstadoRespuestaConsolidada`.
+ */
+export const ESTADO_RESPUESTA_CONSOLIDADA_LABEL: Record<EstadoRespuesta | 'NO_INCLUIDO', string> = {
+  ...ESTADO_RESPUESTA_LABEL,
+  NO_INCLUIDO: 'No incluido',
+};
+
 export const TIPO_REQUERIMIENTO_LABEL: Record<TipoRequerimientoLabelKey, string> = {
   SOFTWARE: 'Software',
   HARDWARE: 'Hardware',
@@ -59,6 +69,7 @@ function etiqueta<K extends string>(mapa: Record<K, string>, valor: unknown): st
 
 export const tipoRequerimientoLegible = (valor: unknown) => etiqueta(TIPO_REQUERIMIENTO_LABEL, valor);
 export const prioridadRequerimientoLegible = (valor: unknown) => etiqueta(PRIORIDAD_REQUERIMIENTO_LABEL, valor);
-export const estadoRespuestaLegible = (valor: unknown) => etiqueta(ESTADO_RESPUESTA_LABEL, valor);
+/** Entiende `NO_INCLUIDO`: lo usa la exportación, que lee del consolidado. */
+export const estadoRespuestaLegible = (valor: unknown) => etiqueta(ESTADO_RESPUESTA_CONSOLIDADA_LABEL, valor);
 export const estadoCampanaLegible = (valor: unknown) => etiqueta(ESTADO_CAMPANA_LABEL, valor);
 export const tipoEspacioLegible = (valor: unknown) => etiqueta(TIPO_ESPACIO_LABEL, valor);

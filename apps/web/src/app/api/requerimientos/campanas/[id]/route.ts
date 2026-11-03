@@ -13,12 +13,11 @@ import {
   assertVersionCampana,
   auditarRequerimiento,
   campanaSelect,
-  construirConsolidado,
+  cargarRespuestasDeCampana,
   loadCampana,
   parsePeriodo,
   parseVentana,
   parseVersionEsperada,
-  respuestaSelect,
   resumenConsolidado,
 } from '@/lib/api/requirements-command';
 import { ApiError, jsonError, jsonSuccess, successOutcome, toApiError } from '@/lib/api/rest';
@@ -51,13 +50,12 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     });
     if (!campana) throw new ApiError(404, 'NOT_FOUND', 'Campana de requerimientos no encontrada');
 
-    const respuestas = await prisma.respuestaRequerimientos.findMany({
-      where: { tenantId, campanaId: id },
-      select: respuestaSelect,
-    });
-    const { porEspacio } = construirConsolidado(respuestas);
+    // Parte de los espacios actuales de la institución, no de las filas: un
+    // laboratorio o un aula creados después de abrir la campaña no tienen fila
+    // y tienen que salir igual, como PENDIENTE.
+    const respuestas = await cargarRespuestasDeCampana(prisma, tenantId, campana);
 
-    return jsonSuccess({ campana, resumen: resumenConsolidado(porEspacio), respuestas: porEspacio });
+    return jsonSuccess({ campana, resumen: resumenConsolidado(respuestas), respuestas });
   } catch (error) {
     return jsonError(toApiError(error));
   }

@@ -13,8 +13,9 @@ import {
   actorNombre,
   assertCampanaAbierta,
   auditarRequerimiento,
-  construirConsolidado,
+  cargarRespuestasDeCampana,
   espacioDeRespuesta,
+  type EstadoRespuestaConsolidada,
   loadCampana,
   parseEspacio,
   parseEstadoRespuesta,
@@ -36,7 +37,10 @@ export const dynamic = 'force-dynamic';
  * campaña con sus líneas. Admin y soporte.
  *
  * `?estado=PENDIENTE` recorta a lo que falta por cargar, que es la pregunta que
- * se hace a mitad de semestre.
+ * se hace a mitad de semestre. El filtro se aplica sobre la lista ya combinada
+ * con los espacios actuales, así que alcanza también a los que todavía no
+ * tienen fila; `NO_INCLUIDO` se acepta para listar lo que quedó fuera de una
+ * campaña cerrada.
  */
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   try {
@@ -47,25 +51,23 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
 
     const campana = await prisma.campanaRequerimientos.findFirst({
       where: { tenantId, id },
-      select: { id: true },
+      select: { id: true, estado: true },
     });
     if (!campana) throw new ApiError(404, 'NOT_FOUND', 'Campana de requerimientos no encontrada');
 
     const estadoCrudo = new URL(req.url).searchParams.get('estado');
-    if (estadoCrudo && !Object.prototype.hasOwnProperty.call(EstadoRespuestaRequerimientos, estadoCrudo)) {
-      throw new ApiError(400, 'BAD_REQUEST', 'estado debe ser PENDIENTE o CARGADA');
+    const estadosValidos: EstadoRespuestaConsolidada[] = [
+      EstadoRespuestaRequerimientos.PENDIENTE,
+      EstadoRespuestaRequerimientos.CARGADA,
+      'NO_INCLUIDO',
+    ];
+    if (estadoCrudo && !estadosValidos.includes(estadoCrudo as EstadoRespuestaConsolidada)) {
+      throw new ApiError(400, 'BAD_REQUEST', 'estado debe ser PENDIENTE, CARGADA o NO_INCLUIDO');
     }
 
-    const respuestas = await prisma.respuestaRequerimientos.findMany({
-      where: {
-        tenantId,
-        campanaId: id,
-        ...(estadoCrudo ? { estado: estadoCrudo as EstadoRespuestaRequerimientos } : {}),
-      },
-      select: respuestaSelect,
-    });
+    const respuestas = await cargarRespuestasDeCampana(prisma, tenantId, campana);
 
-    return jsonSuccess(construirConsolidado(respuestas).porEspacio);
+    return jsonSuccess(estadoCrudo ? respuestas.filter((r) => r.estado === estadoCrudo) : respuestas);
   } catch (error) {
     return jsonError(toApiError(error));
   }

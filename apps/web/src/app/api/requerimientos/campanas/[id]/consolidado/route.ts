@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
-  construirConsolidado,
-  respuestaSelect,
+  agruparLineas,
+  cargarRespuestasDeCampana,
   resumenConsolidado,
 } from '@/lib/api/requirements-command';
 import { ApiError, jsonError, jsonSuccess, toApiError } from '@/lib/api/rest';
@@ -67,11 +67,12 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     });
     if (!campana) throw new ApiError(404, 'NOT_FOUND', 'Campana de requerimientos no encontrada');
 
-    const respuestas = await prisma.respuestaRequerimientos.findMany({
-      where: { tenantId, campanaId: id },
-      select: respuestaSelect,
-    });
-    const { porEspacio, agrupado } = construirConsolidado(respuestas);
+    // Los espacios actuales de la institución, no solo los que tenían fila al
+    // abrir la campaña. En una campaña viva, un espacio sin fila sale
+    // PENDIENTE; en una cerrada sale NO_INCLUIDO, porque no formó parte de ese
+    // semestre y no es una carga que alguien pueda completar.
+    const porEspacio = await cargarRespuestasDeCampana(prisma, tenantId, campana);
+    const agrupado = agruparLineas(porEspacio);
 
     if (formato === 'csv') {
       const tenant = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { slug: true } });

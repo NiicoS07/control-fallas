@@ -8,10 +8,27 @@ import {
 import { ApiError } from './rest';
 import type { AuthenticatedPrincipal } from '@/lib/auth/session';
 
-const PERIODO_MAX = 20;
-const OBSERVACIONES_MAX = 1000;
-const LINEA_DESCRIPCION_MAX = 500;
-const LINEA_VERSION_MAX = 60;
+/**
+ * Máximos de los campos de texto libre del módulo.
+ *
+ * Están acá y además como CHECK de longitud en la migración
+ * `20261103100000_requerimientos_semestrales`, con los mismos valores: la API
+ * es la que devuelve el 400 con el mensaje, la base es el respaldo para
+ * cualquier escritura que no pase por ella. Se exportan para que el test de
+ * integración pruebe los dos bordes contra la base real leyendo de acá — subir
+ * una constante sin tocar el CHECK rompe ese test.
+ */
+export const LIMITES_TEXTO = {
+  periodo: 20,
+  observaciones: 1000,
+  descripcion: 500,
+  versionPedida: 60,
+} as const;
+
+const PERIODO_MAX = LIMITES_TEXTO.periodo;
+const OBSERVACIONES_MAX = LIMITES_TEXTO.observaciones;
+const LINEA_DESCRIPCION_MAX = LIMITES_TEXTO.descripcion;
+const LINEA_VERSION_MAX = LIMITES_TEXTO.versionPedida;
 const LINEA_CANTIDAD_MAX = 9999;
 /**
  * Tope de líneas por respuesta. No es una cuota de institución (los
@@ -347,6 +364,20 @@ const ORDEN_TIPO: Record<TipoRequerimiento, number> = {
   [TipoRequerimiento.OTRO]: 2,
 };
 
+/**
+ * Estado de un espacio dentro de una campaña, tal como lo lee el consolidado.
+ * Son los dos valores de `EstadoRespuestaRequerimientos` más uno sintético que
+ * no existe en la base:
+ *
+ * - `PENDIENTE` / `CARGADA`: lo que dice la fila, o `PENDIENTE` cuando el
+ *   espacio todavía no tiene fila en una campaña que sigue viva.
+ * - `NO_INCLUIDO`: el espacio no tiene fila y la campaña ya está CERRADA, o
+ *   sea que nunca formó parte de ella (se creó después de abrirla, o después
+ *   de cerrarla). No es "a alguien se le olvidó cargarlo": es "esto quedó
+ *   fuera de ese semestre", y por eso no suma a `pendientes`.
+ */
+export type EstadoRespuestaConsolidada = EstadoRespuestaRequerimientos | 'NO_INCLUIDO';
+
 export type EspacioDelGrupo = {
   espacio: EspacioRef;
   cantidad: number;
@@ -367,46 +398,150 @@ export type GrupoConsolidado = {
 
 export type RespuestaConsolidada = {
   espacio: EspacioRef;
-  respuestaId: number;
-  estado: EstadoRespuestaRequerimientos;
+  /** `null` cuando el espacio todavía no tiene fila (respuesta virtual). */
+  respuestaId: number | null;
+  estado: EstadoRespuestaConsolidada;
   cargadaPor: string | null;
   cargadaPorNombre: string | null;
   cargadaEn: Date | null;
   observaciones: string | null;
-  version: number;
+  /**
+   * `null` en una respuesta virtual, que es exactamente lo que el PUT espera
+   * para crearla: el CAS compara contra `version ?? null`, así que el cliente
+   * reenvía este valor tal cual y no necesita saber si la fila existía.
+   */
+  version: number | null;
   lineas: RespuestaConLineas['lineas'];
 };
 
+/** Un espacio del tenant, con el tipo que lo distingue en la respuesta. */
+type EspacioDelTenant = { tipo: 'LABORATORIO' | 'AULA'; id: number; nombre: string; numero: string | null };
+
+function claveEspacio(espacio: { tipo: string; id: number }): string {
+  return `${espacio.tipo}:${espacio.id}`;
+}
+
+/** Laboratorios y aulas que la institución tiene **ahora**, no al abrir la campaña. */
+export async function espaciosDelTenant(
+  db: Prisma.TransactionClient,
+  tenantId: string,
+): Promise<EspacioDelTenant[]> {
+  const seleccion = { id: true, nombre: true, numero: true } as const;
+  const [laboratorios, aulas] = await Promise.all([
+    db.laboratorio.findMany({ where: { tenantId }, select: seleccion }),
+    db.aula.findMany({ where: { tenantId }, select: seleccion }),
+  ]);
+  return [
+    ...laboratorios.map((lab) => ({ tipo: 'LABORATORIO' as const, ...lab })),
+    ...aulas.map((aula) => ({ tipo: 'AULA' as const, ...aula })),
+  ];
+}
+
 /**
- * Las dos vistas que pide el ticket, armadas de una sola pasada sobre las
- * respuestas de la campaña: por espacio y agrupada.
+ * Cuántos espacios tiene la institución ahora. Lo usa el avance de la lista de
+ * campañas, que necesita el total pero no los nombres.
+ */
+export async function contarEspacios(db: Prisma.TransactionClient, tenantId: string): Promise<number> {
+  const [laboratorios, aulas] = await Promise.all([
+    db.laboratorio.count({ where: { tenantId } }),
+    db.aula.count({ where: { tenantId } }),
+  ]);
+  return laboratorios + aulas;
+}
+
+/**
+ * La respuesta de **cada espacio actual** de la institución en esta campaña.
  *
- * Es una función pura para que se pueda probar sin base de datos — la
- * agrupación es la parte con reglas (normalización, conteo de espacios,
- * prioridad máxima) y es donde conviene tener casos escritos.
+ * Parte de los espacios, no de las filas: abrir la campaña materializa una fila
+ * por espacio, pero un laboratorio o un aula creados después de ese momento no
+ * tienen fila, y la regla del módulo es "una respuesta por espacio y campaña".
+ * Si la lectura partiera de las filas, esa sala desaparecería del listado, del
+ * avance y del consolidado — no saldría ni como pendiente —, que es justo lo
+ * que no se puede permitir en la pantalla que sirve para perseguir a quien
+ * falta por cargar.
+ *
+ * Un espacio sin fila se devuelve como respuesta **virtual**: `respuestaId` y
+ * `version` en `null`. En una campaña viva cuenta como PENDIENTE y el PUT crea
+ * la fila cuando alguien la guarda. En una campaña CERRADA cuenta como
+ * `NO_INCLUIDO`: el consolidado histórico es lo que se pidió ese semestre, y un
+ * espacio que no existía entonces no puede aparecer como una carga pendiente
+ * que nadie va a poder completar (la campaña cerrada no acepta escrituras).
+ *
+ * No hay rama para una fila cuyo espacio ya no existe: las FK a `Laboratorio` y
+ * `Aula` son `RESTRICT`, así que un espacio con respuesta no se puede borrar.
+ */
+export async function cargarRespuestasDeCampana(
+  db: Prisma.TransactionClient,
+  tenantId: string,
+  campana: { id: number; estado: EstadoCampanaRequerimientos },
+): Promise<RespuestaConsolidada[]> {
+  const [filas, espacios] = await Promise.all([
+    db.respuestaRequerimientos.findMany({
+      where: { tenantId, campanaId: campana.id },
+      select: respuestaSelect,
+    }),
+    espaciosDelTenant(db, tenantId),
+  ]);
+
+  const porClave = new Map(filas.map((fila) => [claveEspacio(espacioDeRespuesta(fila)), fila] as const));
+  const estadoSinFila: EstadoRespuestaConsolidada =
+    campana.estado === EstadoCampanaRequerimientos.CERRADA
+      ? 'NO_INCLUIDO'
+      : EstadoRespuestaRequerimientos.PENDIENTE;
+
+  const porEspacio = espacios.map((espacio): RespuestaConsolidada => {
+    const fila = porClave.get(claveEspacio(espacio));
+    if (!fila) {
+      return {
+        espacio,
+        respuestaId: null,
+        estado: estadoSinFila,
+        cargadaPor: null,
+        cargadaPorNombre: null,
+        cargadaEn: null,
+        observaciones: null,
+        version: null,
+        lineas: [],
+      };
+    }
+    return {
+      espacio,
+      respuestaId: fila.id,
+      estado: fila.estado,
+      cargadaPor: fila.cargadaPor,
+      cargadaPorNombre: fila.cargadaPorNombre,
+      cargadaEn: fila.cargadaEn,
+      observaciones: fila.observaciones,
+      version: fila.version,
+      lineas: fila.lineas,
+    };
+  });
+
+  return ordenarPorEspacio(porEspacio);
+}
+
+/**
+ * Laboratorios antes que aulas, y dentro de cada grupo por nombre. Separada y
+ * exportada para que el orden —que es lo que ve quien recorre el consolidado
+ * sala por sala— se pueda probar sin base de datos.
+ */
+export function ordenarPorEspacio<T extends { espacio: EspacioRef }>(entradas: T[]): T[] {
+  return [...entradas].sort(compararEspacios);
+}
+
+/**
+ * La vista agrupada: las líneas iguales de varios espacios sumadas en una, con
+ * cuántos espacios las piden.
+ *
+ * Es pura para que se pueda probar sin base de datos — la agrupación es la
+ * parte con reglas (normalización, conteo de espacios, prioridad máxima) y es
+ * donde conviene tener casos escritos.
  *
  * Dos líneas iguales **dentro del mismo espacio** suman cantidad pero cuentan
  * ese espacio una sola vez: "cuántos espacios lo piden" es un conteo de salas,
  * no de filas.
  */
-export function construirConsolidado(respuestas: RespuestaConLineas[]): {
-  porEspacio: RespuestaConsolidada[];
-  agrupado: GrupoConsolidado[];
-} {
-  const porEspacio: RespuestaConsolidada[] = respuestas.map((respuesta) => ({
-    espacio: espacioDeRespuesta(respuesta),
-    respuestaId: respuesta.id,
-    estado: respuesta.estado,
-    cargadaPor: respuesta.cargadaPor,
-    cargadaPorNombre: respuesta.cargadaPorNombre,
-    cargadaEn: respuesta.cargadaEn,
-    observaciones: respuesta.observaciones,
-    version: respuesta.version,
-    lineas: respuesta.lineas,
-  }));
-
-  porEspacio.sort(compararEspacios);
-
+export function agruparLineas(porEspacio: RespuestaConsolidada[]): GrupoConsolidado[] {
   const grupos = new Map<string, GrupoConsolidado>();
   for (const entrada of porEspacio) {
     for (const linea of entrada.lineas) {
@@ -445,15 +580,13 @@ export function construirConsolidado(respuestas: RespuestaConLineas[]): {
 
   // Primero software, después hardware, después lo demás; dentro de cada tipo,
   // lo que piden más salas arriba — es el orden en que se decide una compra.
-  const agrupado = [...grupos.values()].sort(
+  return [...grupos.values()].sort(
     (a, b) =>
       ORDEN_TIPO[a.tipo] - ORDEN_TIPO[b.tipo] ||
       b.espacios - a.espacios ||
       b.cantidadTotal - a.cantidadTotal ||
       a.descripcion.localeCompare(b.descripcion, 'es'),
   );
-
-  return { porEspacio, agrupado };
 }
 
 /** Laboratorios antes que aulas, y dentro de cada grupo por nombre. */
@@ -470,17 +603,23 @@ export function resumenConsolidado(porEspacio: RespuestaConsolidada[]) {
   };
   let lineas = 0;
   let cargadas = 0;
+  let noIncluidos = 0;
   for (const entrada of porEspacio) {
     if (entrada.estado === EstadoRespuestaRequerimientos.CARGADA) cargadas += 1;
+    if (entrada.estado === 'NO_INCLUIDO') noIncluidos += 1;
     for (const linea of entrada.lineas) {
       lineas += 1;
       lineasPorTipo[linea.tipo] += 1;
     }
   }
   return {
+    // `espacios` son los que la institución tiene ahora, y los tres conteos
+    // suman exactamente eso: un espacio está cargado, pendiente, o quedó fuera
+    // de esta campaña (solo posible si está CERRADA).
     espacios: porEspacio.length,
     cargadas,
-    pendientes: porEspacio.length - cargadas,
+    pendientes: porEspacio.length - cargadas - noIncluidos,
+    noIncluidos,
     lineas,
     lineasPorTipo,
   };

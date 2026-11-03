@@ -12,6 +12,7 @@ import {
 import {
   auditarRequerimiento,
   campanaSelect,
+  contarEspacios,
   parsePeriodo,
   parseVentana,
 } from '@/lib/api/requirements-command';
@@ -46,30 +47,48 @@ export async function GET(req: NextRequest) {
         tenantId,
         ...(estadoCrudo ? { estado: estadoCrudo as EstadoCampanaRequerimientos } : {}),
       },
-      select: {
-        ...campanaSelect,
-        // El avance en la lista evita que la pantalla pida el detalle de cada
-        // campaña solo para mostrar "12 de 30 cargadas".
-        _count: { select: { respuestas: true } },
-      },
+      select: campanaSelect,
       orderBy: [{ fechaApertura: 'desc' }, { id: 'desc' }],
     });
 
-    // Un solo `groupBy` para todas las campañas en vez de un count por fila.
-    const cargadasPorCampana = await prisma.respuestaRequerimientos.groupBy({
-      by: ['campanaId'],
-      where: { tenantId, estado: 'CARGADA', campanaId: { in: campanas.map((c) => c.id) } },
-      _count: { _all: true },
-    });
-    const cargadas = new Map(cargadasPorCampana.map((fila) => [fila.campanaId, fila._count._all]));
+    // El avance se cuenta sobre los espacios que la institución tiene **ahora**,
+    // no sobre las filas que existían al abrir cada campaña: una sala creada
+    // después no tiene fila y de todos modos le falta cargar. Un solo `groupBy`
+    // para todas las campañas, en vez de un count por fila.
+    const [espaciosActuales, filasPorEstado] = await Promise.all([
+      contarEspacios(prisma, tenantId),
+      prisma.respuestaRequerimientos.groupBy({
+        by: ['campanaId', 'estado'],
+        where: { tenantId, campanaId: { in: campanas.map((c) => c.id) } },
+        _count: { _all: true },
+      }),
+    ]);
+    const conteo = new Map(
+      filasPorEstado.map((fila) => [`${fila.campanaId}:${fila.estado}`, fila._count._all] as const),
+    );
+    const filasDe = (campanaId: number, estado: 'PENDIENTE' | 'CARGADA') =>
+      conteo.get(`${campanaId}:${estado}`) ?? 0;
 
     return jsonSuccess(
-      campanas.map(({ _count, ...campana }) => ({
-        ...campana,
-        espacios: _count.respuestas,
-        cargadas: cargadas.get(campana.id) ?? 0,
-        pendientes: _count.respuestas - (cargadas.get(campana.id) ?? 0),
-      })),
+      campanas.map((campana) => {
+        const cargadas = filasDe(campana.id, 'CARGADA');
+        const filasPendientes = filasDe(campana.id, 'PENDIENTE');
+        // Una campaña cerrada ya no acepta escrituras, así que un espacio sin
+        // fila no está "pendiente": quedó fuera del semestre. Mientras sigue
+        // viva, en cambio, todo espacio sin cargar es pendiente, tenga fila o
+        // no (el PUT la crea al guardarla).
+        const cerrada = campana.estado === EstadoCampanaRequerimientos.CERRADA;
+        const noIncluidos = cerrada
+          ? Math.max(0, espaciosActuales - cargadas - filasPendientes)
+          : 0;
+        return {
+          ...campana,
+          espacios: espaciosActuales,
+          cargadas,
+          pendientes: Math.max(0, espaciosActuales - cargadas - noIncluidos),
+          noIncluidos,
+        };
+      }),
     );
   } catch (error) {
     return jsonError(toApiError(error));

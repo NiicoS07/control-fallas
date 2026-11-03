@@ -149,3 +149,32 @@ ALTER TABLE "LineaRequerimiento" ADD CONSTRAINT "LineaRequerimiento_cantidad_pos
 
 ALTER TABLE "CampanaRequerimientos" ADD CONSTRAINT "CampanaRequerimientos_limite_posterior_apertura"
   CHECK ("fechaLimite" > "fechaApertura");
+
+-- Largo de los campos de texto libre, con los MISMOS máximos que valida la API
+-- en `lib/api/requirements-command.ts` (`LIMITES_TEXTO`). La API sigue siendo
+-- la que devuelve el 400 con el mensaje; esto es el respaldo para cualquier
+-- escritura que no pase por ella (un script, una corrección a mano, un
+-- productor futuro), igual que `cantidad >= 1` y las fechas de arriba.
+--
+-- El mínimo de 1 no es decorativo: la API recorta y convierte el vacío en NULL
+-- antes de escribir, así que una cadena de largo 0 en la base sería un bug, no
+-- un "sin dato". Los campos opcionales se escriben NULL o con contenido, nunca
+-- ''. `requerimientos-integration.test.ts` prueba los dos bordes (el máximo
+-- pasa, el máximo + 1 falla) leyendo `LIMITES_TEXTO`, así que subir una
+-- constante de la API sin tocar estos CHECK rompe el test.
+--
+-- `cargadaPorNombre` queda a propósito sin CHECK: no es texto que escriba el
+-- usuario del módulo, es el nombre del propio usuario congelado al guardar, y
+-- no tiene tope en la API. Inventarle uno acá convertiría el nombre largo de
+-- alguien en un 500 al cargar una respuesta.
+ALTER TABLE "CampanaRequerimientos" ADD CONSTRAINT "CampanaRequerimientos_periodo_largo"
+  CHECK (char_length("periodo") BETWEEN 1 AND 20);
+
+ALTER TABLE "RespuestaRequerimientos" ADD CONSTRAINT "RespuestaRequerimientos_observaciones_largo"
+  CHECK ("observaciones" IS NULL OR char_length("observaciones") BETWEEN 1 AND 1000);
+
+ALTER TABLE "LineaRequerimiento" ADD CONSTRAINT "LineaRequerimiento_descripcion_largo"
+  CHECK (char_length("descripcion") BETWEEN 1 AND 500);
+
+ALTER TABLE "LineaRequerimiento" ADD CONSTRAINT "LineaRequerimiento_version_largo"
+  CHECK ("versionPedida" IS NULL OR char_length("versionPedida") BETWEEN 1 AND 60);

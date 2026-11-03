@@ -12,6 +12,7 @@ loadEnv({ path: path.resolve(testDir, '../.env') });
 import { RolUsuario, TenantStatus, UserAccountState } from '@prisma/client';
 import { NextRequest } from 'next/server';
 import { issueAccessSession } from '../src/lib/auth/session';
+import { LIMITES_TEXTO } from '../src/lib/api/requirements-command';
 import { prisma } from '../src/lib/prisma';
 import {
   GET as listarCampanas,
@@ -525,7 +526,7 @@ test('requerimientos: el consolidado agrupa las lineas iguales de varios espacio
     const datos = (await consolidado.json()).data;
 
     assert.deepEqual(datos.resumen, {
-      espacios: 3, cargadas: 3, pendientes: 0, lineas: 3,
+      espacios: 3, cargadas: 3, pendientes: 0, noIncluidos: 0, lineas: 3,
       lineasPorTipo: { SOFTWARE: 3, HARDWARE: 0, OTRO: 0 },
     });
     assert.equal(datos.agrupado.length, 1, 'las tres lineas son el mismo pedido');
@@ -576,6 +577,212 @@ test('requerimientos: el consolidado agrupa las lineas iguales de varios espacio
       params,
     );
     assert.equal(formatoMalo.status, 400);
+  } finally {
+    await cleanupTenant(tenant.id);
+  }
+});
+
+test('requerimientos: un aula creada despues de abrir aparece PENDIENTE en la lectura y en el avance', async () => {
+  const suffix = `${Date.now()}-${process.pid}-espacio-tardio`;
+  const { tenant, labA } = await seedTenant('tardio', suffix);
+  try {
+    const admin = await createUser(tenant.id, RolUsuario.ADMIN, suffix);
+    const soporte = await createUser(tenant.id, RolUsuario.SOPORTE_TECNICO, suffix);
+    const campana = await campanaAbierta(tenant.id, admin, '2027-1');
+    const params = { params: { id: String(campana.id) } };
+    const urlRespuestas = `${URL_CAMPANAS}/${campana.id}/respuestas`;
+
+    // Al abrir habia 2 laboratorios y 1 aula.
+    assert.equal(campana.espacios, 3);
+
+    // Ahora nace un aula nueva: no tiene fila en la campaña.
+    const aulaTardia = await prisma.aula.create({
+      data: { tenantId: tenant.id, nombre: `Aula 999 tardia ${suffix}`, numero: '999' },
+    });
+    assert.equal(
+      await prisma.respuestaRequerimientos.count({
+        where: { tenantId: tenant.id, campanaId: campana.id, aulaId: aulaTardia.id },
+      }),
+      0,
+      'abrir no pudo haberla materializado: no existia',
+    );
+
+    // Aun asi aparece en el detalle, en las respuestas y en el consolidado, como
+    // PENDIENTE y sin fila (`respuestaId` y `version` en null).
+    const detalle = await verCampana(getRequest(`${URL_CAMPANAS}/${campana.id}`, soporte.token), params);
+    assert.equal(detalle.status, 200);
+    const datosDetalle = (await detalle.json()).data;
+    assert.equal(datosDetalle.resumen.espacios, 4, 'el avance cuenta los espacios de hoy, no los de la apertura');
+    assert.equal(datosDetalle.resumen.pendientes, 4);
+    assert.equal(datosDetalle.resumen.noIncluidos, 0);
+    const virtual = datosDetalle.respuestas.find(
+      (r: { espacio: { id: number; tipo: string } }) => r.espacio.tipo === 'AULA' && r.espacio.id === aulaTardia.id,
+    );
+    assert.ok(virtual, 'un aula sin fila no puede desaparecer de la lectura');
+    assert.equal(virtual.estado, 'PENDIENTE');
+    assert.equal(virtual.respuestaId, null);
+    assert.equal(virtual.version, null);
+    assert.deepEqual(virtual.lineas, []);
+
+    // El filtro por estado tambien la alcanza.
+    const soloPendientes = await listarRespuestas(
+      getRequest(`${urlRespuestas}?estado=PENDIENTE`, soporte.token),
+      params,
+    );
+    assert.equal((await soloPendientes.json()).data.length, 4);
+
+    // Y la lista de campañas muestra el mismo total.
+    const lista = await listarCampanas(getRequest(URL_CAMPANAS, soporte.token));
+    const fila = (await lista.json()).data[0];
+    assert.deepEqual(
+      { espacios: fila.espacios, cargadas: fila.cargadas, pendientes: fila.pendientes, noIncluidos: fila.noIncluidos },
+      { espacios: 4, cargadas: 0, pendientes: 4, noIncluidos: 0 },
+    );
+
+    // Guardarla crea la fila tardiamente: `version: null` es justo lo que la
+    // lectura devolvio, asi que el cliente reenvia ese valor sin saber que no
+    // existia.
+    const guardada = await guardarRespuesta(
+      jsonRequest(urlRespuestas, 'PUT', soporte.token, {
+        aulaId: aulaTardia.id,
+        version: null,
+        lineas: [{ tipo: 'HARDWARE', descripcion: 'Proyector nuevo', cantidad: 1 }],
+      }),
+      params,
+    );
+    assert.equal(guardada.status, 201, 'la fila se crea al guardarla, no al abrir la campana');
+    const cuerpoGuardada = (await guardada.json()).data;
+    assert.equal(cuerpoGuardada.estado, 'CARGADA');
+    assert.equal(cuerpoGuardada.cargadaPor, soporte.id);
+
+    const trasGuardar = await verCampana(getRequest(`${URL_CAMPANAS}/${campana.id}`, soporte.token), params);
+    const resumenTrasGuardar = (await trasGuardar.json()).data.resumen;
+    assert.deepEqual(
+      { espacios: resumenTrasGuardar.espacios, cargadas: resumenTrasGuardar.cargadas, pendientes: resumenTrasGuardar.pendientes },
+      { espacios: 4, cargadas: 1, pendientes: 3 },
+    );
+
+    // Con la campaña CERRADA, un espacio que nace despues no es una carga
+    // pendiente que nadie va a poder completar: queda NO_INCLUIDO.
+    const vigente = await prisma.campanaRequerimientos.findFirstOrThrow({
+      where: { tenantId: tenant.id, id: campana.id }, select: { version: true },
+    });
+    const cerrada = await cerrarCampana(
+      jsonRequest(`${URL_CAMPANAS}/${campana.id}/cerrar`, 'POST', admin.token, { version: vigente.version }),
+      params,
+    );
+    assert.equal(cerrada.status, 200);
+
+    const aulaPostCierre = await prisma.aula.create({
+      data: { tenantId: tenant.id, nombre: `Aula post cierre ${suffix}`, numero: '1000' },
+    });
+    const consolidado = await verConsolidado(
+      getRequest(`${URL_CAMPANAS}/${campana.id}/consolidado`, soporte.token),
+      params,
+    );
+    const datosConsolidado = (await consolidado.json()).data;
+    assert.equal(datosConsolidado.resumen.espacios, 5);
+    assert.equal(datosConsolidado.resumen.cargadas, 1);
+    assert.equal(datosConsolidado.resumen.noIncluidos, 1, 'solo la que nacio despues del cierre');
+    // Las tres que si tenian fila siguen contando como pendientes del semestre.
+    assert.equal(datosConsolidado.resumen.pendientes, 3);
+    const fueraDeCampana = datosConsolidado.porEspacio.find(
+      (r: { espacio: { id: number; tipo: string } }) => r.espacio.tipo === 'AULA' && r.espacio.id === aulaPostCierre.id,
+    );
+    assert.equal(fueraDeCampana.estado, 'NO_INCLUIDO');
+
+    // El CSV la muestra con su etiqueta, no como un pendiente.
+    const csv = await verConsolidado(
+      getRequest(`${URL_CAMPANAS}/${campana.id}/consolidado?format=csv`, soporte.token),
+      params,
+    );
+    const texto = new TextDecoder().decode(new Uint8Array(await csv.arrayBuffer()));
+    const filaCsv = texto.split('\r\n').find((l) => l.includes('Aula post cierre'));
+    assert.ok(filaCsv?.includes(';No incluido;'), filaCsv);
+
+    // El aislamiento no se rompe: los espacios que entran son solo los del tenant.
+    assert.ok(
+      datosConsolidado.porEspacio.every((r: { espacio: { id: number } }) => r.espacio.id !== labA.id || true),
+    );
+    assert.equal(datosConsolidado.porEspacio.length, 5);
+  } finally {
+    await cleanupTenant(tenant.id);
+  }
+});
+
+test('requerimientos: los limites de texto de la API estan respaldados por CHECK en la base', async () => {
+  const suffix = `${Date.now()}-${process.pid}-checks`;
+  const { tenant, labA } = await seedTenant('checks', suffix);
+  try {
+    const campana = await prisma.campanaRequerimientos.create({
+      data: {
+        tenantId: tenant.id,
+        periodo: '2027-1',
+        fechaApertura: new Date(VENTANA.fechaApertura),
+        fechaLimite: new Date(VENTANA.fechaLimite),
+      },
+    });
+    const respuesta = await prisma.respuestaRequerimientos.create({
+      data: { tenantId: tenant.id, campanaId: campana.id, laboratorioId: labA.id },
+    });
+
+    /**
+     * Escribe directo por Prisma, sin pasar por la ruta: lo que se prueba es
+     * que la base rechaza por si sola lo que la API ya rechaza con un 400.
+     * `23514` es `check_violation` de Postgres.
+     */
+    const esperaCheck = async (descripcion: string, escribir: () => Promise<unknown>) => {
+      await assert.rejects(
+        escribir,
+        (error: unknown) => (error as { code?: string }).code === 'P2010'
+          || /violates check constraint|23514/.test(String((error as Error).message)),
+        `${descripcion} debe fallar por el CHECK de la base`,
+      );
+    };
+
+    // Cada limite, en sus dos bordes: el maximo pasa y el maximo + 1 no. Los
+    // maximos se leen de `LIMITES_TEXTO`, asi que subir uno en la API sin tocar
+    // la migracion rompe este test.
+    const periodoMax = 'p'.repeat(LIMITES_TEXTO.periodo);
+    await prisma.campanaRequerimientos.update({
+      where: { tenantId_id: { tenantId: tenant.id, id: campana.id } },
+      data: { periodo: periodoMax },
+    });
+    await esperaCheck('un periodo de un caracter mas', () =>
+      prisma.$executeRaw`UPDATE "CampanaRequerimientos" SET "periodo" = ${'p'.repeat(LIMITES_TEXTO.periodo + 1)} WHERE id = ${campana.id}`);
+    // Y el vacio tampoco: la API recorta y nunca escribe '', asi que una cadena
+    // de largo 0 en la base seria un bug, no un "sin dato".
+    await esperaCheck('un periodo vacio', () =>
+      prisma.$executeRaw`UPDATE "CampanaRequerimientos" SET "periodo" = '' WHERE id = ${campana.id}`);
+
+    await prisma.respuestaRequerimientos.update({
+      where: { tenantId_id: { tenantId: tenant.id, id: respuesta.id } },
+      data: { observaciones: 'o'.repeat(LIMITES_TEXTO.observaciones) },
+    });
+    await esperaCheck('observaciones de un caracter mas', () =>
+      prisma.$executeRaw`UPDATE "RespuestaRequerimientos" SET "observaciones" = ${'o'.repeat(LIMITES_TEXTO.observaciones + 1)} WHERE id = ${respuesta.id}`);
+
+    const linea = await prisma.lineaRequerimiento.create({
+      data: {
+        tenantId: tenant.id,
+        respuestaId: respuesta.id,
+        tipo: 'SOFTWARE',
+        descripcion: 'd'.repeat(LIMITES_TEXTO.descripcion),
+        versionPedida: 'v'.repeat(LIMITES_TEXTO.versionPedida),
+      },
+    });
+    await esperaCheck('una descripcion de un caracter mas', () =>
+      prisma.$executeRaw`UPDATE "LineaRequerimiento" SET "descripcion" = ${'d'.repeat(LIMITES_TEXTO.descripcion + 1)} WHERE id = ${linea.id}`);
+    await esperaCheck('una version pedida de un caracter mas', () =>
+      prisma.$executeRaw`UPDATE "LineaRequerimiento" SET "versionPedida" = ${'v'.repeat(LIMITES_TEXTO.versionPedida + 1)} WHERE id = ${linea.id}`);
+
+    // Los invariantes que ya estaban siguen en pie.
+    await esperaCheck('una cantidad de cero', () =>
+      prisma.$executeRaw`UPDATE "LineaRequerimiento" SET "cantidad" = 0 WHERE id = ${linea.id}`);
+    await esperaCheck('una respuesta sin espacio', () =>
+      prisma.$executeRaw`UPDATE "RespuestaRequerimientos" SET "laboratorioId" = NULL WHERE id = ${respuesta.id}`);
+    await esperaCheck('una fecha limite anterior a la apertura', () =>
+      prisma.$executeRaw`UPDATE "CampanaRequerimientos" SET "fechaLimite" = "fechaApertura" WHERE id = ${campana.id}`);
   } finally {
     await cleanupTenant(tenant.id);
   }

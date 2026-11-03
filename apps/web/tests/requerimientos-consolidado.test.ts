@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  agruparLineas,
   claveAgrupacion,
-  construirConsolidado,
+  ordenarPorEspacio,
   resumenConsolidado,
-  type RespuestaConLineas,
+  type RespuestaConsolidada,
 } from '../src/lib/api/requirements-command';
 import { buildCsv } from '../src/lib/export/csv';
 import { encabezados, filasParaCsv } from '../src/lib/export/columns';
@@ -34,26 +35,34 @@ type LineaFixture = {
 
 let siguienteId = 1;
 
+/**
+ * Una entrada ya combinada con su espacio, que es lo que las funciones puras
+ * reciben: `cargarRespuestasDeCampana` hace la unión con los espacios del
+ * tenant contra la base, y eso se prueba en la suite de integración.
+ */
 function respuesta(
   espacio: { lab?: { id: number; nombre: string; numero?: string | null }; aula?: { id: number; nombre: string; numero?: string | null } },
   lineas: LineaFixture[],
-  extra: { estado?: 'PENDIENTE' | 'CARGADA'; cargadaPorNombre?: string | null; observaciones?: string | null } = {},
-): RespuestaConLineas {
+  extra: {
+    estado?: 'PENDIENTE' | 'CARGADA' | 'NO_INCLUIDO';
+    cargadaPorNombre?: string | null;
+    observaciones?: string | null;
+    /** `true` para una respuesta virtual: el espacio no tiene fila. */
+    virtual?: boolean;
+  } = {},
+): RespuestaConsolidada {
+  const ref = espacio.lab
+    ? { tipo: 'LABORATORIO' as const, id: espacio.lab.id, nombre: espacio.lab.nombre, numero: espacio.lab.numero ?? null }
+    : { tipo: 'AULA' as const, id: espacio.aula!.id, nombre: espacio.aula!.nombre, numero: espacio.aula!.numero ?? null };
   return {
-    id: siguienteId++,
-    campanaId: 1,
+    espacio: ref,
+    respuestaId: extra.virtual ? null : siguienteId++,
     estado: extra.estado ?? 'CARGADA',
     cargadaPor: extra.cargadaPorNombre ? 'usuario-1' : null,
     cargadaPorNombre: extra.cargadaPorNombre ?? null,
     cargadaEn: extra.cargadaPorNombre ? new Date('2026-11-02T12:00:00.000Z') : null,
     observaciones: extra.observaciones ?? null,
-    version: 1,
-    createdAt: new Date('2026-11-01T12:00:00.000Z'),
-    updatedAt: new Date('2026-11-01T12:00:00.000Z'),
-    laboratorio: espacio.lab
-      ? { id: espacio.lab.id, nombre: espacio.lab.nombre, numero: espacio.lab.numero ?? null }
-      : null,
-    aula: espacio.aula ? { id: espacio.aula.id, nombre: espacio.aula.nombre, numero: espacio.aula.numero ?? null } : null,
+    version: extra.virtual ? null : 1,
     lineas: lineas.map((linea, indice) => ({
       id: linea.id ?? 1000 + indice,
       tipo: linea.tipo,
@@ -63,11 +72,11 @@ function respuesta(
       prioridad: linea.prioridad ?? 'MEDIA',
       orden: indice,
     })),
-  } as RespuestaConLineas;
+  };
 }
 
 test('consolidado: agrupa la misma linea pedida por varios espacios y cuenta cuantos la piden', () => {
-  const { agrupado } = construirConsolidado([
+  const agrupado = agruparLineas([
     respuesta({ lab: { id: 1, nombre: 'Lab 503', numero: '503' } }, [
       { tipo: 'SOFTWARE', descripcion: 'Office', versionPedida: '2021', cantidad: 30, prioridad: 'ALTA' },
       { tipo: 'HARDWARE', descripcion: 'Proyector', cantidad: 1 },
@@ -102,7 +111,7 @@ test('consolidado: agrupa la misma linea pedida por varios espacios y cuenta cua
 });
 
 test('consolidado: una version distinta y un tipo distinto no se suman', () => {
-  const { agrupado } = construirConsolidado([
+  const agrupado = agruparLineas([
     respuesta({ lab: { id: 1, nombre: 'Lab A' } }, [
       { tipo: 'SOFTWARE', descripcion: 'AutoCAD', versionPedida: '2026' },
       { tipo: 'SOFTWARE', descripcion: 'AutoCAD', versionPedida: '2027' },
@@ -118,7 +127,7 @@ test('consolidado: una version distinta y un tipo distinto no se suman', () => {
 });
 
 test('consolidado: dos lineas iguales del mismo espacio suman cantidad pero cuentan un solo espacio', () => {
-  const { agrupado } = construirConsolidado([
+  const agrupado = agruparLineas([
     respuesta({ lab: { id: 1, nombre: 'Lab A' } }, [
       { tipo: 'HARDWARE', descripcion: 'Teclado', cantidad: 5, prioridad: 'BAJA' },
       { tipo: 'HARDWARE', descripcion: 'teclado', cantidad: 3, prioridad: 'ALTA' },
@@ -133,7 +142,7 @@ test('consolidado: dos lineas iguales del mismo espacio suman cantidad pero cuen
 });
 
 test('consolidado: los laboratorios van antes que las aulas, y el resumen cuenta lo cargado', () => {
-  const { porEspacio } = construirConsolidado([
+  const porEspacio = ordenarPorEspacio([
     respuesta({ aula: { id: 9, nombre: 'Aula 101' } }, [{ tipo: 'OTRO', descripcion: 'Pizarra' }]),
     respuesta({ lab: { id: 4, nombre: 'Lab Z' } }, [{ tipo: 'SOFTWARE', descripcion: 'Python' }]),
     respuesta({ lab: { id: 3, nombre: 'Lab A' } }, [], { estado: 'PENDIENTE' }),
@@ -146,9 +155,45 @@ test('consolidado: los laboratorios van antes que las aulas, y el resumen cuenta
     espacios: 3,
     cargadas: 2,
     pendientes: 1,
+    noIncluidos: 0,
     lineas: 2,
     lineasPorTipo: { SOFTWARE: 1, HARDWARE: 0, OTRO: 1 },
   });
+});
+
+test('consolidado: un espacio sin fila cuenta como pendiente, y como no incluido si la campana cerro', () => {
+  // Lo que devuelve `cargarRespuestasDeCampana` para una campaña viva: el aula
+  // se creó después de abrirla, así que no tiene fila (`respuestaId` y
+  // `version` en `null`) pero sigue siendo una carga pendiente.
+  const viva = ordenarPorEspacio([
+    respuesta({ lab: { id: 1, nombre: 'Lab A' } }, [{ tipo: 'SOFTWARE', descripcion: 'Python' }]),
+    respuesta({ aula: { id: 9, nombre: 'Aula nueva' } }, [], { estado: 'PENDIENTE', virtual: true }),
+  ]);
+  const aulaViva = viva.find((r) => r.espacio.tipo === 'AULA');
+  assert.ok(aulaViva);
+  assert.equal(aulaViva.respuestaId, null);
+  // `version: null` es lo que el PUT espera para crear la fila: el cliente
+  // reenvía este valor sin saber si existía.
+  assert.equal(aulaViva.version, null);
+  const resumenViva = resumenConsolidado(viva);
+  assert.equal(resumenViva.espacios, 2);
+  assert.equal(resumenViva.pendientes, 1);
+  assert.equal(resumenViva.noIncluidos, 0);
+
+  // La misma aula en una campaña ya CERRADA: nunca formó parte de ese semestre
+  // y nadie puede cargarla, así que no infla `pendientes` para siempre.
+  const cerrada = ordenarPorEspacio([
+    respuesta({ lab: { id: 1, nombre: 'Lab A' } }, [{ tipo: 'SOFTWARE', descripcion: 'Python' }]),
+    respuesta({ aula: { id: 9, nombre: 'Aula nueva' } }, [], { estado: 'NO_INCLUIDO', virtual: true }),
+  ]);
+  const resumenCerrada = resumenConsolidado(cerrada);
+  assert.deepEqual(
+    { ...resumenCerrada, lineasPorTipo: undefined },
+    { espacios: 2, cargadas: 1, pendientes: 0, noIncluidos: 1, lineas: 1, lineasPorTipo: undefined },
+  );
+
+  // Una respuesta virtual no tiene líneas, así que no aporta nada al agrupado.
+  assert.equal(agruparLineas(cerrada).length, 1);
 });
 
 test('claveAgrupacion: normaliza espacios, mayusculas y diacriticos, pero no cruza tipos', () => {
@@ -169,7 +214,7 @@ test('claveAgrupacion: normaliza espacios, mayusculas y diacriticos, pero no cru
 });
 
 test('export: un espacio sin lineas igual aporta una fila, con las celdas de la linea vacias', () => {
-  const { porEspacio } = construirConsolidado([
+  const porEspacio = ordenarPorEspacio([
     respuesta({ lab: { id: 1, nombre: 'Lab sin cargar' } }, [], { estado: 'PENDIENTE' }),
     respuesta({ lab: { id: 2, nombre: 'Lab 503', numero: '503' } }, [
       { tipo: 'SOFTWARE', descripcion: 'Office', versionPedida: '2021', cantidad: 30, prioridad: 'ALTA' },
@@ -199,7 +244,7 @@ test('export: un espacio sin lineas igual aporta una fila, con las celdas de la 
 });
 
 test('export: la vista agrupada trae el detalle por espacio en una celda y escapa el separador', () => {
-  const { agrupado } = construirConsolidado([
+  const agrupado = agruparLineas([
     respuesta({ lab: { id: 1, nombre: 'Lab 503', numero: '503' } }, [
       { tipo: 'SOFTWARE', descripcion: 'Office; edicion educacion', versionPedida: '2021', cantidad: 30 },
     ]),
