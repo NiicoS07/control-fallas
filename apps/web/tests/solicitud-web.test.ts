@@ -90,8 +90,22 @@ test('accionesDisponibles: CON_FALLA sin falla abierta ofrece reintentar, abrir 
   );
 });
 
-test('accionesDisponibles: CON_FALLA con una falla ya abierta no ofrece nada (el servidor la rechazaría)', () => {
+test('accionesDisponibles: con una falla ya abierta no ofrece nada, sea cual sea el resultado actual', () => {
+  // El caso que lo exige: la solicitud se cierra con el equipo CON_FALLA y su
+  // falla enlazada abierta; alguien reabre esa falla y, por separado, la
+  // solicitud (que repone el equipo a PENDIENTE sin tocar la falla). El
+  // servidor sigue rechazando con 409 cualquier resultado que no sea
+  // CON_FALLA mientras la falla enlazada este abierta.
   assert.deepEqual(accionesDisponibles('CON_FALLA', true), []);
+  assert.deepEqual(accionesDisponibles('PENDIENTE', true), []);
+  assert.deepEqual(accionesDisponibles(null, true), []);
+});
+
+test('accionesDisponibles: sin falla abierta, PENDIENTE ofrece marcar como antes (regresion)', () => {
+  assert.deepEqual(
+    accionesDisponibles('PENDIENTE', false).map((a) => (a.tipo === 'resultado' ? a.resultado : a.tipo)),
+    ['APLICADO', 'CON_FALLA', 'OMITIDO'],
+  );
 });
 
 test('accionesDisponibles: APLICADO y OMITIDO ya quedaron resueltos, sin acciones', () => {

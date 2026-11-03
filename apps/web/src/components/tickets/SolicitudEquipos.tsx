@@ -219,13 +219,20 @@ function SolicitudEquipoItem({
       )}
 
       {fallaAbierta && (
-        <Link
-          href={`/tickets/${fallaAbierta.id}`}
-          className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-[var(--brand-accent)] hover:underline"
-        >
-          <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-          Ver falla enlazada #{fallaAbierta.id}
-        </Link>
+        <div className="mt-2 space-y-1">
+          {puedeEjecutar && (
+            <p className="text-xs text-gray-500 dark:text-gray-400">
+              Este equipo tiene una falla abierta; ciérrala o resuélvela para continuar.
+            </p>
+          )}
+          <Link
+            href={`/tickets/${fallaAbierta.id}`}
+            className="inline-flex items-center gap-1 text-xs font-medium text-[var(--brand-accent)] hover:underline"
+          >
+            <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+            Ver falla enlazada #{fallaAbierta.id}
+          </Link>
+        </div>
       )}
 
       {puedeEjecutar && acciones.length > 0 && !accionAbierta && (
