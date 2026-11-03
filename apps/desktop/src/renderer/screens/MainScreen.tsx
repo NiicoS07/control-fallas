@@ -8,6 +8,7 @@
 import type { LucideIcon } from "lucide-react";
 import LabMapView from "../components/LabMapView";
 import ReporteFallaModal from "../components/ReporteFallaModal";
+import SolicitudModal from "../components/SolicitudModal";
 import TicketDetailModal from "../components/TicketDetailModal";
 import EditTicketModal from "../components/EditTicketModal";
 import { invoke } from "../lib/ipc";
@@ -19,6 +20,7 @@ import {
   CheckSquare,
   Square,
   FileText,
+  ClipboardList,
   X,
   Cpu,
   AlertTriangle,
@@ -67,7 +69,7 @@ interface Ticket {
   estado: string;
   // RF039 / RF043. Opcionales porque un ticket servido por una API anterior no
   // los trae.
-  tipo?: 'FALLA' | 'MANTENCION' | null;
+  tipo?: 'FALLA' | 'MANTENCION' | 'SOLICITUD' | null;
   prioridad?: 'BAJA' | 'MEDIA' | 'ALTA' | null;
   fechaReporte?: string;
   fechaActualizacion?: string;
@@ -147,10 +149,13 @@ const TICKET_STATUS_META: Record<
 };
 
 // RF039: tipo de reporte. Sin rojo fijo — el rojo queda reservado para lo que
-// significa un problema (estados, alertas).
+// significa un problema (estados, alertas). SOLICITUD usa un tono neutro
+// (slate) y no uno de los ya usados por estado: la etiqueta solo distingue el
+// tipo de ticket, el color sigue siendo cosa del estado.
 const TICKET_TIPO_META: Record<string, { label: string; badge: string }> = {
   FALLA: { label: "Falla", badge: "border border-blue-200 bg-blue-50 text-blue-700" },
   MANTENCION: { label: "Mantención", badge: "border border-indigo-200 bg-indigo-50 text-indigo-700" },
+  SOLICITUD: { label: "Solicitud", badge: "border border-slate-300 bg-slate-100 text-slate-700" },
 };
 
 // RF043: prioridad, como escala de intensidad y no como semáforo.
@@ -246,6 +251,7 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
   const [showTicketModal, setShowTicketModal] = useState(false);
   const [shouldOpenChat, setShouldOpenChat] = useState(false); // Controlar si debe abrir el chat automáticamente
   const [showEditModal, setShowEditModal] = useState(false);
+  const [showSolicitudModal, setShowSolicitudModal] = useState(false);
 
   // Cache para tipos de falla
   const [tiposFallaCache, setTiposFallaCache] = useState<any[]>([]);
@@ -988,6 +994,11 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
     fetchLaboratorio();
   }, [fetchTickets, fetchLaboratorio]);
 
+  const handleSolicitudSuccess = useCallback(() => {
+    fetchTickets();
+    fetchLaboratorio();
+  }, [fetchTickets, fetchLaboratorio]);
+
   const handleOpenTicketDetail = useCallback((ticketId: number) => {
     setSelectedTicketId(ticketId);
     setShowTicketModal(true);
@@ -1239,19 +1250,29 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
                       )}
                     </div>
 
-                    {selectionMode && selectedEquipos.length > 0 ? (
+                    <div className="flex flex-wrap items-center justify-end gap-3">
+                      {selectionMode && selectedEquipos.length > 0 ? (
+                        <button
+                          onClick={openMultiReportModal}
+                          className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-5 py-2 text-sm font-semibold text-white shadow hover:bg-red-500 focus:outline-none focus:ring-2 focus:ring-red-500/40 focus:ring-offset-2 focus:ring-offset-white"
+                        >
+                          <FileText className="h-4 w-4" />
+                          Reportar fallas
+                        </button>
+                      ) : (
+                        <p className="text-xs text-gray-500 md:text-sm">
+                          Activa el modo selección para reportar fallas. Cada equipo tendrá seguimiento individual.
+                        </p>
+                      )}
                       <button
-                        onClick={openMultiReportModal}
-                        className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-5 py-2 text-sm font-semibold text-white shadow hover:bg-red-500 focus:outline-none focus:ring-2 focus:ring-red-500/40 focus:ring-offset-2 focus:ring-offset-white"
+                        type="button"
+                        onClick={() => setShowSolicitudModal(true)}
+                        className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-5 py-2 text-sm font-semibold text-blue-700 shadow-sm hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:ring-offset-2 focus:ring-offset-white"
                       >
-                        <FileText className="h-4 w-4" />
-                        Reportar fallas
+                        <ClipboardList className="h-4 w-4" />
+                        Solicitar instalación o cambio
                       </button>
-                    ) : (
-                      <p className="text-xs text-gray-500 md:text-sm">
-                        Activa el modo selección para reportar fallas. Cada equipo tendrá seguimiento individual.
-                      </p>
-                    )}
+                    </div>
                   </div>
                 </div>
 
@@ -1458,6 +1479,14 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
           onCancel={handleCancelTicket}
           laboratorioId={laboratorio?.id}
           tiposFallaCache={tiposFallaCache}
+        />
+      )}
+
+      {showSolicitudModal && (
+        <SolicitudModal
+          laboratorio={laboratorio}
+          onClose={() => setShowSolicitudModal(false)}
+          onSuccess={handleSolicitudSuccess}
         />
       )}
     </div>

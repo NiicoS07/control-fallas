@@ -8,6 +8,9 @@ interface Ticket {
   titulo: string;
   descripcion?: string | null;
   estado: string;
+  // RF039. Opcional porque un ticket servido por una API anterior no lo trae
+  // (se asume FALLA, como en el resto del escritorio).
+  tipo?: 'FALLA' | 'MANTENCION' | 'SOLICITUD' | null;
   fechaReporte?: string;
   fechaActualizacion?: string;
   fechaCierre?: string | null;
@@ -21,6 +24,11 @@ interface Ticket {
     descripcionFalla?: string | null;
     tipoFalla?: { id: number; nombre: string } | null;
     estado?: string;
+    // Solo en una SOLICITUD: resultado por equipo y el detalle que deja
+    // soporte al marcarlo (version, metodo o el sintoma de la falla). El
+    // docente los ve, pero no los edita: eso es del soporte asignado.
+    resultado?: 'PENDIENTE' | 'APLICADO' | 'CON_FALLA' | 'OMITIDO' | null;
+    detalle?: string | null;
     equipo?: {
       id: number;
       codigoQR?: string | null;
@@ -89,6 +97,42 @@ function getTicketStatusMeta(status: string) {
       label: normalized || "Desconocido",
       badge: "border border-gray-200 bg-gray-100 text-gray-600",
       dot: "bg-gray-400",
+    }
+  );
+}
+
+// RF039: etiqueta que distingue el tipo de ticket. Tono neutro (slate) para
+// SOLICITUD: el color sigue reservado para el estado (de equipo o de ticket),
+// no para el tipo.
+const TICKET_TIPO_META: Record<string, { label: string; badge: string }> = {
+  FALLA: { label: "Falla", badge: "border border-blue-200 bg-blue-50 text-blue-700" },
+  MANTENCION: { label: "Mantención", badge: "border border-indigo-200 bg-indigo-50 text-indigo-700" },
+  SOLICITUD: { label: "Solicitud", badge: "border border-slate-300 bg-slate-100 text-slate-700" },
+};
+
+function getTicketTipoMeta(tipo?: string | null) {
+  const normalized = tipo?.toUpperCase?.() ?? "FALLA";
+  return TICKET_TIPO_META[normalized] || TICKET_TIPO_META.FALLA;
+}
+
+// Resultado por equipo de una SOLICITUD (ver ticket "solicitud-modelo-api").
+// No es el `estado` del item (que es el de una falla): una solicitud nunca
+// toca estadoTecnico, asi que lo que el docente necesita ver es el avance por
+// equipo que marca soporte.
+const RESULTADO_META: Record<string, { label: string; badge: string; dot: string }> = {
+  PENDIENTE: { label: "Pendiente", badge: "border border-amber-200 bg-amber-100 text-amber-700", dot: "bg-amber-500" },
+  APLICADO: { label: "Aplicado", badge: "border border-emerald-200 bg-emerald-100 text-emerald-700", dot: "bg-emerald-500" },
+  CON_FALLA: { label: "Con falla", badge: "border border-red-200 bg-red-100 text-red-700", dot: "bg-red-500" },
+  OMITIDO: { label: "Omitido", badge: "border border-gray-200 bg-gray-100 text-gray-600", dot: "bg-gray-400" },
+};
+
+function getResultadoMeta(resultado?: string | null) {
+  const normalized = resultado?.toUpperCase?.() ?? "";
+  return (
+    RESULTADO_META[normalized] || {
+      label: "Sin resultado",
+      badge: "border border-gray-200 bg-gray-100 text-gray-500",
+      dot: "bg-gray-300",
     }
   );
 }
@@ -190,6 +234,13 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, o
   const isPending = localTicket.estado?.toUpperCase() === 'PENDIENTE';
   const isClosed = localTicket.estado?.toUpperCase() === 'CERRADO' || localTicket.estado?.toUpperCase() === 'CANCELADO';
   const isCerrado = localTicket.estado?.toUpperCase() === 'CERRADO'; // Solo CERRADO, no CANCELADO (para reabrir)
+  // Una SOLICITUD no se edita ni se reabre desde el escritorio: editar aqui
+  // asume la forma de una falla (tipo de falla por equipo) y reabrir lo
+  // rechaza el servidor con 403 para la credencial que la pidio (reabrir
+  // resetea el resultado de cada equipo, que es trabajo del soporte
+  // asignado). Cancelar si sigue disponible: la API lo permite igual.
+  const esSolicitud = localTicket.tipo?.toUpperCase() === 'SOLICITUD';
+  const tipoMeta = getTicketTipoMeta(localTicket.tipo);
 
   // Combinar comentarios del servidor con mensajes optimistas pendientes
   // Un mensaje ya enviado que el servidor devolvió (mismo texto, enviado tras el
@@ -1018,6 +1069,12 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, o
               <h3 className="text-sm font-semibold text-gray-700 mb-3">Información del Ticket</h3>
               <div className="bg-gray-50 rounded-lg p-4 space-y-2 text-sm">
                 <div className="flex justify-between">
+                  <span className="text-gray-600">Tipo:</span>
+                  <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${tipoMeta.badge}`}>
+                    {tipoMeta.label}
+                  </span>
+                </div>
+                <div className="flex justify-between">
                   <span className="text-gray-600">Estado:</span>
                   <span className={`font-semibold ${meta.badge.includes('green') ? 'text-green-700' : meta.badge.includes('yellow') ? 'text-yellow-700' : meta.badge.includes('blue') ? 'text-blue-700' : 'text-red-700'}`}>
                     {meta.label}
@@ -1072,10 +1129,12 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, o
 
             {/* Equipos */}
             <div>
-              <h3 className="text-sm font-semibold text-gray-700 mb-3">Equipos Reportados</h3>
+              <h3 className="text-sm font-semibold text-gray-700 mb-3">
+                {esSolicitud ? 'Equipos de la Solicitud' : 'Equipos Reportados'}
+              </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {(localTicket.itemsEquipo || []).map((item, idx) => {
-                  const itemMeta = getTicketStatusMeta(item.estado || 'PENDIENTE');
+                  const itemMeta = esSolicitud ? getResultadoMeta(item.resultado) : getTicketStatusMeta(item.estado || 'PENDIENTE');
                   return (
                     <div
                       key={item.id}
@@ -1131,14 +1190,26 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, o
                           )}
                         </div>
 
-                        {/* Descripción de la falla */}
-                        <div className="mt-3 pt-3 border-t border-gray-200">
-                          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">
-                            Descripción:
-                          </p>
-                          <p className="text-sm text-gray-700 leading-relaxed">
-                            {item.descripcionFalla || "Sin descripción de la falla"}
-                          </p>
+                        {/* Descripción / detalle del equipo */}
+                        <div className="mt-3 pt-3 border-t border-gray-200 space-y-2">
+                          <div>
+                            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">
+                              {esSolicitud ? "Lo pedido:" : "Descripción:"}
+                            </p>
+                            <p className="text-sm text-gray-700 leading-relaxed">
+                              {item.descripcionFalla || "Sin descripción de la falla"}
+                            </p>
+                          </div>
+                          {esSolicitud && (
+                            <div>
+                              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">
+                                Detalle de soporte:
+                              </p>
+                              <p className="text-sm text-gray-700 leading-relaxed">
+                                {item.detalle || "Soporte aún no deja un detalle"}
+                              </p>
+                            </div>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -1167,8 +1238,10 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, o
 
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              {/* Botón Editar - RF017 - Solo disponible cuando el ticket está PENDIENTE (no ha sido tomado por soporte) */}
-              {isPending && onEdit && (
+              {/* Botón Editar - RF017 - Solo disponible cuando el ticket está PENDIENTE (no ha sido tomado por soporte).
+                  No se ofrece en una SOLICITUD: el formulario de edición asume la forma de una falla
+                  (tipo de falla por equipo), que una solicitud no tiene. */}
+              {isPending && onEdit && !esSolicitud && (
                 <button
                   onClick={() => onEdit(localTicket.id)}
                   className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-sm font-semibold text-blue-700 transition hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
@@ -1214,8 +1287,10 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, o
                 </>
               )}
 
-              {/* Botón Reabrir - RF029 */}
-              {isCerrado && (
+              {/* Botón Reabrir - RF029. No se ofrece en una SOLICITUD cerrada: el
+                  servidor ya responde 403 a la credencial que la pidió (reabrir
+                  es cosa de soporte asignado o admin, ver SOLICITUD_REOPEN). */}
+              {isCerrado && !esSolicitud && (
                 <button
                   onClick={() => {
                     setShowReopenConfirm(true);

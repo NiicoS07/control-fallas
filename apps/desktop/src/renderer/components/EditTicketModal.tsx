@@ -17,7 +17,10 @@ interface Ticket {
   descripcion?: string | null;
   estado: string;
   // RF039. Un ticket servido por una API anterior no lo trae: se asume FALLA.
-  tipo?: 'FALLA' | 'MANTENCION' | null;
+  // Incluye 'SOLICITUD' solo por compatibilidad de tipos con el Ticket de
+  // MainScreen: este formulario nunca se abre para una solicitud (ver
+  // esSolicitud en TicketDetailModal, que oculta el botón Editar).
+  tipo?: 'FALLA' | 'MANTENCION' | 'SOLICITUD' | null;
   itemsEquipo?: Array<{
     id: number;
     equipoId: number;

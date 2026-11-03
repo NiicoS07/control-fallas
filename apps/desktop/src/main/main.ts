@@ -8,6 +8,7 @@ import { PRESET_SERVERS, validateServerUrl, resolveServerUrl } from './serverUrl
 import { fetchNoRedirect, RedirectNotAllowedError } from './serverHealth';
 import { createRequestEpochGuard } from './requestEpoch';
 import { resolveTheme, validateTenantTheme } from '@shared/theme';
+import { validateTicketCreateBody } from './ticketCreateValidation';
 import { isValidLogoPadding, isValidLogoRadiusPercent, isValidLogoSizeDesktop, LOGO_PADDING_DEFAULT, LOGO_RADIUS_PERCENT_DEFAULT, LOGO_SIZE_DESKTOP_DEFAULT } from '@shared/branding';
 import { deriveSnapshotTheme } from './brandingSnapshotTheme';
 import {
@@ -188,6 +189,7 @@ function validateInput(operationId: string, input: any) {
     if (!exactKeys(['id', 'body']) || !['string', 'number'].includes(typeof input.id) || !input.body || typeof input.body !== 'object' || Array.isArray(input.body)) throw new Error('INVALID_INPUT');
   } else if (operationId === 'ticket.create') {
     if (!exactKeys(['body']) || !input.body || typeof input.body !== 'object' || Array.isArray(input.body)) throw new Error('INVALID_INPUT');
+    validateTicketCreateBody(input.body);
   } else if (keys.length !== 0) throw new Error('INVALID_INPUT');
 }
 function connectRealtime(urlOverride?: string) {
