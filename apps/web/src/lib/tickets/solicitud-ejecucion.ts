@@ -1,0 +1,123 @@
+/**
+ * Reglas de la ejecución de una SOLICITUD en la web: qué botón ofrecer por
+ * equipo, cuándo exige el `detalle`, quién puede ejecutar o cerrar, y qué
+ * bloquea el cierre.
+ *
+ * Es un espejo a propósito de `apps/web/src/lib/api/solicitud-command.ts`
+ * (el servidor), no una fuente nueva de verdad: el servidor sigue siendo
+ * quien decide y responde 403/409/400 si algo no calza. Esto solo evita que
+ * la pantalla ofrezca un botón que va a fallar, igual que ya hace
+ * `CambiarPrioridad` ocultando su control en vez de validar.
+ *
+ * Suelto de React y de Prisma para poder probarlo sin jsdom (el repo evita
+ * jsdom a propósito): los componentes (`SolicitudEquipos.tsx`,
+ * `SolicitudCerrar.tsx`) importan de acá y quedan finos.
+ */
+
+export type ResultadoSolicitud = "PENDIENTE" | "APLICADO" | "CON_FALLA" | "OMITIDO";
+
+export const RESULTADO_LABEL: Record<ResultadoSolicitud, string> = {
+  PENDIENTE: "Pendiente",
+  APLICADO: "Aplicado",
+  CON_FALLA: "Con falla",
+  OMITIDO: "Omitido",
+};
+
+export function esResultadoSolicitud(value: unknown): value is ResultadoSolicitud {
+  return value === "PENDIENTE" || value === "APLICADO" || value === "CON_FALLA" || value === "OMITIDO";
+}
+
+/** Espejo de `RESULTADOS_QUE_EXIGEN_DETALLE` del servidor. */
+export function exigeDetalle(resultado: ResultadoSolicitud): boolean {
+  return resultado === "CON_FALLA" || resultado === "OMITIDO";
+}
+
+type UsuarioSesion = { id?: string | null; rol?: string | null } | null | undefined;
+type TicketConAsignado = { asignadoA?: string | null };
+
+/**
+ * Espejo de `authorize(..., 'SOLICITUD_EXECUTE', ...)`: solo el soporte
+ * asignado, nunca el admin ni quien la pidió.
+ */
+export function puedeEjecutarSolicitud(usuario: UsuarioSesion, ticket: TicketConAsignado): boolean {
+  return !!usuario?.id && usuario.rol === "SOPORTE_TECNICO" && ticket.asignadoA === usuario.id;
+}
+
+/** Espejo de `authorize(..., 'TICKET_CLOSE', ...)`: admin o soporte asignado. */
+export function puedeCerrarSolicitud(usuario: UsuarioSesion, ticket: TicketConAsignado): boolean {
+  if (!usuario?.id) return false;
+  if (usuario.rol === "ADMIN") return true;
+  return usuario.rol === "SOPORTE_TECNICO" && ticket.asignadoA === usuario.id;
+}
+
+type ItemConResultado = { id: number; equipoId: number; resultado: ResultadoSolicitud | null };
+
+/** Espejo de `evaluarCierreSolicitud` del servidor. */
+export function evaluarCierreSolicitud(items: ItemConResultado[]): {
+  bloqueados: ItemConResultado[];
+  omitidos: ItemConResultado[];
+} {
+  return {
+    bloqueados: items.filter((item) => item.resultado === null || item.resultado === "PENDIENTE" || item.resultado === "CON_FALLA"),
+    omitidos: items.filter((item) => item.resultado === "OMITIDO"),
+  };
+}
+
+/** El cierre exige comentario en cuanto hay al menos un equipo omitido. */
+export function requiereComentarioAlCerrar(items: ItemConResultado[]): boolean {
+  return evaluarCierreSolicitud(items).omitidos.length > 0;
+}
+
+/**
+ * Espejo de la rama `if (ticket.laboratorioId)` de `close/route.ts`: una
+ * solicitud de aula nunca exige categoría (excepción conocida, documentada
+ * en el ticket del servidor); una de laboratorio la exige salvo que ya
+ * traiga una desde que se creó.
+ */
+export function necesitaCategoriaAlCerrar(ticket: {
+  laboratorioId: number | null;
+  categoriaMantencionId?: number | null;
+}): boolean {
+  return ticket.laboratorioId !== null && !ticket.categoriaMantencionId;
+}
+
+export type AccionItemSolicitud =
+  | { tipo: "resultado"; resultado: ResultadoSolicitud; etiqueta: string }
+  | { tipo: "abrirFalla"; etiqueta: string };
+
+/**
+ * Qué botones ofrecer para un equipo, según su resultado actual.
+ *
+ * Un equipo CON_FALLA con una falla enlazada todavía abierta no ofrece nada:
+ * el servidor rechaza con 409 cualquier cambio de resultado mientras esa
+ * falla siga abierta (dejaría el motivo huérfano), así que la pantalla no
+ * ofrece un botón que va a fallar; lo que corresponde ahí es el enlace a esa
+ * falla (lo resuelve el componente con `fallaAbiertaDe`).
+ */
+export function accionesDisponibles(
+  resultado: ResultadoSolicitud | null,
+  tieneFallaAbierta: boolean,
+): AccionItemSolicitud[] {
+  if (resultado === "CON_FALLA") {
+    if (tieneFallaAbierta) return [];
+    return [
+      { tipo: "resultado", resultado: "PENDIENTE", etiqueta: "Reintentar" },
+      { tipo: "abrirFalla", etiqueta: "Abrir falla enlazada" },
+      { tipo: "resultado", resultado: "OMITIDO", etiqueta: "Omitir" },
+    ];
+  }
+  if (resultado === "APLICADO" || resultado === "OMITIDO") return [];
+  // null (no debería existir en una solicitud) y PENDIENTE: a marcar.
+  return [
+    { tipo: "resultado", resultado: "APLICADO", etiqueta: "Aplicado" },
+    { tipo: "resultado", resultado: "CON_FALLA", etiqueta: "Con falla" },
+    { tipo: "resultado", resultado: "OMITIDO", etiqueta: "Omitido" },
+  ];
+}
+
+type FallaDerivada = { id: number; estado: string };
+
+/** La única falla enlazada todavía abierta de un equipo, si tiene una. */
+export function fallaAbiertaDe(fallasDerivadas: FallaDerivada[] | undefined): FallaDerivada | null {
+  return fallasDerivadas?.find((falla) => falla.estado !== "CERRADO" && falla.estado !== "CANCELADO") ?? null;
+}

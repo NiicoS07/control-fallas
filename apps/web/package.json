@@ -28,6 +28,7 @@
     "test:csv-export": "cross-env NODE_ENV=test tsx --test tests/csv-export.test.ts",
     "test:ticket-clasificacion": "cross-env NODE_ENV=test tsx --test tests/ticket-clasificacion-integration.test.ts",
     "test:solicitud": "cross-env NODE_ENV=test TZ=UTC tsx --test tests/solicitud-integration.test.ts",
+    "test:solicitud-web": "cross-env NODE_ENV=test tsx --test tests/solicitud-web.test.ts",
     "test:ticket-concurrencia": "cross-env NODE_ENV=test tsx --test tests/ticket-concurrencia-integration.test.ts",
     "test:ticket-equipo-con-ticket-activo": "cross-env NODE_ENV=test tsx --test tests/ticket-equipo-con-ticket-activo-integration.test.ts",
     "test:idempotency-retry-policy": "cross-env NODE_ENV=test tsx --test tests/idempotency-retry-policy.test.ts",

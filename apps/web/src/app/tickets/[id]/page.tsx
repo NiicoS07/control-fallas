@@ -69,6 +69,7 @@ export default function DetalleTicketPage() {
         bloqueoChat={bloqueoChat}
         onPrioridadChange={aplicarPrioridadOptimista}
         onComentarioEnviado={(opts) => void ejecutarRefetch(opts.completo ? "completo" : "comentarios")}
+        onSolicitudCambiada={() => void ejecutarRefetch("completo")}
       />
     </div>
   );
