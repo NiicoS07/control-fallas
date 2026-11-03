@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Loader2, Save } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch } from "@/lib/api/client";
@@ -65,15 +66,23 @@ export function CampanaDialog({ campana, onClose, onSaved }: CampanaDialogProps)
   }
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" role="dialog" aria-modal="true">
+    <DialogPrimitive.Root open onOpenChange={(nextOpen) => { if (!nextOpen && !guardando) onClose(); }}>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/40 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
+        <DialogPrimitive.Content
+          className="fixed left-1/2 top-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2 rounded-xl bg-white shadow-lg data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 dark:bg-zinc-800"
+          aria-describedby={undefined}
+          onEscapeKeyDown={(event) => { if (guardando) event.preventDefault(); }}
+          onPointerDownOutside={(event) => { if (guardando) event.preventDefault(); }}
+        >
       <form
         onSubmit={guardar}
-        className="w-full max-w-md rounded-xl bg-white shadow-lg dark:bg-zinc-800"
+        className="contents"
       >
         <div className="border-b border-gray-200 px-5 py-4 dark:border-zinc-700">
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
+          <DialogPrimitive.Title className="text-lg font-semibold text-gray-900 dark:text-white">
             {campana ? "Editar campaña" : "Nueva campaña de requerimientos"}
-          </h3>
+          </DialogPrimitive.Title>
         </div>
         <div className="space-y-4 px-5 py-4">
           <div>
@@ -141,6 +150,8 @@ export function CampanaDialog({ campana, onClose, onSaved }: CampanaDialogProps)
           </button>
         </div>
       </form>
-    </div>
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   );
 }

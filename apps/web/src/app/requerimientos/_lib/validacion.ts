@@ -26,7 +26,8 @@ export const LIMITES = {
 
 export type LineaValidable = {
   descripcion: string;
-  versionPedida: string;
+  /** `null` es "sin versión pedida" (lo que manda `lineasParaGuardar`), no un error. */
+  versionPedida: string | null;
   cantidad: number;
 };
 
@@ -37,7 +38,7 @@ export function validarLinea(linea: LineaValidable): string | null {
   if (descripcion.length > LIMITES.descripcion) {
     return `La descripción no puede pasar de ${LIMITES.descripcion} caracteres`;
   }
-  if (linea.versionPedida.trim().length > LIMITES.versionPedida) {
+  if ((linea.versionPedida ?? '').trim().length > LIMITES.versionPedida) {
     return `La versión no puede pasar de ${LIMITES.versionPedida} caracteres`;
   }
   if (!Number.isInteger(linea.cantidad) || linea.cantidad < 1 || linea.cantidad > LIMITES.cantidadMax) {

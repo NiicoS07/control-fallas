@@ -24,6 +24,13 @@ import {
   validarPeriodo,
   validarVentana,
 } from '../src/app/requerimientos/_lib/validacion';
+import {
+  aplicarEleccionConflicto,
+  reducirEstadoDialogo,
+  resumenConflicto,
+  type EstadoDialogoRespuesta,
+} from '../src/app/requerimientos/_lib/conflicto-respuesta';
+import { nombreArchivoDeDisposicion } from '../src/app/requerimientos/_lib/exportar-csv';
 
 /* ─────────── Permisos: quién ve y quién actúa ─────────── */
 
@@ -203,4 +210,116 @@ test('validarVentana: la fecha límite debe ser posterior a la apertura', () => 
   assert.match(validarVentana('2027-03-01', '2027-03-01') ?? '', /posterior/);
   assert.match(validarVentana('', '2027-07-01') ?? '', /apertura/);
   assert.match(validarVentana('2027-03-01', '') ?? '', /límite/);
+});
+
+/* ─────────── Guardar: una fila vacía no bloquea el resto ───────────
+ *
+ * `RespuestaEspacioDialog.guardar()` valida `lineasParaGuardar(lineas)`, NO
+ * `lineas` crudas: por eso el orden exacto de estas dos llamadas es el caso a
+ * cubrir, no solo cada función por separado (ya probadas arriba).
+ */
+
+test('lineasParaGuardar + validarLineas: una fila vacía junto a válidas no bloquea el guardado', () => {
+  const lineas = [
+    { ...lineaVacia(), descripcion: 'Office', cantidad: 2 },
+    lineaVacia(),
+    { ...lineaVacia(), descripcion: 'Impresora' },
+  ];
+  const aGuardar = lineasParaGuardar(lineas);
+  assert.equal(aGuardar.length, 2);
+  assert.equal(validarLineas(aGuardar), null);
+});
+
+test('lineasParaGuardar + validarLineas: solo filas vacías guarda una lista vacía, no un error', () => {
+  const lineas = [lineaVacia(), lineaVacia()];
+  const aGuardar = lineasParaGuardar(lineas);
+  assert.deepEqual(aGuardar, []);
+  // El servidor acepta `lineas: []` (`parseLineas` no exige mínimo): una
+  // respuesta sin líneas es "esta sala no necesita nada este semestre".
+  assert.equal(validarLineas(aGuardar), null);
+});
+
+test('lineasParaGuardar + validarLineas: una fila inválida de verdad (no vacía) sigue bloqueando', () => {
+  const lineas = [{ ...lineaVacia(), descripcion: 'x'.repeat(LIMITES.descripcion + 1) }];
+  const aGuardar = lineasParaGuardar(lineas);
+  assert.equal(aGuardar.length, 1);
+  assert.match(validarLineas(aGuardar) ?? '', /no puede pasar/);
+});
+
+/* ─────────── Conflicto de versión al guardar una respuesta ─────────── */
+
+test('resumenConflicto: cuenta las líneas locales (ya filtradas) y las del servidor', () => {
+  const lineasLocal = [
+    { ...lineaVacia(), descripcion: 'Office', cantidad: 1 },
+    lineaVacia(),
+  ];
+  const servidor = {
+    version: 3,
+    lineas: [
+      { tipo: 'HARDWARE', descripcion: 'Mouse', versionPedida: null, cantidad: 5, prioridad: 'BAJA' },
+      { tipo: 'HARDWARE', descripcion: 'Teclado', versionPedida: null, cantidad: 5, prioridad: 'BAJA' },
+    ],
+  };
+  assert.deepEqual(resumenConflicto(lineasLocal, servidor), { lineasLocal: 1, lineasServidor: 2 });
+});
+
+test('aplicarEleccionConflicto "reemplazar": conserva las líneas locales y toma la version del servidor', () => {
+  const lineasLocal = [{ ...lineaVacia(), descripcion: 'AutoCAD' }];
+  const servidor = { version: 7, lineas: [{ tipo: 'SOFTWARE', descripcion: 'Otra cosa', versionPedida: null, cantidad: 1, prioridad: 'MEDIA' }] };
+  const resultado = aplicarEleccionConflicto('reemplazar', lineasLocal, servidor);
+  assert.equal(resultado.version, 7);
+  assert.equal(resultado.lineas.length, 1);
+  assert.equal(resultado.lineas[0].descripcion, 'AutoCAD');
+});
+
+test('aplicarEleccionConflicto "descartar": trae las líneas del servidor, descarta las locales', () => {
+  const lineasLocal = [{ ...lineaVacia(), descripcion: 'AutoCAD' }];
+  const servidor = { version: 7, lineas: [{ tipo: 'SOFTWARE', descripcion: 'Lo que guardó soporte', versionPedida: '2024', cantidad: 3, prioridad: 'ALTA' }] };
+  const resultado = aplicarEleccionConflicto('descartar', lineasLocal, servidor);
+  assert.equal(resultado.version, 7);
+  assert.equal(resultado.lineas.length, 1);
+  assert.equal(resultado.lineas[0].descripcion, 'Lo que guardó soporte');
+  assert.equal(resultado.lineas[0].versionPedida, '2024');
+});
+
+test('reducirEstadoDialogo: 409 pasa a conflicto; cualquiera de las dos elecciones vuelve a edición', () => {
+  const inicial: EstadoDialogoRespuesta = { fase: 'edicion' };
+  const servidor = { version: 2, lineas: [] };
+
+  const enConflicto = reducirEstadoDialogo(inicial, { tipo: 'RECIBIR_CONFLICTO', servidor });
+  assert.equal(enConflicto.fase, 'conflicto');
+  assert.equal(enConflicto.fase === 'conflicto' && enConflicto.servidor.version, 2);
+
+  const resueltoPorReemplazo = reducirEstadoDialogo(enConflicto, { tipo: 'RESOLVER_CONFLICTO' });
+  assert.deepEqual(resueltoPorReemplazo, { fase: 'edicion' });
+
+  const resueltoPorDescarte = reducirEstadoDialogo(enConflicto, { tipo: 'RESOLVER_CONFLICTO' });
+  assert.deepEqual(resueltoPorDescarte, { fase: 'edicion' });
+});
+
+/* ─────────── Nombre del archivo CSV, desde Content-Disposition ─────────── */
+
+test('nombreArchivoDeDisposicion: filename simple', () => {
+  assert.equal(
+    nombreArchivoDeDisposicion('attachment; filename="requerimientos-agrupado-inacap-2026-11-03.csv"', 'respaldo.csv'),
+    'requerimientos-agrupado-inacap-2026-11-03.csv',
+  );
+});
+
+test('nombreArchivoDeDisposicion: filename* codificado (RFC 5987) tiene prioridad sobre el simple', () => {
+  const disposition =
+    "attachment; filename=\"requerimientos.csv\"; filename*=UTF-8''requerimientos-INACAP%20Ol%C3%A9.csv";
+  assert.equal(
+    nombreArchivoDeDisposicion(disposition, 'respaldo.csv'),
+    'requerimientos-INACAP Olé.csv',
+  );
+});
+
+test('nombreArchivoDeDisposicion: sin cabecera, cae al respaldo', () => {
+  assert.equal(nombreArchivoDeDisposicion(null, 'respaldo.csv'), 'respaldo.csv');
+  assert.equal(nombreArchivoDeDisposicion('', 'respaldo.csv'), 'respaldo.csv');
+});
+
+test('nombreArchivoDeDisposicion: cabecera sin filename reconocible, cae al respaldo', () => {
+  assert.equal(nombreArchivoDeDisposicion('attachment', 'respaldo.csv'), 'respaldo.csv');
 });

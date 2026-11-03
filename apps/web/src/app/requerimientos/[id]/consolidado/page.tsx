@@ -12,6 +12,7 @@ import { queryKeys } from "@/lib/realtime/query-keys";
 import { formatearFechaHoraOGuion, formatearFechaOGuion } from "@/lib/fechas";
 import { etiquetaEspacio } from "@/lib/requerimientos/labels";
 import { badgeEspacio } from "../../_lib/estilos";
+import { nombreArchivoDeDisposicion } from "../../_lib/exportar-csv";
 import type { Consolidado } from "../../_lib/types";
 
 const cardClass =
@@ -92,7 +93,10 @@ export default function ConsolidadoCampanaPage() {
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `requerimientos-${vistaExport}-${consolidado?.campana.periodo ?? campanaId}.csv`;
+      a.download = nombreArchivoDeDisposicion(
+        res.headers.get("content-disposition"),
+        `requerimientos-${vistaExport}-${consolidado?.campana.periodo ?? campanaId}.csv`,
+      );
       document.body.appendChild(a);
       a.click();
       window.URL.revokeObjectURL(url);
