@@ -54,7 +54,10 @@ export function RespuestaEspacioDialog({
   // líneas y pisaría sin aviso lo que la otra persona acaba de cargar).
   const [estado, dispatch] = useReducer(reducirEstadoDialogo, { fase: "edicion" as const });
 
-  const bloqueado = estado.fase === "conflicto" || soloLectura;
+  // Mientras se guarda, el PUT ya salió con la captura de `lineas`/`observaciones`
+  // de ese momento: seguir editando o cerrar dejaría una edición posterior
+  // descartada en silencio en cuanto `onSaved()` cierre el diálogo.
+  const bloqueado = estado.fase === "conflicto" || soloLectura || guardando;
 
   /**
    * `lineasFuente`/`versionFuente` dejan elegir explícitamente con qué
@@ -124,6 +127,7 @@ export function RespuestaEspacioDialog({
       const servidor: RespuestaServidor = {
         version: actual?.version ?? null,
         lineas: actual?.lineas ?? [],
+        observaciones: actual?.observaciones ?? null,
       };
       dispatch({ tipo: "RECIBIR_CONFLICTO", servidor });
     } catch (problema) {
@@ -136,8 +140,9 @@ export function RespuestaEspacioDialog({
 
   function elegirConflicto(eleccion: "reemplazar" | "descartar") {
     if (estado.fase !== "conflicto") return;
-    const resultado = aplicarEleccionConflicto(eleccion, lineas, estado.servidor);
+    const resultado = aplicarEleccionConflicto(eleccion, { lineas, observaciones }, estado.servidor);
     setLineas(resultado.lineas);
+    setObservaciones(resultado.observaciones);
     setVersion(resultado.version);
     dispatch({ tipo: "RESOLVER_CONFLICTO" });
     if (eleccion === "reemplazar") {
@@ -151,16 +156,17 @@ export function RespuestaEspacioDialog({
   }
 
   return (
-    <DialogPrimitive.Root open onOpenChange={(open) => { if (!open) onClose(); }}>
+    <DialogPrimitive.Root open onOpenChange={(open) => { if (!open && !guardando) onClose(); }}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/40 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
         <DialogPrimitive.Content
           className="fixed left-1/2 top-1/2 z-50 flex max-h-[90vh] w-full max-w-3xl -translate-x-1/2 -translate-y-1/2 flex-col rounded-xl bg-white shadow-lg data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 dark:bg-zinc-800"
-          aria-describedby={undefined}
           onOpenAutoFocus={(event) => {
             event.preventDefault();
             document.getElementById("respuesta-espacio-titulo")?.focus();
           }}
+          onEscapeKeyDown={(event) => { if (guardando) event.preventDefault(); }}
+          onPointerDownOutside={(event) => { if (guardando) event.preventDefault(); }}
         >
           <div className="flex items-center justify-between border-b border-gray-200 px-5 py-4 dark:border-zinc-700">
             <DialogPrimitive.Title
@@ -173,15 +179,24 @@ export function RespuestaEspacioDialog({
             </DialogPrimitive.Title>
             <DialogPrimitive.Close
               aria-label="Cerrar"
-              className="rounded-lg p-1.5 text-gray-500 transition hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] dark:hover:bg-zinc-700"
+              disabled={guardando}
+              className="rounded-lg p-1.5 text-gray-500 transition hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] disabled:opacity-50 dark:hover:bg-zinc-700"
             >
               <X className="h-4 w-4" />
             </DialogPrimitive.Close>
           </div>
 
+          <DialogPrimitive.Description asChild>
+            <p className="px-5 pt-3 text-xs text-gray-500 dark:text-gray-400">
+              {soloLectura
+                ? "Líneas de software, hardware u otro que se cargaron para este espacio."
+                : "Carga las líneas de software, hardware u otro que necesita este espacio para el semestre."}
+            </p>
+          </DialogPrimitive.Description>
+
           <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
             {estado.fase === "conflicto" && (() => {
-              const resumen = resumenConflicto(lineas, estado.servidor);
+              const resumen = resumenConflicto({ lineas, observaciones }, estado.servidor);
               return (
                 <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -189,9 +204,10 @@ export function RespuestaEspacioDialog({
                     <p>
                       Alguien más guardó cambios en este espacio mientras lo editabas: ahora hay{" "}
                       <strong>{resumen.lineasServidor}</strong>{" "}
-                      {resumen.lineasServidor === 1 ? "línea guardada" : "líneas guardadas"} en el servidor. Lo que
-                      tú escribiste ({resumen.lineasLocal} {resumen.lineasLocal === 1 ? "línea" : "líneas"}) sigue
-                      aquí, sin perderse. ¿Cómo sigues?
+                      {resumen.lineasServidor === 1 ? "línea guardada" : "líneas guardadas"} en el servidor
+                      {resumen.observacionesCambiaron ? " y las observaciones también cambiaron" : ""}. Lo que tú
+                      escribiste ({resumen.lineasLocal} {resumen.lineasLocal === 1 ? "línea" : "líneas"}) sigue aquí,
+                      sin perderse. ¿Cómo sigues?
                     </p>
                     <div className="flex flex-wrap gap-2">
                       <button
@@ -360,7 +376,7 @@ export function RespuestaEspacioDialog({
           </div>
 
           <div className="flex items-center justify-end gap-2 border-t border-gray-200 px-5 py-4 dark:border-zinc-700">
-            <DialogPrimitive.Close className="btn-secondary h-9 rounded-xl px-3 text-sm">
+            <DialogPrimitive.Close disabled={guardando} className="btn-secondary h-9 rounded-xl px-3 text-sm disabled:opacity-50">
               {soloLectura ? "Cerrar" : "Cancelar"}
             </DialogPrimitive.Close>
             {!soloLectura && (

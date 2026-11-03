@@ -20,6 +20,13 @@ import { lineasDesdeServidor, lineasParaGuardar, type LineaDelServidor, type Lin
 export type RespuestaServidor = {
   version: number | null;
   lineas: readonly LineaDelServidor[];
+  observaciones: string | null;
+};
+
+/** Lo que el formulario tiene abierto cuando llega el 409. */
+export type LocalRespuesta = {
+  lineas: readonly LineaFormulario[];
+  observaciones: string;
 };
 
 export type ResumenConflicto = {
@@ -27,37 +34,51 @@ export type ResumenConflicto = {
   lineasLocal: number;
   /** Cuántas líneas tiene la respuesta que el servidor guardó mientras tanto. */
   lineasServidor: number;
+  /**
+   * Si las observaciones del servidor son distintas de las que el formulario
+   * tiene ahora. Importa igual que las líneas: "descartar" las reemplaza y
+   * "reemplazar" las pisa, así que la elección tiene que avisar de las dos
+   * cosas, no solo de las líneas.
+   */
+  observacionesCambiaron: boolean;
 };
 
-export function resumenConflicto(lineasLocal: readonly LineaFormulario[], servidor: RespuestaServidor): ResumenConflicto {
+export function resumenConflicto(local: LocalRespuesta, servidor: RespuestaServidor): ResumenConflicto {
   return {
-    lineasLocal: lineasParaGuardar(lineasLocal).length,
+    lineasLocal: lineasParaGuardar(local.lineas).length,
     lineasServidor: servidor.lineas.length,
+    observacionesCambiaron: (servidor.observaciones ?? '').trim() !== local.observaciones.trim(),
   };
 }
 
 export type EleccionConflicto = 'reemplazar' | 'descartar';
 
 /**
- * Resultado de la elección: el `lineas`/`version` con que el formulario debe
- * seguir, ya resuelto el conflicto.
+ * Resultado de la elección: el `lineas`/`observaciones`/`version` con que el
+ * formulario debe seguir, ya resuelto el conflicto.
  *
- * - `reemplazar`: se mantiene lo que la persona escribió; solo se actualiza
- *   la `version` a la que el servidor tiene ahora, para que el próximo
- *   intento de guardar no vuelva a chocar. Es una decisión consciente de
- *   perder lo que el servidor tenía.
- * - `descartar`: se reemplaza el formulario por las líneas que el servidor
- *   acaba de devolver, como si se hubiera abierto recién.
+ * - `reemplazar`: se mantiene lo que la persona escribió (líneas Y
+ *   observaciones); solo se actualiza la `version` a la que el servidor
+ *   tiene ahora, para que el próximo intento de guardar no vuelva a chocar.
+ *   Es una decisión consciente de perder lo que el servidor tenía.
+ * - `descartar`: se reemplaza el formulario entero —líneas y observaciones—
+ *   por lo que el servidor acaba de devolver, como si se hubiera abierto
+ *   recién. Dejar las observaciones locales a medias (solo cambiar líneas)
+ *   mostraría una combinación que nadie guardó nunca.
  */
 export function aplicarEleccionConflicto(
   eleccion: EleccionConflicto,
-  lineasLocal: readonly LineaFormulario[],
+  local: LocalRespuesta,
   servidor: RespuestaServidor,
-): { lineas: LineaFormulario[]; version: number | null } {
+): { lineas: LineaFormulario[]; observaciones: string; version: number | null } {
   if (eleccion === 'descartar') {
-    return { lineas: lineasDesdeServidor(servidor.lineas), version: servidor.version };
+    return {
+      lineas: lineasDesdeServidor(servidor.lineas),
+      observaciones: servidor.observaciones ?? '',
+      version: servidor.version,
+    };
   }
-  return { lineas: [...lineasLocal], version: servidor.version };
+  return { lineas: [...local.lineas], observaciones: local.observaciones, version: servidor.version };
 }
 
 /**

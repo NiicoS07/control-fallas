@@ -255,36 +255,74 @@ test('resumenConflicto: cuenta las líneas locales (ya filtradas) y las del serv
   ];
   const servidor = {
     version: 3,
+    observaciones: null,
     lineas: [
       { tipo: 'HARDWARE', descripcion: 'Mouse', versionPedida: null, cantidad: 5, prioridad: 'BAJA' },
       { tipo: 'HARDWARE', descripcion: 'Teclado', versionPedida: null, cantidad: 5, prioridad: 'BAJA' },
     ],
   };
-  assert.deepEqual(resumenConflicto(lineasLocal, servidor), { lineasLocal: 1, lineasServidor: 2 });
+  assert.deepEqual(resumenConflicto({ lineas: lineasLocal, observaciones: '' }, servidor), {
+    lineasLocal: 1,
+    lineasServidor: 2,
+    observacionesCambiaron: false,
+  });
 });
 
-test('aplicarEleccionConflicto "reemplazar": conserva las líneas locales y toma la version del servidor', () => {
-  const lineasLocal = [{ ...lineaVacia(), descripcion: 'AutoCAD' }];
-  const servidor = { version: 7, lineas: [{ tipo: 'SOFTWARE', descripcion: 'Otra cosa', versionPedida: null, cantidad: 1, prioridad: 'MEDIA' }] };
-  const resultado = aplicarEleccionConflicto('reemplazar', lineasLocal, servidor);
+test('resumenConflicto: detecta que las observaciones del servidor son distintas de las locales', () => {
+  const servidor = { version: 3, observaciones: 'Lo cargó soporte', lineas: [] };
+  assert.equal(
+    resumenConflicto({ lineas: [], observaciones: 'Lo que yo escribí' }, servidor).observacionesCambiaron,
+    true,
+  );
+  assert.equal(
+    resumenConflicto({ lineas: [], observaciones: 'Lo cargó soporte' }, servidor).observacionesCambiaron,
+    false,
+  );
+  // null del servidor y '' local es "no cambiaron", no un string vs null distinto.
+  assert.equal(
+    resumenConflicto({ lineas: [], observaciones: '' }, { ...servidor, observaciones: null }).observacionesCambiaron,
+    false,
+  );
+});
+
+test('aplicarEleccionConflicto "reemplazar": conserva mis líneas Y mis observaciones, toma la version del servidor', () => {
+  const local = { lineas: [{ ...lineaVacia(), descripcion: 'AutoCAD' }], observaciones: 'Mi observación' };
+  const servidor = {
+    version: 7,
+    observaciones: 'La de soporte',
+    lineas: [{ tipo: 'SOFTWARE', descripcion: 'Otra cosa', versionPedida: null, cantidad: 1, prioridad: 'MEDIA' }],
+  };
+  const resultado = aplicarEleccionConflicto('reemplazar', local, servidor);
   assert.equal(resultado.version, 7);
   assert.equal(resultado.lineas.length, 1);
   assert.equal(resultado.lineas[0].descripcion, 'AutoCAD');
+  assert.equal(resultado.observaciones, 'Mi observación');
 });
 
-test('aplicarEleccionConflicto "descartar": trae las líneas del servidor, descarta las locales', () => {
-  const lineasLocal = [{ ...lineaVacia(), descripcion: 'AutoCAD' }];
-  const servidor = { version: 7, lineas: [{ tipo: 'SOFTWARE', descripcion: 'Lo que guardó soporte', versionPedida: '2024', cantidad: 3, prioridad: 'ALTA' }] };
-  const resultado = aplicarEleccionConflicto('descartar', lineasLocal, servidor);
+test('aplicarEleccionConflicto "descartar": trae las líneas Y las observaciones del servidor, descarta las locales', () => {
+  const local = { lineas: [{ ...lineaVacia(), descripcion: 'AutoCAD' }], observaciones: 'Mi observación' };
+  const servidor = {
+    version: 7,
+    observaciones: 'La de soporte',
+    lineas: [{ tipo: 'SOFTWARE', descripcion: 'Lo que guardó soporte', versionPedida: '2024', cantidad: 3, prioridad: 'ALTA' }],
+  };
+  const resultado = aplicarEleccionConflicto('descartar', local, servidor);
   assert.equal(resultado.version, 7);
   assert.equal(resultado.lineas.length, 1);
   assert.equal(resultado.lineas[0].descripcion, 'Lo que guardó soporte');
   assert.equal(resultado.lineas[0].versionPedida, '2024');
+  assert.equal(resultado.observaciones, 'La de soporte');
+});
+
+test('aplicarEleccionConflicto "descartar": observaciones null del servidor se vuelven cadena vacía en el formulario', () => {
+  const local = { lineas: [], observaciones: 'Mi observación' };
+  const servidor = { version: 1, observaciones: null, lineas: [] };
+  assert.equal(aplicarEleccionConflicto('descartar', local, servidor).observaciones, '');
 });
 
 test('reducirEstadoDialogo: 409 pasa a conflicto; cualquiera de las dos elecciones vuelve a edición', () => {
   const inicial: EstadoDialogoRespuesta = { fase: 'edicion' };
-  const servidor = { version: 2, lineas: [] };
+  const servidor = { version: 2, observaciones: null, lineas: [] };
 
   const enConflicto = reducirEstadoDialogo(inicial, { tipo: 'RECIBIR_CONFLICTO', servidor });
   assert.equal(enConflicto.fase, 'conflicto');

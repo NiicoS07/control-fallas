@@ -71,7 +71,6 @@ export function CampanaDialog({ campana, onClose, onSaved }: CampanaDialogProps)
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/40 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
         <DialogPrimitive.Content
           className="fixed left-1/2 top-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2 rounded-xl bg-white shadow-lg data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 dark:bg-zinc-800"
-          aria-describedby={undefined}
           onEscapeKeyDown={(event) => { if (guardando) event.preventDefault(); }}
           onPointerDownOutside={(event) => { if (guardando) event.preventDefault(); }}
         >
@@ -83,6 +82,11 @@ export function CampanaDialog({ campana, onClose, onSaved }: CampanaDialogProps)
           <DialogPrimitive.Title className="text-lg font-semibold text-gray-900 dark:text-white">
             {campana ? "Editar campaña" : "Nueva campaña de requerimientos"}
           </DialogPrimitive.Title>
+          <DialogPrimitive.Description asChild>
+            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+              {campana ? "Solo se puede editar mientras está en borrador." : "Queda en borrador hasta que la abras."}
+            </p>
+          </DialogPrimitive.Description>
         </div>
         <div className="space-y-4 px-5 py-4">
           <div>

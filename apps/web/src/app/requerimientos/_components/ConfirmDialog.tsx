@@ -50,7 +50,6 @@ export function ConfirmDialog({
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/40 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
         <DialogPrimitive.Content
           className="fixed left-1/2 top-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2 rounded-xl bg-white shadow-lg data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 dark:bg-zinc-800"
-          aria-describedby={undefined}
           onEscapeKeyDown={(event) => {
             if (loading) event.preventDefault();
           }}
@@ -63,7 +62,9 @@ export function ConfirmDialog({
               {title}
             </DialogPrimitive.Title>
           </div>
-          <div className="px-5 py-4 text-sm text-gray-700 dark:text-gray-300">{description}</div>
+          <DialogPrimitive.Description asChild>
+            <div className="px-5 py-4 text-sm text-gray-700 dark:text-gray-300">{description}</div>
+          </DialogPrimitive.Description>
           <div className="flex items-center justify-end gap-2 border-t border-gray-200 px-5 py-4 dark:border-zinc-700">
             <button onClick={onClose} disabled={loading} className="btn-secondary h-9 rounded-xl px-3 text-sm disabled:opacity-50">
               {cancelText}
