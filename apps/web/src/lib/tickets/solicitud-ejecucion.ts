@@ -118,14 +118,14 @@ export type AccionItemSolicitud =
  *
  * Una falla enlazada todavía abierta bloquea CUALQUIER cambio de resultado
  * de ese equipo, sea cual sea el resultado actual -- no solo cuando está
- * CON_FALLA. El caso que lo exige: la solicitud se cierra con el equipo
- * CON_FALLA y su falla enlazada sigue abierta; alguien reabre esa falla
- * (la credencial que reportó puede) y, por separado, admin/soporte reabre
- * la solicitud -- eso repone el equipo a PENDIENTE sin tocar la falla, que
- * sigue abierta. `resultado/route.ts` rechaza con 409 cualquier resultado
- * que no sea CON_FALLA mientras la falla enlazada esté abierta (dejaría el
- * motivo huérfano), así que la pantalla no puede ofrecer un botón que va a
- * fallar en PENDIENTE tampoco. Lo que corresponde ahí es el enlace a esa
+ * CON_FALLA. El caso que lo exige: la solicitud se cierra con el equipo ya
+ * resuelto (Aplicado u Omitido, no se puede cerrar con CON_FALLA); alguien
+ * reabre luego la falla enlazada (la credencial que reportó puede) y, por
+ * separado, admin/soporte reabre la solicitud -- eso repone el equipo a
+ * PENDIENTE sin tocar la falla, que sigue abierta. `resultado/route.ts`
+ * rechaza con 409 cualquier resultado que no sea CON_FALLA mientras la falla
+ * enlazada esté abierta (dejaría el motivo huérfano), así que la pantalla no
+ * puede ofrecer un botón que va a fallar en PENDIENTE tampoco. Lo que corresponde ahí es el enlace a esa
  * falla (lo resuelve el componente con `fallaAbiertaDe`), nunca un botón.
  */
 export function accionesDisponibles(
