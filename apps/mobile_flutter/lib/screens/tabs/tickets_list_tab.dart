@@ -11,6 +11,7 @@ import '../../services/api_service.dart';
 import '../../utils/message_helper.dart';
 import '../ticket_detail_screen.dart';
 import '../../widgets/animated_widgets.dart';
+import '../../widgets/tipo_reporte_badge.dart';
 
 enum TicketViewMode { cards, list }
 
@@ -818,6 +819,10 @@ class _TicketsListTabState extends State<TicketsListTab> {
                       height: 1.2,
                     ),
                   ),
+                  if (ticket.esSolicitud) ...[
+                    const SizedBox(height: 6),
+                    TipoReporteBadge(tipo: ticket.tipo),
+                  ],
                   const SizedBox(height: 6),
                   Row(
                     children: [
@@ -991,6 +996,10 @@ class _TicketsListTabState extends State<TicketsListTab> {
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
+                        if (ticket.esSolicitud) ...[
+                          const SizedBox(width: 8),
+                          TipoReporteBadge(tipo: ticket.tipo),
+                        ],
                         const SizedBox(width: 8),
                         // Badge de estado
                         Container(

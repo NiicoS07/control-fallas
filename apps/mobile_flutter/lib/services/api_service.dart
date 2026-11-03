@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, TargetPlatform;
 import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import '../models/ticket_model.dart' show CategoriaMantencion;
 
 bool isExpectedPushAudience(
   Map<String, dynamic> data, {
@@ -435,6 +436,163 @@ class ApiService {
     }
   }
 
+  // Obtener el detalle completo de un ticket (incluye, para una SOLICITUD,
+  // `itemsEquipo[].fallasDerivadas`, `categoriaMantencion` y
+  // `solicitudItemOrigen`, que la lista `GET /tickets` no trae). Ordena los
+  // comentarios ascendente por fecha, igual que la lista, para que el resto
+  // de la app (el chat) no tenga que distinguir de dónde vino el ticket.
+  //
+  // `TICKET_VIEW` deja ver un PENDIENTE sin asignar, lo propio, o un
+  // CERRADO/CANCELADO de cualquiera, pero NO un ticket activo asignado a
+  // *otro* soporte: a diferencia de la lista, esta ruta puede responder 403
+  // en ese caso (ver "Otros Tickets"). Los llamadores que no sean dueños del
+  // ticket deben tratar el error como "sin detalle extra disponible" y
+  // seguir con los datos de la lista.
+  Future<Map<String, dynamic>> getTicketById(String ticketId) async {
+    try {
+      final response = await http.get(
+        Uri.parse('$baseUrl/tickets/$ticketId'),
+        headers: await _getHeaders(),
+      );
+
+      if (response.statusCode == 200) {
+        final data = _unwrap(response.body) as Map<String, dynamic>;
+        final comentarios = data['comentarios'];
+        if (comentarios is List) {
+          final ordenados = List<dynamic>.from(comentarios)
+            ..sort((a, b) => '${a['createdAt']}'.compareTo('${b['createdAt']}'));
+          data['comentarios'] = ordenados;
+        }
+        return data;
+      } else {
+        final errorData = jsonDecode(response.body);
+        final message = errorData['error']?['message'] as String?;
+        throw Exception(message ?? 'Error al obtener ticket: ${response.statusCode}');
+      }
+    } on Exception {
+      rethrow;
+    } catch (e) {
+      throw Exception('Error al obtener ticket: $e');
+    }
+  }
+
+  // Marcar el resultado de un equipo de una SOLICITUD (Aplicado, Con falla,
+  // Omitido, o de vuelta a Pendiente para reintentar). Solo el soporte
+  // asignado puede hacerlo (`SOLICITUD_EXECUTE`); el servidor exige
+  // `detalle` cuando el resultado es CON_FALLA u OMITIDO.
+  Future<Map<String, dynamic>> marcarResultadoItem(
+    int itemId, {
+    required String resultado,
+    String? detalle,
+  }) async {
+    try {
+      final response = await http.patch(
+        Uri.parse('$baseUrl/tickets/items/$itemId/resultado'),
+        headers: {...await _getHeaders(), 'Idempotency-Key': _idempotencyKey()},
+        body: jsonEncode({'resultado': resultado, 'detalle': detalle}),
+      );
+
+      if (response.statusCode == 200) {
+        return _unwrap(response.body) as Map<String, dynamic>;
+      } else {
+        final errorData = jsonDecode(response.body);
+        final message = errorData['error']?['message'] as String?;
+        throw Exception(message ?? 'Error al guardar el resultado: ${response.statusCode}');
+      }
+    } on Exception {
+      rethrow;
+    } catch (e) {
+      throw Exception('Error al guardar el resultado: $e');
+    }
+  }
+
+  // Abre una falla enlazada desde un equipo CON_FALLA de una solicitud. Solo
+  // el soporte asignado puede hacerlo; es el único camino por el que una
+  // solicitud mueve el estadoTecnico de un equipo (lo mueve la falla nueva).
+  Future<Map<String, dynamic>> abrirFallaEnlazada(
+    int itemId, {
+    required String descripcion,
+  }) async {
+    try {
+      final response = await http.post(
+        Uri.parse('$baseUrl/tickets/items/$itemId/falla'),
+        headers: {...await _getHeaders(), 'Idempotency-Key': _idempotencyKey()},
+        body: jsonEncode({'descripcion': descripcion}),
+      );
+
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        return _unwrap(response.body) as Map<String, dynamic>;
+      } else {
+        final errorData = jsonDecode(response.body);
+        final message = errorData['error']?['message'] as String?;
+        throw Exception(message ?? 'Error al abrir la falla: ${response.statusCode}');
+      }
+    } on Exception {
+      rethrow;
+    } catch (e) {
+      throw Exception('Error al abrir la falla: $e');
+    }
+  }
+
+  // Reabre un ticket cerrado. Para una SOLICITUD, `equiposSeleccionados`
+  // repone a PENDIENTE el resultado de cada item seleccionado -- la pantalla
+  // siempre manda todos los items, porque una solicitud cerrada no tiene
+  // ninguno PENDIENTE ni CON_FALLA (eso bloquea el cierre).
+  Future<Map<String, dynamic>> reabrirTicket(
+    String ticketId, {
+    required List<int> equiposSeleccionados,
+    String? motivo,
+  }) async {
+    try {
+      final response = await http.post(
+        Uri.parse('$baseUrl/tickets/$ticketId/reabrir'),
+        headers: {...await _getHeaders(), 'Idempotency-Key': _idempotencyKey()},
+        body: jsonEncode({
+          'equiposSeleccionados': equiposSeleccionados,
+          if (motivo != null && motivo.isNotEmpty) 'motivo': motivo,
+        }),
+      );
+
+      if (response.statusCode == 200) {
+        return _unwrap(response.body) as Map<String, dynamic>;
+      } else {
+        final errorData = jsonDecode(response.body);
+        final message = errorData['error']?['message'] as String?;
+        throw Exception(message ?? 'Error al reabrir el ticket: ${response.statusCode}');
+      }
+    } on Exception {
+      rethrow;
+    } catch (e) {
+      throw Exception('Error al reabrir el ticket: $e');
+    }
+  }
+
+  // Catálogo activo de categorías de mantención (RF040), para el selector al
+  // cerrar una SOLICITUD de laboratorio que todavía no trae una.
+  Future<List<CategoriaMantencion>> getCategoriasMantencion() async {
+    try {
+      final response = await http.get(
+        Uri.parse('$baseUrl/mantenciones/categorias'),
+        headers: await _getHeaders(),
+      );
+
+      if (response.statusCode == 200) {
+        final data = _unwrap(response.body) as List;
+        return data
+            .map((item) => CategoriaMantencion.fromJson(item as Map<String, dynamic>))
+            .toList();
+      } else {
+        final errorData = jsonDecode(response.body);
+        final message = errorData['error']?['message'] as String?;
+        throw Exception(message ?? 'Error al obtener categorías: ${response.statusCode}');
+      }
+    } on Exception {
+      rethrow;
+    } catch (e) {
+      throw Exception('Error al obtener categorías: $e');
+    }
+  }
+
   // Obtener tickets asignados al usuario
   Future<List<dynamic>> getAssignedTickets() async {
     try {
@@ -600,10 +758,14 @@ class ApiService {
     }
   }
 
-  // Cerrar ticket con comentario opcional
+  // Cerrar ticket con comentario opcional. `categoriaId` solo aplica a una
+  // SOLICITUD de laboratorio que todavía no trae categoría (ver
+  // `necesitaCategoriaAlCerrar`): el servidor la exige en ese caso y la
+  // anota en el registro de mantención.
   Future<Map<String, dynamic>> closeTicket(
     String ticketId, {
     String? comentario,
+    int? categoriaId,
   }) async {
     try {
       final url = '$baseUrl/tickets/$ticketId/close';
@@ -611,6 +773,7 @@ class ApiService {
       final bodyData = {
         if (comentario != null && comentario.isNotEmpty)
           'comentario': comentario,
+        if (categoriaId != null) 'categoriaId': categoriaId,
       };
 
       final response = await http.post(
@@ -625,12 +788,18 @@ class ApiService {
         String errorMsg = 'Error al cerrar ticket: ${response.statusCode}';
         try {
           final errorData = jsonDecode(response.body);
-          errorMsg = errorData['error'] ?? errorData['message'] ?? errorMsg;
+          // `error` es {code, message}, no un string: tomar .message para
+          // que llegue la razon real (p. ej. "Para cerrar con equipos
+          // omitidos hay que dejar un comentario de cierre") en vez de
+          // reventar al asignar un Map a un String.
+          errorMsg = errorData['error']?['message'] as String? ?? errorMsg;
         } catch (e) {
           errorMsg = 'Error ${response.statusCode}: ${response.body}';
         }
         throw Exception(errorMsg);
       }
+    } on Exception {
+      rethrow;
     } catch (e) {
       throw Exception('Error al cerrar ticket: $e');
     }

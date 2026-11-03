@@ -13,6 +13,23 @@ class Ticket {
   final List<TicketComment> comentarios;
   final List<TicketReapertura> reaperturas;
   final DateTime? fechaCierre;
+  /// `FALLA` (por defecto, incluye los tickets de antes de que existiera esta
+  /// columna) o `SOLICITUD`: una solicitud no sigue el flujo de reparación,
+  /// cada equipo lleva su propio `resultado` (ver `TicketEquipmentItem`).
+  final String tipo;
+  /// Solo en SOLICITUD: se pidió para el laboratorio o aula completo, no
+  /// equipos sueltos.
+  final bool alcanceEspacioCompleto;
+  /// Solo en SOLICITUD: se cerró con equipos OMITIDO.
+  final bool cerradoConExcepciones;
+  /// Solo en SOLICITUD: categoría con la que se anota el registro de
+  /// mantención al cerrarla (la relación completa, cuando el detalle la
+  /// trae; la lista de tickets solo trae el id).
+  final int? categoriaMantencionId;
+  final CategoriaMantencionInfo? categoriaMantencion;
+  /// Solo en una FALLA nacida de una solicitud: de qué equipo/solicitud
+  /// salió. Solo lo trae el detalle del ticket, no la lista.
+  final SolicitudItemOrigenInfo? solicitudItemOrigen;
 
   Ticket({
     required this.id,
@@ -29,7 +46,15 @@ class Ticket {
     this.comentarios = const [],
     this.reaperturas = const [],
     this.fechaCierre,
+    this.tipo = 'FALLA',
+    this.alcanceEspacioCompleto = false,
+    this.cerradoConExcepciones = false,
+    this.categoriaMantencionId,
+    this.categoriaMantencion,
+    this.solicitudItemOrigen,
   });
+
+  bool get esSolicitud => tipo == 'SOLICITUD';
 
   factory Ticket.fromJson(Map<String, dynamic> json) {
     return Ticket(
@@ -62,6 +87,16 @@ class Ticket {
           .toList() ?? [],
       fechaCierre: json['fechaCierre'] != null
           ? DateTime.parse(json['fechaCierre'])
+          : null,
+      tipo: json['tipo'] ?? 'FALLA',
+      alcanceEspacioCompleto: json['alcanceEspacioCompleto'] == true,
+      cerradoConExcepciones: json['cerradoConExcepciones'] == true,
+      categoriaMantencionId: json['categoriaMantencionId'],
+      categoriaMantencion: json['categoriaMantencion'] != null
+          ? CategoriaMantencionInfo.fromJson(json['categoriaMantencion'])
+          : null,
+      solicitudItemOrigen: json['solicitudItemOrigen'] != null
+          ? SolicitudItemOrigenInfo.fromJson(json['solicitudItemOrigen'])
           : null,
     );
   }
@@ -131,6 +166,16 @@ class TicketEquipmentItem {
   final DateTime? fechaResolucion;
   final EquipmentInfo? equipo;
   final FallaType? tipoFalla;
+  /// Solo en los items de una SOLICITUD: cómo quedó este equipo
+  /// (`PENDIENTE`/`APLICADO`/`CON_FALLA`/`OMITIDO`). `null` en los items de
+  /// una falla, que se rigen por `estado`.
+  final String? resultado;
+  /// Texto libre de soporte sobre este equipo en una solicitud: versión,
+  /// método o el síntoma cuando quedó CON_FALLA.
+  final String? detalle;
+  /// Fallas que soporte abrió desde este item cuando quedó CON_FALLA. Solo
+  /// lo trae el detalle del ticket (`GET /api/tickets/[id]`), no la lista.
+  final List<FallaDerivadaInfo> fallasDerivadas;
 
   TicketEquipmentItem({
     required this.id,
@@ -142,6 +187,9 @@ class TicketEquipmentItem {
     this.fechaResolucion,
     this.equipo,
     this.tipoFalla,
+    this.resultado,
+    this.detalle,
+    this.fallasDerivadas = const [],
   });
 
   factory TicketEquipmentItem.fromJson(Map<String, dynamic> json) {
@@ -161,6 +209,12 @@ class TicketEquipmentItem {
       tipoFalla: json['tipoFalla'] != null
           ? FallaType.fromJson(json['tipoFalla'])
           : null,
+      resultado: json['resultado'],
+      detalle: json['detalle'],
+      fallasDerivadas: (json['fallasDerivadas'] as List?)
+              ?.map((falla) => FallaDerivadaInfo.fromJson(falla))
+              .toList() ??
+          const [],
     );
   }
 
@@ -340,6 +394,87 @@ class TicketReapertura {
       fechaReapertura: json['fechaReapertura'] != null
           ? DateTime.parse(json['fechaReapertura'])
           : DateTime.now(),
+    );
+  }
+}
+
+/// Categoría de mantención con la que se clasificó una SOLICITUD, cuando el
+/// detalle del ticket la trae completa (la lista solo trae su id).
+class CategoriaMantencionInfo {
+  final int id;
+  final String nombre;
+
+  const CategoriaMantencionInfo({required this.id, required this.nombre});
+
+  factory CategoriaMantencionInfo.fromJson(Map<String, dynamic> json) {
+    return CategoriaMantencionInfo(id: json['id'], nombre: json['nombre'] ?? '');
+  }
+}
+
+/// De qué equipo/solicitud nació una FALLA enlazada, cuando el detalle del
+/// ticket la trae.
+class SolicitudItemOrigenInfo {
+  final int id;
+  final int ticketId;
+  final int equipoId;
+
+  const SolicitudItemOrigenInfo({
+    required this.id,
+    required this.ticketId,
+    required this.equipoId,
+  });
+
+  factory SolicitudItemOrigenInfo.fromJson(Map<String, dynamic> json) {
+    return SolicitudItemOrigenInfo(
+      id: json['id'],
+      ticketId: json['ticketId'],
+      equipoId: json['equipoId'],
+    );
+  }
+}
+
+/// Falla que soporte abrió desde un equipo CON_FALLA de una solicitud. Solo
+/// lo trae el detalle del ticket (`GET /api/tickets/[id]`).
+class FallaDerivadaInfo {
+  final int id;
+  final String titulo;
+  final String estado;
+  final DateTime fechaReporte;
+
+  const FallaDerivadaInfo({
+    required this.id,
+    required this.titulo,
+    required this.estado,
+    required this.fechaReporte,
+  });
+
+  factory FallaDerivadaInfo.fromJson(Map<String, dynamic> json) {
+    return FallaDerivadaInfo(
+      id: json['id'],
+      titulo: json['titulo'] ?? '',
+      estado: json['estado'] ?? 'PENDIENTE',
+      fechaReporte: json['fechaReporte'] != null
+          ? DateTime.parse(json['fechaReporte'])
+          : DateTime.now(),
+    );
+  }
+}
+
+/// Categoría activa del catálogo de mantenciones (`GET
+/// /api/mantenciones/categorias`), para el selector al cerrar una solicitud
+/// de laboratorio sin categoría.
+class CategoriaMantencion {
+  final int id;
+  final String nombre;
+  final String? descripcion;
+
+  const CategoriaMantencion({required this.id, required this.nombre, this.descripcion});
+
+  factory CategoriaMantencion.fromJson(Map<String, dynamic> json) {
+    return CategoriaMantencion(
+      id: json['id'],
+      nombre: json['nombre'] ?? '',
+      descripcion: json['descripcion'],
     );
   }
 }

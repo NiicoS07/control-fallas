@@ -1,0 +1,190 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../models/ticket_model.dart';
+import '../providers/auth_provider.dart';
+import '../services/api_service.dart';
+import '../theme/app_theme.dart';
+import '../tickets/solicitud_ejecucion.dart' as reglas;
+
+/// Botón "Reabrir solicitud" para una SOLICITUD ya CERRADA: solo lo ve el
+/// admin o el soporte asignado (`SOLICITUD_REOPEN`), nunca la credencial que
+/// la pidió -- ver `muestraBotonReabrir`.
+///
+/// Reabrir repone a PENDIENTE el resultado de **todos** los equipos de la
+/// solicitud: una solicitud cerrada no tiene equipos pendientes ni con falla
+/// (eso bloquea el cierre), así que "reabrir" y "reabrir todos los equipos"
+/// son la misma operación acá.
+///
+/// Espejo de `apps/web/src/components/tickets/SolicitudReabrir.tsx`.
+class SolicitudReabrir extends StatefulWidget {
+  final Ticket ticket;
+  final VoidCallback onCambiado;
+
+  const SolicitudReabrir({super.key, required this.ticket, required this.onCambiado});
+
+  @override
+  State<SolicitudReabrir> createState() => _SolicitudReabrirState();
+}
+
+class _SolicitudReabrirState extends State<SolicitudReabrir> {
+  final ApiService _apiService = ApiService();
+  bool _abierto = false;
+  final TextEditingController _motivoController = TextEditingController();
+  bool _guardando = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _motivoController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _confirmar() async {
+    setState(() {
+      _guardando = true;
+      _error = null;
+    });
+    try {
+      final equiposSeleccionados = widget.ticket.itemsEquipo.map((item) => item.id).toList();
+      final motivo = _motivoController.text.trim();
+      await _apiService.reabrirTicket(
+        widget.ticket.id,
+        equiposSeleccionados: equiposSeleccionados,
+        motivo: motivo.isEmpty ? null : motivo,
+      );
+      if (!mounted) return;
+      setState(() {
+        _abierto = false;
+        _motivoController.clear();
+      });
+      widget.onCambiado();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _guardando = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final usuario = context.watch<AuthProvider>().user;
+    final ticket = widget.ticket;
+
+    final muestra = reglas.muestraBotonReabrir(
+      tipo: ticket.tipo,
+      estado: ticket.estado,
+      userId: usuario?.id,
+      userRol: usuario?.rol,
+      asignadoAId: ticket.asignado?.id,
+    );
+    if (!muestra) return const SizedBox.shrink();
+
+    return Card(
+      color: palette.card,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: palette.border, width: 1),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: _abierto ? _buildFormulario(palette) : _buildBoton(palette),
+      ),
+    );
+  }
+
+  Widget _buildBoton(AppColorPalette palette) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: OutlinedButton.icon(
+        onPressed: () => setState(() => _abierto = true),
+        icon: const Icon(Icons.replay),
+        label: const Text('Reabrir solicitud'),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: palette.foreground,
+          side: BorderSide(color: palette.border),
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFormulario(AppColorPalette palette) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Reabrir solicitud',
+          style: TextStyle(color: palette.foreground, fontSize: 16, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Esto repone a Pendiente el resultado de todos los equipos de esta solicitud, para volver a ejecutarla.',
+          style: TextStyle(color: palette.mutedForeground, fontSize: 13),
+        ),
+        const SizedBox(height: 12),
+        Text(
+          'Motivo (opcional)',
+          style: TextStyle(color: palette.foreground, fontSize: 13, fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 6),
+        TextField(
+          controller: _motivoController,
+          maxLines: 2,
+          enabled: !_guardando,
+          style: TextStyle(color: palette.foreground),
+          decoration: InputDecoration(
+            filled: true,
+            fillColor: palette.secondary,
+            hintText: 'El problema persiste',
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(8),
+              borderSide: BorderSide(color: palette.border),
+            ),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          ),
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 8),
+          Text(_error!, style: TextStyle(color: palette.destructive, fontSize: 13)),
+        ],
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            ElevatedButton(
+              onPressed: _guardando ? null : _confirmar,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: palette.primary,
+                foregroundColor: palette.primaryForeground,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              child: _guardando
+                  ? SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        valueColor: AlwaysStoppedAnimation(palette.primaryForeground),
+                      ),
+                    )
+                  : const Text('Confirmar reapertura'),
+            ),
+            const SizedBox(width: 8),
+            TextButton(
+              onPressed: _guardando
+                  ? null
+                  : () => setState(() {
+                      _abierto = false;
+                      _error = null;
+                    }),
+              child: Text('Cancelar', style: TextStyle(color: palette.mutedForeground)),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
