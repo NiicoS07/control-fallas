@@ -5,9 +5,12 @@ import {
   evaluarCierreSolicitud,
   exigeDetalle,
   fallaAbiertaDe,
+  muestraAvisoExcepciones,
+  muestraBotonReabrir,
   necesitaCategoriaAlCerrar,
   puedeCerrarSolicitud,
   puedeEjecutarSolicitud,
+  puedeReabrirSolicitud,
   requiereComentarioAlCerrar,
 } from '../src/lib/tickets/solicitud-ejecucion';
 
@@ -94,6 +97,45 @@ test('accionesDisponibles: CON_FALLA con una falla ya abierta no ofrece nada (el
 test('accionesDisponibles: APLICADO y OMITIDO ya quedaron resueltos, sin acciones', () => {
   assert.deepEqual(accionesDisponibles('APLICADO', false), []);
   assert.deepEqual(accionesDisponibles('OMITIDO', false), []);
+});
+
+test('puedeReabrirSolicitud: admin siempre, soporte solo si es el asignado, nunca la credencial', () => {
+  const ticket = { asignadoA: 'sop-1' };
+  assert.equal(puedeReabrirSolicitud({ id: 'admin-1', rol: 'ADMIN' }, ticket), true);
+  assert.equal(puedeReabrirSolicitud({ id: 'sop-1', rol: 'SOPORTE_TECNICO' }, ticket), true);
+  assert.equal(puedeReabrirSolicitud({ id: 'sop-2', rol: 'SOPORTE_TECNICO' }, ticket), false);
+  assert.equal(puedeReabrirSolicitud({ id: 'doc-1', rol: undefined }, ticket), false);
+  assert.equal(puedeReabrirSolicitud(undefined, ticket), false);
+});
+
+test('muestraBotonReabrir: solo en una SOLICITUD cerrada, y solo admin o soporte asignado la ven', () => {
+  const admin = { id: 'admin-1', rol: 'ADMIN' };
+  const asignado = { id: 'sop-1', rol: 'SOPORTE_TECNICO' };
+  const ajeno = { id: 'sop-2', rol: 'SOPORTE_TECNICO' };
+  const credencial = { id: 'cred-1', rol: undefined };
+
+  const solicitudCerrada = { tipo: 'SOLICITUD', estado: 'CERRADO', asignadoA: 'sop-1' };
+  assert.equal(muestraBotonReabrir(solicitudCerrada, admin), true);
+  assert.equal(muestraBotonReabrir(solicitudCerrada, asignado), true);
+  assert.equal(muestraBotonReabrir(solicitudCerrada, ajeno), false);
+  assert.equal(muestraBotonReabrir(solicitudCerrada, credencial), false);
+
+  // No cerrada: sin boton, aunque sea el soporte asignado o el admin.
+  const solicitudAbierta = { tipo: 'SOLICITUD', estado: 'EN_REVISION', asignadoA: 'sop-1' };
+  assert.equal(muestraBotonReabrir(solicitudAbierta, admin), false);
+  assert.equal(muestraBotonReabrir(solicitudAbierta, asignado), false);
+
+  // Regresion cero: una FALLA cerrada no muestra este boton (se reabre distinto).
+  const fallaCerrada = { tipo: 'FALLA', estado: 'CERRADO', asignadoA: 'sop-1' };
+  assert.equal(muestraBotonReabrir(fallaCerrada, admin), false);
+  assert.equal(muestraBotonReabrir(fallaCerrada, asignado), false);
+});
+
+test('muestraAvisoExcepciones: solo con la solicitud cerrada y marcada con excepciones', () => {
+  assert.equal(muestraAvisoExcepciones({ estado: 'CERRADO', cerradoConExcepciones: true }), true);
+  assert.equal(muestraAvisoExcepciones({ estado: 'CERRADO', cerradoConExcepciones: false }), false);
+  assert.equal(muestraAvisoExcepciones({ estado: 'CERRADO' }), false);
+  assert.equal(muestraAvisoExcepciones({ estado: 'EN_REVISION', cerradoConExcepciones: true }), false);
 });
 
 test('fallaAbiertaDe: encuentra la unica no terminal e ignora las cerradas/canceladas', () => {

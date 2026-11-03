@@ -19,11 +19,16 @@ import {
 import { TipoIcon } from "@/components/ui/TipoIcon";
 import { PrioridadBadge, TipoReporteBadge, type PrioridadTicket } from "@/components/ui/ClasificacionTicket";
 import { formatearFechaHoraOGuion } from "@/lib/fechas";
-import { puedeEjecutarSolicitud } from "@/lib/tickets/solicitud-ejecucion";
+import {
+  muestraAvisoExcepciones,
+  puedeEjecutarSolicitud,
+  TEXTO_CERRADO_CON_EXCEPCIONES,
+} from "@/lib/tickets/solicitud-ejecucion";
 import CambiarPrioridad from "./CambiarPrioridad";
 import ChatTicket from "./ChatTicket";
 import SolicitudCerrar from "./SolicitudCerrar";
 import SolicitudEquipos from "./SolicitudEquipos";
+import SolicitudReabrir from "./SolicitudReabrir";
 import type { Reapertura, TicketDetalle } from "./ticket-detalle-types";
 
 /**
@@ -153,11 +158,18 @@ export default function TicketDetalleContenido({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          {getEstadoIcon(ticket.estado)}
-          <span className={`px-3 py-1 rounded-full text-sm font-medium ${getEstadoBadge(ticket.estado)}`}>
-            {ticket.estado}
-          </span>
+        <div className="flex flex-col items-end gap-1 shrink-0">
+          <div className="flex items-center gap-2">
+            {getEstadoIcon(ticket.estado)}
+            <span className={`px-3 py-1 rounded-full text-sm font-medium ${getEstadoBadge(ticket.estado)}`}>
+              {ticket.estado}
+            </span>
+          </div>
+          {esSolicitud && muestraAvisoExcepciones(ticket) && (
+            <span className="rounded-full border border-gray-200 dark:border-zinc-700 px-2 py-0.5 text-xs text-gray-500 dark:text-gray-400">
+              {TEXTO_CERRADO_CON_EXCEPCIONES}
+            </span>
+          )}
         </div>
       </div>
 
@@ -230,6 +242,7 @@ export default function TicketDetalleContenido({
             onCambiado={onSolicitudCambiada}
           />
           <SolicitudCerrar ticket={ticket} onCambiado={onSolicitudCambiada} />
+          <SolicitudReabrir ticket={ticket} onCambiado={onSolicitudCambiada} />
         </>
       )}
 

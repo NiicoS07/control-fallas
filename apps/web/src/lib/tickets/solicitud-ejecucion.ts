@@ -1,7 +1,7 @@
 /**
  * Reglas de la ejecución de una SOLICITUD en la web: qué botón ofrecer por
- * equipo, cuándo exige el `detalle`, quién puede ejecutar o cerrar, y qué
- * bloquea el cierre.
+ * equipo, cuándo exige el `detalle`, quién puede ejecutar, cerrar o
+ * reabrirla, y qué bloquea el cierre.
  *
  * Es un espejo a propósito de `apps/web/src/lib/api/solicitud-command.ts`
  * (el servidor), no una fuente nueva de verdad: el servidor sigue siendo
@@ -48,6 +48,34 @@ export function puedeCerrarSolicitud(usuario: UsuarioSesion, ticket: TicketConAs
   if (!usuario?.id) return false;
   if (usuario.rol === "ADMIN") return true;
   return usuario.rol === "SOPORTE_TECNICO" && ticket.asignadoA === usuario.id;
+}
+
+/**
+ * Espejo de `authorize(..., 'SOLICITUD_REOPEN', ...)`: admin o soporte
+ * asignado, nunca la credencial que la pidió (reabrir resetea a PENDIENTE el
+ * resultado de cada equipo seleccionado). Mismo predicado que
+ * `puedeCerrarSolicitud` -- se declara aparte porque son acciones distintas
+ * del servidor y conviene poder leer/probar cada una por su nombre.
+ */
+export function puedeReabrirSolicitud(usuario: UsuarioSesion, ticket: TicketConAsignado): boolean {
+  if (!usuario?.id) return false;
+  if (usuario.rol === "ADMIN") return true;
+  return usuario.rol === "SOPORTE_TECNICO" && ticket.asignadoA === usuario.id;
+}
+
+/**
+ * Si corresponde ofrecer el botón "Reabrir solicitud": solo en una
+ * SOLICITUD (una FALLA se reabre distinto -- la credencial que la reportó
+ * puede pedirlo, y esa UI no es la de esta pantalla) y solo cuando está
+ * CERRADA (`POST .../reabrir` responde 409 desde cualquier otro estado).
+ */
+export function muestraBotonReabrir(
+  ticket: { tipo?: string | null; estado: string } & TicketConAsignado,
+  usuario: UsuarioSesion,
+): boolean {
+  if (ticket.tipo !== "SOLICITUD") return false;
+  if (ticket.estado !== "CERRADO") return false;
+  return puedeReabrirSolicitud(usuario, ticket);
 }
 
 type ItemConResultado = { id: number; equipoId: number; resultado: ResultadoSolicitud | null };
@@ -120,4 +148,17 @@ type FallaDerivada = { id: number; estado: string };
 /** La única falla enlazada todavía abierta de un equipo, si tiene una. */
 export function fallaAbiertaDe(fallasDerivadas: FallaDerivada[] | undefined): FallaDerivada | null {
   return fallasDerivadas?.find((falla) => falla.estado !== "CERRADO" && falla.estado !== "CANCELADO") ?? null;
+}
+
+export const TEXTO_CERRADO_CON_EXCEPCIONES = "Cerrada con excepciones: hubo equipos omitidos.";
+
+/**
+ * Si corresponde mostrar el aviso de "cerrada con excepciones": solo tiene
+ * sentido con la solicitud ya CERRADA y `cerradoConExcepciones` en `true`
+ * (lo pone el cierre cuando quedó algún equipo OMITIDO). Sin color de
+ * problema a propósito -- el color se reserva para el estado, y esto es una
+ * aclaración del cierre, no una falla.
+ */
+export function muestraAvisoExcepciones(ticket: { estado: string; cerradoConExcepciones?: boolean | null }): boolean {
+  return ticket.estado === "CERRADO" && !!ticket.cerradoConExcepciones;
 }
