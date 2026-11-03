@@ -71,6 +71,29 @@ export type ErrorCode =
   // vez de desasignarlo en silencio; `details.equiposDesasignados` trae la
   // lista real para que el cliente reabra el modal de confirmacion con ella.
   | 'LAYOUT_IMPACT_MISMATCH'
+  // Requerimientos semestrales. Los cuatro son aditivos sobre CONFLICT, que
+  // sigue cubriendo los demas 409 del modulo (un periodo repetido, por
+  // ejemplo); un cliente que no los reconozca ve el 409 generico.
+  //
+  // La campana cambio entre la lectura y el comando (CAS de `version`), igual
+  // que los *_VERSION_CONFLICT de tenant/branding/plantillas.
+  | 'REQUIREMENT_CAMPAIGN_VERSION_CONFLICT'
+  | 'REQUIREMENT_RESPONSE_VERSION_CONFLICT'
+  // Transicion de estado invalida: abrir algo que no esta en BORRADOR, o
+  // cerrar algo que no esta ABIERTA.
+  | 'REQUIREMENT_CAMPAIGN_STATE_CONFLICT'
+  // Se intento escribir una respuesta de una campana que no esta ABIERTA. Como
+  // TICKET_CLOSED, tiene su propio codigo para que el cliente lo muestre como
+  // "la campana esta cerrada" y no como un error que convenga reintentar.
+  | 'REQUIREMENT_CAMPAIGN_NOT_OPEN'
+  // DELETE de un laboratorio o un aula que todavia tiene historial colgando.
+  // Aditivos sobre CONFLICT igual que EQUIPO_CON_TICKET_ACTIVO: las FK de
+  // RespuestaRequerimientos y RegistroMantencion son RESTRICT a proposito (se
+  // preserva el historico en vez de borrarlo en cascada), asi que el borrado se
+  // rechaza con un mensaje que dice QUE lo esta bloqueando en vez del 500 crudo
+  // de la FK. `details` trae cuantas filas hay de cada tipo.
+  | 'ESPACIO_CON_REQUERIMIENTOS'
+  | 'ESPACIO_CON_MANTENCIONES'
   | 'INTERNAL_ERROR';
 
 export class ApiError extends Error {

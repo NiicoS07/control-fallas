@@ -114,6 +114,7 @@ enum AggregateType {
   USER
   CREDENTIAL
   MAINTENANCE
+  REQUIREMENT
 }
 
 enum DomainEventType {
@@ -126,6 +127,7 @@ enum DomainEventType {
   UserChanged
   CredentialChanged
   MaintenanceChanged
+  RequirementChanged
 }
 
 enum EventActorKind {
@@ -212,6 +214,10 @@ model Tenant {
 
   categoriasMantencion CategoriaMantencion[]
   registrosMantencion  RegistroMantencion[]
+
+  campanasRequerimientos   CampanaRequerimientos[]
+  respuestasRequerimientos RespuestaRequerimientos[]
+  lineasRequerimiento      LineaRequerimiento[]
 
   branding          TenantBranding?
   brandingAssets    TenantBrandingAsset[]
@@ -698,6 +704,9 @@ model Laboratorio {
   piso                Piso?                @relation(fields: [tenantId, pisoId], references: [tenantId, id])
   equipos             Equipo[]
   registrosMantencion RegistroMantencion[]
+
+  respuestasRequerimientos RespuestaRequerimientos[]
+
   layoutJson          Json?
   version             Int                  @default(1)
   createdAt           DateTime             @default(now())
@@ -716,6 +725,9 @@ model Aula {
   pisoId     Int?
   piso       Piso?    @relation(fields: [tenantId, pisoId], references: [tenantId, id])
   equipos    Equipo[]
+
+  respuestasRequerimientos RespuestaRequerimientos[]
+
   layoutJson Json?
   version    Int      @default(1)
   createdAt  DateTime @default(now())
@@ -1012,6 +1024,163 @@ model RegistroMantencion {
   @@index([tenantId, clase])
   @@index([tenantId, autorId])
   @@index([tenantId, ticketId])
+}
+
+/**
+ * ─────────── REQUERIMIENTOS SEMESTRALES ───────────
+ */
+/// Ciclo de vida de una campaña. `BORRADOR` se arma y se corrige sin que nadie
+/// cargue nada; `ABIERTA` es la única en que admin y soporte escriben
+/// respuestas; `CERRADA` es solo lectura para siempre (no se reabre: el
+/// semestre ya pasó y el consolidado es el dato histórico).
+enum EstadoCampanaRequerimientos {
+  BORRADOR
+  ABIERTA
+  CERRADA
+}
+
+/// Estado de la respuesta de un espacio. `PENDIENTE` es la fila que se crea al
+/// abrir la campaña, antes de que nadie la llene; `CARGADA` es la que alguien
+/// ya dio por lista. Distinguirlas es lo que permite responder "a qué salas
+/// les falta" sin contar líneas.
+enum EstadoRespuestaRequerimientos {
+  PENDIENTE
+  CARGADA
+}
+
+/// Naturaleza de lo que se pide. El consolidado agrupa por este campo, que es
+/// justamente el corte con que se compra o se instala.
+enum TipoRequerimiento {
+  SOFTWARE
+  HARDWARE
+  OTRO
+}
+
+/// Mismos tres niveles que `PrioridadTicket`, pero enum propio: una línea de
+/// requerimiento no es un ticket y compartir el tipo ataría los dos catálogos
+/// a futuro sin ninguna razón de dominio.
+enum PrioridadRequerimiento {
+  BAJA
+  MEDIA
+  ALTA
+}
+
+/// Toma de requerimientos de un semestre. El `periodo` es el texto con que la
+/// institución nombra el semestre ("2027-1"), no una fecha: es único por
+/// tenant porque no tiene sentido abrir dos campañas del mismo semestre.
+model CampanaRequerimientos {
+  tenantId String @default("tenant_default")
+  tenant   Tenant @relation(fields: [tenantId], references: [id])
+  id       Int    @id @default(autoincrement())
+
+  periodo String
+  estado  EstadoCampanaRequerimientos @default(BORRADOR)
+
+  /// Desde cuándo se puede cargar y hasta cuándo. Las dos las fija el admin al
+  /// crear la campaña (`fechaLimite` siempre posterior a `fechaApertura`); son
+  /// el dato que se muestra, no un gate automático: la campaña la abre y la
+  /// cierra el admin a mano, así que un cierre tardío no pierde nada.
+  fechaApertura DateTime
+  fechaLimite   DateTime
+  /// Instante real del cierre, estampado por el comando. `null` mientras no se
+  /// cierra.
+  fechaCierre   DateTime?
+
+  respuestas RespuestaRequerimientos[]
+
+  /// CAS y discriminante del outbox, igual que `CategoriaMantencion.version`.
+  version   Int      @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, periodo])
+  @@index([tenantId, estado])
+}
+
+/// Lo que un espacio concreto necesita en una campaña. El espacio es un
+/// laboratorio **o** un aula, nunca los dos ni ninguno: la exclusividad la
+/// fuerza un CHECK en la migración, porque Prisma no sabe expresarla.
+///
+/// Al abrir la campaña se crea una fila `PENDIENTE` por cada laboratorio y
+/// cada aula del tenant; un espacio creado después se materializa la primera
+/// vez que alguien guarda su respuesta.
+model RespuestaRequerimientos {
+  tenantId String @default("tenant_default")
+  tenant   Tenant @relation(fields: [tenantId], references: [id])
+  id       Int    @id @default(autoincrement())
+
+  campanaId Int
+  /// `Cascade`: borrar una campaña (solo posible en BORRADOR, y un borrador no
+  /// tiene respuestas) no debe dejar respuestas huérfanas.
+  campana   CampanaRequerimientos @relation(fields: [tenantId, campanaId], references: [tenantId, id], onDelete: Cascade)
+
+  laboratorioId Int?
+  laboratorio   Laboratorio? @relation(fields: [tenantId, laboratorioId], references: [tenantId, id])
+
+  aulaId Int?
+  aula   Aula? @relation(fields: [tenantId, aulaId], references: [tenantId, id])
+
+  estado EstadoRespuestaRequerimientos @default(PENDIENTE)
+
+  /// Quién la dio por cargada: id de Usuario más el nombre congelado en ese
+  /// momento, igual que `RegistroMantencion.autorId`/`autorNombre`. Queda en
+  /// `null` mientras la respuesta sigue PENDIENTE.
+  cargadaPor       String?
+  cargadaPorNombre String?
+  cargadaEn        DateTime?
+
+  observaciones String? @db.Text
+
+  lineas LineaRequerimiento[]
+
+  version   Int      @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, id])
+  /// Una sola respuesta por espacio y campaña. Son dos uniques parciales de
+  /// hecho: Postgres considera distintos los NULL, así que las filas de aulas
+  /// (con `laboratorioId` NULL) no chocan entre sí en la primera, ni las de
+  /// laboratorios en la segunda.
+  @@unique([tenantId, campanaId, laboratorioId])
+  @@unique([tenantId, campanaId, aulaId])
+  @@index([tenantId, campanaId, estado])
+  @@index([tenantId, laboratorioId])
+  @@index([tenantId, aulaId])
+}
+
+/// Una cosa pedida: "Office 2021, 30 licencias". Las líneas no se editan de a
+/// una: el comando que guarda una respuesta reemplaza su lista completa, que es
+/// como se usa el formulario y lo que hace idempotente al PUT.
+model LineaRequerimiento {
+  tenantId String @default("tenant_default")
+  tenant   Tenant @relation(fields: [tenantId], references: [id])
+  id       Int    @id @default(autoincrement())
+
+  respuestaId Int
+  respuesta   RespuestaRequerimientos @relation(fields: [tenantId, respuestaId], references: [tenantId, id], onDelete: Cascade)
+
+  tipo          TipoRequerimiento
+  descripcion   String                 @db.Text
+  /// Versión de lo pedido ("2021", "22.04 LTS"). Opcional: una línea de
+  /// hardware o un "Otro" normalmente no la tiene. Se llama `versionPedida` y
+  /// no `version` a propósito: en este schema `version` es siempre el contador
+  /// de CAS, y una línea no tiene CAS propio (se reemplaza con su respuesta).
+  versionPedida String?
+  cantidad      Int                    @default(1)
+  prioridad     PrioridadRequerimiento @default(MEDIA)
+
+  /// Orden en que se mostró en el formulario, para que la lectura devuelva las
+  /// líneas tal como las escribió quien cargó la respuesta.
+  orden Int @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, id])
+  @@index([tenantId, respuestaId])
+  @@index([tenantId, tipo])
 }
 
 /**

@@ -7,6 +7,7 @@ import {
   AggregateType, DomainEventType, type DomainEventDraft, actorFromPrincipal, emitDomainEvents,
   spaceQueryKeys, spaceScopes, spaceTransitionQueryKeys,
 } from '@/lib/api/realtime-events';
+import { borrarEspacioConGuardas } from '@/lib/api/space-command';
 import { numericId, principalName } from '@/lib/api/ticket-command';
 import { authorize, requireTenant } from '@/lib/auth/authorize';
 import { authenticateRequest } from '@/lib/auth/session';
@@ -73,8 +74,10 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
     return withIdempotency({ request: req, routeId: 'lab.delete', principalKind: PrincipalKind.USER, principalId: principal.id, body: {},
     execute: async (tx, context) => { const current = await tx.laboratorio.findUnique({ where: { tenantId_id: { tenantId, id } }, include: { equipos: { select: { id: true } } } }); if (!current) throw new ApiError(404, 'NOT_FOUND', 'Laboratorio no encontrado');
       if (current.equipos.length) throw new ApiError(409, 'CONFLICT', 'El laboratorio contiene equipos');
-      const cas = await tx.laboratorio.deleteMany({ where: { tenantId, id, version: current.version } });
-      if (cas.count !== 1) throw new ApiError(409, 'CONFLICT', 'El laboratorio fue modificado por otra operacion, reintente');
+      // Los equipos no son lo unico que ata un laboratorio: sus mantenciones y
+      // sus respuestas de requerimientos tambien, con FK RESTRICT para no
+      // perder el historico. Sin esta guarda la FK salia como 500.
+      await borrarEspacioConGuardas(tx, { tenantId, kind: 'lab', id, version: current.version });
       const drafts: DomainEventDraft[] = [{
         aggregateType: AggregateType.LABORATORY, aggregateId: String(id), aggregateVersion: current.version + 1,
         type: DomainEventType.LaboratoryChanged, changeKinds: ['deleted'],
