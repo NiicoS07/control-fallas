@@ -45,6 +45,7 @@ export default function FiltrosTablero({
         <option value="">Todo tipo</option>
         <option value="FALLA">{TIPO_REPORTE_LABEL.FALLA}</option>
         <option value="MANTENCION">{TIPO_REPORTE_LABEL.MANTENCION}</option>
+        <option value="SOLICITUD">{TIPO_REPORTE_LABEL.SOLICITUD}</option>
       </select>
 
       <select

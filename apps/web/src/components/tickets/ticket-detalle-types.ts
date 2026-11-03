@@ -4,6 +4,8 @@
  * puedan divergir sobre qué campos esperan de `GET /api/tickets/[id]`.
  */
 
+import type { ResultadoSolicitud } from "@/lib/tickets/solicitud-ejecucion";
+
 export interface Equipo {
   id: number;
   codigoQR?: string;
@@ -24,6 +26,12 @@ export interface ItemEquipo {
   notasTecnico?: string;
   tipoFalla?: { nombre: string };
   estado: string;
+  /** Solo en una SOLICITUD: cómo quedó este equipo. `null` en los items de una falla. */
+  resultado?: ResultadoSolicitud | null;
+  /** Texto libre de soporte sobre este equipo en una solicitud: versión, método o síntoma. */
+  detalle?: string | null;
+  /** Fallas que soporte abrió desde este item cuando quedó CON_FALLA. */
+  fallasDerivadas?: Array<{ id: number; titulo: string; estado: string; fechaReporte: string }>;
 }
 
 export interface Comentario {
@@ -68,9 +76,20 @@ export interface TicketDetalle {
   reportadoPor: string;
   /** Lo calcula el servidor: soporte asignado o quien reportó, con el ticket abierto. */
   puedeComentar?: boolean;
+  /** ID de Usuario del soporte asignado (`SOPORTE_TECNICO`); `null` sin asignar. */
+  asignadoA?: string | null;
   itemsEquipo?: ItemEquipo[];
   comentarios?: Comentario[];
   reaperturas?: Reapertura[];
+  /** Solo en SOLICITUD: se pidió para el laboratorio o aula completo, no equipos sueltos. */
+  alcanceEspacioCompleto?: boolean;
+  /** Solo en SOLICITUD: categoría con la que se anota el registro de mantención al cerrarla. */
+  categoriaMantencionId?: number | null;
+  categoriaMantencion?: { id: number; nombre: string } | null;
+  /** Solo en SOLICITUD: se cerró con equipos omitidos. */
+  cerradoConExcepciones?: boolean;
+  /** Solo en una FALLA nacida de una solicitud: de qué equipo/solicitud salió. */
+  solicitudItemOrigen?: { id: number; ticketId: number; equipoId: number } | null;
 }
 
 /**

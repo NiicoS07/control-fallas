@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSession } from "next-auth/react";
 import {
   Calendar,
   User,
@@ -13,12 +14,21 @@ import {
   FileText,
   RotateCcw,
   Eye,
+  ExternalLink,
 } from "lucide-react";
 import { TipoIcon } from "@/components/ui/TipoIcon";
 import { PrioridadBadge, TipoReporteBadge, type PrioridadTicket } from "@/components/ui/ClasificacionTicket";
 import { formatearFechaHoraOGuion } from "@/lib/fechas";
+import {
+  muestraAvisoExcepciones,
+  puedeEjecutarSolicitud,
+  TEXTO_CERRADO_CON_EXCEPCIONES,
+} from "@/lib/tickets/solicitud-ejecucion";
 import CambiarPrioridad from "./CambiarPrioridad";
 import ChatTicket from "./ChatTicket";
+import SolicitudCerrar from "./SolicitudCerrar";
+import SolicitudEquipos from "./SolicitudEquipos";
+import SolicitudReabrir from "./SolicitudReabrir";
 import type { Reapertura, TicketDetalle } from "./ticket-detalle-types";
 
 /**
@@ -72,6 +82,7 @@ export default function TicketDetalleContenido({
   bloqueoChat,
   onPrioridadChange,
   onComentarioEnviado,
+  onSolicitudCambiada,
 }: {
   ticket: TicketDetalle;
   accesoPerdido: boolean;
@@ -80,7 +91,13 @@ export default function TicketDetalleContenido({
   bloqueoChat: string | undefined;
   onPrioridadChange: (prioridad: PrioridadTicket) => void;
   onComentarioEnviado: (opts: { completo: boolean }) => void;
+  /** Refresca el detalle tras marcar el resultado de un equipo, abrir una falla enlazada o cerrar la solicitud. */
+  onSolicitudCambiada: () => void;
 }) {
+  const { data: session } = useSession();
+  const usuario = session?.user as { id?: string; rol?: string } | undefined;
+  const esSolicitud = ticket.tipo === "SOLICITUD";
+
   return (
     <div>
       {accesoPerdido && (
@@ -88,6 +105,22 @@ export default function TicketDetalleContenido({
           <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-300 flex-shrink-0" />
           <p className="text-sm text-amber-800 dark:text-amber-200">
             Ya no tienes acceso a este ticket. Lo que ves es la última versión que se pudo cargar.
+          </p>
+        </div>
+      )}
+
+      {ticket.tipo === "FALLA" && ticket.solicitudItemOrigen && (
+        <div className="mb-4 flex items-center gap-2 rounded-lg border border-gray-200 dark:border-zinc-700 bg-gray-50 dark:bg-zinc-900/40 px-3 py-2">
+          <ExternalLink className="w-4 h-4 text-gray-500 dark:text-gray-400 flex-shrink-0" />
+          <p className="text-sm text-gray-700 dark:text-gray-300">
+            Nació de la{" "}
+            <Link
+              href={`/tickets/${ticket.solicitudItemOrigen.ticketId}`}
+              className="font-medium underline hover:text-[var(--brand-accent)] transition"
+            >
+              solicitud #{ticket.solicitudItemOrigen.ticketId}
+            </Link>
+            .
           </p>
         </div>
       )}
@@ -125,11 +158,18 @@ export default function TicketDetalleContenido({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          {getEstadoIcon(ticket.estado)}
-          <span className={`px-3 py-1 rounded-full text-sm font-medium ${getEstadoBadge(ticket.estado)}`}>
-            {ticket.estado}
-          </span>
+        <div className="flex flex-col items-end gap-1 shrink-0">
+          <div className="flex items-center gap-2">
+            {getEstadoIcon(ticket.estado)}
+            <span className={`px-3 py-1 rounded-full text-sm font-medium ${getEstadoBadge(ticket.estado)}`}>
+              {ticket.estado}
+            </span>
+          </div>
+          {esSolicitud && muestraAvisoExcepciones(ticket) && (
+            <span className="rounded-full border border-gray-200 dark:border-zinc-700 px-2 py-0.5 text-xs text-gray-500 dark:text-gray-400">
+              {TEXTO_CERRADO_CON_EXCEPCIONES}
+            </span>
+          )}
         </div>
       </div>
 
@@ -187,6 +227,23 @@ export default function TicketDetalleContenido({
           <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Descripción</h2>
           <p className="text-gray-700 dark:text-gray-300 whitespace-pre-wrap">{ticket.descripcion}</p>
         </div>
+      )}
+
+      {/* Equipos y cierre de una SOLICITUD: no hay flujo de reparación, cada
+          equipo lleva su propio resultado (ver el ticket de la propuesta). */}
+      {esSolicitud && (
+        <>
+          <SolicitudEquipos
+            ticketId={ticket.id}
+            items={ticket.itemsEquipo ?? []}
+            alcanceEspacioCompleto={ticket.alcanceEspacioCompleto}
+            ubicacion={ticket.ubicacion}
+            puedeEjecutar={puedeEjecutarSolicitud(usuario, ticket)}
+            onCambiado={onSolicitudCambiada}
+          />
+          <SolicitudCerrar ticket={ticket} onCambiado={onSolicitudCambiada} />
+          <SolicitudReabrir ticket={ticket} onCambiado={onSolicitudCambiada} />
+        </>
       )}
 
       {/* Historial del Ticket */}
