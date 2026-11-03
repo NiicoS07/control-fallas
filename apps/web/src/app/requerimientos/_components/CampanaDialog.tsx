@@ -1,0 +1,146 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Loader2, Save } from "lucide-react";
+import { toast } from "sonner";
+import { apiFetch } from "@/lib/api/client";
+import { diaLocal } from "@/lib/fechas";
+import { validarPeriodo, validarVentana } from "../_lib/validacion";
+import type { Campana } from "../_lib/types";
+
+const inputClass =
+  "w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none transition focus:border-[var(--brand-primary)] focus:ring-2 focus:ring-[var(--brand-primary)]/30 dark:border-zinc-600 dark:bg-zinc-800 dark:text-white";
+const labelClass = "mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300";
+
+type CampanaDialogProps = {
+  /** `null` crea una campaña nueva; con una campaña, la edita (solo BORRADOR). */
+  campana: Campana | null;
+  onClose: () => void;
+  onSaved: () => void;
+};
+
+export function CampanaDialog({ campana, onClose, onSaved }: CampanaDialogProps) {
+  const [periodo, setPeriodo] = useState(campana?.periodo ?? "");
+  const [fechaApertura, setFechaApertura] = useState(campana ? diaLocal(campana.fechaApertura) : "");
+  const [fechaLimite, setFechaLimite] = useState(campana ? diaLocal(campana.fechaLimite) : "");
+  const [guardando, setGuardando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setError(null);
+  }, [periodo, fechaApertura, fechaLimite]);
+
+  async function guardar(event: React.FormEvent) {
+    event.preventDefault();
+    const errorPeriodo = validarPeriodo(periodo);
+    if (errorPeriodo) return setError(errorPeriodo);
+    const errorVentana = validarVentana(fechaApertura, fechaLimite);
+    if (errorVentana) return setError(errorVentana);
+
+    setGuardando(true);
+    setError(null);
+    try {
+      const body = { periodo: periodo.trim(), fechaApertura, fechaLimite, ...(campana ? { version: campana.version } : {}) };
+      const res = await apiFetch(
+        campana ? `/api/requerimientos/campanas/${campana.id}` : "/api/requerimientos/campanas",
+        {
+          method: campana ? "PUT" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        },
+      );
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setError(data?.error ?? "No se pudo guardar la campaña");
+        return;
+      }
+      toast.success(campana ? "Campaña actualizada" : "Campaña creada");
+      onSaved();
+    } catch (problema) {
+      console.error("Error al guardar la campaña de requerimientos:", problema);
+      setError("Ocurrió un error al guardar");
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" role="dialog" aria-modal="true">
+      <form
+        onSubmit={guardar}
+        className="w-full max-w-md rounded-xl bg-white shadow-lg dark:bg-zinc-800"
+      >
+        <div className="border-b border-gray-200 px-5 py-4 dark:border-zinc-700">
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
+            {campana ? "Editar campaña" : "Nueva campaña de requerimientos"}
+          </h3>
+        </div>
+        <div className="space-y-4 px-5 py-4">
+          <div>
+            <label className={labelClass} htmlFor="periodo">
+              Periodo
+            </label>
+            <input
+              id="periodo"
+              className={inputClass}
+              value={periodo}
+              onChange={(event) => setPeriodo(event.target.value)}
+              placeholder="Ej: 2027-1"
+              maxLength={20}
+              autoFocus
+              required
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={labelClass} htmlFor="fechaApertura">
+                Apertura
+              </label>
+              <input
+                id="fechaApertura"
+                type="date"
+                className={inputClass}
+                value={fechaApertura}
+                max={fechaLimite || undefined}
+                onChange={(event) => setFechaApertura(event.target.value)}
+                required
+              />
+            </div>
+            <div>
+              <label className={labelClass} htmlFor="fechaLimite">
+                Fecha límite
+              </label>
+              <input
+                id="fechaLimite"
+                type="date"
+                className={inputClass}
+                value={fechaLimite}
+                min={fechaApertura || undefined}
+                onChange={(event) => setFechaLimite(event.target.value)}
+                required
+              />
+            </div>
+          </div>
+          {error && (
+            <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
+              {error}
+            </p>
+          )}
+        </div>
+        <div className="flex items-center justify-end gap-2 border-t border-gray-200 px-5 py-4 dark:border-zinc-700">
+          <button type="button" onClick={onClose} disabled={guardando} className="btn-secondary h-9 rounded-xl px-3 text-sm disabled:opacity-50">
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            disabled={guardando}
+            className="inline-flex h-9 items-center gap-2 rounded-xl bg-[var(--theme-button-primary-bg)] px-3 text-sm text-[var(--theme-button-primary-text)] transition hover:bg-[var(--theme-button-primary-hover-bg)] disabled:opacity-50"
+          >
+            {guardando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            Guardar
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
