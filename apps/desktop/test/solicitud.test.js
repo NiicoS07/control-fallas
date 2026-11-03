@@ -50,13 +50,28 @@ test('describirErrorCrearSolicitud: prefiere el mensaje del servidor (apiMessage
   assert.equal(resultado.code, 'BAD_REQUEST');
 });
 
-test('describirErrorCrearSolicitud: sin apiMessage, cae a un texto generico con el codigo visible', () => {
-  const resultado = describirErrorCrearSolicitud({ code: 'FORBIDDEN' });
-  assert.equal(resultado.mensaje, 'Error al enviar la solicitud (FORBIDDEN)');
+// Revision fria, hallazgo 1: sin apiMessage (red caida, error inesperado del
+// main process) nunca se muestra el codigo crudo en el mensaje.
+test('describirErrorCrearSolicitud: sin apiMessage y sin traduccion propia, texto generico SIN el codigo visible', () => {
+  for (const code of ['FORBIDDEN', 'AUTH_REQUIRED', 'INVALID_INPUT', 'INTERNAL_ERROR', 'NOT_FOUND']) {
+    const resultado = describirErrorCrearSolicitud({ code });
+    assert.doesNotMatch(resultado.mensaje, new RegExp(code));
+    assert.doesNotMatch(resultado.mensaje, /\(.*_.*\)/); // ningun "(CODIGO_EN_MAYUSCULAS)"
+    assert.ok(resultado.mensaje.length > 0);
+    assert.equal(resultado.code, code); // el code se conserva para debugging, pero no se muestra
+  }
 });
 
-test('describirErrorCrearSolicitud: sin code ni apiMessage, texto generico sin codigo', () => {
+test('describirErrorCrearSolicitud: sin code ni apiMessage, el mismo texto generico sin codigo', () => {
   const resultado = describirErrorCrearSolicitud(undefined);
-  assert.equal(resultado.mensaje, 'Error al enviar la solicitud');
+  assert.equal(resultado.mensaje, 'No se pudo enviar la solicitud. Verifica tu conexión e inténtalo de nuevo.');
   assert.equal(resultado.code, undefined);
+});
+
+test('describirErrorCrearSolicitud: CREDENCIAL_SIN_EQUIPO y WRITE_CONFLICT sin apiMessage reusan la traduccion de ticketCreateErrors', () => {
+  assert.equal(
+    describirErrorCrearSolicitud({ code: 'CREDENCIAL_SIN_EQUIPO' }).mensaje,
+    'Esta sala no tiene un equipo asignado. Avisa al administrador.',
+  );
+  assert.match(describirErrorCrearSolicitud({ code: 'WRITE_CONFLICT' }).mensaje, /recibiendo muchos reportes/);
 });

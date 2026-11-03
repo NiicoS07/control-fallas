@@ -62,6 +62,21 @@ test('toda llamada a invoke() en el renderer usa una operación de la lista cerr
   }
 });
 
+// Revision fria (ticket "solicitud-escritorio", hallazgo 3): validateInput
+// para 'ticket.create' no solo exige que el body sea un objeto, delega la
+// forma interna a validateTicketCreateBody (que sí se puede probar
+// directamente, ver ticket-create-validation.test.js, porque vive fuera de
+// main.ts y no depende de Electron).
+test("validateInput de 'ticket.create' valida la forma interna del body, no solo que sea un objeto", () => {
+  const main = readFileSync(path.join(root, 'src/main/main.ts'), 'utf8');
+  assert.match(main, /import \{ validateTicketCreateBody \} from '\.\/ticketCreateValidation'/);
+  const start = main.indexOf("operationId === 'ticket.create'");
+  assert.ok(start >= 0, "no se encontró la rama de 'ticket.create' en validateInput");
+  const end = main.indexOf('} else if (keys.length !== 0)', start);
+  const block = main.slice(start, end);
+  assert.match(block, /validateTicketCreateBody\(input\.body\)/);
+});
+
 test('main owns encrypted session and Socket lifecycle', () => {
   const main = readFileSync(path.join(root, 'src/main/main.ts'), 'utf8');
   assert.match(main, /safeStorage\.encryptString/);
