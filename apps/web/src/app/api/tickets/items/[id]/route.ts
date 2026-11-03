@@ -3,6 +3,7 @@ import { PrincipalKind } from '@prisma/client';
 import { withIdempotency } from '@/lib/api/idempotency';
 import { ApiError, jsonError, successOutcome, toApiError } from '@/lib/api/rest';
 import { numericId, principalName } from '@/lib/api/ticket-command';
+import { esSolicitud } from '@/lib/api/solicitud-command';
 import { spaceCredentialId, spaceRefOf } from '@/lib/api/equipment-command';
 import {
   AggregateType, DomainEventType, actorFromPrincipal, emitDomainEvents,
@@ -23,6 +24,11 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
         const item = await tx.ticketEquipoItem.findUnique({ where: { id: itemId }, include: { ticket: true, equipo: true } });
         if (!item) throw new ApiError(404, 'NOT_FOUND', 'Item no encontrado');
         authorize(principal, 'TICKET_REPAIR', item.ticket);
+        // Los equipos de una solicitud no se reparan: se les marca un resultado
+        // (ruta hermana `resultado`), que no mueve el estado tecnico.
+        if (esSolicitud(item.ticket)) {
+          throw new ApiError(409, 'CONFLICT', 'Los equipos de una solicitud se marcan con su resultado, no con una reparacion');
+        }
 
         const events: any[] = [];
         const actor = actorFromPrincipal(principal);

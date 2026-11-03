@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { PrincipalKind } from '@prisma/client';
 import { parsePrioridad, parseTipoReporte } from '@/lib/api/ticket-clasificacion';
 import { withIdempotency } from '@/lib/api/idempotency';
-import { sameSpace, spaceRefOf } from '@/lib/api/equipment-command';
+import { sameSpace, spaceRefOf, type SpaceRef } from '@/lib/api/equipment-command';
 import { ApiError, jsonError, successOutcome, toApiError } from '@/lib/api/rest';
 import { authorize } from '@/lib/auth/authorize';
 import { authenticateRequest } from '@/lib/auth/session';
@@ -45,6 +45,13 @@ function nombreEquipoParaConflicto(equipo: {
   return equipo.codigoQR ? `${base} · ${equipo.codigoQR}` : base;
 }
 
+/** `where` de los equipos de un espacio, para el alcance «laboratorio o aula completo» de una solicitud. */
+function equiposDelEspacio(tenantId: string, espacio: SpaceRef) {
+  return espacio.kind === 'lab'
+    ? { tenantId, laboratorioId: espacio.id }
+    : { tenantId, aulaId: espacio.id };
+}
+
 // POST /api/tickets - Crear un nuevo ticket de falla
 export async function POST(req: NextRequest) {
   try {
@@ -59,6 +66,12 @@ export async function POST(req: NextRequest) {
       descripcionGeneral?: string;
       tipo?: string;
       prioridad?: string;
+      // Solo en SOLICITUD: el alcance es el laboratorio o aula completo de la
+      // credencial, con o sin equipos nombrados uno por uno.
+      alcanceEspacioCompleto?: boolean;
+      // Solo en SOLICITUD: categoría del catálogo de mantenciones con la que
+      // se clasifica y con la que se anota el registro al cerrarla.
+      categoriaMantencionId?: number | null;
     };
 
     return withIdempotency({
@@ -68,21 +81,46 @@ export async function POST(req: NextRequest) {
       principalId: principal.id,
       body,
       execute: async (tx, context) => {
-        if (!Array.isArray(body.equipos) || body.equipos.length === 0) {
-          throw new ApiError(400, 'BAD_REQUEST', 'Debes seleccionar al menos un equipo');
-        }
         // `tipo` es obligatorio (RF039): clasificar el reporte es una decisión
         // del docente, no algo que la API pueda adivinar. Estamos en desarrollo
         // y no hay clientes sin actualizar, así que no existe un caso en que
         // falte legítimamente. La prioridad sí es opcional y cae en MEDIA.
         const tipo = parseTipoReporte(body.tipo);
         if (!tipo) throw new ApiError(400, 'BAD_REQUEST', 'Debes indicar si el reporte es una falla o una mantención');
+        const esSolicitud = tipo === 'SOLICITUD';
+        const alcanceEspacioCompleto = esSolicitud && body.alcanceEspacioCompleto === true;
+        const pedidos = Array.isArray(body.equipos) ? body.equipos : [];
+        // Una falla siempre nombra sus equipos. Una solicitud puede apuntar al
+        // espacio completo en vez de (o además de) nombrarlos.
+        if (!esSolicitud && pedidos.length === 0) {
+          throw new ApiError(400, 'BAD_REQUEST', 'Debes seleccionar al menos un equipo');
+        }
+        if (esSolicitud && pedidos.length === 0 && !alcanceEspacioCompleto) {
+          throw new ApiError(400, 'BAD_REQUEST', 'Indica el laboratorio o aula completo, o al menos un equipo');
+        }
+        const tituloPedido = typeof body.titulo === 'string' ? body.titulo.trim() : '';
+        const descripcionPedida = typeof body.descripcionGeneral === 'string' ? body.descripcionGeneral.trim() : '';
+        // En una falla el título es opcional (se arma con la ubicación) y la
+        // descripción general también. Una solicitud sin título ni descripción
+        // no dice qué hay que instalar, así que los dos son obligatorios.
+        if (esSolicitud && !tituloPedido) {
+          throw new ApiError(400, 'BAD_REQUEST', 'La solicitud necesita un título');
+        }
+        if (esSolicitud && !descripcionPedida) {
+          throw new ApiError(400, 'BAD_REQUEST', 'La solicitud necesita una descripción de lo que se pide');
+        }
         const prioridad = parsePrioridad(body.prioridad);
-        const ids = body.equipos.map((item) => Number(item.equipoId));
+        const categoriaMantencionId = esSolicitud && body.categoriaMantencionId !== undefined && body.categoriaMantencionId !== null
+          ? Number(body.categoriaMantencionId)
+          : null;
+        if (categoriaMantencionId !== null && (!Number.isInteger(categoriaMantencionId) || categoriaMantencionId <= 0)) {
+          throw new ApiError(400, 'BAD_REQUEST', 'categoriaMantencionId invalido');
+        }
+        const ids = pedidos.map((item) => Number(item.equipoId));
         if (ids.some((id) => !Number.isInteger(id)) || new Set(ids).size !== ids.length) {
           throw new ApiError(400, 'BAD_REQUEST', 'Los equipoId deben ser enteros unicos');
         }
-        const failureTypeIds = body.equipos
+        const failureTypeIds = pedidos
           .map((item) => item.tipoFallaId === null || item.tipoFallaId === undefined ? null : Number(item.tipoFallaId))
           .filter((id): id is number => id !== null);
         if (failureTypeIds.some((id) => !Number.isInteger(id))) {
@@ -108,24 +146,27 @@ export async function POST(req: NextRequest) {
             );
           }
         }
-        const [credential, ownEquipo, equipment] = await Promise.all([
+        const equipoInclude = {
+          laboratorio: true,
+          aula: true,
+          tipo: { select: { nombre: true } },
+          marca: { select: { nombre: true } },
+          modelo: { select: { nombre: true } },
+        } as const;
+        const [credential, ownEquipo, pedidosEquipment] = await Promise.all([
           tx.credencialDocente.findUnique({ where: { id: principal.id } }),
           tx.equipo.findFirst({
             where: { tenantId: principal.tenantId, credencialDocenteId: principal.id },
             select: { laboratorioId: true, aulaId: true },
           }),
-          tx.equipo.findMany({
-            where: { tenantId: principal.tenantId, id: { in: ids } },
-            include: {
-              laboratorio: true,
-              aula: true,
-              tipo: { select: { nombre: true } },
-              marca: { select: { nombre: true } },
-              modelo: { select: { nombre: true } },
-            },
-          }),
+          ids.length
+            ? tx.equipo.findMany({
+                where: { tenantId: principal.tenantId, id: { in: ids } },
+                include: equipoInclude,
+              })
+            : [],
         ]);
-        if (!credential || equipment.length !== ids.length) {
+        if (!credential || pedidosEquipment.length !== ids.length) {
           throw new ApiError(404, 'NOT_FOUND', 'Equipo no encontrado');
         }
         // One equipo per space carries the docente credential; that credential
@@ -139,105 +180,159 @@ export async function POST(req: NextRequest) {
         if (!ownSpace) {
           throw new ApiError(403, 'CREDENCIAL_SIN_EQUIPO', 'Esta sala no tiene un equipo asignado. Avisa al administrador.');
         }
-        if (equipment.some((item) => !sameSpace(spaceRefOf(item), ownSpace))) {
+        if (pedidosEquipment.some((item) => !sameSpace(spaceRefOf(item), ownSpace))) {
           throw new ApiError(403, 'FORBIDDEN', 'Solo puedes reportar equipos del espacio asignado a tu credencial');
         }
-        // `equipoId: { in: ids }` ya viene acotado por tenant y, por la
-        // comprobacion de arriba, al espacio de esta credencial: la lista de
-        // conflictos nunca puede nombrar un ticket de otro tenant ni un equipo
-        // que esta credencial no pueda reportar.
-        const activeConflicts = await tx.ticketEquipoItem.findMany({
-          where: {
-            tenantId: principal.tenantId,
-            equipoId: { in: ids },
-            ticket: { estado: { notIn: ['CERRADO', 'CANCELADO'] } },
-          },
-          select: {
-            equipoId: true,
-            ticket: { select: { id: true, estado: true, reportadoPor: true, asignadoA: true } },
-          },
-          distinct: ['equipoId'],
-        });
-        if (activeConflicts.length > 0) {
-          const equipoById = new Map(equipment.map((item) => [item.id, item]));
-          throw new ApiError(
-            409,
-            'EQUIPO_CON_TICKET_ACTIVO',
-            'Uno o mas equipos ya tienen un ticket activo',
-            {
-              equipos: activeConflicts.map((conflict) => {
-                const eq = equipoById.get(conflict.equipoId);
-                return {
-                  equipoId: conflict.equipoId,
-                  equipoNombre: eq ? nombreEquipoParaConflicto(eq) : `Equipo ${conflict.equipoId}`,
-                  ticketId: conflict.ticket.id,
-                  estado: conflict.ticket.estado,
-                  // Misma condicion que TICKET_EDIT en authorize.ts: una
-                  // credencial docente solo puede editar el ticket que ella
-                  // misma reporto y que soporte todavia no tomo.
-                  editable: conflict.ticket.reportadoPor === principal.id && !conflict.ticket.asignadoA,
-                };
-              }),
-            },
-          );
+        // Alcance «espacio completo»: los equipos del laboratorio o aula de la
+        // credencial, unidos a los que haya nombrado a mano. Cada uno recibe su
+        // item igual, porque el resultado es por equipo; el flag en el ticket es
+        // para que el cliente pueda decir «Lab 503 completo» y no enumerarlos.
+        let equipment = pedidosEquipment;
+        if (alcanceEspacioCompleto) {
+          const delEspacio = await tx.equipo.findMany({
+            where: equiposDelEspacio(principal.tenantId, ownSpace),
+            include: equipoInclude,
+          });
+          const porId = new Map(delEspacio.map((item) => [item.id, item]));
+          for (const item of pedidosEquipment) porId.set(item.id, item);
+          equipment = [...porId.values()].sort((a, b) => a.id - b.id);
+          if (!equipment.length) {
+            throw new ApiError(409, 'CONFLICT', 'El espacio de tu credencial no tiene equipos');
+          }
         }
 
-        const first = equipment.find((item) => item.id === ids[0])!;
+        // Una solicitud no ocupa el equipo: nada esta roto, asi que no choca ni
+        // con una falla abierta ni con otra solicitud (pedir Office y pedir
+        // AlmaLinux sobre el mismo equipo son dos cosas independientes). Por lo
+        // mismo, una solicitud abierta tampoco impide reportar una falla: el
+        // conflicto solo mira tickets que no son solicitudes.
+        if (!esSolicitud) {
+          // `equipoId: { in: ids }` ya viene acotado por tenant y, por la
+          // comprobacion de arriba, al espacio de esta credencial: la lista de
+          // conflictos nunca puede nombrar un ticket de otro tenant ni un equipo
+          // que esta credencial no pueda reportar.
+          const activeConflicts = await tx.ticketEquipoItem.findMany({
+            where: {
+              tenantId: principal.tenantId,
+              equipoId: { in: ids },
+              ticket: { estado: { notIn: ['CERRADO', 'CANCELADO'] }, tipo: { not: 'SOLICITUD' } },
+            },
+            select: {
+              equipoId: true,
+              ticket: { select: { id: true, estado: true, reportadoPor: true, asignadoA: true } },
+            },
+            distinct: ['equipoId'],
+          });
+          if (activeConflicts.length > 0) {
+            const equipoById = new Map(equipment.map((item) => [item.id, item]));
+            throw new ApiError(
+              409,
+              'EQUIPO_CON_TICKET_ACTIVO',
+              'Uno o mas equipos ya tienen un ticket activo',
+              {
+                equipos: activeConflicts.map((conflict) => {
+                  const eq = equipoById.get(conflict.equipoId);
+                  return {
+                    equipoId: conflict.equipoId,
+                    equipoNombre: eq ? nombreEquipoParaConflicto(eq) : `Equipo ${conflict.equipoId}`,
+                    ticketId: conflict.ticket.id,
+                    estado: conflict.ticket.estado,
+                    // Misma condicion que TICKET_EDIT en authorize.ts: una
+                    // credencial docente solo puede editar el ticket que ella
+                    // misma reporto y que soporte todavia no tomo.
+                    editable: conflict.ticket.reportadoPor === principal.id && !conflict.ticket.asignadoA,
+                  };
+                }),
+              },
+            );
+          }
+        }
+
+        // La categoria se resuelve contra el tenant: una de otro tenant es
+        // indistinguible de una inexistente, y una desactivada no se usa para
+        // clasificar algo nuevo (igual que en maintenance.create).
+        if (categoriaMantencionId !== null) {
+          const categoria = await tx.categoriaMantencion.findFirst({
+            where: { tenantId: principal.tenantId, id: categoriaMantencionId },
+            select: { id: true, activo: true },
+          });
+          if (!categoria) throw new ApiError(404, 'NOT_FOUND', 'Categoria de mantencion no encontrada');
+          if (!categoria.activo) throw new ApiError(409, 'CONFLICT', 'La categoria de mantencion esta desactivada');
+        }
+
+        // El espacio del ticket: el de la credencial cuando el alcance es el
+        // espacio completo, el del primer equipo nombrado en el resto de los
+        // casos (todos estan en el mismo espacio, ya se comprobo arriba).
+        const first = alcanceEspacioCompleto ? equipment[0] : pedidosEquipment.find((item) => item.id === ids[0])!;
         const locationName = first.laboratorio?.nombre || first.aula?.nombre || 'Sin ubicacion';
-        const title = body.titulo?.trim() || `Fallas en ${locationName}`;
+        const title = tituloPedido || `Fallas en ${locationName}`;
         const reporterName = credential.descripcion || credential.username;
-        const itemsById = new Map(body.equipos!.map((item) => [Number(item.equipoId), item]));
+        const itemsById = new Map(pedidos.map((item) => [Number(item.equipoId), item]));
         const ticket = await tx.ticket.create({
           data: {
             tenantId: principal.tenantId,
             titulo: title,
-            descripcion: body.descripcionGeneral?.trim() || null,
+            descripcion: descripcionPedida || null,
             tipo,
             ...(prioridad ? { prioridad } : {}),
+            ...(esSolicitud ? { alcanceEspacioCompleto, categoriaMantencionId } : {}),
             reportadoPor: principal.id,
             reportadoPorNombre: reporterName,
             laboratorioId: first.laboratorioId,
             aulaId: first.aulaId,
             itemsEquipo: {
-              create: ids.map((id) => {
-                const item = itemsById.get(id)!;
-                const descripcion = item.descripcion?.trim() || 'Sin descripcion';
+              create: equipment.map((equipo) => {
+                const item = itemsById.get(equipo.id);
+                // En una solicitud, lo pedido para un equipo que vino por el
+                // alcance del espacio es la descripcion general: ya se exigio
+                // que no venga vacia.
+                const descripcion = item?.descripcion?.trim()
+                  || (esSolicitud ? descripcionPedida : '')
+                  || 'Sin descripcion';
                 return {
-                  equipoId: id,
-                  tipoFallaId: item.tipoFallaId || null,
+                  equipoId: equipo.id,
+                  tipoFallaId: item?.tipoFallaId || null,
                   descripcionFalla: descripcion,
                   descripcionFallaOriginal: descripcion,
+                  // El resultado por equipo solo existe en una solicitud; en una
+                  // falla la columna queda en null y manda `estado`.
+                  ...(esSolicitud ? { resultado: 'PENDIENTE' as const } : {}),
                 };
               }),
             },
           },
           include: { itemsEquipo: true },
         });
+        // Una solicitud no mueve el estado tecnico de ningun equipo: nada esta
+        // roto. Por eso ni actualiza los equipos ni anota historial, y mas
+        // abajo tampoco emite eventos de equipo.
         const updatedEquipment = [];
-        // Bloquea los equipos siempre en el mismo orden (id ascendente), no en
-        // el orden que haya mandado el cliente ni el que devuelva el planner:
-        // dos credenciales del mismo espacio pueden reportar equipos
-        // solapados en orden distinto, y sin un orden fijo eso es un deadlock
-        // clasico (40P01) esperando a pasar bajo concurrencia.
-        const equipmentInLockOrder = [...equipment].sort((a, b) => a.id - b.id);
-        for (const item of equipmentInLockOrder) {
-          const bumped = await tx.equipo.update({
-            where: { tenantId_id: { tenantId: principal.tenantId, id: item.id }, version: item.version },
-            data: { estadoTecnico: 'FALLA_REPORTADA', version: { increment: 1 } },
+        if (!esSolicitud) {
+          // Bloquea los equipos siempre en el mismo orden (id ascendente), no en
+          // el orden que haya mandado el cliente ni el que devuelva el planner:
+          // dos credenciales del mismo espacio pueden reportar equipos
+          // solapados en orden distinto, y sin un orden fijo eso es un deadlock
+          // clasico (40P01) esperando a pasar bajo concurrencia.
+          const equipmentInLockOrder = [...equipment].sort((a, b) => a.id - b.id);
+          for (const item of equipmentInLockOrder) {
+            const bumped = await tx.equipo.update({
+              where: { tenantId_id: { tenantId: principal.tenantId, id: item.id }, version: item.version },
+              data: { estadoTecnico: 'FALLA_REPORTADA', version: { increment: 1 } },
+            });
+            updatedEquipment.push({ ...bumped, laboratorio: item.laboratorio, aula: item.aula });
+          }
+          await tx.historialEquipo.createMany({
+            data: equipment.map((item) => ({
+              tenantId: principal.tenantId,
+              equipoId: item.id,
+              accion: 'CAMBIO_ESTADO_TECNICO',
+              detalle: `Falla reportada - Ticket #${ticket.id}`,
+              responsable: reporterName,
+              estadoTecnicoAnterior: item.estadoTecnico,
+              estadoTecnicoNuevo: 'FALLA_REPORTADA',
+            })),
           });
-          updatedEquipment.push({ ...bumped, laboratorio: item.laboratorio, aula: item.aula });
         }
-        await tx.historialEquipo.createMany({
-          data: equipment.map((item) => ({
-            tenantId: principal.tenantId,
-            equipoId: item.id,
-            accion: 'CAMBIO_ESTADO_TECNICO',
-            detalle: `Falla reportada - Ticket #${ticket.id}`,
-            responsable: reporterName,
-            estadoTecnicoAnterior: item.estadoTecnico,
-            estadoTecnicoNuevo: 'FALLA_REPORTADA',
-          })),
-        });
 
         const actor = actorFromPrincipal(principal);
         const drafts: DomainEventDraft[] = [

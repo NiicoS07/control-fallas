@@ -31,7 +31,7 @@ export const ESTADO_LABEL: Record<EstadoTablero, string> = {
   CANCELADO: 'Cancelado',
 };
 
-export type TipoTablero = 'FALLA' | 'MANTENCION';
+export type TipoTablero = 'FALLA' | 'MANTENCION' | 'SOLICITUD';
 export type PrioridadTablero = 'BAJA' | 'MEDIA' | 'ALTA';
 
 /** Roles de la web. El docente (credencial de escritorio) no entra al tablero. */

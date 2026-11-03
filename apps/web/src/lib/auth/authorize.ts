@@ -45,6 +45,8 @@ export type AuthorizationAction =
   | 'TICKET_REOPEN'
   | 'TICKET_COMMENT'
   | 'TICKET_VIEW'
+  | 'SOLICITUD_EXECUTE'
+  | 'SOLICITUD_REOPEN'
   | 'EQUIPMENT_READ'
   | 'SPACE_READ'
   | 'MAINTENANCE_EDIT';
@@ -107,6 +109,23 @@ export function authorize(
         isAdmin ||
         (isSupport && resource.asignadoA === principal.id) ||
         (isCredential && resource.reportadoPor === principal.id);
+      break;
+    // Ejecutar una solicitud (marcar el resultado de cada equipo, abrir la
+    // falla enlazada de uno que quedó CON_FALLA) es la única acción de ticket
+    // que el admin NO tiene: lo hace quien está en la sala con el equipo
+    // delante, o sea el soporte asignado, y nadie más. Por eso no reutiliza
+    // TICKET_REPAIR, que sí deja entrar al admin. El docente que la pidió
+    // tampoco ejecuta: pide y mira el avance.
+    case 'SOLICITUD_EXECUTE':
+      allowed = isSupport && resource.asignadoA === principal.id;
+      break;
+    // Reabrir una solicitud devuelve a PENDIENTE el resultado de cada equipo
+    // seleccionado, así que no lo hace quien la pidió: solo el admin o el
+    // soporte asignado. En una falla, reabrir sí lo puede pedir la credencial
+    // que la reportó ("el problema persiste"), y eso no cambia: esa es
+    // TICKET_REOPEN.
+    case 'SOLICITUD_REOPEN':
+      allowed = isAdmin || (isSupport && resource.asignadoA === principal.id);
       break;
     // La conversacion es solo entre el soporte asignado y quien reporto
     // (docente/sala). Un admin y cualquier otro usuario que no es parte del

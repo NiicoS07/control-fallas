@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { withIdempotency } from '@/lib/api/idempotency';
 import { ApiError, jsonError, successOutcome, toApiError } from '@/lib/api/rest';
 import { loadTicketForCommand, numericId, principalAuthorType, principalName } from '@/lib/api/ticket-command';
+import { esSolicitud } from '@/lib/api/solicitud-command';
 import {
   AggregateType, DomainEventType, actorFromPrincipal, emitDomainEvents,
   equipmentQueryKeys, equipmentScopes, ticketQueryKeys, ticketScopes,
@@ -18,11 +19,21 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     return withIdempotency({ request: req, routeId: 'ticket.cancel', principalKind: principalKind(principal), principalId: principal.id, body,
       execute: async (tx, context) => {
         const tenantId = requireTenant(principal);
+        // TICKET_CANCEL sirve igual para una solicitud y no necesita una accion
+        // propia: cancelar exige que el ticket este PENDIENTE y sin asignar, y
+        // una solicitud sin asignar no puede tener ningun resultado marcado
+        // (ejecutarla es solo del soporte asignado, SOLICITUD_EXECUTE). Es
+        // decir, por aqui nunca se pierde trabajo ya hecho.
         const ticket = await loadTicketForCommand(tx, principal, ticketId, 'TICKET_CANCEL', true);
         if (ticket.asignadoA) throw new ApiError(409, 'CONFLICT', 'No se puede cancelar un ticket asignado');
         if (ticket.estado !== 'PENDIENTE') throw new ApiError(409, 'CONFLICT', 'Solo se puede cancelar un ticket pendiente');
         const items = ticket.itemsEquipo;
-        const affected = items.filter((item) => ['FALLA_REPORTADA', 'EN_REPARACION', 'REPARADO'].includes(item.equipo.estadoTecnico));
+        // Una solicitud nunca movio el estado tecnico de sus equipos, asi que
+        // cancelarla tampoco lo mueve: un equipo que este en FALLA_REPORTADA o
+        // REPARADO lo esta por otro ticket y normalizarlo aqui lo pisaria.
+        const affected = esSolicitud(ticket)
+          ? []
+          : items.filter((item) => ['FALLA_REPORTADA', 'EN_REPARACION', 'REPARADO'].includes(item.equipo.estadoTecnico));
         await tx.comentarioTicket.create({ data: { tenantId, ticketId, autorId: principal.id,
           autorNombre: principalName(principal), autorTipo: principalAuthorType(principal), mensaje: `[Cancelacion] ${motivo}`, esSistema: true } });
         const ticketCas = await tx.ticket.updateMany({ where: { tenantId, id: ticketId, version: ticket.version }, data: { estado: 'CANCELADO', fechaCierre: new Date(), version: { increment: 1 } } });

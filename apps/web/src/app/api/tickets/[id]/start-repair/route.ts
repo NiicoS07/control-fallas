@@ -3,6 +3,7 @@ import { PrincipalKind } from '@prisma/client';
 import { withIdempotency } from '@/lib/api/idempotency';
 import { ApiError, jsonError, successOutcome, toApiError } from '@/lib/api/rest';
 import { loadTicketForCommand, numericId, principalName } from '@/lib/api/ticket-command';
+import { esSolicitud } from '@/lib/api/solicitud-command';
 import {
   AggregateType, DomainEventType, actorFromPrincipal, emitDomainEvents,
   equipmentQueryKeys, equipmentScopes, ticketItemQueryKeys, ticketQueryKeys, ticketScopes,
@@ -20,6 +21,11 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         if (typeof body.qrCode !== 'string' || !body.qrCode) throw new ApiError(400, 'BAD_REQUEST', 'Codigo QR requerido');
         const tenantId = requireTenant(principal);
         const ticket = await loadTicketForCommand(tx, principal, ticketId, 'TICKET_REPAIR');
+        // Una solicitud no se repara equipo por equipo escaneando el QR: se le
+        // marca un resultado a cada equipo (tickets/items/[id]/resultado).
+        if (esSolicitud(ticket)) {
+          throw new ApiError(409, 'CONFLICT', 'Una solicitud no se repara: marca el resultado de cada equipo');
+        }
         const item = await tx.ticketEquipoItem.findFirst({ where: { tenantId, ticketId, equipo: { codigoQR: body.qrCode } }, include: { equipo: true } });
         if (!item) throw new ApiError(404, 'NOT_FOUND', 'Equipo del ticket no encontrado');
         if (ticket.estado !== 'PENDIENTE' || item.estado !== 'PENDIENTE' || item.equipo.estadoTecnico !== 'FALLA_REPORTADA') {
