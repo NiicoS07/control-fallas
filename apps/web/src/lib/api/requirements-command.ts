@@ -366,17 +366,50 @@ const ORDEN_TIPO: Record<TipoRequerimiento, number> = {
 
 /**
  * Estado de un espacio dentro de una campaña, tal como lo lee el consolidado.
- * Son los dos valores de `EstadoRespuestaRequerimientos` más uno sintético que
- * no existe en la base:
+ * Son los dos valores de `EstadoRespuestaRequerimientos` más dos sintéticos que
+ * no existen en la base:
  *
  * - `PENDIENTE` / `CARGADA`: lo que dice la fila, o `PENDIENTE` cuando el
- *   espacio todavía no tiene fila en una campaña que sigue viva.
+ *   espacio todavía no tiene fila en una campaña ABIERTA.
+ * - `SIN_ABRIR`: el espacio no tiene fila y la campaña sigue en BORRADOR. No
+ *   hay nada que cargar todavía — el PUT está bloqueado y las filas se
+ *   materializan al abrir —, así que no es una carga pendiente y no suma a
+ *   `pendientes`.
  * - `NO_INCLUIDO`: el espacio no tiene fila y la campaña ya está CERRADA, o
  *   sea que nunca formó parte de ella (se creó después de abrirla, o después
  *   de cerrarla). No es "a alguien se le olvidó cargarlo": es "esto quedó
- *   fuera de ese semestre", y por eso no suma a `pendientes`.
+ *   fuera de ese semestre", y por eso tampoco suma a `pendientes`.
+ *
+ * Los dos sintéticos existen por la misma razón: `pendientes` solo debe contar
+ * cargas que alguien puede y debe completar ahora. Un espacio sin fila es
+ * "pendiente" únicamente mientras la campaña está ABIERTA.
  */
-export type EstadoRespuestaConsolidada = EstadoRespuestaRequerimientos | 'NO_INCLUIDO';
+export type EstadoRespuestaConsolidada =
+  | EstadoRespuestaRequerimientos
+  | 'SIN_ABRIR'
+  | 'NO_INCLUIDO';
+
+/** Los tres estados que puede tener un espacio sin fila, uno por estado de campaña. */
+export const ESTADOS_SIN_FILA = ['SIN_ABRIR', 'NO_INCLUIDO'] as const;
+
+/**
+ * Con qué estado se lee un espacio que no tiene fila en esta campaña. Única
+ * fuente de esa regla: la usan `cargarRespuestasDeCampana` (que arma la lista)
+ * y el avance de `GET /campanas` (que solo cuenta), así que los dos no pueden
+ * divergir.
+ */
+export function estadoDeEspacioSinFila(
+  estadoCampana: EstadoCampanaRequerimientos,
+): EstadoRespuestaConsolidada {
+  switch (estadoCampana) {
+    case EstadoCampanaRequerimientos.BORRADOR:
+      return 'SIN_ABRIR';
+    case EstadoCampanaRequerimientos.CERRADA:
+      return 'NO_INCLUIDO';
+    default:
+      return EstadoRespuestaRequerimientos.PENDIENTE;
+  }
+}
 
 export type EspacioDelGrupo = {
   espacio: EspacioRef;
@@ -484,10 +517,7 @@ export async function cargarRespuestasDeCampana(
   ]);
 
   const porClave = new Map(filas.map((fila) => [claveEspacio(espacioDeRespuesta(fila)), fila] as const));
-  const estadoSinFila: EstadoRespuestaConsolidada =
-    campana.estado === EstadoCampanaRequerimientos.CERRADA
-      ? 'NO_INCLUIDO'
-      : EstadoRespuestaRequerimientos.PENDIENTE;
+  const estadoSinFila = estadoDeEspacioSinFila(campana.estado);
 
   const porEspacio = espacios.map((espacio): RespuestaConsolidada => {
     const fila = porClave.get(claveEspacio(espacio));
@@ -603,9 +633,11 @@ export function resumenConsolidado(porEspacio: RespuestaConsolidada[]) {
   };
   let lineas = 0;
   let cargadas = 0;
+  let sinAbrir = 0;
   let noIncluidos = 0;
   for (const entrada of porEspacio) {
     if (entrada.estado === EstadoRespuestaRequerimientos.CARGADA) cargadas += 1;
+    if (entrada.estado === 'SIN_ABRIR') sinAbrir += 1;
     if (entrada.estado === 'NO_INCLUIDO') noIncluidos += 1;
     for (const linea of entrada.lineas) {
       lineas += 1;
@@ -613,12 +645,14 @@ export function resumenConsolidado(porEspacio: RespuestaConsolidada[]) {
     }
   }
   return {
-    // `espacios` son los que la institución tiene ahora, y los tres conteos
-    // suman exactamente eso: un espacio está cargado, pendiente, o quedó fuera
-    // de esta campaña (solo posible si está CERRADA).
+    // `espacios` son los que la institución tiene ahora, y los cuatro conteos
+    // suman exactamente eso: un espacio está cargado, pendiente, todavía sin
+    // abrir (campaña en BORRADOR) o fuera de la campaña (CERRADA). `pendientes`
+    // se deriva del resto justamente para que la suma cierre siempre.
     espacios: porEspacio.length,
     cargadas,
-    pendientes: porEspacio.length - cargadas - noIncluidos,
+    pendientes: porEspacio.length - cargadas - sinAbrir - noIncluidos,
+    sinAbrir,
     noIncluidos,
     lineas,
     lineasPorTipo,

@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
   agruparLineas,
   claveAgrupacion,
+  estadoDeEspacioSinFila,
   ordenarPorEspacio,
   resumenConsolidado,
   type RespuestaConsolidada,
@@ -44,7 +45,7 @@ function respuesta(
   espacio: { lab?: { id: number; nombre: string; numero?: string | null }; aula?: { id: number; nombre: string; numero?: string | null } },
   lineas: LineaFixture[],
   extra: {
-    estado?: 'PENDIENTE' | 'CARGADA' | 'NO_INCLUIDO';
+    estado?: 'PENDIENTE' | 'CARGADA' | 'SIN_ABRIR' | 'NO_INCLUIDO';
     cargadaPorNombre?: string | null;
     observaciones?: string | null;
     /** `true` para una respuesta virtual: el espacio no tiene fila. */
@@ -155,10 +156,50 @@ test('consolidado: los laboratorios van antes que las aulas, y el resumen cuenta
     espacios: 3,
     cargadas: 2,
     pendientes: 1,
+    sinAbrir: 0,
     noIncluidos: 0,
     lineas: 2,
     lineasPorTipo: { SOFTWARE: 1, HARDWARE: 0, OTRO: 1 },
   });
+});
+
+test('estadoDeEspacioSinFila: un espacio sin fila solo es pendiente con la campana ABIERTA', () => {
+  // La regla completa en una línea: `pendientes` únicamente cuenta cargas que
+  // alguien puede y debe completar ahora.
+  assert.equal(estadoDeEspacioSinFila('BORRADOR'), 'SIN_ABRIR');
+  assert.equal(estadoDeEspacioSinFila('ABIERTA'), 'PENDIENTE');
+  assert.equal(estadoDeEspacioSinFila('CERRADA'), 'NO_INCLUIDO');
+});
+
+test('consolidado: en BORRADOR ningun espacio cuenta como pendiente', () => {
+  // Lo que devuelve la lectura de una campaña recién creada: no hay una sola
+  // fila (abrir es lo que las materializa y el PUT está bloqueado), así que
+  // todos los espacios salen SIN_ABRIR. Antes salían PENDIENTE y la interfaz
+  // habría reportado falta de carga antes de abrir la campaña.
+  const borrador = ordenarPorEspacio([
+    respuesta({ lab: { id: 1, nombre: 'Lab A' } }, [], { estado: 'SIN_ABRIR', virtual: true }),
+    respuesta({ lab: { id: 2, nombre: 'Lab B' } }, [], { estado: 'SIN_ABRIR', virtual: true }),
+    respuesta({ aula: { id: 7, nombre: 'Aula 201' } }, [], { estado: 'SIN_ABRIR', virtual: true }),
+  ]);
+
+  const resumen = resumenConsolidado(borrador);
+  assert.deepEqual(resumen, {
+    espacios: 3,
+    cargadas: 0,
+    pendientes: 0,
+    sinAbrir: 3,
+    noIncluidos: 0,
+    lineas: 0,
+    lineasPorTipo: { SOFTWARE: 0, HARDWARE: 0, OTRO: 0 },
+  });
+  // Los cuatro conteos cierran contra `espacios`, que es la invariante que
+  // mantiene honesto cualquier "12 de 30" en pantalla.
+  assert.equal(
+    resumen.cargadas + resumen.pendientes + resumen.sinAbrir + resumen.noIncluidos,
+    resumen.espacios,
+  );
+  // Y sin líneas no hay nada que consolidar.
+  assert.deepEqual(agruparLineas(borrador), []);
 });
 
 test('consolidado: un espacio sin fila cuenta como pendiente, y como no incluido si la campana cerro', () => {
@@ -189,7 +230,7 @@ test('consolidado: un espacio sin fila cuenta como pendiente, y como no incluido
   const resumenCerrada = resumenConsolidado(cerrada);
   assert.deepEqual(
     { ...resumenCerrada, lineasPorTipo: undefined },
-    { espacios: 2, cargadas: 1, pendientes: 0, noIncluidos: 1, lineas: 1, lineasPorTipo: undefined },
+    { espacios: 2, cargadas: 1, pendientes: 0, sinAbrir: 0, noIncluidos: 1, lineas: 1, lineasPorTipo: undefined },
   );
 
   // Una respuesta virtual no tiene líneas, así que no aporta nada al agrupado.

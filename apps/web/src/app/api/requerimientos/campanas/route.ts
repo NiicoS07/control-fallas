@@ -13,6 +13,7 @@ import {
   auditarRequerimiento,
   campanaSelect,
   contarEspacios,
+  estadoDeEspacioSinFila,
   parsePeriodo,
   parseVentana,
 } from '@/lib/api/requirements-command';
@@ -73,19 +74,24 @@ export async function GET(req: NextRequest) {
       campanas.map((campana) => {
         const cargadas = filasDe(campana.id, 'CARGADA');
         const filasPendientes = filasDe(campana.id, 'PENDIENTE');
-        // Una campaña cerrada ya no acepta escrituras, así que un espacio sin
-        // fila no está "pendiente": quedó fuera del semestre. Mientras sigue
-        // viva, en cambio, todo espacio sin cargar es pendiente, tenga fila o
-        // no (el PUT la crea al guardarla).
-        const cerrada = campana.estado === EstadoCampanaRequerimientos.CERRADA;
-        const noIncluidos = cerrada
-          ? Math.max(0, espaciosActuales - cargadas - filasPendientes)
-          : 0;
+        // Los espacios que no tienen fila en esta campaña. `estadoDeEspacioSinFila`
+        // decide en qué cubeta caen, con la misma regla con que la lectura los
+        // etiqueta uno por uno: en BORRADOR no hay nada que cargar todavía
+        // (`sinAbrir`), en CERRADA quedaron fuera del semestre (`noIncluidos`),
+        // y solo con la campaña ABIERTA son cargas pendientes de verdad — el
+        // PUT crea su fila al guardarlas.
+        const sinFila = Math.max(0, espaciosActuales - cargadas - filasPendientes);
+        const estadoSinFila = estadoDeEspacioSinFila(campana.estado);
+        const sinAbrir = estadoSinFila === 'SIN_ABRIR' ? sinFila : 0;
+        const noIncluidos = estadoSinFila === 'NO_INCLUIDO' ? sinFila : 0;
         return {
           ...campana,
           espacios: espaciosActuales,
           cargadas,
-          pendientes: Math.max(0, espaciosActuales - cargadas - noIncluidos),
+          // Derivada del resto, igual que en `resumenConsolidado`, para que los
+          // cuatro conteos sumen siempre `espacios`.
+          pendientes: Math.max(0, espaciosActuales - cargadas - sinAbrir - noIncluidos),
+          sinAbrir,
           noIncluidos,
         };
       }),

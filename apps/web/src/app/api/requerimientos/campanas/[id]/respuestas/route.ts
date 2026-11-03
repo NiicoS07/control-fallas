@@ -15,6 +15,7 @@ import {
   auditarRequerimiento,
   cargarRespuestasDeCampana,
   espacioDeRespuesta,
+  ESTADOS_SIN_FILA,
   type EstadoRespuestaConsolidada,
   loadCampana,
   parseEspacio,
@@ -39,8 +40,9 @@ export const dynamic = 'force-dynamic';
  * `?estado=PENDIENTE` recorta a lo que falta por cargar, que es la pregunta que
  * se hace a mitad de semestre. El filtro se aplica sobre la lista ya combinada
  * con los espacios actuales, así que alcanza también a los que todavía no
- * tienen fila; `NO_INCLUIDO` se acepta para listar lo que quedó fuera de una
- * campaña cerrada.
+ * tienen fila; `SIN_ABRIR` y `NO_INCLUIDO` se aceptan para listar los espacios
+ * de una campaña que todavía no se abrió y los que quedaron fuera de una ya
+ * cerrada.
  */
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   try {
@@ -59,10 +61,14 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     const estadosValidos: EstadoRespuestaConsolidada[] = [
       EstadoRespuestaRequerimientos.PENDIENTE,
       EstadoRespuestaRequerimientos.CARGADA,
-      'NO_INCLUIDO',
+      ...ESTADOS_SIN_FILA,
     ];
     if (estadoCrudo && !estadosValidos.includes(estadoCrudo as EstadoRespuestaConsolidada)) {
-      throw new ApiError(400, 'BAD_REQUEST', 'estado debe ser PENDIENTE, CARGADA o NO_INCLUIDO');
+      throw new ApiError(
+        400,
+        'BAD_REQUEST',
+        `estado debe ser ${estadosValidos.join(', ')}`,
+      );
     }
 
     const respuestas = await cargarRespuestasDeCampana(prisma, tenantId, campana);

@@ -526,7 +526,7 @@ test('requerimientos: el consolidado agrupa las lineas iguales de varios espacio
     const datos = (await consolidado.json()).data;
 
     assert.deepEqual(datos.resumen, {
-      espacios: 3, cargadas: 3, pendientes: 0, noIncluidos: 0, lineas: 3,
+      espacios: 3, cargadas: 3, pendientes: 0, sinAbrir: 0, noIncluidos: 0, lineas: 3,
       lineasPorTipo: { SOFTWARE: 3, HARDWARE: 0, OTRO: 0 },
     });
     assert.equal(datos.agrupado.length, 1, 'las tres lineas son el mismo pedido');
@@ -705,6 +705,104 @@ test('requerimientos: un aula creada despues de abrir aparece PENDIENTE en la le
       datosConsolidado.porEspacio.every((r: { espacio: { id: number } }) => r.espacio.id !== labA.id || true),
     );
     assert.equal(datosConsolidado.porEspacio.length, 5);
+  } finally {
+    await cleanupTenant(tenant.id);
+  }
+});
+
+test('requerimientos: una campana en BORRADOR no reporta ningun espacio pendiente', async () => {
+  const suffix = `${Date.now()}-${process.pid}-borrador`;
+  const { tenant } = await seedTenant('borrador', suffix);
+  try {
+    const admin = await createUser(tenant.id, RolUsuario.ADMIN, suffix);
+    const soporte = await createUser(tenant.id, RolUsuario.SOPORTE_TECNICO, suffix);
+
+    // Campana recien creada: 2 laboratorios + 1 aula y ni una fila de respuesta.
+    const creada = await crearCampana(jsonRequest(URL_CAMPANAS, 'POST', admin.token, { periodo: '2027-1', ...VENTANA }));
+    assert.equal(creada.status, 201);
+    const campana = (await creada.json()).data;
+    assert.equal(campana.estado, 'BORRADOR');
+    const params = { params: { id: String(campana.id) } };
+    const urlRespuestas = `${URL_CAMPANAS}/${campana.id}/respuestas`;
+    assert.equal(
+      await prisma.respuestaRequerimientos.count({ where: { tenantId: tenant.id, campanaId: campana.id } }),
+      0,
+      'abrir es lo que materializa las filas, y todavia no se abrio',
+    );
+
+    // En BORRADOR todavia no hay carga esperada: el PUT esta bloqueado, asi que
+    // reportar 3 pendientes seria acusar una falta que nadie puede resolver.
+    const esperado = { espacios: 3, cargadas: 0, pendientes: 0, sinAbrir: 3, noIncluidos: 0 };
+
+    const detalle = await verCampana(getRequest(`${URL_CAMPANAS}/${campana.id}`, soporte.token), params);
+    const resumenDetalle = (await detalle.json()).data.resumen;
+    assert.deepEqual(
+      {
+        espacios: resumenDetalle.espacios, cargadas: resumenDetalle.cargadas,
+        pendientes: resumenDetalle.pendientes, sinAbrir: resumenDetalle.sinAbrir,
+        noIncluidos: resumenDetalle.noIncluidos,
+      },
+      esperado,
+    );
+
+    const lista = await listarCampanas(getRequest(URL_CAMPANAS, soporte.token));
+    const fila = (await lista.json()).data[0];
+    assert.deepEqual(
+      {
+        espacios: fila.espacios, cargadas: fila.cargadas, pendientes: fila.pendientes,
+        sinAbrir: fila.sinAbrir, noIncluidos: fila.noIncluidos,
+      },
+      esperado,
+      'el avance de la lista cuenta con la misma regla que el detalle',
+    );
+
+    const consolidado = await verConsolidado(
+      getRequest(`${URL_CAMPANAS}/${campana.id}/consolidado`, soporte.token),
+      params,
+    );
+    const datosConsolidado = (await consolidado.json()).data;
+    assert.equal(datosConsolidado.resumen.pendientes, 0);
+    assert.equal(datosConsolidado.resumen.sinAbrir, 3);
+    assert.deepEqual(datosConsolidado.agrupado, [], 'sin lineas no hay nada que consolidar');
+    assert.ok(
+      datosConsolidado.porEspacio.every((r: { estado: string; respuestaId: number | null }) =>
+        r.estado === 'SIN_ABRIR' && r.respuestaId === null),
+      'los tres espacios salen SIN_ABRIR y sin fila',
+    );
+
+    // El filtro por estado concuerda: ningun PENDIENTE, los tres SIN_ABRIR.
+    const pendientes = await listarRespuestas(getRequest(`${urlRespuestas}?estado=PENDIENTE`, soporte.token), params);
+    assert.equal((await pendientes.json()).data.length, 0);
+    const sinAbrir = await listarRespuestas(getRequest(`${urlRespuestas}?estado=SIN_ABRIR`, soporte.token), params);
+    assert.equal((await sinAbrir.json()).data.length, 3);
+
+    // El CSV los muestra con su etiqueta, no como pendientes.
+    const csv = await verConsolidado(
+      getRequest(`${URL_CAMPANAS}/${campana.id}/consolidado?format=csv`, soporte.token),
+      params,
+    );
+    const texto = new TextDecoder().decode(new Uint8Array(await csv.arrayBuffer()));
+    assert.equal(texto.split('\r\n').filter((l) => l.includes('Campaña sin abrir')).length, 3, texto);
+
+    // Al abrir, los mismos tres espacios pasan a PENDIENTE de verdad.
+    const abierta = await abrirCampana(
+      jsonRequest(`${URL_CAMPANAS}/${campana.id}/abrir`, 'POST', admin.token, { version: campana.version }),
+      params,
+    );
+    assert.equal(abierta.status, 200);
+
+    const trasAbrir = await verCampana(getRequest(`${URL_CAMPANAS}/${campana.id}`, soporte.token), params);
+    const resumenTrasAbrir = (await trasAbrir.json()).data.resumen;
+    assert.deepEqual(
+      {
+        espacios: resumenTrasAbrir.espacios, cargadas: resumenTrasAbrir.cargadas,
+        pendientes: resumenTrasAbrir.pendientes, sinAbrir: resumenTrasAbrir.sinAbrir,
+        noIncluidos: resumenTrasAbrir.noIncluidos,
+      },
+      { espacios: 3, cargadas: 0, pendientes: 3, sinAbrir: 0, noIncluidos: 0 },
+    );
+    const trasAbrirLista = await listarCampanas(getRequest(URL_CAMPANAS, soporte.token));
+    assert.equal((await trasAbrirLista.json()).data[0].pendientes, 3);
   } finally {
     await cleanupTenant(tenant.id);
   }

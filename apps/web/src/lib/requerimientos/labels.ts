@@ -30,12 +30,18 @@ export const ESTADO_RESPUESTA_LABEL: Record<EstadoRespuesta, string> = {
 };
 
 /**
- * Lo mismo más `NO_INCLUIDO`, el estado sintético que usa el consolidado para
- * un espacio que no formó parte de una campaña ya cerrada (se creó después).
- * No existe en la base: ver `EstadoRespuestaConsolidada`.
+ * Lo mismo más los dos estados sintéticos que usa el consolidado para un
+ * espacio sin fila: `SIN_ABRIR` cuando la campaña sigue en BORRADOR (no hay
+ * nada que cargar todavía) y `NO_INCLUIDO` cuando ya está CERRADA (el espacio
+ * no formó parte de ese semestre). Ninguno existe en la base: ver
+ * `EstadoRespuestaConsolidada`.
  */
-export const ESTADO_RESPUESTA_CONSOLIDADA_LABEL: Record<EstadoRespuesta | 'NO_INCLUIDO', string> = {
+export const ESTADO_RESPUESTA_CONSOLIDADA_LABEL: Record<
+  EstadoRespuesta | 'SIN_ABRIR' | 'NO_INCLUIDO',
+  string
+> = {
   ...ESTADO_RESPUESTA_LABEL,
+  SIN_ABRIR: 'Campaña sin abrir',
   NO_INCLUIDO: 'No incluido',
 };
 
