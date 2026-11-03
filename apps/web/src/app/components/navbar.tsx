@@ -27,7 +27,8 @@ import {
   Tags,
   Columns3,
   Mail,
-  FileText
+  FileText,
+  ClipboardList
 } from "lucide-react";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useBranding } from "@/contexts/BrandingContext";
@@ -65,6 +66,13 @@ export default function Navbar() {
   const puedeVerMantenciones =
     Boolean(session?.user) && ["ADMIN", "SOPORTE_TECNICO"].includes((session?.user as any)?.rol);
   const isMantencionesActive = () => pathname?.startsWith("/mantenciones");
+
+  // Requerimientos semestrales: mismos roles que mantenciones, nombrado aparte
+  // porque es una regla del dominio (el docente no tiene acceso al módulo) y
+  // no una coincidencia con mantenciones.
+  const puedeVerRequerimientos =
+    Boolean(session?.user) && ["ADMIN", "SOPORTE_TECNICO"].includes((session?.user as any)?.rol);
+  const isRequerimientosActive = () => pathname?.startsWith("/requerimientos");
 
   return (
     <>
@@ -432,6 +440,21 @@ export default function Navbar() {
                 </li>
               )}
 
+              {/* Requerimientos semestrales (soporte y admin) */}
+              {puedeVerRequerimientos && (
+                <li>
+                  <a
+                    href="/requerimientos"
+                    className={`flex items-center gap-1.5 py-2 px-3 text-[var(--theme-navbar-text)] rounded md:p-0 hover:text-gray-200 transition-colors ${
+                      isRequerimientosActive() ? "font-semibold" : ""
+                    }`}
+                  >
+                    <ClipboardList className="w-4 h-4" />
+                    Requerimientos
+                  </a>
+                </li>
+              )}
+
               {/* Administración (solo ADMIN) */}
               {session?.user && (session.user as any).rol === "ADMIN" && (
                 <li className="relative">
@@ -771,6 +794,20 @@ export default function Navbar() {
                     </li>
                   </ul>
                 </div>
+              </li>
+            )}
+
+            {puedeVerRequerimientos && (
+              <li>
+                <a
+                  href="/requerimientos"
+                  className={`flex items-center gap-2 py-2.5 px-3 rounded-lg transition-colors ${
+                    isActive('/requerimientos') ? 'bg-[var(--theme-navbar-active)]/90' : 'hover:bg-[var(--brand-accent)]/80'
+                  }`}
+                >
+                  <ClipboardList className="w-4 h-4" />
+                  Requerimientos
+                </a>
               </li>
             )}
 
