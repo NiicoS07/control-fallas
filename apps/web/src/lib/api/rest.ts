@@ -86,6 +86,14 @@ export type ErrorCode =
   // TICKET_CLOSED, tiene su propio codigo para que el cliente lo muestre como
   // "la campana esta cerrada" y no como un error que convenga reintentar.
   | 'REQUIREMENT_CAMPAIGN_NOT_OPEN'
+  // DELETE de un laboratorio o un aula que todavia tiene historial colgando.
+  // Aditivos sobre CONFLICT igual que EQUIPO_CON_TICKET_ACTIVO: las FK de
+  // RespuestaRequerimientos y RegistroMantencion son RESTRICT a proposito (se
+  // preserva el historico en vez de borrarlo en cascada), asi que el borrado se
+  // rechaza con un mensaje que dice QUE lo esta bloqueando en vez del 500 crudo
+  // de la FK. `details` trae cuantas filas hay de cada tipo.
+  | 'ESPACIO_CON_REQUERIMIENTOS'
+  | 'ESPACIO_CON_MANTENCIONES'
   | 'INTERNAL_ERROR';
 
 export class ApiError extends Error {
