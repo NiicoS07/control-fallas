@@ -11,6 +11,72 @@ import {
 import { requireTenant } from '@/lib/auth/authorize';
 import { authenticateRequest } from '@/lib/auth/session';
 
+/** Dónde está un equipo en el plano de su espacio: la etiqueta del puesto si la tiene, y si no la fila y el puesto contando desde 1 (como los lee una persona). */
+function posicionEnLayout(layoutJson: unknown, equipoId: number): string | null {
+  if (!Array.isArray(layoutJson)) return null;
+  for (const row of layoutJson) {
+    if (!Array.isArray(row)) continue;
+    for (const slot of row) {
+      if (!slot || typeof slot !== 'object') continue;
+      const celda = slot as Record<string, unknown>;
+      if (Number(celda.equipoId) !== equipoId) continue;
+      const label = typeof celda.label === 'string' ? celda.label.trim() : '';
+      if (label) return label;
+      const x = Number(celda.x);
+      const y = Number(celda.y);
+      if (Number.isInteger(x) && Number.isInteger(y)) return `Fila ${y + 1}, puesto ${x + 1}`;
+      return null;
+    }
+  }
+  return null;
+}
+
+/**
+ * El código escaneado no pertenece a ningún equipo de este ticket. Dos casos
+ * distintos para el técnico que está en la sala con el equipo delante:
+ *
+ * - El código SÍ es de un equipo de su institución, pero de otro espacio o de
+ *   otro ticket: el 404 lo dice en `details.equipo` (id, tipo, ubicación y
+ *   posición), que es lo que la app convierte en "Ese es <tipo> de
+ *   <ubicación>, no está en este ticket".
+ * - El código no existe en su institución: el mensaje lo dice y no hay
+ *   `details`. La búsqueda va acotada por `tenantId`, así que un equipo de
+ *   OTRA institución cae exactamente acá -- indistinguible de un código
+ *   inexistente, que es justo lo que corresponde: nada de otra institución
+ *   sale en esta respuesta, ni su existencia.
+ *
+ * Sigue siendo un 404 `NOT_FOUND` (no un código de error nuevo): un cliente
+ * que no lea `details` ve el mismo 404 de siempre.
+ */
+async function codigoFueraDelTicket(
+  tx: { equipo: { findFirst: (args: any) => Promise<any> } },
+  tenantId: string,
+  codigoQR: string,
+): Promise<ApiError> {
+  const equipo = await tx.equipo.findFirst({
+    where: { tenantId, codigoQR },
+    select: {
+      id: true,
+      tipo: { select: { nombre: true } },
+      laboratorio: { select: { id: true, nombre: true, layoutJson: true } },
+      aula: { select: { id: true, nombre: true, layoutJson: true } },
+    },
+  });
+  if (!equipo) {
+    return new ApiError(404, 'NOT_FOUND', 'Ese codigo no corresponde a ningun equipo de la institucion');
+  }
+  const espacio = equipo.laboratorio ?? equipo.aula;
+  return new ApiError(404, 'NOT_FOUND', 'El equipo de ese codigo no esta en este ticket', {
+    equipo: {
+      id: equipo.id,
+      tipo: equipo.tipo?.nombre ?? null,
+      laboratorio: equipo.laboratorio ? { id: equipo.laboratorio.id, nombre: equipo.laboratorio.nombre } : null,
+      aula: equipo.aula ? { id: equipo.aula.id, nombre: equipo.aula.nombre } : null,
+      posicion: espacio ? posicionEnLayout(espacio.layoutJson, equipo.id) : null,
+    },
+  });
+}
+
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   try {
     const principal = await authenticateRequest(req);
@@ -27,7 +93,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
           throw new ApiError(409, 'CONFLICT', 'Una solicitud no se repara: marca el resultado de cada equipo');
         }
         const item = await tx.ticketEquipoItem.findFirst({ where: { tenantId, ticketId, equipo: { codigoQR: body.qrCode } }, include: { equipo: true } });
-        if (!item) throw new ApiError(404, 'NOT_FOUND', 'Equipo del ticket no encontrado');
+        if (!item) throw await codigoFueraDelTicket(tx, tenantId, body.qrCode);
         if (ticket.estado !== 'PENDIENTE' || item.estado !== 'PENDIENTE' || item.equipo.estadoTecnico !== 'FALLA_REPORTADA') {
           throw new ApiError(409, 'CONFLICT', 'El ticket o equipo no admite iniciar reparacion');
         }
