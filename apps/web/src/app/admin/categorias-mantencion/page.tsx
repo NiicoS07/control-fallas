@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { CheckCircle, Edit2, Loader2, Plus, RefreshCcw, Trash2, XCircle } from "lucide-react";
+import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { toast } from "sonner";
 import { apiFetch } from "@/lib/api/client";
 
@@ -16,6 +17,61 @@ type Categoria = {
 const inputClass =
   "w-full rounded-xl border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 outline-none transition focus:border-[var(--brand-primary)] focus:ring-2 focus:ring-[var(--brand-primary)]/30 dark:border-zinc-600 dark:bg-zinc-800 dark:text-white";
 
+/**
+ * Modal sobre toda la ventana. Va por un portal (Radix Dialog, como
+ * `TicketDetalleModal`): el `<div fixed>` anterior vivía dentro del contenedor
+ * de la página y su capa oscura no cubría la franja superior. Además cierra
+ * con Esc, atrapa el foco y lo devuelve al botón que lo abrió.
+ */
+function ModalShell({
+  open,
+  onClose,
+  title,
+  description,
+  bloqueado = false,
+  maxWidth = "max-w-lg",
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  description: string;
+  bloqueado?: boolean;
+  maxWidth?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <DialogPrimitive.Root
+      open={open}
+      onOpenChange={(siguiente) => {
+        // Mientras se guarda no se cierra: dejaría la mutación sin quien la reporte.
+        if (!siguiente && !bloqueado) onClose();
+      }}
+    >
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/40" />
+        <DialogPrimitive.Content
+          className={`fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[calc(100%-2rem)] ${maxWidth} -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl bg-white shadow-lg dark:bg-zinc-800`}
+          onEscapeKeyDown={(evento) => {
+            if (bloqueado) evento.preventDefault();
+          }}
+          onPointerDownOutside={(evento) => {
+            if (bloqueado) evento.preventDefault();
+          }}
+        >
+          <div className="border-b border-gray-200 px-5 py-4 dark:border-zinc-700">
+            <DialogPrimitive.Title className="text-lg font-semibold text-gray-900 dark:text-white">
+              {title}
+            </DialogPrimitive.Title>
+            <DialogPrimitive.Description className="sr-only">{description}</DialogPrimitive.Description>
+          </div>
+          {children}
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
+  );
+}
+
 export default function CategoriasMantencionPage() {
   const [categorias, setCategorias] = useState<Categoria[]>([]);
   const [cargando, setCargando] = useState(true);
@@ -27,6 +83,7 @@ export default function CategoriasMantencionPage() {
   const [nombre, setNombre] = useState("");
   const [descripcion, setDescripcion] = useState("");
   const [borrando, setBorrando] = useState<Categoria | null>(null);
+  const [viendo, setViendo] = useState<Categoria | null>(null);
 
   const cargar = useCallback(async () => {
     setCargando(true);
@@ -188,11 +245,16 @@ export default function CategoriasMantencionPage() {
                   }`}
                 >
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="min-w-0 flex-1">
-                      <div className="mb-1 flex items-center gap-2">
-                        <h3 className="text-base font-semibold text-gray-900 dark:text-white">
+                    <button
+                      type="button"
+                      onClick={() => setViendo(categoria)}
+                      className="min-w-0 flex-1 rounded-lg text-left outline-none transition focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]/40"
+                      aria-label={`Ver detalle de ${categoria.nombre}`}
+                    >
+                      <span className="mb-1 flex items-center gap-2">
+                        <span className="text-base font-semibold text-gray-900 dark:text-white">
                           {categoria.nombre}
-                        </h3>
+                        </span>
                         <span title={categoria.activo ? "Activa" : "Inactiva"}>
                           {categoria.activo ? (
                             <CheckCircle className="h-4 w-4 text-green-600 dark:text-green-400" />
@@ -200,16 +262,16 @@ export default function CategoriasMantencionPage() {
                             <XCircle className="h-4 w-4 text-gray-400" />
                           )}
                         </span>
-                      </div>
+                      </span>
                       {categoria.descripcion && (
-                        <p className="text-sm text-gray-600 dark:text-gray-400">{categoria.descripcion}</p>
+                        <span className="line-clamp-2 block text-sm text-gray-600 dark:text-gray-400">{categoria.descripcion}</span>
                       )}
                       {Boolean(categoria._count?.registros) && (
-                        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                        <span className="mt-1 block text-xs text-gray-500 dark:text-gray-400">
                           {categoria._count!.registros} mantención(es) registradas
-                        </p>
+                        </span>
                       )}
-                    </div>
+                    </button>
 
                     <div className="flex shrink-0 flex-wrap gap-2">
                       <button
@@ -251,77 +313,135 @@ export default function CategoriasMantencionPage() {
         </section>
       )}
 
-      {modalAbierto && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" role="dialog" aria-modal="true">
-          <form onSubmit={guardar} className="w-full max-w-lg rounded-xl bg-white shadow-lg dark:bg-zinc-800">
-            <div className="border-b border-gray-200 px-5 py-4 dark:border-zinc-700">
-              <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
-                {editando ? "Editar categoría" : "Nueva categoría"}
-              </h3>
+      <ModalShell
+        open={modalAbierto}
+        onClose={() => setModalAbierto(false)}
+        title={editando ? "Editar categoría" : "Nueva categoría"}
+        description="Nombre y descripción de la categoría de mantención."
+        bloqueado={guardando}
+      >
+        <form onSubmit={guardar}>
+          <div className="space-y-4 px-5 py-4">
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300" htmlFor="nombre">
+                Nombre <span className="text-red-600 dark:text-red-400">*</span>
+              </label>
+              <input
+                id="nombre"
+                type="text"
+                className={inputClass}
+                value={nombre}
+                onChange={(event) => setNombre(event.target.value)}
+                placeholder="Ej: Software faltante"
+                maxLength={60}
+                autoFocus
+                required
+              />
             </div>
+            <div>
+              <label
+                className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300"
+                htmlFor="descripcion"
+              >
+                Descripción (opcional)
+              </label>
+              <textarea
+                id="descripcion"
+                className={`${inputClass} resize-none`}
+                rows={3}
+                maxLength={200}
+                value={descripcion}
+                onChange={(event) => setDescripcion(event.target.value)}
+                placeholder="Para qué sirve esta categoría..."
+              />
+            </div>
+          </div>
+          <div className="flex items-center justify-end gap-2 border-t border-gray-200 px-5 py-4 dark:border-zinc-700">
+            <button
+              type="button"
+              onClick={() => setModalAbierto(false)}
+              disabled={guardando}
+              className="btn-secondary h-9 rounded-xl px-4 text-sm"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={guardando || !nombre.trim()}
+              className="inline-flex h-9 items-center gap-2 rounded-xl bg-[var(--theme-button-primary-bg)] px-4 text-sm font-medium text-[var(--theme-button-primary-text)] transition hover:bg-[var(--theme-button-primary-hover-bg)] disabled:opacity-50"
+            >
+              {guardando && <Loader2 className="h-4 w-4 animate-spin" />}
+              {guardando ? "Guardando..." : editando ? "Guardar cambios" : "Crear"}
+            </button>
+          </div>
+        </form>
+      </ModalShell>
+
+      <ModalShell
+        open={viendo !== null}
+        onClose={() => setViendo(null)}
+        title={viendo?.nombre ?? "Categoría"}
+        description="Detalle de la categoría de mantención."
+      >
+        {viendo && (
+          <>
             <div className="space-y-4 px-5 py-4">
-              <div>
-                <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300" htmlFor="nombre">
-                  Nombre <span className="text-red-600 dark:text-red-400">*</span>
-                </label>
-                <input
-                  id="nombre"
-                  type="text"
-                  className={inputClass}
-                  value={nombre}
-                  onChange={(event) => setNombre(event.target.value)}
-                  placeholder="Ej: Software faltante"
-                  maxLength={60}
-                  autoFocus
-                  required
-                />
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
+                    viendo.activo
+                      ? "bg-green-100 text-green-800 dark:bg-green-500/20 dark:text-green-200"
+                      : "bg-gray-100 text-gray-700 dark:bg-zinc-700 dark:text-gray-200"
+                  }`}
+                >
+                  {viendo.activo ? <CheckCircle className="h-3.5 w-3.5" /> : <XCircle className="h-3.5 w-3.5" />}
+                  {viendo.activo ? "Activa" : "Inactiva"}
+                </span>
+                <span className="text-xs text-gray-500 dark:text-gray-400">
+                  {viendo._count?.registros
+                    ? `${viendo._count.registros} mantención(es) registradas`
+                    : "Sin mantenciones registradas"}
+                </span>
               </div>
               <div>
-                <label
-                  className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                  htmlFor="descripcion"
-                >
-                  Descripción (opcional)
-                </label>
-                <textarea
-                  id="descripcion"
-                  className={`${inputClass} resize-none`}
-                  rows={3}
-                  maxLength={200}
-                  value={descripcion}
-                  onChange={(event) => setDescripcion(event.target.value)}
-                  placeholder="Para qué sirve esta categoría..."
-                />
+                <h4 className="mb-1 text-sm font-medium text-gray-700 dark:text-gray-300">Descripción</h4>
+                <p className="whitespace-pre-wrap break-words text-sm text-gray-700 dark:text-gray-300">
+                  {viendo.descripcion?.trim() || (
+                    <span className="text-gray-500 dark:text-gray-400">Esta categoría no tiene descripción.</span>
+                  )}
+                </p>
               </div>
             </div>
             <div className="flex items-center justify-end gap-2 border-t border-gray-200 px-5 py-4 dark:border-zinc-700">
+              <button type="button" onClick={() => setViendo(null)} className="btn-secondary h-9 rounded-xl px-4 text-sm">
+                Cerrar
+              </button>
               <button
                 type="button"
-                onClick={() => setModalAbierto(false)}
-                disabled={guardando}
-                className="btn-secondary h-9 rounded-xl px-4 text-sm"
+                onClick={() => {
+                  const categoria = viendo;
+                  setViendo(null);
+                  abrirEditar(categoria);
+                }}
+                className="inline-flex h-9 items-center gap-2 rounded-xl bg-[var(--theme-button-primary-bg)] px-4 text-sm font-medium text-[var(--theme-button-primary-text)] transition hover:bg-[var(--theme-button-primary-hover-bg)]"
               >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                disabled={guardando || !nombre.trim()}
-                className="inline-flex h-9 items-center gap-2 rounded-xl bg-[var(--theme-button-primary-bg)] px-4 text-sm font-medium text-[var(--theme-button-primary-text)] transition hover:bg-[var(--theme-button-primary-hover-bg)] disabled:opacity-50"
-              >
-                {guardando && <Loader2 className="h-4 w-4 animate-spin" />}
-                {guardando ? "Guardando..." : editando ? "Guardar cambios" : "Crear"}
+                <Edit2 className="h-4 w-4" />
+                Editar
               </button>
             </div>
-          </form>
-        </div>
-      )}
+          </>
+        )}
+      </ModalShell>
 
-      {borrando && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" role="dialog" aria-modal="true">
-          <div className="w-full max-w-md rounded-xl bg-white shadow-lg dark:bg-zinc-800">
-            <div className="border-b border-gray-200 px-5 py-4 dark:border-zinc-700">
-              <h3 className="text-lg font-semibold text-gray-900 dark:text-white">Eliminar categoría</h3>
-            </div>
+      <ModalShell
+        open={borrando !== null}
+        onClose={() => setBorrando(null)}
+        title="Eliminar categoría"
+        description="Confirmación para eliminar la categoría de mantención."
+        maxWidth="max-w-md"
+      >
+        {borrando && (
+          <>
             <div className="px-5 py-4 text-sm text-gray-700 dark:text-gray-300">
               ¿Seguro que quieres eliminar <b>{borrando.nombre}</b>? No se puede deshacer.
             </div>
@@ -336,9 +456,9 @@ export default function CategoriasMantencionPage() {
                 Sí, eliminar
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </ModalShell>
     </div>
   );
 }
