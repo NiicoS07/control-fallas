@@ -14,11 +14,32 @@ import '../tickets/solicitud_ejecucion.dart' as reglas;
 /// la tarjeta queda en gris neutro.
 class SolicitudEquipos extends StatelessWidget {
   final String ticketId;
+
+  /// Ya ordenados por el detalle (`ordenarEquiposSolicitud`): con falla,
+  /// pendientes, omitidos y aplicados.
   final List<TicketEquipmentItem> items;
   final bool alcanceEspacioCompleto;
   final String ubicacion;
   final bool puedeEjecutar;
   final VoidCallback onCambiado;
+
+  /// Por qué no hay botones, cuando no los hay (ver `solicitud_ejecucion.dart`).
+  final reglas.MotivoSolicitud motivo;
+  final String? asignadoANombre;
+  final String estado;
+  final String? userRol;
+
+  /// Tomar el ticket desde el aviso, cuando está sin asignar.
+  final VoidCallback? onTomar;
+
+  /// Dónde está cada equipo en el plano, si el espacio tiene uno.
+  final String? Function(int equipoId)? posicionDe;
+
+  /// Puente con el plano: el equipo seleccionado, su clave para desplazar la
+  /// lista hasta él, y qué hacer al tocar su tarjeta.
+  final int? seleccionado;
+  final GlobalKey Function(int itemId)? claveDe;
+  final void Function(int equipoId)? onSeleccionar;
 
   const SolicitudEquipos({
     super.key,
@@ -28,6 +49,15 @@ class SolicitudEquipos extends StatelessWidget {
     required this.ubicacion,
     required this.puedeEjecutar,
     required this.onCambiado,
+    this.motivo = reglas.MotivoSolicitud.ninguno,
+    this.asignadoANombre,
+    this.estado = 'PENDIENTE',
+    this.userRol,
+    this.onTomar,
+    this.posicionDe,
+    this.seleccionado,
+    this.claveDe,
+    this.onSeleccionar,
   });
 
   @override
@@ -57,7 +87,10 @@ class SolicitudEquipos extends StatelessWidget {
                 ),
                 if (alcanceEspacioCompleto)
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: palette.secondary,
                       borderRadius: BorderRadius.circular(12),
@@ -65,19 +98,94 @@ class SolicitudEquipos extends StatelessWidget {
                     ),
                     child: Text(
                       '$ubicacion completo',
-                      style: TextStyle(color: palette.mutedForeground, fontSize: 11),
+                      style: TextStyle(
+                        color: palette.mutedForeground,
+                        fontSize: 11,
+                      ),
                     ),
                   ),
               ],
             ),
+            // Por qué no hay botones. Sin esto la pantalla se veía muerta:
+            // ni acciones por equipo, ni cierre, ni explicación.
+            if (motivo != reglas.MotivoSolicitud.ninguno) ...[
+              const SizedBox(height: 4),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: palette.secondary,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: palette.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.info_outline,
+                          size: 16,
+                          color: palette.mutedForeground,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            reglas.textoMotivoSolicitud(
+                              motivo,
+                              asignadoANombre: asignadoANombre,
+                              estado: estado,
+                            ),
+                            style: TextStyle(
+                              color: palette.mutedForeground,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (onTomar != null &&
+                        reglas.muestraTomarSolicitud(
+                          motivo: motivo,
+                          userRol: userRol,
+                        )) ...[
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton.icon(
+                          onPressed: onTomar,
+                          icon: const Icon(Icons.add_task, size: 18),
+                          label: const Text('Tomar ticket'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: palette.chart2,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             ...items.map(
               (item) => Padding(
+                key: claveDe?.call(item.id),
                 padding: const EdgeInsets.only(bottom: 10),
                 child: _SolicitudEquipoItem(
                   ticketId: ticketId,
                   item: item,
                   puedeEjecutar: puedeEjecutar,
+                  posicion: posicionDe?.call(item.equipoId),
+                  seleccionado: seleccionado == item.equipoId,
+                  onSeleccionar: onSeleccionar == null
+                      ? null
+                      : () => onSeleccionar!(item.equipoId),
                   onCambiado: onCambiado,
                 ),
               ),
@@ -103,9 +211,11 @@ Color _resultadoColor(AppColorPalette palette, String? resultado) {
 }
 
 String _nombreEquipo(TicketEquipmentItem item) {
-  final partes = [item.equipo?.tipo, item.equipo?.marca, item.equipo?.modelo]
-      .where((e) => e != null && e.isNotEmpty)
-      .toList();
+  final partes = [
+    item.equipo?.tipo,
+    item.equipo?.marca,
+    item.equipo?.modelo,
+  ].where((e) => e != null && e.isNotEmpty).toList();
   return partes.isNotEmpty ? partes.join(' ') : 'Equipo #${item.equipoId}';
 }
 
@@ -114,12 +224,18 @@ class _SolicitudEquipoItem extends StatefulWidget {
   final TicketEquipmentItem item;
   final bool puedeEjecutar;
   final VoidCallback onCambiado;
+  final String? posicion;
+  final bool seleccionado;
+  final VoidCallback? onSeleccionar;
 
   const _SolicitudEquipoItem({
     required this.ticketId,
     required this.item,
     required this.puedeEjecutar,
     required this.onCambiado,
+    this.posicion,
+    this.seleccionado = false,
+    this.onSeleccionar,
   });
 
   @override
@@ -167,7 +283,9 @@ class _SolicitudEquipoItemState extends State<_SolicitudEquipoItem> {
 
     if (accion is reglas.AccionAbrirFalla) {
       if (texto.isEmpty) {
-        setState(() => _error = 'Describe la falla que encontraste en el equipo');
+        setState(
+          () => _error = 'Describe la falla que encontraste en el equipo',
+        );
         return;
       }
       setState(() {
@@ -175,7 +293,10 @@ class _SolicitudEquipoItemState extends State<_SolicitudEquipoItem> {
         _error = null;
       });
       try {
-        await _apiService.abrirFallaEnlazada(widget.item.id, descripcion: texto);
+        await _apiService.abrirFallaEnlazada(
+          widget.item.id,
+          descripcion: texto,
+        );
         if (!mounted) return;
         setState(() => _accionAbierta = null);
         widget.onCambiado();
@@ -201,7 +322,11 @@ class _SolicitudEquipoItemState extends State<_SolicitudEquipoItem> {
       _error = null;
     });
     try {
-      await _apiService.marcarResultadoItem(widget.item.id, resultado: resultadoNuevo, detalle: texto);
+      await _apiService.marcarResultadoItem(
+        widget.item.id,
+        resultado: resultadoNuevo,
+        detalle: texto,
+      );
       if (!mounted) return;
       setState(() => _accionAbierta = null);
       widget.onCambiado();
@@ -228,177 +353,284 @@ class _SolicitudEquipoItemState extends State<_SolicitudEquipoItem> {
         : const <reglas.AccionItemSolicitud>[];
     final color = _resultadoColor(palette, resultado);
 
-    return Container(
-      decoration: BoxDecoration(
-        color: palette.card,
-        borderRadius: BorderRadius.circular(12),
-        border: Border(
-          left: BorderSide(color: color, width: 4),
-          top: BorderSide(color: palette.border),
-          right: BorderSide(color: palette.border),
-          bottom: BorderSide(color: palette.border),
+    // La barra de color del resultado va como hijo clipado, no como
+    // `Border(left: ...)`: un borde de colores distintos con `borderRadius`
+    // revienta al pintar ("A borderRadius can only be given on borders with
+    // uniform colors") y la tarjeta entera desaparecía.
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        decoration: BoxDecoration(
+          color: palette.card,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: widget.seleccionado ? palette.primary : palette.border,
+            width: widget.seleccionado ? 2 : 1,
+          ),
         ),
-      ),
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              Container(width: 4, color: color),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _nombreEquipo(item),
-                      style: TextStyle(
-                        color: palette.foreground,
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    if (item.equipo?.codigoQR != null)
-                      Text(
-                        item.equipo!.codigoQR!,
-                        style: TextStyle(
-                          color: palette.mutedForeground,
-                          fontSize: 11,
-                          fontFamily: 'monospace',
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Tocar la ficha la selecciona, igual que tocar su puesto en el plano.
+                      InkWell(
+                        onTap: widget.onSeleccionar,
+                        borderRadius: BorderRadius.circular(8),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    _nombreEquipo(item),
+                                    style: TextStyle(
+                                      color: palette.foreground,
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  if (widget.posicion != null)
+                                    Row(
+                                      children: [
+                                        Icon(
+                                          Icons.place_outlined,
+                                          size: 12,
+                                          color: palette.mutedForeground,
+                                        ),
+                                        const SizedBox(width: 3),
+                                        Flexible(
+                                          child: Text(
+                                            widget.posicion!,
+                                            style: TextStyle(
+                                              color: palette.mutedForeground,
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w500,
+                                            ),
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  if (item.equipo?.codigoQR != null)
+                                    Text(
+                                      item.equipo!.codigoQR!,
+                                      style: TextStyle(
+                                        color: palette.mutedForeground,
+                                        fontSize: 11,
+                                        fontFamily: 'monospace',
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: color,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                reglas.resultadoLabel(resultado),
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                  ],
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(6)),
-                child: Text(
-                  reglas.resultadoLabel(resultado),
-                  style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+
+                      if (item.detalle != null &&
+                          item.detalle!.isNotEmpty &&
+                          _accionAbierta == null) ...[
+                        const SizedBox(height: 8),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: palette.secondary,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            item.detalle!,
+                            style: TextStyle(
+                              color: palette.mutedForeground,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      ],
+
+                      if (fallaAbierta != null) ...[
+                        const SizedBox(height: 8),
+                        if (widget.puedeEjecutar)
+                          Text(
+                            'Este equipo tiene una falla abierta; ciérrala o resuélvela para continuar.',
+                            style: TextStyle(
+                              color: palette.mutedForeground,
+                              fontSize: 12,
+                            ),
+                          ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Ver falla enlazada #${fallaAbierta.id}',
+                          style: TextStyle(
+                            color: palette.primary,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            decoration: TextDecoration.underline,
+                          ),
+                        ),
+                      ],
+
+                      if (widget.puedeEjecutar &&
+                          acciones.isNotEmpty &&
+                          _accionAbierta == null) ...[
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: acciones.map((accion) {
+                            return OutlinedButton(
+                              onPressed: () => _abrir(accion),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: palette.foreground,
+                                side: BorderSide(color: palette.border),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 6,
+                                ),
+                                minimumSize: const Size(0, 32),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                              ),
+                              child: Text(
+                                accion.etiqueta,
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                      ],
+
+                      if (_accionAbierta != null) ...[
+                        const SizedBox(height: 10),
+                        Text(
+                          _accionAbierta is reglas.AccionAbrirFalla
+                              ? 'Describe la falla que encontraste'
+                              : reglas.exigeDetalle(
+                                  (_accionAbierta as reglas.AccionResultado)
+                                      .resultado,
+                                )
+                              ? 'Detalle (obligatorio): ${(_accionAbierta as reglas.AccionResultado).resultado == 'CON_FALLA' ? 'el síntoma' : 'por qué se omite'}'
+                              : 'Detalle (opcional): versión o método que usaste',
+                          style: TextStyle(
+                            color: palette.mutedForeground,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        TextField(
+                          controller: _textoController,
+                          maxLines: 2,
+                          maxLength: 1000,
+                          enabled: !_guardando,
+                          style: TextStyle(
+                            color: palette.foreground,
+                            fontSize: 13,
+                          ),
+                          decoration: InputDecoration(
+                            filled: true,
+                            fillColor: palette.secondary,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: BorderSide(color: palette.border),
+                            ),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 8,
+                            ),
+                          ),
+                        ),
+                        if (_error != null) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            _error!,
+                            style: TextStyle(
+                              color: palette.destructive,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            ElevatedButton(
+                              onPressed: _guardando ? null : _confirmar,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: palette.primary,
+                                foregroundColor: palette.primaryForeground,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 8,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                              ),
+                              child: _guardando
+                                  ? SizedBox(
+                                      width: 14,
+                                      height: 14,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        valueColor: AlwaysStoppedAnimation(
+                                          palette.primaryForeground,
+                                        ),
+                                      ),
+                                    )
+                                  : Text(
+                                      _accionAbierta is reglas.AccionAbrirFalla
+                                          ? 'Abrir falla'
+                                          : 'Guardar',
+                                    ),
+                            ),
+                            const SizedBox(width: 8),
+                            TextButton(
+                              onPressed: _guardando ? null : _cancelar,
+                              child: Text(
+                                'Cancelar',
+                                style: TextStyle(
+                                  color: palette.mutedForeground,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
               ),
             ],
           ),
-
-          if (item.detalle != null && item.detalle!.isNotEmpty && _accionAbierta == null) ...[
-            const SizedBox(height: 8),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: palette.secondary,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Text(
-                item.detalle!,
-                style: TextStyle(color: palette.mutedForeground, fontSize: 12),
-              ),
-            ),
-          ],
-
-          if (fallaAbierta != null) ...[
-            const SizedBox(height: 8),
-            if (widget.puedeEjecutar)
-              Text(
-                'Este equipo tiene una falla abierta; ciérrala o resuélvela para continuar.',
-                style: TextStyle(color: palette.mutedForeground, fontSize: 12),
-              ),
-            const SizedBox(height: 4),
-            Text(
-              'Ver falla enlazada #${fallaAbierta.id}',
-              style: TextStyle(
-                color: palette.primary,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                decoration: TextDecoration.underline,
-              ),
-            ),
-          ],
-
-          if (widget.puedeEjecutar && acciones.isNotEmpty && _accionAbierta == null) ...[
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: acciones.map((accion) {
-                return OutlinedButton(
-                  onPressed: () => _abrir(accion),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: palette.foreground,
-                    side: BorderSide(color: palette.border),
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    minimumSize: const Size(0, 32),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  ),
-                  child: Text(accion.etiqueta, style: const TextStyle(fontSize: 12)),
-                );
-              }).toList(),
-            ),
-          ],
-
-          if (_accionAbierta != null) ...[
-            const SizedBox(height: 10),
-            Text(
-              _accionAbierta is reglas.AccionAbrirFalla
-                  ? 'Describe la falla que encontraste'
-                  : reglas.exigeDetalle((_accionAbierta as reglas.AccionResultado).resultado)
-                      ? 'Detalle (obligatorio): ${(_accionAbierta as reglas.AccionResultado).resultado == 'CON_FALLA' ? 'el síntoma' : 'por qué se omite'}'
-                      : 'Detalle (opcional): versión o método que usaste',
-              style: TextStyle(color: palette.mutedForeground, fontSize: 12, fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 6),
-            TextField(
-              controller: _textoController,
-              maxLines: 2,
-              maxLength: 1000,
-              enabled: !_guardando,
-              style: TextStyle(color: palette.foreground, fontSize: 13),
-              decoration: InputDecoration(
-                filled: true,
-                fillColor: palette.secondary,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: BorderSide(color: palette.border),
-                ),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              ),
-            ),
-            if (_error != null) ...[
-              const SizedBox(height: 6),
-              Text(_error!, style: TextStyle(color: palette.destructive, fontSize: 12)),
-            ],
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                ElevatedButton(
-                  onPressed: _guardando ? null : _confirmar,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: palette.primary,
-                    foregroundColor: palette.primaryForeground,
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  ),
-                  child: _guardando
-                      ? SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            valueColor: AlwaysStoppedAnimation(palette.primaryForeground),
-                          ),
-                        )
-                      : Text(_accionAbierta is reglas.AccionAbrirFalla ? 'Abrir falla' : 'Guardar'),
-                ),
-                const SizedBox(width: 8),
-                TextButton(
-                  onPressed: _guardando ? null : _cancelar,
-                  child: Text('Cancelar', style: TextStyle(color: palette.mutedForeground)),
-                ),
-              ],
-            ),
-          ],
-        ],
+        ),
       ),
     );
   }

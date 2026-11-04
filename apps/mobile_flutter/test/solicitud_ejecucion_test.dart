@@ -231,4 +231,105 @@ void main() {
       );
     });
   });
+
+  group('motivoSolicitud', () {
+    MotivoSolicitud motivo({
+      String? userId = 'u1',
+      String? userRol = 'SOPORTE_TECNICO',
+      String? asignadoAId,
+      String estado = 'PENDIENTE',
+    }) => motivoSolicitud(
+          userId: userId,
+          userRol: userRol,
+          asignadoAId: asignadoAId,
+          estado: estado,
+        );
+
+    test('el soporte asignado no necesita explicación', () {
+      expect(motivo(asignadoAId: 'u1', estado: 'EN_REVISION'), MotivoSolicitud.ninguno);
+    });
+
+    test('pendiente sin asignar: hay que tomarla', () {
+      expect(motivo(), MotivoSolicitud.sinAsignar);
+    });
+
+    test('asignada a otro soporte', () {
+      expect(motivo(asignadoAId: 'u2'), MotivoSolicitud.asignadaAOtro);
+    });
+
+    test('el admin asignado no ejecuta por su rol', () {
+      expect(
+        motivo(userRol: 'ADMIN', asignadoAId: 'u1'),
+        MotivoSolicitud.noEjecutaPorRol,
+      );
+    });
+
+    test('cerrada o cancelada manda sobre el resto', () {
+      expect(motivo(estado: 'CERRADO'), MotivoSolicitud.terminada);
+      expect(motivo(asignadoAId: 'u2', estado: 'CANCELADO'), MotivoSolicitud.terminada);
+      // Pero el asignado que sí ejecuta no recibe aviso ni estando cerrada:
+      // sus botones los deciden `SolicitudCerrar` / `SolicitudReabrir`.
+      expect(motivo(asignadoAId: 'u1', estado: 'CERRADO'), MotivoSolicitud.ninguno);
+    });
+
+    test('sin sesión no se ofrece nada', () {
+      expect(motivo(userId: null, userRol: null), MotivoSolicitud.sinAsignar);
+    });
+  });
+
+  group('textoMotivoSolicitud', () {
+    test('cada motivo tiene su texto en español', () {
+      expect(textoMotivoSolicitud(MotivoSolicitud.ninguno), '');
+      expect(
+        textoMotivoSolicitud(MotivoSolicitud.sinAsignar),
+        'Toma este ticket para ejecutarla.',
+      );
+      expect(
+        textoMotivoSolicitud(MotivoSolicitud.asignadaAOtro, asignadoANombre: 'Ana'),
+        contains('la ejecuta Ana'),
+      );
+      expect(
+        textoMotivoSolicitud(MotivoSolicitud.noEjecutaPorRol),
+        contains('Solo el soporte asignado'),
+      );
+    });
+
+    test('asignada a otro sin nombre no deja un hueco en la frase', () {
+      final texto = textoMotivoSolicitud(MotivoSolicitud.asignadaAOtro, asignadoANombre: '  ');
+      expect(texto, contains('el soporte asignado'));
+      expect(texto, isNot(contains('  .')));
+    });
+
+    test('terminada distingue cerrada de cancelada', () {
+      expect(
+        textoMotivoSolicitud(MotivoSolicitud.terminada, estado: 'CERRADO'),
+        contains('ya está cerrada'),
+      );
+      expect(
+        textoMotivoSolicitud(MotivoSolicitud.terminada, estado: 'CANCELADO'),
+        contains('cancelada'),
+      );
+    });
+  });
+
+  group('muestraTomarSolicitud', () {
+    test('solo al soporte y solo sin asignar', () {
+      expect(
+        muestraTomarSolicitud(motivo: MotivoSolicitud.sinAsignar, userRol: 'SOPORTE_TECNICO'),
+        isTrue,
+      );
+      expect(
+        muestraTomarSolicitud(motivo: MotivoSolicitud.sinAsignar, userRol: 'ADMIN'),
+        isFalse,
+      );
+      expect(
+        muestraTomarSolicitud(motivo: MotivoSolicitud.asignadaAOtro, userRol: 'SOPORTE_TECNICO'),
+        isFalse,
+      );
+      expect(
+        muestraTomarSolicitud(motivo: MotivoSolicitud.terminada, userRol: 'SOPORTE_TECNICO'),
+        isFalse,
+      );
+    });
+  });
 }

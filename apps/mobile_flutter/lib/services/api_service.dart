@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, TargetPlatform;
 import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import '../models/equipment_model.dart' show Equipment;
 import '../models/ticket_model.dart' show CategoriaMantencion;
 
 bool isExpectedPushAudience(
@@ -27,6 +28,31 @@ class BrandingFetchResult {
   final String? etag;
 
   const BrandingFetchResult({required this.notModified, this.data, this.etag});
+}
+
+/// Un error que el servidor contestó con su envoltorio `{error:{code,
+/// message, details}}`. Lo necesita el flujo de reparar un equipo del
+/// ticket: la pantalla tiene que distinguir "el código no es de este equipo"
+/// (400) de "este equipo ya no admite iniciar reparación" (409) para decirlo
+/// en español, y eso no se puede sacar de un `Exception` con el texto
+/// aplanado.
+class ApiException implements Exception {
+  final int statusCode;
+  final String? code;
+  final String message;
+  final Map<String, dynamic>? details;
+
+  const ApiException({
+    required this.statusCode,
+    required this.message,
+    this.code,
+    this.details,
+  });
+
+  /// Solo el mensaje: `ErrorMapper` y los `catch` que ya existían siguen
+  /// mostrando algo legible sin saber de esta clase.
+  @override
+  String toString() => message;
 }
 
 class ApiService {
@@ -906,35 +932,94 @@ class ApiService {
 
   // NUEVOS MÉTODOS PARA SEGUIMIENTO INDIVIDUAL POR EQUIPO
 
-  // Iniciar reparación de un item específico escaneando QR
+  // Iniciar reparación de un item específico escaneando QR.
+  //
+  // Lanza `ApiException` con el status y el `details` del servidor: la
+  // pantalla del ticket traduce 400 ("el código no es de este equipo") y 409
+  // ("ya no admite iniciar reparación") a mensajes propios en español. Antes
+  // leía `errorData['error']` como si fuera un String -- el envoltorio es
+  // `{code, message, details}` -- así que asignar el Map reventaba y el
+  // mensaje real nunca llegaba a la pantalla.
   Future<Map<String, dynamic>> startItemRepair(
     int itemId,
     String qrCode,
   ) async {
-    try {
-      final url = '$baseUrl/tickets/items/$itemId';
+    final url = '$baseUrl/tickets/items/$itemId';
 
-      final response = await http.patch(
-        Uri.parse(url),
-        headers: {...await _getHeaders(), 'Idempotency-Key': _idempotencyKey()},
-        body: jsonEncode({'action': 'start_repair', 'qrCode': qrCode}),
-      );
+    final response = await http.patch(
+      Uri.parse(url),
+      headers: {...await _getHeaders(), 'Idempotency-Key': _idempotencyKey()},
+      body: jsonEncode({'action': 'start_repair', 'qrCode': qrCode}),
+    );
 
-      if (response.statusCode == 200) {
-        return _unwrap(response.body);
-      } else {
-        String errorMsg = 'Error al iniciar reparación del equipo';
-        try {
-          final errorData = jsonDecode(response.body);
-          errorMsg = errorData['error'] ?? errorMsg;
-        } catch (e) {
-          errorMsg = 'Error ${response.statusCode}: ${response.body}';
-        }
-        throw Exception(errorMsg);
-      }
-    } catch (e) {
-      throw Exception('Error al iniciar reparación del equipo: $e');
+    if (response.statusCode == 200) {
+      return _unwrap(response.body) as Map<String, dynamic>;
     }
+    throw _apiException(response, 'Error al iniciar reparación del equipo');
+  }
+
+  /// Convierte una respuesta de error en `ApiException`, con el mensaje del
+  /// servidor cuando viene en el envoltorio y `respaldo` cuando no (una
+  /// respuesta HTML de Next, por ejemplo).
+  ApiException _apiException(http.Response response, String respaldo) {
+    String? code;
+    String? message;
+    Map<String, dynamic>? details;
+    try {
+      final decoded = jsonDecode(response.body);
+      final error = decoded is Map ? decoded['error'] : null;
+      if (error is Map) {
+        code = error['code']?.toString();
+        message = error['message']?.toString();
+        final raw = error['details'];
+        if (raw is Map) details = Map<String, dynamic>.from(raw);
+      }
+    } catch (_) {
+      // Cuerpo que no es JSON: queda el mensaje de respaldo.
+    }
+    return ApiException(
+      statusCode: response.statusCode,
+      code: code,
+      message: message?.isNotEmpty == true ? message! : respaldo,
+      details: details,
+    );
+  }
+
+  /// Qué equipo es un código, para explicarle al técnico qué escaneó cuando
+  /// no es el equipo que había elegido.
+  ///
+  /// `null` cuando el código no corresponde a ningún equipo que esta cuenta
+  /// pueda ver: el servidor responde 404 tanto si no existe como si es de
+  /// otra institución (`authorize()` convierte el cruce de tenant en 404),
+  /// así que desde acá son indistinguibles -- y así tiene que quedar, para
+  /// no filtrar nada de otra institución.
+  Future<Equipment?> buscarEquipoPorCodigo(String codigo) async {
+    try {
+      final response = await http.get(
+        Uri.parse('$baseUrl/equipos_api/qr/${Uri.encodeComponent(codigo)}'),
+        headers: await _getHeaders(),
+      );
+      if (response.statusCode != 200) return null;
+      return Equipment.fromJson(_unwrap(response.body) as Map<String, dynamic>);
+    } catch (_) {
+      // Sin red o con una respuesta que no se puede leer: la pantalla cae al
+      // mensaje genérico, nunca se queda sin decir nada.
+      return null;
+    }
+  }
+
+  // Obtener un aula con su layout. Misma forma que `getLaboratorioById` (el
+  // servidor hidrata `layoutJson` con los equipos en las dos rutas), para que
+  // el plano del detalle de un ticket sirva en laboratorio y en aula.
+  Future<Map<String, dynamic>> getAulaById(int id) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/aulas/$id'),
+      headers: await _getHeaders(),
+    );
+    if (response.statusCode == 200) {
+      return _unwrap(response.body) as Map<String, dynamic>;
+    }
+    throw _apiException(response, 'Error al obtener el aula');
   }
 
   // Marcar un item específico como resuelto con notas del técnico

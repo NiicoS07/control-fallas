@@ -7,6 +7,7 @@ import '../models/ticket_model.dart';
 import '../theme/app_theme.dart';
 import '../utils/estado_helpers.dart';
 import '../utils/icon_mapper.dart';
+import '../widgets/lab_map_view.dart';
 import 'equipment_detail_screen.dart';
 import 'ticket_detail_screen.dart';
 
@@ -14,10 +15,17 @@ class LabMapScreen extends StatefulWidget {
   final int laboratorioId;
   final int? highlightEquipoId;
 
+  /// `true` cuando el id es de un aula: el plano se pide a `GET /aulas/{id}`,
+  /// no a `GET /laboratorios/{id}`. Sin esto, el plano de un ticket de aula
+  /// se pedía a la ruta de laboratorios con el id del aula, que es otro
+  /// espacio (o un 404).
+  final bool esAula;
+
   const LabMapScreen({
     Key? key,
     required this.laboratorioId,
     this.highlightEquipoId,
+    this.esAula = false,
   }) : super(key: key);
 
   @override
@@ -45,7 +53,9 @@ class _LabMapScreenState extends State<LabMapScreen> {
     });
 
     try {
-      final response = await _apiService.getLaboratorioById(widget.laboratorioId);
+      final response = widget.esAula
+          ? await _apiService.getAulaById(widget.laboratorioId)
+          : await _apiService.getLaboratorioById(widget.laboratorioId);
       setState(() {
         _laboratorio = Laboratorio.fromJson(response);
         _isLoading = false;
@@ -62,7 +72,9 @@ class _LabMapScreenState extends State<LabMapScreen> {
     try {
       final allTickets = await _apiService.getAssignedTickets();
       final labTickets = allTickets
-          .where((t) => t['laboratorioId'] == widget.laboratorioId)
+          .where((t) => widget.esAula
+              ? t['aulaId'] == widget.laboratorioId
+              : t['laboratorioId'] == widget.laboratorioId)
           .map((t) => Ticket.fromJson(t))
           .take(3) // Máximo 3 tickets
           .toList();
@@ -277,236 +289,15 @@ class _LabMapScreenState extends State<LabMapScreen> {
       );
     }
 
-    // Flatten slots
-    final allSlots = <Slot>[];
-    for (var row in _laboratorio!.layoutJson) {
-      allSlots.addAll(row);
-    }
-
-    // Find dimensions
-    int maxX = 0;
-    int maxY = 0;
-    for (var slot in allSlots) {
-      if (slot.x > maxX) maxX = slot.x;
-      if (slot.y > maxY) maxY = slot.y;
-    }
-
-    const double cellSize = 50.0;
-    const double cellSpacing = 8.0;
-
-    // Create a map for quick lookup of slots by position
-    final slotMap = <String, Slot>{};
-    for (var slot in allSlots) {
-      slotMap['${slot.x},${slot.y}'] = slot;
-    }
-
-    // Build complete grid
-    final gridWidgets = <Widget>[];
-    for (int y = 0; y <= maxY; y++) {
-      for (int x = 0; x <= maxX; x++) {
-        final key = '$x,$y';
-        final slot = slotMap[key];
-
-        gridWidgets.add(
-          Positioned(
-            left: x * (cellSize + cellSpacing),
-            top: y * (cellSize + cellSpacing),
-            child: slot != null
-                ? _buildSlot(slot, palette)
-                : _buildEmptyCell(palette),
-          ),
-        );
-      }
-    }
-
-    final width = (maxX + 1) * (cellSize + cellSpacing) + cellSpacing;
-    final height = (maxY + 1) * (cellSize + cellSpacing) + cellSpacing;
-
-    return Container(
-      width: width,
-      height: height,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: gridWidgets,
-      ),
-    );
-  }
-
-  Widget _buildEmptyCell(AppColorPalette palette) {
-    const double cellSize = 50.0;
-
-    return Container(
-      width: cellSize,
-      height: cellSize,
-      decoration: BoxDecoration(
-        color: const Color(0xFF1C1C1C), // Very dark gray
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: const Color(0xFF2A2A2A), width: 1),
-      ),
-    );
-  }
-
-  Widget _buildSlot(Slot slot, AppColorPalette palette) {
-    final isHighlighted = widget.highlightEquipoId != null &&
-        slot.equipoId == widget.highlightEquipoId;
-
-    const double cellSize = 50.0;
-
-    // Blocked/Empty/Pasillo
-    if (slot.type == SlotType.bloqueado) {
-      return Container(
-        width: cellSize,
-        height: cellSize,
-        decoration: BoxDecoration(
-          color: const Color(0xFF1C1C1C), // Very dark gray
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: const Color(0xFF2A2A2A), width: 1),
-        ),
-        child: Center(
-          child: Icon(Icons.block, size: 14, color: const Color(0xFF3F3F3F)),
-        ),
-      );
-    }
-
-    if (slot.type == SlotType.pasillo || slot.type == SlotType.vacio) {
-      return SizedBox(width: cellSize, height: cellSize);
-    }
-
-    // Equipment / Student / Teacher / Proyector
-    final hasEquipment = slot.equipo != null;
-    final isTeacher = slot.type == SlotType.docente;
-    final isProyector = slot.type == SlotType.proyector;
-
-    Color slotColor = palette.card;
-    Color borderColor = palette.border;
-    Color iconColor = palette.mutedForeground;
-    IconData icon = Icons.desktop_windows;
-
-    if (isProyector && !hasEquipment) {
-      // Proyector without equipment - purple pastel
-      slotColor = const Color(0xFFE9D5FF); // purple-200 - pastel
-      borderColor = const Color(0xFF9333EA); // purple-600 - oscuro para contraste
-      iconColor = const Color(0xFFA855F7); // purple-500 - más suave
-      icon = Icons.present_to_all; // Ícono de proyector/presentación
-    } else if (hasEquipment) {
-      final equipo = slot.equipo!;
-
-      // Determine color based on status - matching desktop colors adapted for dark mode
-      Color bgColor;
-      Color borderColorValue;
-      Color iconColorValue;
-
-      // Priority: estadoOperativo DADO_BAJA > estadoTecnico - Colores pastel
-      if (equipo.estadoOperativo == 'DADO_BAJA') {
-        bgColor = const Color(0xFFE5E7EB); // gray-200 - pastel
-        borderColorValue = const Color(0xFF6B7280); // gray-500 - oscuro para contraste
-        iconColorValue = const Color(0xFF9CA3AF); // gray-400 - más suave
-      } else if (equipo.estadoTecnico == 'FALLA_REPORTADA') {
-        bgColor = const Color(0xFFFECDD3); // red-200 - pastel
-        borderColorValue = const Color(0xFFDC2626); // red-600 - oscuro para contraste
-        iconColorValue = const Color(0xFFEF4444); // red-500 - más suave
-      } else if (equipo.estadoTecnico == 'EN_REPARACION') {
-        bgColor = const Color(0xFFFED7AA); // amber-200 - pastel
-        borderColorValue = const Color(0xFFD97706); // amber-600 - oscuro para contraste
-        iconColorValue = const Color(0xFFF59E0B); // amber-500 - más suave
-      } else if (equipo.estadoTecnico == 'REPARADO') {
-        bgColor = const Color(0xFF99F6E4); // teal-200 - pastel
-        borderColorValue = const Color(0xFF0D9488); // teal-600 - oscuro para contraste
-        iconColorValue = const Color(0xFF14B8A6); // teal-500 - más suave
-      } else {
-        // Default: Active (OK)
-        bgColor = const Color(0xFFBBF7D0); // green-200 - pastel
-        borderColorValue = const Color(0xFF16A34A); // green-600 - oscuro para contraste
-        iconColorValue = const Color(0xFF22C55E); // green-500 - más suave
-      }
-
-      borderColor = borderColorValue;
-      iconColor = iconColorValue;
-      slotColor = bgColor;
-
-      // Icon from mapper
-      icon = IconMapper.getIconForTipo(equipo.iconoTipo);
-    } else if (isTeacher) {
-      slotColor = const Color(0xFFBFDBFE); // blue-200 - pastel
-      borderColor = const Color(0xFF2563EB); // blue-600 - oscuro para contraste
-      iconColor = const Color(0xFF3B82F6); // blue-500 - más suave
-      icon = Icons.person_outline;
-    }
-
-    return GestureDetector(
-      onTap: hasEquipment ? () => _showEquipmentDetails(slot.equipo!) : null,
-      child: Container(
-        width: cellSize,
-        height: cellSize,
-        decoration: BoxDecoration(
-          color: slotColor,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: isHighlighted ? palette.primary : borderColor,
-            width: isHighlighted ? 2 : 1,
-          ),
-          boxShadow: isHighlighted
-              ? [
-                  BoxShadow(
-                    color: palette.primary.withOpacity(0.3),
-                    blurRadius: 8,
-                    spreadRadius: 2,
-                  )
-                ]
-              : null,
-        ),
-        child: Stack(
-          children: [
-            Center(
-              child: Icon(
-                icon,
-                color: iconColor,
-                size: 18,
-              ),
-            ),
-            // Badge for teacher (blue with person icon) - only if has equipment with rol DOCENTE
-            if (hasEquipment && slot.equipo!.rol == 'DOCENTE' && !isHighlighted)
-              Positioned(
-                top: 1,
-                right: 1,
-                child: Container(
-                  padding: const EdgeInsets.all(1.5),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF3B82F6), // Blue-500
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    Icons.person,
-                    size: 8,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-            // Badge for equipment with issues (warning triangle)
-            if (hasEquipment &&
-                (slot.equipo!.estadoTecnico == 'FALLA_REPORTADA' ||
-                 slot.equipo!.estadoTecnico == 'EN_REPARACION' ||
-                 slot.equipo!.estadoOperativo == 'DADO_BAJA') &&
-                !isHighlighted)
-              Positioned(
-                top: 1,
-                right: 1,
-                child: Container(
-                  padding: const EdgeInsets.all(1.5),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    Icons.warning_rounded,
-                    size: 8,
-                    color: const Color(0xFFDC2626), // Red-600
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
+    // El plano lo dibuja LabMapView, compartido con el bloque "Dónde están"
+    // del detalle de un ticket.
+    return LabMapView(
+      layout: _laboratorio!.layoutJson,
+      seleccionado: widget.highlightEquipoId,
+      onTapCelda: (celda) {
+        final equipo = celda.equipo;
+        if (equipo != null) _showEquipmentDetails(equipo);
+      },
     );
   }
 

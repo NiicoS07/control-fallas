@@ -392,13 +392,15 @@ class _EquipmentDetailScreenByQRState
                                 ),
                                 child: InkWell(
                                   onTap: () {
-                                    final labId = _equipment!.ubicacion!.laboratorio?.id ??
-                                        _equipment!.ubicacion!.aula?.id;
-                                    if (labId != null) {
+                                    final lab = _equipment!.ubicacion!.laboratorio;
+                                    final espacioId =
+                                        lab?.id ?? _equipment!.ubicacion!.aula?.id;
+                                    if (espacioId != null) {
                                       Navigator.of(context).push(
                                         MaterialPageRoute(
                                           builder: (_) => LabMapScreen(
-                                            laboratorioId: labId,
+                                            laboratorioId: espacioId,
+                                            esAula: lab == null,
                                             highlightEquipoId: _equipment!.id,
                                           ),
                                         ),

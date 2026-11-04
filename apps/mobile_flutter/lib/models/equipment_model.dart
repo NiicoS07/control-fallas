@@ -66,7 +66,12 @@ class Equipment {
 
     return Equipment(
       id: json['id'],
-      tipo: json['tipo'] is Map ? json['tipo']['nombre'] : json['tipo'],
+      // El tipo puede venir como relación, como texto o no venir: el plano de
+      // un espacio lo muestra tal cual, así que nunca puede quedar en null.
+      tipo:
+          (json['tipo'] is Map ? json['tipo']['nombre'] : json['tipo'])
+                  ?.toString() ??
+              'Equipo',
       iconoTipo: iconoTipo,
       marca: json['marca'] != null
           ? (json['marca'] is Map ? json['marca']['nombre'] : json['marca'])

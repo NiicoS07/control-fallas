@@ -276,9 +276,13 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
 
   // Navegar al detalle del laboratorio/aula
   void _navigateToLab(int id, String tipo) {
-    Navigator.of(
-      context,
-    ).push(MaterialPageRoute(builder: (_) => LabMapScreen(laboratorioId: id)));
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        // Un piso de aulas lleva ids de aula: el plano se pide a la ruta de
+        // aulas, no a la de laboratorios.
+        builder: (_) => LabMapScreen(laboratorioId: id, esAula: tipo == 'AULA'),
+      ),
+    );
   }
 
   @override

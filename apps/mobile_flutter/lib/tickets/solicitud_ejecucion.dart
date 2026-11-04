@@ -192,6 +192,88 @@ FallaDerivadaResumen? fallaAbiertaDe(List<FallaDerivadaResumen>? fallasDerivadas
   return null;
 }
 
+/// Por qué la pantalla de una SOLICITUD no ofrece botones a quien la mira.
+///
+/// Sin esto la pantalla se veía muerta: `SolicitudEquipos` no pinta acciones,
+/// `SolicitudCerrar` y `SolicitudReabrir` se esconden enteros, y el técnico
+/// no tenía cómo saber si le faltaba un permiso, si tenía que tomar el
+/// ticket o si era de otra persona. No cambia quién puede qué -- eso lo
+/// siguen decidiendo `puedeEjecutarSolicitud` / `puedeCerrarSolicitud` y, al
+/// final, el servidor.
+enum MotivoSolicitud {
+  /// Puede ejecutarla: no hay nada que explicar.
+  ninguno,
+
+  /// PENDIENTE y sin asignar: cualquier soporte puede tomarla.
+  sinAsignar,
+
+  /// La tiene otro soporte.
+  asignadaAOtro,
+
+  /// Está asignada a quien la mira, pero su rol no ejecuta solicitudes
+  /// (el admin cierra y reabre, no ejecuta).
+  noEjecutaPorRol,
+
+  /// Ya terminó: no queda nada que ejecutar.
+  terminada,
+}
+
+const List<String> _estadosTerminados = ['CERRADO', 'CANCELADO'];
+
+MotivoSolicitud motivoSolicitud({
+  required String? userId,
+  required String? userRol,
+  required String? asignadoAId,
+  required String estado,
+}) {
+  if (puedeEjecutarSolicitud(
+    userId: userId,
+    userRol: userRol,
+    asignadoAId: asignadoAId,
+  )) {
+    return MotivoSolicitud.ninguno;
+  }
+  if (_estadosTerminados.contains(estado)) return MotivoSolicitud.terminada;
+  if (asignadoAId == null) return MotivoSolicitud.sinAsignar;
+  if (asignadoAId != userId) return MotivoSolicitud.asignadaAOtro;
+  return MotivoSolicitud.noEjecutaPorRol;
+}
+
+/// El texto que acompaña a cada motivo. `asignadoANombre` solo se usa en
+/// `asignadaAOtro`; sin nombre el mensaje sigue siendo correcto.
+String textoMotivoSolicitud(
+  MotivoSolicitud motivo, {
+  String? asignadoANombre,
+  String estado = 'PENDIENTE',
+}) {
+  switch (motivo) {
+    case MotivoSolicitud.ninguno:
+      return '';
+    case MotivoSolicitud.sinAsignar:
+      return 'Toma este ticket para ejecutarla.';
+    case MotivoSolicitud.asignadaAOtro:
+      final nombre = asignadoANombre?.trim();
+      return nombre != null && nombre.isNotEmpty
+          ? 'Esta solicitud la ejecuta $nombre. Solo el soporte asignado puede cerrarla.'
+          : 'Esta solicitud la ejecuta el soporte asignado. Solo esa persona puede cerrarla.';
+    case MotivoSolicitud.noEjecutaPorRol:
+      return 'Solo el soporte asignado puede ejecutarla y cerrarla.';
+    case MotivoSolicitud.terminada:
+      return estado == 'CANCELADO'
+          ? 'Esta solicitud quedó cancelada: no hay nada que ejecutar.'
+          : 'Esta solicitud ya está cerrada: no hay nada que ejecutar.';
+  }
+}
+
+/// Si corresponde ofrecer "Tomar ticket" desde el aviso de la solicitud: solo
+/// cuando está sin asignar y quien mira es soporte (el servidor exige
+/// `SOPORTE_TECNICO` en `asignar`, y un admin que lo intente recibe un 403).
+bool muestraTomarSolicitud({
+  required MotivoSolicitud motivo,
+  required String? userRol,
+}) =>
+    motivo == MotivoSolicitud.sinAsignar && userRol == 'SOPORTE_TECNICO';
+
 const String textoCerradoConExcepciones =
     'Cerrada con excepciones: hubo equipos omitidos.';
 
