@@ -324,4 +324,33 @@ class AppTheme {
 extension AppThemeContext on BuildContext {
   AppColorPalette get palette =>
       Theme.of(this).extension<AppColorPalette>()!;
+
+  /// El alto mínimo de botón que pidió la preferencia de accesibilidad
+  /// (Compacto 40 / Normal 48 / Grande 56), leído del tema en vez de
+  /// repetirlo acá. 48 solo como respaldo para un tema armado a mano (un
+  /// test, por ejemplo) que no traiga `elevatedButtonTheme`.
+  double get altoMinimoBoton =>
+      Theme.of(this)
+          .elevatedButtonTheme
+          .style
+          ?.minimumSize
+          ?.resolve(const <WidgetState>{})
+          ?.height ??
+      48.0;
+
+  /// El `minimumSize` que necesita un botón que comparte una fila con otro.
+  ///
+  /// Los cuatro temas de botón usan `minimumSize: Size.fromHeight(...)`, y
+  /// `Size.fromHeight` deja el ancho mínimo en **infinito**: dentro de una
+  /// columna eso es justo lo que los hace de ancho completo, porque el ancho
+  /// disponible está acotado y recorta ese infinito. Dentro de un `Row` o un
+  /// `Wrap` no hay tal cota -- un hijo no flexible recibe el ancho sin
+  /// acotar-- así que el botón exige un ancho infinito: en debug salta
+  /// "BoxConstraints forces an infinite width" y en release no hay assert
+  /// que avise, el botón simplemente no se pinta y queda el hueco de su
+  /// alto. Así desaparecieron "Guardar" y "Cancelar" de la ejecución de una
+  /// solicitud en el build de iOS, dejando el ticket sin forma de avanzar.
+  ///
+  /// Conserva el alto accesible y suelta solo el ancho.
+  Size get botonEnFila => Size(0, altoMinimoBoton);
 }
