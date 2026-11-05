@@ -11,6 +11,7 @@ import 'providers/accessibility_provider.dart';
 import 'providers/branding_provider.dart';
 import 'screens/login_screen.dart';
 import 'screens/home_screen.dart';
+import 'screens/offline_screen.dart';
 import 'package:flutter/services.dart';
 import 'theme/app_theme.dart';
 import 'services/notification_service.dart';
@@ -153,6 +154,7 @@ class _AuthGateState extends State<_AuthGate> {
     }
 
     if (!authProvider.sessionChecked) return const SplashScreen();
+    if (authProvider.hasConnectionError) return const OfflineScreen();
     return authProvider.isAuthenticated
         ? const HomeScreen()
         : const LoginScreen();
