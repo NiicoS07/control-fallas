@@ -13,6 +13,7 @@ import '../providers/tickets_provider.dart';
 import '../tickets/escaneo_equipo.dart';
 import '../tickets/orden_equipos.dart';
 import '../tickets/plano_equipos.dart';
+import '../tickets/reconocer_codigo.dart';
 import '../tickets/solicitud_ejecucion.dart' as reglas;
 import '../utils/reload_sequence.dart';
 import '../widgets/solicitud_cerrar.dart';
@@ -183,8 +184,8 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
   List<EquipoEnPlano> _equiposParaPlano(AppColorPalette palette) {
     final items = _resaltarFaltantes
         ? _ticket.itemsEquipo
-            .where((item) => grupoFalla(item.estado) != GrupoFalla.reparado)
-            .toList()
+              .where((item) => grupoFalla(item.estado) != GrupoFalla.reparado)
+              .toList()
         : _ticket.itemsEquipo;
     return items
         .map(
@@ -204,9 +205,11 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
   }
 
   String _nombreEquipo(TicketEquipmentItem item) {
-    final partes = [item.equipo?.tipo, item.equipo?.marca, item.equipo?.modelo]
-        .where((parte) => parte != null && parte.isNotEmpty)
-        .toList();
+    final partes = [
+      item.equipo?.tipo,
+      item.equipo?.marca,
+      item.equipo?.modelo,
+    ].where((parte) => parte != null && parte.isNotEmpty).toList();
     return partes.isNotEmpty ? partes.join(' ') : 'Equipo #${item.equipoId}';
   }
 
@@ -284,7 +287,9 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
 
     try {
       final tickets = await _apiService.getAssignedTickets();
-      if (!mounted || !esRecargaVigente(reloadSequence, _reloadSequence)) return;
+      if (!mounted || !esRecargaVigente(reloadSequence, _reloadSequence)) {
+        return;
+      }
       final updatedTicket = tickets.firstWhere(
         (t) => t['id'].toString() == _ticket.id.toString(),
         orElse: () => null,
@@ -313,7 +318,9 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
         // nuevos. Sin esto, el `catch` de una petición lenta que finalmente
         // falla pisaría ese resultado más nuevo con el snapshot viejo de la
         // lista (ver esRecargaVigente).
-        if (!mounted || !esRecargaVigente(reloadSequence, _reloadSequence)) return;
+        if (!mounted || !esRecargaVigente(reloadSequence, _reloadSequence)) {
+          return;
+        }
         setState(() {
           _ticket = ticket;
           // Recalcular si es propietario cuando se actualiza el ticket
@@ -424,29 +431,32 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
       setState(() {
         _isLoading = false;
       });
-      // El servidor compara el código contra el equipo del item: un 400 es
-      // "ese código no es de este equipo", nunca un problema de la app.
-      if (e.statusCode == 400) {
-        await _explicarCodigoAjeno(codigo);
-        return;
-      }
-      if (e.statusCode == 409) {
-        await MessageHelper.showError(
-          context,
-          'No se puede iniciar la reparación',
-          mensajeNoAdmiteIniciarReparacion(
-            estadoItem: e.details?['itemStatus']?.toString(),
-            estadoTicket: e.details?['ticketStatus']?.toString(),
-          ),
-        );
-        if (mounted) await _reloadTicket(showLoading: false);
-        return;
-      }
-      MessageHelper.showErrorFromException(
-        context,
-        e,
-        onRetry: () => _iniciarReparacionConCodigo(item, codigo),
+      // Qué significa cada error lo decide `interpretarFalloIniciarReparacion`
+      // (probado aparte): el servidor compara el código contra el equipo del
+      // item, así que un 400 es "ese código no es de este equipo" y nunca un
+      // problema de la app.
+      final fallo = interpretarFalloIniciarReparacion(
+        statusCode: e.statusCode,
+        mensaje: e.message,
+        details: e.details,
       );
+      switch (fallo) {
+        case CodigoNoEsDelEquipo():
+          await _explicarCodigoAjeno(codigo);
+        case NoAdmiteIniciar(:final mensaje):
+          await MessageHelper.showError(
+            context,
+            'No se puede iniciar la reparación',
+            mensaje,
+          );
+          if (mounted) await _reloadTicket(showLoading: false);
+        case FalloInesperado():
+          MessageHelper.showErrorFromException(
+            context,
+            e,
+            onRetry: () => _iniciarReparacionConCodigo(item, codigo),
+          );
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -463,47 +473,56 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
   /// El código leído no es del equipo elegido: decirle al técnico de qué
   /// equipo es (si la app puede saberlo sin salir de la institución) y dejar
   /// resaltados en el plano los que todavía faltan.
+  ///
+  /// El orden de las preguntas -- primero los equipos del propio ticket,
+  /// solo después el servidor -- lo decide `reconocerCodigo`.
   Future<void> _explicarCodigoAjeno(String codigo) async {
-    TicketEquipmentItem? delTicket;
-    for (final item in _ticket.itemsEquipo) {
-      final suyo = item.equipo?.codigoQR;
-      if (suyo != null && normalizarCodigoEquipo(suyo) == codigo) {
-        delTicket = item;
-        break;
-      }
-    }
-
-    String mensaje;
-    if (delTicket != null) {
-      mensaje = mensajeEquipoDeOtroItem(
-        tipo: _nombreEquipo(delTicket),
-        posicion: _plano?.posicionDe(delTicket.equipoId)?.descripcion,
-      );
-    } else {
-      // El servidor responde igual para "no existe" y para "es de otra
-      // institución": el mensaje no distingue ninguno de los dos casos.
-      final equipo = await _apiService.buscarEquipoPorCodigo(codigo);
-      if (!mounted) return;
-      mensaje = equipo == null
-          ? mensajeCodigoDesconocido
-          : mensajeEquipoFueraDelTicket(
-              tipo: equipo.tipo,
-              ubicacion: ubicacionLegible(
-                laboratorio: equipo.ubicacion?.laboratorio?.nombre,
-                aula: equipo.ubicacion?.aula?.nombre,
-              ),
-            );
-    }
-
+    final reconocido = await reconocerCodigo(
+      codigo: codigo,
+      // No hay equipo elegido en este punto: ya se sabe que el código no es
+      // el suyo, así que cualquier coincidencia es "de otro".
+      equipoElegidoId: -1,
+      equipos: _ticket.itemsEquipo
+          .map(
+            (item) => EquipoDelTicket(
+              equipoId: item.equipoId,
+              nombre: _nombreEquipo(item),
+              codigo: item.equipo?.codigoQR,
+              posicion: _plano?.posicionDe(item.equipoId)?.descripcion,
+            ),
+          )
+          .toList(),
+      buscar: (buscado) async {
+        // El servidor responde igual para "no existe" y para "es de otra
+        // institución": el mensaje no distingue ninguno de los dos casos.
+        final equipo = await _apiService.buscarEquipoPorCodigo(buscado);
+        if (equipo == null) return null;
+        return EquipoConocido(
+          tipo: equipo.tipo,
+          laboratorio: equipo.ubicacion?.laboratorio?.nombre,
+          aula: equipo.ubicacion?.aula?.nombre,
+        );
+      },
+    );
     if (!mounted) return;
+
+    final esDeOtroItem = reconocido is CodigoDeOtroItem;
+    final mensaje = switch (reconocido) {
+      CodigoDeOtroItem(:final mensaje) => mensaje,
+      CodigoDeOtroEquipo(:final mensaje) => mensaje,
+      CodigoDesconocido(:final mensaje) => mensaje,
+      // No debería llegar acá: se llama justo cuando el código NO es el del
+      // equipo elegido. Si llegara, el texto genérico sigue siendo cierto.
+      CodigoDelEquipoElegido() => mensajeCodigoDesconocido,
+    };
+
     final faltantes = _ticket.itemsEquipo
         .where((item) => grupoFalla(item.estado) != GrupoFalla.reparado)
         .toList();
     setState(() {
-      _resaltarFaltantes = faltantes.isNotEmpty;
-      if (delTicket != null) {
-        _equipoSeleccionado = delTicket.equipoId;
-        _resaltarFaltantes = false;
+      _resaltarFaltantes = faltantes.isNotEmpty && !esDeOtroItem;
+      if (reconocido is CodigoDeOtroItem) {
+        _equipoSeleccionado = reconocido.equipoId;
       }
     });
 
@@ -519,7 +538,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     await MessageHelper.showError(
       context,
       'Ese no es el equipo',
-      faltantes.isEmpty || delTicket != null
+      faltantes.isEmpty || esDeOtroItem
           ? mensaje
           : '$mensaje\n\nEn este ticket falta:\n$listaFaltantes',
     );
@@ -954,7 +973,8 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
       asignadoAId: _ticket.asignado?.id,
       estado: _ticket.estado,
     );
-    final tomarDentroDelAviso = _ticket.esSolicitud &&
+    final tomarDentroDelAviso =
+        _ticket.esSolicitud &&
         _ticket.itemsEquipo.isNotEmpty &&
         reglas.muestraTomarSolicitud(
           motivo: motivoSolicitud,
@@ -1556,7 +1576,9 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                         posicion: (item) => _plano?.ordenDe(item.equipoId),
                       ),
                       alcanceEspacioCompleto: _ticket.alcanceEspacioCompleto,
-                      ubicacion: _ticket.laboratorioId != null ? 'Laboratorio' : 'Aula',
+                      ubicacion: _ticket.laboratorioId != null
+                          ? 'Laboratorio'
+                          : 'Aula',
                       puedeEjecutar: reglas.puedeEjecutarSolicitud(
                         userId: usuarioActual?.id,
                         userRol: usuarioActual?.rol,
@@ -1578,7 +1600,10 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                     SolicitudCerrar(
                       ticket: _ticket,
                       onCambiado: () {
-                        final ticketsProvider = Provider.of<TicketsProvider>(context, listen: false);
+                        final ticketsProvider = Provider.of<TicketsProvider>(
+                          context,
+                          listen: false,
+                        );
                         ticketsProvider.refreshTickets();
                         _reloadTicket(showLoading: false);
                       },
@@ -1587,7 +1612,10 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                     SolicitudReabrir(
                       ticket: _ticket,
                       onCambiado: () {
-                        final ticketsProvider = Provider.of<TicketsProvider>(context, listen: false);
+                        final ticketsProvider = Provider.of<TicketsProvider>(
+                          context,
+                          listen: false,
+                        );
                         ticketsProvider.refreshTickets();
                         _reloadTicket(showLoading: false);
                       },
@@ -1761,7 +1789,9 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                                     ),
                                     SizedBox(height: 4),
                                     Text(
-                                      'Ver equipos en el layout del laboratorio',
+                                      _ticket.laboratorioId != null
+                                          ? 'Ver equipos en el layout del laboratorio'
+                                          : 'Ver equipos en el layout del aula',
                                       style: TextStyle(
                                         color: palette.mutedForeground,
                                         fontSize: 14,
@@ -1962,7 +1992,9 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
         ),
         if (_reparadosAbiertos) ...[
           const SizedBox(height: 12),
-          ...equipos.reparados.map((item) => _buildEquipmentItemCard(palette, item)),
+          ...equipos.reparados.map(
+            (item) => _buildEquipmentItemCard(palette, item),
+          ),
         ] else
           const SizedBox(height: 4),
       ],
@@ -2019,104 +2051,129 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                   topRight: Radius.circular(11),
                 ),
               ),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Badge de número con icono
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: statusColor,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Center(
-                      child: Icon(Icons.computer, color: Colors.white, size: 20),
-                    ),
-                  ),
-                  SizedBox(width: 10),
-                  // Info del equipo
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          item.equipo?.tipo ?? 'Equipo #${item.equipoId}',
+                  Row(
+                    children: [
+                      // Badge de número con icono
+                      Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: statusColor,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Center(
+                          child: Icon(
+                            Icons.computer,
+                            color: Colors.white,
+                            size: 20,
+                          ),
+                        ),
+                      ),
+                      SizedBox(width: 10),
+                      // Info del equipo
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              item.equipo?.tipo ?? 'Equipo #${item.equipoId}',
+                              style: TextStyle(
+                                color: palette.foreground,
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            if (item.equipo?.marca != null ||
+                                item.equipo?.modelo != null)
+                              Text(
+                                [
+                                  item.equipo?.marca,
+                                  item.equipo?.modelo,
+                                ].where((e) => e != null).join(' • '),
+                                style: TextStyle(
+                                  color: palette.mutedForeground,
+                                  fontSize: 11,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      SizedBox(width: 12),
+                      // Badge de estado más pequeño
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: statusColor,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          item.getEstadoDisplay(),
                           style: TextStyle(
-                            color: palette.foreground,
-                            fontSize: 14,
+                            color: Colors.white,
+                            fontSize: 10,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
-                        if (item.equipo?.marca != null ||
-                            item.equipo?.modelo != null)
-                          Text(
-                            [
-                              item.equipo?.marca,
-                              item.equipo?.modelo,
-                            ].where((e) => e != null).join(' • '),
-                            style: TextStyle(
-                              color: palette.mutedForeground,
-                              fontSize: 11,
-                            ),
-                          ),
-                        // Dónde está: la etiqueta del puesto o fila/puesto.
-                        if (posicion != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 2),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  Icons.place_outlined,
-                                  size: 12,
-                                  color: palette.mutedForeground,
-                                ),
-                                const SizedBox(width: 3),
-                                Flexible(
-                                  child: Text(
-                                    posicion.descripcion,
-                                    style: TextStyle(
-                                      color: palette.mutedForeground,
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        if (item.equipo?.codigoQR != null)
-                          Text(
-                            item.equipo!.codigoQR!,
-                            style: TextStyle(
-                              color: palette.mutedForeground,
-                              fontSize: 10,
-                              fontFamily: 'monospace',
-                            ),
-                          ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                  SizedBox(width: 12),
-                  // Badge de estado más pequeño
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: statusColor,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      item.getEstadoDisplay(),
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
+                  // Dónde está y su código: debajo y a todo el ancho de la
+                  // tarjeta, no apretados contra el badge de estado. En una
+                  // pantalla angosta (320 dp) ahí se cortaban con elipsis
+                  // justo donde está el dato que el técnico necesita leer.
+                  if (posicion != null || item.equipo?.codigoQR != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Row(
+                        children: [
+                          if (posicion != null) ...[
+                            Icon(
+                              Icons.place_outlined,
+                              size: 13,
+                              color: palette.mutedForeground,
+                            ),
+                            const SizedBox(width: 3),
+                            Flexible(
+                              child: Text(
+                                posicion.descripcion,
+                                style: TextStyle(
+                                  color: palette.mutedForeground,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                          if (posicion != null && item.equipo?.codigoQR != null)
+                            Text(
+                              '  ·  ',
+                              style: TextStyle(
+                                color: palette.mutedForeground,
+                                fontSize: 11,
+                              ),
+                            ),
+                          if (item.equipo?.codigoQR != null)
+                            Flexible(
+                              child: Text(
+                                item.equipo!.codigoQR!,
+                                style: TextStyle(
+                                  color: palette.mutedForeground,
+                                  fontSize: 10,
+                                  fontFamily: 'monospace',
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                        ],
                       ),
                     ),
-                  ),
                 ],
               ),
             ),

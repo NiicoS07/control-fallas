@@ -98,7 +98,8 @@ class _LabMapScreenState extends State<LabMapScreen> {
         backgroundColor: palette.background,
         surfaceTintColor: Colors.transparent,
         title: Text(
-          _laboratorio?.nombre ?? 'Mapa del Laboratorio',
+          _laboratorio?.nombre ??
+              (widget.esAula ? 'Mapa del Aula' : 'Mapa del Laboratorio'),
           style: textTheme.titleLarge?.copyWith(
             fontWeight: FontWeight.bold,
             color: palette.foreground,
@@ -200,7 +201,9 @@ class _LabMapScreenState extends State<LabMapScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'Layout del Laboratorio',
+                                      widget.esAula
+                                          ? 'Layout del Aula'
+                                          : 'Layout del Laboratorio',
                                       style: textTheme.titleMedium?.copyWith(
                                         fontWeight: FontWeight.bold,
                                         color: palette.foreground,

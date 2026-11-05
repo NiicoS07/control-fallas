@@ -1,9 +1,8 @@
-import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import '../theme/app_theme.dart';
 import '../tickets/escaneo_equipo.dart';
+import '../widgets/codigo_manual.dart';
 import 'equipment_detail_by_qr_screen.dart';
 
 class QRScannerScreen extends StatefulWidget {
@@ -36,7 +35,6 @@ class QRScannerScreen extends StatefulWidget {
 
 class _QRScannerScreenState extends State<QRScannerScreen> {
   MobileScannerController cameraController = MobileScannerController();
-  final TextEditingController _codigoController = TextEditingController();
   bool _isProcessing = false;
 
   /// La cámara no arrancó (emulador sin cámara, permiso denegado, el plugin
@@ -44,26 +42,11 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
   /// marcar un equipo; ahora el ingreso manual pasa al frente.
   MobileScannerErrorCode? _errorCamara;
 
-  /// Lo que falta para poder usar el código escrito a mano.
-  String? _errorCodigo;
-
   bool get _soloManual => _errorCamara != null;
-
-  String get _motivoSinCamara {
-    switch (_errorCamara) {
-      case MobileScannerErrorCode.permissionDenied:
-        return 'La app no tiene permiso para usar la cámara.';
-      case MobileScannerErrorCode.unsupported:
-        return 'Este dispositivo no puede escanear códigos QR.';
-      default:
-        return 'No se pudo usar la cámara en este dispositivo.';
-    }
-  }
 
   @override
   void dispose() {
     cameraController.dispose();
-    _codigoController.dispose();
     super.dispose();
   }
 
@@ -85,18 +68,13 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
   Future<void> _usarCodigo(String crudo) async {
     final palette = context.palette;
     final codigo = normalizarCodigoEquipo(crudo);
+    // El formulario ya no deja pasar un código vacío; la cámara tampoco.
     if (codigo.isEmpty) {
-      setState(() {
-        _isProcessing = false;
-        _errorCodigo = 'Escribe el código que está en la etiqueta del equipo.';
-      });
+      setState(() => _isProcessing = false);
       return;
     }
 
-    setState(() {
-      _isProcessing = true;
-      _errorCodigo = null;
-    });
+    setState(() => _isProcessing = true);
 
     if (widget.returnCodeOnly) {
       if (mounted) Navigator.of(context).pop(codigo);
@@ -185,51 +163,18 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
               ),
             )
           : null,
-      body: _soloManual ? _buildSoloManual(palette) : _buildConCamara(palette),
+      body: _soloManual ? _buildSoloManual() : _buildConCamara(palette),
     );
   }
 
   /// Sin cámara: la pantalla es el formulario, con el aviso de por qué.
-  Widget _buildSoloManual(AppColorPalette palette) {
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: palette.secondary,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: palette.border),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.no_photography_outlined,
-                    color: palette.mutedForeground,
-                    size: 20,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      '$_motivoSinCamara '
-                      'Escribe el código que está en la etiqueta del equipo.',
-                      style: TextStyle(
-                        color: palette.mutedForeground,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-            _buildFormularioManual(palette),
-          ],
-        ),
-      ),
+  Widget _buildSoloManual() {
+    return PantallaCodigoManual(
+      errorCamara: _errorCamara,
+      equipoEsperado: widget.equipoEsperado,
+      codigoEsperado: widget.codigoEsperado,
+      ocupado: _isProcessing,
+      onConfirmar: _usarCodigo,
     );
   }
 
@@ -503,15 +448,12 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
   /// teclado. Devuelve el código y la pantalla sigue su camino normal.
   Future<void> _abrirHojaManual() async {
     final palette = context.palette;
-    setState(() => _errorCodigo = null);
     final codigo = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (hoja) => Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.of(hoja).viewInsets.bottom,
-        ),
+        padding: EdgeInsets.only(bottom: MediaQuery.of(hoja).viewInsets.bottom),
         child: Container(
           decoration: BoxDecoration(
             color: palette.card,
@@ -519,37 +461,29 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
             border: Border.all(color: palette.border),
           ),
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-          child: StatefulBuilder(
-            builder: (_, setHoja) => SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 40,
-                      height: 4,
-                      margin: const EdgeInsets.only(bottom: 16),
-                      decoration: BoxDecoration(
-                        color: palette.mutedForeground.withValues(alpha: 0.3),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 16),
+                    decoration: BoxDecoration(
+                      color: palette.mutedForeground.withValues(alpha: 0.3),
+                      borderRadius: BorderRadius.circular(2),
                     ),
                   ),
-                  _buildFormularioManual(
-                    palette,
-                    enHoja: true,
-                    alConfirmar: (valor) {
-                      if (!codigoEquipoUtilizable(valor)) {
-                        setHoja(() => _errorCodigo =
-                            'Escribe el código que está en la etiqueta del equipo.');
-                        return;
-                      }
-                      Navigator.of(hoja).pop(normalizarCodigoEquipo(valor));
-                    },
-                  ),
-                ],
-              ),
+                ),
+                FormularioCodigoManual(
+                  equipoEsperado: widget.equipoEsperado,
+                  codigoEsperado: widget.codigoEsperado,
+                  onCerrar: () => Navigator.of(hoja).pop(),
+                  onConfirmar: (valor) => Navigator.of(hoja).pop(valor),
+                ),
+              ],
             ),
           ),
         ),
@@ -565,149 +499,5 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
     return posicion != null && posicion.isNotEmpty
         ? 'Escanea el QR de $equipo ($posicion)'
         : 'Escanea el QR de $equipo';
-  }
-
-  /// El formulario del código escrito a mano. Se usa en dos sitios: la
-  /// pantalla completa (sin cámara) y la hoja que sube sobre la cámara, que
-  /// confirma con su propio callback para poder cerrarse.
-  Widget _buildFormularioManual(
-    AppColorPalette palette, {
-    bool enHoja = false,
-    void Function(String valor)? alConfirmar,
-  }) {
-    void confirmar(String valor) {
-      if (alConfirmar != null) {
-        alConfirmar(valor);
-        return;
-      }
-      _usarCodigo(valor);
-    }
-
-    // Solo en depuración: rellenar el código del propio equipo, para probar
-    // en un emulador sin etiquetas impresas. En release no existe.
-    final codigoDemo = widget.codigoEsperado;
-    final muestraAtajo = kDebugMode && codigoDemo != null && codigoDemo.isNotEmpty;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          widget.equipoEsperado != null
-              ? 'Código del equipo (${widget.equipoEsperado})'
-              : 'Código del equipo',
-          style: TextStyle(
-            color: palette.foreground,
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        const SizedBox(height: 8),
-        TextField(
-          controller: _codigoController,
-          autofocus: true,
-          enabled: !_isProcessing,
-          textCapitalization: TextCapitalization.characters,
-          textInputAction: TextInputAction.done,
-          onSubmitted: confirmar,
-          inputFormatters: [LengthLimitingTextInputFormatter(64)],
-          style: TextStyle(
-            color: palette.foreground,
-            fontFamily: 'monospace',
-          ),
-          decoration: InputDecoration(
-            hintText: 'EQP-XXXX-XXXX',
-            hintStyle: TextStyle(color: palette.mutedForeground, fontSize: 13),
-            filled: true,
-            fillColor: palette.secondary,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: BorderSide(color: palette.border),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: BorderSide(color: palette.border),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: BorderSide(color: palette.primary, width: 2),
-            ),
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 12,
-            ),
-          ),
-        ),
-        if (_errorCodigo != null) ...[
-          const SizedBox(height: 6),
-          Text(
-            _errorCodigo!,
-            style: TextStyle(color: palette.destructive, fontSize: 12),
-          ),
-        ],
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: ElevatedButton.icon(
-                onPressed: _isProcessing
-                    ? null
-                    : () => confirmar(_codigoController.text),
-                icon: Icon(Icons.check, size: 18),
-                label: Text('Usar este código'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: palette.primary,
-                  foregroundColor: palette.primaryForeground,
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-              ),
-            ),
-            if (enHoja) ...[
-              const SizedBox(width: 8),
-              // Flexible, no el botón pelado: un botón Material 3 como hijo
-              // directo de un Row revienta con "BoxConstraints forces an
-              // infinite width" (mismo caso que los diálogos de
-              // message_helper.dart y el "Cancelar" del escáner).
-              Flexible(
-                child: TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: Text(
-                    'Cerrar',
-                    style: TextStyle(color: palette.mutedForeground),
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
-        if (muestraAtajo) ...[
-          const SizedBox(height: 4),
-          TextButton.icon(
-            onPressed: _isProcessing
-                ? null
-                : () {
-                    _codigoController.text = codigoDemo;
-                    confirmar(codigoDemo);
-                  },
-            icon: Icon(Icons.bug_report_outlined, size: 16, color: palette.chart4),
-            label: Text(
-              'Usar el código del equipo',
-              style: TextStyle(color: palette.chart4, fontSize: 12),
-            ),
-            style: TextButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              minimumSize: const Size(0, 32),
-            ),
-          ),
-          Text(
-            'Solo en builds de depuración, para probar sin la etiqueta impresa.',
-            style: TextStyle(color: palette.mutedForeground, fontSize: 10),
-          ),
-        ],
-
-      ],
-    );
   }
 }
