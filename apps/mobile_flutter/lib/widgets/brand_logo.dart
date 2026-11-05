@@ -19,8 +19,9 @@ Future<Uint8List> _defaultLoader(String url) async {
 /// decide el formato por contenido: el endpoint público de assets no tiene
 /// extensión en la URL y el logo puede ser PNG, WebP o SVG (ya saneado por el
 /// backend; `flutter_svg` además no ejecuta scripts). Si no hay logo, falla la
-/// descarga o el formato no se puede dibujar, cae al ícono de build_circle con
-/// el color de marca actual.
+/// descarga o el formato no se puede dibujar, cae al símbolo de marca de
+/// Control de Fallas ([ControlFallasSymbol]). [fallbackColor] ya no se usa en
+/// ese fallback; se conserva para no tocar los llamadores.
 class BrandLogo extends StatefulWidget {
   final String? logoUrl;
   final double size;
