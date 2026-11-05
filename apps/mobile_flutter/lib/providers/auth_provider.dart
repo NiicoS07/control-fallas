@@ -6,15 +6,18 @@ import '../services/realtime_service.dart';
 import 'branding_provider.dart';
 
 class AuthProvider with ChangeNotifier {
-  final ApiService _apiService = ApiService();
+  final ApiService _apiService;
   // Ticket 8: opcional para no romper construcciones existentes de
   // AuthProvider() sin branding (tests, etc.) -- si es null, el fetch de
   // branding en login()/checkAuth() simplemente se omite.
   final BrandingProvider? _brandingProvider;
+  final Duration _tokenReadTimeout;
+  final Duration _sessionValidationTimeout;
   User? _user;
   bool _isLoading = false;
   String? _error;
   bool _sessionChecked = false;
+  bool _connectionError = false;
   int _sessionEpoch = 0;
 
   User? get user => _user;
@@ -23,17 +26,29 @@ class AuthProvider with ChangeNotifier {
   bool get isAuthenticated => _user != null;
   bool get sessionChecked => _sessionChecked;
   int get sessionEpoch => _sessionEpoch;
+  // El servidor no confirmó ni rechazó la sesión (sin red, timeout, 5xx de
+  // un proxy caído): el token local se conserva y la UI debe ofrecer
+  // reintentar, no mandar al login.
+  bool get hasConnectionError => _connectionError;
   // Snapshot cacheado disponible aunque la sesión haya sido revocada por
   // TENANT_SUSPENDED, para que la pantalla de error pueda mostrar el nombre
   // color de la institución en vez de caer al genérico.
   BrandingSnapshot? get cachedBranding => _brandingProvider?.snapshot;
 
-  AuthProvider({BrandingProvider? brandingProvider})
-    : _brandingProvider = brandingProvider {
+  AuthProvider({
+    BrandingProvider? brandingProvider,
+    ApiService? apiService,
+    Duration tokenReadTimeout = const Duration(seconds: 5),
+    Duration sessionValidationTimeout = const Duration(seconds: 15),
+  }) : _brandingProvider = brandingProvider,
+       _apiService = apiService ?? ApiService(),
+       _tokenReadTimeout = tokenReadTimeout,
+       _sessionValidationTimeout = sessionValidationTimeout {
     RealtimeService.instance.setSessionRevokedHandler((reason) async {
       await _apiService.deleteToken();
       _user = null;
       _sessionChecked = true;
+      _connectionError = false;
       _sessionEpoch++;
       _error = reason == 'TENANT_SUSPENDED' ? 'Institución no disponible' : null;
       notifyListeners();
@@ -78,6 +93,7 @@ class AuthProvider with ChangeNotifier {
       await RealtimeService.instance.startSession();
       await _refreshBrandingSilently();
       _sessionChecked = true;
+      _connectionError = false;
       _sessionEpoch++;
 
       _isLoading = false;
@@ -108,28 +124,44 @@ class AuthProvider with ChangeNotifier {
       EspacioPlanoService.instance.limpiar();
       _user = null;
       _sessionChecked = true;
+      _connectionError = false;
       _sessionEpoch++;
       notifyListeners();
     }
   }
 
-  // Verificar si hay sesión activa
+  // Verificar si hay sesión activa. Solo una respuesta 401/403 del servidor
+  // (sesión realmente inválida/revocada) borra el token y manda al login --
+  // sin red, timeout o un 5xx/502/503 de un proxy caído conservan el token
+  // y dejan `hasConnectionError` en true para que la UI ofrezca reintentar
+  // en vez de pedir credenciales de nuevo.
   Future<bool> checkAuth() async {
     try {
-      final token = await _apiService.getToken().timeout(
-        const Duration(seconds: 5),
-      );
+      final token = await _apiService.getToken().timeout(_tokenReadTimeout);
       if (token == null) {
         _sessionChecked = true;
+        _connectionError = false;
         notifyListeners();
         return false;
       }
-      if (!await _apiService
+
+      final result = await _apiService
           .validateSession()
-          .timeout(const Duration(seconds: 15))) {
+          .timeout(_sessionValidationTimeout);
+
+      if (result == SessionValidationResult.invalid) {
         await RealtimeService.instance.endSession();
         await _apiService.deleteToken();
         _sessionChecked = true;
+        _connectionError = false;
+        notifyListeners();
+        return false;
+      }
+
+      if (result == SessionValidationResult.retryableFailure) {
+        await RealtimeService.instance.endSession();
+        _sessionChecked = true;
+        _connectionError = true;
         notifyListeners();
         return false;
       }
@@ -139,12 +171,16 @@ class AuthProvider with ChangeNotifier {
       await RealtimeService.instance.startSession();
       await _refreshBrandingSilently();
       _sessionChecked = true;
+      _connectionError = false;
 
       notifyListeners();
       return true;
     } catch (e) {
+      // Sin red, timeout u otro fallo transitorio: se conserva el token
+      // para reintentar, no se fuerza un nuevo login.
       await RealtimeService.instance.endSession();
       _sessionChecked = true;
+      _connectionError = true;
       notifyListeners();
       return false;
     }
