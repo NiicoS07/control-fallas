@@ -18,6 +18,12 @@ bool isExpectedPushAudience(
 
 enum SessionRenewResult { renewed, revoked, retryableFailure }
 
+/// Resultado de `validateSession()`. Solo `invalid` (401/403: el servidor
+/// confirmó que la sesión ya no sirve) debe borrar el token local --
+/// cualquier otro status (502/503/504 de un proxy caído, 500) es un fallo
+/// transitorio del servidor, no una sesión inválida, y debe conservarlo.
+enum SessionValidationResult { valid, invalid, retryableFailure }
+
 /// Resultado de una consulta al endpoint público de branding (ticket 8).
 /// `notModified` es true cuando el backend respondió 304 (el ETag cacheado
 /// sigue vigente) -- en ese caso `data` viene null y el llamador debe
@@ -220,12 +226,18 @@ class ApiService {
     }
   }
 
-  Future<bool> validateSession() async {
+  Future<SessionValidationResult> validateSession() async {
     final response = await http.get(
       Uri.parse('$baseUrl/auth/session-state'),
       headers: await _getHeaders(),
     );
-    return response.statusCode == 200;
+    if (response.statusCode == 200) return SessionValidationResult.valid;
+    if (response.statusCode == 401 || response.statusCode == 403) {
+      return SessionValidationResult.invalid;
+    }
+    // 5xx, 404 de un proxy mal configurado, etc.: no sabemos si la sesión
+    // sigue vigente, así que no se trata como inválida.
+    return SessionValidationResult.retryableFailure;
   }
 
   Future<SessionRenewResult> renewSession() async {
