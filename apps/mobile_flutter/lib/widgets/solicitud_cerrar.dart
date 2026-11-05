@@ -249,7 +249,12 @@ class _SolicitudCerrarState extends State<SolicitudCerrar> {
           Text(_error!, style: TextStyle(color: palette.destructive, fontSize: 13)),
         ],
         const SizedBox(height: 12),
-        Row(
+        // Wrap y no Row: en una pantalla angosta los botones pasan a la
+        // línea siguiente en vez de salirse del borde.
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             ElevatedButton(
               onPressed: _guardando
@@ -258,6 +263,9 @@ class _SolicitudCerrarState extends State<SolicitudCerrar> {
               style: ElevatedButton.styleFrom(
                 backgroundColor: palette.primary,
                 foregroundColor: palette.primaryForeground,
+                // Sin esto el botón pide ancho infinito dentro del Row y no
+                // se pinta: ver `botonEnFila`.
+                minimumSize: context.botonEnFila,
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               ),
@@ -272,7 +280,6 @@ class _SolicitudCerrarState extends State<SolicitudCerrar> {
                     )
                   : const Text('Confirmar cierre'),
             ),
-            const SizedBox(width: 8),
             TextButton(
               onPressed: _guardando
                   ? null
@@ -280,6 +287,7 @@ class _SolicitudCerrarState extends State<SolicitudCerrar> {
                       _abierto = false;
                       _error = null;
                     }),
+              style: TextButton.styleFrom(minimumSize: context.botonEnFila),
               child: Text('Cancelar', style: TextStyle(color: palette.mutedForeground)),
             ),
           ],

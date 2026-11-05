@@ -579,13 +579,24 @@ class _SolicitudEquipoItemState extends State<_SolicitudEquipoItem> {
                           ),
                         ],
                         const SizedBox(height: 8),
-                        Row(
+                        // Wrap y no Row: en una pantalla angosta "Guardar" y
+                        // "Cancelar" pasan a la línea siguiente en vez de
+                        // salirse del borde (un botón recortado tampoco se
+                        // puede tocar).
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             ElevatedButton(
                               onPressed: _guardando ? null : _confirmar,
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: palette.primary,
                                 foregroundColor: palette.primaryForeground,
+                                // Sin esto el botón pide ancho infinito
+                                // dentro del Row y no se pinta: ver
+                                // `botonEnFila`.
+                                minimumSize: context.botonEnFila,
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 14,
                                   vertical: 8,
@@ -611,9 +622,11 @@ class _SolicitudEquipoItemState extends State<_SolicitudEquipoItem> {
                                           : 'Guardar',
                                     ),
                             ),
-                            const SizedBox(width: 8),
                             TextButton(
                               onPressed: _guardando ? null : _cancelar,
+                              style: TextButton.styleFrom(
+                                minimumSize: context.botonEnFila,
+                              ),
                               child: Text(
                                 'Cancelar',
                                 style: TextStyle(
