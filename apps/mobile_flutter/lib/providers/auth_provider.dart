@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import '../models/user_model.dart';
 import '../services/api_service.dart';
+import '../services/espacio_plano_service.dart';
 import '../services/realtime_service.dart';
 import 'branding_provider.dart';
 
@@ -102,6 +103,9 @@ class AuthProvider with ChangeNotifier {
     } finally {
       await RealtimeService.instance.endSession();
       await _apiService.deleteToken();
+      // Los planos cacheados son de la sesión que se cierra: quien entre
+      // después puede no tener permiso para verlos.
+      EspacioPlanoService.instance.limpiar();
       _user = null;
       _sessionChecked = true;
       _sessionEpoch++;

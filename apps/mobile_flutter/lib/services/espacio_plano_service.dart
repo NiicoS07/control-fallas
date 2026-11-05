@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import '../models/laboratorio_model.dart';
 import '../tickets/plano_equipos.dart';
 import 'api_service.dart';
@@ -37,7 +39,7 @@ class EspacioPlanoService {
     final esLaboratorio = laboratorioId != null;
     final id = laboratorioId ?? aulaId;
     if (id == null) return Future.value(null);
-    final clave = '${esLaboratorio ? 'lab' : 'aula'}:$id';
+    final clave = claveEspacio(laboratorioId: laboratorioId, aulaId: aulaId)!;
 
     if (!refrescar) {
       final guardado = _cache[clave];
@@ -56,11 +58,24 @@ class EspacioPlanoService {
   /// El plano ya cacheado, sin pedir nada: lo usa el primer `build` para
   /// pintar el bloque sin un parpadeo de carga al volver al ticket.
   PlanoEspacio? enCache({int? laboratorioId, int? aulaId}) {
-    final esLaboratorio = laboratorioId != null;
+    final clave = claveEspacio(laboratorioId: laboratorioId, aulaId: aulaId);
+    if (clave == null) return null;
+    final guardado = _cache[clave];
+    return guardado != null && guardado.vigente ? guardado.plano : null;
+  }
+
+  /// La clave de un espacio en la caché. **Lleva el origen del servidor**: el
+  /// usuario puede cambiar de servidor desde el login (`ServerConfig`), y
+  /// `lab:1` no es el mismo laboratorio en dos servidores distintos. Sin esto,
+  /// durante la ventana de caché el detalle podía dibujar el plano del
+  /// servidor anterior. Vale para la caché y para las peticiones en vuelo.
+  ///
+  /// `null` cuando no hay espacio que pedir.
+  static String? claveEspacio({int? laboratorioId, int? aulaId}) {
     final id = laboratorioId ?? aulaId;
     if (id == null) return null;
-    final guardado = _cache['${esLaboratorio ? 'lab' : 'aula'}:$id'];
-    return guardado != null && guardado.vigente ? guardado.plano : null;
+    final tipo = laboratorioId != null ? 'lab' : 'aula';
+    return '${ApiService.publicOrigin}|$tipo:$id';
   }
 
   Future<PlanoEspacio?> _pedir(String clave, bool esLaboratorio, int id) async {
@@ -79,10 +94,22 @@ class EspacioPlanoService {
     }
   }
 
-  /// Para las pruebas y para un cambio de servidor desde el login.
+  /// Vacía la caché. La llaman el cambio de servidor (`ServerConfig._apply`)
+  /// y el cierre de sesión: la clave ya aísla por origen, pero un plano de
+  /// otro servidor -- o de una sesión que ya no tiene permiso para verlo --
+  /// no tiene por qué seguir en memoria.
   void limpiar() {
     _cache.clear();
     _enVuelo.clear();
+  }
+
+  /// Solo para pruebas: deja un plano en la caché como si lo hubiera traído
+  /// el servidor actual, sin pedir nada por red.
+  @visibleForTesting
+  void sembrarParaPruebas(PlanoEspacio plano, {int? laboratorioId, int? aulaId}) {
+    final clave = claveEspacio(laboratorioId: laboratorioId, aulaId: aulaId);
+    if (clave == null) return;
+    _cache[clave] = _Entrada(plano, DateTime.now());
   }
 }
 

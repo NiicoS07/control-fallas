@@ -1,6 +1,7 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_service.dart';
+import 'espacio_plano_service.dart';
 import 'realtime_service.dart';
 
 /// Resultado de validar la URL de un servidor escrita por el usuario.
@@ -95,5 +96,9 @@ class ServerConfig {
   static void _apply(String url) {
     ApiService.publicOrigin = url;
     RealtimeService.origin = url;
+    // Lo cacheado es del servidor anterior: los ids de laboratorio y aula se
+    // repiten entre servidores, así que un plano viejo podría dibujarse como
+    // si fuera del nuevo.
+    EspacioPlanoService.instance.limpiar();
   }
 }
