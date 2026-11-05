@@ -39,7 +39,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.byType(SvgPicture), findsOneWidget);
-    expect(find.byIcon(Icons.build_circle), findsNothing);
+    expect(find.byType(ControlFallasSymbol), findsNothing);
   });
 
   testWidgets('dibuja un PNG con Image.memory', (tester) async {
@@ -55,13 +55,13 @@ void main() {
     expect(find.byType(SvgPicture), findsNothing);
   });
 
-  testWidgets('cae al ícono sin URL o si la descarga falla', (tester) async {
+  testWidgets('cae al símbolo de marca sin URL o si la descarga falla', (tester) async {
     await tester.pumpWidget(_host(const BrandLogo(
       logoUrl: null,
       size: 32,
       fallbackColor: Colors.red,
     )));
-    expect(find.byIcon(Icons.build_circle), findsOneWidget);
+    expect(find.byType(ControlFallasSymbol), findsOneWidget);
 
     await tester.pumpWidget(_host(BrandLogo(
       logoUrl: 'http://test/falla',
@@ -71,6 +71,6 @@ void main() {
     )));
     await tester.pump();
     await tester.pump();
-    expect(find.byIcon(Icons.build_circle), findsOneWidget);
+    expect(find.byType(ControlFallasSymbol), findsOneWidget);
   });
 }
