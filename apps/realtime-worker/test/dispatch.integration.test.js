@@ -133,3 +133,38 @@ test('a later ordering key in the same group is blocked while an earlier version
   const secondRow = await prisma.eventDelivery.findUniqueOrThrow({ where: { id: second.delivery.id } });
   assert.equal(secondRow.status, 'PENDING');
 });
+
+// Una SOLICITUD de laboratorio completo encola, en una rafaga, el resultado de
+// cada equipo + dos cambios de estado del ticket + la mantencion + el cierre.
+// Con una sola pasada de claim por tick, el FIFO estricto por
+// (destinationKey, orderingKey) soltaba un frame cada dos segundos y el cierre
+// llegaba >15 s tarde: el ticket se quedaba "sin actualizarse" en la web y en
+// el movil. El tick drena la cola, asi que la rafaga entera llega junta.
+test('una rafaga del mismo grupo FIFO se entrega entera en un tick, no de a uno por tick', async () => {
+  const suffix = `${Date.now()}-rafaga`;
+  const tenant = await prisma.tenant.create({ data: { status: 'ACTIVE', slug: `rafaga-${suffix}`, nombre: 'Rafaga' } });
+  const user = await makeUser(tenant, suffix);
+  const socket = await connect(await token(user));
+  const ack = await subscribe(socket, { schemaVersion: 1, requestId: 'sub-rafaga', scopeType: 'tickets' });
+  assert.equal(ack.accepted, true);
+
+  const destinationKey = `tenant:${tenant.id}:tickets`;
+  const orderingKey = `TICKET:rafaga-${suffix}`;
+  const versiones = [1, 2, 3, 4, 5, 6];
+  const recibidos = [];
+  socket.on('domain.event', payload => recibidos.push(JSON.parse(Buffer.from(payload)).aggregate.version));
+  for (const version of versiones) {
+    await makeOutboxRow(tenant, { suffix: `${suffix}-${version}`, version, destinationKey, orderingKey, aggregateId: `rafaga-${suffix}` });
+  }
+
+  const inicio = Date.now();
+  // 6 eventos a una pasada por tick tardaban ~12 s (dos ticks cada uno:
+  // despachar y emitir). El margen deja holgura para un runner lento sin
+  // dejar pasar la regresion.
+  for (let i = 0; i < 60 && recibidos.length < versiones.length; i++) await sleep(100);
+  const transcurrido = Date.now() - inicio;
+  socket.close();
+
+  assert.deepEqual(recibidos, versiones, `orden/entrega inesperados tras ${transcurrido} ms`);
+  assert.ok(transcurrido < 6_000, `la rafaga tardo ${transcurrido} ms en llegar entera`);
+});
