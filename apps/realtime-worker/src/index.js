@@ -150,7 +150,7 @@ io.on('connection', socket => {
   socket.on('disconnect',()=>{ const set=socketsByPrincipal.get(principalKey); set?.delete(socket); if (!set?.size) socketsByPrincipal.delete(principalKey); const tenantSet=socketsByTenant.get(p.tenantId); tenantSet?.delete(socket); if (!tenantSet?.size) socketsByTenant.delete(p.tenantId); });
 });
 
-async function emitBatch() { if (currentConfig?.mode === 'rest_only' && currentConfig.effectiveAt <= new Date()) return; const owner=randomUUID(); const rows=await prisma.$queryRawUnsafe(`WITH c AS (
+async function emitBatch() { if (currentConfig?.mode === 'rest_only' && currentConfig.effectiveAt <= new Date()) return 0; const owner=randomUUID(); const rows=await prisma.$queryRawUnsafe(`WITH c AS (
   SELECT current.id
   FROM socket_acceptances current
   WHERE (current.status='RECEIVED' OR (current.status='PROCESSING' AND current."leaseExpiresAt" < now()))
@@ -163,7 +163,7 @@ async function emitBatch() { if (currentConfig?.mode === 'rest_only' && currentC
     )
   ORDER BY current."receivedAt", current.id
   LIMIT 25 FOR UPDATE OF current SKIP LOCKED
-) UPDATE socket_acceptances s SET status='PROCESSING', attempts=attempts+1, "leaseOwner"=$1, "leaseExpiresAt"=now()+interval '15 seconds' FROM c WHERE s.id=c.id RETURNING s.*`, owner); for (const row of rows) { try { if (hash(row.eventFrameBytes)!==row.eventFrameSha256) throw new Error('FRAME_HASH_MISMATCH'); io.to(row.destinationKey).emit('domain.event', Buffer.from(row.eventFrameBytes)); await prisma.socketAcceptance.updateMany({where:{id:row.id,leaseOwner:owner,status:'PROCESSING'},data:{status:'EMITTED',emittedAt:new Date(),leaseOwner:null,leaseExpiresAt:null}}); metrics.emitted++; } catch(e) { metrics.retries++; await prisma.socketAcceptance.updateMany({where:{id:row.id,leaseOwner:owner},data:{status:'RECEIVED',lastError:String(e.message),leaseOwner:null,leaseExpiresAt:null}}); } } }
+) UPDATE socket_acceptances s SET status='PROCESSING', attempts=attempts+1, "leaseOwner"=$1, "leaseExpiresAt"=now()+interval '15 seconds' FROM c WHERE s.id=c.id RETURNING s.*`, owner); for (const row of rows) { try { if (hash(row.eventFrameBytes)!==row.eventFrameSha256) throw new Error('FRAME_HASH_MISMATCH'); io.to(row.destinationKey).emit('domain.event', Buffer.from(row.eventFrameBytes)); await prisma.socketAcceptance.updateMany({where:{id:row.id,leaseOwner:owner,status:'PROCESSING'},data:{status:'EMITTED',emittedAt:new Date(),leaseOwner:null,leaseExpiresAt:null}}); metrics.emitted++; } catch(e) { metrics.retries++; await prisma.socketAcceptance.updateMany({where:{id:row.id,leaseOwner:owner},data:{status:'RECEIVED',lastError:String(e.message),leaseOwner:null,leaseExpiresAt:null}}); } } return rows.length; }
 // `sessionRevocation` is scoped to exactly one sessionId (e.g. issued every
 // time /api/auth/renew rotates a session) — only the socket still holding
 // that specific stale sessionId should be dropped. Matching by principal
@@ -265,6 +265,35 @@ async function dispatchOutbox(sink) {
       metrics.dispatchRetries++;
     }
   }
+  return rows.length;
+}
+
+// Un tick drena la cola de sockets en vez de mover una sola tanda.
+//
+// `claimDeliveries` y el claim de `emitBatch` son FIFO ESTRICTOS por
+// (destinationKey, orderingKey): mientras una entrega de ese grupo siga sin
+// terminar, la siguiente no se puede tomar. Con una sola pasada por tick eso
+// equivale a "un evento por agregado y por sala cada dos segundos" (una
+// pasada para despachar, otra para emitir), asi que una rafaga -- cerrar una
+// SOLICITUD de laboratorio completo emite el resultado de cada equipo, dos
+// cambios de estado del ticket, la mantencion y el cierre -- dejaba el frame
+// del cierre llegando >15 s despues del POST, medido. El escritorio lo
+// disimulaba porque recarga con CUALQUIER frame; la web y el movil esperan el
+// frame que trae SU queryKey, y ahi se veia el ticket sin actualizarse.
+//
+// Repetir el claim dentro del mismo tick no relaja ninguna garantia: cada
+// pasada vuelve a correr exactamente la misma consulta con el mismo NOT
+// EXISTS, de modo que la siguiente del grupo solo se toma cuando la anterior
+// ya quedo DELIVERED/EMITTED, y una que se atasco en PROCESSING sigue
+// bloqueando a las de atras igual que antes. El tope mantiene el tick acotado
+// para no retrasar las revocaciones, que tienen su propio SLA.
+const drainPasses = 8;
+async function drainSocketQueue() {
+  for (let pass = 0; pass < drainPasses; pass++) {
+    const dispatched = await dispatchOutbox('SOCKET');
+    const emitted = await emitBatch();
+    if (!dispatched && !emitted) return;
+  }
 }
 async function expireFcmDelivery(id, owner, error) {
   await prisma.eventDelivery.updateMany({
@@ -328,7 +357,7 @@ async function refreshBacklogMetrics() {
   for (const r of rows) { backlog[r.sink] = backlog[r.sink] || {}; backlog[r.sink][r.status] = r._count._all; }
   metrics.backlog = backlog;
 }
-async function tick(){ try { await prisma.$queryRaw`SELECT 1`; currentConfig=await prisma.realtimeConfig.upsert({where:{id:'default'},create:{id:'default',configVersion,mode:realtimeMode,effectiveAt:new Date(effectiveAt)},update:{}}); ready=true; await emitBatch(); await revoke(); await revokeTenants(); await dispatchOutbox('SOCKET'); const fcmBacklog=await prisma.eventDelivery.count({where:{sink:'FCM',status:{in:['PENDING','PROCESSING']}}}); if(fcmBacklog>0&&!hasFcmCredentials()) throw new Error('FCM_CREDENTIALS_MISSING'); await dispatchFcm(); await refreshBacklogMetrics(); await prisma.socketNonce.deleteMany({where:{expiresAt:{lt:new Date()}}}); } catch (error) { ready=false; console.error('realtime loop unavailable', error?.code || error?.message || 'UNKNOWN'); } }
+async function tick(){ try { await prisma.$queryRaw`SELECT 1`; currentConfig=await prisma.realtimeConfig.upsert({where:{id:'default'},create:{id:'default',configVersion,mode:realtimeMode,effectiveAt:new Date(effectiveAt)},update:{}}); ready=true; await drainSocketQueue(); await revoke(); await revokeTenants(); const fcmBacklog=await prisma.eventDelivery.count({where:{sink:'FCM',status:{in:['PENDING','PROCESSING']}}}); if(fcmBacklog>0&&!hasFcmCredentials()) throw new Error('FCM_CREDENTIALS_MISSING'); await dispatchFcm(); await refreshBacklogMetrics(); await prisma.socketNonce.deleteMany({where:{expiresAt:{lt:new Date()}}}); } catch (error) { ready=false; console.error('realtime loop unavailable', error?.code || error?.message || 'UNKNOWN'); } }
 const tickTimer=setInterval(tick, 1000); tickTimer.unref(); tick();
 httpServer.listen(port,()=>console.log(`realtime worker listening on ${port}`));
 process.on('SIGTERM',async()=>{ clearInterval(tickTimer); io.close(); await prisma.$disconnect(); httpServer.close(()=>process.exit(0)); setTimeout(()=>process.exit(0),1_000).unref(); });
