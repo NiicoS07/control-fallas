@@ -387,7 +387,7 @@ export default function GestionEquiposPage() {
       <p className="text-sm">
         El equipo pasará al estado <b>dado de baja</b> y desaparecerá de este listado.
         <br />
-        Si estaba asignado a un laboratorio o aula, será removido automáticamente.
+        Si estaba asignado a un espacio, será removido automáticamente.
       </p>,
       async () => {
         setConfirmOpen(false);
@@ -671,7 +671,7 @@ export default function GestionEquiposPage() {
                 </li>
                 <li className="flex gap-2">
                   <span className="flex-shrink-0 w-5 h-5 rounded-full bg-blue-100 dark:bg-blue-900 text-blue-600 dark:text-blue-400 flex items-center justify-center text-xs font-bold">2</span>
-                  <span>Asígnalos al layout del laboratorio/aula mediante drag & drop</span>
+                  <span>Asígnalos al layout del laboratorio mediante drag &amp; drop</span>
                 </li>
                 <li className="flex gap-2">
                   <span className="flex-shrink-0 w-5 h-5 rounded-full bg-blue-100 dark:bg-blue-900 text-blue-600 dark:text-blue-400 flex items-center justify-center text-xs font-bold">3</span>
@@ -693,7 +693,7 @@ export default function GestionEquiposPage() {
                 </div>
                 <div className="flex items-center gap-2">
                   <div className="w-2 h-2 rounded-full bg-green-500"></div>
-                  <span className="text-gray-700 dark:text-gray-300"><strong>ACTIVO:</strong> Asignado a un laboratorio/aula</span>
+                  <span className="text-gray-700 dark:text-gray-300"><strong>ACTIVO:</strong> Asignado a un laboratorio</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <div className="w-2 h-2 rounded-full bg-red-500"></div>

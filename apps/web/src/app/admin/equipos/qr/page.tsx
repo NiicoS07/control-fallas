@@ -29,12 +29,6 @@ type Laboratorio = {
   numero?: string;
 };
 
-type Aula = {
-  id: number;
-  nombre: string;
-  numero?: string;
-};
-
 /* ---------- Modal genérico ---------- */
 function Modal({
   open,
@@ -98,10 +92,8 @@ export default function QREquiposPage() {
   // Filtros de ubicación
   const [laboratorios, setLaboratorios] = useState<Laboratorio[]>([]);
   const [labsConEquipos, setLabsConEquipos] = useState<Laboratorio[]>([]);
-  const [aulas, setAulas] = useState<Aula[]>([]);
-  const [tipoUbicacion, setTipoUbicacion] = useState<"" | "laboratorio" | "aula" | "sin_ubicacion">("");
+  const [tipoUbicacion, setTipoUbicacion] = useState<"" | "laboratorio" | "sin_ubicacion">("");
   const [laboratorioSeleccionado, setLaboratorioSeleccionado] = useState<number | null>(null);
-  const [aulaSeleccionada, setAulaSeleccionada] = useState<number | null>(null);
 
   // Estados para modales
   const [modalOpen, setModalOpen] = useState(false);
@@ -114,7 +106,6 @@ export default function QREquiposPage() {
   useEffect(() => {
     cargarEquipos();
     cargarLaboratorios();
-    cargarAulas();
   }, []);
 
   const cargarLaboratorios = async () => {
@@ -126,18 +117,6 @@ export default function QREquiposPage() {
     } catch (e) {
       console.error("Error al cargar laboratorios:", e);
       setLaboratorios([]);
-    }
-  };
-
-  const cargarAulas = async () => {
-    try {
-      const res = await apiFetch("/api/aulas", { cache: "no-store" });
-      if (!res.ok) throw new Error(String(res.status));
-      const data = await res.json();
-      setAulas(data);
-    } catch (e) {
-      console.error("Error al cargar aulas:", e);
-      setAulas([]);
     }
   };
 
@@ -207,14 +186,6 @@ export default function QREquiposPage() {
 
       // Si hay un laboratorio específico seleccionado, filtrar por ese
       if (laboratorioSeleccionado !== null && e.laboratorio.id !== laboratorioSeleccionado) {
-        return false;
-      }
-    } else if (tipoUbicacion === "aula") {
-      // Solo mostrar equipos que tengan aula
-      if (!e.aula) return false;
-
-      // Si hay un aula específica seleccionada, filtrar por esa
-      if (aulaSeleccionada !== null && e.aula.id !== aulaSeleccionada) {
         return false;
       }
     } else if (tipoUbicacion === "sin_ubicacion") {
@@ -542,7 +513,6 @@ export default function QREquiposPage() {
                 onClick={() => {
                   setTipoUbicacion("");
                   setLaboratorioSeleccionado(null);
-                  setAulaSeleccionada(null);
                 }}
                 className={`px-4 py-2 rounded-lg text-sm font-medium transition ${
                   tipoUbicacion === ""
@@ -555,7 +525,6 @@ export default function QREquiposPage() {
               <button
                 onClick={() => {
                   setTipoUbicacion("laboratorio");
-                  setAulaSeleccionada(null);
                   setLaboratorioSeleccionado(null);
                 }}
                 className={`px-4 py-2 rounded-lg text-sm font-medium transition ${
@@ -568,23 +537,8 @@ export default function QREquiposPage() {
               </button>
               <button
                 onClick={() => {
-                  setTipoUbicacion("aula");
-                  setLaboratorioSeleccionado(null);
-                  setAulaSeleccionada(null);
-                }}
-                className={`px-4 py-2 rounded-lg text-sm font-medium transition ${
-                  tipoUbicacion === "aula"
-                    ? "bg-purple-600 text-white"
-                    : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-                }`}
-              >
-                Aulas
-              </button>
-              <button
-                onClick={() => {
                   setTipoUbicacion("sin_ubicacion");
                   setLaboratorioSeleccionado(null);
-                  setAulaSeleccionada(null);
                 }}
                 className={`px-4 py-2 rounded-lg text-sm font-medium transition ${
                   tipoUbicacion === "sin_ubicacion"
@@ -620,28 +574,6 @@ export default function QREquiposPage() {
             </div>
           )}
 
-          {tipoUbicacion === "aula" && (
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Selecciona un aula
-              </label>
-              <select
-                value={aulaSeleccionada ?? ""}
-                onChange={(e) => {
-                  const value = e.target.value;
-                  setAulaSeleccionada(value ? Number(value) : null);
-                }}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
-              >
-                <option value="">Todas las aulas</option>
-                {aulas.map((aula) => (
-                  <option key={aula.id} value={aula.id}>
-                    {aula.nombre} {aula.numero ? `- ${aula.numero}` : ""}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
         </div>
 
         <div className="flex items-center justify-between mb-4">

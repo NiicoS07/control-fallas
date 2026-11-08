@@ -57,7 +57,8 @@ export function RespuestaEspacioDialog({
   // Mientras se guarda, el PUT ya salió con la captura de `lineas`/`observaciones`
   // de ese momento: seguir editando o cerrar dejaría una edición posterior
   // descartada en silencio en cuanto `onSaved()` cierre el diálogo.
-  const bloqueado = estado.fase === "conflicto" || soloLectura || guardando;
+  const lecturaRestringida = soloLectura || espacio.tipo === "AULA";
+  const bloqueado = estado.fase === "conflicto" || lecturaRestringida || guardando;
 
   /**
    * `lineasFuente`/`versionFuente` dejan elegir explícitamente con qué
@@ -175,7 +176,7 @@ export function RespuestaEspacioDialog({
               className="text-lg font-semibold text-gray-900 outline-none dark:text-white"
             >
               {etiquetaEspacio(espacio)}
-              {soloLectura && <span className="ml-2 text-sm font-normal text-gray-500 dark:text-gray-400">(solo lectura)</span>}
+              {lecturaRestringida && <span className="ml-2 text-sm font-normal text-gray-500 dark:text-gray-400">(solo lectura)</span>}
             </DialogPrimitive.Title>
             <DialogPrimitive.Close
               aria-label="Cerrar"
@@ -188,7 +189,7 @@ export function RespuestaEspacioDialog({
 
           <DialogPrimitive.Description asChild>
             <p className="px-5 pt-3 text-xs text-gray-500 dark:text-gray-400">
-              {soloLectura
+              {lecturaRestringida
                 ? "Líneas de software, hardware u otro que se cargaron para este espacio."
                 : "Carga las líneas de software, hardware u otro que necesita este espacio para el semestre."}
             </p>
@@ -377,9 +378,9 @@ export function RespuestaEspacioDialog({
 
           <div className="flex items-center justify-end gap-2 border-t border-gray-200 px-5 py-4 dark:border-zinc-700">
             <DialogPrimitive.Close disabled={guardando} className="btn-secondary h-9 rounded-xl px-3 text-sm disabled:opacity-50">
-              {soloLectura ? "Cerrar" : "Cancelar"}
+              {lecturaRestringida ? "Cerrar" : "Cancelar"}
             </DialogPrimitive.Close>
-            {!soloLectura && (
+            {!lecturaRestringida && (
               <button
                 onClick={() => void guardar()}
                 disabled={guardando || estado.fase === "conflicto"}

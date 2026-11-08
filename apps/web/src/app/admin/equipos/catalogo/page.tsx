@@ -11,7 +11,6 @@ import {
   Settings,
   X,
   Beaker,
-  School,
   MapPin,
   GraduationCap,
   Info,
@@ -173,17 +172,15 @@ function ConfigModal({
   onClose,
   onToggleFlag,
   onSetUnicoPorLaboratorio,
-  onSetUnicoPorAula,
 }: {
   tipo: Tipo;
   loadingFlags: Record<string, boolean>;
   onClose: () => void;
   onToggleFlag: (
-    fld: keyof Pick<Tipo, "allowLaboratorio" | "allowAula" | "allowRolDocente">,
+    fld: keyof Pick<Tipo, "allowLaboratorio" | "allowRolDocente">,
     value: boolean
   ) => void;
   onSetUnicoPorLaboratorio: (checked: boolean) => void;
-  onSetUnicoPorAula: (checked: boolean) => void;
 }) {
   if (typeof document === "undefined") return null;
 
@@ -262,41 +259,6 @@ function ConfigModal({
                   </div>
                 )}
 
-                <label className="flex items-center gap-3 text-sm cursor-pointer hover:bg-white dark:hover:bg-zinc-700 p-2 rounded transition">
-                  <input
-                    type="checkbox"
-                    checked={tipo.allowAula}
-                    onChange={(e) => onToggleFlag("allowAula", e.target.checked)}
-                    disabled={loadingFlags[`${tipo.id}-allowAula`]}
-                    className="w-4 h-4 text-green-600 disabled:opacity-50 disabled:cursor-not-allowed"
-                  />
-                  <School className="w-4 h-4 text-green-600" />
-                  <span
-                    className={`flex-1 dark:text-gray-200 ${loadingFlags[`${tipo.id}-allowAula`] ? "opacity-50" : ""}`}
-                  >
-                    {loadingFlags[`${tipo.id}-allowAula`] ? "Actualizando..." : "Aula"}
-                  </span>
-                </label>
-
-                {tipo.allowAula && (
-                  <div className="ml-7 pl-3 border-l-2 border-green-200 dark:border-green-500/30 space-y-2">
-                    <label className="flex items-center gap-3 text-sm cursor-pointer hover:bg-green-50 dark:hover:bg-green-500/10 p-2 rounded transition">
-                      <input
-                        type="checkbox"
-                        checked={(tipo.maxPorAula ?? null) === 1}
-                        onChange={(e) => onSetUnicoPorAula(e.target.checked)}
-                        disabled={loadingFlags[`${tipo.id}-maxPorAula`]}
-                        className="w-4 h-4 text-green-600 disabled:opacity-50 disabled:cursor-not-allowed"
-                      />
-                      <MapPin className="w-3.5 h-3.5 text-green-600" />
-                      <span
-                        className={`flex-1 text-xs dark:text-gray-200 ${loadingFlags[`${tipo.id}-maxPorAula`] ? "opacity-50" : ""}`}
-                      >
-                        {loadingFlags[`${tipo.id}-maxPorAula`] ? "Actualizando..." : "Único por aula (máx. 1)"}
-                      </span>
-                    </label>
-                  </div>
-                )}
               </div>
             </div>
 
@@ -470,7 +432,7 @@ export default function CatalogoPage() {
 
   /* ---------------- CRUD ---------------- */
   async function toggleFlag(
-    fld: keyof Pick<Tipo, "allowLaboratorio" | "allowAula" | "allowRolDocente">,
+    fld: keyof Pick<Tipo, "allowLaboratorio" | "allowRolDocente">,
     value: boolean
   ) {
     if (!tipoId) return;
@@ -497,22 +459,6 @@ export default function CatalogoPage() {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ maxPorLaboratorio: checked ? 1 : null }),
-      });
-      loadTipos();
-    } finally {
-      setLoadingFlags((prev) => ({ ...prev, [flagKey]: false }));
-    }
-  }
-
-  async function setUnicoPorAula(checked: boolean) {
-    if (!tipoId) return;
-    const flagKey = `${tipoId}-maxPorAula`;
-    setLoadingFlags((prev) => ({ ...prev, [flagKey]: true }));
-    try {
-      await apiFetch(`/api/catalogo/tipos/${tipoId}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ maxPorAula: checked ? 1 : null }),
       });
       loadTipos();
     } finally {
@@ -1011,7 +957,6 @@ export default function CatalogoPage() {
           onClose={() => setShowConfig(false)}
           onToggleFlag={toggleFlag}
           onSetUnicoPorLaboratorio={setUnicoPorLaboratorio}
-          onSetUnicoPorAula={setUnicoPorAula}
         />
       )}
     </div>

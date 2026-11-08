@@ -376,7 +376,7 @@ export default function DetalleCampanaPage() {
           description={
             <p>
               Se abrirá la campaña <strong>{campana.periodo}</strong> y se creará una respuesta pendiente para cada
-              laboratorio y aula de la institución.
+              espacio de la institución.
             </p>
           }
           confirmText="Abrir"

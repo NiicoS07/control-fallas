@@ -144,7 +144,7 @@ export default function RequerimientosPage() {
           <div>
             <h1 className="text-2xl font-semibold text-gray-900 dark:text-white">Requerimientos semestrales</h1>
             <p className="text-sm text-gray-600 dark:text-gray-400">
-              Campañas de software, hardware y otros, por laboratorio y aula.
+              Campañas de software, hardware y otros por espacio.
             </p>
           </div>
         </div>
@@ -302,7 +302,7 @@ export default function RequerimientosPage() {
             <>
               <p>
                 Se abrirá la campaña <strong>{abriendo.periodo}</strong> y se creará una respuesta pendiente para
-                cada laboratorio y aula de la institución.
+                cada espacio de la institución.
               </p>
               <p className="mt-2 text-gray-500 dark:text-gray-400">
                 Admin y soporte podrán cargar sus líneas hasta la fecha límite.

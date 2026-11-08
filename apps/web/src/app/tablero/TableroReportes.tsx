@@ -163,18 +163,12 @@ export default function TableroReportes() {
   // Las salas del filtro no dependen de los filtros, así que se piden una vez.
   useEffect(() => {
     let vigente = true;
-    Promise.all([
-      apiJson<Array<{ id: number; nombre: string; numero: string | null }>>("/api/laboratorios"),
-      apiJson<Array<{ id: number; nombre: string; numero: string | null }>>("/api/aulas"),
-    ])
-      .then(([laboratorios, aulas]) => {
+    apiJson<Array<{ id: number; nombre: string; numero: string | null }>>("/api/laboratorios")
+      .then((laboratorios) => {
         if (!vigente) return;
         const nombrar = (e: { nombre: string; numero: string | null }) =>
           [e.nombre, e.numero].filter(Boolean).join(" ");
-        setEspacios([
-          ...laboratorios.map((lab) => ({ valor: `lab:${lab.id}`, etiqueta: nombrar(lab) })),
-          ...aulas.map((aula) => ({ valor: `aula:${aula.id}`, etiqueta: nombrar(aula) })),
-        ]);
+        setEspacios(laboratorios.map((lab) => ({ valor: `lab:${lab.id}`, etiqueta: nombrar(lab) })));
       })
       .catch(() => {
         // Sin la lista el filtro de sala queda vacío, que es mejor que tumbar

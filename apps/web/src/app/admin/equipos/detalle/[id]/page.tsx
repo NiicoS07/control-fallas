@@ -373,13 +373,15 @@ export default function EquipoDetallePage() {
                           {equipo.laboratorio?.piso?.nombre || equipo.aula?.piso?.nombre}
                         </p>
                       )}
-                      <Link
-                        href={equipo.laboratorio ? `/laboratorios/${equipo.laboratorio.id}` : `/aulas/${equipo.aula?.id}`}
-                        className="inline-flex items-center gap-1.5 mt-2 px-3 py-1.5 text-xs font-medium text-[var(--brand-primary)] hover:text-[var(--brand-accent)] dark:text-red-400 dark:hover:text-[var(--brand-accent)] bg-red-50 hover:bg-red-100 dark:bg-red-900/20 dark:hover:bg-red-900/30 rounded-lg transition-colors"
-                      >
-                        Ver vista del {equipo.laboratorio ? 'laboratorio' : 'aula'}
-                        <ExternalLink className="w-3.5 h-3.5" />
-                      </Link>
+                      {equipo.laboratorio && (
+                        <Link
+                          href={`/laboratorios/${equipo.laboratorio.id}`}
+                          className="inline-flex items-center gap-1.5 mt-2 px-3 py-1.5 text-xs font-medium text-[var(--brand-primary)] hover:text-[var(--brand-accent)] dark:text-red-400 dark:hover:text-[var(--brand-accent)] bg-red-50 hover:bg-red-100 dark:bg-red-900/20 dark:hover:bg-red-900/30 rounded-lg transition-colors"
+                        >
+                          Ver vista del laboratorio
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </Link>
+                      )}
                     </div>
                   </div>
                 )}
