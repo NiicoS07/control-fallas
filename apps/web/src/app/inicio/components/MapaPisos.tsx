@@ -19,7 +19,6 @@ interface Equipo {
   estadoOperativo: EstadoOperativo;
 }
 interface Laboratorio { id: number; nombre: string; numero?: string; equipos?: Equipo[]; }
-interface Aula { id: number; nombre: string; numero?: string; equipos?: Equipo[]; }
 
 interface Piso {
   id: number;
@@ -27,7 +26,6 @@ interface Piso {
   tipo: "LABORATORIO" | "AULA";
   layoutJson: Casilla[][];
   laboratorios?: Laboratorio[];
-  aulas?: Aula[];
   // Agregamos el tipo de piso para identificarlo
 }
 
@@ -49,7 +47,7 @@ interface Casilla {
 export default function MapaPisos() {
   const [pisos, setPisos] = useState<Piso[]>([]);
   const [loading, setLoading] = useState(true);
-  const [selected, setSelected] = useState<{ id: number; label?: string; estado: EstadoDisplay; issues: string[]; pisoId: number; tipoPiso: "LABORATORIO" | "AULA" } | null>(null);
+  const [selected, setSelected] = useState<{ id: number; label?: string; estado: EstadoDisplay; issues: string[]; pisoId: number } | null>(null);
   const [selectedInfo, setSelectedInfo] = useState<any>(null);
   const [loadingInfo, setLoadingInfo] = useState(false);
 
@@ -57,18 +55,15 @@ export default function MapaPisos() {
   const tenantId = useTenantId();
 
   // Helpers
-  const assignedId = (piso: Piso, c: Casilla) =>
-    piso.tipo === "AULA" ? (c.salaId ?? c.labId ?? null) : (c.labId ?? c.salaId ?? null);
+  const assignedId = (_piso: Piso, c: Casilla) => c.labId ?? c.salaId ?? null;
 
   const getSalaById = (piso: Piso, id?: number | null) => {
     if (!id) return null;
-    return piso.tipo === "LABORATORIO"
-      ? piso.laboratorios?.find(l => l.id === id) ?? null
-      : piso.aulas?.find(a => a.id === id) ?? null;
+    return piso.laboratorios?.find(l => l.id === id) ?? null;
   };
 
   const displayName = (piso: Piso, c: Casilla): string | undefined => {
-    // Primero intentamos obtener el nombre actualizado desde la colección (piso.aulas o piso.laboratorios)
+    // Primero usamos el nombre actualizado desde la colección de laboratorios.
     const idAsignado = assignedId(piso, c);
     const nombreActualizado = getSalaById(piso, idAsignado)?.nombre;
 
@@ -76,7 +71,7 @@ export default function MapaPisos() {
     if (nombreActualizado) return nombreActualizado;
 
     // Fallback: nombre estático del layout o label genérico
-    return (piso.tipo === "AULA" ? c.salaNombre : c.label) ?? c.label ?? undefined;
+    return c.label ?? undefined;
   };
 
   const splitName = (n?: string) => {
@@ -152,7 +147,7 @@ export default function MapaPisos() {
           }
         }
 
-        setPisos(data);
+        setPisos((data as Piso[]).filter((piso) => piso.tipo === "LABORATORIO"));
       } catch (e) {
         console.error("Error al obtener pisos:", e);
       } finally {
@@ -185,13 +180,9 @@ export default function MapaPisos() {
     const client = getRealtimeClient();
     console.log("📡 Listeners activos en MapaPisos");
 
-    // Este es el mapa global de todos los pisos/labs/aulas: con el provider
-    // socket se escucha la queryKey real del mapa global (cubre labs, aulas
-    // y pisos); con broadcast/firebase se mantiene el contrato legacy de
-    // canales separados.
+    // El mapa de laboratorios escucha los canales de laboratorios y pisos.
     const isSocket = getRealtimeProviderName() === "socket";
     const labsChannels = isSocket ? (tenantId ? [queryKeys.mapGlobal(tenantId)] : []) : ["labs"];
-    const aulasChannels = isSocket ? (tenantId ? [queryKeys.mapGlobal(tenantId)] : []) : ["aulas"];
     const pisosChannels = isSocket ? (tenantId ? [queryKeys.mapGlobal(tenantId)] : []) : ["pisos-updated"];
 
     // Escuchar cambios en labs (con debounce)
@@ -208,30 +199,13 @@ export default function MapaPisos() {
       }
     }));
 
-    // Escuchar cambios en aulas (con debounce)
-    const unsubsAulas = aulasChannels.map((channel) => client.subscribe(channel, (data: any) => {
-      if (
-        data?.type === "rooms-updated" ||
-        data?.type === "aulas-updated" ||
-        data?.type === "aula-created" ||
-        data?.type === "aula-updated" ||
-        data?.type === "aula-deleted"
-      ) {
-        console.log("🔔 Evento aulas recibido en MapaPisos:", data);
-        debouncedFetch();
-      }
-    }));
-
     // Escuchar cambios en pisos (con debounce)
     const unsubsPisos = pisosChannels.map((channel) => client.subscribe(channel, (data: any) => {
       console.log("🔔 Evento pisos-updated recibido en MapaPisos:", data);
       debouncedFetch();
     }));
 
-    // Escuchar cambios en equipos (con debounce). El mapa global agrega
-    // labs y aulas de todos los pisos, así que con el provider socket se
-    // escucha la lista completa de equipos + el mapa global (queryKeys
-    // reales); con broadcast/firebase se mantiene el canal legacy.
+    // Escuchar cambios en equipos y pisos para actualizar el mapa de labs.
     const unsubsEquipos: (() => void)[] = [];
     if (isSocket && tenantId) {
       unsubsEquipos.push(
@@ -258,7 +232,6 @@ export default function MapaPisos() {
       if (fetchTimeout) clearTimeout(fetchTimeout);
       document.removeEventListener("visibilitychange", onVis);
       unsubsLabs.forEach((unsub) => unsub());
-      unsubsAulas.forEach((unsub) => unsub());
       unsubsPisos.forEach((unsub) => unsub());
       unsubsEquipos.forEach((unsub) => unsub());
       bcRef.current = null;
@@ -266,7 +239,7 @@ export default function MapaPisos() {
     };
   }, [tenantId]);
 
-  // Cargar información detallada cuando se selecciona un laboratorio/aula
+  // Cargar información del laboratorio seleccionado.
   useEffect(() => {
     if (!selected) {
       setSelectedInfo(null);
@@ -278,10 +251,7 @@ export default function MapaPisos() {
 
       setLoadingInfo(true);
       try {
-        const endpoint = selected.tipoPiso === "LABORATORIO"
-          ? `/api/laboratorios/${selected.id}`
-          : `/api/aulas/${selected.id}`;
-        const res = await apiFetch(endpoint, { cache: "no-store" });
+        const res = await apiFetch(`/api/laboratorios/${selected.id}`, { cache: "no-store" });
         const data = await res.json();
         setSelectedInfo(data);
       } catch (e) {
@@ -304,16 +274,13 @@ export default function MapaPisos() {
 
   function renderPlano(piso: Piso) {
     const layout = piso.layoutJson;
-    const esLab = piso.tipo === "LABORATORIO";
-    const tipoNombre = esLab ? "laboratorio" : "aula";
+    const tipoNombre = "laboratorio";
 
     // Calcular contador solo si hay layout
     const countSalas = layout ? layout.flat().filter((c) => assignedId(piso, c)).length : 0;
 
     // Pluralización condicional
-    const labelContador = esLab
-      ? countSalas === 1 ? "laboratorio" : "laboratorios"
-      : countSalas === 1 ? "aula" : "aulas";
+    const labelContador = countSalas === 1 ? "laboratorio" : "laboratorios";
 
     return (
       <section key={piso.id} className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-xl shadow p-4 flex flex-col gap-3">
@@ -344,7 +311,7 @@ export default function MapaPisos() {
                   No hay {tipoNombre}s asignados a este piso.
                 </p>
                 <button
-                  onClick={() => (window.location.href = esLab ? "/admin/laboratorios" : "/admin/aulas")}
+                  onClick={() => (window.location.href = "/admin/laboratorios")}
                   className="px-4 py-2 bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)] text-[var(--theme-button-primary-text)] text-sm rounded-lg shadow-sm transition"
                 >
                   Asignar {tipoNombre}
@@ -396,7 +363,6 @@ export default function MapaPisos() {
                             issues: generarIssues(estado),
                             label: nombre,
                             pisoId: piso.id,
-                            tipoPiso: piso.tipo,
                           })
                         }
                         className={`w-[2.8rem] h-[2.8rem] sm:w-14 sm:h-14 md:w-[4.5rem] md:h-[4.5rem]
@@ -412,7 +378,7 @@ export default function MapaPisos() {
  : estado === "REPARADO"
  ? "bg-teal-50 border-teal-300 text-teal-800 dark:bg-teal-500/20 dark:border-teal-400/60 dark:text-teal-200"
  : "bg-gray-600 border-gray-700 text-white dark:bg-zinc-700 dark:border-zinc-500 dark:text-gray-100"
- } ${isSelected && selected.pisoId === piso.id && selected.tipoPiso === piso.tipo ? "ring-2 ring-red-600 dark:ring-red-500" : ""}
+ } ${isSelected && selected.pisoId === piso.id ? "ring-2 ring-red-600 dark:ring-red-500" : ""}
                                     hover:scale-[1.04] hover:z-10 relative transition-transform duration-150 ease-out`}
                       >
                         <div className="flex flex-col items-center justify-center">
@@ -545,10 +511,7 @@ export default function MapaPisos() {
 
                 <button
                   onClick={() => {
-                    const path = selected.tipoPiso === "LABORATORIO"
-                      ? `/laboratorios/${selected.id}`
-                      : `/aulas/${selected.id}`;
-                    window.location.href = path;
+                    window.location.href = `/laboratorios/${selected.id}`;
                   }}
                   className="w-full px-4 py-2 bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)] text-[var(--theme-button-primary-text)] rounded-lg transition font-medium"
                 >

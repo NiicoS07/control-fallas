@@ -13,7 +13,6 @@ const routeNames: Record<string, string> = {
   admin: "Administración",
   pisos: "Pisos",
   laboratorios: "Laboratorios",
-  aulas: "Aulas",
   equipos: "Equipos",
   usuarios: "Usuarios",
   credenciales: "Credenciales Docente",
@@ -52,7 +51,7 @@ export default function Breadcrumbs() {
   const pathsToSkip = ["admin", "perfil", "vista", "gestion"];
 
   // Rutas que no deben ser clicables porque no existen como páginas independientes
-  const nonClickablePaths = ["laboratorios", "aulas"];
+  const nonClickablePaths = ["laboratorios"];
 
   return (
     <nav

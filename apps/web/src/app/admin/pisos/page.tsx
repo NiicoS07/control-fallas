@@ -21,7 +21,7 @@ interface Piso {
 export default function GestionPisosPage() {
   const [pisos, setPisos] = useState<Piso[]>([]);
   const [loading, setLoading] = useState(true);
-  const [nuevoPiso, setNuevoPiso] = useState({ numero: "", tipo: "" });
+  const [nuevoPiso, setNuevoPiso] = useState({ numero: "", tipo: "LABORATORIO" });
   const [sortDesc, setSortDesc] = useState(false);
 
   // Estados de loading para acciones específicas
@@ -40,7 +40,7 @@ export default function GestionPisosPage() {
       try {
         const res = await apiFetch("/api/pisos", { cache: "no-store" });
         const data = await res.json();
-        setPisos(data);
+        setPisos(data.filter((piso: Piso) => piso.tipo === "LABORATORIO"));
       } catch (e) {
         console.error("Error al obtener pisos", e);
       } finally {
@@ -55,7 +55,6 @@ export default function GestionPisosPage() {
     const isSocket = getRealtimeProviderName() === "socket";
     const pisosChannels = isSocket ? (tenantId ? [queryKeys.mapGlobal(tenantId)] : []) : ["pisos-updated"];
     const labsChannels = isSocket ? (tenantId ? [queryKeys.mapGlobal(tenantId)] : []) : ["labs"];
-    const aulasChannels = isSocket ? (tenantId ? [queryKeys.mapGlobal(tenantId)] : []) : ["aulas"];
 
     // Suscribirse a eventos de pisos
     const unsubsPisos = pisosChannels.map((channel) => client.subscribe(channel, (data) => {
@@ -75,19 +74,9 @@ export default function GestionPisosPage() {
       }
     }));
 
-    // Suscribirse a eventos de aulas (afectan contadores)
-    const unsubsAulas = aulasChannels.map((channel) => client.subscribe(channel, (data) => {
-      console.log('🔔 Evento aulas recibido en /admin/pisos:', data);
-      if (data?.type === "aulas-updated" || data?.type === "aula-created" || data?.type === "aula-deleted") {
-        console.log('♻️ Recargando pisos por cambio en aulas...');
-        fetchData();
-      }
-    }));
-
     return () => {
       unsubsPisos.forEach((unsub) => unsub());
       unsubsLabs.forEach((unsub) => unsub());
-      unsubsAulas.forEach((unsub) => unsub());
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tenantId]);
@@ -106,22 +95,12 @@ export default function GestionPisosPage() {
       return;
     }
 
-    if (!nuevoPiso.tipo) {
-      setMensaje({
-        show: true,
-        tipo: "error",
-        titulo: "Tipo requerido",
-        texto: "Debes seleccionar un tipo de piso."
-      });
-      return;
-    }
-
     // Validar duplicados: mismo número Y mismo tipo
     const existeDuplicado = pisos.some(
       (p) => p.numero === numero && p.tipo === nuevoPiso.tipo
     );
     if (existeDuplicado) {
-      const tipoNombre = nuevoPiso.tipo === "LABORATORIO" ? "Laboratorio" : "Aula";
+      const tipoNombre = "Laboratorio";
       setMensaje({
         show: true,
         tipo: "warning",
@@ -131,9 +110,7 @@ export default function GestionPisosPage() {
       return;
     }
 
-    const nombre = `Piso ${numero} - ${
-      nuevoPiso.tipo === "LABORATORIO" ? "Laboratorio" : "Aula"
-    }`;
+    const nombre = `Piso ${numero} - Laboratorio`;
 
     setCreating(true);
     try {
@@ -159,7 +136,7 @@ export default function GestionPisosPage() {
         [...prev, data].sort((a, b) => a.numero - b.numero)
       );
 
-      setNuevoPiso({ numero: "", tipo: "" });
+      setNuevoPiso({ numero: "", tipo: "LABORATORIO" });
       // El servidor publica el evento automáticamente
     } finally {
       setCreating(false);
@@ -168,20 +145,17 @@ export default function GestionPisosPage() {
 
   // 🔹 Mostrar modal de confirmación para eliminar
   function handleMostrarConfirmDelete(piso: Piso) {
-    // Verificar si tiene laboratorios o aulas asignadas
+    // Revisar ambas colecciones para evitar conflictos con pisos que ya tengan datos.
     const tieneLabsOAulas = (piso.laboratorios && piso.laboratorios.length > 0) ||
                             (piso.aulas && piso.aulas.length > 0);
 
     if (tieneLabsOAulas) {
-      const tipoAsignado = piso.tipo === "LABORATORIO" ? "laboratorios" : "aulas";
-      const count = piso.tipo === "LABORATORIO"
-        ? piso.laboratorios?.length || 0
-        : piso.aulas?.length || 0;
+      const count = (piso.laboratorios?.length || 0) + (piso.aulas?.length || 0);
 
       setConfirmDelete({
         show: true,
         piso,
-        error: `Este piso tiene ${tipoAsignado} asignados. Debes eliminar o reasignar ${count > 1 ? 'los' : 'el'} ${tipoAsignado} antes de eliminar el piso.`
+        error: `Este piso tiene espacios asignados. Debes eliminar o reasignar sus ${count > 1 ? 'espacios' : 'espacio'} antes de eliminarlo.`
       });
     } else {
       setConfirmDelete({ show: true, piso, error: undefined });
@@ -234,7 +208,7 @@ export default function GestionPisosPage() {
       (p) => p.id !== editando.id && p.numero === numero && p.tipo === editando.tipo
     );
     if (existeDuplicado) {
-      const tipoNombre = editando.tipo === "LABORATORIO" ? "Laboratorio" : "Aula";
+      const tipoNombre = "Laboratorio";
       setMensaje({
         show: true,
         tipo: "warning",
@@ -244,9 +218,7 @@ export default function GestionPisosPage() {
       return;
     }
 
-    const nombre = `Piso ${numero} - ${
-      editando.tipo === "LABORATORIO" ? "Laboratorio" : "Aula"
-    }`;
+    const nombre = `Piso ${numero} - Laboratorio`;
 
     setEditing(true);
     try {
@@ -309,15 +281,7 @@ export default function GestionPisosPage() {
               className="border border-gray-300 rounded-lg p-2 w-28"
             />
 
-            <select
-              value={nuevoPiso.tipo}
-              onChange={(e) => setNuevoPiso({ ...nuevoPiso, tipo: e.target.value })}
-              className="border border-gray-300 rounded-lg p-2 w-48"
-            >
-              <option value="">Seleccionar tipo...</option>
-              <option value="LABORATORIO">Laboratorio</option>
-              <option value="AULA">Aula</option>
-            </select>
+            <span className="border border-gray-300 rounded-lg p-2 text-sm text-gray-600">Tipo: Laboratorio</span>
 
             <button
               type="submit"
@@ -359,9 +323,7 @@ export default function GestionPisosPage() {
                       </div>
                       <div>
                         <p className="text-xs text-gray-500 font-medium">Tipo</p>
-                        <p className="text-sm font-semibold">
-                          {piso.tipo === "LABORATORIO" ? "Laboratorio" : "Aula"}
-                        </p>
+                        <p className="text-sm font-semibold">Laboratorio</p>
                       </div>
                     </div>
 
@@ -442,9 +404,7 @@ export default function GestionPisosPage() {
                           }`}
                         >
                           <td className="px-4 py-3 font-medium">{piso.numero}</td>
-                          <td className="px-4 py-3">
-                            {piso.tipo === "LABORATORIO" ? "Laboratorio" : "Aula"}
-                          </td>
+                          <td className="px-4 py-3">Laboratorio</td>
                           <td className="px-4 py-3">{piso.nombre}</td>
                           <td className="px-4 py-3 text-center">
                             <div className="flex gap-2 justify-center items-center flex-wrap">
@@ -506,7 +466,7 @@ export default function GestionPisosPage() {
               Editar piso #{editando.numero}
             </h3>
             <p className="text-sm text-gray-500 mb-4">
-              Modifica el número o tipo de piso.
+              Modifica el número del piso.
             </p>
 
             <div className="space-y-3">
@@ -523,22 +483,6 @@ export default function GestionPisosPage() {
                 />
               </div>
 
-              <div>
-                <label className="block text-sm text-gray-600 mb-1">Tipo</label>
-                <select
-                  value={editando.tipo}
-                  onChange={(e) =>
-                    setEditando({
-                      ...editando,
-                      tipo: e.target.value as "LABORATORIO" | "AULA",
-                    })
-                  }
-                  className="border rounded-lg w-full px-3 py-2"
-                >
-                  <option value="LABORATORIO">Laboratorio</option>
-                  <option value="AULA">Aula</option>
-                </select>
-              </div>
             </div>
 
             <div className="flex justify-end gap-2 mt-5">

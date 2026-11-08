@@ -12,7 +12,6 @@ import {
   Building2,
   Layers,
   Computer,
-  School,
   Monitor,
   Settings,
   Moon,
@@ -294,7 +293,7 @@ export default function Navbar() {
                   id="dropdownEspacios"
                   data-dropdown-toggle="dropdownMenuEspacios"
                   className={`flex items-center gap-1.5 justify-between w-full py-2 px-3 text-[var(--theme-navbar-text)] rounded md:p-0 hover:text-gray-200 transition-colors ${
-                    isActive("/admin/pisos") || isActive("/admin/laboratorios") || isActive("/laboratorios/vista") || isActive("/admin/aulas") || isActive("/aulas/vista") ? "font-semibold" : ""
+                    isActive("/admin/pisos") || isActive("/admin/laboratorios") || isActive("/laboratorios/vista") ? "font-semibold" : ""
                   }`}
                 >
                   <Building2 className="w-4 h-4" />
@@ -346,37 +345,6 @@ export default function Navbar() {
                       >
                         <Settings className="w-4 h-4" />
                         Gestión de Laboratorios
-                      </a>
-                    </li>
-                    <li>
-                      <hr className="my-1 border-gray-200 dark:border-zinc-600" />
-                      <div className="px-4 py-1.5 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">Aulas</div>
-                    </li>
-                    <li>
-                      <a
-                        href="/aulas/vista"
-                        className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"
-                      >
-                        <School className="w-4 h-4" />
-                        Ver Aulas
-                      </a>
-                    </li>
-                    <li>
-                      <a
-                        href="/admin/aulas"
-                        className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"
-                      >
-                        <LayoutGrid className="w-4 h-4" />
-                        Asignar Aulas
-                      </a>
-                    </li>
-                    <li>
-                      <a
-                        href="/admin/aulas/gestion"
-                        className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"
-                      >
-                        <Settings className="w-4 h-4" />
-                        Gestión de Aulas
                       </a>
                     </li>
                   </ul>
@@ -706,36 +674,6 @@ export default function Navbar() {
                     >
                       <Settings className="w-4 h-4" />
                       Gestión de Laboratorios
-                    </a>
-                  </li>
-                  <li className="pt-2">
-                    <div className="px-3 py-1 text-xs font-semibold text-[var(--brand-primary)] dark:text-red-200 uppercase">Aulas</div>
-                  </li>
-                  <li>
-                    <a
-                      href="/aulas/vista"
-                      className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"
-                    >
-                      <School className="w-4 h-4" />
-                      Ver Aulas
-                    </a>
-                  </li>
-                  <li>
-                    <a
-                      href="/admin/aulas"
-                      className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"
-                    >
-                      <LayoutGrid className="w-4 h-4" />
-                      Asignar Aulas
-                    </a>
-                  </li>
-                  <li>
-                    <a
-                      href="/admin/aulas/gestion"
-                      className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"
-                    >
-                      <Settings className="w-4 h-4" />
-                      Gestión de Aulas
                     </a>
                   </li>
                 </ul>

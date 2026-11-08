@@ -6,7 +6,7 @@
 // Estados de equipos (ya existentes en el proyecto)
 export type EstadoEquipo = "ACTIVO" | "INACTIVO" | "FALLA_REPORTADA" | "EN_REPARACION" | "DADO_BAJA";
 
-// Estado agregado para labs/aulas (simplificado)
+// Estado agregado para laboratorios (simplificado)
 export type EstadoAgregado = "ACTIVO" | "INACTIVO" | "FALLA_REPORTADA" | "EN_REPARACION" | "DADO_BAJA";
 
 export interface Equipo {
@@ -34,19 +34,6 @@ export interface LabSummary {
   updatedAt: number;
 }
 
-export interface AulaSummary {
-  aulaId: number;
-  counts: {
-    ACTIVO: number;
-    INACTIVO: number;
-    FALLA_REPORTADA: number;
-    EN_REPARACION: number;
-    DADO_BAJA: number;
-  };
-  status: EstadoAgregado;
-  updatedAt: number;
-}
-
 // Cliente de tiempo real genérico
 export interface RealtimeClient {
   subscribe(channel: string, callback: (data: any) => void): () => void;
@@ -57,7 +44,5 @@ export interface RealtimeClient {
 // Provider específico de Firebase con métodos extendidos
 export interface FirebaseProvider extends RealtimeClient {
   onEquiposByLab(labId: number, callback: (equipos: Equipo[]) => void): () => void;
-  onEquiposByAula(aulaId: number, callback: (equipos: Equipo[]) => void): () => void;
   onLabSummary(labId: number, callback: (summary: LabSummary | null) => void): () => void;
-  onAulaSummary(aulaId: number, callback: (summary: AulaSummary | null) => void): () => void;
 }

@@ -6,8 +6,8 @@ import { apiFetch } from "@/lib/api/client";
 import { useState, useEffect, useRef } from "react";
 import { useSession } from "next-auth/react";
 import { getRealtimeClient, isFirebaseProvider, getRealtimeProviderName } from "@/lib/realtime";
-import type { Equipo, LabSummary, AulaSummary, EstadoAgregado } from "@/lib/realtime/types";
-import { summarizeLab, summarizeAula } from "@/lib/realtime/utils";
+import type { Equipo, LabSummary, EstadoAgregado } from "@/lib/realtime/types";
+import { summarizeLab } from "@/lib/realtime/utils";
 import { queryKeys } from "@/lib/realtime/query-keys";
 
 /**
@@ -118,73 +118,6 @@ export function useEquiposByLab(labId: number | null): {
 }
 
 /**
- * Hook para obtener equipos de un aula en tiempo real
- */
-export function useEquiposByAula(aulaId: number | null): {
-  equipos: Equipo[];
-  loading: boolean;
-} {
-  const [equipos, setEquipos] = useState<Equipo[]>([]);
-  const [loading, setLoading] = useState(true);
-  const tenantId = useTenantId();
-
-  useEffect(() => {
-    if (!aulaId) {
-      setEquipos([]);
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
-
-    const client = getRealtimeClient();
-
-    // Si es Firebase, usar listener en tiempo real
-    if (isFirebaseProvider(client)) {
-      const unsubscribe = client.onEquiposByAula(aulaId, (newEquipos) => {
-        setEquipos(newEquipos);
-        setLoading(false);
-      });
-
-      return () => {
-        unsubscribe();
-      };
-    } else {
-      // Fallback: fetch inicial + escuchar eventos
-      async function fetchEquipos() {
-        try {
-          const res = await apiFetch(`/api/equipos_api?aulaId=${aulaId}`);
-          const data = await res.json();
-          setEquipos(data);
-        } catch (e) {
-          console.error("Error al obtener equipos:", e);
-        } finally {
-          setLoading(false);
-        }
-      }
-
-      fetchEquipos();
-
-      const channels = resolveChannels(tenantId, (t) => [
-        queryKeys.equipmentList(t),
-        queryKeys.classroomLayout(t, aulaId),
-      ]);
-      const unsubscribe = subscribeMany(client, channels, (data) => {
-        if (getRealtimeProviderName() === "socket" || data?.aulaId === aulaId) {
-          fetchEquipos();
-        }
-      });
-
-      return () => {
-        unsubscribe();
-      };
-    }
-  }, [aulaId, tenantId]);
-
-  return { equipos, loading };
-}
-
-/**
  * Hook para obtener el estado/resumen de un laboratorio
  */
 export function useLabStatus(labId: number | null): {
@@ -249,73 +182,6 @@ export function useLabStatus(labId: number | null): {
       };
     }
   }, [labId, tenantId]);
-
-  return { summary, loading };
-}
-
-/**
- * Hook para obtener el estado/resumen de un aula
- */
-export function useAulaStatus(aulaId: number | null): {
-  summary: AulaSummary | null;
-  loading: boolean;
-} {
-  const [summary, setSummary] = useState<AulaSummary | null>(null);
-  const [loading, setLoading] = useState(true);
-  const tenantId = useTenantId();
-
-  useEffect(() => {
-    if (!aulaId) {
-      setSummary(null);
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
-
-    const client = getRealtimeClient();
-
-    if (isFirebaseProvider(client)) {
-      const unsubscribe = client.onAulaSummary(aulaId, (newSummary) => {
-        setSummary(newSummary);
-        setLoading(false);
-      });
-
-      return () => {
-        unsubscribe();
-      };
-    } else {
-      async function fetchAndSummarize() {
-        if (!aulaId) return;
-        try {
-          const res = await apiFetch(`/api/equipos_api?aulaId=${aulaId}`);
-          const equipos: Equipo[] = await res.json();
-          const computed = summarizeAula(aulaId, equipos);
-          setSummary(computed);
-        } catch (e) {
-          console.error("Error al calcular resumen:", e);
-        } finally {
-          setLoading(false);
-        }
-      }
-
-      fetchAndSummarize();
-
-      const channels = resolveChannels(tenantId, (t) => [
-        queryKeys.equipmentList(t),
-        queryKeys.classroomLayout(t, aulaId),
-      ]);
-      const unsubscribe = subscribeMany(client, channels, (data) => {
-        if (getRealtimeProviderName() === "socket" || data?.aulaId === aulaId) {
-          fetchAndSummarize();
-        }
-      });
-
-      return () => {
-        unsubscribe();
-      };
-    }
-  }, [aulaId, tenantId]);
 
   return { summary, loading };
 }
@@ -436,119 +302,6 @@ export function usePisoLabsStatuses(labIds: number[]): {
       }
     };
   }, [labIds.join(","), tenantId]); // Dependencia serializada de los IDs
-
-  return { statuses, loading };
-}
-
-/**
- * Hook para obtener estados de múltiples aulas de un piso
- */
-export function usePisoAulasStatuses(aulaIds: number[]): {
-  statuses: Record<number, AulaSummary>;
-  loading: boolean;
-} {
-  const [statuses, setStatuses] = useState<Record<number, AulaSummary>>({});
-  const [loading, setLoading] = useState(true);
-  const updateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingUpdatesRef = useRef<Record<number, AulaSummary>>({});
-  const tenantId = useTenantId();
-
-  const scheduleUpdate = (aulaId: number, summary: AulaSummary) => {
-    pendingUpdatesRef.current[aulaId] = summary;
-
-    if (updateTimerRef.current) return;
-
-    updateTimerRef.current = setTimeout(() => {
-      setStatuses((prev) => ({
-        ...prev,
-        ...pendingUpdatesRef.current,
-      }));
-      pendingUpdatesRef.current = {};
-      updateTimerRef.current = null;
-    }, 16);
-  };
-
-  useEffect(() => {
-    if (aulaIds.length === 0) {
-      setStatuses({});
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
-    const client = getRealtimeClient();
-    const unsubscribers: (() => void)[] = [];
-
-    if (isFirebaseProvider(client)) {
-      aulaIds.forEach((aulaId) => {
-        const unsub = client.onAulaSummary(aulaId, (summary) => {
-          if (summary) {
-            scheduleUpdate(aulaId, summary);
-          }
-        });
-        unsubscribers.push(unsub);
-      });
-
-      setLoading(false);
-    } else {
-      Promise.all(
-        aulaIds.map(async (aulaId) => {
-          try {
-            const res = await apiFetch(`/api/equipos_api?aulaId=${aulaId}`);
-            const equipos: Equipo[] = await res.json();
-            return summarizeAula(aulaId, equipos);
-          } catch {
-            return null;
-          }
-        })
-      ).then((results) => {
-        const initial: Record<number, AulaSummary> = {};
-        results.forEach((summary) => {
-          if (summary) {
-            initial[summary.aulaId] = summary;
-          }
-        });
-        setStatuses(initial);
-        setLoading(false);
-      });
-
-      const refreshAula = async (aulaId: number) => {
-        try {
-          const res = await apiFetch(`/api/equipos_api?aulaId=${aulaId}`);
-          const equipos: Equipo[] = await res.json();
-          const summary = summarizeAula(aulaId, equipos);
-          scheduleUpdate(aulaId, summary);
-        } catch {
-          // ignore
-        }
-      };
-
-      if (getRealtimeProviderName() === "socket" && tenantId) {
-        aulaIds.forEach((aulaId) => {
-          const unsub = subscribeMany(
-            client,
-            [queryKeys.equipmentList(tenantId), queryKeys.classroomLayout(tenantId, aulaId)],
-            () => void refreshAula(aulaId)
-          );
-          unsubscribers.push(unsub);
-        });
-      } else {
-        const unsub = client.subscribe("equipos-updated", async (data) => {
-          if (data.aulaId && aulaIds.includes(data.aulaId)) {
-            await refreshAula(data.aulaId);
-          }
-        });
-        unsubscribers.push(unsub);
-      }
-    }
-
-    return () => {
-      unsubscribers.forEach((unsub) => unsub());
-      if (updateTimerRef.current) {
-        clearTimeout(updateTimerRef.current);
-      }
-    };
-  }, [aulaIds.join(","), tenantId]);
 
   return { statuses, loading };
 }
