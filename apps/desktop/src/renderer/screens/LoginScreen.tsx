@@ -3,6 +3,7 @@ import { Eye, EyeOff, LogIn, Settings } from 'lucide-react';
 import ControlFallasSymbol from '../components/ControlFallasSymbol';
 import ServerConfigModal, { type ServerConfigSnapshot } from '../components/ServerConfigModal';
 import { invoke } from '../lib/ipc';
+import { describirErrorLogin } from '../lib/loginErrors';
 import type { Branding } from '../App';
 
 interface LoginScreenProps {
@@ -49,7 +50,7 @@ function LoginScreen({ onLogin, notice, branding }: LoginScreenProps) {
       onLogin(userData);
     } catch (err: any) {
       console.error('Error en login:', err);
-      setError(err.message || 'No fue posible iniciar sesión. Revisa tus credenciales o la red.');
+      setError(describirErrorLogin(err));
       setIsLoading(false);
     }
   };

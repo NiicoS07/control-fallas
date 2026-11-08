@@ -357,7 +357,11 @@ function ipcErrorEnvelope(error: unknown): { __ipcError: true; code: string; sta
   // excepcion inesperada (TypeError, fallo de red) nunca llega al renderer
   // tal cual, para no filtrar un mensaje interno.
   const codeLike = (value: string | undefined) => !!value && /^[A-Z][A-Z0-9_]*$/.test(value);
-  const code = apiCode || (codeLike(rawCode) ? rawCode! : 'INTERNAL_ERROR');
+  const causeCode = typeof err?.cause?.code === 'string' ? err.cause.code : undefined;
+  const isTransportFailure = err?.name === 'AbortError' ||
+    (err?.name === 'TypeError' && /fetch failed|network|socket/i.test(rawCode || '')) ||
+    ['ECONNREFUSED', 'ECONNRESET', 'ENOTFOUND', 'EHOSTUNREACH', 'ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT'].includes(causeCode);
+  const code = apiCode || (isTransportFailure ? 'SERVER_UNAVAILABLE' : codeLike(rawCode) ? rawCode! : 'INTERNAL_ERROR');
   const message = typeof payload?.error?.message === 'string' ? payload.error.message : undefined;
   const details = payload?.error?.details;
   return { __ipcError: true, code, status, message, details };
