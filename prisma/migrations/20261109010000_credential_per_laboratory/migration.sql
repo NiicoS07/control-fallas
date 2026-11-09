@@ -55,7 +55,9 @@ UPDATE "Equipo" e SET "credencialDocenteId" = (
 -- Invalidate every old token and actively disconnect existing sockets.
 UPDATE "CredencialDocente" SET "authEpoch" = "authEpoch" + 1, version = version + 1;
 INSERT INTO principal_revocations ("controlId", "principalKind", "principalId", "tenantId", "authEpoch", reason)
-SELECT 'credential-lab-migration-' || id, 'DESKTOP_CREDENTIAL', id, "tenantId", "authEpoch", 'RESET'
+-- Epochs increase on every real migration/rollback, so retained revocation
+-- history cannot collide when this migration is applied again.
+SELECT 'credential-lab-migration-' || id || '-epoch-' || "authEpoch"::text, 'DESKTOP_CREDENTIAL', id, "tenantId", "authEpoch", 'RESET'
 FROM "CredencialDocente";
 
 -- Serialize projection writes with credential assignment on the lab row.
