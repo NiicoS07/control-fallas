@@ -249,7 +249,7 @@ export default function GestionLaboratoriosPage() {
   return (
     <div className="min-h-screen bg-slate-100">
       <header className="max-w-5xl mx-auto px-4 py-6 flex justify-between items-center">
-        <h2 className="text-xl font-semibold">Gestión de Laboratorios</h2>
+        <h2 className="text-xl font-semibold">Laboratorios</h2>
         <Link
           href="/admin/laboratorios"
           className="px-4 py-2 bg-gray-200 hover:bg-gray-300 rounded-lg text-sm"

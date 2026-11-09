@@ -686,7 +686,7 @@ async function handleDragEnd(event: any) {
     <div className=" rounded-3xl bg-slate-100">
       <header className="max-w-4xl mx-auto px-4 py-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
-          <h2 className="text-xl font-semibold">Gestión de Laboratorios</h2>
+          <h2 className="text-xl font-semibold">Laboratorios por piso</h2>
           <p className="text-gray-600">
             Arrastra los laboratorios sobre los pisos para asignarlos o desasignarlos.
           </p>
