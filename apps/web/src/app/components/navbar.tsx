@@ -154,6 +154,10 @@ export default function Navbar() {
     await signOut({ callbackUrl: "/auth/login" });
   };
 
+  // Hasta que next-auth responde no se sabe el rol: sin esto, «Mantenciones» y
+  // «Administración» aparecían de golpe y desplazaban la barra. Mientras carga
+  // el menú conserva su lugar pero no se ve.
+  const cargandoSesion = status === "loading";
   const rol = (session?.user as any)?.rol as string | undefined;
   const esAdmin = rol === "ADMIN";
   // Mantenciones es para soporte y administración; una credencial docente no
@@ -293,7 +297,7 @@ export default function Navbar() {
             className="items-center justify-between hidden w-full md:flex md:w-auto md:order-1"
             id="navbar-sticky"
           >
-            <ul className="flex flex-col p-4 md:p-0 mt-4 font-medium border border-[var(--brand-accent)] rounded-lg bg-[var(--brand-accent)] md:space-x-6 rtl:space-x-reverse md:flex-row md:mt-0 md:border-0 md:bg-transparent">
+            <ul className={`flex flex-col p-4 md:p-0 mt-4 font-medium border border-[var(--brand-accent)] rounded-lg bg-[var(--brand-accent)] md:space-x-6 rtl:space-x-reverse md:flex-row md:mt-0 md:border-0 md:bg-transparent ${cargandoSesion ? "invisible" : ""}`}>
               {entradasVisibles.map((entrada) => {
                 const Icono = entrada.icon;
                 const activa = entradaActiva(entrada);
@@ -402,7 +406,7 @@ export default function Navbar() {
         </div>
 
         <nav className="p-4">
-          <ul className="space-y-1 text-[var(--theme-navbar-text)] font-medium">
+          <ul className={`space-y-1 text-[var(--theme-navbar-text)] font-medium ${cargandoSesion ? "invisible" : ""}`}>
             {entradasVisibles.map((entrada) => {
               const Icono = entrada.icon;
               const activa = entradaActiva(entrada);
