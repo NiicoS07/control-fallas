@@ -12,6 +12,7 @@ import SolicitudModal from "../components/SolicitudModal";
 import TicketDetailModal from "../components/TicketDetailModal";
 import EditTicketModal from "../components/EditTicketModal";
 import { invoke } from "../lib/ipc";
+import { laboratorioIdDeSesion } from '../lib/desktopLaboratory';
 import { describirErrorLaboratorio } from "../lib/labDetailErrors";
 import { LOGO_PADDING_DEFAULT, LOGO_RADIUS_PERCENT_DEFAULT, LOGO_SIZE_DESKTOP_DEFAULT, logoRadiusPx } from "@shared/branding";
 import {
@@ -45,7 +46,9 @@ interface MainScreenProps {
     descripcion?: string;
     rol?: string;
     type?: string;
-    equiposAsignados?: any[];
+    laboratorioId?: number | null;
+  laboratorio?: { id: number; nombre: string } | null;
+  equiposAsignados?: any[];
   };
   onLogout: () => void;
   branding?: Branding | null;
@@ -237,7 +240,6 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
   const [laboratorio, setLaboratorio] = useState<Laboratorio | null>(null);
   const [loadingLab, setLoadingLab] = useState(true);
   const [errorLab, setErrorLab] = useState<string | null>(null);
-  const [currentEquipoId, setCurrentEquipoId] = useState<number | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<any | null>(null);
   const [selectedSlots, setSelectedSlots] = useState<any[]>([]);
   const [selectionMode, setSelectionMode] = useState(false);
@@ -288,21 +290,12 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
     try {
       const currentUser = userRef.current;
 
-      if (!currentUser.equiposAsignados || currentUser.equiposAsignados.length === 0) {
-        setErrorLab("No tienes equipos asignados. Contacta al administrador.");
+      const labId = laboratorioIdDeSesion(currentUser);
+      if (labId === null) {
+        setErrorLab(describirErrorLaboratorio('CREDENCIAL_SIN_LABORATORIO'));
         setLaboratorio(null);
         return;
       }
-
-      const primerEquipo = currentUser.equiposAsignados[0];
-      setCurrentEquipoId(primerEquipo.id);
-
-      if (!primerEquipo.laboratorio || !primerEquipo.laboratorio.id) {
-        setErrorLab("El equipo no tiene laboratorio asignado.");
-        return;
-      }
-
-      const labId = primerEquipo.laboratorio.id;
 
       const data = await invoke<Laboratorio>('lab.desktopDetail', { id: labId });
       setLaboratorio(data);
@@ -1172,11 +1165,7 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
                         No. {laboratorio.numero}
                       </span>
                     )}
-                    {currentEquipoId && (
-                      <span className="inline-flex items-center rounded-full border border-gray-200 bg-white px-3 py-1 text-xs font-medium text-gray-600 shadow-sm">
-                        Equipo actual ID: {currentEquipoId}
-                      </span>
-                    )}
+
                   </div>
                 </div>
 
@@ -1281,7 +1270,6 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
                     <LabMapView
                       layout={laboratorio.layoutJson || []}
                       onSlotClick={handleSlotClick}
-                      currentEquipoId={currentEquipoId || undefined}
                       selectedEquipos={selectedEquipos}
                       selectionMode={selectionMode}
                     />

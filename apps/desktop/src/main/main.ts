@@ -127,7 +127,7 @@ function renewSessionOnce(accessToken: string): Promise<RenewAttemptOutcome> {
         if (response.status === 401) return { kind: 'REJECTED' };
         if (!response.ok) return { kind: 'UNAVAILABLE' };
         const payload: any = await response.json();
-        return { kind: 'SUCCESS', session: payload.data.session as StoredSession };
+        return { kind: 'SUCCESS', session: payload.data.session as StoredSession, credential: payload.data.credential, tenantSlug: payload.data.tenantSlug };
       } catch {
         return { kind: 'UNAVAILABLE' };
       }
@@ -138,6 +138,11 @@ function renewSessionOnce(accessToken: string): Promise<RenewAttemptOutcome> {
     if (serverEpoch.isStale(epoch)) return outcome;
     if (outcome.kind === 'SUCCESS') {
       writeSession(outcome.session);
+      if (outcome.credential) {
+        store.set('principal', { ...(store.get('principal') as object ?? {}), ...outcome.credential,
+          sessionId: outcome.session.sessionId, authEpoch: outcome.session.authEpoch,
+          ...(outcome.tenantSlug ? { tenantSlug: outcome.tenantSlug } : {}) });
+      }
       connectRealtime(apiBase());
     } else if (outcome.kind === 'REJECTED') {
       clearSession();
@@ -471,7 +476,7 @@ async function handleInvoke(operationId: string, input: any) {
   if (operationId === 'auth.desktopLogin') {
     const s = payload.data.session;
     const credential = payload.data.credential;
-    const principal = { id: credential.id, username: credential.username, descripcion: credential.descripcion, equiposAsignados: credential.equiposAsignados, sessionId: s.sessionId, authEpoch: s.authEpoch, tenantSlug: payload.data.tenantSlug, type: 'DESKTOP_CREDENTIAL' };
+    const principal = { id: credential.id, username: credential.username, descripcion: credential.descripcion, laboratorioId: credential.laboratorioId, laboratorio: credential.laboratorio, equiposAsignados: credential.equiposAsignados, sessionId: s.sessionId, authEpoch: s.authEpoch, tenantSlug: payload.data.tenantSlug, type: 'DESKTOP_CREDENTIAL' };
     writeSession({ accessToken: s.accessToken, sessionId: s.sessionId, authEpoch: s.authEpoch, expiresAt: s.expiresAt });
     store.set('principal', principal);
     connectRealtime(base);

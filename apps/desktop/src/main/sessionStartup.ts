@@ -28,7 +28,7 @@ export type StoredSessionState =
   | { kind: 'PRESENT'; session: StoredSession };
 
 export type RenewAttemptOutcome =
-  | { kind: 'SUCCESS'; session: StoredSession }
+  | { kind: 'SUCCESS'; session: StoredSession; credential?: Record<string, unknown>; tenantSlug?: string }
   // Rechazo definitivo del servidor (401: credencial/usuario inactivo, sesión
   // revocada, authEpoch obsoleto, fuera de la ventana de gracia, etc.).
   | { kind: 'REJECTED' }

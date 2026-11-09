@@ -25,7 +25,7 @@ export interface ErrorCrearSolicitud {
 // exactamente lo mismo para una solicitud (no reusar CONFLICT ni
 // EQUIPO_CON_TICKET_ACTIVO: su texto ahi es especifico de una falla con otro
 // ticket activo, que no es el caso de una solicitud).
-const CODIGOS_CON_TRADUCCION_COMPARTIDA = new Set(['CREDENCIAL_SIN_EQUIPO', 'WRITE_CONFLICT']);
+const CODIGOS_CON_TRADUCCION_COMPARTIDA = new Set(['CREDENCIAL_SIN_LABORATORIO', 'CREDENCIAL_SIN_EQUIPO', 'WRITE_CONFLICT']);
 
 const MENSAJE_GENERICO_SIN_CODIGO = 'No se pudo enviar la solicitud. Verifica tu conexión e inténtalo de nuevo.';
 

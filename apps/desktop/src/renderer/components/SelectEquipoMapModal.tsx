@@ -16,10 +16,6 @@ interface Equipo {
   rol?: 'ESTUDIANTE' | 'DOCENTE';
   estadoOperativo: EstadoOperativo;
   estadoTecnico: EstadoTecnico;
-  credencialDocente?: {
-    id: string;
-    username: string;
-  };
 }
 
 interface Slot {

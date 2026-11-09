@@ -76,6 +76,8 @@ interface User {
   descripcion?: string;
   rol?: string;
   type?: string;
+  laboratorioId?: number | null;
+  laboratorio?: { id: number; nombre: string } | null;
   equiposAsignados?: any[];
 }
 
