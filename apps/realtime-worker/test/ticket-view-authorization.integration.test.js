@@ -11,6 +11,7 @@
 //    instead of two independently-written case lists silently agreeing by
 //    author discipline alone.
 const assert = require('node:assert/strict');
+const { createHash, randomUUID } = require('node:crypto');
 const { once } = require('node:events');
 const { spawn } = require('node:child_process');
 const path = require('node:path');
@@ -279,5 +280,27 @@ test('lab credentials subscribe only to their laboratory and its equipment, incl
     const moved = await subscribe(socket, { schemaVersion: 1, requestId: 'moved', scopeType: 'equipment', resourceId: String(future.id) });
     assert.equal(moved.accepted, false);
     assert.equal(moved.reason, 'FORBIDDEN');
+    // Exercise the real emitter, too: the previously joined equipment room
+    // must be pruned after the move, while the own-equipment room still works.
+    const received = [];
+    socket.on('domain.event', frame => received.push(JSON.parse(Buffer.from(frame).toString()).eventId));
+    const enqueue = async equipoId => {
+      const eventId = randomUUID();
+      const bytes = Buffer.from(JSON.stringify({ schemaVersion: 1, eventId }));
+      const digest = createHash('sha256').update(bytes).digest('hex');
+      const row = await prisma.socketAcceptance.create({ data: {
+        eventId, destinationKey: `tenant:${tenant.id}:equipment:${equipoId}`, orderingKey: `EQUIPMENT:${equipoId}`,
+        schemaVersion: 1, requestBodyBytes: bytes, requestBodySha256: digest, eventFrameBytes: bytes, eventFrameSha256: digest,
+      } });
+      return row;
+    };
+    const [deniedFrame, ownFrame] = await Promise.all([enqueue(future.id), enqueue(own.id)]);
+    for (let i = 0; i < 30; i++) {
+      if (await prisma.socketAcceptance.count({ where: { id: { in: [deniedFrame.id, ownFrame.id] }, status: 'EMITTED' } }) === 2) break;
+      await sleep(100);
+    }
+    await sleep(50);
+    assert.ok(received.includes(ownFrame.eventId), 'own laboratory equipment still delivers live frames');
+    assert.ok(!received.includes(deniedFrame.eventId), 'a moved equipment cannot leak frames through a stale subscription');
   } finally { socket.close(); }
 });
