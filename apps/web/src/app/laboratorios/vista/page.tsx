@@ -451,7 +451,7 @@ export default function VistaLaboratoriosPage() {
                 aria-modal="true"
                 onClick={(e) => e.stopPropagation()}
               >
-                <div className="bg-gradient-to-r from-[var(--brand-primary)] to-[var(--brand-accent)] p-6 text-white">
+                <div className="bg-[var(--brand-primary)] p-6 text-white">
                   <div className="flex items-center justify-between">
                     <h2 className="text-xl font-bold">Información del Equipo</h2>
                     <button

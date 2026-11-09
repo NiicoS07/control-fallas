@@ -772,7 +772,7 @@ export default function UsuariosPage() {
             className="bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="bg-gradient-to-r from-[var(--brand-primary)] to-[var(--brand-accent)] p-6 text-white">
+            <div className="bg-[var(--brand-primary)] p-6 text-white">
               <h2 className="text-2xl font-bold">Nuevo Usuario</h2>
               <p className="text-red-100 mt-1">Crear cuenta de Soporte Técnico o Administrador</p>
             </div>
@@ -1059,7 +1059,7 @@ export default function UsuariosPage() {
             className="bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="bg-gradient-to-r from-[var(--brand-primary)] to-[var(--brand-accent)] p-6 text-white">
+            <div className="bg-[var(--brand-primary)] p-6 text-white">
               <div className="flex items-center gap-3">
                 {selectedUser.rol === 'ADMIN' ? (
                   <Shield className="w-8 h-8" />
