@@ -788,7 +788,7 @@ export default function UsuariosPage() {
                     value={newUserData.email}
                     onChange={(e) => setNewUserData({ ...newUserData, email: e.target.value })}
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-[var(--brand-primary)] placeholder-gray-400"
-                    placeholder="correo@inacap.cl"
+                    placeholder="correo@institucion.cl"
                     required
                   />
                 </div>
