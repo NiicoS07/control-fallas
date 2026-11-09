@@ -138,3 +138,22 @@ test('withIdempotency: P2024 (pool de conexiones agotado) cae a 503 WRITE_CONFLI
     await limpiarComandos(routeId);
   }
 });
+
+
+test('withIdempotency retries a raw Postgres serialization failure and persists only the successful attempt', async () => {
+  const routeId = `test.raw-serialization-${randomUUID()}`;
+  let attempts = 0;
+  try {
+    const response = await withIdempotency({
+      request: pedir({}), routeId, principalKind: PrincipalKind.ANONYMOUS, principalId: 'anon', body: {},
+      execute: async (tx, context) => {
+        attempts += 1;
+        if (attempts === 1) await tx.$executeRawUnsafe("DO $$ BEGIN RAISE EXCEPTION 'concurrent row changed' USING ERRCODE = '40001'; END $$;");
+        return successOutcome({ ok: true }, context.meta, 201);
+      },
+    });
+    assert.equal(response.status, 201);
+    assert.equal(attempts, 2);
+    assert.equal(await prisma.idempotencyRecord.count({ where: { routeId, status: 'COMPLETED', responseStatus: 201 } }), 1);
+  } finally { await limpiarComandos(routeId); }
+});

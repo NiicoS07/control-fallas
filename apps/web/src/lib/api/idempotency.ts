@@ -98,6 +98,15 @@ type ErrorClassification = 'serialization_conflict' | 'tx_timeout' | 'pool_timeo
 function classifyPrismaError(error: unknown): ErrorClassification {
   const code = (error as { code?: unknown } | null)?.code;
   if (code === 'P2034') return 'serialization_conflict';
+  // Raw row locks and trigger queries expose PostgreSQL SQLSTATE via P2010,
+  // instead of Prisma's ORM-level P2034. They need the same whole-tx retry.
+  const sqlState = (error as { meta?: { code?: unknown } } | null)?.meta?.code;
+  if (code === 'P2010' && (sqlState === '40001' || sqlState === '40P01')) return 'serialization_conflict';
+  // Prisma's PostgreSQL connector can wrap a deadlock raised INSIDE a trigger
+  // as UnknownRequestError (no meta/code). Match only its SQLSTATE marker,
+  // never a generic application error or a validation error containing input.
+  if (error instanceof Prisma.PrismaClientUnknownRequestError &&
+      /PostgresError \{ code: "(?:40001|40P01)"/.test(error.message)) return 'serialization_conflict';
   if (code === 'P2028') return 'tx_timeout';
   // P2024: "This request could not be processed because the connection pool
   // is exhausted" -- nunca se reintenta dentro del mismo request: presionar

@@ -4,7 +4,7 @@ CREATE TABLE credential_lab_migration_credentials AS
 SELECT id, "tenantId", "authEpoch", activo FROM "CredencialDocente";
 ALTER TABLE credential_lab_migration_credentials ADD PRIMARY KEY (id);
 CREATE TABLE credential_lab_migration_equipment AS
-SELECT id, "tenantId", "credencialDocenteId" FROM "Equipo";
+SELECT id, "tenantId", "laboratorioId", "aulaId", "credencialDocenteId" FROM "Equipo";
 ALTER TABLE credential_lab_migration_equipment ADD PRIMARY KEY (id);
 
 ALTER TABLE "CredencialDocente" ADD COLUMN "laboratorioId" INTEGER;
@@ -64,6 +64,11 @@ BEGIN
   PERFORM id FROM "Laboratorio" WHERE "tenantId" = NEW."tenantId"
     AND id IN (NEW."laboratorioId", CASE WHEN TG_OP = 'UPDATE' THEN OLD."laboratorioId" ELSE NULL END)
     ORDER BY id FOR UPDATE;
+  -- A row lock alone does not refresh a Serializable snapshot after waiting.
+  -- Touch the MVCC row (without changing the aggregate version) so a stale
+  -- concurrent membership/assignment transaction aborts and retries.
+  UPDATE "Laboratorio" SET version = version WHERE "tenantId" = NEW."tenantId"
+    AND id IN (NEW."laboratorioId", CASE WHEN TG_OP = 'UPDATE' THEN OLD."laboratorioId" ELSE NULL END);
   RETURN NEW;
 END $$;
 CREATE TRIGGER credential_lab_lock BEFORE INSERT OR UPDATE OF "laboratorioId", "tenantId"
@@ -73,6 +78,7 @@ CREATE FUNCTION equipment_credential_from_lab() RETURNS trigger LANGUAGE plpgsql
 BEGIN
   IF NEW."laboratorioId" IS NOT NULL THEN
     PERFORM id FROM "Laboratorio" WHERE "tenantId" = NEW."tenantId" AND id = NEW."laboratorioId" FOR UPDATE;
+    UPDATE "Laboratorio" SET version = version WHERE "tenantId" = NEW."tenantId" AND id = NEW."laboratorioId";
   END IF;
   NEW."credencialDocenteId" := (SELECT c.id FROM "CredencialDocente" c
     WHERE c."tenantId" = NEW."tenantId" AND c."laboratorioId" = NEW."laboratorioId");
