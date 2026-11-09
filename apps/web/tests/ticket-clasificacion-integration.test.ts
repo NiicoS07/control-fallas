@@ -49,9 +49,9 @@ async function crearEscenario(etiqueta: string) {
   const laboratorio = await prisma.laboratorio.create({
     data: { tenantId: tenant.id, nombre: `Lab ${suffix}` },
   });
+  await prisma.credencialDocente.update({ where: { id: credential.id }, data: { laboratorioId: laboratorio.id } });
   const tipoEquipo = await prisma.tipoEquipo.create({ data: { tenantId: tenant.id, nombre: `Tipo ${suffix}` } });
-  // El equipo que porta la credencial define el espacio desde el que el
-  // docente puede reportar; sin laboratorio ni aula la creación da 403.
+  // La credencial pertenece al laboratorio; el rol del PC no concede acceso.
   const equipoDocente = await prisma.equipo.create({
     data: {
       tenantId: tenant.id, tipoId: tipoEquipo.id, codigoQR: `CLASIF-D-${suffix}`,
@@ -98,10 +98,10 @@ async function limpiar(e: Escenario) {
   await prisma.equipo.deleteMany({ where: { tenantId: e.tenant.id } });
   await prisma.tipoFalla.deleteMany({ where: { tenantId: e.tenant.id } });
   await prisma.tipoEquipo.deleteMany({ where: { tenantId: e.tenant.id } });
+  await prisma.credencialDocente.deleteMany({ where: { tenantId: e.tenant.id } });
   await prisma.laboratorio.deleteMany({ where: { tenantId: e.tenant.id } });
   await prisma.authCredential.deleteMany({ where: { userId: e.support.id } });
   await prisma.usuario.deleteMany({ where: { tenantId: e.tenant.id } });
-  await prisma.credencialDocente.deleteMany({ where: { tenantId: e.tenant.id } });
   await prisma.tenant.delete({ where: { id: e.tenant.id } });
 }
 

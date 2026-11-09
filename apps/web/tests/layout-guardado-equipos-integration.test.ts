@@ -72,6 +72,7 @@ async function crearEscenario(etiqueta: string) {
     where: { id: laboratorioCreado.id },
     data: { layoutJson: layoutInicial },
   });
+  await prisma.credencialDocente.update({ where: { id: credential.id }, data: { laboratorioId: laboratorio.id } });
   await prisma.equipo.update({ where: { id: equipoEstudiante.id }, data: { laboratorioId: laboratorio.id, estadoOperativo: 'ACTIVO' } });
   await prisma.equipo.update({ where: { id: equipoDocente.id }, data: { laboratorioId: laboratorio.id, estadoOperativo: 'ACTIVO' } });
   const labFinal = await prisma.laboratorio.findUniqueOrThrow({ where: { id: laboratorio.id } });
@@ -89,10 +90,10 @@ async function limpiar(e: Escenario) {
   await prisma.historialEquipo.deleteMany({ where: { tenantId: e.tenant.id } });
   await prisma.equipo.deleteMany({ where: { tenantId: e.tenant.id } });
   await prisma.tipoEquipo.deleteMany({ where: { tenantId: e.tenant.id } });
+  await prisma.credencialDocente.deleteMany({ where: { tenantId: e.tenant.id } });
   await prisma.laboratorio.deleteMany({ where: { tenantId: e.tenant.id } });
   await prisma.authCredential.deleteMany({ where: { userId: e.admin.id } });
   await prisma.usuario.deleteMany({ where: { tenantId: e.tenant.id } });
-  await prisma.credencialDocente.deleteMany({ where: { tenantId: e.tenant.id } });
   await prisma.tenant.delete({ where: { id: e.tenant.id } });
 }
 
@@ -159,10 +160,9 @@ test('PUT con un layoutJson que ya no referencia los equipos los desasigna atomi
     assert.equal(estudiante.estadoOperativo, 'INACTIVO');
     assert.equal(docente.laboratorioId, null);
     assert.equal(docente.estadoOperativo, 'INACTIVO');
-    // La credencial de la sala sigue apuntando al equipo: es justo lo que
-    // deja a la sala sin espacio (CREDENCIAL_SIN_EQUIPO), no un borrado de
-    // la credencial misma.
-    assert.equal(docente.credencialDocenteId, e.credential.id);
+    // Removing a PC clears only the derived projection; the lab keeps its credential.
+    assert.equal(docente.credencialDocenteId, null);
+    assert.equal((await prisma.credencialDocente.findUniqueOrThrow({ where: { id: e.credential.id } })).laboratorioId, e.laboratorio.id);
 
     const historial = await prisma.historialEquipo.findMany({ where: { tenantId: e.tenant.id }, orderBy: { equipoId: 'asc' } });
     const porEquipo = new Map(historial.filter((h) => h.accion === 'DESASIGNADO').map((h) => [h.equipoId, h]));

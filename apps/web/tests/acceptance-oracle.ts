@@ -55,6 +55,11 @@ let cached: Record<string, OperationFixture> | undefined;
 export function operationFixtures(): Record<string, OperationFixture> {
   if (!cached) {
     cached = JSON.parse(readFileSync(FIXTURES_PATH, 'utf8')).operations as Record<string, OperationFixture>;
+    // The historical WebSocket cutover catalogue predates lab credentials.
+    // Keep it archived verbatim; these explicit product-contract revisions
+    // cover derived equipment owners and retired per-PC assignment.
+    Object.assign(cached, JSON.parse(readFileSync(path.resolve(__dirname,
+      'fixtures/laboratory-credential-operation-overrides.json'), 'utf8')));
   }
   return cached;
 }

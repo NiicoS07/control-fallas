@@ -739,6 +739,7 @@ test('ticket.close normalizes every REPARADO equipo together, driven end-to-end 
     tenantId: tenant.id, username: `multi-cred-${suffix}`, passwordHash: 'integration-not-used', descripcion: 'Multi lab',
   } });
   const lab = await prisma.laboratorio.create({ data: { tenantId: tenant.id, nombre: `Multi lab ${suffix}` } });
+  await prisma.credencialDocente.update({ where: { id: credential.id }, data: { laboratorioId: lab.id } });
   const [anchor, second, third, solo] = await Promise.all([
     prisma.equipo.create({ data: { tenantId: tenant.id, tipoId: type.id, codigoQR: `ANCHOR-${suffix}`, credencialDocenteId: credential.id, laboratorioId: lab.id } }),
     prisma.equipo.create({ data: { tenantId: tenant.id, tipoId: type.id, codigoQR: `SECOND-${suffix}`, laboratorioId: lab.id } }),
@@ -830,8 +831,8 @@ test('ticket.close normalizes every REPARADO equipo together, driven end-to-end 
     await prisma.ticket.deleteMany({ where: { tenantId: tenant.id } });
     await prisma.historialEquipo.deleteMany({ where: { tenantId: tenant.id } });
     await prisma.equipo.deleteMany({ where: { tenantId: tenant.id } });
-    await prisma.laboratorio.delete({ where: { id: lab.id } });
     await prisma.credencialDocente.delete({ where: { id: credential.id } });
+    await prisma.laboratorio.delete({ where: { id: lab.id } });
     await prisma.tipoEquipo.delete({ where: { id: type.id } });
     await prisma.usuario.delete({ where: { id: admin.id } });
     await prisma.tenant.delete({ where: { id: tenant.id } });
@@ -1080,6 +1081,7 @@ test('ticket.create emits Ticket+Item+Equipment DomainEvents and rejects cross-t
   // (4b0bbe1): ticket.create authorizes by matching that anchor's space, so
   // the anchor itself must have one, exactly like the real desktop login flow.
   const laboratory = await prisma.laboratorio.create({ data: { tenantId: tenant.id, nombre: `Create lab ${suffix}` } });
+  await prisma.credencialDocente.update({ where: { id: credential.id }, data: { laboratorioId: laboratory.id } });
   const equipment = await prisma.equipo.create({ data: {
     tenantId: tenant.id, tipoId: equipmentType.id, codigoQR: `CREATE-${suffix}`, credencialDocenteId: credential.id, laboratorioId: laboratory.id,
   } });
@@ -1178,8 +1180,8 @@ test('ticket.create emits Ticket+Item+Equipment DomainEvents and rejects cross-t
     await prisma.ticket.deleteMany({ where: { tenantId: { in: [tenant.id, foreignTenant.id] } } });
     await prisma.historialEquipo.deleteMany({ where: { tenantId: { in: [tenant.id, foreignTenant.id] } } });
     await prisma.equipo.deleteMany({ where: { tenantId: { in: [tenant.id, foreignTenant.id] } } });
-    await prisma.laboratorio.delete({ where: { id: laboratory.id } });
     await prisma.credencialDocente.delete({ where: { id: credential.id } });
+    await prisma.laboratorio.delete({ where: { id: laboratory.id } });
     await prisma.tipoFalla.deleteMany({ where: { tenantId: foreignTenant.id } });
     await prisma.tipoEquipo.deleteMany({ where: { tenantId: { in: [tenant.id, foreignTenant.id] } } });
     await prisma.usuario.delete({ where: { id: support.id } });
@@ -1454,6 +1456,7 @@ test('ticket FCM audience excludes stale principals/devices and persists the 15m
   // (4b0bbe1): ticket.create authorizes by matching that anchor's space, so
   // the anchor itself must have one, exactly like the real desktop login flow.
   const laboratory = await prisma.laboratorio.create({ data: { tenantId: tenant.id, nombre: `FCM lab ${suffix}` } });
+  await prisma.credencialDocente.update({ where: { id: credential.id }, data: { laboratorioId: laboratory.id } });
   const equipment = await prisma.equipo.create({ data: {
     tenantId: tenant.id, tipoId: type.id, codigoQR: `FCM-${suffix}`, credencialDocenteId: credential.id, laboratorioId: laboratory.id,
   } });
@@ -1522,10 +1525,10 @@ test('ticket FCM audience excludes stale principals/devices and persists the 15m
     await prisma.ticket.deleteMany({ where: { tenantId: tenant.id } });
     await prisma.historialEquipo.deleteMany({ where: { tenantId: tenant.id } });
     await prisma.equipo.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.credencialDocente.delete({ where: { id: credential.id } });
     await prisma.laboratorio.delete({ where: { id: laboratory.id } });
     await prisma.pushDevice.deleteMany({ where: { tenantId: tenant.id } });
     await prisma.tipoEquipo.deleteMany({ where: { tenantId: tenant.id } });
-    await prisma.credencialDocente.delete({ where: { id: credential.id } });
     await prisma.usuario.deleteMany({ where: { id: { in: [support.id, inactiveSupport.id, roleChanged.id] } } });
     await prisma.tenant.delete({ where: { id: tenant.id } });
   }
@@ -1651,8 +1654,8 @@ test('equipment producers emit the exact aggregate multiset, move/delete layout 
   const labOne = await prisma.laboratorio.create({ data: { tenantId: tenant.id, nombre: 'Lab 1', pisoId: floorOne.id } });
   const labTwo = await prisma.laboratorio.create({ data: { tenantId: tenant.id, nombre: 'Lab 2', pisoId: floorTwo.id } });
   const [alpha, beta] = await Promise.all([
-    prisma.credencialDocente.create({ data: { tenantId: tenant.id, username: `alpha-${suffix}`, passwordHash: 'integration-not-used' } }),
-    prisma.credencialDocente.create({ data: { tenantId: tenant.id, username: `beta-${suffix}`, passwordHash: 'integration-not-used' } }),
+    prisma.credencialDocente.create({ data: { tenantId: tenant.id, laboratorioId: labOne.id, username: `alpha-${suffix}`, passwordHash: 'integration-not-used' } }),
+    prisma.credencialDocente.create({ data: { tenantId: tenant.id, laboratorioId: labTwo.id, username: `beta-${suffix}`, passwordHash: 'integration-not-used' } }),
   ]);
   const type = await prisma.tipoEquipo.create({ data: { tenantId: tenant.id, nombre: `Type ${suffix}` } });
 
@@ -1694,7 +1697,7 @@ test('equipment producers emit the exact aggregate multiset, move/delete layout 
     room('role:admin'), room('role:support'), room('map'), room(`lab:${labId}`), room(`floor:${floorId}`),
   ].sort();
   const equipmentFixtureKeys = (
-    variant: 'move' | 'owner',
+    variant: 'move',
     aliases: [string, string | number][],
   ) => {
     const expected = fixtureFor('equipment.update', variant).expected.events!
@@ -1711,7 +1714,7 @@ test('equipment producers emit the exact aggregate multiset, move/delete layout 
   try {
     // ---- equipment.create: one Equipment `created` v1, no Space event ----
     const createResponse = await createEquipment(request('/api/equipos_api', 'POST', {
-      tipoId: type.id, laboratorioId: labOne.id, credencialDocenteId: alpha.id,
+      tipoId: type.id, laboratorioId: labOne.id,
       estadoOperativo: 'ACTIVO', estadoTecnico: 'OK', descripcion: 'Acceptance single',
     }));
     assert.equal(createResponse.status, 201);
@@ -1756,12 +1759,12 @@ test('equipment producers emit the exact aggregate multiset, move/delete layout 
     assert.equal(events.length, 3, 'a move emits Equipment plus one event per space whose occupancy really changed');
     const movedEquipment = events.find((event) => event.aggregateType === 'EQUIPMENT')!;
     assert.equal(movedEquipment.aggregateVersion, 3);
-    assert.deepEqual(movedEquipment.changeKinds, ['updated', 'moved']);
+    assert.deepEqual(movedEquipment.changeKinds, ['updated', 'moved', 'owner_changed']);
     assert.deepEqual(await destinationsOf(movedEquipment.eventId), equipmentRooms(equipmentId, {
-      owner: [alpha.id], lab: [labOne.id, labTwo.id], floor: [floorOne.id, floorTwo.id],
+      owner: [alpha.id, beta.id], lab: [labOne.id, labTwo.id], floor: [floorOne.id, floorTwo.id],
     }));
     assert.deepEqual(movedEquipment.queryKeys, equipmentFixtureKeys('move', [
-      ['resource.id', equipmentId], ['resource.owner.id', alpha.id],
+      ['resource.id', equipmentId], ['resource.owner.id', alpha.id], ['credential.beta.id', beta.id],
       ['lab.1.id', labOne.id], ['lab.2.id', labTwo.id],
       ['floor.1.id', floorOne.id], ['floor.2.id', floorTwo.id],
     ]));
@@ -1781,25 +1784,15 @@ test('equipment producers emit the exact aggregate multiset, move/delete layout 
     assert.equal((await prisma.laboratorio.findUniqueOrThrow({ where: { id: labOne.id } })).version, 2);
     assert.equal((await prisma.laboratorio.findUniqueOrThrow({ where: { id: labTwo.id } })).version, 2);
 
-    // ---- equipment.update (owner): old and new owner both reached, no Space event ----
-    assert.equal((await updateEquipment(request(`/api/equipos_api/${equipmentId}`, 'PUT', { credencialDocenteId: beta.id }), { params: { id: String(equipmentId) } })).status, 200);
-    events = await newEvents();
-    assert.equal(events.length, 1, 'an owner change moves nothing, so no Space aggregate is touched');
-    assert.equal(events[0].aggregateVersion, 4);
-    assert.deepEqual(events[0].changeKinds, ['updated', 'owner_changed']);
-    assert.deepEqual(await destinationsOf(events[0].eventId), equipmentRooms(equipmentId, {
-      owner: [alpha.id, beta.id], lab: [labTwo.id], floor: [floorTwo.id],
-    }));
-    assert.deepEqual(events[0].queryKeys, equipmentFixtureKeys('owner', [
-      ['resource.id', equipmentId], ['credential.alpha.id', alpha.id], ['credential.beta.id', beta.id],
-      ['lab.2.id', labTwo.id], ['floor.2.id', floorTwo.id],
-    ]));
+    // Per-equipment assignment is retired. The move already derived beta.
+    assert.equal((await updateEquipment(request(`/api/equipos_api/${equipmentId}`, 'PUT', { credencialDocenteId: beta.id }), { params: { id: String(equipmentId) } })).status, 400);
+    assert.equal((await newEvents()).length, 0);
 
     // ---- equipment.status ----
     assert.equal((await updateEquipmentStatus(request(`/api/equipos_api/${equipmentId}/status`, 'PATCH', { estadoTecnico: 'REPARADO' }), { params: { id: String(equipmentId) } })).status, 200);
     events = await newEvents();
     assert.equal(events.length, 1);
-    assert.equal(events[0].aggregateVersion, 5);
+    assert.equal(events[0].aggregateVersion, 4);
     assert.deepEqual(events[0].changeKinds, ['status']);
     assert.deepEqual(events[0].beforeScopes, events[0].afterScopes);
 
@@ -1813,7 +1806,7 @@ test('equipment producers emit the exact aggregate multiset, move/delete layout 
     assert.ok(qrBytes.length > 0);
     events = await newEvents();
     assert.equal(events.length, 1);
-    assert.equal(events[0].aggregateVersion, 6);
+    assert.equal(events[0].aggregateVersion, 5);
     assert.deepEqual(events[0].changeKinds, ['qr_printed']);
     assert.deepEqual(events[0].queryKeys, [
       key('equipment:list'), key(`equipment:detail:${equipmentId}`), key(`equipment:mine:${beta.id}`),
@@ -1834,10 +1827,10 @@ test('equipment producers emit the exact aggregate multiset, move/delete layout 
     assert.deepEqual([raceA.status, raceB.status].sort(), [200, 409]);
     const loser = raceA.status === 409 ? raceA : raceB;
     assert.equal((await loser.json()).error.code, 'QR_RENDER_STALE');
-    assert.equal((await prisma.equipo.findUniqueOrThrow({ where: { id: equipmentId } })).version, 7, 'only the winner bumped the aggregate');
+    assert.equal((await prisma.equipo.findUniqueOrThrow({ where: { id: equipmentId } })).version, 6, 'only the winner bumped the aggregate');
     events = await newEvents();
     assert.equal(events.length, 1, 'the stale render committed nothing');
-    assert.equal(events[0].aggregateVersion, 7);
+    assert.equal(events[0].aggregateVersion, 6);
 
     // ---- Cross-tenant negatives: nothing reaches the outbox of either tenant ----
     const foreignParams = { params: { id: String(foreignEquipment.id) } };
@@ -1846,19 +1839,19 @@ test('equipment producers emit the exact aggregate multiset, move/delete layout 
     assert.equal((await deleteEquipment(request(`/api/equipos_api/${foreignEquipment.id}`, 'DELETE'), foreignParams)).status, 404);
     assert.equal((await generateQrPdf(request('/api/equipos_api/generar-qr-pdf', 'POST', { equipoIds: [foreignEquipment.id] }))).status, 404);
     assert.equal((await createEquipment(request('/api/equipos_api', 'POST', { tipoId: foreignType.id }))).status, 404);
-    assert.equal((await createEquipment(request('/api/equipos_api', 'POST', { tipoId: type.id, credencialDocenteId: foreignCredential.id }))).status, 404);
+    assert.equal((await createEquipment(request('/api/equipos_api', 'POST', { tipoId: type.id, credencialDocenteId: foreignCredential.id }))).status, 400);
     assert.equal((await batchCreateEquipment(request('/api/equipos_api/lote', 'POST', { tipoId: type.id, cantidad: 1, ubicacion: { laboratorioId: foreignLab.id } }))).status, 404);
     assert.equal((await updateEquipment(request(`/api/equipos_api/${equipmentId}`, 'PUT', { laboratorioId: foreignLab.id }), { params: { id: String(equipmentId) } })).status, 404);
     assert.equal(await prisma.domainEvent.count({ where: { tenantId: foreignTenant.id } }), 0);
     assert.equal((await newEvents()).length, 0, 'every rejected command aborted before appendDomainEvents');
-    assert.equal((await prisma.equipo.findUniqueOrThrow({ where: { id: equipmentId } })).version, 7);
+    assert.equal((await prisma.equipo.findUniqueOrThrow({ where: { id: equipmentId } })).version, 6);
 
     // ---- equipment.delete: tombstone with empty afterScopes plus its space ----
     assert.equal((await deleteEquipment(request(`/api/equipos_api/${equipmentId}`, 'DELETE'), { params: { id: String(equipmentId) } })).status, 204);
     events = await newEvents();
     assert.equal(events.length, 2, 'deleting a located equipment also updates the space it leaves');
     const tombstone = events.find((event) => event.aggregateType === 'EQUIPMENT')!;
-    assert.equal(tombstone.aggregateVersion, 8, 'tombstone is v+1 over the last committed version');
+    assert.equal(tombstone.aggregateVersion, 7, 'tombstone is v+1 over the last committed version');
     assert.deepEqual(tombstone.changeKinds, ['deleted']);
     assert.deepEqual(tombstone.afterScopes, []);
     assert.deepEqual(await destinationsOf(tombstone.eventId), equipmentRooms(equipmentId, {
@@ -1883,8 +1876,8 @@ test('equipment producers emit the exact aggregate multiset, move/delete layout 
     await prisma.historialEquipo.deleteMany({ where: { tenantId: { in: [tenant.id, foreignTenant.id] } } });
     await prisma.equipo.deleteMany({ where: { tenantId: { in: [tenant.id, foreignTenant.id] } } });
     await prisma.loteRegistro.deleteMany({ where: { tenantId: { in: [tenant.id, foreignTenant.id] } } });
-    await prisma.credencialDocente.deleteMany({ where: { tenantId: { in: [tenant.id, foreignTenant.id] } } });
     await prisma.tipoEquipo.deleteMany({ where: { tenantId: { in: [tenant.id, foreignTenant.id] } } });
+    await prisma.credencialDocente.deleteMany({ where: { tenantId: { in: [tenant.id, foreignTenant.id] } } });
     await prisma.laboratorio.deleteMany({ where: { tenantId: { in: [tenant.id, foreignTenant.id] } } });
     await prisma.aula.deleteMany({ where: { tenantId: { in: [tenant.id, foreignTenant.id] } } });
     await prisma.piso.deleteMany({ where: { tenantId: { in: [tenant.id, foreignTenant.id] } } });
@@ -2139,7 +2132,7 @@ test('semantic 4xx equipment and space commands are ledgered and replayed byte-i
   }
 });
 
-test('the frozen systemMutations sequence reproduces operation-fixtures verbatim for all fifteen equipment/space operations', async () => {
+test('systemMutations reproduces the equipment/space catalogue with explicit laboratory credential revisions', async () => {
   const suffix = `oracle-${Date.now()}-${process.pid}`;
   const tenant = await prisma.tenant.create({ data: { status: TenantStatus.ACTIVE, slug: suffix, nombre: suffix } });
   const admin = await prisma.usuario.create({ data: {
@@ -2154,8 +2147,8 @@ test('the frozen systemMutations sequence reproduces operation-fixtures verbatim
   const labOne = await prisma.laboratorio.create({ data: { tenantId: tenant.id, nombre: 'Seed lab 1', pisoId: floorOne.id } });
   const labTwo = await prisma.laboratorio.create({ data: { tenantId: tenant.id, nombre: 'Seed lab 2', pisoId: floorTwo.id } });
   const [alpha, beta] = await Promise.all([
-    prisma.credencialDocente.create({ data: { tenantId: tenant.id, username: `oracle-alpha-${suffix}`, passwordHash: 'integration-not-used' } }),
-    prisma.credencialDocente.create({ data: { tenantId: tenant.id, username: `oracle-beta-${suffix}`, passwordHash: 'integration-not-used' } }),
+    prisma.credencialDocente.create({ data: { tenantId: tenant.id, laboratorioId: labOne.id, username: `oracle-alpha-${suffix}`, passwordHash: 'integration-not-used' } }),
+    prisma.credencialDocente.create({ data: { tenantId: tenant.id, laboratorioId: labTwo.id, username: `oracle-beta-${suffix}`, passwordHash: 'integration-not-used' } }),
   ]);
   const computer = await prisma.tipoEquipo.create({ data: { tenantId: tenant.id, nombre: `Oracle computer ${suffix}` } });
   const session = await issueAccessSession({ kind: 'USER', id: admin.id, tenantId: tenant.id, tenantAccessEpoch: 0, role: admin.rol, authEpoch: admin.authEpoch, email: admin.email });
@@ -2405,12 +2398,7 @@ test('the frozen systemMutations sequence reproduces operation-fixtures verbatim
     const batchIds = [Number(aliases.get('resource.ids[0]')), Number(aliases.get('resource.ids[1]'))];
     aliases.set('equipment.1', batchIds[0]); aliases.set('equipment.1.id', batchIds[0]);
     aliases.set('equipment.2', batchIds[1]); aliases.set('equipment.2.id', batchIds[1]);
-    // The pair variant's fixture requires an owner scope on both members; the
-    // batch command itself never assigns one (matrix-correct), so this test
-    // seeds ownership directly, bypassing the ledger like any other fixture
-    // precondition (e.g. the populated layoutJson grids in the sibling test).
-    await prisma.equipo.update({ where: { id: batchIds[0] }, data: { credencialDocenteId: alpha.id } });
-    await prisma.equipo.update({ where: { id: batchIds[1] }, data: { credencialDocenteId: beta.id } });
+    // Both batch PCs inherit the credential of lab.2; no per-PC seed.
     await refreshEquipmentAliasesAt('equipment.1', batchIds[0]);
     await refreshEquipmentAliasesAt('equipment.2', batchIds[1]);
     await runOperation('equipment.qrPdf', 'pair');
@@ -2452,8 +2440,8 @@ test('the frozen systemMutations sequence reproduces operation-fixtures verbatim
     await prisma.historialEquipo.deleteMany({ where: { tenantId: tenant.id } });
     await prisma.equipo.deleteMany({ where: { tenantId: tenant.id } });
     await prisma.loteRegistro.deleteMany({ where: { tenantId: tenant.id } });
-    await prisma.credencialDocente.deleteMany({ where: { tenantId: tenant.id } });
     await prisma.tipoEquipo.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.credencialDocente.deleteMany({ where: { tenantId: tenant.id } });
     await prisma.laboratorio.deleteMany({ where: { tenantId: tenant.id } });
     await prisma.aula.deleteMany({ where: { tenantId: tenant.id } });
     await prisma.piso.deleteMany({ where: { tenantId: tenant.id } });
@@ -2604,10 +2592,10 @@ test('equipment and space commands clean real layoutJson references atomically a
     await prisma.historialEquipo.deleteMany({ where: { tenantId: tenant.id } });
     await prisma.equipo.deleteMany({ where: { tenantId: tenant.id } });
     await prisma.tipoEquipo.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.credencialDocente.delete({ where: { id: deniedCredential.id } });
     await prisma.laboratorio.deleteMany({ where: { tenantId: tenant.id } });
     await prisma.aula.deleteMany({ where: { tenantId: tenant.id } });
     await prisma.piso.deleteMany({ where: { tenantId: tenant.id } });
-    await prisma.credencialDocente.delete({ where: { id: deniedCredential.id } });
     await prisma.usuario.deleteMany({ where: { id: { in: [admin.id, support.id] } } });
     await prisma.tenant.delete({ where: { id: tenant.id } });
   }
@@ -2972,7 +2960,8 @@ test('user and credential producers emit UserChanged/CredentialChanged with auth
     assert.equal(await prisma.usuario.count({ where: { id: newUserId } }), 0);
 
     // ---- credential.create ----
-    const credRes = await createCredential(request('/api/credenciales-docente', 'POST', { username: `new-cred-${suffix}`, password: 'CredPass1!' }));
+    const credentialLab = await prisma.laboratorio.create({ data: { tenantId: tenant.id, nombre: 'Credential lab' } });
+    const credRes = await createCredential(request('/api/credenciales-docente', 'POST', { laboratorioId: credentialLab.id, username: `new-cred-${suffix}`, password: 'CredPass1!' }));
     assert.equal(credRes.status, 201);
     const newCredentialId = (await credRes.json()).data.id as string;
     events = await newEvents();
@@ -3039,6 +3028,7 @@ test('user and credential producers emit UserChanged/CredentialChanged with auth
     await prisma.idempotencyRecord.deleteMany({ where: { principalId: { in: [admin.id, activationUser.id, ...createdUserIds] } } });
     await prisma.principalRevocation.deleteMany({ where: { principalId: { in: [admin.id, activationUser.id, foreignTarget.id, ...createdUserIds] } } });
     await prisma.credencialDocente.deleteMany({ where: { tenantId: { in: [tenant.id, foreignTenant.id] } } });
+    await prisma.laboratorio.deleteMany({ where: { tenantId: { in: [tenant.id, foreignTenant.id] } } });
     await prisma.usuario.deleteMany({ where: { tenantId: { in: [tenant.id, foreignTenant.id] } } });
     await prisma.tenant.deleteMany({ where: { id: { in: [tenant.id, foreignTenant.id] } } });
   }

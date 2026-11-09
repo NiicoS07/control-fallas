@@ -27,7 +27,7 @@ import { POST as createTicket } from '../src/app/api/tickets/route';
  * `withIdempotency` no tenía backoff/jitter entre reintentos ni degradaba a
  * un 409/503 cuando el reintento se agotaba — devolvía 500 crudo.
  *
- * Reproduce la contención con N credenciales del mismo laboratorio creando
+ * Reproduce la contención con N sesiones de una credencial del mismo laboratorio creando
  * tickets para su propio equipo al mismo tiempo (el mismo patrón que generó
  * el 43% en la prueba de carga) y exige 0 respuestas 500 y cero duplicados.
  */
@@ -44,11 +44,11 @@ async function crearEscenario(etiqueta: string, nCredenciales: number) {
   });
   const tipoEquipo = await prisma.tipoEquipo.create({ data: { tenantId: tenant.id, nombre: `Tipo ${suffix}` } });
 
+  const credential = await prisma.credencialDocente.create({
+    data: { tenantId: tenant.id, laboratorioId: laboratorio.id, username: `concur-${suffix}`, passwordHash: 'integration-not-used' },
+  });
   const credenciales = [];
   for (let i = 0; i < nCredenciales; i += 1) {
-    const credential = await prisma.credencialDocente.create({
-      data: { tenantId: tenant.id, username: `concur-${suffix}-${i}`, passwordHash: 'integration-not-used' },
-    });
     const equipo = await prisma.equipo.create({
       data: {
         tenantId: tenant.id, tipoId: tipoEquipo.id, codigoQR: `CONCUR-${suffix}-${i}`,
@@ -76,8 +76,8 @@ async function limpiar(e: Escenario) {
   await prisma.ticket.deleteMany({ where: { tenantId: e.tenant.id } });
   await prisma.equipo.deleteMany({ where: { tenantId: e.tenant.id } });
   await prisma.tipoEquipo.deleteMany({ where: { tenantId: e.tenant.id } });
-  await prisma.laboratorio.deleteMany({ where: { tenantId: e.tenant.id } });
   await prisma.credencialDocente.deleteMany({ where: { tenantId: e.tenant.id } });
+  await prisma.laboratorio.deleteMany({ where: { tenantId: e.tenant.id } });
   await prisma.tenant.delete({ where: { id: e.tenant.id } });
 }
 
@@ -97,7 +97,7 @@ type RespuestaApi = {
   error?: { code?: string; message?: string };
 };
 
-test('ticket.create: N credenciales del mismo laboratorio crean tickets a la vez sin 500 ni duplicados', async () => {
+test('ticket.create: N sesiones de una credencial del mismo laboratorio crean tickets a la vez sin 500 ni duplicados', async () => {
   const N = 40;
   const e = await crearEscenario('paralelo', N);
   try {

@@ -67,17 +67,17 @@ async function main() {
     const laboratorio = laboratorios[(i - 1) % laboratorios.length];
     credenciales.push(await prisma.credencialDocente.upsert({
       where: { username: `load-desktop-${String(i).padStart(2, '0')}` },
-      update: { passwordHash, activo: true, tenantId: tenant.id },
+      update: { passwordHash, activo: true, tenantId: tenant.id, laboratorioId: laboratorio.id },
       create: {
         tenantId: tenant.id,
         username: `load-desktop-${String(i).padStart(2, '0')}`,
         passwordHash,
         activo: true,
         descripcion: laboratorio.nombre,
+        laboratorioId: laboratorio.id,
       },
     }));
-    // Marca cuál laboratorio es "suyo" para efectos de la carga: el primer
-    // equipo de ese laboratorio queda asignado a la credencial.
+
   }
 
   // --- Equipos -------------------------------------------------------------
@@ -98,22 +98,8 @@ async function main() {
     }));
   }
 
-  // Asigna, por laboratorio con credencial, varios equipos a su credencial
-  // (define el espacio desde el que esa credencial puede reportar, RF007/RF011;
-  // `GET /api/equipos_api` para una credencial de escritorio solo devuelve sus
-  // propios equipos, así que necesita más de uno para poder crear varios
-  // tickets sin chocar con "el equipo ya tiene un ticket activo").
-  const ASIGNADOS_POR_CREDENCIAL = 10;
-  for (let i = 0; i < credenciales.length; i++) {
-    const laboratorio = laboratorios[i % laboratorios.length];
-    const propios = equipos.filter((eq) => eq.laboratorioId === laboratorio.id).slice(0, ASIGNADOS_POR_CREDENCIAL);
-    for (const equipo of propios) {
-      await prisma.equipo.update({
-        where: { tenantId_id: { tenantId: tenant.id, id: equipo.id } },
-        data: { credencialDocenteId: credenciales[i].id, rol: 'DOCENTE' },
-      });
-    }
-  }
+  // Every equipment is accessible through its laboratory credential. There
+  // is no per-PC assignment and no required DOCENTE marker.
 
   // --- Usuarios web (admin / soporte) --------------------------------------
   const usuarios: { email: string; rol: RolUsuario }[] = [];
