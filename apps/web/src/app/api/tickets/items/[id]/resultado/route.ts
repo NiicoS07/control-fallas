@@ -1,3 +1,4 @@
+import { assertSolicitudNoConvertida } from '@/lib/api/solicitud-conversion';
 import { marcarProgramada } from '@/lib/api/mantencion-programada';
 import { NextRequest } from 'next/server';
 import { EstadoTicket, PrincipalKind, ResultadoSolicitud } from '@prisma/client';
@@ -49,6 +50,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
         // saliendo 404 y no un 409 que delataría que existe (ver
         // loadTicketForTypedCommand).
         authorize(principal, solicitud ? 'SOLICITUD_EXECUTE' : 'TICKET_REPAIR', item.ticket);
+        await assertSolicitudNoConvertida(tx, item.ticket);
         if (!solicitud) {
           throw new ApiError(409, 'CONFLICT', 'Solo los equipos de una solicitud llevan resultado');
         }

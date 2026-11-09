@@ -1,3 +1,4 @@
+import { assertSolicitudNoConvertida } from '@/lib/api/solicitud-conversion';
 import { atomico } from '@/lib/api/mantencion-programada';
 import { autorNombre } from '@/lib/api/maintenance-command';
 import { NextRequest } from 'next/server';
@@ -61,6 +62,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         // `authorize()` va antes de la comprobación del tipo para no delatar un
         // ticket de otro tenant (ver loadTicketForTypedCommand).
         authorize(principal, esDeSolicitud ? 'SOLICITUD_EXECUTE' : 'TICKET_REPAIR', item.ticket);
+        await assertSolicitudNoConvertida(tx, item.ticket);
         if (!esDeSolicitud) {
           throw new ApiError(409, 'CONFLICT', 'Solo se abre una falla enlazada desde un equipo de una solicitud');
         }

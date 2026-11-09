@@ -65,7 +65,7 @@ test(
         path.join(directory, "schema.prisma"),
       );
       for (const name of readdirSync(path.join(root, "prisma/migrations"))) {
-        if (name === migration) continue;
+        if (/^\d/.test(name) && name >= migration) continue;
         cpSync(
           path.join(root, "prisma/migrations", name),
           path.join(directory, "migrations", name),

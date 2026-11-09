@@ -1,4 +1,5 @@
 import { EstadoTicket, Prisma, TipoReporte } from '@prisma/client';
+import { assertSolicitudNoConvertida } from './solicitud-conversion';
 import { ApiError } from './rest';
 import { authorize, AuthorizationAction } from '@/lib/auth/authorize';
 import type { AuthenticatedPrincipal } from '@/lib/auth/session';
@@ -56,6 +57,7 @@ export async function loadTicketForTypedCommand(
   if (ticket.mantencionProgramada && !['TICKET_VIEW', 'TICKET_COMMENT'].includes(ticket.tipo === TipoReporte.SOLICITUD ? acciones.solicitud : acciones.falla)) {
     throw new ApiError(409, 'CONFLICT', 'Usa las acciones de mantención programada');
   }
+  if (acciones.solicitud !== 'TICKET_VIEW') await assertSolicitudNoConvertida(tx, ticket);
   return ticket;
 }
 

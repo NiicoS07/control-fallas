@@ -20,6 +20,8 @@ import {
   crearProgramada,
   comandoProgramada,
 } from "../src/lib/api/mantencion-programada";
+import { POST as reopenTicket } from "../src/app/api/tickets/[id]/reabrir/route";
+import { POST as closeTicket } from "../src/app/api/tickets/[id]/close/route";
 import { POST as createTicket } from "../src/app/api/tickets/route";
 import { DELETE as deleteUser } from "../src/app/api/usuarios/[id]/route";
 import { DELETE as deleteLab } from "../src/app/api/laboratorios/[id]/route";
@@ -820,6 +822,219 @@ test("se conserva historial al borrar soporte/laboratorio y al editar con catego
     );
     assert.equal(labDeletion.status, 409);
     assert.match((await labDeletion.json()).error.message, /programadas/);
+  } finally {
+    await limpiar(e);
+  }
+});
+
+async function solicitudParaConvertir(e: Escenario) {
+  const response = await createTicket(
+    pedir("/api/tickets", "POST", e.credentialToken, {
+      tipo: "SOLICITUD",
+      titulo: "Instalar software",
+      descripcionGeneral: "Instalar software en el laboratorio",
+      categoriaMantencionId: e.categoria.id,
+      equipos: [{ equipoId: e.equipoA.id }],
+    }),
+  );
+  assert.equal(response.status, 201);
+  const origen = (await response.json()).data;
+  await prisma.ticket.update({
+    where: { id: origen.id },
+    data: { asignadoA: e.support.id, asignadoANombre: "soporte Solic" },
+  });
+  return prisma.ticket.findUniqueOrThrow({
+    where: { id: origen.id },
+    include: { itemsEquipo: true },
+  });
+}
+function assertConvertida(
+  response: Response,
+  payload: any,
+  mantencionId: number,
+) {
+  assert.equal(response.status, 409, JSON.stringify(payload));
+  assert.equal(
+    payload.error.message,
+    `Esta solicitud se convirtió en la mantención #${mantencionId}`,
+  );
+  assert.equal(payload.error.details.mantencionId, mantencionId);
+}
+
+test("R1 exacto: convertir → reabrir ADMIN → reconvertir no duplica, aun cancelada o reabierta por otra vía", async () => {
+  const e = await crearEscenario("conversion-permanente-admin");
+  try {
+    const origen = await solicitudParaConvertir(e);
+    const mantencion = await creada(e, { solicitudOrigenId: origen.id });
+    const ctx = { params: { id: String(origen.id) } };
+    const reopen = await reopenTicket(
+      pedir(`/api/tickets/${origen.id}/reabrir`, "POST", e.adminToken, {
+        equiposSeleccionados: origen.itemsEquipo.map((i) => i.id),
+      }),
+      ctx,
+    );
+    assertConvertida(reopen, await reopen.json(), mantencion.id);
+    const reconversion = await crear(e, { solicitudOrigenId: origen.id });
+    assertConvertida(reconversion, await reconversion.json(), mantencion.id);
+    assert.equal(
+      await prisma.ticket.count({ where: { solicitudOrigenId: origen.id } }),
+      1,
+    );
+    assert.equal(
+      await prisma.ticketReapertura.count({ where: { ticketId: origen.id } }),
+      0,
+    );
+    const cancel = await comando(mantencion.id, "cancelar", e.adminToken, {
+      version: mantencion.version,
+      motivo: "No se ejecutará este semestre",
+    });
+    assert.equal(cancel.status, 200);
+    // Una reapertura por SQL/importación tampoco devuelve trabajo al origen.
+    await prisma.ticket.update({
+      where: { id: origen.id },
+      data: { estado: "PENDIENTE", fechaCierre: null },
+    });
+    const trasCancelar = await crear(e, { solicitudOrigenId: origen.id });
+    assertConvertida(trasCancelar, await trasCancelar.json(), mantencion.id);
+    const detail = await getTicket(
+      pedir(`/api/tickets/${origen.id}`, "GET", e.adminToken),
+      ctx,
+    );
+    const data = (await detail.json()).data;
+    assert.equal(data.mantencionesDerivadas[0].id, mantencion.id);
+    assert.equal(data.puedeComentar, false);
+    assert.equal(
+      await prisma.registroMantencion.count({
+        where: { tenantId: e.tenant.id },
+      }),
+      0,
+    );
+  } finally {
+    await limpiar(e);
+  }
+});
+
+test("R1 exacto: convertir → reabrir soporte → marcar → cerrar y falla derivada quedan bloqueados", async () => {
+  const e = await crearEscenario("conversion-permanente-soporte");
+  try {
+    const origen = await solicitudParaConvertir(e);
+    const mantencion = await creada(e, { solicitudOrigenId: origen.id });
+    const ctx = { params: { id: String(origen.id) } };
+    const item = origen.itemsEquipo[0];
+    const reopen = await reopenTicket(
+      pedir(`/api/tickets/${origen.id}/reabrir`, "POST", e.supportToken, {
+        equiposSeleccionados: [item.id],
+      }),
+      ctx,
+    );
+    assertConvertida(reopen, await reopen.json(), mantencion.id);
+    const result = await marcar(item.id, e.supportToken, {
+      resultado: "APLICADO",
+    });
+    assertConvertida(result, await result.json(), mantencion.id);
+    const close = await closeTicket(
+      pedir(`/api/tickets/${origen.id}/close`, "POST", e.supportToken, {
+        categoriaMantencionId: e.categoria.id,
+      }),
+      ctx,
+    );
+    assertConvertida(close, await close.json(), mantencion.id);
+    // Aun con estado y resultado manipulados, las rutas no ejecutan el origen.
+    await prisma.ticket.update({
+      where: { id: origen.id },
+      data: { estado: "EN_REVISION", fechaCierre: null },
+    });
+    await prisma.ticketEquipoItem.update({
+      where: { id: item.id },
+      data: { resultado: "CON_FALLA" },
+    });
+    const retry = await marcar(item.id, e.supportToken, {
+      resultado: "APLICADO",
+    });
+    assertConvertida(retry, await retry.json(), mantencion.id);
+    const failure = await linkFailure(
+      pedir(`/api/tickets/items/${item.id}/falla`, "POST", e.supportToken, {
+        descripcion: "Falla que no se debe duplicar",
+      }),
+      { params: { id: String(item.id) } },
+    );
+    assertConvertida(failure, await failure.json(), mantencion.id);
+    const closeAgain = await closeTicket(
+      pedir(`/api/tickets/${origen.id}/close`, "POST", e.adminToken, {
+        categoriaMantencionId: e.categoria.id,
+      }),
+      ctx,
+    );
+    assertConvertida(closeAgain, await closeAgain.json(), mantencion.id);
+    assert.equal(
+      await prisma.registroMantencion.count({
+        where: { tenantId: e.tenant.id },
+      }),
+      0,
+    );
+    assert.equal(
+      await prisma.ticket.count({ where: { solicitudItemOrigenId: item.id } }),
+      0,
+    );
+    assert.equal(
+      (
+        await prisma.ticketEquipoItem.findUniqueOrThrow({
+          where: { id: item.id },
+        })
+      ).resultado,
+      "CON_FALLA",
+    );
+    assert.equal(
+      await prisma.ticketReapertura.count({ where: { ticketId: origen.id } }),
+      0,
+    );
+  } finally {
+    await limpiar(e);
+  }
+});
+
+test("R1 carrera: dos conversiones simultáneas dejan una mantención y el perdedor recibe el mismo 409 enlazado", async () => {
+  const e = await crearEscenario("conversion-carrera");
+  try {
+    const origen = await solicitudParaConvertir(e);
+    const responses = await Promise.all([
+      crear(e, { solicitudOrigenId: origen.id }),
+      crear(e, { solicitudOrigenId: origen.id }),
+    ]);
+    assert.deepEqual(responses.map((r) => r.status).sort(), [201, 409]);
+    const win = (await responses.find((r) => r.status === 201)!.json()).data
+      .ticket;
+    const lost = responses.find((r) => r.status === 409)!;
+    assertConvertida(lost, await lost.json(), win.id);
+    assert.equal(
+      await prisma.ticket.count({ where: { solicitudOrigenId: origen.id } }),
+      1,
+    );
+    assert.equal(
+      (await prisma.ticket.findUniqueOrThrow({ where: { id: origen.id } }))
+        .estado,
+      "CERRADO",
+    );
+    assert.equal(
+      await prisma.comentarioTicket.count({
+        where: {
+          ticketId: origen.id,
+          mensaje: { startsWith: "Convertida en mantención #" },
+        },
+      }),
+      1,
+    );
+    await assert.rejects(
+      prisma.ticket.create({
+        data: {
+          tenantId: e.tenant.id,
+          titulo: "Duplicada por otra vía",
+          solicitudOrigenTenantId: e.tenant.id,
+          solicitudOrigenId: origen.id,
+        },
+      }),
+      (error: any) => error.code === "P2002",
+    );
   } finally {
     await limpiar(e);
   }

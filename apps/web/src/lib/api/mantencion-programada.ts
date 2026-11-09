@@ -1,3 +1,4 @@
+import { assertSolicitudNoConvertida } from "./solicitud-conversion";
 import { Prisma, PrincipalKind, Ticket } from "@prisma/client";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
@@ -213,15 +214,20 @@ export async function crearProgramada(req: NextRequest) {
             include: { itemsEquipo: true };
           }> | null = null;
           if (body.solicitudOrigenId != null) {
+            const origenId = numericId(String(body.solicitudOrigenId));
+            // Serializa conversiones de la misma solicitud. Bajo Serializable,
+            // el perdedor reintenta con una instantánea nueva y lee la derivada.
+            await tx.$queryRaw`SELECT id FROM "Ticket" WHERE "tenantId" = ${tenantId} AND id = ${origenId} FOR UPDATE`;
             origen = await tx.ticket.findFirst({
               where: {
                 tenantId,
-                id: numericId(String(body.solicitudOrigenId)),
+                id: origenId,
               },
               include: { itemsEquipo: true },
             });
             if (!origen)
               throw new ApiError(404, "NOT_FOUND", "Solicitud no encontrada");
+            await assertSolicitudNoConvertida(tx, origen);
             if (
               origen.tipo !== "SOLICITUD" ||
               !abierta(origen) ||

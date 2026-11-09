@@ -1281,6 +1281,7 @@ model Ticket {
   mantencionProgramada Boolean @default(false)
   periodo String?
   solicitudOrigenTenantId String?
+  /// Unicidad parcial por tenant+origen aplicada en 20261109030000 (SQL).
   solicitudOrigenId Int?
   solicitudOrigen Ticket? @relation("MantencionDesdeSolicitud", fields: [solicitudOrigenTenantId, solicitudOrigenId], references: [tenantId, id], onDelete: SetNull)
   mantencionesDerivadas Ticket[] @relation("MantencionDesdeSolicitud")
