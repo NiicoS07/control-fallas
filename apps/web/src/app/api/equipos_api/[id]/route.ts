@@ -51,7 +51,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
     const body = await req.json().catch(() => ({}));
     return withIdempotency({ request: req, routeId: 'equipment.update', principalKind: PrincipalKind.USER, principalId: principal.id, body,
       execute: async (tx, context) => {
-        if ('tenantId' in body || 'tenantSlug' in body || '_allowSetActive' in body) throw new ApiError(400, 'BAD_REQUEST', 'Body invalido');
+        if ('tenantId' in body || 'tenantSlug' in body || '_allowSetActive' in body || 'credencialDocenteId' in body) throw new ApiError(400, 'BAD_REQUEST', 'Body invalido');
         const current = await tx.equipo.findUnique({
           where: { tenantId_id: { tenantId, id } },
           include: { ...withSpaceFloors, ticketItems: { where: { estado: { in: ['PENDIENTE', 'EN_REVISION'] } } } },
@@ -62,19 +62,15 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
         const modeloId = body.modeloId === null ? null : body.modeloId !== undefined ? Number(body.modeloId) : current.modeloId;
         const labId = body.laboratorioId === null ? null : body.laboratorioId !== undefined ? Number(body.laboratorioId) : current.laboratorioId;
         const aulaId = body.aulaId === null ? null : body.aulaId !== undefined ? Number(body.aulaId) : current.aulaId;
-        const credentialId = body.credencialDocenteId === null ? null : typeof body.credencialDocenteId === 'string' ? body.credencialDocenteId : current.credencialDocenteId;
         try { validarUbicacionUnica(labId, aulaId); } catch (error) { if (error instanceof ErrorValidacionEquipo) throw new ApiError(409, 'CONFLICT', error.message); throw error; }
-        const [type, brand, model, lab, classroom, credential] = await Promise.all([
+        const [type, brand, model, lab, classroom] = await Promise.all([
           tx.tipoEquipo.findUnique({ where: { tenantId_id: { tenantId, id: tipoId } } }),
           marcaId ? tx.marca.findUnique({ where: { tenantId_id: { tenantId, id: marcaId } } }) : null,
           modeloId ? tx.modelo.findUnique({ where: { tenantId_id: { tenantId, id: modeloId } } }) : null,
           labId ? tx.laboratorio.findUnique({ where: { tenantId_id: { tenantId, id: labId } } }) : null,
           aulaId ? tx.aula.findUnique({ where: { tenantId_id: { tenantId, id: aulaId } } }) : null,
-          credentialId ? tx.credencialDocente.findUnique({ where: { tenantId_id: { tenantId, id: credentialId } } }) : null,
         ]);
-        if (!type || (marcaId && !brand) || (modeloId && !model) || (labId && !lab) || (aulaId && !classroom) || (credentialId && !credential)) throw new ApiError(404, 'NOT_FOUND', 'Referencia no encontrada');
-        // Matrix predicate for equipment.update: "owner activo".
-        if (credential && !credential.activo) throw new ApiError(409, 'CONFLICT', 'La credencial docente esta inactiva');
+        if (!type || (marcaId && !brand) || (modeloId && !model) || (labId && !lab) || (aulaId && !classroom)) throw new ApiError(404, 'NOT_FOUND', 'Referencia no encontrada');
         const estadoOperativo = body.estadoOperativo ?? current.estadoOperativo;
         const estadoTecnico = body.estadoTecnico ?? current.estadoTecnico;
         if (!Object.values(EstadoOperativo).includes(estadoOperativo) || !Object.values(EstadoTecnico).includes(estadoTecnico)) throw new ApiError(400, 'BAD_REQUEST', 'Estado invalido');
@@ -95,7 +91,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
         // CAS on the aggregate's own version: the command bumps each affected
         // aggregate exactly once and the event carries the post-bump version.
         const cas = await tx.equipo.updateMany({ where: { tenantId, id, version: current.version }, data: {
-          tipoId, marcaId, modeloId, laboratorioId: clearsLocation ? null : labId, aulaId: clearsLocation ? null : aulaId, credencialDocenteId: credentialId,
+          tipoId, marcaId, modeloId, laboratorioId: clearsLocation ? null : labId, aulaId: clearsLocation ? null : aulaId,
           estadoOperativo, estadoTecnico, version: { increment: 1 },
           ...(body.rol !== undefined ? { rol: body.rol } : {}),
           ...(body.descripcion !== undefined ? { descripcion: body.descripcion } : {}),

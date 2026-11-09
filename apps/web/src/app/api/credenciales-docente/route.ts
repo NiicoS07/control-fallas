@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { randomUUID } from 'crypto';
 import { PrincipalKind } from '@prisma/client';
 import { withIdempotency } from '@/lib/api/idempotency';
 import { ApiError, jsonError, jsonSuccess, successOutcome, toApiError } from '@/lib/api/rest';
@@ -24,7 +25,9 @@ export async function GET(request: NextRequest) {
         descripcion: true,
         createdAt: true,
         updatedAt: true,
-        _count: { select: { equiposAsignados: true } },
+        laboratorioId: true,
+        laboratorio: { select: { id: true, nombre: true } },
+        revisionAsignacion: true,
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -45,32 +48,30 @@ export async function POST(request: NextRequest) {
     }
     const username = typeof body.username === 'string' ? body.username.trim() : '';
     const password = typeof body.password === 'string' ? body.password : '';
-    const descripcion = typeof body.descripcion === 'string' ? body.descripcion.trim() : null;
+    const laboratorioId = Number(body.laboratorioId);
+    if (!Number.isSafeInteger(laboratorioId) || laboratorioId <= 0) throw new ApiError(400, 'BAD_REQUEST', 'laboratorioId es obligatorio');
     if (!username || !password) {
       throw new ApiError(400, 'BAD_REQUEST', 'Username y contrasena son requeridos');
     }
     const passwordHash = await hashPassword(password);
 
-    return withIdempotency({
+    return await withIdempotency({
       request,
       routeId: 'credential.create',
       principalKind: PrincipalKind.USER,
       principalId: principal.id,
-      body: { username, password, descripcion },
+      body: { username, password, laboratorioId },
       execute: async (tx, context) => {
-        if (await tx.credencialDocente.findUnique({ where: { username }, select: { id: true } })) {
-          throw new ApiError(409, 'CONFLICT', 'Username ya registrado');
-        }
-        const credential = await tx.credencialDocente.create({
-          data: {
-            tenantId: principal.tenantId!,
-            username,
-            passwordHash,
-            descripcion,
-            activo: true,
-            creadoPor: principal.id,
-          },
+        const laboratory = await tx.laboratorio.findUnique({ where: { tenantId_id: { tenantId: principal.tenantId!, id: laboratorioId } } });
+        if (!laboratory) throw new ApiError(404, 'NOT_FOUND', 'Laboratorio no encontrado');
+        const id = randomUUID();
+        const inserted = await tx.credencialDocente.createMany({
+          data: { id, tenantId: principal.tenantId!, laboratorioId, username,
+            passwordHash, descripcion: laboratory.nombre, activo: true, creadoPor: principal.id },
+          skipDuplicates: true,
         });
+        if (!inserted.count) throw new ApiError(409, 'CONFLICT', 'El laboratorio ya tiene credencial o el usuario ya existe');
+        const credential = await tx.credencialDocente.findUniqueOrThrow({ where: { id } });
         await emitDomainEvents(tx, principal.tenantId!, context, actorFromPrincipal(principal), [{
           aggregateType: AggregateType.CREDENTIAL, aggregateId: credential.id, aggregateVersion: credential.version,
           type: DomainEventType.CredentialChanged, changeKinds: ['created'],
@@ -79,7 +80,7 @@ export async function POST(request: NextRequest) {
           payload: { credentialId: credential.id, username: credential.username, activo: credential.activo },
         }]);
         return successOutcome(
-          { id: credential.id, username: credential.username, descripcion: credential.descripcion, resource: { id: credential.id } },
+          { id: credential.id, username: credential.username, descripcion: credential.descripcion, laboratorioId: credential.laboratorioId, resource: { id: credential.id } },
           context.meta,
           201,
         );

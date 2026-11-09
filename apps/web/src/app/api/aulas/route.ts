@@ -15,6 +15,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
   try { const principal = await authenticateRequest(req); if (!principal.tenantId) throw new ApiError(403, 'FORBIDDEN', 'Operacion no autorizada');
+    authorize(principal, 'SUPPORT_OR_ADMIN', { tenantId: principal.tenantId });
     const aulas = await prisma.aula.findMany({ where: { tenantId: principal.tenantId, ...(principal.kind === 'DESKTOP_CREDENTIAL' ? { equipos: { some: { credencialDocenteId: principal.id } } } : {}) }, include: { piso: true }, orderBy: { id: 'asc' } });
     return jsonSuccess(await hydrateSpacesLayout(prisma, principal.tenantId, aulas));
   } catch (error) { return jsonError(toApiError(error)); }

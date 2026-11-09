@@ -46,6 +46,9 @@ export function hydrateLayoutEquipos(layoutJson: unknown, equiposById: Map<numbe
           if (slot && typeof slot === 'object' && 'equipoId' in slot && (slot as any).equipoId != null) {
             const fresh = equiposById.get(Number((slot as any).equipoId));
             if (fresh) return { ...slot, equipo: fresh };
+            // A stale slot must never disclose equipment outside this space.
+            const { equipo: _equipo, equipoId: _equipoId, ...empty } = slot as Record<string, unknown>;
+            return empty;
           }
           return slot;
         })
@@ -84,36 +87,28 @@ export async function hydrateSpacesLayout<T extends { layoutJson: unknown }>(
   tx: { equipo: { findMany: (args: any) => Promise<any[]> } },
   tenantId: string,
   spaces: T[],
+  laboratorioId?: number | null,
 ): Promise<T[]> {
   const ids = new Set<number>();
   for (const space of spaces) for (const id of layoutEquipoIds(space.layoutJson)) ids.add(id);
   if (ids.size === 0) return spaces;
-  const equipos = await tx.equipo.findMany({ where: { tenantId, id: { in: [...ids] } }, include: equipmentHydrationInclude });
+  const equipos = await tx.equipo.findMany({ where: { tenantId, id: { in: [...ids] }, ...(laboratorioId != null ? { laboratorioId } : {}) }, include: equipmentHydrationInclude });
   const equiposById = new Map(equipos.map((equipo) => [equipo.id, equipo]));
   return spaces.map((space) => ({ ...space, layoutJson: hydrateLayoutEquipos(space.layoutJson, equiposById) }));
 }
 
-/**
- * A single Equipo per lab/aula carries the docente CredencialDocente used to
- * log into the desktop app; that credential reports on (and must hear about)
- * every equipo in its space, not just the one it's attached to. Resolves
- * that owning credential id for a given space, or null if none is set.
- */
+/** Resolve laboratory ownership without depending on any equipment. */
 export async function spaceCredentialId(
-  tx: { equipo: { findFirst: (args: any) => Promise<{ credencialDocenteId: string | null } | null> } },
+  tx: Pick<Prisma.TransactionClient, 'credencialDocente'>,
   tenantId: string,
   space: SpaceRef | null,
 ): Promise<string | null> {
-  if (!space) return null;
-  const owner = await tx.equipo.findFirst({
-    where: {
-      tenantId,
-      credencialDocenteId: { not: null },
-      ...(space.kind === 'lab' ? { laboratorioId: space.id } : { aulaId: space.id }),
-    },
-    select: { credencialDocenteId: true },
+  if (!space || space.kind !== 'lab') return null;
+  const owner = await tx.credencialDocente.findUnique({
+    where: { tenantId_laboratorioId: { tenantId, laboratorioId: space.id } },
+    select: { id: true },
   });
-  return owner?.credencialDocenteId ?? null;
+  return owner?.id ?? null;
 }
 
 /**
@@ -343,6 +338,7 @@ export async function applyAuthoritativeEquipmentLayout(
     const after = {
       ...item,
       version: item.version + 1,
+      credencialDocenteId: await spaceCredentialId(tx, tenantId, afterRef),
       estadoOperativo,
       laboratorioId: afterRef?.kind === 'lab' ? afterRef.id : null,
       aulaId: afterRef?.kind === 'classroom' ? afterRef.id : null,

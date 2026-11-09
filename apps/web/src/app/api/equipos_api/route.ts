@@ -28,7 +28,7 @@ export async function GET(req: NextRequest) {
 
   const where: any = {
     tenantId: principal.tenantId,
-    ...(principal.kind === 'DESKTOP_CREDENTIAL' ? { credencialDocenteId: principal.id } : {}),
+    ...(principal.kind === 'DESKTOP_CREDENTIAL' ? { AND: [{ laboratorio: { is: { credencialDocente: { is: { id: principal.id } } } } }] } : {}),
   };
 
   // Filtro por estado operativo
@@ -172,20 +172,19 @@ export async function POST(req: NextRequest) {
 
         const marcaId = b?.marcaId ? Number(b.marcaId) : null;
         const modeloId = b?.modeloId ? Number(b.modeloId) : null;
-        const credencialDocenteId = typeof b?.credencialDocenteId === 'string' ? b.credencialDocenteId : null;
+        if ('credencialDocenteId' in b) throw new ApiError(400, 'BAD_REQUEST', 'La credencial se asigna al laboratorio');
 
         // Tenant-match of every referenced id (typed FK or not) inside the same
         // Serializable transaction: a foreign id is indistinguishable from a
         // missing one and never reaches a write.
-        const [tipo, marca, modelo, laboratorio, aula, credential] = await Promise.all([
+        const [tipo, marca, modelo, laboratorio, aula] = await Promise.all([
           tx.tipoEquipo.findUnique({ where: { tenantId_id: { tenantId, id: tipoId } } }),
           marcaId ? tx.marca.findUnique({ where: { tenantId_id: { tenantId, id: marcaId } } }) : null,
           modeloId ? tx.modelo.findUnique({ where: { tenantId_id: { tenantId, id: modeloId } } }) : null,
           laboratorioId ? tx.laboratorio.findUnique({ where: { tenantId_id: { tenantId, id: laboratorioId } } }) : null,
           aulaId ? tx.aula.findUnique({ where: { tenantId_id: { tenantId, id: aulaId } } }) : null,
-          credencialDocenteId ? tx.credencialDocente.findUnique({ where: { tenantId_id: { tenantId, id: credencialDocenteId } } }) : null,
         ]);
-        if (!tipo || (marcaId && !marca) || (modeloId && !modelo) || (laboratorioId && !laboratorio) || (aulaId && !aula) || (credencialDocenteId && !credential)) {
+        if (!tipo || (marcaId && !marca) || (modeloId && !modelo) || (laboratorioId && !laboratorio) || (aulaId && !aula)) {
           throw new ApiError(404, 'NOT_FOUND', 'Referencia de equipo no encontrada');
         }
         await assertQuotaAvailable(tx, { tenantId, dimension: 'EQUIPMENT', delta: 1 });
@@ -202,7 +201,6 @@ export async function POST(req: NextRequest) {
             descripcion: b?.descripcion ?? null,
             laboratorioId,
             aulaId,
-            credencialDocenteId,
             // Honour the same `generarQR` flag the batch route already
             // implements; without it the frozen acceptance sequence cannot
             // reach `equipment.qrPdf` on the equipment it just created.

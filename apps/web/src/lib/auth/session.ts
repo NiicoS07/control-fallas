@@ -31,6 +31,8 @@ export type DesktopPrincipal = {
   sessionId: string;
   expiresAt: Date;
   username: string;
+  /** Read from the database on every request, never trusted from a token. */
+  laboratorioId?: number | null;
 };
 
 export type AuthenticatedPrincipal = UserPrincipal | DesktopPrincipal;
@@ -296,6 +298,7 @@ export async function authenticateRequest(
       sessionId,
       expiresAt: new Date(exp * 1000),
       username: credential.username,
+      laboratorioId: credential.laboratorioId,
     };
   }
 

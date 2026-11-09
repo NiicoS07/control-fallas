@@ -24,6 +24,7 @@ export type AuthorizationResource = {
   tenantId: string;
   reportadoPor?: string | null;
   asignadoA?: string | null;
+  laboratorioId?: number | null;
   credencialDocenteId?: string | null;
   credentialIds?: string[];
   /** Autor de un registro de mantención (`RegistroMantencion.autorId`). */
@@ -85,10 +86,10 @@ export function authorize(
       allowed = isCredential;
       break;
     case 'EQUIPMENT_READ':
-      allowed = isAdmin || isSupport || (isCredential && resource.credencialDocenteId === principal.id);
+      allowed = isAdmin || isSupport || (isCredential && principal.laboratorioId != null && resource.laboratorioId === principal.laboratorioId);
       break;
     case 'SPACE_READ':
-      allowed = isAdmin || isSupport || (isCredential && resource.credentialIds?.includes(principal.id) === true);
+      allowed = isAdmin || isSupport || (isCredential && principal.laboratorioId != null && resource.laboratorioId === principal.laboratorioId);
       break;
     case 'TICKET_ASSIGN':
       allowed = isAdmin || isSupport;

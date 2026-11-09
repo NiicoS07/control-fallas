@@ -14,7 +14,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       tipo: true, marca: true, modelo: true, laboratorio: { include: { piso: true } }, aula: { include: { piso: true } },
       credencialDocente: { select: { id: true, username: true, descripcion: true } },
       historial: { orderBy: { fecha: 'desc' } },
-      ticketItems: { include: { ticket: { include: { comentarios: { orderBy: { createdAt: 'desc' }, take: 3 } } }, tipoFalla: true }, orderBy: { createdAt: 'desc' } },
+      ticketItems: { ...(principal.kind === 'DESKTOP_CREDENTIAL' ? { where: { ticket: { reportadoPor: principal.id, tenantId: principal.tenantId! } } } : {}), include: { ticket: { include: { comentarios: { orderBy: { createdAt: 'desc' }, take: 3 } } }, tipoFalla: true }, orderBy: { createdAt: 'desc' } },
     } });
     if (!equipment) throw new ApiError(404, 'NOT_FOUND', 'Equipo no encontrado');
     authorize(principal, 'EQUIPMENT_READ', equipment);

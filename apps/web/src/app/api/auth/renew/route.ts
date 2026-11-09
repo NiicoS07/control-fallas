@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { RevocationReason } from '@prisma/client';
+import { desktopCredentialView } from '@/lib/auth/desktop-credential';
 import { prisma } from '@/lib/prisma';
 import { withIdempotency } from '@/lib/api/idempotency';
 import { ApiError, jsonError, successOutcome, toApiError } from '@/lib/api/rest';
@@ -51,7 +52,7 @@ export async function POST(request: NextRequest) {
     const tenant = principal.tenantId
       ? await prisma.tenant.findUnique({
           where: { id: principal.tenantId },
-          select: { status: true, accessEpoch: true },
+          select: { status: true, accessEpoch: true, slug: true },
         })
       : null;
     if (principal.tenantId) {
@@ -169,7 +170,7 @@ export async function POST(request: NextRequest) {
             });
           }
         }
-        return successOutcome({ session }, context.meta);
+        return successOutcome({ session, ...(principal.kind === 'DESKTOP_CREDENTIAL' ? { credential: await desktopCredentialView(tx, principal.tenantId, principal.id), tenantSlug: tenant?.slug } : {}) }, context.meta);
       },
     });
   } catch (error) {

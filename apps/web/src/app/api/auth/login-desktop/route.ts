@@ -3,6 +3,7 @@ import { PrincipalKind } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { withIdempotency } from '@/lib/api/idempotency';
 import { ApiError, jsonError, successOutcome } from '@/lib/api/rest';
+import { desktopCredentialView } from '@/lib/auth/desktop-credential';
 import { verifyPassword } from '@/lib/auth/password';
 import { issueAccessSession } from '@/lib/auth/session';
 
@@ -27,20 +28,10 @@ export async function POST(request: NextRequest) {
   if (!credential || !valid) {
     return jsonError(new ApiError(401, 'AUTH_REQUIRED', 'Credenciales incorrectas'));
   }
-  const [tenant, equipment] = await Promise.all([
-    prisma.tenant.findUnique({
-      where: { id: credential.tenantId },
-      select: { slug: true, status: true, accessEpoch: true },
-    }),
-    prisma.equipo.findMany({
-      where: { tenantId: credential.tenantId, credencialDocenteId: credential.id },
-      select: {
-        id: true,
-        tipo: { select: { nombre: true } },
-        laboratorio: { select: { id: true, nombre: true } },
-      },
-    }),
-  ]);
+  const tenant = await prisma.tenant.findUnique({
+    where: { id: credential.tenantId },
+    select: { slug: true, status: true, accessEpoch: true },
+  });
   if (!credential.activo || tenant?.status !== 'ACTIVE') {
     return jsonError(new ApiError(401, 'PRINCIPAL_INACTIVE', 'Credenciales incorrectas'));
   }
@@ -66,12 +57,7 @@ export async function POST(request: NextRequest) {
           session,
           tenantSlug: tenant.slug,
           role: 'DESKTOP_CREDENTIAL',
-          credential: {
-            id: credential.id,
-            username: credential.username,
-            descripcion: credential.descripcion,
-            equiposAsignados: equipment,
-          },
+          credential: await desktopCredentialView(_tx, credential.tenantId, credential.id),
         },
         context.meta,
       );

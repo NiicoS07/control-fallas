@@ -8,7 +8,7 @@ export async function GET(req: NextRequest) {
     const principal = await authenticateRequest(req);
     if (!principal.tenantId) throw new ApiError(403, 'FORBIDDEN', 'Operacion no autorizada');
     const equipment = await prisma.equipo.findMany({
-      where: { tenantId: principal.tenantId, ...(principal.kind === 'DESKTOP_CREDENTIAL' ? { credencialDocenteId: principal.id } : {}) },
+      where: { tenantId: principal.tenantId, ...(principal.kind === 'DESKTOP_CREDENTIAL' ? { laboratorio: { is: { credencialDocente: { is: { id: principal.id } } } } } : {}) },
       include: { tipo: true, marca: true, modelo: true, laboratorio: true, aula: true,
         credencialDocente: { select: { id: true, username: true, descripcion: true } },
         historial: { orderBy: { fecha: 'desc' }, take: 1 },

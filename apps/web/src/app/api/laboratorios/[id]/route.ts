@@ -25,7 +25,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       piso: true,
       equipos: { include: { tipo: true, marca: true, modelo: true, credencialDocente: { select: { id: true, username: true } } } },
     } });
-    if (!item) throw new ApiError(404, 'NOT_FOUND', 'Laboratorio no encontrado'); authorize(principal, 'SPACE_READ', { ...item, credentialIds: item.equipos.map((equipment) => equipment.credencialDocenteId).filter((id): id is string => Boolean(id)) });
+    if (!item) throw new ApiError(404, 'NOT_FOUND', 'Laboratorio no encontrado'); authorize(principal, 'SPACE_READ', { tenantId: item.tenantId, laboratorioId: item.id });
     const equiposById = new Map(item.equipos.map((equipo) => [equipo.id, equipo]));
     return jsonSuccess({ ...item, layoutJson: hydrateLayoutEquipos(item.layoutJson, equiposById) });
   } catch (error) { return jsonError(toApiError(error)); }
@@ -73,6 +73,9 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
     authorize(principal, 'ADMIN', await authorizeLaboratoryCommand(tenantId, id));
     return withIdempotency({ request: req, routeId: 'lab.delete', principalKind: PrincipalKind.USER, principalId: principal.id, body: {},
     execute: async (tx, context) => { const current = await tx.laboratorio.findUnique({ where: { tenantId_id: { tenantId, id } }, include: { equipos: { select: { id: true } } } }); if (!current) throw new ApiError(404, 'NOT_FOUND', 'Laboratorio no encontrado');
+      if (await tx.credencialDocente.findFirst({ where: { tenantId, laboratorioId: id } })) {
+        throw new ApiError(409, 'CONFLICT', 'El laboratorio tiene una credencial. Desvinculala antes de eliminarlo.');
+      }
       if (current.equipos.length) throw new ApiError(409, 'CONFLICT', 'El laboratorio contiene equipos');
       // Los equipos no son lo unico que ata un laboratorio: sus mantenciones y
       // sus respuestas de requerimientos tambien, con FK RESTRICT para no

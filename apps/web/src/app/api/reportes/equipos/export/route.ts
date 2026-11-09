@@ -66,7 +66,7 @@ export async function GET(req: NextRequest) {
 
     // Construir filtros
     const where: any = { tenantId: principal.tenantId,
-      ...(principal.kind === 'DESKTOP_CREDENTIAL' ? { equipo: { credencialDocenteId: principal.id } } : {}) };
+      ...(principal.kind === 'DESKTOP_CREDENTIAL' ? { equipo: { laboratorio: { is: { credencialDocente: { is: { id: principal.id } } } } } } : {}) };
 
     if (equipoId) {
       where.equipoId = parseInt(equipoId);

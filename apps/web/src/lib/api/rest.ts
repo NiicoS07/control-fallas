@@ -62,6 +62,7 @@ export type ErrorCode =
   // que pedir el espacio de otra credencial: el escritorio debe mostrar un
   // mensaje propio ("avisa al administrador"), no el FORBIDDEN generico.
   | 'CREDENCIAL_SIN_EQUIPO'
+  | 'CREDENCIAL_SIN_LABORATORIO'
   // PUT /api/laboratorios|aulas/[id] con layoutJson y confirmUnassign: el
   // cliente declara que equipos espera desasignar con este guardado, pero la
   // membresia real en la base (no el snapshot que el cliente cargo al abrir

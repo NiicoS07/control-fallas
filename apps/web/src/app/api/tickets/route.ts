@@ -153,12 +153,8 @@ export async function POST(req: NextRequest) {
           marca: { select: { nombre: true } },
           modelo: { select: { nombre: true } },
         } as const;
-        const [credential, ownEquipo, pedidosEquipment] = await Promise.all([
+        const [credential, pedidosEquipment] = await Promise.all([
           tx.credencialDocente.findUnique({ where: { id: principal.id } }),
-          tx.equipo.findFirst({
-            where: { tenantId: principal.tenantId, credencialDocenteId: principal.id },
-            select: { laboratorioId: true, aulaId: true },
-          }),
           ids.length
             ? tx.equipo.findMany({
                 where: { tenantId: principal.tenantId, id: { in: ids } },
@@ -169,16 +165,10 @@ export async function POST(req: NextRequest) {
         if (!credential || pedidosEquipment.length !== ids.length) {
           throw new ApiError(404, 'NOT_FOUND', 'Equipo no encontrado');
         }
-        // One equipo per space carries the docente credential; that credential
-        // reports failures for the whole space (lab/aula), not just its own
-        // equipo.
-        const ownSpace = ownEquipo ? spaceRefOf(ownEquipo) : null;
-        // Sin espacio propio (sin equipo, o el equipo quedo sin
-        // laboratorio/aula) no es "reporto equipos de otro espacio": es una
-        // credencial huerfana, y el escritorio necesita distinguirla del
-        // FORBIDDEN real para no mostrar un mensaje generico.
+        const ownSpace = credential.laboratorioId != null
+          ? { kind: 'lab' as const, id: credential.laboratorioId } : null;
         if (!ownSpace) {
-          throw new ApiError(403, 'CREDENCIAL_SIN_EQUIPO', 'Esta sala no tiene un equipo asignado. Avisa al administrador.');
+          throw new ApiError(403, 'CREDENCIAL_SIN_LABORATORIO', 'Esta credencial no tiene laboratorio asignado. Avisa al administrador.');
         }
         if (pedidosEquipment.some((item) => !sameSpace(spaceRefOf(item), ownSpace))) {
           throw new ApiError(403, 'FORBIDDEN', 'Solo puedes reportar equipos del espacio asignado a tu credencial');

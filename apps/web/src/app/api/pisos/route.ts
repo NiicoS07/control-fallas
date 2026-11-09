@@ -15,6 +15,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
   try { const principal = await authenticateRequest(req); if (!principal.tenantId) throw new ApiError(403, 'FORBIDDEN', 'Operacion no autorizada');
+    authorize(principal, 'SUPPORT_OR_ADMIN', { tenantId: principal.tenantId });
     const pisos = await prisma.piso.findMany({ where: { tenantId: principal.tenantId, ...(principal.kind === 'DESKTOP_CREDENTIAL' ? { OR: [
       { laboratorios: { some: { equipos: { some: { credencialDocenteId: principal.id } } } } },
       { aulas: { some: { equipos: { some: { credencialDocenteId: principal.id } } } } },
