@@ -1,3 +1,4 @@
+import { desktopSpaceSelect } from '@/lib/api/desktop-space-metadata';
 import { NextRequest } from 'next/server';
 import { RolUsuario } from '@prisma/client';
 import { ApiError, jsonError, jsonSuccess, toApiError } from '@/lib/api/rest';
@@ -10,10 +11,10 @@ export async function GET(req: NextRequest) {
     if (!principal.tenantId) throw new ApiError(403, 'FORBIDDEN', 'Operacion no autorizada');
     const equipment = await prisma.equipo.findMany({
       where: { tenantId: principal.tenantId, ticketItems: { some: {} }, ...(principal.kind === 'DESKTOP_CREDENTIAL' ? { laboratorio: { is: { credencialDocente: { is: { id: principal.id } } } } } : {}) },
-      include: { tipo: true, marca: true, modelo: true, laboratorio: true, aula: true,
+      include: { tipo: true, marca: true, modelo: true, laboratorio: principal.kind === 'DESKTOP_CREDENTIAL' ? { select: desktopSpaceSelect } : true, aula: principal.kind === 'DESKTOP_CREDENTIAL' ? { select: desktopSpaceSelect } : true,
         credencialDocente: { select: { id: true, username: true, descripcion: true } },
         historial: { orderBy: { fecha: 'desc' }, take: 1 },
-        ticketItems: { select: { id: true, ticket: { select: { id: true, estado: true } } } },
+        ticketItems: { ...(principal.kind === 'DESKTOP_CREDENTIAL' ? { where: { ticket: { tenantId: principal.tenantId, reportadoPor: principal.id } } } : {}), select: { id: true, ticket: { select: { id: true, estado: true } } } },
         _count: { select: { historial: true } } },
       orderBy: { id: 'desc' },
     });

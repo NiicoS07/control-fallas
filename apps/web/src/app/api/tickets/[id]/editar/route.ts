@@ -49,6 +49,17 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
         const addIds = additions.map((item: any) => Number(item.equipoId));
         const equipment = addIds.length ? await tx.equipo.findMany({ where: { tenantId, id: { in: addIds } } }) : [];
         if (equipment.length !== new Set(addIds).size) throw new ApiError(404, 'NOT_FOUND', 'Equipo no encontrado');
+        // Adding equipment is a new report. Historical ticket ownership still
+        // grants view/comment/reopen, but cannot import another lab's PCs.
+        if (principal.kind === 'DESKTOP_CREDENTIAL' && equipment.length) {
+          const credential = await tx.credencialDocente.findUnique({
+            where: { tenantId_id: { tenantId, id: principal.id } }, select: { laboratorioId: true },
+          });
+          if (credential?.laboratorioId == null) throw new ApiError(403, 'CREDENCIAL_SIN_LABORATORIO', 'Esta credencial no tiene laboratorio asignado. Avisa al administrador.');
+          if (equipment.some(item => item.laboratorioId !== credential.laboratorioId)) {
+            throw new ApiError(403, 'FORBIDDEN', 'Solo puedes agregar equipos del laboratorio de tu credencial');
+          }
+        }
         // En una falla, agregar un equipo lo pone en FALLA_REPORTADA, asi que
         // tiene que venir OK. Una solicitud no lo toca: se le puede pedir una
         // instalacion a un equipo que ademas tiene una falla abierta.

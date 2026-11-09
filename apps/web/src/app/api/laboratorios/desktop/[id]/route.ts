@@ -1,3 +1,4 @@
+import { desktopFloorSelect } from '@/lib/api/desktop-space-metadata';
 import { NextRequest } from 'next/server';
 import { hydrateLayoutEquipos } from '@/lib/api/equipment-command';
 import { ApiError, jsonError, jsonSuccess, toApiError } from '@/lib/api/rest';
@@ -11,7 +12,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     const principal = await authenticateRequest(req, { bearerOnly: true });
     const id = numericId(params.id, 'Laboratorio ID');
     const lab = await prisma.laboratorio.findUnique({ where: { id }, include: {
-      piso: true,
+      piso: principal.kind === 'DESKTOP_CREDENTIAL' ? { select: desktopFloorSelect } : true,
       equipos: { include: { tipo: true, marca: true, modelo: true, credencialDocente: { select: { id: true, username: true } } } },
     } });
     if (!lab) throw new ApiError(404, 'NOT_FOUND', 'Laboratorio no encontrado');

@@ -1,3 +1,4 @@
+import { desktopFloorSelect } from '@/lib/api/desktop-space-metadata';
 import { NextRequest } from 'next/server';
 import { PrincipalKind } from '@prisma/client';
 import { withIdempotency } from '@/lib/api/idempotency';
@@ -22,7 +23,7 @@ async function authorizeLaboratoryCommand(tenantId: string, id: number) {
 
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   try { const principal = await authenticateRequest(req); const id = numericId(params.id); const item = await prisma.laboratorio.findUnique({ where: { id }, include: {
-      piso: true,
+      piso: principal.kind === 'DESKTOP_CREDENTIAL' ? { select: desktopFloorSelect } : true,
       credencialDocente: { select: { id: true, username: true, activo: true } },
       equipos: { include: { tipo: true, marca: true, modelo: true, credencialDocente: { select: { id: true, username: true } } } },
     } });

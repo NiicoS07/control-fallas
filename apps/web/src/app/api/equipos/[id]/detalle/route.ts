@@ -1,3 +1,4 @@
+import { desktopSpaceSelect } from '@/lib/api/desktop-space-metadata';
 import { NextRequest } from 'next/server';
 import { RolUsuario } from '@prisma/client';
 import { ApiError, jsonError, jsonSuccess, toApiError } from '@/lib/api/rest';
@@ -11,7 +12,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     const principal = await authenticateRequest(req);
     const id = numericId(params.id, 'Equipo ID');
     const equipment = await prisma.equipo.findUnique({ where: { id }, include: {
-      tipo: true, marca: true, modelo: true, laboratorio: { include: { piso: true } }, aula: { include: { piso: true } },
+      tipo: true, marca: true, modelo: true, laboratorio: principal.kind === 'DESKTOP_CREDENTIAL' ? { select: desktopSpaceSelect } : { include: { piso: true } }, aula: principal.kind === 'DESKTOP_CREDENTIAL' ? { select: desktopSpaceSelect } : { include: { piso: true } },
       credencialDocente: { select: { id: true, username: true, descripcion: true } },
       historial: { orderBy: { fecha: 'desc' } },
       ticketItems: { ...(principal.kind === 'DESKTOP_CREDENTIAL' ? { where: { ticket: { reportadoPor: principal.id, tenantId: principal.tenantId! } } } : {}), include: { ticket: { include: { comentarios: { orderBy: { createdAt: 'desc' }, take: 3 } } }, tipoFalla: true }, orderBy: { createdAt: 'desc' } },

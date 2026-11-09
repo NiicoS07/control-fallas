@@ -1,3 +1,4 @@
+import { desktopSpaceSelect } from '@/lib/api/desktop-space-metadata';
 import { NextRequest } from 'next/server';
 import { EstadoOperativo, EstadoTecnico, PrincipalKind, RolEquipo } from '@prisma/client';
 import { withIdempotency } from '@/lib/api/idempotency';
@@ -35,7 +36,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   try {
     const principal = await authenticateRequest(req);
     const id = numericId(params.id, 'Equipo ID');
-    const equipment = await prisma.equipo.findUnique({ where: { id }, include: { tipo: true, marca: true, modelo: true, laboratorio: { include: { piso: true } }, aula: { include: { piso: true } }, credencialDocente: { select: { id: true, username: true } } } });
+    const equipment = await prisma.equipo.findUnique({ where: { id }, include: { tipo: true, marca: true, modelo: true, laboratorio: principal.kind === 'DESKTOP_CREDENTIAL' ? { select: desktopSpaceSelect } : { include: { piso: true } }, aula: principal.kind === 'DESKTOP_CREDENTIAL' ? { select: desktopSpaceSelect } : { include: { piso: true } }, credencialDocente: { select: { id: true, username: true } } } });
     if (!equipment) throw new ApiError(404, 'NOT_FOUND', 'Equipo no encontrado');
     authorize(principal, 'EQUIPMENT_READ', equipment);
     return jsonSuccess(equipment);

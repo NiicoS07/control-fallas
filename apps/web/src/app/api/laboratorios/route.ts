@@ -1,3 +1,4 @@
+import { desktopFloorSelect } from '@/lib/api/desktop-space-metadata';
 import { NextRequest } from 'next/server';
 import { PrincipalKind } from '@prisma/client';
 import { withIdempotency } from '@/lib/api/idempotency';
@@ -15,7 +16,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
   try { const principal = await authenticateRequest(req); if (!principal.tenantId) throw new ApiError(403, 'FORBIDDEN', 'Operacion no autorizada');
-    const labs = await prisma.laboratorio.findMany({ where: { tenantId: principal.tenantId, ...(principal.kind === 'DESKTOP_CREDENTIAL' ? { credencialDocente: { is: { id: principal.id } } } : {}) }, include: { piso: true }, orderBy: { id: 'asc' } });
+    const labs = await prisma.laboratorio.findMany({ where: { tenantId: principal.tenantId, ...(principal.kind === 'DESKTOP_CREDENTIAL' ? { credencialDocente: { is: { id: principal.id } } } : {}) }, include: { piso: principal.kind === 'DESKTOP_CREDENTIAL' ? { select: desktopFloorSelect } : true }, orderBy: { id: 'asc' } });
     return jsonSuccess(await hydrateSpacesLayout(prisma, principal.tenantId, labs, principal.kind === 'DESKTOP_CREDENTIAL' ? principal.laboratorioId : undefined));
   } catch (error) { return jsonError(toApiError(error)); }
 }

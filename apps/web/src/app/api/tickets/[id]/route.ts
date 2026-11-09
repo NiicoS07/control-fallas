@@ -1,3 +1,4 @@
+import { desktopSpaceSelect } from '@/lib/api/desktop-space-metadata';
 import { NextRequest } from 'next/server';
 import { ApiError, jsonError, jsonSuccess, toApiError } from '@/lib/api/rest';
 import { numericId } from '@/lib/api/ticket-command';
@@ -10,7 +11,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     const principal = await authenticateRequest(req);
     const id = numericId(params.id, 'Ticket ID');
     const ticket = await prisma.ticket.findUnique({ where: { id }, include: {
-      itemsEquipo: { include: { equipo: { include: { tipo: true, marca: true, modelo: true, laboratorio: true, aula: true } }, tipoFalla: true,
+      itemsEquipo: { include: { equipo: { include: { tipo: true, marca: true, modelo: true, laboratorio: principal.kind === 'DESKTOP_CREDENTIAL' ? { select: desktopSpaceSelect } : true, aula: principal.kind === 'DESKTOP_CREDENTIAL' ? { select: desktopSpaceSelect } : true } }, tipoFalla: true,
         // Solo en una solicitud: las fallas que soporte abrio desde este equipo
         // cuando quedo CON_FALLA. El cliente las necesita para enlazarlas y
         // para no ofrecer abrir una segunda mientras haya una abierta.
