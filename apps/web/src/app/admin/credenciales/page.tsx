@@ -21,12 +21,12 @@ const motivos: Record<string, string> = {
 function sugerirUsuario(nombre: string) {
   const numero = nombre.match(/\d+/)?.[0];
   const slug = nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
-  return `ssu_${numero ? `lab${numero}` : slug || 'laboratorio'}`;
+  return slug || (numero ? `laboratorio_${numero}` : 'laboratorio');
 }
 function generarPassword() {
-  const valores = crypto.getRandomValues(new Uint8Array(12));
+  const valores = crypto.getRandomValues(new Uint8Array(16));
   const caracteres = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
-  return 'Lab1_' + Array.from(valores, v => caracteres[v % caracteres.length]).join('');
+  return Array.from(valores, v => caracteres[v % caracteres.length]).join('');
 }
 
 export default function CredencialesDocentePage() {
