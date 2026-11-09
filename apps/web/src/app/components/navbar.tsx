@@ -27,6 +27,8 @@ import {
   Columns3,
   Mail,
   FileText,
+  CalendarClock,
+  CalendarPlus,
 } from "lucide-react";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useBranding } from "@/contexts/BrandingContext";
@@ -379,37 +381,13 @@ export default function Navbar() {
                     className="z-50 hidden bg-white dark:bg-zinc-700 divide-y divide-gray-100 dark:divide-zinc-600 rounded-lg shadow-lg w-56"
                   >
                     <ul className="py-2 text-sm text-gray-700 dark:text-gray-200">
-                      <li><a href="/mantenciones/programadas" className="block rounded-lg px-4 py-2.5 text-sm hover:bg-gray-100 dark:hover:bg-zinc-600">Mantenciones programadas</a></li>
-                      {(session?.user as any)?.rol === "ADMIN" && <li><a href="/mantenciones/programadas/nueva" className="block rounded-lg px-4 py-2.5 text-sm hover:bg-gray-100 dark:hover:bg-zinc-600">Nueva mantención programada</a></li>}
-                      <li>
-                        <a
-                          href="/mantenciones/nueva"
-                          className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"
-                        >
-                          <Wrench className="w-4 h-4" />
-                          Registrar mantención
-                        </a>
-                      </li>
-                      <li>
-                        <a
-                          href="/mantenciones"
-                          className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"
-                        >
-                          <BarChart3 className="w-4 h-4" />
-                          Panel de mantenciones
-                        </a>
-                      </li>
-                      {(session?.user as any)?.rol === "ADMIN" && (
-                        <li>
-                          <a
-                            href="/admin/categorias-mantencion"
-                            className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"
-                          >
-                            <Tags className="w-4 h-4" />
-                            Categorías de mantención
-                          </a>
-                        </li>
-                      )}
+                      <li role="presentation" className="px-4 pt-2 pb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Trabajo programado</li>
+                      <li><a href="/mantenciones/programadas" className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"><CalendarClock className="w-4 h-4" />Mantenciones programadas</a></li>
+                      {(session?.user as any)?.rol === "ADMIN" && <li><a href="/mantenciones/programadas/nueva" className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"><CalendarPlus className="w-4 h-4" />Nueva mantención programada</a></li>}
+                      <li role="presentation" className="mt-1 border-t border-gray-100 px-4 pt-3 pb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:border-zinc-600 dark:text-gray-400">Historial</li>
+                      <li><a href="/mantenciones/nueva" className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"><Wrench className="w-4 h-4" />Registrar trabajo realizado</a></li>
+                      <li><a href="/mantenciones" className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"><BarChart3 className="w-4 h-4" />Panel de mantenciones</a></li>
+                      {(session?.user as any)?.rol === "ADMIN" && <li><a href="/admin/categorias-mantencion" className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"><Tags className="w-4 h-4" />Categorías de mantención</a></li>}
                     </ul>
                   </div>
                 </li>
@@ -696,37 +674,13 @@ export default function Navbar() {
                   className="hidden mt-2 rounded-lg border border-[var(--brand-accent)]/30 bg-white/95 p-2 shadow-lg text-gray-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-gray-100"
                 >
                   <ul className="space-y-1">
-                    <li><a href="/mantenciones/programadas" className="block rounded-lg px-4 py-2.5 text-sm hover:bg-gray-100 dark:hover:bg-zinc-600">Mantenciones programadas</a></li>
-                      {(session?.user as any)?.rol === "ADMIN" && <li><a href="/mantenciones/programadas/nueva" className="block rounded-lg px-4 py-2.5 text-sm hover:bg-gray-100 dark:hover:bg-zinc-600">Nueva mantención programada</a></li>}
-                      <li>
-                      <a
-                        href="/mantenciones/nueva"
-                        className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"
-                      >
-                        <Wrench className="w-4 h-4" />
-                        Registrar mantención
-                      </a>
-                    </li>
-                    <li>
-                      <a
-                        href="/mantenciones"
-                        className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"
-                      >
-                        <BarChart3 className="w-4 h-4" />
-                        Panel de mantenciones
-                      </a>
-                    </li>
-                    {(session?.user as any)?.rol === 'ADMIN' && (
-                      <li>
-                        <a
-                          href="/admin/categorias-mantencion"
-                          className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"
-                        >
-                          <Tags className="w-4 h-4" />
-                          Categorías de mantención
-                        </a>
-                      </li>
-                    )}
+                    <li role="presentation" className="px-3 pt-1 pb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Trabajo programado</li>
+                    <li><a href="/mantenciones/programadas" className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"><CalendarClock className="w-4 h-4" />Mantenciones programadas</a></li>
+                    {(session?.user as any)?.rol === "ADMIN" && <li><a href="/mantenciones/programadas/nueva" className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"><CalendarPlus className="w-4 h-4" />Nueva mantención programada</a></li>}
+                    <li role="presentation" className="mt-1 border-t border-gray-100 px-3 pt-3 pb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:border-zinc-700 dark:text-gray-400">Historial</li>
+                    <li><a href="/mantenciones/nueva" className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"><Wrench className="w-4 h-4" />Registrar trabajo realizado</a></li>
+                    <li><a href="/mantenciones" className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"><BarChart3 className="w-4 h-4" />Panel de mantenciones</a></li>
+                    {(session?.user as any)?.rol === "ADMIN" && <li><a href="/admin/categorias-mantencion" className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"><Tags className="w-4 h-4" />Categorías de mantención</a></li>}
                   </ul>
                 </div>
               </li>
