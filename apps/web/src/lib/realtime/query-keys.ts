@@ -34,14 +34,4 @@ export const queryKeys = {
   maintenanceCategories: (tenantId: string) => `tenant:${tenantId}:admin:maintenance:categories`,
   maintenanceByEquipment: (tenantId: string, equipoId: string | number) =>
     `tenant:${tenantId}:admin:maintenance:equipment:${equipoId}`,
-  // Los requerimientos semestrales viajan bajo `admin:` por el mismo motivo
-  // que las mantenciones: el público es admin y soporte, que ya están en las
-  // salas automáticas de rol, así que no hace falta un `scopeType` nuevo en el
-  // contrato ni un cambio en el worker. El docente no entra a ninguna de esas
-  // dos salas, que es justamente lo que el módulo necesita.
-  requirementCampaigns: (tenantId: string) => `tenant:${tenantId}:admin:requirements:campaigns`,
-  requirementCampaign: (tenantId: string, campanaId: string | number) =>
-    `tenant:${tenantId}:admin:requirements:campaign:${campanaId}`,
-  requirementConsolidated: (tenantId: string, campanaId: string | number) =>
-    `tenant:${tenantId}:admin:requirements:campaign:${campanaId}:consolidated`,
 };

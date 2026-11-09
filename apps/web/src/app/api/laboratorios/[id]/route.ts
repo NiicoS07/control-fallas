@@ -82,9 +82,8 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
       if (await tx.ticket.count({ where: { tenantId, laboratorioId: id, mantencionProgramada: true } })) {
         throw new ApiError(409, 'ESPACIO_CON_MANTENCIONES', 'El laboratorio tiene mantenciones programadas; se conserva su historial.');
       }
-      // Los equipos no son lo unico que ata un laboratorio: sus mantenciones y
-      // sus respuestas de requerimientos tambien, con FK RESTRICT para no
-      // perder el historico. Sin esta guarda la FK salia como 500.
+      // También se preservan las mantenciones y las respuestas históricas del
+      // módulo retirado; sus FK RESTRICT no deben salir como error 500.
       await borrarEspacioConGuardas(tx, { tenantId, kind: 'lab', id, version: current.version });
       const drafts: DomainEventDraft[] = [{
         aggregateType: AggregateType.LABORATORY, aggregateId: String(id), aggregateVersion: current.version + 1,

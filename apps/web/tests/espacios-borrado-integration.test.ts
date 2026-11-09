@@ -21,9 +21,9 @@ import { DELETE as borrarAula } from '../src/app/api/aulas/[id]/route';
 /**
  * Borrar un espacio con historial.
  *
- * Las FK de `RegistroMantencion` y `RespuestaRequerimientos` hacia
- * `Laboratorio` y `Aula` son `RESTRICT` — decisión del usuario, para preservar
- * el histórico en vez de borrarlo en cascada. Antes de estas guardas la FK
+ * Las FK de `RegistroMantencion` y las respuestas históricas del módulo
+ * retirado hacia `Laboratorio` y `Aula` son `RESTRICT` para preservar los datos.
+ * Antes de estas guardas la FK
  * salía como error crudo y la ruta respondía 500; estas pruebas fijan el 409
  * con su código y sus conteos, y que un espacio sin referencias siga
  * borrándose igual que siempre.

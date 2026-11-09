@@ -41,8 +41,6 @@
     "test:mantenciones": "cross-env NODE_ENV=test tsx --test tests/mantenciones-integration.test.ts",
     "test:mantenciones-fechas": "cross-env NODE_ENV=test TZ=UTC tsx --test tests/mantenciones-fechas.test.ts",
     "test:espacios-borrado": "cross-env NODE_ENV=test TZ=UTC tsx --test tests/espacios-borrado-integration.test.ts",
-    "test:requerimientos": "cross-env NODE_ENV=test TZ=UTC tsx --test tests/requerimientos-integration.test.ts",
-    "test:requerimientos-consolidado": "cross-env NODE_ENV=test TZ=UTC tsx --test tests/requerimientos-consolidado.test.ts",
     "test:tablero-integration": "cross-env NODE_ENV=test TZ=UTC tsx --test tests/tablero-integration.test.ts",
     "test:tablero-filtros": "cross-env NODE_ENV=test tsx --test tests/tablero-filtros.test.ts",
     "test:tablero-solo-lectura": "cross-env NODE_ENV=test tsx --test tests/tablero-solo-lectura.test.ts",
@@ -67,7 +65,6 @@
     "test:theme-branding-integration": "cross-env NODE_ENV=test tsx --test tests/theme-branding-integration.test.ts",
     "test:theme-editor-state": "cross-env NODE_ENV=test tsx --test tests/theme-editor-state.test.ts",
     "test:logo-branding": "cross-env NODE_ENV=test tsx --test tests/logo-branding.test.ts",
-    "test:requerimientos-web": "cross-env NODE_ENV=test tsx --test tests/requerimientos-web.test.ts",
     "test:credencial-laboratorio-migracion": "cross-env NODE_ENV=test tsx --test tests/credencial-laboratorio-migracion.test.ts",
     "test:mantenciones-programadas": "cross-env NODE_ENV=test tsx --test tests/mantenciones-programadas-integration.test.ts",
     "test:mantenciones-programadas-migracion": "cross-env NODE_ENV=test tsx --test tests/mantenciones-programadas-migracion.test.ts"

@@ -5,10 +5,8 @@ import { ApiError } from './rest';
  * Guardas de borrado de un espacio (laboratorio o aula).
  *
  * Un espacio no se puede borrar mientras algo lo referencie: las FK de
- * `RegistroMantencion` y `RespuestaRequerimientos` hacia `Laboratorio` y `Aula`
- * son `RESTRICT`, decisión del usuario para **preservar el histórico** (la
- * alternativa, `CASCADE`, haría que el consolidado de un semestre ya cerrado
- * encogiera en silencio al borrar una sala).
+ * `RegistroMantencion` y las respuestas históricas del módulo retirado hacia
+ * `Laboratorio` y `Aula` son `RESTRICT`, para preservar los datos existentes.
  *
  * Sin estas guardas la FK salta como error crudo de Postgres y la ruta
  * responde 500. Los equipos ya tenían su propio 409 en las dos rutas; esto
@@ -41,8 +39,9 @@ async function contarReferencias(
 }
 
 /**
- * Rechaza el borrado si el espacio tiene historial. Corre dentro de la misma
- * transacción Serializable del comando, antes del `delete`.
+ * Rechaza el borrado si el espacio tiene historial. Las tablas de respuestas
+ * permanecen por reversibilidad, aunque la aplicación ya no las gestione.
+ * Corre dentro de la misma transacción Serializable del comando, antes del `delete`.
  *
  * Los dos conteos viajan en `details` en los dos casos: la pantalla que muestra
  * el error quiere decir "tiene 3 requerimientos y 12 mantenciones", no solo lo

@@ -124,7 +124,9 @@ de Prisma explicado en el procedimiento de despliegue.
 
 ## Integración con la retirada de requerimientos
 
-Conflictos conocidos con `chore/quitar-requerimientos` (f659a60):
+Se integró `main` (`f659a60`, retirada de `chore/quitar-requerimientos`) mediante
+merge en la rama de mantenciones, conservando los commits ya revisados. Los dos
+conflictos reales se resolvieron así:
 
 - `apps/web/package.json`: conservar los scripts nuevos de mantenciones y quitar
   únicamente los scripts de requerimientos que retira esa rama.
@@ -133,8 +135,27 @@ Conflictos conocidos con `chore/quitar-requerimientos` (f659a60):
   retirada de las referencias de requerimientos. No eliminar la guarda de
   bitácora/historial que permanezca en la rama de retirada.
 
-No se fusiona esa rama directamente: al integrar main se resuelven ambas
-intenciones y se vuelve a verificar.
+Las referencias restantes a respuestas del módulo retirado son deliberadas:
+el modelo y las guardas de borrado conservan las filas históricas y sus pruebas.
+No quedan acciones de autorización, claves realtime, fixtures de permisos ni
+enlaces de navegación activos del módulo retirado. El menú Mantenciones conserva
+registro, panel y programadas; crear programadas y gestionar categorías siguen
+reservados a ADMIN, tanto en navbar de escritorio como móvil.
+
+Validación sobre el resultado de la integración:
+
+- Web: los 56 scripts `test:*` restantes, 564 tests, sin fallas ni omitidos;
+  `npx tsc --noEmit` sin errores.
+- Realtime-worker: 38 tests; escritorio: 94 tests y typecheck sin errores.
+- Flutter: 194 tests; analyze conserva 128 infos, sin errores ni warnings.
+- La carpeta contiene exactamente 29 migraciones SQL, no 31: las 27 anteriores
+  y las nuevas `20261109020000` / `20261109030000`, sin timestamps repetidos.
+  `prisma migrate deploy` aplicó las 29 desde cero en Postgres efímero. Otra base
+  efímera recibió primero las 27 anteriores, datos legacy y catálogos de dos
+  tenants; el despliegue 27→29 conservó el ticket y el tipo personalizado,
+  reclasificó Mouse/Teclado por tenant e instaló el índice único de conversión.
+  Un segundo despliegue no encontró migraciones pendientes. Las suites incluyen
+  además la reversión del modelo y el rechazo de conversiones duplicadas.
 
 ## Chat móvil abierto durante la conversión (R2)
 

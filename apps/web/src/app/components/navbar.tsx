@@ -27,7 +27,6 @@ import {
   Columns3,
   Mail,
   FileText,
-  ClipboardList
 } from "lucide-react";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useBranding } from "@/contexts/BrandingContext";
@@ -66,14 +65,7 @@ export default function Navbar() {
     Boolean(session?.user) && ["ADMIN", "SOPORTE_TECNICO"].includes((session?.user as any)?.rol);
   const isMantencionesActive = () =>
     pathname?.startsWith("/mantenciones") ||
-    pathname?.startsWith("/requerimientos") ||
     pathname?.startsWith("/admin/categorias-mantencion");
-
-  // Requerimientos semestrales (dentro del menú Mantenciones): mismos roles que mantenciones, nombrado aparte
-  // porque es una regla del dominio (el docente no tiene acceso al módulo) y
-  // no una coincidencia con mantenciones.
-  const puedeVerRequerimientos =
-    Boolean(session?.user) && ["ADMIN", "SOPORTE_TECNICO"].includes((session?.user as any)?.rol);
 
   return (
     <>
@@ -407,17 +399,6 @@ export default function Navbar() {
                           Panel de mantenciones
                         </a>
                       </li>
-                      {puedeVerRequerimientos && (
-                        <li>
-                          <a
-                            href="/requerimientos"
-                            className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"
-                          >
-                            <ClipboardList className="w-4 h-4" />
-                            Requerimientos
-                          </a>
-                        </li>
-                      )}
                       {(session?.user as any)?.rol === "ADMIN" && (
                         <li>
                           <a
@@ -735,17 +716,6 @@ export default function Navbar() {
                         Panel de mantenciones
                       </a>
                     </li>
-                    {puedeVerRequerimientos && (
-                      <li>
-                        <a
-                          href="/requerimientos"
-                          className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"
-                        >
-                          <ClipboardList className="w-4 h-4" />
-                          Requerimientos
-                        </a>
-                      </li>
-                    )}
                     {(session?.user as any)?.rol === 'ADMIN' && (
                       <li>
                         <a
