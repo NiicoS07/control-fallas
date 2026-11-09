@@ -33,19 +33,19 @@ export function exigeDetalle(resultado: ResultadoSolicitud): boolean {
 }
 
 type UsuarioSesion = { id?: string | null; rol?: string | null } | null | undefined;
-type TicketConAsignado = { asignadoA?: string | null };
+type TicketConAsignado = { asignadoA?: string | null; mantencionesDerivadas?: { id: number }[] };
 
 /**
  * Espejo de `authorize(..., 'SOLICITUD_EXECUTE', ...)`: solo el soporte
  * asignado, nunca el admin ni quien la pidió.
  */
 export function puedeEjecutarSolicitud(usuario: UsuarioSesion, ticket: TicketConAsignado): boolean {
-  return !!usuario?.id && usuario.rol === "SOPORTE_TECNICO" && ticket.asignadoA === usuario.id;
+  return !ticket.mantencionesDerivadas?.length && !!usuario?.id && usuario.rol === "SOPORTE_TECNICO" && ticket.asignadoA === usuario.id;
 }
 
 /** Espejo de `authorize(..., 'TICKET_CLOSE', ...)`: admin o soporte asignado. */
 export function puedeCerrarSolicitud(usuario: UsuarioSesion, ticket: TicketConAsignado): boolean {
-  if (!usuario?.id) return false;
+  if (!usuario?.id || ticket.mantencionesDerivadas?.length) return false;
   if (usuario.rol === "ADMIN") return true;
   return usuario.rol === "SOPORTE_TECNICO" && ticket.asignadoA === usuario.id;
 }
@@ -58,7 +58,7 @@ export function puedeCerrarSolicitud(usuario: UsuarioSesion, ticket: TicketConAs
  * del servidor y conviene poder leer/probar cada una por su nombre.
  */
 export function puedeReabrirSolicitud(usuario: UsuarioSesion, ticket: TicketConAsignado): boolean {
-  if (!usuario?.id) return false;
+  if (!usuario?.id || ticket.mantencionesDerivadas?.length) return false;
   if (usuario.rol === "ADMIN") return true;
   return usuario.rol === "SOPORTE_TECNICO" && ticket.asignadoA === usuario.id;
 }

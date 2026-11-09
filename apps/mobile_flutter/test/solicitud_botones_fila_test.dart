@@ -17,6 +17,7 @@ import 'package:mobile_flutter/theme/app_theme.dart';
 import 'package:mobile_flutter/widgets/solicitud_cerrar.dart';
 import 'package:mobile_flutter/widgets/solicitud_equipos.dart';
 import 'package:mobile_flutter/widgets/solicitud_reabrir.dart';
+import 'package:mobile_flutter/widgets/solicitud_convertida_aviso.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
@@ -300,4 +301,27 @@ void main() {
       expect(avisado, isTrue);
     });
   });
+  testWidgets('R1: convertida no ofrece cerrar ni reabrir y enlaza su mantención cancelada', (tester) async {
+    final auth = _AuthConSoporte();
+    int? destino;
+    for (final estado in ['CERRADO', 'EN_REVISION']) {
+      final ticket = Ticket.fromJson({
+        'id': 7, 'titulo': 'Solicitud convertida', 'tipo': 'SOLICITUD', 'estado': estado,
+        'asignadoA': _soporteId, 'mantencionesDerivadas': [{'id': 91, 'estado': 'CANCELADO', 'periodo': '2027-1'}],
+        'itemsEquipo': [{'id': 1, 'equipoId': 10, 'estado': 'REPARADO', 'resultado': 'APLICADO'}],
+      });
+      expect(ticket.solicitudConvertida, isTrue);
+      await tester.pumpWidget(_app(Column(children: [
+        SolicitudConvertidaAviso(mantenciones: ticket.mantencionesDerivadas, onVerMantencion: (id) => destino = id),
+        SolicitudReabrir(ticket: ticket, onCambiado: () {}),
+        SolicitudCerrar(ticket: ticket, onCambiado: () {}),
+      ]), auth: auth));
+      expect(find.text('Reabrir solicitud'), findsNothing);
+      expect(find.text('Cerrar solicitud'), findsNothing);
+      expect(find.text('Ver mantención #91 (cancelada)'), findsOneWidget);
+      await tester.tap(find.text('Ver mantención #91 (cancelada)'));
+      expect(destino, 91); expect(tester.takeException(), isNull);
+    }
+  });
+
 }

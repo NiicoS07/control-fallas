@@ -79,7 +79,7 @@ class _SolicitudReabrirState extends State<SolicitudReabrir> {
       userRol: usuario?.rol,
       asignadoAId: ticket.asignado?.id,
     );
-    if (!muestra) return const SizedBox.shrink();
+    if (!muestra || ticket.solicitudConvertida) return const SizedBox.shrink();
 
     return Card(
       color: palette.card,

@@ -446,6 +446,7 @@ export async function GET(req: NextRequest) {
       where,
       include: {
         asignaciones: { orderBy: { fecha: 'asc' } },
+        mantencionesDerivadas: { select: { id: true, estado: true, periodo: true } },
         itemsEquipo: {
           include: {
             equipo: {

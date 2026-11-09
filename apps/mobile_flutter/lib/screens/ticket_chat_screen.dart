@@ -277,9 +277,9 @@ class _TicketChatScreenState extends State<TicketChatScreen>
     // resto (otro soporte, admin) la ve en modo lectura. El servidor lo
     // impone con 403; aqui solo se evita ofrecer un cuadro que no puede enviar.
     final miId = context.watch<AuthProvider>().user?.id.toString();
-    final esMio = ticketActual.mantencionProgramada
+    final esMio = !ticketActual.solicitudConvertida && (ticketActual.mantencionProgramada
         ? ticketActual.participa(miId) || context.watch<AuthProvider>().user?.rol == 'ADMIN'
-        : widget.ticket.asignado != null && widget.ticket.asignado!.id == miId;
+        : widget.ticket.asignado != null && widget.ticket.asignado!.id == miId);
 
     return Scaffold(
       backgroundColor: palette.background,

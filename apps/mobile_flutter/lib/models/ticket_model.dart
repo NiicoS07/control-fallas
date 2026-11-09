@@ -22,6 +22,8 @@ class Ticket {
   final int version;
   final List<MantencionAsignacion> asignaciones;
   final int? solicitudOrigenId;
+  final List<MantencionDerivadaInfo> mantencionesDerivadas;
+  bool get solicitudConvertida => esSolicitud && mantencionesDerivadas.isNotEmpty;
   bool participa(String? usuarioId) => usuarioId != null && asignaciones.any((a) => a.usuarioId == usuarioId);
   bool get abierta => estado != 'CERRADO' && estado != 'CANCELADO';
   /// Solo en SOLICITUD: se pidió para el laboratorio o aula completo, no
@@ -59,6 +61,7 @@ class Ticket {
     this.version = 1,
     this.asignaciones = const [],
     this.solicitudOrigenId,
+    this.mantencionesDerivadas = const [],
     this.alcanceEspacioCompleto = false,
     this.cerradoConExcepciones = false,
     this.categoriaMantencionId,
@@ -106,6 +109,7 @@ class Ticket {
       version: json['version'] ?? 1,
       asignaciones: (json['asignaciones'] as List? ?? []).map((a) => MantencionAsignacion.fromJson(a)).toList(),
       solicitudOrigenId: json['solicitudOrigenId'],
+      mantencionesDerivadas: (json['mantencionesDerivadas'] as List? ?? []).map((m) => MantencionDerivadaInfo.fromJson(m)).toList(),
       alcanceEspacioCompleto: json['alcanceEspacioCompleto'] == true,
       cerradoConExcepciones: json['cerradoConExcepciones'] == true,
       categoriaMantencionId: json['categoriaMantencionId'],
@@ -149,6 +153,14 @@ class Ticket {
         return prioridad;
     }
   }
+}
+
+class MantencionDerivadaInfo {
+  final int id;
+  final String estado;
+  final String? periodo;
+  const MantencionDerivadaInfo({required this.id, required this.estado, this.periodo});
+  factory MantencionDerivadaInfo.fromJson(Map<String, dynamic> json) => MantencionDerivadaInfo(id: json['id'], estado: json['estado'] ?? 'PENDIENTE', periodo: json['periodo']);
 }
 
 class MantencionAsignacion {

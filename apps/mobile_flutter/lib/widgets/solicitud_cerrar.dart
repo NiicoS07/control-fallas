@@ -107,7 +107,7 @@ class _SolicitudCerrarState extends State<SolicitudCerrar> {
       userRol: usuario?.rol,
       asignadoAId: ticket.asignado?.id,
     );
-    if (!puedeCerrar || _estadosSinCierre.contains(ticket.estado)) {
+    if (ticket.solicitudConvertida || !puedeCerrar || _estadosSinCierre.contains(ticket.estado)) {
       return const SizedBox.shrink();
     }
 

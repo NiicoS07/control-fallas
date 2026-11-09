@@ -95,3 +95,43 @@ desactivar la cuenta) y un laboratorio con mantenciones programadas, para no
 perder nombres ni dejar un cierre apuntando a una sala inexistente. Una categoría
 desactivada se conserva en una mantención existente; cambiarla exige elegir una
 categoría activa.
+
+## Conversión definitiva (R1)
+
+Una solicitud con una mantención derivada ya no se puede reabrir, ejecutar,
+marcar, cerrar, editar ni reconvertir, aunque su estado se altere por otra vía.
+Todas las guardas consultan las derivadas sin filtrar su estado y responden 409
+«Esta solicitud se convirtió en la mantención #N», con el id y enlace. Web y móvil
+muestran ese enlace y ocultan las acciones del origen. Si la mantención se
+cancela, la solicitud sigue convertida: el administrador crea otra mantención
+independiente cuando corresponda.
+
+La conversión bloquea la fila de origen (FOR UPDATE) dentro de Serializable y
+comprueba la conversión antes de validar estado/resultados. El índice único
+parcial `Ticket_tenantId_solicitudOrigenId_unique`, de la migración
+`20261109030000_solicitud_conversion_unica`, impide duplicar el vínculo incluso
+desde otro escritor. Dos conversiones simultáneas: una confirma; la otra
+reintenta con una instantánea nueva y obtiene el mismo 409 con la ganadora.
+Si existen vínculos duplicados anteriores, la migración se niega a continuar sin
+eliminar datos: se deben revisar antes del despliegue.
+
+Para revertir ambas migraciones, detener aplicaciones/worker, respaldar y retirar
+primero el índice con
+`prisma/rollback/20261109030000_solicitud_conversion_unica.sql`; luego seguir la
+reversión del modelo programado anterior. Ninguno de los scripts reabre orígenes
+ni elimina mantenciones. Reaplicar exige el mismo archivado del registro exitoso
+de Prisma explicado en el procedimiento de despliegue.
+
+## Integración con la retirada de requerimientos
+
+Conflictos conocidos con `chore/quitar-requerimientos` (f659a60):
+
+- `apps/web/package.json`: conservar los scripts nuevos de mantenciones y quitar
+  únicamente los scripts de requerimientos que retira esa rama.
+- `apps/web/src/app/api/laboratorios/[id]/route.ts`: conservar la guarda de
+  credencial/equipos y de mantenciones programadas de esta rama; aceptar la
+  retirada de las referencias de requerimientos. No eliminar la guarda de
+  bitácora/historial que permanezca en la rama de retirada.
+
+No se fusiona esa rama directamente: al integrar main se resuelven ambas
+intenciones y se vuelve a verificar.

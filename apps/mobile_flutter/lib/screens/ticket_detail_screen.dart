@@ -19,6 +19,7 @@ import '../utils/reload_sequence.dart';
 import '../widgets/solicitud_cerrar.dart';
 import '../widgets/solicitud_equipos.dart';
 import '../widgets/solicitud_reabrir.dart';
+import '../widgets/solicitud_convertida_aviso.dart';
 import '../widgets/ticket_mapa_equipos.dart';
 import '../widgets/tipo_reporte_badge.dart';
 import '../providers/auth_provider.dart';
@@ -111,6 +112,18 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
   }
 
   // Cargar usuario actual y verificar si es propietario del ticket
+  Future<void> _verMantencionConvertida(int id) async {
+    try {
+      final json = await _apiService.getTicketById(id.toString());
+      if (!mounted) return;
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => TicketDetailScreen(ticket: Ticket.fromJson(json))));
+    } catch (e) {
+      if (mounted) {
+        await MessageHelper.showError(context, 'No se pudo abrir la mantención', e.toString().replaceFirst('Exception: ', ''));
+      }
+    }
+  }
+
   Future<void> _loadCurrentUser() async {
     try {
       final currentUser = await _apiService.getCurrentUser();
@@ -977,7 +990,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
     );
     final hasAnyWorkDone = hasItemsInRepair || hasItemsRepaired;
 
-    final motivoSolicitud = reglas.motivoSolicitud(
+    final motivoSolicitud = _ticket.solicitudConvertida ? reglas.MotivoSolicitud.terminada : reglas.motivoSolicitud(
       userId: usuarioActual?.id,
       userRol: usuarioActual?.rol,
       asignadoAId: _ticket.asignado?.id,
@@ -985,6 +998,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
     );
     final tomarDentroDelAviso =
         _ticket.esSolicitud &&
+        !_ticket.solicitudConvertida &&
         _ticket.itemsEquipo.isNotEmpty &&
         reglas.muestraTomarSolicitud(
           motivo: motivoSolicitud,
@@ -1577,6 +1591,10 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
                   ],
 
                   if (_ticket.esSolicitud) ...[
+                    if (_ticket.solicitudConvertida) SolicitudConvertidaAviso(
+                      mantenciones: _ticket.mantencionesDerivadas,
+                      onVerMantencion: _verMantencionConvertida,
+                    ),
                     SolicitudEquipos(
                       ticketId: _ticket.id,
                       items: ordenarEquiposSolicitud(
@@ -1589,7 +1607,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
                       ubicacion: _ticket.laboratorioId != null
                           ? 'Laboratorio'
                           : 'Aula',
-                      puedeEjecutar: reglas.puedeEjecutarSolicitud(
+                      puedeEjecutar: !_ticket.solicitudConvertida && reglas.puedeEjecutarSolicitud(
                         userId: usuarioActual?.id,
                         userRol: usuarioActual?.rol,
                         asignadoAId: _ticket.asignado?.id,
@@ -1598,7 +1616,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
                       asignadoANombre: _ticket.asignado?.nombre,
                       estado: _ticket.estado,
                       userRol: usuarioActual?.rol,
-                      onTomar: _tomarTicket,
+                      onTomar: _ticket.solicitudConvertida ? null : _tomarTicket,
                       posicionDe: (equipoId) =>
                           _plano?.posicionDe(equipoId)?.descripcion,
                       seleccionado: _equipoSeleccionado,
@@ -1827,7 +1845,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
                   // En una SOLICITUD sin asignar el botón ya va dentro del
                   // aviso, arriba y junto a los equipos, donde el técnico lo
                   // busca; acá abajo sería el mismo botón repetido.
-                  if (_ticket.estado == 'PENDIENTE' &&
+                  if (!_ticket.solicitudConvertida && _ticket.estado == 'PENDIENTE' &&
                       _ticket.asignado == null &&
                       !tomarDentroDelAviso)
                     SizedBox(
@@ -1883,7 +1901,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
                     ),
 
                   // Botón liberar ticket (solo si soy propietario, no está cerrado, NO todos reparados, y NO hay trabajo realizado)
-                  if (_isOwner &&
+                  if (!_ticket.solicitudConvertida && _isOwner &&
                       _ticket.estado != 'CERRADO' &&
                       _ticket.estado != 'CANCELADO' &&
                       !allItemsResolved &&

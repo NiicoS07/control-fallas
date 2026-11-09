@@ -159,3 +159,16 @@ test('fallaAbiertaDe: encuentra la unica no terminal e ignora las cerradas/cance
   const abierta = { id: 3, estado: 'EN_REPARACION' };
   assert.deepEqual(fallaAbiertaDe([{ id: 1, estado: 'CERRADO' }, abierta]), abierta);
 });
+
+
+test('solicitud convertida nunca ofrece ejecución, cierre ni reapertura aunque el estado se altere', () => {
+  const usuario = { id: 'sop-1', rol: 'SOPORTE_TECNICO' };
+  for (const estado of ['PENDIENTE', 'EN_REVISION', 'CERRADO']) {
+    const ticket = { tipo: 'SOLICITUD', estado, asignadoA: 'sop-1', mantencionesDerivadas: [{ id: 123 }] };
+    assert.equal(puedeEjecutarSolicitud(usuario, ticket), false);
+    assert.equal(puedeCerrarSolicitud(usuario, ticket), false);
+    assert.equal(puedeCerrarSolicitud({ id: 'admin', rol: 'ADMIN' }, ticket), false);
+    assert.equal(muestraBotonReabrir(ticket, usuario), false);
+    assert.equal(muestraBotonReabrir(ticket, { id: 'admin', rol: 'ADMIN' }), false);
+  }
+});

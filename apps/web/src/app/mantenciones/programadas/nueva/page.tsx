@@ -22,6 +22,7 @@ type Origen = {
   alcanceEspacioCompleto: boolean;
   estado: string;
   tipo: string;
+  mantencionesDerivadas?: { id: number }[];
   itemsEquipo: { equipoId: number; resultado: string }[];
 };
 const input =
@@ -60,6 +61,7 @@ export default function NuevaProgramada() {
         setCategorias(c);
         if (o) {
           if (
+            o.mantencionesDerivadas?.length ||
             o.tipo !== "SOLICITUD" ||
             ["CERRADO", "CANCELADO"].includes(o.estado) ||
             !o.laboratorioId ||
