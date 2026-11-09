@@ -135,3 +135,14 @@ Conflictos conocidos con `chore/quitar-requerimientos` (f659a60):
 
 No se fusiona esa rama directamente: al integrar main se resuelven ambas
 intenciones y se vuelve a verificar.
+
+## Chat móvil abierto durante la conversión (R2)
+
+Las recargas del chat, tanto legacy como programado, actualizan una única
+instantánea de ticket junto a los comentarios. Permisos, título, estado y aviso
+de conversión leen esa instantánea y no el argumento inicial del widget. Si se
+convierte una solicitud mientras el chat está abierto, una invalidación realtime
+retira el campo de escritura y muestra el aviso con enlace a la mantención.
+Los detalles legacy y programado ya sustituyen su `_ticket` al recargar y no
+requirieron cambios adicionales. Las regresiones de widget cubren conversión,
+cancelación de una falla y cierre de una mantención con el chat ya abierto.

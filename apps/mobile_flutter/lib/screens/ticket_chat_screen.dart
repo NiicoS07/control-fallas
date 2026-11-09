@@ -7,6 +7,8 @@ import '../services/notification_service.dart';
 import '../services/realtime_service.dart';
 import '../models/ticket_model.dart';
 import '../theme/app_theme.dart';
+import '../widgets/solicitud_convertida_aviso.dart';
+import 'mantencion_detail_screen.dart';
 import 'dart:async';
 
 class TicketChatScreen extends StatefulWidget {
@@ -26,7 +28,8 @@ class _TicketChatScreenState extends State<TicketChatScreen>
   final FocusNode _messageFocusNode = FocusNode();
 
   List<TicketComment> _comentarios = [];
-  Ticket? _mantencionActual;
+  // Instantánea viva compartida por permisos, estado, título y comentarios.
+  late Ticket _ticketActual;
   bool _isLoading = true;
   bool _isSending = false;
   int _reloadSequence = 0;
@@ -35,7 +38,8 @@ class _TicketChatScreenState extends State<TicketChatScreen>
   @override
   void initState() {
     super.initState();
-    _comentarios = widget.ticket.comentarios;
+    _ticketActual = widget.ticket;
+    _comentarios = _ticketActual.comentarios;
     _isLoading = false;
 
     // Agregar observer para detectar cambios en el teclado
@@ -111,7 +115,12 @@ class _TicketChatScreenState extends State<TicketChatScreen>
 
   Future<void> _sendMessage() async {
     final mensaje = _messageController.text.trim();
-    if (mensaje.isEmpty || _isSending) return;
+    if (mensaje.isEmpty ||
+        _isSending ||
+        !_ticketActual.abierta ||
+        _ticketActual.solicitudConvertida) {
+      return;
+    }
 
     print('📤 [Flutter Chat] Enviando mensaje...');
 
@@ -179,11 +188,14 @@ class _TicketChatScreenState extends State<TicketChatScreen>
       print('🔄 [Flutter Chat] Recargando ticket ${widget.ticket.id}...');
       final startTime = DateTime.now();
 
-      if (widget.ticket.mantencionProgramada) {
+      if (_ticketActual.mantencionProgramada) {
         final json = await _apiService.getTicketById(widget.ticket.id);
         if (!mounted || reloadSequence != _reloadSequence) return;
         final ticket = Ticket.fromJson(json);
-        setState(() { _mantencionActual = ticket; _comentarios = ticket.comentarios; });
+        setState(() {
+          _ticketActual = ticket;
+          _comentarios = ticket.comentarios;
+        });
         return;
       }
       final tickets = await _apiService.getAssignedTickets();
@@ -220,6 +232,7 @@ class _TicketChatScreenState extends State<TicketChatScreen>
           '✅ [Flutter Chat] Ticket actualizado, comentarios: ${ticket.comentarios.length}',
         );
         setState(() {
+          _ticketActual = ticket;
           _comentarios = ticket.comentarios;
         });
 
@@ -232,6 +245,22 @@ class _TicketChatScreenState extends State<TicketChatScreen>
       }
     } catch (e) {
       print('❌ [Flutter Chat] Error al recargar ticket: $e');
+    }
+  }
+
+  Future<void> _verMantencionConvertida(int id) async {
+    try {
+      final json = await _apiService.getTicketById(id.toString());
+      if (!mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => MantencionDetailScreen(ticket: Ticket.fromJson(json)),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      }
     }
   }
 
@@ -271,15 +300,17 @@ class _TicketChatScreenState extends State<TicketChatScreen>
     final palette = context.palette;
     // Un ticket cerrado o cancelado ya no admite conversacion: la API lo
     // rechaza con 409 TICKET_CLOSED, igual que en web y escritorio.
-    final ticketActual = _mantencionActual ?? widget.ticket;
+    final ticketActual = _ticketActual;
     final estaCerrado = !ticketActual.abierta;
     // La conversacion es solo entre el soporte asignado y quien reporto: el
     // resto (otro soporte, admin) la ve en modo lectura. El servidor lo
     // impone con 403; aqui solo se evita ofrecer un cuadro que no puede enviar.
     final miId = context.watch<AuthProvider>().user?.id.toString();
-    final esMio = !ticketActual.solicitudConvertida && (ticketActual.mantencionProgramada
-        ? ticketActual.participa(miId) || context.watch<AuthProvider>().user?.rol == 'ADMIN'
-        : widget.ticket.asignado != null && widget.ticket.asignado!.id == miId);
+    final esMio = !ticketActual.solicitudConvertida &&
+        (ticketActual.mantencionProgramada
+            ? ticketActual.participa(miId) ||
+                context.watch<AuthProvider>().user?.rol == 'ADMIN'
+            : ticketActual.asignado != null && ticketActual.asignado!.id == miId);
 
     return Scaffold(
       backgroundColor: palette.background,
@@ -303,7 +334,7 @@ class _TicketChatScreenState extends State<TicketChatScreen>
               ),
             ),
             Text(
-              widget.ticket.titulo,
+              ticketActual.titulo,
               style: const TextStyle(color: Colors.white70, fontSize: 13),
               overflow: TextOverflow.ellipsis,
             ),
@@ -369,6 +400,12 @@ class _TicketChatScreenState extends State<TicketChatScreen>
                     },
                   ),
           ),
+
+          if (ticketActual.solicitudConvertida)
+            SolicitudConvertidaAviso(
+              mantenciones: ticketActual.mantencionesDerivadas,
+              onVerMantencion: _verMantencionConvertida,
+            ),
 
           // Error message
           if (_error != null)
@@ -475,10 +512,10 @@ class _TicketChatScreenState extends State<TicketChatScreen>
                       padding: const EdgeInsets.all(16.0),
                       child: Text(
                         estaCerrado
-                            ? 'Este ticket está ${widget.ticket.estado == 'CANCELADO' ? 'cancelado' : 'cerrado'}. No se pueden enviar más mensajes.'
+                            ? 'Este ticket está ${ticketActual.estado == 'CANCELADO' ? 'cancelado' : 'cerrado'}. No se pueden enviar más mensajes.'
                             : ticketActual.mantencionProgramada
                                 ? 'Solo administración y los soportes que la tomaron pueden comentar.'
-                            : widget.ticket.asignado == null
+                            : ticketActual.asignado == null
                                 ? 'Debes tomar este ticket para poder enviar mensajes'
                                 : 'Solo el soporte asignado puede escribir; tú ves la conversación en modo lectura.',
                         style: TextStyle(
