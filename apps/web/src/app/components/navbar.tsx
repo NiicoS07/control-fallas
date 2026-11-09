@@ -64,14 +64,16 @@ export default function Navbar() {
   // docente no llega a esta navbar, así que basta con excluir otros roles.
   const puedeVerMantenciones =
     Boolean(session?.user) && ["ADMIN", "SOPORTE_TECNICO"].includes((session?.user as any)?.rol);
-  const isMantencionesActive = () => pathname?.startsWith("/mantenciones");
+  const isMantencionesActive = () =>
+    pathname?.startsWith("/mantenciones") ||
+    pathname?.startsWith("/requerimientos") ||
+    pathname?.startsWith("/admin/categorias-mantencion");
 
-  // Requerimientos semestrales: mismos roles que mantenciones, nombrado aparte
+  // Requerimientos semestrales (dentro del menú Mantenciones): mismos roles que mantenciones, nombrado aparte
   // porque es una regla del dominio (el docente no tiene acceso al módulo) y
   // no una coincidencia con mantenciones.
   const puedeVerRequerimientos =
     Boolean(session?.user) && ["ADMIN", "SOPORTE_TECNICO"].includes((session?.user as any)?.rol);
-  const isRequerimientosActive = () => pathname?.startsWith("/requerimientos");
 
   return (
     <>
@@ -403,25 +405,33 @@ export default function Navbar() {
                           Panel de mantenciones
                         </a>
                       </li>
+                      {puedeVerRequerimientos && (
+                        <li>
+                          <a
+                            href="/requerimientos"
+                            className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"
+                          >
+                            <ClipboardList className="w-4 h-4" />
+                            Requerimientos
+                          </a>
+                        </li>
+                      )}
+                      {(session?.user as any)?.rol === "ADMIN" && (
+                        <li>
+                          <a
+                            href="/admin/categorias-mantencion"
+                            className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"
+                          >
+                            <Tags className="w-4 h-4" />
+                            Categorías de mantención
+                          </a>
+                        </li>
+                      )}
                     </ul>
                   </div>
                 </li>
               )}
 
-              {/* Requerimientos semestrales (soporte y admin) */}
-              {puedeVerRequerimientos && (
-                <li>
-                  <a
-                    href="/requerimientos"
-                    className={`flex items-center gap-1.5 py-2 px-3 text-[var(--theme-navbar-text)] rounded md:p-0 hover:text-gray-200 transition-colors ${
-                      isRequerimientosActive() ? "font-semibold" : ""
-                    }`}
-                  >
-                    <ClipboardList className="w-4 h-4" />
-                    Requerimientos
-                  </a>
-                </li>
-              )}
 
               {/* Administración (solo ADMIN) */}
               {session?.user && (session.user as any).rol === "ADMIN" && (
@@ -430,7 +440,7 @@ export default function Navbar() {
                     id="dropdownAdmin"
                     data-dropdown-toggle="dropdownMenuAdmin"
                     className={`flex items-center gap-1.5 justify-between w-full py-2 px-3 text-[var(--theme-navbar-text)] rounded md:p-0 hover:text-gray-200 transition-colors ${
-                      isActive("/admin/usuarios") || isActive("/admin/credenciales") || isActive("/admin/auditoria") || isActive("/admin/categorias-mantencion") || isActive("/admin/plantillas") || isActive("/admin/plantillas-correo") ? "font-semibold" : ""
+                      isActive("/admin/usuarios") || isActive("/admin/credenciales") || isActive("/admin/auditoria") || isActive("/admin/plantillas") || isActive("/admin/plantillas-correo") ? "font-semibold" : ""
                     }`}
                   >
                     <Settings className="w-4 h-4" />
@@ -469,15 +479,6 @@ export default function Navbar() {
                         >
                           <ScrollText className="w-4 h-4" />
                           Auditoría del Sistema
-                        </a>
-                      </li>
-                      <li>
-                        <a
-                          href="/admin/categorias-mantencion"
-                          className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"
-                        >
-                          <Tags className="w-4 h-4" />
-                          Categorías de Mantención
                         </a>
                       </li>
                       <li>
@@ -730,24 +731,33 @@ export default function Navbar() {
                         Panel de mantenciones
                       </a>
                     </li>
+                    {puedeVerRequerimientos && (
+                      <li>
+                        <a
+                          href="/requerimientos"
+                          className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"
+                        >
+                          <ClipboardList className="w-4 h-4" />
+                          Requerimientos
+                        </a>
+                      </li>
+                    )}
+                    {(session?.user as any)?.rol === 'ADMIN' && (
+                      <li>
+                        <a
+                          href="/admin/categorias-mantencion"
+                          className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"
+                        >
+                          <Tags className="w-4 h-4" />
+                          Categorías de mantención
+                        </a>
+                      </li>
+                    )}
                   </ul>
                 </div>
               </li>
             )}
 
-            {puedeVerRequerimientos && (
-              <li>
-                <a
-                  href="/requerimientos"
-                  className={`flex items-center gap-2 py-2.5 px-3 rounded-lg transition-colors ${
-                    isActive('/requerimientos') ? 'bg-[var(--theme-navbar-active)]/90' : 'hover:bg-[var(--brand-accent)]/80'
-                  }`}
-                >
-                  <ClipboardList className="w-4 h-4" />
-                  Requerimientos
-                </a>
-              </li>
-            )}
 
             {session?.user && (session.user as any).rol === 'ADMIN' && (
               <li className="pt-2">
@@ -794,15 +804,6 @@ export default function Navbar() {
                       >
                         <ScrollText className="w-4 h-4" />
                         Auditoría del Sistema
-                      </a>
-                    </li>
-                    <li>
-                      <a
-                        href="/admin/categorias-mantencion"
-                        className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"
-                      >
-                        <Tags className="w-4 h-4" />
-                        Categorías de Mantención
                       </a>
                     </li>
                     <li>
