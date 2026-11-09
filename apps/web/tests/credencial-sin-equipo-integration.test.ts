@@ -105,7 +105,7 @@ test('desktop equipment, lab, QR and reporting isolate both laboratories and ten
     assert.equal((await getQr(request(`/api/equipos_api/qr/${equipo.codigoQR}`, e.token), { params: { code: equipo.codigoQR! } })).status, expected);
     for (const tipo of ['FALLA', 'MANTENCION', 'SOLICITUD']) {
       const response = await createTicket(request('/api/tickets', e.token, 'POST', { tipo, titulo: 'Reporte de prueba', descripcionGeneral: 'Descripción de prueba', equipos: [{ equipoId: equipo.id }] }));
-      assert.equal(response.status, expected, `${tipo}: ${await response.text()}`);
+      assert.equal(response.status, tipo === 'MANTENCION' ? 400 : expected, `${tipo}: ${await response.text()}`);
     }
   }
   assert.equal((await getLab(request(`/api/laboratorios/desktop/${e.other.id}`, e.token), ctx(e.other.id))).status, 403);

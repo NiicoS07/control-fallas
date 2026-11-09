@@ -304,3 +304,31 @@ test('lab credentials subscribe only to their laboratory and its equipment, incl
     assert.ok(!received.includes(deniedFrame.eventId), 'a moved equipment cannot leak frames through a stale subscription');
   } finally { socket.close(); }
 });
+
+test('scheduled maintenance scopes allow all tenant supports, participants keep independent memberships; credentials/foreign tenants cannot join', async () => {
+  const suffix = `scheduled-${randomUUID()}`;
+  const tenant = await prisma.tenant.create({ data: { slug: suffix, nombre: suffix, status: 'ACTIVE' } });
+  const foreign = await prisma.tenant.create({ data: { slug: `foreign-${suffix}`, nombre: suffix, status: 'ACTIVE' } });
+  const [one, two, reader, outside] = await Promise.all([
+    makeUser(tenant, RolUsuario.SOPORTE_TECNICO, `one-${suffix}`), makeUser(tenant, RolUsuario.SOPORTE_TECNICO, `two-${suffix}`),
+    makeUser(tenant, RolUsuario.SOPORTE_TECNICO, `reader-${suffix}`), makeUser(foreign, RolUsuario.SOPORTE_TECNICO, `outside-${suffix}`),
+  ]);
+  const lab = await prisma.laboratorio.create({ data: { tenantId: tenant.id, nombre: 'Lab' } });
+  const category = await prisma.categoriaMantencion.create({ data: { tenantId: tenant.id, nombre: 'Cat' } });
+  const credential = await prisma.credencialDocente.create({ data: { tenantId: tenant.id, username: suffix, passwordHash: 'unused', laboratorioId: lab.id } });
+  const ticket = await makeTicket(tenant, suffix, { tipo: 'MANTENCION', mantencionProgramada: true, periodo: '2027-1', laboratorioId: lab.id, categoriaMantencionId: category.id, estado: 'EN_REVISION' });
+  await prisma.mantencionAsignacion.createMany({ data: [one, two].map(u => ({ tenantId: tenant.id, ticketId: ticket.id, usuarioId: u.id, nombre: u.nombre })) });
+  const sockets = [];
+  try {
+    for (const [token, accepted, reason] of [
+      [await userToken(one), true], [await userToken(two), true], [await userToken(reader), true],
+      [await userToken(outside), false, 'NOT_FOUND'], [await credentialToken(credential), false, 'FORBIDDEN'],
+    ]) {
+      const socket = await connect(token); sockets.push(socket);
+      const ack = await subscribe(socket, { schemaVersion: 1, requestId: randomUUID(), scopeType: 'ticket', resourceId: String(ticket.id) });
+      assert.equal(ack.accepted, accepted, JSON.stringify(ack)); if (reason) assert.equal(ack.reason, reason);
+    }
+    await prisma.mantencionAsignacion.delete({ where: { tenantId_ticketId_usuarioId: { tenantId: tenant.id, ticketId: ticket.id, usuarioId: one.id } } });
+    assert.equal((await subscribe(sockets[0], { schemaVersion: 1, requestId: randomUUID(), scopeType: 'ticket', resourceId: String(ticket.id) })).accepted, true, 'dejar conserva lectura');
+  } finally { for (const socket of sockets) socket.close(); }
+});
