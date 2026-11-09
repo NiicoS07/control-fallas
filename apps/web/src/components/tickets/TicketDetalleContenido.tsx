@@ -24,6 +24,7 @@ import {
   puedeEjecutarSolicitud,
   TEXTO_CERRADO_CON_EXCEPCIONES,
 } from "@/lib/tickets/solicitud-ejecucion";
+import MantencionProgramadaDetalle from './MantencionProgramadaDetalle';
 import CambiarPrioridad from "./CambiarPrioridad";
 import ChatTicket from "./ChatTicket";
 import SolicitudCerrar from "./SolicitudCerrar";
@@ -98,8 +99,12 @@ export default function TicketDetalleContenido({
   const usuario = session?.user as { id?: string; rol?: string } | undefined;
   const esSolicitud = ticket.tipo === "SOLICITUD";
 
+  if (ticket.mantencionProgramada) return <MantencionProgramadaDetalle ticket={ticket} onCambiado={onSolicitudCambiada} bloqueado={accesoPerdido} />;
+
   return (
     <div>
+      {esSolicitud && usuario?.rol === 'ADMIN' && ticket.laboratorioId && !['CERRADO', 'CANCELADO'].includes(ticket.estado) && !!ticket.itemsEquipo?.length && ticket.itemsEquipo.every(i => i.resultado === 'PENDIENTE') && <Link href={`/mantenciones/programadas/nueva?solicitudOrigenId=${ticket.id}`} className="mb-4 inline-block rounded-xl bg-[var(--brand-primary)] px-4 py-2 text-sm text-white">Convertir en mantención</Link>}
+      {!!ticket.mantencionesDerivadas?.length && <div className="mb-4 rounded-xl border p-4 text-sm">Convertida en {ticket.mantencionesDerivadas.map(m => <Link key={m.id} className="ml-2 underline" href={`/mantenciones/programadas/${m.id}`}>mantención #{m.id}</Link>)}</div>}
       {accesoPerdido && (
         <div className="mb-4 flex items-center gap-2 rounded-lg border border-amber-200 dark:border-amber-900/40 bg-amber-50 dark:bg-amber-900/20 px-3 py-2">
           <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-300 flex-shrink-0" />

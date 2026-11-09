@@ -64,6 +64,12 @@ export interface TicketDetalle {
   estado: string;
   tipo?: string | null;
   prioridad?: string | null;
+  version?: number;
+  mantencionProgramada?: boolean;
+  periodo?: string | null;
+  asignaciones?: { usuarioId: string; nombre: string; fecha: string }[];
+  solicitudOrigen?: { id: number; titulo: string } | null;
+  mantencionesDerivadas?: { id: number; estado: string; periodo: string | null }[];
   ubicacion: string;
   laboratorioId: number | null;
   aulaId: number | null;

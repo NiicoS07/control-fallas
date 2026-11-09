@@ -387,6 +387,8 @@ export default function Navbar() {
                     className="z-50 hidden bg-white dark:bg-zinc-700 divide-y divide-gray-100 dark:divide-zinc-600 rounded-lg shadow-lg w-56"
                   >
                     <ul className="py-2 text-sm text-gray-700 dark:text-gray-200">
+                      <li><a href="/mantenciones/programadas" className="block rounded-lg px-4 py-2.5 text-sm hover:bg-gray-100 dark:hover:bg-zinc-600">Mantenciones programadas</a></li>
+                      {(session?.user as any)?.rol === "ADMIN" && <li><a href="/mantenciones/programadas/nueva" className="block rounded-lg px-4 py-2.5 text-sm hover:bg-gray-100 dark:hover:bg-zinc-600">Nueva mantención programada</a></li>}
                       <li>
                         <a
                           href="/mantenciones/nueva"
@@ -713,7 +715,9 @@ export default function Navbar() {
                   className="hidden mt-2 rounded-lg border border-[var(--brand-accent)]/30 bg-white/95 p-2 shadow-lg text-gray-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-gray-100"
                 >
                   <ul className="space-y-1">
-                    <li>
+                    <li><a href="/mantenciones/programadas" className="block rounded-lg px-4 py-2.5 text-sm hover:bg-gray-100 dark:hover:bg-zinc-600">Mantenciones programadas</a></li>
+                      {(session?.user as any)?.rol === "ADMIN" && <li><a href="/mantenciones/programadas/nueva" className="block rounded-lg px-4 py-2.5 text-sm hover:bg-gray-100 dark:hover:bg-zinc-600">Nueva mantención programada</a></li>}
+                      <li>
                       <a
                         href="/mantenciones/nueva"
                         className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"

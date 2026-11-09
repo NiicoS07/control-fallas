@@ -52,6 +52,7 @@ function nombreEquipo(item: ItemEquipo): string {
 
 export default function SolicitudEquipos({
   ticketId,
+  esMantencion = false,
   items,
   alcanceEspacioCompleto,
   ubicacion,
@@ -59,6 +60,7 @@ export default function SolicitudEquipos({
   onCambiado,
 }: {
   ticketId: number;
+  esMantencion?: boolean;
   items: ItemEquipo[];
   alcanceEspacioCompleto?: boolean;
   ubicacion: string;
@@ -70,7 +72,7 @@ export default function SolicitudEquipos({
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold text-gray-900 dark:text-white flex items-center gap-2">
           <Monitor className="w-5 h-5 text-gray-500" />
-          Equipos de la solicitud
+          {esMantencion ? 'Equipos de la mantención' : 'Equipos de la solicitud'}
         </h2>
         {alcanceEspacioCompleto && (
           <span className="rounded-full border border-gray-200 dark:border-zinc-700 px-2 py-0.5 text-xs text-gray-500 dark:text-gray-400">
@@ -85,6 +87,7 @@ export default function SolicitudEquipos({
             key={item.id}
             ticketId={ticketId}
             item={item}
+            esMantencion={esMantencion}
             puedeEjecutar={puedeEjecutar}
             onCambiado={onCambiado}
           />
@@ -95,6 +98,7 @@ export default function SolicitudEquipos({
 }
 
 function SolicitudEquipoItem({
+  esMantencion = false,
   ticketId,
   item,
   puedeEjecutar,
@@ -102,6 +106,7 @@ function SolicitudEquipoItem({
 }: {
   ticketId: number;
   item: ItemEquipo;
+  esMantencion?: boolean;
   puedeEjecutar: boolean;
   onCambiado: () => void;
 }) {
@@ -208,7 +213,7 @@ function SolicitudEquipoItem({
             resultado ? PILDORA_RESULTADO[resultado] : PILDORA_RESULTADO.PENDIENTE
           }`}
         >
-          {resultado ? RESULTADO_LABEL[resultado] : RESULTADO_LABEL.PENDIENTE}
+          {esMantencion && resultado === 'APLICADO' ? 'Listo' : resultado ? RESULTADO_LABEL[resultado] : RESULTADO_LABEL.PENDIENTE}
         </span>
       </div>
 

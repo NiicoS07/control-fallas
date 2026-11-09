@@ -88,6 +88,8 @@ const SELECT_TARJETA = {
   prioridad: true,
   laboratorioId: true,
   aulaId: true,
+  mantencionProgramada: true,
+  asignaciones: { select: { usuarioId: true, nombre: true } },
   asignadoA: true,
   asignadoANombre: true,
   fechaReporte: true,
@@ -125,7 +127,7 @@ export async function GET(req: NextRequest) {
       ...(prioridad ? { prioridad } : {}),
       ...(espacio ?? {}),
       ...(desde || hasta ? { fechaReporte: { ...(desde ? { gte: desde } : {}), ...(hasta ? { lt: hasta } : {}) } } : {}),
-      ...(soloMios ? { asignadoA: principal.id } : {}),
+      ...(soloMios ? { OR: [{ asignadoA: principal.id }, { mantencionProgramada: true, asignaciones: { some: { usuarioId: principal.id } } }] } : {}),
     };
 
     // Una consulta por columna, para que el tope de cada una sea suyo. El orden
@@ -189,7 +191,7 @@ export async function GET(req: NextRequest) {
         ubicacion: lugar ? [lugar.nombre, lugar.numero].filter(Boolean).join(' ') : 'Sin ubicación',
         espacio: espacioClave,
         asignadoA: fila.asignadoA,
-        asignadoANombre: fila.asignadoANombre,
+        asignadoANombre: fila.mantencionProgramada ? fila.asignaciones.map(a => a.nombre).join(', ') || null : fila.asignadoANombre,
         cantidadEquipos: fila._count.itemsEquipo,
         fechaReporte: fila.fechaReporte.toISOString(),
         fechaCierre: fila.fechaCierre?.toISOString() ?? null,
@@ -197,7 +199,7 @@ export async function GET(req: NextRequest) {
         // para este usuario (tablero-autorizacion): nunca pueden divergir
         // porque las calcula la misma `authorize()`.
         puedeAbrir: isAuthorized(principal, 'TICKET_VIEW', {
-          tenantId, asignadoA: fila.asignadoA, estado: fila.estado,
+          tenantId, asignadoA: fila.asignadoA, estado: fila.estado, mantencionProgramada: fila.mantencionProgramada, asignaciones: fila.asignaciones,
         }),
       };
     };
