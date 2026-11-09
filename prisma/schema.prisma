@@ -317,7 +317,13 @@ model CredencialDocente {
   version      Int     @default(1)
   descripcion  String? // Ej: "Laboratorio 401", "Sala de profesores"
 
-  // Relación con equipos asignados
+  // Fuente de verdad: una credencial por laboratorio, dentro de su tenant.
+  // Null solo para credenciales heredadas pendientes de asignar.
+  laboratorioId Int?
+  laboratorio Laboratorio? @relation(fields: [tenantId, laboratorioId], references: [tenantId, id], onDelete: Restrict)
+  revisionAsignacion String?
+
+  // Proyección de compatibilidad, mantenida exclusivamente por triggers SQL.
   equiposAsignados Equipo[] @relation("CredencialEquipo")
 
   // Auditoría
@@ -326,6 +332,7 @@ model CredencialDocente {
   updatedAt DateTime @updatedAt
 
   @@unique([tenantId, id])
+  @@unique([tenantId, laboratorioId])
   @@index([username])
   @@index([tenantId, activo])
 }
@@ -703,6 +710,7 @@ model Laboratorio {
   pisoId              Int?
   piso                Piso?                @relation(fields: [tenantId, pisoId], references: [tenantId, id])
   equipos             Equipo[]
+  credencialDocente    CredencialDocente?
   registrosMantencion RegistroMantencion[]
 
   respuestasRequerimientos RespuestaRequerimientos[]
@@ -874,7 +882,7 @@ model Equipo {
   aulaId        Int?
   aula          Aula?        @relation(fields: [tenantId, aulaId], references: [tenantId, id])
 
-  // Relación con credencial docente (para equipos de docentes)
+  // DEPRECADO: proyección del laboratorio, sincronizada por triggers; nunca asignar por equipo.
   credencialDocenteId String?
   credencialDocente   CredencialDocente? @relation("CredencialEquipo", fields: [tenantId, credencialDocenteId], references: [tenantId, id])
 
