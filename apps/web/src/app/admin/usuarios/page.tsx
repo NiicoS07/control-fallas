@@ -7,7 +7,6 @@ import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import {
   UserPlus,
-  Key,
   Shield,
   Wrench,
   Search,
@@ -16,8 +15,6 @@ import {
   Power,
   PowerOff,
   MailCheck,
-  Eye,
-  EyeOff,
   Check,
   X,
   Loader2,
@@ -44,14 +41,6 @@ interface Usuario {
   createdAt: string;
 }
 
-interface CredencialDocente {
-  id: string;
-  username: string;
-  activo: boolean;
-  descripcion?: string;
-  createdAt: string;
-}
-
 type FilterRole = 'ALL' | 'ADMIN' | 'SOPORTE_TECNICO';
 
 /* ---------- COMPONENTE PRINCIPAL ---------- */
@@ -60,7 +49,6 @@ export default function UsuariosPage() {
 
   // Estados principales
   const [usuarios, setUsuarios] = useState<Usuario[]>([]);
-  const [credenciales, setCredenciales] = useState<CredencialDocente[]>([]);
   const [loading, setLoading] = useState(true);
   const [filterRole, setFilterRole] = useState<FilterRole>('ALL');
   const [searchTerm, setSearchTerm] = useState('');
@@ -68,7 +56,6 @@ export default function UsuariosPage() {
 
   // Estados de modales
   const [showNewUserModal, setShowNewUserModal] = useState(false);
-  const [showNewCredentialModal, setShowNewCredentialModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
@@ -89,14 +76,6 @@ export default function UsuariosPage() {
     telefono: '',
     rol: 'SOPORTE_TECNICO' as 'ADMIN' | 'SOPORTE_TECNICO',
   });
-  const [newCredentialData, setNewCredentialData] = useState({
-    username: '',
-    password: '',
-    descripcion: '',
-  });
-  const [generatedPassword, setGeneratedPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-
   // Estados de validación
   const [rutValid, setRutValid] = useState<boolean>(false);
   const [phoneValid, setPhoneValid] = useState<boolean>(false);
@@ -114,20 +93,13 @@ export default function UsuariosPage() {
 
   async function loadData() {
     try {
-      const [usersRes, credsRes] = await Promise.all([
-        apiFetch('/api/usuarios', { cache: 'no-store' }),
-        apiFetch('/api/credenciales-docente', { cache: 'no-store' }),
-      ]);
+      const usersRes = await apiFetch('/api/usuarios', { cache: 'no-store' });
 
       if (usersRes.ok) {
         const users = await usersRes.json();
         setUsuarios(users);
       }
 
-      if (credsRes.ok) {
-        const creds = await credsRes.json();
-        setCredenciales(creds);
-      }
     } catch (error) {
       console.error('Error cargando datos:', error);
       setMensaje({
@@ -139,17 +111,6 @@ export default function UsuariosPage() {
     } finally {
       setLoading(false);
     }
-  }
-
-  // Generar contraseña
-  function generatePassword() {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    let password = 'Alfa';
-    for (let i = 0; i < 3; i++) {
-      password += chars.charAt(Math.floor(Math.random() * chars.length));
-    }
-    password += '_';
-    return password;
   }
 
   // Crear usuario
@@ -244,65 +205,9 @@ export default function UsuariosPage() {
     }
   }
 
-  // Crear credencial
-  async function handleCreateCredential(e: React.FormEvent) {
-    e.preventDefault();
-
-    if (!newCredentialData.username || !newCredentialData.password) {
-      setMensaje({
-        show: true,
-        tipo: 'error',
-        titulo: 'Campos requeridos',
-        texto: 'Usuario y contraseña son obligatorios',
-      });
-      return;
-    }
-
-    setIsCreating(true);
-
-    try {
-      const res = await apiFetch('/api/credenciales-docente', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': newUuid() },
-        body: JSON.stringify(newCredentialData),
-      });
-
-      const data = await res.json();
-
-      if (res.ok) {
-        setMensaje({
-          show: true,
-          tipo: 'success',
-          titulo: 'Credencial creada',
-          texto: `Usuario: ${newCredentialData.username}`,
-        });
-        setShowNewCredentialModal(false);
-        setNewCredentialData({ username: '', password: '', descripcion: '' });
-        setGeneratedPassword('');
-        loadData();
-      } else {
-        setMensaje({
-          show: true,
-          tipo: 'error',
-          titulo: 'Error al crear credencial',
-          texto: data.error || 'Ocurrió un error',
-        });
-      }
-    } catch (error) {
-      setMensaje({
-        show: true,
-        tipo: 'error',
-        titulo: 'Error inesperado',
-        texto: 'Por favor, intenta de nuevo',
-      });
-    } finally {
-      setIsCreating(false);
-    }
-  }
-
   // Toggle activo
-  async function handleToggleActive(id: string, currentActive: boolean, isCredencial: boolean = false) {
-    if (!isCredencial && session?.user && (session.user as any).id === id) {
+  async function handleToggleActive(id: string, currentActive: boolean) {
+    if (session?.user && (session.user as any).id === id) {
       setMensaje({
         show: true,
         tipo: 'warning',
@@ -315,7 +220,7 @@ export default function UsuariosPage() {
     setLoadingUserId(id);
     setLoadingAction('toggle');
 
-    const endpoint = isCredencial ? `/api/credenciales-docente/${id}` : `/api/usuarios/${id}`;
+    const endpoint = `/api/usuarios/${id}`;
 
     try {
       const res = await apiFetch(endpoint, {
@@ -329,7 +234,7 @@ export default function UsuariosPage() {
           show: true,
           tipo: 'success',
           titulo: currentActive ? 'Desactivado' : 'Activado',
-          texto: `${isCredencial ? 'Credencial' : 'Usuario'} ${
+          texto: `Usuario ${
             currentActive ? 'desactivado' : 'activado'
           } correctamente`,
         });
@@ -481,7 +386,7 @@ export default function UsuariosPage() {
       {/* Header */}
       <div className="mb-6">
         <h1 className="text-2xl md:text-3xl font-bold text-gray-800">Gestión de Usuarios</h1>
-        <p className="text-gray-600 mt-1">Administra usuarios y credenciales del sistema</p>
+        <p className="text-gray-600 mt-1">Administra las cuentas de administración y soporte</p>
       </div>
 
       {/* Botón de acción */}
@@ -882,115 +787,6 @@ export default function UsuariosPage() {
                     </>
                   ) : (
                     'Crear Usuario'
-                  )}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Modal: Nueva Credencial */}
-      {showNewCredentialModal && (
-        <div
-          className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
-          onClick={() => setShowNewCredentialModal(false)}
-        >
-          <div
-            className="bg-white rounded-xl shadow-2xl max-w-md w-full"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="bg-gradient-to-r from-green-600 to-green-700 p-6 text-white">
-              <h2 className="text-2xl font-bold">Nueva Credencial Docente</h2>
-              <p className="text-green-100 mt-1">Para aplicación de escritorio</p>
-            </div>
-
-            <form onSubmit={handleCreateCredential} className="p-6 space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Usuario <span className="text-red-600">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={newCredentialData.username}
-                  onChange={(e) =>
-                    setNewCredentialData({ ...newCredentialData, username: e.target.value })
-                  }
-                  placeholder="ej: ssu_lab401"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 placeholder-gray-400"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Contraseña <span className="text-red-600">*</span>
-                </label>
-                <div className="relative">
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    value={newCredentialData.password}
-                    onChange={(e) =>
-                      setNewCredentialData({ ...newCredentialData, password: e.target.value })
-                    }
-                    placeholder="••••••••"
-                    className="w-full px-3 py-2 pr-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 placeholder-gray-400"
-                    required
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                  >
-                    {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                  </button>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const pwd = generatePassword();
-                    setGeneratedPassword(pwd);
-                    setNewCredentialData({ ...newCredentialData, password: pwd });
-                  }}
-                  className="mt-2 text-sm text-green-600 hover:text-green-700"
-                >
-                  Generar contraseña aleatoria
-                </button>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Descripción</label>
-                <input
-                  type="text"
-                  value={newCredentialData.descripcion}
-                  onChange={(e) =>
-                    setNewCredentialData({ ...newCredentialData, descripcion: e.target.value })
-                  }
-                  placeholder="ej: Laboratorio 401"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 placeholder-gray-400"
-                />
-              </div>
-
-              <div className="flex gap-3 pt-4">
-                <button
-                  type="button"
-                  onClick={() => setShowNewCredentialModal(false)}
-                  className="btn-secondary flex-1 px-4 py-2 rounded-lg transition-colors"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={isCreating}
-                  className="flex-1 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-                >
-                  {isCreating ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      Creando...
-                    </>
-                  ) : (
-                    'Crear Credencial'
                   )}
                 </button>
               </div>

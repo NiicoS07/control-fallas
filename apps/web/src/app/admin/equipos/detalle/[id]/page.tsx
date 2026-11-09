@@ -390,7 +390,7 @@ export default function EquipoDetallePage() {
                   <div className="flex items-start gap-3">
                     <Users className="w-5 h-5 text-gray-400 mt-0.5" />
                     <div>
-                      <p className="text-sm text-gray-600 dark:text-gray-400">Asignado a</p>
+                      <p className="text-sm text-gray-600 dark:text-gray-400">Credencial del laboratorio</p>
                       <p className="font-medium text-gray-900 dark:text-white">
                         {equipo.credencialDocente.descripcion || equipo.credencialDocente.username}
                       </p>

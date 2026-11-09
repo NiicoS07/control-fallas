@@ -60,6 +60,7 @@ interface Laboratorio {
   nombre: string;
   numero?: string;
   layoutJson?: Slot[][];
+  credencialDocente?: { id: string; username: string; activo: boolean } | null;
 }
 
 // Función para obtener colores según estados (combina operativo y técnico)
@@ -178,10 +179,6 @@ export default function AsignarEquiposPage() {
   const [removeAllChecks, setRemoveAllChecks] = useState({ confirmUso: false, confirmEstado: false });
   const [removingAll, setRemovingAll] = useState(false);
 
-  // Credenciales docente
-  const [credenciales, setCredenciales] = useState<Array<{ id: string; username: string; activo: boolean }>>([]);
-  const [asignandoCredencial, setAsignandoCredencial] = useState(false);
-
   // ------------------- Fetch data -------------------
   useEffect(() => {
     fetchData();
@@ -198,14 +195,6 @@ export default function AsignarEquiposPage() {
       const equipoActualizado = await res.json();
       setEquipoSeleccionado(equipoActualizado);
 
-      // Si es equipo DOCENTE, cargar credenciales disponibles
-      if (equipoActualizado.rol === "DOCENTE") {
-        const credsRes = await apiFetch('/api/credenciales-docente', { cache: 'no-store' });
-        if (credsRes.ok) {
-          const credsData = await credsRes.json();
-          setCredenciales(credsData);
-        }
-      }
     } catch (error) {
       console.error("Error al cargar equipo:", error);
     } finally {
@@ -228,36 +217,6 @@ export default function AsignarEquiposPage() {
     setRemoveAllModal(false);
   }
 
-  async function asignarCredencial(equipoId: number, credencialId: string | null) {
-    if (!equipoSeleccionado) return;
-
-    setAsignandoCredencial(true);
-    try {
-      const res = await apiFetch(`/api/equipos_api/${equipoId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ credencialDocenteId: credencialId }),
-      });
-
-      if (res.ok) {
-        const equipoActualizado = await res.json();
-        setEquipoSeleccionado(equipoActualizado);
-        toast.success(credencialId ? 'Credencial asignada' : 'Credencial removida');
-
-        // Recargar el equipo para obtener la credencial actualizada
-        const resActualizado = await apiFetch(`/api/equipos_api/${equipoId}`, { cache: "no-store" });
-        const equipoConCredencial = await resActualizado.json();
-        setEquipoSeleccionado(equipoConCredencial);
-      } else {
-        toast.error('Error al asignar credencial');
-      }
-    } catch (error) {
-      console.error('Error al asignar credencial:', error);
-      toast.error('Error al asignar credencial');
-    } finally {
-      setAsignandoCredencial(false);
-    }
-  }
 
   /**
    * Notifies sibling windows (MapaPisos, etc.) after a mutation has actually
@@ -993,10 +952,7 @@ export default function AsignarEquiposPage() {
 
   const totalSlots = grid.flat().filter((s) => s.type !== "PASILLO" && s.type !== "BLOQUEADO").length;
   const slotsOcupados = grid.flat().filter((s) => s.equipoId).length;
-  // Advertencia barata (item 5 del ticket layout-guardado-no-desasigna): si
-  // ningun equipo del laboratorio porta una credencial de sala, el escritorio
-  // de esa sala no podra reportar fallas hasta que se asigne una.
-  const sinCredencialDeSala = slotsOcupados > 0 && !grid.flat().some((s) => s.equipo?.credencialDocenteId);
+  const sinCredencialDeSala = !laboratorio?.credencialDocente;
 
   return (
     <div className="flex flex-col min-h-screen bg-gray-50 dark:bg-zinc-950">
@@ -1075,7 +1031,7 @@ export default function AsignarEquiposPage() {
               <AlertTriangle className="w-5 h-5 text-amber-600 mt-0.5" />
               <div>
                 <p className="text-sm font-semibold">Sin credencial de sala asignada</p>
-                <p className="text-sm mt-1">Ningún equipo de este laboratorio tiene una credencial de sala. El escritorio no podrá reportar fallas hasta que se asigne una.</p>
+                <p className="text-sm mt-1">Este laboratorio aún no tiene credencial. Créala desde la página de Credenciales Docente para habilitar el escritorio.</p>
               </div>
             </div>
           </div>
@@ -1807,7 +1763,7 @@ export default function AsignarEquiposPage() {
                         <span>{equipo.tipo?.nombre}{equipo.codigoQR ? ` · ${equipo.codigoQR}` : ""}</span>
                         {equipo.credencialDocenteId && (
                           <span className="text-xs text-red-700 bg-red-50 border border-red-200 rounded px-2 py-0.5">
-                            La credencial {equipo.credencialDocente?.username ?? equipo.credencialDocenteId} dejará de poder reportar fallas
+                            La credencial {equipo.credencialDocente?.username ?? equipo.credencialDocenteId} dejará de acceder a este equipo; seguirá vinculada al laboratorio
                           </span>
                         )}
                       </li>
@@ -1989,55 +1945,11 @@ export default function AsignarEquiposPage() {
                   </div>
                 )}
 
-                {/* Sección de Credenciales (solo para DOCENTE) */}
-                {equipoSeleccionado.rol === "DOCENTE" && (
-                  <div className="pt-3 border-t">
-                    <p className="text-xs text-gray-500 mb-2">Credencial Asignada</p>
-                    {equipoSeleccionado.credencialDocente ? (
-                      <div className="bg-green-50 border border-green-200 rounded-lg p-3 mb-3">
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            <div className="w-8 h-8 bg-green-100 rounded flex items-center justify-center">
-                              <span className="text-green-600 font-bold text-lg">✓</span>
-                            </div>
-                            <div>
-                              <p className="text-sm font-medium text-green-800">Credencial Activa</p>
-                              <p className="text-xs text-green-600 font-mono">
-                                {equipoSeleccionado.credencialDocente.username}
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 mb-3">
-                        <div className="flex items-center gap-2">
-                          <AlertTriangle className="w-5 h-5 text-amber-600" />
-                          <p className="text-sm text-amber-800">Sin credencial asignada</p>
-                        </div>
-                      </div>
-                    )}
-
-                    <select
-                      value={equipoSeleccionado.credencialDocenteId || ''}
-                      onChange={(e) => asignarCredencial(equipoSeleccionado.id, e.target.value || null)}
-                      disabled={asignandoCredencial}
-                      className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-[var(--brand-primary)] disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      <option value="">Sin asignar</option>
-                      {credenciales
-                        .filter((c) => c.activo)
-                        .map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.username}
-                          </option>
-                        ))}
-                    </select>
-                    {asignandoCredencial && (
-                      <p className="text-xs text-gray-500 mt-1">Asignando...</p>
-                    )}
-                  </div>
-                )}
+                <div className="pt-3 border-t">
+                  <p className="text-xs text-gray-500 mb-2">Credencial del laboratorio</p>
+                  <p className="text-sm">{laboratorio?.credencialDocente?.username ?? 'Sin credencial'}</p>
+                  <a className="text-sm text-[var(--brand-primary)] underline" href="/admin/credenciales">Gestionar credenciales por laboratorio</a>
+                </div>
 
                 <div className="pt-3 border-t">
                   <p className="text-xs text-gray-500 mb-2">Código QR</p>

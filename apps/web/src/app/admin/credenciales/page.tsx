@@ -1,813 +1,137 @@
 'use client';
-import { newUuid } from "@/lib/uuid";
-import { apiFetch } from "@/lib/api/client";
-import { formatearFechaOGuion } from "@/lib/fechas";
 
-import { useEffect, useState } from 'react';
-import {
-  Key,
-  Search,
-  Filter,
-  Power,
-  PowerOff,
-  Eye,
-  EyeOff,
-  Loader2,
-  AlertCircle,
-  CheckCircle,
-  ArrowUpDown,
-  Plus,
-  Edit,
-  Monitor,
-} from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Eye, EyeOff, KeyRound, Loader2, Search } from 'lucide-react';
+import { apiJson } from '@/lib/api/client';
+import { formatearFechaOGuion } from '@/lib/fechas';
 import LoadingSpinner from '@/app/components/LoadingSpinner';
 
-/* ---------- TIPOS ---------- */
-interface CredencialDocente {
-  id: string;
-  username: string;
-  activo: boolean;
-  descripcion?: string;
-  createdAt: string;
-  updatedAt: string;
-  _count?: {
-    equiposAsignados: number;
-  };
+type Laboratorio = { id: number; nombre: string };
+type Credencial = {
+  id: string; username: string; activo: boolean; descripcion: string | null;
+  laboratorioId: number | null; laboratorio: Laboratorio | null;
+  revisionAsignacion: string | null; createdAt: string;
+};
+type Dialogo = { tipo: 'crear' | 'asignar' | 'password' | 'desvincular'; laboratorio?: Laboratorio; credencial?: Credencial };
+
+const motivos: Record<string, string> = {
+  SIN_EQUIPOS: 'No tenía equipos asignados', VARIOS_LABORATORIOS: 'Tenía equipos en varios laboratorios',
+  SIN_LABORATORIO: 'Tenía equipos fuera de un laboratorio', LABORATORIO_CON_OTRA_CREDENCIAL: 'El laboratorio conservó otra credencial',
+};
+function sugerirUsuario(nombre: string) {
+  const numero = nombre.match(/\d+/)?.[0];
+  const slug = nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+  return `ssu_${numero ? `lab${numero}` : slug || 'laboratorio'}`;
+}
+function generarPassword() {
+  const valores = crypto.getRandomValues(new Uint8Array(12));
+  const caracteres = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+  return 'Lab1_' + Array.from(valores, v => caracteres[v % caracteres.length]).join('');
 }
 
-interface EquipoDocente {
-  id: string;
-  nombre: string;
-  tipoEquipo: string;
-  laboratorioNombre: string;
-  laboratorioId: string;
-  credencialDocenteId?: string;
-  credencialDocente?: {
-    id: string;
-    username: string;
-  };
-}
-
-/* ---------- COMPONENTE PRINCIPAL ---------- */
 export default function CredencialesDocentePage() {
-  // Estados principales
-  const [credenciales, setCredenciales] = useState<CredencialDocente[]>([]);
-  const [equipos, setEquipos] = useState<EquipoDocente[]>([]);
+  const [laboratorios, setLaboratorios] = useState<Laboratorio[]>([]);
+  const [credenciales, setCredenciales] = useState<Credencial[]>([]);
   const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [sortDesc, setSortDesc] = useState(false);
-  const [filterLab, setFilterLab] = useState<string>('ALL');
+  const [error, setError] = useState('');
+  const [mensaje, setMensaje] = useState('');
+  const [busqueda, setBusqueda] = useState('');
+  const [filtroLab, setFiltroLab] = useState('ALL');
+  const [dialogo, setDialogo] = useState<Dialogo | null>(null);
+  const [usuario, setUsuario] = useState('');
+  const [password, setPassword] = useState('');
+  const [mostrarPassword, setMostrarPassword] = useState(false);
+  const [laboratorioDestino, setLaboratorioDestino] = useState('');
+  const [ocupado, setOcupado] = useState(false);
+  const [errorDialogo, setErrorDialogo] = useState('');
+  const dialogRef = useRef<HTMLDialogElement>(null);
 
-  // Estados de modales
-  const [showNewCredentialModal, setShowNewCredentialModal] = useState(false);
-  const [showAssignModal, setShowAssignModal] = useState(false);
-  const [selectedCredentialId, setSelectedCredentialId] = useState<string | null>(null);
-  const [mensaje, setMensaje] = useState<{
-    show: boolean;
-    tipo: 'error' | 'success' | 'warning';
-    titulo: string;
-    texto: string;
-  }>({ show: false, tipo: 'success', titulo: '', texto: '' });
-
-  // Estados de formularios
-  const [newCredentialData, setNewCredentialData] = useState({
-    username: '',
-    password: '',
-    descripcion: '',
-  });
-  const [showPassword, setShowPassword] = useState(false);
-  const [isCreating, setIsCreating] = useState(false);
-  const [togglingId, setTogglingId] = useState<string | null>(null);
-  const [assigningId, setAssigningId] = useState<string | null>(null);
-
-  // Obtener laboratorios únicos
-  const laboratorios = Array.from(new Set(equipos.map((e) => e.laboratorioId))).map((labId) => {
-    const equipo = equipos.find((e) => e.laboratorioId === labId);
-    return { id: labId, nombre: equipo?.laboratorioNombre || '' };
-  });
-
-  // Cargar datos
+  async function cargar() {
+    const [labs, creds] = await Promise.all([
+      apiJson<Laboratorio[]>('/api/laboratorios', { cache: 'no-store' }),
+      apiJson<Credencial[]>('/api/credenciales-docente', { cache: 'no-store' }),
+    ]);
+    setLaboratorios(labs); setCredenciales(creds); setError('');
+  }
   useEffect(() => {
-    loadData();
+    cargar().catch(e => setError(e.message || 'No se pudieron cargar las credenciales')).finally(() => setLoading(false));
   }, []);
+  useEffect(() => {
+    if (dialogo) dialogRef.current?.showModal();
+    else dialogRef.current?.close();
+  }, [dialogo]);
 
-  async function loadData() {
+  const porLaboratorio = useMemo(() => new Map(credenciales.filter(c => c.laboratorioId !== null).map(c => [c.laboratorioId!, c])), [credenciales]);
+  const disponibles = laboratorios.filter(l => !porLaboratorio.has(l.id));
+  const coincide = (texto: string) => texto.toLocaleLowerCase().includes(busqueda.trim().toLocaleLowerCase());
+  const filas = laboratorios.filter(l => (filtroLab === 'ALL' || filtroLab === String(l.id)) && coincide(`${l.nombre} ${porLaboratorio.get(l.id)?.username ?? ''}`));
+  const huerfanas = credenciales.filter(c => c.laboratorioId === null && (filtroLab === 'ALL' || filtroLab === 'NONE') && coincide(`${c.username} ${c.descripcion ?? ''}`));
+
+  function abrir(nuevo: Dialogo) {
+    setDialogo(nuevo); setErrorDialogo(''); setMostrarPassword(false);
+    setUsuario(nuevo.laboratorio ? sugerirUsuario(nuevo.laboratorio.nombre) : '');
+    setPassword(''); setLaboratorioDestino(''); setMensaje('');
+  }
+  async function cambiar(credencial: Credencial) {
+    setOcupado(true); setMensaje(''); setError('');
     try {
-      const [credsRes, equiposRes] = await Promise.all([
-        apiFetch('/api/credenciales-docente', { cache: 'no-store' }),
-        apiFetch('/api/equipos?tipo=DOCENTE', { cache: 'no-store' }),
-      ]);
-
-      if (credsRes.ok) {
-        const creds = await credsRes.json();
-        setCredenciales(creds);
-      }
-
-      if (equiposRes.ok) {
-        const equiposData = await equiposRes.json();
-        setEquipos(equiposData);
-      }
-    } catch (error) {
-      console.error('Error cargando datos:', error);
-      setMensaje({
-        show: true,
-        tipo: 'error',
-        titulo: 'Error al cargar',
-        texto: 'No se pudieron cargar los datos',
-      });
-    } finally {
-      setLoading(false);
-    }
+      await apiJson(`/api/credenciales-docente/${credencial.id}`, { method: 'PATCH', body: JSON.stringify({ activo: !credencial.activo }) });
+      await cargar(); setMensaje(credencial.activo ? 'Credencial desactivada. Sus sesiones se cerrarán.' : 'Credencial activada.');
+    } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo actualizar la credencial'); }
+    finally { setOcupado(false); }
   }
-
-  // Generar contraseña
-  function generatePassword() {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    let password = 'Alfa';
-    for (let i = 0; i < 3; i++) {
-      password += chars.charAt(Math.floor(Math.random() * chars.length));
-    }
-    password += '_';
-    return password;
-  }
-
-  // Auto-generar username basado en laboratorio
-  function generateUsername(labNombre: string) {
-    // Extraer número del laboratorio (ej: "Laboratorio 401" -> "401")
-    const match = labNombre.match(/\d+/);
-    const labNum = match ? match[0] : '000';
-    return `ssu_lab${labNum}`;
-  }
-
-  // Crear credencial
-  async function handleCreateCredential(e: React.FormEvent) {
-    e.preventDefault();
-
-    if (!newCredentialData.username || !newCredentialData.password) {
-      setMensaje({
-        show: true,
-        tipo: 'error',
-        titulo: 'Campos requeridos',
-        texto: 'Usuario y contraseña son obligatorios',
-      });
-      return;
-    }
-
-    setIsCreating(true);
-
+  async function guardar(e: React.FormEvent) {
+    e.preventDefault(); if (!dialogo) return;
+    setOcupado(true); setErrorDialogo('');
     try {
-      const res = await apiFetch('/api/credenciales-docente', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': newUuid() },
-        body: JSON.stringify(newCredentialData),
+      const crear = dialogo.tipo === 'crear';
+      const body = crear ? { laboratorioId: dialogo.laboratorio!.id, username: usuario, password }
+        : dialogo.tipo === 'password' ? { password }
+        : { laboratorioId: dialogo.tipo === 'desvincular' ? null : Number(laboratorioDestino) };
+      await apiJson(crear ? '/api/credenciales-docente' : `/api/credenciales-docente/${dialogo.credencial!.id}`, {
+        method: crear ? 'POST' : 'PATCH', body: JSON.stringify(body),
       });
-
-      const data = await res.json();
-
-      if (res.ok) {
-        setMensaje({
-          show: true,
-          tipo: 'success',
-          titulo: 'Credencial creada',
-          texto: `Usuario: ${newCredentialData.username}`,
-        });
-        setShowNewCredentialModal(false);
-        setNewCredentialData({ username: '', password: '', descripcion: '' });
-        loadData();
-      } else {
-        setMensaje({
-          show: true,
-          tipo: 'error',
-          titulo: 'Error al crear credencial',
-          texto: data.error || 'Ocurrió un error',
-        });
-      }
-    } catch (error) {
-      setMensaje({
-        show: true,
-        tipo: 'error',
-        titulo: 'Error inesperado',
-        texto: 'Por favor, intenta de nuevo',
-      });
-    } finally {
-      setIsCreating(false);
-    }
+      setDialogo(null); setPassword('');
+      setMensaje(crear ? 'Credencial creada para el laboratorio.' : dialogo.tipo === 'password' ? 'Contraseña restablecida. Las sesiones anteriores se cerrarán.' : 'Asignación actualizada. El historial de tickets se conserva.');
+      await cargar().catch(e => setError(e.message));
+    } catch (e) { setErrorDialogo(e instanceof Error ? e.message : 'No se pudo guardar'); }
+    finally { setOcupado(false); }
   }
+  const campo = 'w-full rounded-lg border border-gray-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 px-3 py-2 focus:ring-2 focus:ring-[var(--brand-primary)]';
+  const boton = 'rounded-lg border border-gray-300 dark:border-zinc-600 px-3 py-2 text-sm hover:bg-gray-50 dark:hover:bg-zinc-800 disabled:opacity-50';
+  const acciones = (c: Credencial) => <div className="flex flex-wrap gap-2">
+    <button className={boton} disabled={ocupado} onClick={() => abrir({ tipo: 'password', credencial: c })}>Restablecer contraseña</button>
+    <button className={boton} disabled={ocupado} onClick={() => cambiar(c)}>{c.activo ? 'Desactivar' : 'Activar'}</button>
+    {c.laboratorioId !== null && <button className={boton} disabled={ocupado} onClick={() => abrir({ tipo: 'desvincular', credencial: c })}>Desvincular</button>}
+  </div>;
 
-  // Toggle activo
-  async function handleToggleActive(id: string, currentActive: boolean) {
-    setTogglingId(id);
-    try {
-      const res = await apiFetch(`/api/credenciales-docente/${id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': newUuid() },
-        body: JSON.stringify({ activo: !currentActive }),
-      });
-
-      if (res.ok) {
-        setMensaje({
-          show: true,
-          tipo: 'success',
-          titulo: currentActive ? 'Desactivado' : 'Activado',
-          texto: `Credencial ${currentActive ? 'desactivada' : 'activada'} correctamente`,
-        });
-        loadData();
-      } else {
-        const data = await res.json();
-        setMensaje({
-          show: true,
-          tipo: 'error',
-          titulo: 'Error',
-          texto: data.error || 'Ocurrió un error',
-        });
-      }
-    } catch (error) {
-      setMensaje({
-        show: true,
-        tipo: 'error',
-        titulo: 'Error inesperado',
-        texto: 'Por favor, intenta de nuevo',
-      });
-    } finally {
-      setTogglingId(null);
-    }
-  }
-
-  // Asignar credencial a equipo
-  async function handleAssignCredential(equipoId: string, credencialId: string | null) {
-    setAssigningId(equipoId);
-    try {
-      const res = await apiFetch(`/api/equipos/${equipoId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ credencialDocenteId: credencialId }),
-      });
-
-      if (res.ok) {
-        setMensaje({
-          show: true,
-          tipo: 'success',
-          titulo: credencialId ? 'Credencial asignada' : 'Credencial removida',
-          texto: `La credencial se ${credencialId ? 'asignó' : 'removió'} correctamente`,
-        });
-        loadData();
-      } else {
-        const data = await res.json();
-        setMensaje({
-          show: true,
-          tipo: 'error',
-          titulo: 'Error',
-          texto: data.error || 'Ocurrió un error',
-        });
-      }
-    } catch (error) {
-      setMensaje({
-        show: true,
-        tipo: 'error',
-        titulo: 'Error inesperado',
-        texto: 'Por favor, intenta de nuevo',
-      });
-    } finally {
-      setAssigningId(null);
-    }
-  }
-
-  // Filtrar datos
-  const filteredCredenciales = credenciales.filter((c) => {
-    const matchesSearch =
-      searchTerm === '' ||
-      c.username.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (c.descripcion && c.descripcion.toLowerCase().includes(searchTerm.toLowerCase()));
-    return matchesSearch;
-  });
-
-  const filteredEquipos = equipos.filter((e) => {
-    const matchesLab = filterLab === 'ALL' || e.laboratorioId === filterLab;
-    const matchesSearch =
-      searchTerm === '' ||
-      e.nombre.toLowerCase().includes(searchTerm.toLowerCase());
-    return matchesLab && matchesSearch;
-  });
-
-  const sortedCredenciales = [...filteredCredenciales].sort((a, b) =>
-    sortDesc
-      ? new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-      : new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
-  );
-
-  const sortedEquipos = [...filteredEquipos].sort((a, b) => a.nombre.localeCompare(b.nombre));
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-screen">
-        <LoadingSpinner />
-      </div>
-    );
-  }
-
-  return (
-    <div className="p-4 md:p-6 max-w-7xl mx-auto">
-      {/* Header */}
-      <div className="mb-6">
-        <h1 className="text-2xl md:text-3xl font-bold text-gray-800">
-          Credenciales Docente
-        </h1>
-        <p className="text-gray-600 mt-1">
-          Gestiona las credenciales para equipos de laboratorios docentes
-        </p>
-      </div>
-
-      {/* Botón de acción */}
-      <div className="flex flex-col sm:flex-row gap-3 mb-6">
-        <button
-          onClick={() => {
-            const pwd = generatePassword();
-            setNewCredentialData({ ...newCredentialData, password: pwd });
-            setShowNewCredentialModal(true);
-          }}
-          className="flex items-center justify-center gap-2 bg-green-600 hover:bg-green-700 text-white px-4 py-2.5 rounded-lg font-medium transition-colors"
-        >
-          <Plus className="w-5 h-5" />
-          Nueva Credencial
-        </button>
-      </div>
-
-      {/* Filtros */}
-      <div className="bg-white rounded-lg shadow p-4 mb-6">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {/* Búsqueda */}
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-            <input
-              type="text"
-              placeholder="Buscar credencial o equipo..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"
-            />
-          </div>
-
-          {/* Filtro de laboratorio */}
-          <div className="relative">
-            <Filter className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-            <select
-              value={filterLab}
-              onChange={(e) => setFilterLab(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"
-            >
-              <option value="ALL">Todos los laboratorios</option>
-              {laboratorios.map((lab) => (
-                <option key={lab.id} value={lab.id}>
-                  {lab.nombre}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-      </div>
-
-      {/* Sección: Credenciales */}
-      <div className="mb-8">
-        <h2 className="text-xl font-semibold text-gray-800 mb-4 flex items-center gap-2">
-          <Key className="w-6 h-6 text-green-600" />
-          Credenciales Disponibles ({sortedCredenciales.length})
-        </h2>
-
-        {/* Vista móvil - Cards */}
-        <div className="block md:hidden space-y-4">
-          {sortedCredenciales.map((credencial) => (
-            <div
-              key={credencial.id}
-              className="bg-white rounded-lg shadow p-4 border border-gray-200"
-            >
-              <div className="space-y-3">
-                <div className="flex items-start justify-between">
-                  <div className="flex-1">
-                    <p className="font-semibold text-gray-900">{credencial.username}</p>
-                    <p className="text-sm text-gray-600">
-                      {credencial.descripcion || 'Sin descripción'}
-                    </p>
-                  </div>
-                  <Key className="w-5 h-5 text-green-600" />
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <span
-                    className={`px-2 py-1 rounded-full text-xs font-medium ${
-                      credencial.activo
-                        ? 'bg-green-100 text-green-700'
-                        : 'bg-gray-100 text-gray-700'
-                    }`}
-                  >
-                    {credencial.activo ? 'Activo' : 'Inactivo'}
-                  </span>
-                  {credencial._count && (
-                    <span className="px-2 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-700">
-                      {credencial._count.equiposAsignados} equipo(s)
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-2 pt-2 border-t">
-                  <button
-                    onClick={() => handleToggleActive(credencial.id, credencial.activo)}
-                    disabled={togglingId === credencial.id}
-                    className={`flex items-center gap-1 text-sm ${
-                      togglingId === credencial.id
-                        ? 'text-gray-400 cursor-not-allowed'
-                        : credencial.activo
-                        ? 'text-orange-600 hover:text-orange-700'
-                        : 'text-green-600 hover:text-green-700'
-                    }`}
-                    title={credencial.activo ? 'Desactivar' : 'Activar'}
-                  >
-                    {togglingId === credencial.id ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : credencial.activo ? (
-                      <PowerOff className="w-4 h-4" />
-                    ) : (
-                      <Power className="w-4 h-4" />
-                    )}
-                  </button>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Vista desktop - Tabla */}
-        <div className="hidden md:block">
-          <div className="overflow-x-auto rounded-t-xl bg-green-600">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-white">
-                  <th className="px-4 py-3 text-left font-semibold">Usuario</th>
-                  <th className="px-4 py-3 text-left font-semibold">Descripción</th>
-                  <th className="px-4 py-3 text-left font-semibold">Estado</th>
-                  <th className="px-4 py-3 text-center font-semibold">Equipos Asignados</th>
-                  <th className="px-4 py-3 text-center font-semibold">
-                    <button
-                      onClick={() => setSortDesc(!sortDesc)}
-                      className="flex items-center justify-center gap-1 mx-auto hover:bg-green-700 px-2 py-1 rounded"
-                    >
-                      Fecha
-                      <ArrowUpDown className="w-4 h-4" />
-                    </button>
-                  </th>
-                  <th className="px-4 py-3 text-center font-semibold">Acciones</th>
-                </tr>
-              </thead>
-            </table>
-          </div>
-
-          <div className="overflow-x-auto bg-white rounded-b-xl shadow">
-            <table className="w-full text-sm">
-              <tbody className="divide-y divide-gray-200">
-                {sortedCredenciales.length === 0 ? (
-                  <tr>
-                    <td className="px-4 py-6 text-center text-gray-500" colSpan={6}>
-                      No hay credenciales registradas.
-                    </td>
-                  </tr>
-                ) : (
-                  sortedCredenciales.map((credencial) => (
-                    <tr key={credencial.id} className="hover:bg-gray-50">
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-2">
-                          <Key className="w-5 h-5 text-green-600 flex-shrink-0" />
-                          <p className="font-medium text-gray-900">{credencial.username}</p>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-gray-600">
-                        {credencial.descripcion || 'Sin descripción'}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={`px-2 py-1 rounded-full text-xs font-medium ${
-                            credencial.activo
-                              ? 'bg-green-100 text-green-700'
-                              : 'bg-gray-100 text-gray-700'
-                          }`}
-                        >
-                          {credencial.activo ? 'Activo' : 'Inactivo'}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                        <span className="px-2 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-700">
-                          {credencial._count?.equiposAsignados || 0}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-center text-gray-600">
-                        {formatearFechaOGuion(credencial.createdAt)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center justify-center gap-2">
-                          <button
-                            onClick={() => handleToggleActive(credencial.id, credencial.activo)}
-                            className={`p-1.5 rounded transition-colors ${
-                              credencial.activo
-                                ? 'text-orange-600 hover:bg-orange-50'
-                                : 'text-green-600 hover:bg-green-50'
-                            }`}
-                            title={credencial.activo ? 'Desactivar' : 'Activar'}
-                          >
-                            {credencial.activo ? (
-                              <PowerOff className="w-4 h-4" />
-                            ) : (
-                              <Power className="w-4 h-4" />
-                            )}
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
-      {/* Sección: Equipos DOCENTE */}
-      <div>
-        <h2 className="text-xl font-semibold text-gray-800 mb-4 flex items-center gap-2">
-          <Monitor className="w-6 h-6 text-blue-600" />
-          Equipos DOCENTE ({sortedEquipos.length})
-        </h2>
-
-        {/* Vista móvil - Cards */}
-        <div className="block md:hidden space-y-4">
-          {sortedEquipos.map((equipo) => (
-            <div
-              key={equipo.id}
-              className="bg-white rounded-lg shadow p-4 border border-gray-200"
-            >
-              <div className="space-y-3">
-                <div className="flex items-start justify-between">
-                  <div className="flex-1">
-                    <p className="font-semibold text-gray-900">{equipo.nombre}</p>
-                    <p className="text-sm text-gray-600">{equipo.laboratorioNombre}</p>
-                  </div>
-                  <Monitor className="w-5 h-5 text-blue-600" />
-                </div>
-
-                <div className="flex items-center gap-2">
-                  {equipo.credencialDocente ? (
-                    <span className="px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-700">
-                      {equipo.credencialDocente.username}
-                    </span>
-                  ) : (
-                    <span className="px-2 py-1 rounded-full text-xs font-medium bg-yellow-100 text-yellow-700">
-                      Sin credencial
-                    </span>
-                  )}
-                </div>
-
-                <div className="pt-2 border-t">
-                  <select
-                    value={equipo.credencialDocenteId || ''}
-                    onChange={(e) =>
-                      handleAssignCredential(equipo.id, e.target.value || null)
-                    }
-                    disabled={assigningId === equipo.id}
-                    className={`w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 ${
-                      assigningId === equipo.id ? 'opacity-50 cursor-not-allowed' : ''
-                    }`}
-                  >
-                    <option value="">Sin asignar</option>
-                    {credenciales
-                      .filter((c) => c.activo)
-                      .map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.username}
-                        </option>
-                      ))}
-                  </select>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Vista desktop - Tabla */}
-        <div className="hidden md:block">
-          <div className="overflow-x-auto rounded-t-xl bg-blue-600">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-white">
-                  <th className="px-4 py-3 text-left font-semibold">Equipo</th>
-                  <th className="px-4 py-3 text-left font-semibold">Laboratorio</th>
-                  <th className="px-4 py-3 text-left font-semibold">Credencial Asignada</th>
-                  <th className="px-4 py-3 text-center font-semibold">Asignar</th>
-                </tr>
-              </thead>
-            </table>
-          </div>
-
-          <div className="overflow-x-auto bg-white rounded-b-xl shadow">
-            <table className="w-full text-sm">
-              <tbody className="divide-y divide-gray-200">
-                {sortedEquipos.map((equipo) => (
-                  <tr key={equipo.id} className="hover:bg-gray-50">
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-2">
-                        <Monitor className="w-5 h-5 text-blue-600 flex-shrink-0" />
-                        <p className="font-medium text-gray-900">{equipo.nombre}</p>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-gray-600">{equipo.laboratorioNombre}</td>
-                    <td className="px-4 py-3">
-                      {equipo.credencialDocente ? (
-                        <span className="px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-700">
-                          {equipo.credencialDocente.username}
-                        </span>
-                      ) : (
-                        <span className="px-2 py-1 rounded-full text-xs font-medium bg-yellow-100 text-yellow-700">
-                          Sin credencial
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      <select
-                        value={equipo.credencialDocenteId || ''}
-                        onChange={(e) =>
-                          handleAssignCredential(equipo.id, e.target.value || null)
-                        }
-                        className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"
-                      >
-                        <option value="">Sin asignar</option>
-                        {credenciales
-                          .filter((c) => c.activo)
-                          .map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.username}
-                            </option>
-                          ))}
-                      </select>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
-      {/* Modal: Nueva Credencial */}
-      {showNewCredentialModal && (
-        <div
-          className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
-          onClick={() => setShowNewCredentialModal(false)}
-        >
-          <div
-            className="bg-white rounded-xl shadow-2xl max-w-md w-full"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="bg-gradient-to-r from-green-600 to-green-700 p-6 text-white">
-              <h2 className="text-2xl font-bold">Nueva Credencial Docente</h2>
-              <p className="text-green-100 mt-1">Para equipos de laboratorios</p>
-            </div>
-
-            <form onSubmit={handleCreateCredential} className="p-6 space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Usuario <span className="text-red-600">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={newCredentialData.username}
-                  onChange={(e) =>
-                    setNewCredentialData({ ...newCredentialData, username: e.target.value })
-                  }
-                  placeholder="ej: ssu_lab401"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 placeholder-gray-400"
-                  required
-                />
-                <p className="mt-1 text-xs text-gray-500">
-                  Formato sugerido: ssu_labXXX (donde XXX es el número de laboratorio)
-                </p>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Contraseña <span className="text-red-600">*</span>
-                </label>
-                <div className="relative">
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    value={newCredentialData.password}
-                    onChange={(e) =>
-                      setNewCredentialData({ ...newCredentialData, password: e.target.value })
-                    }
-                    placeholder="••••••••"
-                    className="w-full px-3 py-2 pr-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 placeholder-gray-400"
-                    required
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                  >
-                    {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                  </button>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const pwd = generatePassword();
-                    setNewCredentialData({ ...newCredentialData, password: pwd });
-                  }}
-                  className="mt-2 text-sm text-green-600 hover:text-green-700"
-                >
-                  Generar contraseña aleatoria
-                </button>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Descripción
-                </label>
-                <input
-                  type="text"
-                  value={newCredentialData.descripcion}
-                  onChange={(e) =>
-                    setNewCredentialData({ ...newCredentialData, descripcion: e.target.value })
-                  }
-                  placeholder="ej: Laboratorio 401"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 placeholder-gray-400"
-                />
-              </div>
-
-              <div className="flex gap-3 pt-4">
-                <button
-                  type="button"
-                  onClick={() => setShowNewCredentialModal(false)}
-                  className="btn-secondary flex-1 px-4 py-2 rounded-lg transition-colors"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={isCreating}
-                  className="flex-1 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-                >
-                  {isCreating ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      Creando...
-                    </>
-                  ) : (
-                    'Crear Credencial'
-                  )}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Modal: Mensajes */}
-      {mensaje.show && (
-        <div
-          className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
-          onClick={() => setMensaje({ ...mensaje, show: false })}
-        >
-          <div
-            className="bg-white rounded-xl shadow-2xl max-w-md w-full"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div
-              className={`p-6 text-white ${
-                mensaje.tipo === 'success'
-                  ? 'bg-gradient-to-r from-green-600 to-green-700'
-                  : mensaje.tipo === 'warning'
-                  ? 'bg-gradient-to-r from-yellow-600 to-yellow-700'
-                  : 'bg-gradient-to-r from-red-600 to-red-700'
-              }`}
-            >
-              <div className="flex items-center gap-3">
-                {mensaje.tipo === 'success' ? (
-                  <CheckCircle className="w-8 h-8" />
-                ) : (
-                  <AlertCircle className="w-8 h-8" />
-                )}
-                <h2 className="text-2xl font-bold">{mensaje.titulo}</h2>
-              </div>
-            </div>
-
-            <div className="p-6">
-              <p className="text-gray-700 mb-6">{mensaje.texto}</p>
-
-              <button
-                onClick={() => setMensaje({ ...mensaje, show: false })}
-                className="w-full px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors"
-              >
-                Aceptar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+  if (loading) return <LoadingSpinner />;
+  return <div className="min-h-screen bg-gray-50 dark:bg-zinc-950 p-4 sm:p-6 text-gray-800 dark:text-gray-100">
+    <h1 className="text-2xl sm:text-3xl font-bold">Credenciales Docente</h1>
+    <p className="mt-1 text-gray-600 dark:text-gray-400">Una credencial por laboratorio, con acceso a todos sus equipos.</p>
+    {error && <div role="alert" className="my-4 rounded-xl border border-red-200 bg-red-50 p-4 text-red-800">{error} <button className="underline" onClick={() => cargar().catch(e => setError(e.message))}>Reintentar</button></div>}
+    {mensaje && <p role="status" className="my-4 rounded-xl border border-green-200 bg-green-50 p-4 text-green-800">{mensaje}</p>}
+    <div className="my-6 flex flex-col sm:flex-row gap-4 rounded-xl border border-gray-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-4">
+      <label className="flex-1 min-w-0"><span className="sr-only">Buscar laboratorio o usuario</span><div className="relative"><Search className="absolute left-3 top-3 h-5 w-5 text-gray-400" /><input className={`${campo} pl-10`} value={busqueda} onChange={e => setBusqueda(e.target.value)} placeholder="Buscar laboratorio o usuario…" /></div></label>
+      <label className="flex-1 min-w-0"><span className="sr-only">Filtrar por laboratorio</span><select className={campo} value={filtroLab} onChange={e => setFiltroLab(e.target.value)}><option value="ALL">Todos los laboratorios</option><option value="NONE">Credenciales sin laboratorio</option>{laboratorios.map(l => <option key={l.id} value={l.id}>{l.nombre}</option>)}</select></label>
     </div>
-  );
+    <h2 className="mb-4 text-lg font-semibold flex items-center gap-2"><KeyRound className="h-5 w-5 text-[var(--brand-primary)]" />Laboratorios ({filas.length})</h2>
+    <div className="rounded-xl border border-gray-200 dark:border-zinc-700 overflow-x-auto bg-white dark:bg-zinc-900">
+      <table className="w-full text-sm text-left"><thead className="bg-[var(--brand-primary)] text-[var(--theme-button-primary-text)]"><tr>{['Laboratorio', 'Usuario', 'Estado', 'Fecha de creación', 'Acciones'].map(t => <th key={t} className="p-4 font-semibold">{t}</th>)}</tr></thead>
+        <tbody>{filas.map(l => { const c = porLaboratorio.get(l.id); return <tr key={l.id} className="border-t border-gray-200 dark:border-zinc-700"><td className="p-4 font-medium">{l.nombre}</td><td className="p-4 font-mono">{c?.username ?? '—'}</td><td className="p-4"><span className={`inline-block rounded-full px-3 py-1 text-xs whitespace-nowrap ${!c ? 'bg-gray-100 text-gray-700' : c.activo ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-900'}`}>{!c ? 'Sin credencial' : c.activo ? 'Activo' : 'Inactivo'}</span></td><td className="p-4 whitespace-nowrap">{c ? formatearFechaOGuion(c.createdAt) : '—'}</td><td className="p-4">{c ? acciones(c) : <button className="btn-primary rounded-lg px-3 py-2 text-sm whitespace-nowrap" disabled={ocupado} onClick={() => abrir({ tipo: 'crear', laboratorio: l })}>Crear credencial</button>}</td></tr>; })}
+          {!filas.length && <tr><td colSpan={5} className="p-6 text-center text-gray-500">{laboratorios.length ? 'No hay laboratorios que coincidan con el filtro.' : 'Aún no hay laboratorios. Los que crees aparecerán aquí sin credencial.'}</td></tr>}
+        </tbody></table>
+    </div>
+    {huerfanas.length > 0 && <section className="mt-8"><h2 className="text-lg font-semibold">Credenciales sin laboratorio ({huerfanas.length})</h2><p className="mt-1 mb-4 text-sm text-gray-600 dark:text-gray-400">Revisa las asignaciones heredadas. Sus tickets anteriores se conservan.</p><div className="space-y-3">{huerfanas.map(c => <div key={c.id} className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 rounded-xl border border-gray-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-4"><div><p className="font-mono font-medium">{c.username} <span className="font-sans text-xs">({c.activo ? 'Activo' : 'Inactivo'})</span></p><p className="text-sm text-gray-600 dark:text-gray-400">{c.descripcion}</p><p className="text-sm text-amber-800 dark:text-amber-300">{motivos[c.revisionAsignacion ?? ''] ?? 'Pendiente de asignar a un laboratorio'}</p></div><div className="flex flex-wrap gap-2">{acciones(c)}<button className={boton} disabled={ocupado || !disponibles.length} onClick={() => abrir({ tipo: 'asignar', credencial: c })}>{disponibles.length ? 'Asignar a laboratorio' : 'No hay laboratorios disponibles'}</button></div></div>)}</div></section>}
+    <dialog ref={dialogRef} onCancel={e => { if (ocupado) e.preventDefault(); else { setDialogo(null); setPassword(''); } }} className="w-full max-w-lg rounded-2xl border border-gray-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-gray-800 dark:text-gray-100 p-6 backdrop:bg-black/40">
+      {dialogo && <form onSubmit={guardar} className="space-y-4"><h2 className="text-xl font-semibold">{dialogo.tipo === 'crear' ? 'Crear credencial' : dialogo.tipo === 'password' ? 'Restablecer contraseña' : dialogo.tipo === 'asignar' ? 'Asignar a laboratorio' : 'Desvincular del laboratorio'}</h2><p className="text-sm text-gray-600 dark:text-gray-400">{dialogo.laboratorio?.nombre ?? `${dialogo.credencial?.username}${dialogo.credencial?.laboratorio ? ` · ${dialogo.credencial.laboratorio.nombre}` : ''}`}</p>
+        {dialogo.tipo === 'crear' && <label className="block text-sm font-medium">Usuario<input className={`${campo} mt-1`} value={usuario} onChange={e => setUsuario(e.target.value)} required autoComplete="off" /></label>}
+        {(dialogo.tipo === 'crear' || dialogo.tipo === 'password') && <><label className="block text-sm font-medium">Contraseña<div className="relative mt-1"><input className={`${campo} pr-12`} type={mostrarPassword ? 'text' : 'password'} value={password} onChange={e => setPassword(e.target.value)} required autoComplete="new-password" /><button type="button" className="absolute right-3 top-2.5" aria-label={mostrarPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'} onClick={() => setMostrarPassword(v => !v)}>{mostrarPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}</button></div></label><button type="button" className="text-sm text-[var(--brand-primary)] underline" onClick={() => { setPassword(generarPassword()); setMostrarPassword(true); }}>Generar contraseña</button><p className="text-sm text-gray-600 dark:text-gray-400">Guarda la contraseña en soporte antes de continuar. No se podrá consultar después.</p></>}
+        {dialogo.tipo === 'asignar' && <label className="block text-sm font-medium">Laboratorio disponible<select className={`${campo} mt-1`} value={laboratorioDestino} onChange={e => setLaboratorioDestino(e.target.value)} required><option value="">Selecciona un laboratorio</option>{disponibles.map(l => <option key={l.id} value={l.id}>{l.nombre}</option>)}</select></label>}
+        {dialogo.tipo === 'desvincular' && <p className="text-sm">Esta credencial dejará de acceder a los equipos del laboratorio y sus sesiones se cerrarán. Conservará sus tickets anteriores y quedará en «Credenciales sin laboratorio».</p>}
+        {errorDialogo && <p role="alert" className="rounded-lg bg-red-50 text-red-800 p-3 text-sm">{errorDialogo}</p>}
+        <div className="flex justify-end gap-3 pt-3"><button type="button" className={boton} disabled={ocupado} onClick={() => { setDialogo(null); setPassword(''); }}>Cancelar</button><button type="submit" className="btn-primary rounded-lg px-4 py-2 text-sm inline-flex items-center gap-2 disabled:opacity-50" disabled={ocupado}>{ocupado && <Loader2 className="h-4 w-4 animate-spin" />}{dialogo.tipo === 'crear' ? 'Crear credencial' : 'Guardar'}</button></div>
+      </form>}
+    </dialog>
+  </div>;
 }

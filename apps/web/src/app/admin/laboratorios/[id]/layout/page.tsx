@@ -991,7 +991,7 @@ export default function LayoutLaboratorioPage() {
                     <span>{equipo.tipoNombre}{equipo.codigoQR ? ` · ${equipo.codigoQR}` : ""}</span>
                     {equipo.credencialDocenteId && (
                       <span className="text-xs text-red-700 bg-red-50 border border-red-200 rounded px-2 py-0.5">
-                        La credencial {equipo.credencialUsername ?? equipo.credencialDocenteId} dejará de poder reportar fallas
+                        La credencial {equipo.credencialUsername ?? equipo.credencialDocenteId} dejará de acceder a este equipo; seguirá vinculada al laboratorio
                       </span>
                     )}
                   </li>
