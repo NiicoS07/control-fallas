@@ -88,8 +88,8 @@ function LoginScreen({ onLogin, notice, branding }: LoginScreenProps) {
                 Controla el estado de tu laboratorio sin perder tiempo.
               </h1>
               <p className="mt-4 text-sm leading-relaxed text-gray-600">
-                Accede con tu credencial docente para gestionar incidentes, conocer la salud de los
-                equipos asignados y reportar fallas en segundos.
+                Accede con la credencial de tu laboratorio para gestionar incidentes, conocer la salud de los
+                equipos del laboratorio y reportar fallas en segundos.
               </p>
             </div>
 
@@ -118,7 +118,7 @@ function LoginScreen({ onLogin, notice, branding }: LoginScreenProps) {
           <div className="rounded-3xl border border-gray-200 bg-white p-8 shadow-xl">
             <div className="mb-8">
               <div className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#1D3A6B] to-[#2F5FB8] px-3 py-1 text-xs font-semibold uppercase tracking-wider text-white shadow-md">
-                Acceso docente
+                Acceso de laboratorio
               </div>
               <h2 className="mt-4 text-2xl font-semibold text-gray-900">Inicia sesión para continuar</h2>
               <p className="mt-1 text-sm text-gray-500">
@@ -136,7 +136,7 @@ function LoginScreen({ onLogin, notice, branding }: LoginScreenProps) {
                   id="username"
                   value={formData.username}
                   onChange={(e) => setFormData({ ...formData, username: e.target.value })}
-                  placeholder="ssu_lab401"
+                  placeholder="usuario_laboratorio"
                   required
                   disabled={isLoading}
                   className="w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm font-medium text-gray-900 placeholder:text-gray-400 shadow-sm transition focus:border-[#2F5FB8] focus:outline-none focus:ring-2 focus:ring-[#2F5FB8]/30 disabled:opacity-60"

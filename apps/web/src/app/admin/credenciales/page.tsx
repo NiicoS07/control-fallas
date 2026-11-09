@@ -107,7 +107,7 @@ export default function CredencialesDocentePage() {
 
   if (loading) return <LoadingSpinner />;
   return <div className="min-h-screen bg-gray-50 dark:bg-zinc-950 p-4 sm:p-6 text-gray-800 dark:text-gray-100">
-    <h1 className="text-2xl sm:text-3xl font-bold">Credenciales Docente</h1>
+    <h1 className="text-2xl sm:text-3xl font-bold">Credenciales de Laboratorios</h1>
     <p className="mt-1 text-gray-600 dark:text-gray-400">Una credencial por laboratorio, con acceso a todos sus equipos.</p>
     {error && <div role="alert" className="my-4 rounded-xl border border-red-200 bg-red-50 p-4 text-red-800">{error} <button className="underline" onClick={() => cargar().catch(e => setError(e.message))}>Reintentar</button></div>}
     {mensaje && <p role="status" className="my-4 rounded-xl border border-green-200 bg-green-50 p-4 text-green-800">{mensaje}</p>}

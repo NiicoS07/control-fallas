@@ -1030,8 +1030,8 @@ export default function AsignarEquiposPage() {
             <div className="flex items-start gap-3">
               <AlertTriangle className="w-5 h-5 text-amber-600 mt-0.5" />
               <div>
-                <p className="text-sm font-semibold">Sin credencial de sala asignada</p>
-                <p className="text-sm mt-1">Este laboratorio aún no tiene credencial. Créala desde la página de Credenciales Docente para habilitar el escritorio.</p>
+                <p className="text-sm font-semibold">Sin credencial de laboratorio</p>
+                <p className="text-sm mt-1">Este laboratorio aún no tiene credencial. Créala desde la página de Credenciales de Laboratorios para habilitar el escritorio.</p>
               </div>
             </div>
           </div>

@@ -469,7 +469,7 @@ export default function Navbar() {
                           className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors"
                         >
                           <IdCard className="w-4 h-4" />
-                          Credenciales Docente
+                          Credenciales de Laboratorios
                         </a>
                       </li>
                       <li>
@@ -794,7 +794,7 @@ export default function Navbar() {
                         className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"
                       >
                         <IdCard className="w-4 h-4" />
-                        Credenciales Docente
+                        Credenciales de Laboratorios
                       </a>
                     </li>
                     <li>

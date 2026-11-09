@@ -15,7 +15,7 @@ const routeNames: Record<string, string> = {
   laboratorios: "Laboratorios",
   equipos: "Equipos",
   usuarios: "Usuarios",
-  credenciales: "Credenciales Docente",
+  credenciales: "Credenciales de Laboratorios",
   vista: "Vista",
   gestion: "Gestión",
   layout: "Layout",
