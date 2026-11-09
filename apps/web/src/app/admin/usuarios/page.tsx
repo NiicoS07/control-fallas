@@ -491,7 +491,7 @@ export default function UsuariosPage() {
           className="flex items-center justify-center gap-2 bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)] text-[var(--theme-button-primary-text)] px-4 py-2.5 rounded-lg font-medium transition-colors"
         >
           <UserPlus className="w-5 h-5" />
-          Nuevo Soporte Técnico
+          Nuevo Usuario
         </button>
       </div>
 
