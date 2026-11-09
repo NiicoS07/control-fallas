@@ -250,3 +250,34 @@ for (const testCase of ticketViewMatrix.cases) {
     socket.close();
   });
 }
+
+test('lab credentials subscribe only to their laboratory and its equipment, including future student PCs', async () => {
+  const suffix = `lab-isolation-${Date.now()}`;
+  const tenant = await prisma.tenant.create({ data: { slug: suffix, nombre: suffix, status: 'ACTIVE' } });
+  const foreign = await prisma.tenant.create({ data: { slug: `foreign-${suffix}`, nombre: suffix, status: 'ACTIVE' } });
+  const ownLab = await prisma.laboratorio.create({ data: { tenantId: tenant.id, nombre: 'Own' } });
+  const otherLab = await prisma.laboratorio.create({ data: { tenantId: tenant.id, nombre: 'Other' } });
+  const foreignLab = await prisma.laboratorio.create({ data: { tenantId: foreign.id, nombre: 'Foreign' } });
+  const credential = await prisma.credencialDocente.create({ data: { tenantId: tenant.id, laboratorioId: ownLab.id, username: suffix, passwordHash: 'unused' } });
+  const type = await prisma.tipoEquipo.create({ data: { tenantId: tenant.id, nombre: 'PC' } });
+  const own = await prisma.equipo.create({ data: { tenantId: tenant.id, tipoId: type.id, laboratorioId: ownLab.id, rol: 'ESTUDIANTE' } });
+  const other = await prisma.equipo.create({ data: { tenantId: tenant.id, tipoId: type.id, laboratorioId: otherLab.id } });
+  const socket = await connect(await credentialToken(credential));
+  try {
+    for (const [scopeType, resourceId, accepted, reason] of [
+      ['lab', ownLab.id, true], ['equipment', own.id, true],
+      ['lab', otherLab.id, false, 'FORBIDDEN'], ['equipment', other.id, false, 'FORBIDDEN'],
+      ['lab', foreignLab.id, false, 'NOT_FOUND'], ['map', undefined, false, 'FORBIDDEN'], ['tickets', undefined, false, 'FORBIDDEN'],
+    ]) {
+      const ack = await subscribe(socket, { schemaVersion: 1, requestId: `${scopeType}-${resourceId}`, scopeType, ...(resourceId ? { resourceId: String(resourceId) } : {}) });
+      assert.equal(ack.accepted, accepted, JSON.stringify(ack));
+      if (reason) assert.equal(ack.reason, reason);
+    }
+    const future = await prisma.equipo.create({ data: { tenantId: tenant.id, tipoId: type.id, laboratorioId: ownLab.id } });
+    assert.equal((await subscribe(socket, { schemaVersion: 1, requestId: 'future', scopeType: 'equipment', resourceId: String(future.id) })).accepted, true);
+    await prisma.equipo.update({ where: { id: future.id }, data: { laboratorioId: otherLab.id } });
+    const moved = await subscribe(socket, { schemaVersion: 1, requestId: 'moved', scopeType: 'equipment', resourceId: String(future.id) });
+    assert.equal(moved.accepted, false);
+    assert.equal(moved.reason, 'FORBIDDEN');
+  } finally { socket.close(); }
+});

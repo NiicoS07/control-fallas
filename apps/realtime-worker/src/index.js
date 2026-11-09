@@ -99,6 +99,33 @@ async function ticketForScopeAuth(tenantId, id) {
   return prisma.ticket.findFirst({ where: { id: Number(id), tenantId }, select: { asignadoA:true, estado:true, reportadoPor:true } });
 }
 
+// Desktop scopes are resource-specific. Global map/ticket rooms expose other
+// laboratories; own tickets still arrive through the automatic identity room.
+async function credentialCanSubscribe(principal, scope, resourceId) {
+  const credential = await prisma.credencialDocente.findFirst({
+    where: { id: principal.id, tenantId: principal.tenantId, activo: true, authEpoch: principal.authEpoch },
+    select: { laboratorioId: true },
+  });
+  if (!credential || credential.laboratorioId == null) return false;
+  if (scope === 'lab') return String(credential.laboratorioId) === String(resourceId);
+  if (scope === 'equipment') return !!await prisma.equipo.findFirst({
+    where: { tenantId: principal.tenantId, id: Number(resourceId), laboratorioId: credential.laboratorioId }, select: { id: true },
+  });
+  return false;
+}
+
+// A moved equipment or reassigned credential must not keep an already joined
+// resource room. Recheck the database before emitting its next frame.
+async function pruneCredentialSubscribers(destination) {
+  const match = /^tenant:[^:]+:(equipment|lab|classroom|floor):(.+)$/.exec(destination);
+  if (!match) return;
+  for (const id of [...(io.sockets.adapter.rooms.get(destination) || [])]) {
+    const socket = io.sockets.sockets.get(id);
+    const p = socket?.data.principal;
+    if (p?.kind === 'DESKTOP_CREDENTIAL' && !await credentialCanSubscribe(p, match[1], match[2])) socket.leave(destination);
+  }
+}
+
 const httpServer = createServer(async (req, res) => {
   if (req.url === '/livez') return json(res, 200, { status:'ok' });
   if (req.url === '/readyz' || req.url === '/ws/health') return json(res, ready ? 200 : 503, { status: ready ? 'ready' : 'not_ready', contractVersion: 1, checkedAt: new Date().toISOString() });
@@ -141,6 +168,10 @@ io.on('connection', socket => {
           return ack({schemaVersion:1,requestId:message.requestId,accepted:false,required:false,queryKeys:[],reason:'NOT_FOUND'});
         }
       }
+      if (p.kind === 'DESKTOP_CREDENTIAL' && message.scopeType !== 'ticket' &&
+          !await credentialCanSubscribe(p, message.scopeType, message.resourceId)) {
+        return ack({schemaVersion:1,requestId:message.requestId,accepted:false,required:false,queryKeys:[],reason:'FORBIDDEN'});
+      }
       const canonicalScope=room(p.tenantId,message.scopeType,message.resourceId);
       socket.join(canonicalScope);
       ack({schemaVersion:1,requestId:message.requestId,accepted:true,canonicalScope,required:false,queryKeys:[]});
@@ -163,7 +194,7 @@ async function emitBatch() { if (currentConfig?.mode === 'rest_only' && currentC
     )
   ORDER BY current."receivedAt", current.id
   LIMIT 25 FOR UPDATE OF current SKIP LOCKED
-) UPDATE socket_acceptances s SET status='PROCESSING', attempts=attempts+1, "leaseOwner"=$1, "leaseExpiresAt"=now()+interval '15 seconds' FROM c WHERE s.id=c.id RETURNING s.*`, owner); for (const row of rows) { try { if (hash(row.eventFrameBytes)!==row.eventFrameSha256) throw new Error('FRAME_HASH_MISMATCH'); io.to(row.destinationKey).emit('domain.event', Buffer.from(row.eventFrameBytes)); await prisma.socketAcceptance.updateMany({where:{id:row.id,leaseOwner:owner,status:'PROCESSING'},data:{status:'EMITTED',emittedAt:new Date(),leaseOwner:null,leaseExpiresAt:null}}); metrics.emitted++; } catch(e) { metrics.retries++; await prisma.socketAcceptance.updateMany({where:{id:row.id,leaseOwner:owner},data:{status:'RECEIVED',lastError:String(e.message),leaseOwner:null,leaseExpiresAt:null}}); } } return rows.length; }
+) UPDATE socket_acceptances s SET status='PROCESSING', attempts=attempts+1, "leaseOwner"=$1, "leaseExpiresAt"=now()+interval '15 seconds' FROM c WHERE s.id=c.id RETURNING s.*`, owner); for (const row of rows) { try { if (hash(row.eventFrameBytes)!==row.eventFrameSha256) throw new Error('FRAME_HASH_MISMATCH'); await pruneCredentialSubscribers(row.destinationKey); io.to(row.destinationKey).emit('domain.event', Buffer.from(row.eventFrameBytes)); await prisma.socketAcceptance.updateMany({where:{id:row.id,leaseOwner:owner,status:'PROCESSING'},data:{status:'EMITTED',emittedAt:new Date(),leaseOwner:null,leaseExpiresAt:null}}); metrics.emitted++; } catch(e) { metrics.retries++; await prisma.socketAcceptance.updateMany({where:{id:row.id,leaseOwner:owner},data:{status:'RECEIVED',lastError:String(e.message),leaseOwner:null,leaseExpiresAt:null}}); } } return rows.length; }
 // `sessionRevocation` is scoped to exactly one sessionId (e.g. issued every
 // time /api/auth/renew rotates a session) — only the socket still holding
 // that specific stale sessionId should be dropped. Matching by principal
