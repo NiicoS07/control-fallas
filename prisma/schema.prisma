@@ -215,8 +215,11 @@ model Tenant {
   categoriasMantencion CategoriaMantencion[]
   registrosMantencion  RegistroMantencion[]
 
+  /// DEPRECADO: módulo retirado de la aplicación (ver rama archivo/requerimientos).
   campanasRequerimientos   CampanaRequerimientos[]
+  /// DEPRECADO: módulo retirado de la aplicación (ver rama archivo/requerimientos).
   respuestasRequerimientos RespuestaRequerimientos[]
+  /// DEPRECADO: módulo retirado de la aplicación (ver rama archivo/requerimientos).
   lineasRequerimiento      LineaRequerimiento[]
 
   branding          TenantBranding?
@@ -713,6 +716,7 @@ model Laboratorio {
   credencialDocente    CredencialDocente?
   registrosMantencion RegistroMantencion[]
 
+  /// DEPRECADO: módulo retirado de la aplicación (ver rama archivo/requerimientos).
   respuestasRequerimientos RespuestaRequerimientos[]
 
   layoutJson          Json?
@@ -734,6 +738,7 @@ model Aula {
   piso       Piso?    @relation(fields: [tenantId, pisoId], references: [tenantId, id])
   equipos    Equipo[]
 
+  /// DEPRECADO: módulo retirado de la aplicación (ver rama archivo/requerimientos).
   respuestasRequerimientos RespuestaRequerimientos[]
 
   layoutJson Json?
@@ -1041,6 +1046,7 @@ model RegistroMantencion {
 /// cargue nada; `ABIERTA` es la única en que admin y soporte escriben
 /// respuestas; `CERRADA` es solo lectura para siempre (no se reabre: el
 /// semestre ya pasó y el consolidado es el dato histórico).
+/// DEPRECADO: módulo retirado de la aplicación (ver rama archivo/requerimientos).
 enum EstadoCampanaRequerimientos {
   BORRADOR
   ABIERTA
@@ -1051,6 +1057,7 @@ enum EstadoCampanaRequerimientos {
 /// abrir la campaña, antes de que nadie la llene; `CARGADA` es la que alguien
 /// ya dio por lista. Distinguirlas es lo que permite responder "a qué salas
 /// les falta" sin contar líneas.
+/// DEPRECADO: módulo retirado de la aplicación (ver rama archivo/requerimientos).
 enum EstadoRespuestaRequerimientos {
   PENDIENTE
   CARGADA
@@ -1058,6 +1065,7 @@ enum EstadoRespuestaRequerimientos {
 
 /// Naturaleza de lo que se pide. El consolidado agrupa por este campo, que es
 /// justamente el corte con que se compra o se instala.
+/// DEPRECADO: módulo retirado de la aplicación (ver rama archivo/requerimientos).
 enum TipoRequerimiento {
   SOFTWARE
   HARDWARE
@@ -1067,6 +1075,7 @@ enum TipoRequerimiento {
 /// Mismos tres niveles que `PrioridadTicket`, pero enum propio: una línea de
 /// requerimiento no es un ticket y compartir el tipo ataría los dos catálogos
 /// a futuro sin ninguna razón de dominio.
+/// DEPRECADO: módulo retirado de la aplicación (ver rama archivo/requerimientos).
 enum PrioridadRequerimiento {
   BAJA
   MEDIA
@@ -1076,6 +1085,7 @@ enum PrioridadRequerimiento {
 /// Toma de requerimientos de un semestre. El `periodo` es el texto con que la
 /// institución nombra el semestre ("2027-1"), no una fecha: es único por
 /// tenant porque no tiene sentido abrir dos campañas del mismo semestre.
+/// DEPRECADO: módulo retirado de la aplicación (ver rama archivo/requerimientos).
 model CampanaRequerimientos {
   tenantId String @default("tenant_default")
   tenant   Tenant @relation(fields: [tenantId], references: [id])
@@ -1113,6 +1123,7 @@ model CampanaRequerimientos {
 /// Al abrir la campaña se crea una fila `PENDIENTE` por cada laboratorio y
 /// cada aula del tenant; un espacio creado después se materializa la primera
 /// vez que alguien guarda su respuesta.
+/// DEPRECADO: módulo retirado de la aplicación (ver rama archivo/requerimientos).
 model RespuestaRequerimientos {
   tenantId String @default("tenant_default")
   tenant   Tenant @relation(fields: [tenantId], references: [id])
@@ -1161,6 +1172,7 @@ model RespuestaRequerimientos {
 /// Una cosa pedida: "Office 2021, 30 licencias". Las líneas no se editan de a
 /// una: el comando que guarda una respuesta reemplaza su lista completa, que es
 /// como se usa el formulario y lo que hace idempotente al PUT.
+/// DEPRECADO: módulo retirado de la aplicación (ver rama archivo/requerimientos).
 model LineaRequerimiento {
   tenantId String @default("tenant_default")
   tenant   Tenant @relation(fields: [tenantId], references: [id])

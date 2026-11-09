@@ -260,31 +260,6 @@ export function maintenanceCategoryQueryKeys(tenantId: string): string[] {
   return [queryKeys.maintenanceCategories(tenantId), queryKeys.maintenanceSummary(tenantId)];
 }
 
-/**
- * `[] -> RA,RS`: igual que las mantenciones, una campaña de requerimientos
- * solo le interesa a soporte y administración — las dos salas automáticas de
- * rol que el worker une en el handshake. Acá además es una regla del dominio y
- * no una conveniencia: la credencial de sala no debe recibir ni la
- * invalidación, porque el docente no tiene acceso al módulo.
- */
-export function requirementScopes(): EventScope[] {
-  return baseScopes(scopes.roleAdmin(), scopes.roleSupport());
-}
-
-/**
- * La lista de campañas y, cuando el cambio es de una campaña concreta, su
- * detalle y su consolidado. `campanaId` omitido deja solo la lista (nada más
- * que invalidar: la campaña todavía no existe o acaba de desaparecer).
- */
-export function requirementQueryKeys(tenantId: string, campanaId?: number | null): string[] {
-  return [
-    queryKeys.requirementCampaigns(tenantId),
-    ...(campanaId
-      ? [queryKeys.requirementCampaign(tenantId, campanaId), queryKeys.requirementConsolidated(tenantId, campanaId)]
-      : []),
-  ];
-}
-
 export function actorFromPrincipal(principal: AuthenticatedPrincipal): { kind: EventActorKind; id: string; role?: string } {
   return principal.kind === 'USER'
     ? { kind: EventActorKind.USER, id: principal.id, role: principal.role }

@@ -72,9 +72,9 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
     return withIdempotency({ request: req, routeId: 'classroom.delete', principalKind: PrincipalKind.USER, principalId: principal.id, body: {},
     execute: async (tx, context) => { const current = await tx.aula.findUnique({ where: { tenantId_id: { tenantId, id } }, include: { equipos: { select: { id: true } } } }); if (!current) throw new ApiError(404, 'NOT_FOUND', 'Aula no encontrada');
       if (current.equipos.length) throw new ApiError(409, 'CONFLICT', 'El aula contiene equipos');
-      // Igual que en un laboratorio: las respuestas de requerimientos atan el
-      // aula con FK RESTRICT para no perder el historico. (Las mantenciones
-      // solo apuntan a laboratorios, asi que ese conteo no aplica aca.)
+      // Igual que en un laboratorio: las respuestas históricas del módulo
+      // retirado atan el aula con FK RESTRICT. (Las mantenciones solo apuntan
+      // a laboratorios, así que ese conteo no aplica acá.)
       await borrarEspacioConGuardas(tx, { tenantId, kind: 'classroom', id, version: current.version });
       const drafts: DomainEventDraft[] = [{
         aggregateType: AggregateType.CLASSROOM, aggregateId: String(id), aggregateVersion: current.version + 1,

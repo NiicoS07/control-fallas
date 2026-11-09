@@ -79,9 +79,8 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
         throw new ApiError(409, 'CONFLICT', 'El laboratorio tiene una credencial. Desvinculala antes de eliminarlo.');
       }
       if (current.equipos.length) throw new ApiError(409, 'CONFLICT', 'El laboratorio contiene equipos');
-      // Los equipos no son lo unico que ata un laboratorio: sus mantenciones y
-      // sus respuestas de requerimientos tambien, con FK RESTRICT para no
-      // perder el historico. Sin esta guarda la FK salia como 500.
+      // También se preservan las mantenciones y las respuestas históricas del
+      // módulo retirado; sus FK RESTRICT no deben salir como error 500.
       await borrarEspacioConGuardas(tx, { tenantId, kind: 'lab', id, version: current.version });
       const drafts: DomainEventDraft[] = [{
         aggregateType: AggregateType.LABORATORY, aggregateId: String(id), aggregateVersion: current.version + 1,
