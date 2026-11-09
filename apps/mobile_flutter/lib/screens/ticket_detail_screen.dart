@@ -25,17 +25,27 @@ import '../providers/auth_provider.dart';
 import 'qr_scanner_screen.dart';
 import 'lab_map_screen.dart';
 import 'ticket_chat_screen.dart';
+import 'mantencion_detail_screen.dart';
 
-class TicketDetailScreen extends StatefulWidget {
+class TicketDetailScreen extends StatelessWidget {
   final Ticket ticket;
-
-  const TicketDetailScreen({Key? key, required this.ticket}) : super(key: key);
-
+  const TicketDetailScreen({super.key, required this.ticket});
   @override
-  State<TicketDetailScreen> createState() => _TicketDetailScreenState();
+  Widget build(BuildContext context) => ticket.mantencionProgramada
+      ? MantencionDetailScreen(ticket: ticket)
+      : _TicketDetalleLegacy(ticket: ticket);
 }
 
-class _TicketDetailScreenState extends State<TicketDetailScreen> {
+class _TicketDetalleLegacy extends StatefulWidget {
+  final Ticket ticket;
+
+  const _TicketDetalleLegacy({Key? key, required this.ticket}) : super(key: key);
+
+  @override
+  State<_TicketDetalleLegacy> createState() => _TicketDetailScreenState();
+}
+
+class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
   final ApiService _apiService = ApiService();
   late Ticket _ticket;
   bool _isLoading = false;

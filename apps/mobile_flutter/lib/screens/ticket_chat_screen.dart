@@ -26,6 +26,7 @@ class _TicketChatScreenState extends State<TicketChatScreen>
   final FocusNode _messageFocusNode = FocusNode();
 
   List<TicketComment> _comentarios = [];
+  Ticket? _mantencionActual;
   bool _isLoading = true;
   bool _isSending = false;
   int _reloadSequence = 0;
@@ -178,6 +179,13 @@ class _TicketChatScreenState extends State<TicketChatScreen>
       print('🔄 [Flutter Chat] Recargando ticket ${widget.ticket.id}...');
       final startTime = DateTime.now();
 
+      if (widget.ticket.mantencionProgramada) {
+        final json = await _apiService.getTicketById(widget.ticket.id);
+        if (!mounted || reloadSequence != _reloadSequence) return;
+        final ticket = Ticket.fromJson(json);
+        setState(() { _mantencionActual = ticket; _comentarios = ticket.comentarios; });
+        return;
+      }
       final tickets = await _apiService.getAssignedTickets();
       if (!mounted || reloadSequence != _reloadSequence) return;
 
@@ -263,14 +271,15 @@ class _TicketChatScreenState extends State<TicketChatScreen>
     final palette = context.palette;
     // Un ticket cerrado o cancelado ya no admite conversacion: la API lo
     // rechaza con 409 TICKET_CLOSED, igual que en web y escritorio.
-    final estaCerrado =
-        widget.ticket.estado == 'CERRADO' ||
-        widget.ticket.estado == 'CANCELADO';
+    final ticketActual = _mantencionActual ?? widget.ticket;
+    final estaCerrado = !ticketActual.abierta;
     // La conversacion es solo entre el soporte asignado y quien reporto: el
     // resto (otro soporte, admin) la ve en modo lectura. El servidor lo
     // impone con 403; aqui solo se evita ofrecer un cuadro que no puede enviar.
     final miId = context.watch<AuthProvider>().user?.id.toString();
-    final esMio = widget.ticket.asignado != null && widget.ticket.asignado!.id == miId;
+    final esMio = ticketActual.mantencionProgramada
+        ? ticketActual.participa(miId) || context.watch<AuthProvider>().user?.rol == 'ADMIN'
+        : widget.ticket.asignado != null && widget.ticket.asignado!.id == miId;
 
     return Scaffold(
       backgroundColor: palette.background,
@@ -467,6 +476,8 @@ class _TicketChatScreenState extends State<TicketChatScreen>
                       child: Text(
                         estaCerrado
                             ? 'Este ticket está ${widget.ticket.estado == 'CANCELADO' ? 'cancelado' : 'cerrado'}. No se pueden enviar más mensajes.'
+                            : ticketActual.mantencionProgramada
+                                ? 'Solo administración y los soportes que la tomaron pueden comentar.'
                             : widget.ticket.asignado == null
                                 ? 'Debes tomar este ticket para poder enviar mensajes'
                                 : 'Solo el soporte asignado puede escribir; tú ves la conversación en modo lectura.',

@@ -17,6 +17,13 @@ class Ticket {
   /// columna) o `SOLICITUD`: una solicitud no sigue el flujo de reparación,
   /// cada equipo lleva su propio `resultado` (ver `TicketEquipmentItem`).
   final String tipo;
+  final bool mantencionProgramada;
+  final String? periodo;
+  final int version;
+  final List<MantencionAsignacion> asignaciones;
+  final int? solicitudOrigenId;
+  bool participa(String? usuarioId) => usuarioId != null && asignaciones.any((a) => a.usuarioId == usuarioId);
+  bool get abierta => estado != 'CERRADO' && estado != 'CANCELADO';
   /// Solo en SOLICITUD: se pidió para el laboratorio o aula completo, no
   /// equipos sueltos.
   final bool alcanceEspacioCompleto;
@@ -47,6 +54,11 @@ class Ticket {
     this.reaperturas = const [],
     this.fechaCierre,
     this.tipo = 'FALLA',
+    this.mantencionProgramada = false,
+    this.periodo,
+    this.version = 1,
+    this.asignaciones = const [],
+    this.solicitudOrigenId,
     this.alcanceEspacioCompleto = false,
     this.cerradoConExcepciones = false,
     this.categoriaMantencionId,
@@ -89,6 +101,11 @@ class Ticket {
           ? DateTime.parse(json['fechaCierre'])
           : null,
       tipo: json['tipo'] ?? 'FALLA',
+      mantencionProgramada: json['mantencionProgramada'] == true,
+      periodo: json['periodo'],
+      version: json['version'] ?? 1,
+      asignaciones: (json['asignaciones'] as List? ?? []).map((a) => MantencionAsignacion.fromJson(a)).toList(),
+      solicitudOrigenId: json['solicitudOrigenId'],
       alcanceEspacioCompleto: json['alcanceEspacioCompleto'] == true,
       cerradoConExcepciones: json['cerradoConExcepciones'] == true,
       categoriaMantencionId: json['categoriaMantencionId'],
@@ -134,6 +151,13 @@ class Ticket {
   }
 }
 
+class MantencionAsignacion {
+  final String usuarioId;
+  final String nombre;
+  const MantencionAsignacion({required this.usuarioId, required this.nombre});
+  factory MantencionAsignacion.fromJson(Map<String, dynamic> json) => MantencionAsignacion(usuarioId: json['usuarioId'].toString(), nombre: json['nombre'] ?? 'Soporte');
+}
+
 class User {
   final String id;
   final String nombre;
@@ -158,6 +182,8 @@ class User {
 
 class TicketEquipmentItem {
   final int id;
+  final int version;
+  final String? resultadoPorNombre;
   final int equipoId;
   final int? tipoFallaId;
   final String? descripcionFalla;
@@ -179,6 +205,8 @@ class TicketEquipmentItem {
 
   TicketEquipmentItem({
     required this.id,
+    this.version = 1,
+    this.resultadoPorNombre,
     required this.equipoId,
     this.tipoFallaId,
     this.descripcionFalla,
@@ -195,6 +223,8 @@ class TicketEquipmentItem {
   factory TicketEquipmentItem.fromJson(Map<String, dynamic> json) {
     return TicketEquipmentItem(
       id: json['id'],
+      version: json['version'] ?? 1,
+      resultadoPorNombre: json['resultadoPorNombre'],
       equipoId: json['equipoId'],
       tipoFallaId: json['tipoFallaId'],
       descripcionFalla: json['descripcionFalla'],

@@ -149,6 +149,7 @@ class TicketsProvider with ChangeNotifier {
 
       // Comparar campos críticos que afectan la UI
       if (t1!.estado != t2.estado ||
+          t1.version != t2.version ||
           t1.asignado != t2.asignado ||
           t1.fechaCreacion != t2.fechaCreacion ||
           t1.fechaCierre != t2.fechaCierre) {

@@ -522,12 +522,13 @@ class ApiService {
     int itemId, {
     required String resultado,
     String? detalle,
+    int? version,
   }) async {
     try {
       final response = await http.patch(
         Uri.parse('$baseUrl/tickets/items/$itemId/resultado'),
         headers: {...await _getHeaders(), 'Idempotency-Key': _idempotencyKey()},
-        body: jsonEncode({'resultado': resultado, 'detalle': detalle}),
+        body: jsonEncode({'resultado': resultado, 'detalle': detalle, if (version != null) 'version': version}),
       );
 
       if (response.statusCode == 200) {
@@ -747,6 +748,17 @@ class ApiService {
     } catch (e) {
       throw Exception('Error al agregar comentario: $e');
     }
+  }
+
+  Future<Map<String, dynamic>> participarMantencion(String ticketId, {required bool tomar}) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/mantenciones-programadas/$ticketId/${tomar ? 'tomar' : 'dejar'}'),
+      headers: {...await _getHeaders(), 'Idempotency-Key': _idempotencyKey()},
+      body: jsonEncode({}),
+    );
+    if (response.statusCode == 200) return _unwrap(response.body);
+    final data = jsonDecode(response.body);
+    throw Exception(data['error']?['message'] ?? 'No se pudo actualizar la mantención');
   }
 
   // Asignar ticket a un técnico (tomar ticket)

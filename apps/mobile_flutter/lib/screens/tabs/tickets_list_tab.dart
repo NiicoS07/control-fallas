@@ -41,6 +41,7 @@ class TicketsListTab extends StatefulWidget {
 class _TicketsListTabState extends State<TicketsListTab> {
   TicketViewMode _viewMode = TicketViewMode.cards;
   String? _selectedEstado;
+  bool _soloMantenciones = false;
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
   late bool _filtersLoaded;
@@ -94,6 +95,7 @@ class _TicketsListTabState extends State<TicketsListTab> {
   }
 
   List<Ticket> _filterTickets(List<Ticket> tickets) {
+    if (_soloMantenciones) tickets = tickets.where((t) => t.mantencionProgramada).toList();
     // Solo aplicar filtros en "Mis Tickets" y "Otros Tickets"
     if (widget.mode == TicketListMode.available) {
       return tickets;
@@ -293,13 +295,13 @@ class _TicketsListTabState extends State<TicketsListTab> {
           case TicketListMode.myTickets:
             // Mis tickets asignados
             allTickets = ticketsProvider.tickets.where((t) =>
-              t.asignado?.id == currentUserId
+              t.mantencionProgramada ? t.participa(currentUserId) : t.asignado?.id == currentUserId
             ).toList();
             break;
           case TicketListMode.othersTickets:
             // Tickets de otros usuarios (no míos)
             allTickets = ticketsProvider.tickets.where((t) =>
-              t.asignado != null && t.asignado!.id != currentUserId
+              t.mantencionProgramada ? t.asignaciones.isNotEmpty && !t.participa(currentUserId) : t.asignado != null && t.asignado!.id != currentUserId
             ).toList();
             break;
         }
@@ -376,6 +378,14 @@ class _TicketsListTabState extends State<TicketsListTab> {
             // Toolbar con filtros - solo mostrar en mis tickets y otros tickets, y solo cuando los filtros están cargados
             if (widget.mode != TicketListMode.available && _filtersLoaded) _buildToolbar(palette),
 
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: Align(alignment: Alignment.centerLeft, child: FilterChip(
+                label: const Text('Mantenciones programadas'),
+                selected: _soloMantenciones,
+                onSelected: (value) => setState(() => _soloMantenciones = value),
+              )),
+            ),
             // Lista de tickets
             Expanded(
               child: tickets.isEmpty
@@ -819,6 +829,11 @@ class _TicketsListTabState extends State<TicketsListTab> {
                       height: 1.2,
                     ),
                   ),
+                  if (ticket.mantencionProgramada) ...[
+                    Text('Período: ${ticket.periodo ?? '—'}', style: TextStyle(color: palette.mutedForeground, fontSize: 12)),
+                    Text('${ticket.itemsEquipo.where((i) => i.resultado == 'APLICADO').length}/${ticket.itemsEquipo.length} listos', style: TextStyle(color: palette.mutedForeground, fontSize: 12)),
+                    Text(ticket.asignaciones.isEmpty ? 'Sin soportes asignados' : 'La tomaron: ${ticket.asignaciones.map((a) => a.nombre).join(', ')}', style: TextStyle(color: palette.mutedForeground, fontSize: 12)),
+                  ],
                   if (ticket.esSolicitud) ...[
                     const SizedBox(height: 6),
                     TipoReporteBadge(tipo: ticket.tipo),
@@ -996,6 +1011,10 @@ class _TicketsListTabState extends State<TicketsListTab> {
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
+                        if (ticket.mantencionProgramada) ...[
+                          Text('${ticket.periodo ?? ''} · ${ticket.itemsEquipo.where((i) => i.resultado == 'APLICADO').length}/${ticket.itemsEquipo.length} listos', style: TextStyle(color: palette.mutedForeground, fontSize: 12)),
+                          Text(ticket.asignaciones.map((a) => a.nombre).join(', '), style: TextStyle(color: palette.mutedForeground, fontSize: 12)),
+                        ],
                         if (ticket.esSolicitud) ...[
                           const SizedBox(width: 8),
                           TipoReporteBadge(tipo: ticket.tipo),

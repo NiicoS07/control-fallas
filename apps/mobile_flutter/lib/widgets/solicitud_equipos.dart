@@ -14,6 +14,7 @@ import '../tickets/solicitud_ejecucion.dart' as reglas;
 /// la tarjeta queda en gris neutro.
 class SolicitudEquipos extends StatelessWidget {
   final String ticketId;
+  final bool esMantencion;
 
   /// Ya ordenados por el detalle (`ordenarEquiposSolicitud`): con falla,
   /// pendientes, omitidos y aplicados.
@@ -44,6 +45,7 @@ class SolicitudEquipos extends StatelessWidget {
   const SolicitudEquipos({
     super.key,
     required this.ticketId,
+    this.esMantencion = false,
     required this.items,
     required this.alcanceEspacioCompleto,
     required this.ubicacion,
@@ -78,7 +80,7 @@ class SolicitudEquipos extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  'Equipos de la solicitud',
+                  esMantencion ? 'Equipos de la mantención' : 'Equipos de la solicitud',
                   style: TextStyle(
                     color: palette.foreground,
                     fontSize: 16,
@@ -179,6 +181,7 @@ class SolicitudEquipos extends StatelessWidget {
                 padding: const EdgeInsets.only(bottom: 10),
                 child: _SolicitudEquipoItem(
                   ticketId: ticketId,
+                  esMantencion: esMantencion,
                   item: item,
                   puedeEjecutar: puedeEjecutar,
                   posicion: posicionDe?.call(item.equipoId),
@@ -221,6 +224,7 @@ String _nombreEquipo(TicketEquipmentItem item) {
 
 class _SolicitudEquipoItem extends StatefulWidget {
   final String ticketId;
+  final bool esMantencion;
   final TicketEquipmentItem item;
   final bool puedeEjecutar;
   final VoidCallback onCambiado;
@@ -230,6 +234,7 @@ class _SolicitudEquipoItem extends StatefulWidget {
 
   const _SolicitudEquipoItem({
     required this.ticketId,
+    this.esMantencion = false,
     required this.item,
     required this.puedeEjecutar,
     required this.onCambiado,
@@ -326,6 +331,7 @@ class _SolicitudEquipoItemState extends State<_SolicitudEquipoItem> {
         widget.item.id,
         resultado: resultadoNuevo,
         detalle: texto,
+        version: widget.esMantencion ? widget.item.version : null,
       );
       if (!mounted) return;
       setState(() => _accionAbierta = null);
@@ -333,6 +339,7 @@ class _SolicitudEquipoItemState extends State<_SolicitudEquipoItem> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      if (widget.esMantencion) widget.onCambiado();
     } finally {
       if (mounted) setState(() => _guardando = false);
     }
@@ -442,7 +449,7 @@ class _SolicitudEquipoItemState extends State<_SolicitudEquipoItem> {
                                 borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
-                                reglas.resultadoLabel(resultado),
+                                widget.esMantencion && resultado == 'APLICADO' ? 'Listo' : reglas.resultadoLabel(resultado),
                                 style: const TextStyle(
                                   color: Colors.white,
                                   fontSize: 10,
@@ -514,13 +521,13 @@ class _SolicitudEquipoItemState extends State<_SolicitudEquipoItem> {
                                   horizontal: 10,
                                   vertical: 6,
                                 ),
-                                minimumSize: const Size(0, 32),
+                                minimumSize: context.botonEnFila,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                               ),
                               child: Text(
-                                accion.etiqueta,
+                                widget.esMantencion && accion is reglas.AccionResultado && accion.resultado == 'APLICADO' ? 'Listo' : accion.etiqueta,
                                 style: const TextStyle(fontSize: 12),
                               ),
                             );
