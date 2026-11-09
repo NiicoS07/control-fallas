@@ -959,11 +959,14 @@ export default function LayoutLaboratorioPage() {
           onClick={() => { if (!saving) setPendingSave(null); }}
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="layout-impacto-titulo"
             className="bg-white dark:bg-zinc-900 rounded-xl shadow-2xl w-full max-w-lg overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 dark:border-zinc-800">
-              <h3 className="text-lg font-semibold text-gray-900 dark:text-white">Este guardado desasignará equipos</h3>
+              <h3 id="layout-impacto-titulo" className="text-lg font-semibold text-gray-900 dark:text-white">Este guardado desasignará equipos</h3>
               <button
                 onClick={() => { if (!saving) setPendingSave(null); }}
                 className="text-gray-500 hover:text-gray-700 dark:hover:text-gray-200"

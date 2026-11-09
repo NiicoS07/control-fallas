@@ -1637,12 +1637,15 @@ export default function AsignarEquiposPage() {
           }}
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="equipos-autoasignar-titulo"
             className="bg-white dark:bg-zinc-900 rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 dark:border-zinc-800">
               <div>
-                <h3 className="text-lg font-semibold text-gray-900 dark:text-white">Asignar equipos automáticamente</h3>
+                <h3 id="equipos-autoasignar-titulo" className="text-lg font-semibold text-gray-900 dark:text-white">Asignar equipos automáticamente</h3>
                 <p className="text-sm text-gray-600 dark:text-gray-400">Selecciona equipos disponibles para colocarlos en el layout según su tipo.</p>
               </div>
               <button
@@ -1721,12 +1724,15 @@ export default function AsignarEquiposPage() {
           }}
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="equipos-quitar-titulo"
             className="bg-white dark:bg-zinc-900 rounded-xl shadow-2xl w-full max-w-xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 dark:border-zinc-800">
               <div>
-                <h3 className="text-lg font-semibold text-gray-900 dark:text-white">Quitar todos los equipos</h3>
+                <h3 id="equipos-quitar-titulo" className="text-lg font-semibold text-gray-900 dark:text-white">Quitar todos los equipos</h3>
                 <p className="text-sm text-gray-600 dark:text-gray-400">
                   Los equipos se desasignarán y quedarán disponibles. Los que estaban activos pasarán a INACTIVO.
                 </p>
@@ -1821,12 +1827,15 @@ export default function AsignarEquiposPage() {
           onClick={() => setModalOpen(false)}
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="equipo-informacion-titulo"
             className="bg-white dark:bg-zinc-900 rounded-xl shadow-2xl max-w-md w-full overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="bg-[var(--brand-primary)] p-6 text-white">
               <div className="flex items-center justify-between">
-                <h2 className="text-xl font-bold">Información del Equipo</h2>
+                <h2 id="equipo-informacion-titulo" className="text-xl font-bold">Información del Equipo</h2>
                 <button
                   onClick={() => setModalOpen(false)}
                   className="text-white hover:bg-white/20 rounded-full p-1 transition"

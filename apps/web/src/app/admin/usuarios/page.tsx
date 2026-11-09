@@ -674,11 +674,14 @@ export default function UsuariosPage() {
       {showNewUserModal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="usuario-nuevo-titulo"
             className="bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="bg-[var(--brand-primary)] p-6 text-white">
-              <h2 className="text-2xl font-bold">Nuevo Usuario</h2>
+              <h2 id="usuario-nuevo-titulo" className="text-2xl font-bold">Nuevo Usuario</h2>
               <p className="text-red-100 mt-1">Crear cuenta de Soporte Técnico o Administrador</p>
             </div>
 
@@ -802,13 +805,16 @@ export default function UsuariosPage() {
           onClick={() => setShowDeleteModal(false)}
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="usuario-eliminar-titulo"
             className="bg-white rounded-xl shadow-2xl max-w-md w-full"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="bg-gradient-to-r from-red-600 to-red-700 p-6 text-white">
               <div className="flex items-center gap-3">
                 <AlertCircle className="w-8 h-8" />
-                <h2 className="text-2xl font-bold">Confirmar Eliminación</h2>
+                <h2 id="usuario-eliminar-titulo" className="text-2xl font-bold">Confirmar Eliminación</h2>
               </div>
             </div>
 
@@ -852,6 +858,9 @@ export default function UsuariosPage() {
           onClick={() => setShowDetailsModal(false)}
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="usuario-detalle-titulo"
             className="bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
@@ -863,7 +872,7 @@ export default function UsuariosPage() {
                   <Wrench className="w-8 h-8" />
                 )}
                 <div>
-                  <h2 className="text-2xl font-bold">
+                  <h2 id="usuario-detalle-titulo" className="text-2xl font-bold">
                     {selectedUser.nombre} {selectedUser.apellido}
                   </h2>
                   <p className="text-red-100 mt-1">{selectedUser.email}</p>
@@ -959,6 +968,9 @@ export default function UsuariosPage() {
           onClick={() => setMensaje({ ...mensaje, show: false })}
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="usuario-mensaje-titulo"
             className="bg-white rounded-xl shadow-2xl max-w-md w-full"
             onClick={(e) => e.stopPropagation()}
           >
@@ -977,7 +989,7 @@ export default function UsuariosPage() {
                 ) : (
                   <AlertCircle className="w-8 h-8" />
                 )}
-                <h2 className="text-2xl font-bold">{mensaje.titulo}</h2>
+                <h2 id="usuario-mensaje-titulo" className="text-2xl font-bold">{mensaje.titulo}</h2>
               </div>
             </div>
 
