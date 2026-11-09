@@ -129,6 +129,13 @@ test('stale layout snapshots cannot disclose equipment from a different laborato
   assert.ok(!('layoutJson' in detail.data.laboratorio));
   const qr = await payload(await getQr(request(`/api/equipos_api/qr/${e.equipo.codigoQR}`, e.token), { params: { code: e.equipo.codigoQR! } }));
   assert.ok(!('layoutJson' in qr.data.laboratorio));
+  // Legacy layouts may also keep an embedded snapshot after clearing its ID.
+  await prisma.laboratorio.update({ where: { id: e.lab.id }, data: { layoutJson: [[
+    { type: 'ESTUDIANTE', equipo: { id: e.ajeno.id } },
+    { type: 'ESTUDIANTE', equipoId: null, equipo: { id: e.foreignEquipo.id } },
+  ]] } });
+  const withoutIds = await payload(await listLabs(request('/api/laboratorios', e.token)));
+  assert.deepEqual(withoutIds.data[0].layoutJson, [[{ type: 'ESTUDIANTE' }, { type: 'ESTUDIANTE' }]]);
 });
 
 test('admin creates one credential per lab, derives description, and cannot assign another tenant', async t => {

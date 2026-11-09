@@ -43,7 +43,7 @@ export function hydrateLayoutEquipos(layoutJson: unknown, equiposById: Map<numbe
   return layoutJson.map((row) =>
     Array.isArray(row)
       ? row.map((slot) => {
-          if (slot && typeof slot === 'object' && 'equipoId' in slot && (slot as any).equipoId != null) {
+          if (slot && typeof slot === 'object' && ('equipo' in slot || (slot as any).equipoId != null)) {
             const fresh = equiposById.get(Number((slot as any).equipoId));
             if (fresh) return { ...slot, equipo: fresh };
             // A stale slot must never disclose equipment outside this space.
@@ -91,8 +91,7 @@ export async function hydrateSpacesLayout<T extends { layoutJson: unknown }>(
 ): Promise<T[]> {
   const ids = new Set<number>();
   for (const space of spaces) for (const id of layoutEquipoIds(space.layoutJson)) ids.add(id);
-  if (ids.size === 0) return spaces;
-  const equipos = await tx.equipo.findMany({ where: { tenantId, id: { in: [...ids] }, ...(laboratorioId != null ? { laboratorioId } : {}) }, include: equipmentHydrationInclude });
+  const equipos = ids.size ? await tx.equipo.findMany({ where: { tenantId, id: { in: [...ids] }, ...(laboratorioId != null ? { laboratorioId } : {}) }, include: equipmentHydrationInclude }) : [];
   const equiposById = new Map(equipos.map((equipo) => [equipo.id, equipo]));
   return spaces.map((space) => ({ ...space, layoutJson: hydrateLayoutEquipos(space.layoutJson, equiposById) }));
 }
