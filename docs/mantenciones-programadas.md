@@ -89,3 +89,9 @@ Para reaplicar tras rollback exitoso, archivar la tabla
 y desplegar de nuevo, siguiendo el procedimiento transaccional de
 `docs/credencial-por-laboratorio.md`. No usar `migrate resolve --rolled-back`
 sobre migraciones exitosas ni borrar respaldos para evitar colisiones.
+
+Se impide borrar un usuario con asignaciones históricas (409 claro; se puede
+desactivar la cuenta) y un laboratorio con mantenciones programadas, para no
+perder nombres ni dejar un cierre apuntando a una sala inexistente. Una categoría
+desactivada se conserva en una mantención existente; cambiarla exige elegir una
+categoría activa.

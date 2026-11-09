@@ -21,6 +21,8 @@ import {
   comandoProgramada,
 } from "../src/lib/api/mantencion-programada";
 import { POST as createTicket } from "../src/app/api/tickets/route";
+import { DELETE as deleteUser } from "../src/app/api/usuarios/[id]/route";
+import { DELETE as deleteLab } from "../src/app/api/laboratorios/[id]/route";
 import { GET as listTickets } from "../src/app/api/tickets/route";
 import { POST as comentar } from "../src/app/api/tickets/[id]/comentarios/route";
 import { GET as tablero } from "../src/app/api/tickets/tablero/route";
@@ -773,6 +775,51 @@ test("omitir exige detalle, autocierre conserva motivos y reintento idempotente 
         .cerradoConExcepciones,
       true,
     );
+  } finally {
+    await limpiar(e);
+  }
+});
+
+test("se conserva historial al borrar soporte/laboratorio y al editar con categoría desactivada", async () => {
+  const e = await crearEscenario("programada-historial");
+  try {
+    const t = await creada(e);
+    await comando(t.id, "tomar", e.supportToken);
+    const deletion = await deleteUser(
+      pedir(`/api/usuarios/${e.support.id}`, "DELETE", e.adminToken),
+      { params: { id: e.support.id } },
+    );
+    assert.equal(deletion.status, 409);
+    assert.match((await deletion.json()).error.message, /Desactiva/);
+    const actual = await prisma.ticket.findUniqueOrThrow({
+      where: { id: t.id },
+    });
+    await prisma.categoriaMantencion.update({
+      where: { id: e.categoria.id },
+      data: { activo: false },
+    });
+    const edit = await comando(t.id, "editar", e.adminToken, {
+      version: actual.version,
+      descripcion: "Descripción corregida",
+      periodo: "2028-1",
+      categoriaMantencionId: e.categoria.id,
+    });
+    assert.equal(edit.status, 200);
+    assert.match((await edit.json()).data.ticket.titulo, /2028-1/);
+    await prisma.credencialDocente.update({
+      where: { id: e.credential.id },
+      data: { laboratorioId: null },
+    });
+    await prisma.equipo.updateMany({
+      where: { tenantId: e.tenant.id },
+      data: { laboratorioId: null },
+    });
+    const labDeletion = await deleteLab(
+      pedir(`/api/laboratorios/${e.laboratorio.id}`, "DELETE", e.adminToken),
+      { params: { id: String(e.laboratorio.id) } },
+    );
+    assert.equal(labDeletion.status, 409);
+    assert.match((await labDeletion.json()).error.message, /programadas/);
   } finally {
     await limpiar(e);
   }

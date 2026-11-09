@@ -79,6 +79,9 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
         throw new ApiError(409, 'CONFLICT', 'El laboratorio tiene una credencial. Desvinculala antes de eliminarlo.');
       }
       if (current.equipos.length) throw new ApiError(409, 'CONFLICT', 'El laboratorio contiene equipos');
+      if (await tx.ticket.count({ where: { tenantId, laboratorioId: id, mantencionProgramada: true } })) {
+        throw new ApiError(409, 'ESPACIO_CON_MANTENCIONES', 'El laboratorio tiene mantenciones programadas; se conserva su historial.');
+      }
       // Los equipos no son lo unico que ata un laboratorio: sus mantenciones y
       // sus respuestas de requerimientos tambien, con FK RESTRICT para no
       // perder el historico. Sin esta guarda la FK salia como 500.

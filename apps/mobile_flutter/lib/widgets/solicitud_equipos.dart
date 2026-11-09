@@ -76,8 +76,10 @@ class SolicitudEquipos extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 8,
+              runSpacing: 8,
               children: [
                 Text(
                   esMantencion ? 'Equipos de la mantención' : 'Equipos de la solicitud',
@@ -461,6 +463,10 @@ class _SolicitudEquipoItemState extends State<_SolicitudEquipoItem> {
                         ),
                       ),
 
+                      if (widget.esMantencion && item.resultadoPorNombre != null) ...[
+                        const SizedBox(height: 6),
+                        Text('Marcado por ${item.resultadoPorNombre}', style: TextStyle(color: palette.mutedForeground, fontSize: 12)),
+                      ],
                       if (item.detalle != null &&
                           item.detalle!.isNotEmpty &&
                           _accionAbierta == null) ...[

@@ -155,4 +155,34 @@ void main() {
     expect(find.text('Tomar mantención'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+  testWidgets('checklist completo se ajusta al ancho móvil con botones Listo', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final item = TicketEquipmentItem(
+      id: 1,
+      equipoId: 1,
+      estado: 'PENDIENTE',
+      resultado: 'PENDIENTE',
+    );
+    await tester.pumpWidget(
+      app(
+        SolicitudEquipos(
+          ticketId: '1',
+          items: [item],
+          esMantencion: true,
+          alcanceEspacioCompleto: true,
+          ubicacion: 'Laboratorio',
+          puedeEjecutar: true,
+          onCambiado: () {},
+        ),
+      ),
+    );
+    expect(find.text('Listo'), findsOneWidget);
+    expect(find.text('Laboratorio completo'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

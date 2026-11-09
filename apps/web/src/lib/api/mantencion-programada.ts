@@ -555,6 +555,20 @@ export async function comandoProgramada(
                 "FORBIDDEN",
                 "Solo soporte puede tomar o dejar mantenciones",
               );
+            const soporte = await tx.usuario.findFirst({
+              where: {
+                tenantId,
+                id: principal.id,
+                rol: "SOPORTE_TECNICO",
+                accountState: "ACTIVE",
+              },
+            });
+            if (!soporte)
+              throw new ApiError(
+                403,
+                "FORBIDDEN",
+                "La cuenta de soporte ya no está activa",
+              );
             const existe = ticket.asignaciones.some(
               (a) => a.usuarioId === principal.id,
             );
@@ -632,7 +646,8 @@ export async function comandoProgramada(
                 String(body.categoriaMantencionId),
                 "Categoría",
               );
-              await categoriaValida(tx, tenantId, categoriaMantencionId);
+              if (categoriaMantencionId !== ticket.categoriaMantencionId)
+                await categoriaValida(tx, tenantId, categoriaMantencionId);
               const periodo = texto(body.periodo, "Período", 80);
               const laboratorio = await tx.laboratorio.findFirst({
                 where: { tenantId, id: ticket.laboratorioId! },

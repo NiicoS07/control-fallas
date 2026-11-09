@@ -112,7 +112,8 @@ class _TicketsListTabState extends State<TicketsListTab> {
         final query = _searchQuery.toLowerCase();
         return ticket.titulo.toLowerCase().contains(query) ||
             (ticket.descripcion?.toLowerCase().contains(query) ?? false) ||
-            (ticket.asignado?.nombre.toLowerCase().contains(query) ?? false);
+            (ticket.asignado?.nombre.toLowerCase().contains(query) ?? false) ||
+            ticket.asignaciones.any((a) => a.nombre.toLowerCase().contains(query));
       }
 
       return true;

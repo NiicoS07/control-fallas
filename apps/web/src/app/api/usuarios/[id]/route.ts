@@ -180,6 +180,9 @@ export async function DELETE(request: NextRequest, { params }: { params: { id: s
           });
           if (activeAdmins <= 1) throw new ApiError(409, 'LAST_ADMIN', 'No se puede eliminar al ultimo admin');
         }
+        if (await tx.mantencionAsignacion.count({ where: { tenantId: current.tenantId!, usuarioId: current.id } })) {
+          throw new ApiError(409, 'CONFLICT', 'El usuario participa o participó en mantenciones programadas. Desactiva su cuenta para conservar el historial.');
+        }
         const cas = await tx.usuario.deleteMany({ where: { tenantId: current.tenantId!, id: current.id, version: current.version } });
         if (cas.count !== 1) throw new ApiError(409, 'CONFLICT', 'El usuario fue modificado por otra operacion, reintente');
         const epoch = current.authEpoch + 1;
