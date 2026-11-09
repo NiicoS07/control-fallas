@@ -1,3 +1,4 @@
+import { marcarProgramada } from '@/lib/api/mantencion-programada';
 import { NextRequest } from 'next/server';
 import { EstadoTicket, PrincipalKind, ResultadoSolicitud } from '@prisma/client';
 import { withIdempotency } from '@/lib/api/idempotency';
@@ -40,6 +41,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
         const item = await tx.ticketEquipoItem.findUnique({ where: { id: itemId }, include: { ticket: true } });
         if (!item) throw new ApiError(404, 'NOT_FOUND', 'Item no encontrado');
+        if (item.ticket.mantencionProgramada) return marcarProgramada(tx, context, principal, itemId, body);
         const solicitud = esSolicitud(item.ticket);
         // Ejecutar una solicitud es solo del soporte asignado: ni el admin ni
         // el docente que la pidió marcan resultados. El `authorize()` va antes

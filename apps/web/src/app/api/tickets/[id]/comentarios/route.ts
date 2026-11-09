@@ -23,7 +23,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     const ticketId = numericId(params.id, 'Ticket ID');
     const ticket = await prisma.ticket.findUnique({
       where: { id: ticketId },
-      select: { tenantId: true, reportadoPor: true, asignadoA: true, estado: true },
+      select: { tenantId: true, reportadoPor: true, asignadoA: true, estado: true, mantencionProgramada: true, asignaciones: { select: { usuarioId: true } } },
     });
     if (!ticket) throw new ApiError(404, 'NOT_FOUND', 'Ticket no encontrado');
     authorize(principal, 'TICKET_VIEW', ticket);
@@ -70,7 +70,11 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
           fcmTargets = await supportFcmTargetsForUser(tx, tenantId, ticket.asignadoA, 30 * 60 * 1000);
         }
 
-        const ticketScopeSet = ticketScopes(updated);
+        if (ticket.mantencionProgramada) {
+          fcmTargets = (await Promise.all(ticket.asignaciones.filter(a => a.usuarioId !== principal.id)
+            .map(a => supportFcmTargetsForUser(tx, tenantId, a.usuarioId, 30 * 60 * 1000)))).flat();
+        }
+        const ticketScopeSet = ticketScopes({ ...updated, asignaciones: ticket.asignaciones });
         await emitDomainEvents(tx, tenantId, context, actorFromPrincipal(principal), [{
           aggregateType: AggregateType.TICKET, aggregateId: String(updated.id), aggregateVersion: updated.version,
           type: DomainEventType.TicketChanged, changeKinds: ['commented'],

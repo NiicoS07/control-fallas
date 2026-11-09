@@ -86,7 +86,8 @@ export async function POST(req: NextRequest) {
         // y no hay clientes sin actualizar, así que no existe un caso en que
         // falte legítimamente. La prioridad sí es opcional y cae en MEDIA.
         const tipo = parseTipoReporte(body.tipo);
-        if (!tipo) throw new ApiError(400, 'BAD_REQUEST', 'Debes indicar si el reporte es una falla o una mantención');
+        if (!tipo) throw new ApiError(400, 'BAD_REQUEST', 'Debes indicar si el reporte es una falla o una solicitud');
+        if (tipo === 'MANTENCION') throw new ApiError(400, 'BAD_REQUEST', 'Las mantenciones programadas solo las crea un administrador desde el panel web');
         const esSolicitud = tipo === 'SOLICITUD';
         const alcanceEspacioCompleto = esSolicitud && body.alcanceEspacioCompleto === true;
         const pedidos = Array.isArray(body.equipos) ? body.equipos : [];
@@ -205,7 +206,7 @@ export async function POST(req: NextRequest) {
             where: {
               tenantId: principal.tenantId,
               equipoId: { in: ids },
-              ticket: { estado: { notIn: ['CERRADO', 'CANCELADO'] }, tipo: { not: 'SOLICITUD' } },
+              ticket: { estado: { notIn: ['CERRADO', 'CANCELADO'] }, tipo: { not: 'SOLICITUD' }, mantencionProgramada: false },
             },
             select: {
               equipoId: true,
@@ -417,12 +418,13 @@ export async function GET(req: NextRequest) {
 
     if (principal.kind === 'DESKTOP_CREDENTIAL') {
       where.reportadoPor = principal.id;
+      where.mantencionProgramada = false;
     } else if (reportadoPor) {
       where.reportadoPor = reportadoPor;
     }
 
     if (asignadoA) {
-      where.asignadoA = asignadoA;
+      where.AND = [{ OR: [{ asignadoA }, { mantencionProgramada: true, asignaciones: { some: { usuarioId: asignadoA } } }] }];
     }
 
     if (equipoId) {
@@ -443,6 +445,7 @@ export async function GET(req: NextRequest) {
     const tickets = await prisma.ticket.findMany({
       where,
       include: {
+        asignaciones: { orderBy: { fecha: 'asc' } },
         itemsEquipo: {
           include: {
             equipo: {

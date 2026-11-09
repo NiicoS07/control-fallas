@@ -203,6 +203,7 @@ model Tenant {
   equipos             Equipo[]
   historialesEquipo   HistorialEquipo[]
   tiposFalla          TipoFalla[]
+  asignacionesMantencion MantencionAsignacion[]
   tickets             Ticket[]
   ticketEquipoItems   TicketEquipoItem[]
   comentariosTicket   ComentarioTicket[]
@@ -268,6 +269,7 @@ model Usuario {
   authCredential AuthCredential?
   pushDevices    PushDevice[]
 
+  asignacionesMantencion MantencionAsignacion[]
   primaryAdminOfTenant Tenant[] @relation("TenantPrimaryAdmin")
 
   @@unique([tenantId, rut])
@@ -1243,8 +1245,7 @@ model TipoFalla {
   nombre      String // "Hardware", "Software", "Red", "Mouse", "Teclado", etc.
   descripcion String?
   activo      Boolean            @default(true)
-  // Tipo de reporte al que aplica esta entrada (RF018): Mouse y Teclado son
-  // mantención, Hardware/Software/Red son falla.
+  // Catálogo de fallas. Se conserva tipoReporte para datos históricos.
   tipoReporte TipoReporte        @default(FALLA)
   items       TicketEquipoItem[] // Items que usan este tipo de falla
 
@@ -1275,6 +1276,15 @@ model Ticket {
   // Naturaleza del reporte (RF039). Los tickets creados antes de esta columna
   // quedan como FALLA, que es lo único que existía.
   tipo TipoReporte @default(FALLA)
+
+  /// Distingue el flujo programado de los reportes MANTENCION históricos.
+  mantencionProgramada Boolean @default(false)
+  periodo String?
+  solicitudOrigenTenantId String?
+  solicitudOrigenId Int?
+  solicitudOrigen Ticket? @relation("MantencionDesdeSolicitud", fields: [solicitudOrigenTenantId, solicitudOrigenId], references: [tenantId, id], onDelete: SetNull)
+  mantencionesDerivadas Ticket[] @relation("MantencionDesdeSolicitud")
+  asignaciones MantencionAsignacion[]
 
   // Prioridad elegida al reportar (RF043), modificable después por soporte/admin.
   prioridad PrioridadTicket @default(MEDIA)
@@ -1341,6 +1351,24 @@ model Ticket {
   @@index([tenantId, aulaId])
   @@index([tenantId, categoriaMantencionId])
   @@index([tenantId, solicitudItemOrigenId])
+  @@index([tenantId, mantencionProgramada, estado])
+  @@index([solicitudOrigenTenantId, solicitudOrigenId])
+}
+
+/// Participación múltiple exclusiva de mantenciones programadas; el asignado
+/// único de fallas y solicitudes conserva su contrato.
+model MantencionAsignacion {
+  tenantId String
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  ticketId Int
+  ticket Ticket @relation(fields: [tenantId, ticketId], references: [tenantId, id], onDelete: Cascade)
+  usuarioId String
+  usuario Usuario @relation(fields: [tenantId, usuarioId], references: [tenantId, id], onDelete: Restrict)
+  nombre String
+  fecha DateTime @default(now())
+
+  @@id([tenantId, ticketId, usuarioId])
+  @@index([tenantId, usuarioId])
 }
 
 // Item de equipo dentro de un ticket (como una tarjeta de Trello)
@@ -1380,6 +1408,8 @@ model TicketEquipoItem {
   /// Texto libre de soporte sobre este equipo en una solicitud: la versión que
   /// instaló, el método que usó, o el síntoma cuando quedó CON_FALLA.
   detalle String? @db.Text
+  resultadoPorId String?
+  resultadoPorNombre String?
 
   /// Fallas que soporte abrió desde este item cuando quedó CON_FALLA.
   fallasDerivadas Ticket[] @relation("FallaDesdeSolicitud")

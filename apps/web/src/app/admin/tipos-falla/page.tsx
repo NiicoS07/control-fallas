@@ -148,7 +148,7 @@ export default function TiposFallaPage() {
     setEditando(tipo);
     setNombre(tipo.nombre);
     setDescripcion(tipo.descripcion || "");
-    setTipoReporte(tipo.tipoReporte ?? "FALLA");
+    setTipoReporte("FALLA");
     setModalOpen(true);
   };
 
@@ -426,7 +426,6 @@ export default function TiposFallaPage() {
                   className="w-full border border-gray-300 p-2.5 rounded-lg focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-[var(--brand-primary)]"
                 >
                   <option value="FALLA">Reportes de {TIPO_REPORTE_LABEL.FALLA}</option>
-                  <option value="MANTENCION">Reportes de {TIPO_REPORTE_LABEL.MANTENCION}</option>
                 </select>
                 <p className="mt-1.5 text-xs text-gray-500">
                   Determina en qué formulario aparece esta opción cuando el docente crea el reporte.

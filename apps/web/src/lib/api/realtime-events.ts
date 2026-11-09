@@ -47,7 +47,7 @@ export function baseScopes(...values: EventScope[]): EventScope[] {
 
 export { queryKeys };
 
-type TicketLike = { id: number; reportadoPor: string | null; asignadoA: string | null };
+type TicketLike = { id: number; reportadoPor: string | null; asignadoA: string | null; asignaciones?: { usuarioId: string }[] };
 
 /** `[] -> RA,RS,ST,C(rep),T(t)` plus assignee, per the tickets row of the operational contract matrix. */
 export function ticketScopes(ticket: TicketLike): EventScope[] {
@@ -58,6 +58,7 @@ export function ticketScopes(ticket: TicketLike): EventScope[] {
     scopes.ticket(ticket.id),
     ...(ticket.reportadoPor ? [scopes.credential(ticket.reportadoPor)] : []),
     ...(ticket.asignadoA ? [scopes.user(ticket.asignadoA)] : []),
+    ...(ticket.asignaciones ?? []).map(a => scopes.user(a.usuarioId)),
   );
 }
 
@@ -67,6 +68,7 @@ export function ticketQueryKeys(tenantId: string, ticket: TicketLike): string[] 
     queryKeys.ticketDetail(tenantId, ticket.id),
     queryKeys.ticketsMine(tenantId, ticket.reportadoPor ?? ''),
     queryKeys.ticketsAssigned(tenantId, ticket.asignadoA ?? ''),
+    ...(ticket.asignaciones ?? []).map(a => queryKeys.ticketsAssigned(tenantId, a.usuarioId)),
   ].filter(Boolean);
 }
 

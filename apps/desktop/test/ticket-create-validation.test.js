@@ -25,7 +25,7 @@ test('acepta el body real de reportar fallas (modo multiple, con titulo y descri
     ],
     titulo: 'Sesion del laboratorio 503',
     descripcionGeneral: 'Varios equipos con fallas',
-    tipo: 'MANTENCION',
+    tipo: 'FALLA',
     prioridad: 'ALTA',
   });
 });
@@ -46,6 +46,7 @@ test('acepta un body vacio (compatibilidad: el servidor es quien decide que es o
 // Bodies hostiles.
 test('rechaza un tipo de reporte desconocido', () => {
   assertInvalid({ tipo: 'OTRA_COSA' });
+  assertInvalid({ tipo: 'MANTENCION' });
   assertInvalid({ tipo: 'falla' }); // minusculas: no es uno de los tres valores exactos
   assertInvalid({ tipo: 123 });
   assertInvalid({ tipo: null });

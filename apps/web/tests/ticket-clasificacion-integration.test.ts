@@ -235,12 +235,12 @@ test('ticket.create: un tipo de falla que no corresponde al tipo del reporte da 
   const e = await crearEscenario('incompat');
   try {
     const response = await createTicket(pedir('/api/tickets', 'POST', e.credentialToken, {
-      tipo: 'MANTENCION',
-      equipos: [{ equipoId: e.equipoDocente.id, tipoFallaId: e.tipoFalla.id, descripcion: 'Algo' }],
+      tipo: 'FALLA',
+      equipos: [{ equipoId: e.equipoDocente.id, tipoFallaId: e.tipoMantencion.id, descripcion: 'Algo' }],
     }));
     assert.equal(response.status, 400);
     const payload = await cuerpo(response);
-    assert.deepEqual(payload.error?.details?.tiposFallaIncompatibles, [e.tipoFalla.id]);
+    assert.deepEqual(payload.error?.details?.tiposFallaIncompatibles, [e.tipoMantencion.id]);
     assert.equal(await prisma.ticket.count({ where: { tenantId: e.tenant.id } }), 0);
   } finally {
     await limpiar(e);
@@ -251,12 +251,12 @@ test('ticket.create: guarda el tipo recibido y la prioridad por defecto es MEDIA
   const e = await crearEscenario('crea-ok');
   try {
     const response = await createTicket(pedir('/api/tickets', 'POST', e.credentialToken, {
-      tipo: 'MANTENCION',
-      equipos: [{ equipoId: e.equipoDocente.id, tipoFallaId: e.tipoMantencion.id, descripcion: 'Mouse malo' }],
+      tipo: 'FALLA',
+      equipos: [{ equipoId: e.equipoDocente.id, tipoFallaId: e.tipoFalla.id, descripcion: 'Mouse malo' }],
     }));
     assert.equal(response.status, 201, `esperaba 201, vino ${response.status}: ${JSON.stringify(await cuerpo(response))}`);
     const ticket = await prisma.ticket.findFirstOrThrow({ where: { tenantId: e.tenant.id } });
-    assert.equal(ticket.tipo, 'MANTENCION');
+    assert.equal(ticket.tipo, 'FALLA');
     assert.equal(ticket.prioridad, 'MEDIA');
   } finally {
     await limpiar(e);

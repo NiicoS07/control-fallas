@@ -11,6 +11,9 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     const principal = await authenticateRequest(req);
     const id = numericId(params.id, 'Ticket ID');
     const ticket = await prisma.ticket.findUnique({ where: { id }, include: {
+      asignaciones: { orderBy: { fecha: 'asc' } },
+      solicitudOrigen: { select: { id: true, titulo: true } },
+      mantencionesDerivadas: { select: { id: true, estado: true, periodo: true } },
       itemsEquipo: { include: { equipo: { include: { tipo: true, marca: true, modelo: true, laboratorio: principal.kind === 'DESKTOP_CREDENTIAL' ? { select: desktopSpaceSelect } : true, aula: principal.kind === 'DESKTOP_CREDENTIAL' ? { select: desktopSpaceSelect } : true } }, tipoFalla: true,
         // Solo en una solicitud: las fallas que soporte abrio desde este equipo
         // cuando quedo CON_FALLA. El cliente las necesita para enlazarlas y

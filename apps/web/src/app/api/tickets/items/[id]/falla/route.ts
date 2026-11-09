@@ -1,3 +1,5 @@
+import { atomico } from '@/lib/api/mantencion-programada';
+import { autorNombre } from '@/lib/api/maintenance-command';
 import { NextRequest } from 'next/server';
 import { PrincipalKind, ResultadoSolicitud } from '@prisma/client';
 import { withIdempotency } from '@/lib/api/idempotency';
@@ -35,7 +37,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     const itemId = numericId(params.id, 'Item ID');
     const body = await req.json().catch(() => ({}));
     return withIdempotency({ request: req, routeId: 'ticket.item.linkFailure', principalKind: PrincipalKind.USER, principalId: principal.id, body,
-      execute: async (tx, context) => {
+      execute: async (tx, context) => atomico(tx, async () => {
         const tenantId = requireTenant(principal);
         const descripcion = typeof body.descripcion === 'string' ? body.descripcion.trim() : '';
         if (!descripcion) throw new ApiError(400, 'BAD_REQUEST', 'Describe la falla que encontraste en el equipo');
@@ -48,12 +50,12 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         const item = await tx.ticketEquipoItem.findUnique({
           where: { id: itemId },
           include: {
-            ticket: true,
+            ticket: { include: { asignaciones: true } },
             equipo: { include: { laboratorio: { select: { pisoId: true } }, aula: { select: { pisoId: true } } } },
           },
         });
         if (!item) throw new ApiError(404, 'NOT_FOUND', 'Item no encontrado');
-        const esDeSolicitud = esSolicitud(item.ticket);
+        const esDeSolicitud = esSolicitud(item.ticket) || item.ticket.mantencionProgramada;
         // Igual que marcar un resultado: abrir la falla enlazada es parte de
         // ejecutar la solicitud, así que es solo del soporte asignado. El
         // `authorize()` va antes de la comprobación del tipo para no delatar un
@@ -98,7 +100,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         const conflicto = await tx.ticketEquipoItem.findFirst({
           where: {
             tenantId, equipoId: item.equipoId,
-            ticket: { estado: { notIn: ['CERRADO', 'CANCELADO'] }, tipo: { not: 'SOLICITUD' } },
+            ticket: { estado: { notIn: ['CERRADO', 'CANCELADO'] }, tipo: { not: 'SOLICITUD' }, mantencionProgramada: false },
           },
           select: { ticket: { select: { id: true, estado: true } } },
         });
@@ -111,7 +113,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         const falla = await tx.ticket.create({
           data: {
             tenantId,
-            titulo: `Falla al ejecutar la solicitud #${item.ticketId}`,
+            titulo: `Falla al ejecutar ${item.ticket.mantencionProgramada ? "la mantención" : "la solicitud"} #${item.ticketId}`,
             descripcion,
             tipo: 'FALLA',
             ...(prioridad ? { prioridad } : {}),
@@ -119,8 +121,8 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
             // conversación con el soporte asignado.
             reportadoPor: item.ticket.reportadoPor,
             reportadoPorNombre: item.ticket.reportadoPorNombre,
-            asignadoA: item.ticket.asignadoA,
-            asignadoANombre: item.ticket.asignadoANombre,
+            asignadoA: item.ticket.mantencionProgramada ? principal.id : item.ticket.asignadoA,
+            asignadoANombre: item.ticket.mantencionProgramada ? await autorNombre(tx, principal) : item.ticket.asignadoANombre,
             laboratorioId: item.equipo.laboratorioId,
             aulaId: item.equipo.aulaId,
             solicitudItemOrigenId: itemId,
@@ -171,7 +173,8 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         const spaceCredId = await spaceCredentialId(tx, tenantId, spaceRefOf(item.equipo));
         const equipmentScopesFor = [...equipmentScopes(updatedEquipo), ...(spaceCredId ? [scopes.credential(spaceCredId)] : [])];
         const fallaScopes = ticketScopes(falla);
-        const solicitudScopes = ticketScopes(solicitud);
+        const solicitudConAsignaciones = { ...solicitud, asignaciones: item.ticket.asignaciones };
+        const solicitudScopes = ticketScopes(solicitudConAsignaciones);
         const events: DomainEventDraft[] = [
           {
             aggregateType: AggregateType.TICKET, aggregateId: String(falla.id), aggregateVersion: falla.version,
@@ -193,7 +196,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
             aggregateType: AggregateType.TICKET, aggregateId: String(solicitud.id), aggregateVersion: solicitud.version,
             type: DomainEventType.TicketChanged, changeKinds: ['updated'],
             beforeScopes: solicitudScopes, afterScopes: solicitudScopes,
-            queryKeys: ticketQueryKeys(tenantId, solicitud), payload: { ticketId: solicitud.id, fallaTicketId: falla.id },
+            queryKeys: ticketQueryKeys(tenantId, solicitudConAsignaciones), payload: { ticketId: solicitud.id, fallaTicketId: falla.id },
           },
           {
             aggregateType: AggregateType.EQUIPMENT, aggregateId: String(updatedEquipo.id), aggregateVersion: updatedEquipo.version,
@@ -206,6 +209,6 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         await emitDomainEvents(tx, tenantId, context, actorFromPrincipal(principal), events);
 
         return successOutcome({ falla, solicitud }, context.meta, 201);
-      } });
+      }) });
   } catch (error) { return jsonError(toApiError(error)); }
 }

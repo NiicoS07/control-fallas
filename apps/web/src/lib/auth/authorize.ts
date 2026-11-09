@@ -22,6 +22,8 @@ export function requireTenant(principal: AuthenticatedPrincipal): string {
 
 export type AuthorizationResource = {
   tenantId: string;
+  mantencionProgramada?: boolean;
+  asignaciones?: { usuarioId: string }[];
   reportadoPor?: string | null;
   asignadoA?: string | null;
   laboratorioId?: number | null;
@@ -73,6 +75,21 @@ export function authorize(
   const isAdmin = principal.kind === 'USER' && principal.role === RolUsuario.ADMIN;
   const isSupport = principal.kind === 'USER' && principal.role === RolUsuario.SOPORTE_TECNICO;
   const isCredential = principal.kind === 'DESKTOP_CREDENTIAL';
+
+  // Flujo programado: lectura para todo soporte; ejecución para participantes.
+  // Admin administra y participa en el chat, pero no marca equipos.
+  if (resource.mantencionProgramada) {
+    const participante = isSupport && !!resource.asignaciones?.some(a => a.usuarioId === principal.id);
+    const allowed = action === 'TICKET_VIEW' ? isAdmin || isSupport
+      : action === 'TICKET_COMMENT' ? isAdmin || participante
+      : action === 'SOLICITUD_EXECUTE' ? participante
+      : action === 'TICKET_ASSIGN' ? isSupport
+      : action === 'TICKET_RELEASE' ? participante
+      : ['ADMIN', 'TICKET_CLOSE', 'TICKET_CANCEL', 'TICKET_EDIT', 'SUPPORT_OR_ADMIN'].includes(action) ? isAdmin
+      : false;
+    if (!allowed) throw new ApiError(403, 'FORBIDDEN', 'Operacion no autorizada');
+    return;
+  }
 
   let allowed = false;
   switch (action) {

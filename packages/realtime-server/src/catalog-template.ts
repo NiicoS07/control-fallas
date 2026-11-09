@@ -21,13 +21,13 @@ export const BASE_MODELS = [
 ] as const;
 
 // `tipoReporte` decide en qué formulario aparece cada entrada (RF018/RF039):
-// mouse y teclado son mantención, el resto son fallas.
+// Todas las entradas corresponden a fallas; la mantención tiene su categoría.
 export const BASE_FAILURE_TYPES = [
   { nombre: "Hardware", descripcion: "Problemas físicos del equipo", tipoReporte: "FALLA" },
   { nombre: "Software", descripcion: "Problemas con programas o sistema operativo", tipoReporte: "FALLA" },
   { nombre: "Red", descripcion: "Problemas de conectividad o internet", tipoReporte: "FALLA" },
-  { nombre: "Mouse", descripcion: "Problemas con el mouse", tipoReporte: "MANTENCION" },
-  { nombre: "Teclado", descripcion: "Problemas con el teclado", tipoReporte: "MANTENCION" },
+  { nombre: "Mouse", descripcion: "Problemas con el mouse", tipoReporte: "FALLA" },
+  { nombre: "Teclado", descripcion: "Problemas con el teclado", tipoReporte: "FALLA" },
   { nombre: "Pantalla", descripcion: "Problemas con la pantalla del equipo", tipoReporte: "FALLA" },
   { nombre: "Audio", descripcion: "Problemas con sonido o parlantes", tipoReporte: "FALLA" },
   { nombre: "Proyector", descripcion: "Problemas con proyector", tipoReporte: "FALLA" },

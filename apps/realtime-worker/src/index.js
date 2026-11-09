@@ -86,6 +86,7 @@ async function resourceExists(tenantId, scope, id) {
 function canViewTicket(principal, ticket) {
   if (principal.kind === 'USER' && principal.role === 'ADMIN') return true;
   if (principal.kind === 'USER' && principal.role === 'SOPORTE_TECNICO') {
+    if (ticket.mantencionProgramada) return true;
     if (ticket.asignadoA === principal.id) return true;
     if (!ticket.asignadoA && ticket.estado === 'PENDIENTE') return true;
     return ticket.estado === 'CERRADO' || ticket.estado === 'CANCELADO';
@@ -96,7 +97,7 @@ function canViewTicket(principal, ticket) {
 
 async function ticketForScopeAuth(tenantId, id) {
   if (!/^\d+$/.test(id)) return null;
-  return prisma.ticket.findFirst({ where: { id: Number(id), tenantId }, select: { asignadoA:true, estado:true, reportadoPor:true } });
+  return prisma.ticket.findFirst({ where: { id: Number(id), tenantId }, select: { asignadoA:true, estado:true, reportadoPor:true, mantencionProgramada:true } });
 }
 
 // Desktop scopes are resource-specific. Global map/ticket rooms expose other

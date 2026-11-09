@@ -13,7 +13,7 @@
 // obligatorio aqui -- esa es la regla del servidor, no la de esta capa --
 // cada uno se valida solo si vino.
 
-export const TIPOS_REPORTE_CONOCIDOS = new Set(['FALLA', 'MANTENCION', 'SOLICITUD']);
+export const TIPOS_REPORTE_CONOCIDOS = new Set(['FALLA', 'SOLICITUD']);
 
 const TICKET_CREATE_BODY_KEYS = [
   'equipos',

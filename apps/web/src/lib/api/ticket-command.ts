@@ -49,10 +49,13 @@ export async function loadTicketForTypedCommand(
 ) {
   const ticket = await tx.ticket.findUnique({
     where: { id: ticketId },
-    include: { itemsEquipo: { include: { equipo: true } } },
+    include: { asignaciones: true, itemsEquipo: { include: { equipo: true } } },
   });
   if (!ticket) throw new ApiError(404, 'NOT_FOUND', 'Ticket no encontrado');
   authorize(principal, ticket.tipo === TipoReporte.SOLICITUD ? acciones.solicitud : acciones.falla, ticket);
+  if (ticket.mantencionProgramada && !['TICKET_VIEW', 'TICKET_COMMENT'].includes(ticket.tipo === TipoReporte.SOLICITUD ? acciones.solicitud : acciones.falla)) {
+    throw new ApiError(409, 'CONFLICT', 'Usa las acciones de mantención programada');
+  }
   return ticket;
 }
 
