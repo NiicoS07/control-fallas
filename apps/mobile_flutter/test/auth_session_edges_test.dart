@@ -4,16 +4,22 @@ import 'dart:io';
 import 'package:flutter_secure_storage/test/test_flutter_secure_storage_platform.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/widgets.dart';
 import 'package:mobile_flutter/services/api_service.dart';
 import 'package:mobile_flutter/services/realtime_service.dart';
 import 'package:mobile_flutter/providers/auth_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'fake_shared_preferences_async.dart';
+import 'package:mobile_flutter/services/session_closure_notice.dart';
 
 class ReviewStorage extends TestFlutterSecureStoragePlatform {
   ReviewStorage() : super({});
-  bool hold = false, failInfo = false, failToken = false, failDelete = false;
+  bool hold = false,
+      holdInfo = false,
+      failInfo = false,
+      failToken = false,
+      failDelete = false;
   final started = Completer<void>(), release = Completer<void>();
   @override
   Future<void> write({
@@ -22,6 +28,10 @@ class ReviewStorage extends TestFlutterSecureStoragePlatform {
     required Map<String, String> options,
   }) async {
     if (hold && key == 'auth_token' && value == 'S2') {
+      if (!started.isCompleted) started.complete();
+      await release.future;
+    }
+    if (holdInfo && key == 'user_info') {
       if (!started.isCompleted) started.complete();
       await release.future;
     }
@@ -140,9 +150,6 @@ void main() {
     await api.saveUserInfo({'id': 'u3'});
     expect(await api.getToken(), 'S3');
     expect(await api.getUserInfo(), {'id': 'u3'});
-    print(
-      'REVIEW storage exception recovery token=${await api.getToken()} info=${await api.getUserInfo()}',
-    );
   });
   test('review failed eager delete recovers before next login', () async {
     storage.failDelete = true;
@@ -175,9 +182,6 @@ void main() {
       expect(await api.getToken(), 'S3');
       expect((await api.getUserInfo())?['id'], 'u3');
       expect(storage.data['auth_token'], 'S3');
-      print(
-        'REVIEW held write + delete + login => token=${storage.data['auth_token']} info=${storage.data['user_info']}',
-      );
     },
   );
   test(
@@ -208,15 +212,77 @@ void main() {
         throwsException,
       );
       final token = await api.getToken(), info = await api.getUserInfo();
-      print(
-        'REVIEW metadata-error token=$token info=$info raw=${storage.data}',
-      );
       expect(
         token == 'S3' && info?['id'] == 'u1',
         isFalse,
         reason:
             'failed joint commit cannot expose account u3 token beside account u1 metadata',
       );
+    },
+  );
+  test(
+    'a failed joint login commit clears the previous account from AuthProvider too',
+    () async {
+      final service = RealtimeService.forTesting(api: api);
+      final auth = AuthProvider(apiService: api, realtimeService: service);
+      try {
+        expect(await auth.checkAuth(), isTrue);
+        storage.failInfo = true;
+        expect(await auth.login('new@example.test', 'unused'), isFalse);
+        expect(await api.getToken(), isNull);
+        expect(await api.getUserInfo(), isNull);
+        expect(storage.data, isEmpty);
+        expect(auth.isAuthenticated, isFalse);
+        expect(auth.sessionChecked, isTrue);
+        expect(await SessionClosureNotice.load(), isNull);
+      } finally {
+        auth.dispose();
+        await service.endSession();
+      }
+    },
+  );
+  test(
+    'failed older commit cleanup cannot invalidate a newer queued account pair',
+    () async {
+      storage.holdInfo = true;
+      storage.failInfo = true;
+      final oldLogin = api.login('new@example.test', 'unused');
+      final oldResult = oldLogin.then((_) => true, onError: (_) => false);
+      await storage.started.future;
+      storage.holdInfo = false;
+      final newToken = api.saveToken('S4');
+      final newInfo = api.saveUserInfo({'id': 'u4'});
+      storage.release.complete();
+      expect(await oldResult, isFalse);
+      await Future.wait([newToken, newInfo]);
+      expect(await api.getToken(), 'S4');
+      expect(await api.getUserInfo(), {'id': 'u4'});
+      expect(storage.data['auth_token'], 'S4');
+      expect(jsonDecode(storage.data['user_info']!), {'id': 'u4'});
+    },
+  );
+  test(
+    'failed renewal metadata commit closes the local account coherently',
+    () async {
+      final service = RealtimeService.forTesting(api: api);
+      final auth = AuthProvider(apiService: api, realtimeService: service);
+      try {
+        expect(await auth.checkAuth(), isTrue);
+        storage.failInfo = true;
+        service.didChangeAppLifecycleState(AppLifecycleState.resumed);
+        for (var i = 0; i < 100 && auth.isAuthenticated; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 5));
+        }
+        expect(auth.isAuthenticated, isFalse);
+        expect(auth.sessionChecked, isTrue);
+        expect(await api.getToken(), isNull);
+        expect(await api.getUserInfo(), isNull);
+        expect(storage.data, isEmpty);
+        expect(auth.closureNotice?.reason, 'No se pudo guardar la sesión');
+      } finally {
+        auth.dispose();
+        await service.endSession();
+      }
     },
   );
 }
