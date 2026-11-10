@@ -94,6 +94,10 @@ async function limpiar(e: Escenario) {
   await prisma.domainEvent.deleteMany({ where: { tenantId: e.tenant.id } });
   await prisma.ticketEquipoItem.deleteMany({ where: { tenantId: e.tenant.id } });
   await prisma.ticket.deleteMany({ where: { tenantId: e.tenant.id } });
+  // Solo lo crea el test de exclusión de mantenciones programadas, pero el
+  // ticket (que la referencia) ya se borró arriba, así que esto es un no-op
+  // para el resto de los tests.
+  await prisma.categoriaMantencion.deleteMany({ where: { tenantId: e.tenant.id } });
   await prisma.historialEquipo.deleteMany({ where: { tenantId: e.tenant.id } });
   await prisma.equipo.deleteMany({ where: { tenantId: e.tenant.id } });
   await prisma.tipoEquipo.deleteMany({ where: { tenantId: e.tenant.id } });
@@ -306,6 +310,47 @@ test('filtra por tipo, prioridad, espacio y solo mios', async () => {
   }
 });
 
+test('excluye las mantenciones programadas: tienen su propia vista (RF041 opcion B)', async () => {
+  const e = await crearEscenario('excluye-programadas');
+  try {
+    const falla = await crearTicket(e, { tipo: 'FALLA', estado: 'PENDIENTE' });
+    const mantencionHistorica = await crearTicket(e, { tipo: 'MANTENCION', estado: 'PENDIENTE' });
+    const categoria = await prisma.categoriaMantencion.create({
+      data: { tenantId: e.tenant.id, nombre: 'Limpieza excluye-programadas' },
+    });
+    const programada = await prisma.ticket.create({
+      data: {
+        tenantId: e.tenant.id, titulo: 'Mantención programada', tipo: 'MANTENCION',
+        mantencionProgramada: true, periodo: '2027-1', estado: 'PENDIENTE', laboratorioId: e.laboratorio.id,
+        categoriaMantencionId: categoria.id,
+      },
+    });
+
+    const { payload } = await tablero('', e.supportToken);
+    const todos = payload.data!.columnas.flatMap((c) => c.tarjetas.map((t) => t.id));
+    assert.ok(!todos.includes(programada.id), 'una mantención programada no aparece en la vista de reportes');
+    assert.ok(todos.includes(falla.id));
+    assert.ok(todos.includes(mantencionHistorica.id), 'un MANTENCION histórico no programado sigue apareciendo');
+
+    // El conteo de la columna tampoco cuenta la programada.
+    const pendiente = payload.data!.columnas.find((c) => c.estado === 'PENDIENTE')!;
+    assert.equal(pendiente.total, 2);
+
+    // El filtro de tipo=MANTENCION en reportes solo trae el histórico no programado.
+    const porTipo = await tablero('?tipo=MANTENCION', e.supportToken);
+    assert.deepEqual(ids(porTipo.payload.data!.columnas, 'PENDIENTE'), [mantencionHistorica.id]);
+
+    // La vista de mantenciones programadas es la que la muestra, excluyendo las otras dos.
+    const vistaMantenciones = await tablero('?vista=mantenciones', e.supportToken);
+    const idsMantenciones = (
+      vistaMantenciones.payload.data as unknown as { columnas: Array<{ tarjetas: Array<{ id: number }> }> }
+    ).columnas.flatMap((c) => c.tarjetas.map((t) => t.id));
+    assert.deepEqual(idsMantenciones, [programada.id]);
+  } finally {
+    await limpiar(e);
+  }
+});
+
 test('filtra por rango de fechas con el hasta inclusivo', async () => {
   const e = await crearEscenario('fechas');
   try {
@@ -368,6 +413,7 @@ test('un filtro mal escrito es 400 y no un tablero vacio en silencio', async () 
       '?desde=05-03-2026',
       '?hasta=2026-13-99',
       '?desde=2026-03-10&hasta=2026-03-05',
+      '?vista=invalida',
     ]) {
       const { status, payload } = await tablero(query, e.supportToken);
       assert.equal(status, 400, `${query} deberia ser 400`);

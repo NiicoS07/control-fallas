@@ -603,13 +603,19 @@ test("chat/listas y outbox contemplan todos los asignados; push solo a destinata
       );
       assert.ok((await lista.json()).some((r: any) => r.id === t.id));
     }
+    // Las mantenciones programadas tienen su propia vista del tablero
+    // (RF041 opción B): ya no aparecen mezcladas en `?soloMios=1` de
+    // reportes, así que "todos los asignados" se verifica en
+    // `?vista=mantenciones`, filtrando por uno de los soportes.
     const board = await tablero(
-      pedir("/api/tickets/tablero?soloMios=1", "GET", e.supportToken),
+      pedir(`/api/tickets/tablero?vista=mantenciones&soporte=${e.support.id}`, "GET", e.supportToken),
     );
-    assert.match(
-      JSON.stringify(await board.json()),
-      new RegExp(`soporte Solic, ajeno Solic`),
-    );
+    const boardBody = await board.json();
+    const nombresAsignados = boardBody.data.columnas
+      .flatMap((c: any) => c.tarjetas)
+      .flatMap((ticket: any) => ticket.asignados.map((a: any) => a.nombre));
+    assert.ok(nombresAsignados.includes("soporte Solic"));
+    assert.ok(nombresAsignados.includes("ajeno Solic"));
     await comando(t.id, "dejar", e.supportToken);
     const release = await prisma.domainEvent.findFirstOrThrow({
       where: {
