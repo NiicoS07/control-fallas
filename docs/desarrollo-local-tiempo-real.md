@@ -27,3 +27,45 @@ Renovar rota S1 por S2 y revoca S1. El worker desconecta S1 sin emitir
 session.revoked para RENEW. LOGOUT, cambio de contraseña, desactivación y
 suspensión mantienen la revocación y desconexión normales. Los clientes
 confirman con la API antes de borrar una sesión ante señales del socket.
+
+## Recuperación y diagnóstico de clientes
+
+En móvil, una señal de revocación cuya confirmación falla por red o 5xx queda
+pendiente. Tiene un reintento propio (2 s iniciales, backoff hasta 60 s),
+independiente del modo socket/rest_only y del polling de datos. Un refresh de
+configuración también reintenta la pendiente. Una API 200 la descarta; un
+401/403 seguido de renew rechazado cierra la sesión. Cerrar o reemplazar la
+sesión, cambiar el token o cambiar de servidor cancela esa confirmación.
+
+Las mutaciones de token e información del usuario comparten una generación y
+una cola en el proceso móvil. Login y renew solo confirman el guardado cuando
+ambas escrituras terminan en la misma generación/origen. Un logout invalida la
+sesión local inmediatamente: elimina los datos actuales y deja una limpieza
+ordenada después de las escrituras anteriores. Así una escritura nativa tardía
+no restaura el token ni borra un login posterior. Esto cubre el almacenamiento
+seguro de iOS, que puede intercalar operaciones nativas.
+
+Los warnings de handshake se muestrean por motivo/principal truncado: una
+muestra por 30 s y un contador agregado de rechazos adicionales. El mapa tiene
+un límite de 256 claves más una agrupación de exceso, sin expulsiones que
+permitan eludir el límite. Los agregados también se publican sin nuevas
+conexiones y al cerrar el proceso; nunca incluyen tokens ni secretos.
+
+## Límites conocidos fuera de este cambio
+
+- **Mantener una sola instancia del worker.** El journal es global pero los
+  sockets son locales a cada proceso. El claim de `revoke()` no usa CAS: con
+  dos instancias no se garantiza que todas reciban y apliquen el fan-out de
+  revocaciones. Este cambio no implementa coordinación entre workers.
+- **Cliente web.** `apps/web/src/providers/socket.ts` conserva las sesiones
+  ante `DEPENDENCY_UNAVAILABLE` y `SERVER_MISCONFIGURED`, pero actualmente
+  no reintenta la conexión ni activa fallback por esos códigos. No se cambia
+  ese provider aquí.
+- **Respuesta de renew perdida.** Si el servidor confirma la rotación y se
+  pierde la respuesta antes de guardar S2, S1 ya quedó revocada. Repetir el
+  mismo `Idempotency-Key` no recupera hoy el resultado: `authenticateRequest`
+  rechaza S1 antes de `withIdempotency`. La mitigación segura requiere un
+  diseño separado: clave persistida antes de enviar, coincidencia exacta de
+  S1 + clave + operación, recuperación del **mismo** resultado, ventana breve,
+  solo motivo RENEW y nueva validación de principal, épocas y tenant. No se
+  permite reutilizar S1 ni se implementa ese replay en este cambio.
