@@ -65,10 +65,18 @@ class ApiException implements Exception {
 class ApiService {
   // Mutable: el usuario puede cambiar de servidor desde el login
   // (ver `ServerConfig`). El valor inicial es el de compilación.
-  static String publicOrigin = const String.fromEnvironment(
+  static String _publicOrigin = const String.fromEnvironment(
     'CF_API_ORIGIN',
     defaultValue: 'https://control-fallas.dev',
   );
+  static final _serverChanges = StreamController<void>.broadcast(sync: true);
+  static Stream<void> get serverChanges => _serverChanges.stream;
+  static String get publicOrigin => _publicOrigin;
+  static set publicOrigin(String value) {
+    if (_publicOrigin == value) return;
+    _publicOrigin = value;
+    _serverChanges.add(null);
+  }
   static String get baseUrl => '$publicOrigin/api';
   // Todas las instancias comparten el mismo secure storage.
   static Future<SessionRenewResult>? _renewInFlight;

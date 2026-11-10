@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_flutter/services/api_service.dart';
@@ -10,7 +11,11 @@ class SignalApi extends ApiService {
   SessionValidationResult validation = SessionValidationResult.valid;
   SessionRenewResult renewal = SessionRenewResult.revoked;
   bool offline = false;
+  String? token = 'S1';
+  @override
+  Future<String?> getToken() async => token;
   int validations = 0, renewals = 0;
+  void Function()? onValidation;
   @override
   Future<Map<String, dynamic>> getRealtimeConfig() async => {
     'mode': 'rest_only',
@@ -20,6 +25,7 @@ class SignalApi extends ApiService {
   @override
   Future<SessionValidationResult> validateSession() async {
     validations++;
+    onValidation?.call();
     if (offline) throw const SocketException('offline');
     return validation;
   }
@@ -79,17 +85,21 @@ void main() {
       expect(api.renewals, 1);
     });
   }
-  test('API unavailable keeps authenticated polling session', () async {
-    api.offline = true;
-    await service.handleSessionSignal('LOGOUT');
-    expect(closures, isEmpty);
-    api.offline = false;
-    api.validation = SessionValidationResult.invalid;
-    await service.handleSessionSignal('LOGOUT');
-    expect(closures, [
-      'LOGOUT',
-    ], reason: 'transient failure must leave later confirmation enabled');
-  });
+  test(
+    'pending LOGOUT recovers after API returns without another socket signal',
+    () async {
+      api.offline = true;
+      await service.handleSessionSignal('LOGOUT');
+      api.offline = false;
+      api.validation = SessionValidationResult.invalid;
+      for (var i = 0; i < 3; i++) {
+        await service.refreshConfig();
+      }
+      expect(api.validations, 2);
+      expect(api.renewals, 1);
+      expect(closures, ['LOGOUT']);
+    },
+  );
   test('API 5xx or unavailable renewal never closes', () async {
     api.validation = SessionValidationResult.retryableFailure;
     await service.handleSessionSignal('AUTH_REQUIRED');
@@ -128,4 +138,91 @@ void main() {
       service.unregisterCacheClearer('broken');
     }
   });
+  Future<void> useFastRetryService() async {
+    await service.endSession();
+    service = RealtimeService.forTesting(
+      api: api,
+      confirmationRetryInitialDelay: const Duration(milliseconds: 20),
+      confirmationRetryMaxDelay: const Duration(milliseconds: 80),
+    );
+    service.setSessionRevokedHandler((reason) async {
+      closures.add(reason);
+    });
+    await service.startSession();
+  }
+
+  test(
+    'pending confirmation retries autonomously in rest_only until revoked',
+    () async {
+      await useFastRetryService();
+      api.offline = true;
+      await service.handleSessionSignal('LOGOUT');
+      final retried = Completer<void>();
+      api.onValidation = () {
+        if (!retried.isCompleted) retried.complete();
+      };
+      api.offline = false;
+      api.validation = SessionValidationResult.invalid;
+      await retried.future.timeout(const Duration(seconds: 1));
+      // Let the asynchronous renewal and closure finish after validation.
+      for (var i = 0; i < 20 && closures.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      expect(api.renewals, 1);
+      expect(closures, ['LOGOUT']);
+      final validations = api.validations;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(
+        api.validations,
+        validations,
+        reason: 'closure cancels the retry timer',
+      );
+    },
+  );
+
+  test(
+    'API 200 clears the pending signal and stops autonomous retries',
+    () async {
+      await useFastRetryService();
+      api.offline = true;
+      await service.handleSessionSignal('LOGOUT');
+      api.offline = false;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(api.validations, 2);
+      expect(api.renewals, 0);
+      expect(closures, isEmpty);
+    },
+  );
+
+  for (final change in ['logout', 'session', 'token', 'server']) {
+    test(
+      'pending confirmation is cancelled by $change without affecting a new session',
+      () async {
+        await useFastRetryService();
+        api.offline = true;
+        await service.handleSessionSignal('LOGOUT');
+        api.offline = false;
+        api.validation = SessionValidationResult.invalid;
+        final origin = ApiService.publicOrigin;
+        try {
+          switch (change) {
+            case 'logout':
+              await service.endSession();
+            case 'session':
+              await service.startSession();
+            case 'token':
+              api.token = 'S2';
+            case 'server':
+              ApiService.publicOrigin = 'http://127.0.0.1:49999';
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+          expect(api.validations, 1);
+          expect(api.renewals, 0);
+          expect(closures, isEmpty);
+        } finally {
+          ApiService.publicOrigin = origin;
+        }
+      },
+    );
+  }
 }

@@ -23,10 +23,34 @@ class _ScopeRegistration {
   String? canonicalScope;
 }
 
+class _PendingSessionConfirmation {
+  _PendingSessionConfirmation(
+    this.generation,
+    this.origin,
+    this.token,
+    this.reason,
+  );
+  final int generation;
+  final String origin;
+  final String token;
+  final String? reason;
+  int failures = 0;
+  Future<void>? inFlight;
+}
+
 class RealtimeService with WidgetsBindingObserver {
-  RealtimeService._() : _api = ApiService();
+  RealtimeService._()
+    : _api = ApiService(),
+      _confirmationRetryInitialDelay = const Duration(seconds: 2),
+      _confirmationRetryMaxDelay = const Duration(minutes: 1);
   @visibleForTesting
-  RealtimeService.forTesting({required ApiService api}) : _api = api;
+  RealtimeService.forTesting({
+    required ApiService api,
+    Duration confirmationRetryInitialDelay = const Duration(seconds: 2),
+    Duration confirmationRetryMaxDelay = const Duration(minutes: 1),
+  }) : _api = api,
+       _confirmationRetryInitialDelay = confirmationRetryInitialDelay,
+       _confirmationRetryMaxDelay = confirmationRetryMaxDelay;
   static final RealtimeService instance = RealtimeService._();
 
   static String origin = const String.fromEnvironment(
@@ -37,7 +61,11 @@ class RealtimeService with WidgetsBindingObserver {
   static const _watermarksKey = 'realtime_aggregate_watermarks_v1';
 
   final ApiService _api;
-  Future<void>? _sessionConfirmation;
+  final Duration _confirmationRetryInitialDelay;
+  final Duration _confirmationRetryMaxDelay;
+  _PendingSessionConfirmation? _pendingConfirmation;
+  Timer? _confirmationRetryTimer;
+  StreamSubscription<void>? _serverChanges;
   int _sessionGeneration = 0;
   final Map<String, QueryInvalidator> _invalidators = {};
   final Map<String, SensitiveCacheClearer> _cacheClearers = {};
@@ -125,16 +153,24 @@ class RealtimeService with WidgetsBindingObserver {
   }
 
   Future<void> startSession() async {
+    _cancelPendingConfirmation();
     _sessionGeneration++;
     _authenticated = true;
+    _serverChanges ??= ApiService.serverChanges.listen(
+      (_) => _cancelPendingConfirmation(),
+    );
     await refreshConfig();
     await _recoverJournal();
     await _api.registerOrRenewPushDevice();
   }
 
   Future<void> endSession() async {
+    _cancelPendingConfirmation();
     _sessionGeneration++;
     _authenticated = false;
+    final serverChanges = _serverChanges;
+    _serverChanges = null;
+    await serverChanges?.cancel();
     _configTimer?.cancel();
     _effectiveTimer?.cancel();
     _pollTimer?.cancel();
@@ -178,6 +214,11 @@ class RealtimeService with WidgetsBindingObserver {
   }
 
   Future<void> refreshConfig() async {
+    if (!_authenticated) return;
+    // Connectivity/config refresh also provides an immediate retry, even
+    // when mode remains rest_only and there will be no new socket signal.
+    final pending = _pendingConfirmation;
+    if (pending != null) await _trySessionConfirmation(pending);
     if (!_authenticated) return;
     final generation = _sessionGeneration;
     try {
@@ -409,39 +450,105 @@ class RealtimeService with WidgetsBindingObserver {
 
   /// Una señal de socket puede venir de S1 después de guardar S2. La API
   /// confirma siempre el token actual; el socket nunca decide un logout.
-  Future<void> handleSessionSignal([String? reason]) {
+  Future<void> handleSessionSignal([String? reason]) async {
     if (reason == 'RENEW') {
       debugPrint('[realtime] session.revoked RENEW descartado');
-      return Future<void>.value();
+      return;
     }
-    final pending = _sessionConfirmation;
-    if (pending != null) return pending;
-    final operation = _confirmSession(reason);
-    _sessionConfirmation = operation.whenComplete(() {
-      _sessionConfirmation = null;
-    });
-    return _sessionConfirmation!;
-  }
-
-  Future<void> _confirmSession(String? reason) async {
     if (!_authenticated) return;
     final generation = _sessionGeneration;
+    final origin = ApiService.publicOrigin;
+    final token = await _api.getToken();
+    if (!_authenticated ||
+        generation != _sessionGeneration ||
+        origin != ApiService.publicOrigin ||
+        token == null)
+      return;
+    var pending = _pendingConfirmation;
+    if (pending == null ||
+        pending.generation != generation ||
+        pending.origin != origin ||
+        pending.token != token) {
+      _cancelPendingConfirmation();
+      pending = _PendingSessionConfirmation(generation, origin, token, reason);
+      _pendingConfirmation = pending;
+    }
+    await _trySessionConfirmation(pending);
+  }
+
+  void _cancelPendingConfirmation([_PendingSessionConfirmation? pending]) {
+    if (pending != null && !identical(_pendingConfirmation, pending)) return;
+    _confirmationRetryTimer?.cancel();
+    _confirmationRetryTimer = null;
+    _pendingConfirmation = null;
+  }
+
+  bool _confirmationBelongsToSession(_PendingSessionConfirmation pending) =>
+      identical(_pendingConfirmation, pending) &&
+      _authenticated &&
+      pending.generation == _sessionGeneration &&
+      pending.origin == ApiService.publicOrigin;
+
+  Future<bool> _confirmationTokenIsCurrent(
+    _PendingSessionConfirmation pending,
+  ) async {
+    if (!_confirmationBelongsToSession(pending)) return false;
+    final token = await _api.getToken();
+    if (!_confirmationBelongsToSession(pending)) return false;
+    if (token != pending.token) {
+      _cancelPendingConfirmation(pending);
+      return false;
+    }
+    return true;
+  }
+
+  Future<void> _trySessionConfirmation(_PendingSessionConfirmation pending) {
+    final inFlight = pending.inFlight;
+    if (inFlight != null) return inFlight;
+    _confirmationRetryTimer?.cancel();
+    _confirmationRetryTimer = null;
+    final operation = _confirmSession(pending);
+    pending.inFlight = operation.whenComplete(() {
+      pending.inFlight = null;
+      if (!_confirmationBelongsToSession(pending)) return;
+      // Independent of the socket, REST polling and foreground state.
+      // A bounded exponential delay prevents busy retries while API is down.
+      final multiplier = 1 << (pending.failures > 5 ? 5 : pending.failures);
+      final delayMs =
+          _confirmationRetryInitialDelay.inMilliseconds * multiplier;
+      final cappedMs = delayMs > _confirmationRetryMaxDelay.inMilliseconds
+          ? _confirmationRetryMaxDelay.inMilliseconds
+          : delayMs;
+      pending.failures++;
+      _confirmationRetryTimer = Timer(Duration(milliseconds: cappedMs), () {
+        _confirmationRetryTimer = null;
+        unawaited(_trySessionConfirmation(pending));
+      });
+    });
+    return pending.inFlight!;
+  }
+
+  Future<void> _confirmSession(_PendingSessionConfirmation pending) async {
     try {
+      if (!await _confirmationTokenIsCurrent(pending)) return;
       final validation = await _api.validateSession().timeout(
         const Duration(seconds: 15),
       );
-      if (!_authenticated || generation != _sessionGeneration) return;
+      if (!await _confirmationTokenIsCurrent(pending)) return;
       if (validation == SessionValidationResult.valid) {
-        // Evento obsoleto o worker mal configurado: conserva la sesión y
-        // deja el reintento del socket al refresh periódico (evita un loop).
+        _cancelPendingConfirmation(pending);
         _fallBackToRestOnly();
         return;
       }
       if (validation == SessionValidationResult.invalid) {
-        final renewal = await _api.renewSession();
-        if (!_authenticated || generation != _sessionGeneration) return;
+        final renewal = await _api.renewSession().timeout(
+          const Duration(seconds: 15),
+        );
+        if (!_confirmationBelongsToSession(pending)) return;
         if (renewal == SessionRenewResult.revoked) {
+          if (!await _confirmationTokenIsCurrent(pending)) return;
           final code = _api.lastSessionRejectionCode;
+          final reason = pending.reason;
           final detailedReason = const {
             'LOGOUT',
             'PASSWORD_CHANGED',
@@ -460,16 +567,15 @@ class RealtimeService with WidgetsBindingObserver {
           return;
         }
         if (renewal == SessionRenewResult.renewed) {
+          _cancelPendingConfirmation(pending);
           await refreshConfig();
           return;
         }
       }
     } catch (_) {
-      // No hay veredicto del servidor: conserva credenciales y reintenta.
+      // Keep the signal pending until the API supplies an authoritative result.
     }
-    if (_authenticated && generation == _sessionGeneration) {
-      _fallBackToRestOnly();
-    }
+    if (_confirmationBelongsToSession(pending)) _fallBackToRestOnly();
   }
 
   Future<void> _closeConfirmedSession(String? reason) async {
