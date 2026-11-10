@@ -39,8 +39,17 @@ test('test-mode missing secret uses SERVER_MISCONFIGURED and warns about disable
     assert.match(stderr, /WARNING: falta CF_INTERNAL_EVENT_KEYS/);
     assert.match(stderr, /handshake rejected/);
     assert.ok(!stderr.includes('must-not-be-logged'));
+    for (let i = 0; i < 4; i++) {
+      const retry = io(`http://127.0.0.1:${port}`, { transports: ['websocket'], reconnection: false });
+      try {
+        const [error] = await once(retry, 'connect_error');
+        assert.equal(error.data.code, 'SERVER_MISCONFIGURED');
+      } finally { retry.close(); }
+    }
+    assert.equal((stderr.match(/handshake rejected/g) || []).length, 1, 'repeated handshakes must not flood warning logs');
   } finally {
     socket.close();
-    const exited = once(child, 'exit'); child.kill('SIGTERM'); await exited;
+    const exited = once(child, 'close'); child.kill('SIGTERM'); await exited;
   }
+  assert.match(stderr, /4 rechazos adicionales en los últimos 30 s/);
 });

@@ -12,6 +12,8 @@ const { Server } = require('socket.io');
 const { PrismaClient } = require('@prisma/client');
 const { decode } = require('next-auth/jwt');
 const { decryptPushToken, hasFcmCredentials, sendFcmDataOnly } = require('./fcm');
+const { createHandshakeRejectionLogger } = require('./handshake-logger');
+const handshakeRejections = createHandshakeRejectionLogger();
 
 const prisma = new PrismaClient();
 const port = Number(process.env.WS_PORT || 3002);
@@ -48,13 +50,7 @@ function hmac(timestamp, nonce, bodyHash, secret) { return createHmac('sha256', 
 function equal(a, b) { try { return timingSafeEqual(Buffer.from(a), Buffer.from(b)); } catch { return false; } }
 
 function rejectHandshake(next, code, context = {}, reason = code) {
-  // Never log the bearer, untrusted JWT claims or decoder/database messages.
-  console.warn('[realtime] handshake rejected', {
-    code, reason,
-    ...(context.kind ? { principalKind: context.kind } : {}),
-    ...(context.id ? { principalId: String(context.id).slice(0, 8) } : {}),
-    ...(context.sessionId ? { sessionId: String(context.sessionId).slice(0, 8) } : {}),
-  });
+  handshakeRejections.log(code, context, reason);
   return next(Object.assign(new Error(code), { data: { code } }));
 }
 
@@ -416,4 +412,4 @@ async function refreshBacklogMetrics() {
 async function tick(){ try { await prisma.$queryRaw`SELECT 1`; currentConfig=await prisma.realtimeConfig.upsert({where:{id:'default'},create:{id:'default',configVersion,mode:realtimeMode,effectiveAt:new Date(effectiveAt)},update:{}}); ready=true; await drainSocketQueue(); await revoke(); await revokeTenants(); const fcmBacklog=await prisma.eventDelivery.count({where:{sink:'FCM',status:{in:['PENDING','PROCESSING']}}}); if(fcmBacklog>0&&!hasFcmCredentials()) throw new Error('FCM_CREDENTIALS_MISSING'); await dispatchFcm(); await refreshBacklogMetrics(); await prisma.socketNonce.deleteMany({where:{expiresAt:{lt:new Date()}}}); } catch (error) { ready=false; console.error('realtime loop unavailable', error?.code || error?.message || 'UNKNOWN'); } }
 const tickTimer=setInterval(tick, 1000); tickTimer.unref(); tick();
 httpServer.listen(port,()=>console.log(`realtime worker listening on ${port}`));
-process.on('SIGTERM',async()=>{ clearInterval(tickTimer); io.close(); await prisma.$disconnect(); httpServer.close(()=>process.exit(0)); setTimeout(()=>process.exit(0),1_000).unref(); });
+process.on('SIGTERM',async()=>{ handshakeRejections.close(); clearInterval(tickTimer); io.close(); await prisma.$disconnect(); httpServer.close(()=>process.exit(0)); setTimeout(()=>process.exit(0),1_000).unref(); });
