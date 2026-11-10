@@ -285,4 +285,22 @@ void main() {
       }
     },
   );
+  test(
+    'a failed old renewal cannot report revocation for a newer queued account',
+    () async {
+      storage.holdInfo = true;
+      storage.failInfo = true;
+      final renewing = api.renewSession();
+      await storage.started.future;
+      storage.holdInfo = false;
+      final newToken = api.saveToken('S4');
+      final newInfo = api.saveUserInfo({'id': 'u4'});
+      storage.release.complete();
+      expect(await renewing, SessionRenewResult.retryableFailure);
+      await Future.wait([newToken, newInfo]);
+      expect(await api.getToken(), 'S4');
+      expect(await api.getUserInfo(), {'id': 'u4'});
+      expect(api.lastSessionRejectionIdentity, isNull);
+    },
+  );
 }

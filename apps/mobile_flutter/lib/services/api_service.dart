@@ -65,6 +65,8 @@ class ApiException implements Exception {
 
 /// Identity captured in memory; never persisted or logged.
 class _SessionStorageFailure implements Exception {
+  _SessionStorageFailure(this.identity);
+  final AuthSessionIdentity? identity;
   @override
   String toString() => 'No se pudo guardar la sesión en este dispositivo. Vuelve a iniciar sesión.';
 }
@@ -257,13 +259,16 @@ class ApiService {
         // The pair is a single commit. Never expose S3 with S1's account
         // metadata after either native write fails. Newer writes are still
         // queued behind this cleanup, so do not invalidate their generation.
+        AuthSessionIdentity? invalidatedIdentity;
         if (_sessionMutationIsCurrent(generation, origin)) {
           unawaited(cancelSessionRequests());
           _authGeneration++;
           _sessionCleared = true;
+          invalidatedIdentity = AuthSessionIdentity(_authGeneration, origin, null);
         }
-        await _deleteNativeSession();
-        throw _SessionStorageFailure();
+        try { await _deleteNativeSession(); }
+        catch (_) { /* Logical invalidation still prevents exposing a partial pair. */ }
+        throw _SessionStorageFailure(invalidatedIdentity);
       }
     });
   }
@@ -469,9 +474,11 @@ class ApiService {
       final committed = await _commitSession(token: session['accessToken'] as String,
         info: {...?info, ...session}, expectedGeneration: generation, origin: origin);
       return committed ? SessionRenewResult.renewed : SessionRenewResult.retryableFailure;
-    } on _SessionStorageFailure {
+    } on _SessionStorageFailure catch (error) {
+      final identity = error.identity;
+      if (identity == null || !isCurrentSessionIdentity(identity)) return SessionRenewResult.retryableFailure;
       _lastSessionRejectionCode = 'SESSION_STORAGE_FAILED';
-      _lastSessionRejectionIdentity = AuthSessionIdentity(_authGeneration, publicOrigin, null);
+      _lastSessionRejectionIdentity = identity;
       return SessionRenewResult.revoked;
     } catch (_) {
       return SessionRenewResult.retryableFailure;
