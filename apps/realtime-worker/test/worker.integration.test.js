@@ -19,8 +19,8 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const within = (promise, ms, label) => Promise.race([promise, sleep(ms).then(() => { throw new Error(label); })]);
 let nextConfigVersion = Math.floor(Date.now()/1000);
 
-async function token(user) {
-  return encode({ secret: authSecret, token: { id: user.id, sub: user.id, tenantId: user.tenantId, tenantAccessEpoch: 0, authEpoch: user.authEpoch, sessionId: `session-${user.id}`, jti: `session-${user.id}`, principalKind: 'USER' } });
+async function token(user, sessionId = `session-${user.id}`) {
+  return encode({ secret: authSecret, token: { id: user.id, sub: user.id, tenantId: user.tenantId, tenantAccessEpoch: 0, authEpoch: user.authEpoch, sessionId, jti: sessionId, principalKind: 'USER' } });
 }
 async function makeUser(tenant, suffix) {
   return prisma.usuario.create({ data: { tenantId: tenant.id, email: `${suffix}@example.test`, rut: `r-${suffix}`, rol: RolUsuario.ADMIN, nombre: suffix, telefono: '1', emailVerificado: true, accountState: 'ACTIVE' } });
@@ -171,4 +171,41 @@ test('expired processing leases recover and FIFO holds per destination and order
   const versions=[]; socket.on('domain.event',bytes=>versions.push(JSON.parse(Buffer.from(bytes)).aggregate.version)); await setConfig('socket',new Date());
   for(let i=0;i<40 && versions.length<2;i++) await sleep(100); assert.deepEqual(versions,[1,2]);
   const rows=await prisma.socketAcceptance.findMany({where:{eventId:{in:[first.envelope.eventId,second.envelope.eventId]}},orderBy:{receivedAt:'asc'}}); assert.deepEqual(rows.map(row=>row.status),['EMITTED','EMITTED']); assert.ok(rows[0].attempts>=2); socket.close();
+});
+
+
+test('RENEW drops S1 without a logout event, keeps S2 usable and records the disconnect', async () => {
+  const suffix = `${Date.now()}-renew-race`;
+  const tenant = await prisma.tenant.create({ data: { status: 'ACTIVE', slug: `ws-${suffix}`, nombre: 'Renew' } });
+  const user = await makeUser(tenant, suffix);
+  const s1 = `old-${user.id}`, s2 = `new-${user.id}`;
+  const oldSocket = await connect(await token(user, s1));
+  const freshSocket = await connect(await token(user, s2));
+  try {
+    const revocations = [];
+    oldSocket.on('session.revoked', (payload, ack) => { revocations.push(payload.reason); ack?.(); });
+    const disconnected = once(oldSocket, 'disconnect');
+    const row = await prisma.sessionRevocation.create({ data: {
+      sessionId: s1, principalKind: 'USER', principalId: user.id, tenantId: tenant.id, authEpoch: user.authEpoch, reason: 'RENEW',
+    } });
+    await within(disconnected, 4_000, 'old session was not disconnected');
+    assert.deepEqual(revocations, [], 'renewal must never instruct a client to log out');
+    assert.equal(freshSocket.connected, true);
+    assert.equal((await subscribe(freshSocket, { schemaVersion: 1, requestId: 's2', scopeType: 'tickets' })).accepted, true);
+    const received = once(freshSocket, 'domain.event');
+    await sendEnvelope(envelopeFor(tenant.id, `renew-${suffix}`, 1).envelope);
+    await within(received, 4_000, 'S2 is not usable');
+    let result;
+    for (let i = 0; i < 30 && !result; i++) {
+      result = await prisma.socketRevocationResult.findUnique({ where: { controlId_sessionId: { controlId: row.controlId, sessionId: s1 } } });
+      if (!result) await sleep(100);
+    }
+    assert.ok(result?.disconnectedAt);
+    assert.equal(result.ackedAt, null, 'no event was emitted, so no ack can be recorded');
+    const rejected = io(base, { transports: ['websocket'], auth: { token: await token(user, s1) }, reconnection: false });
+    try {
+      const [error] = await within(once(rejected, 'connect_error'), 3_000, 'S1 must remain revoked');
+      assert.equal(error.data.code, 'AUTH_REVOKED');
+    } finally { rejected.close(); }
+  } finally { oldSocket.close(); freshSocket.close(); }
 });
