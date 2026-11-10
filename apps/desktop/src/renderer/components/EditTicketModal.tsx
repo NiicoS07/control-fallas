@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, AlertCircle, Save, Plus, Trash2, AlertTriangle, Cpu, Edit3 } from 'lucide-react';
 import { invoke } from '../lib/ipc';
 import SelectEquipoMapModal from './SelectEquipoMapModal';
+import { describirErrorAccionTicket } from '../lib/ticketActionErrors';
 
 interface TipoFalla {
   id: number;
@@ -230,9 +231,9 @@ function EditTicketModal({ ticket, onClose, onSuccess, onCancel, laboratorioId, 
     try {
       await onCancel(ticket.id);
       onClose();
-    } catch (err) {
+    } catch (err: any) {
       console.error('Error al cancelar ticket:', err);
-      setError('Error al cancelar el ticket');
+      setError(describirErrorAccionTicket(err));
     } finally {
       setCancelling(false);
       setShowCancelConfirm(false);
@@ -286,7 +287,7 @@ function EditTicketModal({ ticket, onClose, onSuccess, onCancel, laboratorioId, 
       onClose();
     } catch (err: any) {
       console.error('Error al actualizar ticket:', err);
-      setError(err.message || 'Error al actualizar el ticket');
+      setError(describirErrorAccionTicket(err));
     } finally {
       setSubmitting(false);
     }

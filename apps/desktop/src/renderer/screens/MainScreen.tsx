@@ -14,6 +14,7 @@ import EditTicketModal from "../components/EditTicketModal";
 import { invoke } from "../lib/ipc";
 import { laboratorioIdDeSesion } from '../lib/desktopLaboratory';
 import { describirErrorLaboratorio } from "../lib/labDetailErrors";
+import { describirErrorAccionTicket } from "../lib/ticketActionErrors";
 import { LOGO_PADDING_DEFAULT, LOGO_RADIUS_PERCENT_DEFAULT, LOGO_SIZE_DESKTOP_DEFAULT, logoRadiusPx } from "@shared/branding";
 import {
   MapPin,
@@ -80,6 +81,8 @@ interface Ticket {
   createdAt?: string;
   updatedAt?: string;
   asignadoANombre?: string | null;
+  asignadoA?: string | null;
+  reportadoPor?: string | null;
   reaperturas?: number;
   itemsEquipo?: Array<{
     id: number;
@@ -344,7 +347,7 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
       });
     } catch (error: any) {
       console.error("[MainScreen] error al cargar tickets:", error);
-      setTicketsError(error.message || "No se pudieron cargar tus tickets");
+      setTicketsError(describirErrorAccionTicket(error));
     } finally {
       setLoadingTickets(false);
       setRefreshingTickets(false);
@@ -1449,6 +1452,7 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
           onClose={handleCloseTicketModal}
           onCancel={handleCancelTicket}
           onEdit={handleEditTicket}
+          credentialId={user.id}
           onMessageSent={handleMessageSent}
           openChat={shouldOpenChat}
           onChatOpened={() => {

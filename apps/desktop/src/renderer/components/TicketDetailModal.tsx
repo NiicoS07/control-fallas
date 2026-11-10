@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { X, Clock, Cpu, Users, MessageSquare, Edit3, XCircle, AlertTriangle, AlertCircle, Send, Check, CheckCheck, RotateCcw } from 'lucide-react';
 import { getRealtimeClient } from '../lib/realtime';
 import { invoke } from '../lib/ipc';
+import { describirErrorAccionTicket, puedeActuarEnTicket, puedeCancelarTicket } from '../lib/ticketActionErrors';
 
 interface Ticket {
   id: number;
@@ -17,6 +18,8 @@ interface Ticket {
   createdAt?: string;
   updatedAt?: string;
   asignadoANombre?: string | null;
+  asignadoA?: string | null;
+  reportadoPor?: string | null;
   reaperturas?: number;
   itemsEquipo?: Array<{
     id: number;
@@ -54,6 +57,7 @@ interface TicketDetailModalProps {
   onClose: () => void;
   onCancel?: (ticketId: number) => Promise<void>;
   onEdit?: (ticketId: number) => void;
+  credentialId: string;
   onMessageSent?: () => void; // Callback para actualizar el ticket después de enviar mensaje
   openChat?: boolean; // Nueva prop para abrir el chat automáticamente
   onChatOpened?: () => void; // Callback para limpiar notificaciones cuando se abre el chat
@@ -179,7 +183,7 @@ function formatRelativeTime(input?: string | number | Date | null) {
     : `En ${years} año${yearSuffix}`;
 }
 
-function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, openChat = false, onChatOpened }: TicketDetailModalProps) {
+function TicketDetailModal({ ticket, onClose, onCancel, onEdit, credentialId, onMessageSent, openChat = false, onChatOpened }: TicketDetailModalProps) {
   const [cancelling, setCancelling] = useState(false);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
@@ -240,6 +244,8 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, o
   // resetea el resultado de cada equipo, que es trabajo del soporte
   // asignado). Cancelar si sigue disponible: la API lo permite igual.
   const esSolicitud = localTicket.tipo?.toUpperCase() === 'SOLICITUD';
+  const actionAccess = puedeActuarEnTicket(localTicket, credentialId);
+  const cancelAccess = puedeCancelarTicket(localTicket, credentialId);
   const tipoMeta = getTicketTipoMeta(localTicket.tipo);
 
   // Combinar comentarios del servidor con mensajes optimistas pendientes
@@ -267,7 +273,7 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, o
       onClose();
     } catch (error: any) {
       console.error('Error al cancelar ticket:', error);
-      setCancelError(error.message || 'Error al cancelar el ticket');
+      setCancelError(describirErrorAccionTicket(error));
       setShowCancelConfirm(false);
     } finally {
       setCancelling(false);
@@ -320,7 +326,7 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, o
       }, 1000);
     } catch (error: any) {
       console.error('Error al reabrir ticket:', error);
-      setReopenError(error.message || 'Error al reabrir el ticket');
+      setReopenError(describirErrorAccionTicket(error));
       setShowReopenConfirm(false);
     } finally {
       setReopening(false);
@@ -573,7 +579,7 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, o
         }
       } catch (error: any) {
         console.error('Error al enviar mensaje:', error);
-        setErrorMensaje(error.message || 'Error al enviar el mensaje');
+        setErrorMensaje(describirErrorAccionTicket(error));
 
         // Remover mensaje optimista si falla
         setPendingComments(prev => prev.filter(c => c.id !== tempId));
@@ -1241,7 +1247,7 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, o
               {/* Botón Editar - RF017 - Solo disponible cuando el ticket está PENDIENTE (no ha sido tomado por soporte).
                   No se ofrece en una SOLICITUD: el formulario de edición asume la forma de una falla
                   (tipo de falla por equipo), que una solicitud no tiene. */}
-              {isPending && onEdit && !esSolicitud && (
+              {onEdit && !esSolicitud && actionAccess.allowed && (
                 <button
                   onClick={() => onEdit(localTicket.id)}
                   className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-sm font-semibold text-blue-700 transition hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
@@ -1250,9 +1256,12 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, o
                   Editar Ticket
                 </button>
               )}
+              {onEdit && !esSolicitud && !actionAccess.allowed && (
+                <p className="max-w-sm text-sm text-gray-600">{actionAccess.reason}</p>
+              )}
 
               {/* Botón Cancelar - RF016 */}
-              {isPending && onCancel && (
+              {isPending && onCancel && cancelAccess.allowed && (
                 <>
                   {!showCancelConfirm ? (
                     <button
@@ -1285,6 +1294,9 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, onMessageSent, o
                     </div>
                   )}
                 </>
+              )}
+              {isPending && onCancel && !cancelAccess.allowed && esSolicitud && (
+                <p className="max-w-sm text-sm text-gray-600">{cancelAccess.reason}</p>
               )}
 
               {/* Botón Reabrir - RF029. No se ofrece en una SOLICITUD cerrada: el
