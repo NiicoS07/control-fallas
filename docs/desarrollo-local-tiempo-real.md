@@ -81,6 +81,24 @@ frío y a la renovación compartida. Las pruebas observan los sockets TCP del
 peer de un HttpServer real: un handler HTTP retenido puede seguir contando en
 `connectionsInfo()` aunque el peer TCP ya haya enviado FIN.
 
+`HttpClient.close(force: true)` solo cancela las conexiones que ya existen y
+`Socket.startConnect` resuelve de forma asíncrona, así que una cancelación
+puede caer antes de que el socket nazca. Por eso cada petición es dueña de su
+`HttpClient` y el cierre se reintenta con retardos crecientes hasta que el
+transporte termina: así muere también esa conexión tardía. Y la liberación del
+scope tiene un plazo de seguridad de un segundo: pasado ese plazo el intento
+se da por liberado y se registra en debug, para que `endSession()` y el logout
+nunca queden esperando a una petición colgada.
+
+Un cierre confirmado se identifica con su propio token de ciclo de vida, no
+con la generación de sesión: el `endSession()` del cierre cancela las
+operaciones en vuelo (checkAuth, login, renovación) y el `catch` de cualquiera
+de ellas podía provocar otro `endSession()` que descartaba la decisión ya
+confirmada por la API, dejando la sesión «sin conexión» con un token muerto en
+vez del motivo real. Solo una sesión realmente nueva (`startSession`, es decir
+un login) o un cierre posterior reemplazan esa decisión, y las operaciones
+canceladas esperan al cierre en lugar de publicar un fallo transitorio encima.
+
 Un cierre confirmado conserva la identidad de autenticación (generación,
 origen y token) hasta el borrado condicionado y la publicación del aviso.
 Después de cada espera se comprueba esa identidad o el recibo de borrado:
@@ -91,8 +109,15 @@ Si falla una parte del guardado token + user_info, se invalida y limpia el
 par completo dentro de la cola antes de permitir nuevas escrituras. Nunca se
 mezcla el token de una cuenta con los metadatos de otra.
 
-### Dos límites operativos adicionales
+### Límites operativos adicionales
 
+- Los limpiadores de caché sensible reciben la comprobación de ciclo de vida
+  del cierre (`isCurrent`) y deben consultarla después de cada espera: un
+  limpiador que ya estaba ejecutándose terminaba después de que entrara otra
+  cuenta y borraba la caché nueva. Los dos limpiadores de la app (mapa y
+  tickets) la consultan antes de borrar; uno nuevo que la ignore volvería a
+  poder vaciar la caché de una sesión posterior, porque el borrado ocurre
+  dentro del propio limpiador y el servicio no puede impedirlo desde fuera.
 - Una operación nativa de almacenamiento que **nunca termina** mantiene
   bloqueada la cola y un login posterior puede seguir esperando. No se añade
   un deadline que salte la cola: el API del plugin no permite cancelar esa
