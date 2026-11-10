@@ -173,19 +173,31 @@ class ApiService {
     final generation = ++_authGeneration;
     return _withSessionStorageLock(() async {
       if (!_sessionMutationIsCurrent(generation, origin)) return false;
-      await _storage.write(key: 'auth_token', value: token);
-      if (!_sessionMutationIsCurrent(generation, origin)) {
+      try {
+        await _storage.write(key: 'auth_token', value: token);
+        if (!_sessionMutationIsCurrent(generation, origin)) {
+          await _deleteNativeSession();
+          return false;
+        }
+        await _storage.write(key: 'user_info', value: jsonEncode(info));
+        if (!_sessionMutationIsCurrent(generation, origin)) {
+          await _deleteNativeSession();
+          return false;
+        }
+        _sessionCleared = false;
+        _lastSessionRejectionCode = null;
+        return true;
+      } catch (_) {
+        // The pair is a single commit. Never expose S3 with S1's account
+        // metadata after either native write fails. Newer writes are still
+        // queued behind this cleanup, so do not invalidate their generation.
+        if (_sessionMutationIsCurrent(generation, origin)) {
+          _authGeneration++;
+          _sessionCleared = true;
+        }
         await _deleteNativeSession();
-        return false;
+        rethrow;
       }
-      await _storage.write(key: 'user_info', value: jsonEncode(info));
-      if (!_sessionMutationIsCurrent(generation, origin)) {
-        await _deleteNativeSession();
-        return false;
-      }
-      _sessionCleared = false;
-      _lastSessionRejectionCode = null;
-      return true;
     });
   }
 
