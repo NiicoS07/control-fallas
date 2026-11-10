@@ -48,7 +48,7 @@ void main() {
     api = SignalApi();
     service = RealtimeService.forTesting(api: api);
     closures = [];
-    service.setSessionRevokedHandler((reason) async {
+    service.setSessionRevokedHandler((reason, _) async {
       closures.add(reason);
     });
     await service.startSession();
@@ -145,7 +145,7 @@ void main() {
       confirmationRetryInitialDelay: const Duration(milliseconds: 20),
       confirmationRetryMaxDelay: const Duration(milliseconds: 80),
     );
-    service.setSessionRevokedHandler((reason) async {
+    service.setSessionRevokedHandler((reason, _) async {
       closures.add(reason);
     });
     await service.startSession();

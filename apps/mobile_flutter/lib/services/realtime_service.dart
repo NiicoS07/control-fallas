@@ -8,10 +8,19 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 
 import 'api_service.dart';
+import 'session_request_scope.dart';
 
 typedef QueryInvalidator =
     Future<void> Function(Set<String> queryKeys, bool dirtyAll);
-typedef SessionRevokedHandler = Future<void> Function(String? reason);
+
+class SessionClosureContext {
+  SessionClosureContext(this.identity, this.isSameLifecycle);
+  final AuthSessionIdentity identity;
+  final bool Function() isSameLifecycle;
+}
+
+typedef SessionRevokedHandler =
+    Future<void> Function(String? reason, SessionClosureContext closure);
 typedef SensitiveCacheClearer = Future<void> Function();
 
 class _ScopeRegistration {
@@ -28,9 +37,11 @@ class _PendingSessionConfirmation {
   final int generation;
   final String origin;
   String? token;
+  AuthSessionIdentity? authIdentity;
   final String? reason;
   int failures = 0;
   Future<void>? inFlight;
+  SessionRequestScope? transport;
 }
 
 class RealtimeService with WidgetsBindingObserver {
@@ -160,17 +171,24 @@ class RealtimeService with WidgetsBindingObserver {
   }
 
   Future<void> endSession() async {
+    final requestsReleased = ApiService.cancelSessionRequests();
+    final transport = _pendingConfirmation?.transport;
     _cancelPendingConfirmation();
-    _sessionGeneration++;
+    final endingGeneration = ++_sessionGeneration;
     _authenticated = false;
     final serverChanges = _serverChanges;
     _serverChanges = null;
-    await serverChanges?.cancel();
     _configTimer?.cancel();
     _effectiveTimer?.cancel();
     _pollTimer?.cancel();
     _disconnect();
-    await _clearSensitiveState();
+    await transport?.close();
+    await requestsReleased;
+    await serverChanges?.cancel();
+    await _clearSensitiveState(
+      isCurrent: () =>
+          endingGeneration == _sessionGeneration && !_authenticated,
+    );
   }
 
   @override
@@ -190,6 +208,7 @@ class RealtimeService with WidgetsBindingObserver {
   Future<void> _resume() async {
     if (!_authenticated) return;
     final generation = _sessionGeneration;
+    final identity = await _api.captureSessionIdentity();
     SessionRenewResult renewResult;
     try {
       renewResult = await _api.renewSession();
@@ -202,7 +221,10 @@ class RealtimeService with WidgetsBindingObserver {
       await _api.registerOrRenewPushDevice();
       await _recoverJournal();
     } else if (renewResult == SessionRenewResult.revoked) {
-      await _closeConfirmedSession(_api.lastSessionRejectionCode);
+      await closeConfirmedSession(
+        _api.lastSessionRejectionCode,
+        identity: _api.lastSessionRejectionIdentity ?? identity,
+      );
     } else {
       _fallBackToRestOnly();
     }
@@ -468,6 +490,8 @@ class RealtimeService with WidgetsBindingObserver {
     if (pending != null && !identical(_pendingConfirmation, pending)) return;
     _confirmationRetryTimer?.cancel();
     _confirmationRetryTimer = null;
+    final transport = _pendingConfirmation?.transport;
+    if (transport != null) unawaited(transport.close());
     _pendingConfirmation = null;
   }
 
@@ -481,12 +505,20 @@ class RealtimeService with WidgetsBindingObserver {
     _PendingSessionConfirmation pending,
   ) async {
     if (!_confirmationBelongsToSession(pending)) return false;
-    final token = await _api.getToken().timeout(const Duration(seconds: 5));
+    final identity = await _api.captureSessionIdentity().timeout(
+      const Duration(seconds: 5),
+    );
     if (!_confirmationBelongsToSession(pending)) return false;
-    if (token == null || (pending.token != null && token != pending.token)) {
+    final token = identity?.token;
+    if (identity == null ||
+        token == null ||
+        (pending.authIdentity != null &&
+            !_api.isCurrentSessionIdentity(pending.authIdentity!)) ||
+        (pending.token != null && token != pending.token)) {
       _cancelPendingConfirmation(pending);
       return false;
     }
+    pending.authIdentity ??= identity;
     pending.token = token;
     return true;
   }
@@ -496,7 +528,12 @@ class RealtimeService with WidgetsBindingObserver {
     if (inFlight != null) return inFlight;
     _confirmationRetryTimer?.cancel();
     _confirmationRetryTimer = null;
-    final operation = _confirmSession(pending);
+    final transport = SessionRequestScope();
+    pending.transport = transport;
+    final operation = ApiService.withSessionRequestScope(
+      transport,
+      () => _confirmSession(pending),
+    ).whenComplete(transport.close);
     pending.inFlight = operation.whenComplete(() {
       pending.inFlight = null;
       if (!_confirmationBelongsToSession(pending)) return;
@@ -535,7 +572,12 @@ class RealtimeService with WidgetsBindingObserver {
         );
         if (!_confirmationBelongsToSession(pending)) return;
         if (renewal == SessionRenewResult.revoked) {
-          if (!await _confirmationTokenIsCurrent(pending)) return;
+          final rejectionIdentity =
+              _api.lastSessionRejectionIdentity ?? pending.authIdentity;
+          if (rejectionIdentity == null ||
+              !_api.isCurrentSessionIdentity(rejectionIdentity)) {
+            return;
+          }
           final code = _api.lastSessionRejectionCode;
           final reason = pending.reason;
           final detailedReason = const {
@@ -546,12 +588,13 @@ class RealtimeService with WidgetsBindingObserver {
             'RESET',
             'TENANT_SUSPENDED',
           }.contains(reason);
-          await _closeConfirmedSession(
+          await closeConfirmedSession(
             code == 'TENANT_SUSPENDED'
                 ? code
                 : detailedReason
                 ? reason
                 : code ?? reason,
+            identity: rejectionIdentity,
           );
           return;
         }
@@ -567,11 +610,29 @@ class RealtimeService with WidgetsBindingObserver {
     if (_confirmationBelongsToSession(pending)) _fallBackToRestOnly();
   }
 
-  Future<void> _closeConfirmedSession(String? reason) async {
+  Future<void> closeConfirmedSession(
+    String? reason, {
+    AuthSessionIdentity? identity,
+  }) async {
+    final generation = _sessionGeneration;
+    identity ??= await _api.captureSessionIdentity();
+    if (identity == null ||
+        generation != _sessionGeneration ||
+        !_api.isCurrentSessionIdentity(identity)) {
+      return;
+    }
+    final endingGeneration = generation + 1;
+    bool sameLifecycle() =>
+        endingGeneration == _sessionGeneration && !_authenticated;
     try {
       await endSession();
     } finally {
-      await _sessionRevokedHandler?.call(reason);
+      if (sameLifecycle() && _api.isCurrentSessionIdentity(identity)) {
+        await _sessionRevokedHandler?.call(
+          reason,
+          SessionClosureContext(identity, sameLifecycle),
+        );
+      }
     }
   }
 
@@ -843,11 +904,14 @@ class RealtimeService with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _clearSensitiveState() async {
+  Future<void> _clearSensitiveState({bool Function()? isCurrent}) async {
     for (final clearer in _cacheClearers.values.toList()) {
+      if (isCurrent?.call() == false) return;
       await clearer();
     }
+    if (isCurrent?.call() == false) return;
     final prefs = await SharedPreferences.getInstance();
+    if (isCurrent?.call() == false) return;
     await prefs.remove('map_pisos_cache');
   }
 

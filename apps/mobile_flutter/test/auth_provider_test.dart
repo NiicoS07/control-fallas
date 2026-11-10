@@ -316,4 +316,16 @@ void main() {
       expect(auth.closureNotice, isNull);
     },
   );
+  test(
+    'recheck with credentials already cleared cannot keep the previous account authenticated',
+    () async {
+      final api = FakeApiService();
+      final auth = buildProvider(api);
+      expect(await auth.checkAuth(), isTrue);
+      api.token = null;
+      expect(await auth.checkAuth(), isFalse);
+      expect(auth.isAuthenticated, isFalse);
+      expect(auth.hasConnectionError, isFalse);
+    },
+  );
 }
