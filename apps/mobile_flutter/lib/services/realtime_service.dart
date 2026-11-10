@@ -71,6 +71,8 @@ class RealtimeService with WidgetsBindingObserver {
   final Duration _confirmationRetryMaxDelay;
   _PendingSessionConfirmation? _pendingConfirmation;
   Timer? _confirmationRetryTimer;
+  Object? _activeClosure;
+  Future<void>? _confirmedClosure;
   StreamSubscription<void>? _serverChanges;
   int _sessionGeneration = 0;
   final Map<String, QueryInvalidator> _invalidators = {};
@@ -103,6 +105,11 @@ class RealtimeService with WidgetsBindingObserver {
   void setSessionRevokedHandler(SessionRevokedHandler? handler) {
     _sessionRevokedHandler = handler;
   }
+
+  /// No nulo mientras un cierre ya confirmado por la API está publicando el
+  /// logout local. Las operaciones que ese cierre cancela lo esperan en vez de
+  /// tratar su cancelación como un fallo de red.
+  Future<void>? get sessionClosureInProgress => _confirmedClosure;
 
   void registerInvalidator(String id, QueryInvalidator invalidator) {
     _invalidators[id] = invalidator;
@@ -160,6 +167,9 @@ class RealtimeService with WidgetsBindingObserver {
 
   Future<void> startSession() async {
     _cancelPendingConfirmation();
+    // Una sesión realmente nueva es lo único que descarta la decisión de un
+    // cierre anterior (ver `closeConfirmedSession`).
+    _activeClosure = null;
     _sessionGeneration++;
     _authenticated = true;
     _serverChanges ??= ApiService.serverChanges.listen(
@@ -621,18 +631,35 @@ class RealtimeService with WidgetsBindingObserver {
         !_api.isCurrentSessionIdentity(identity)) {
       return;
     }
-    final endingGeneration = generation + 1;
+    // El endSession de abajo cancela las operaciones en vuelo, y el `catch`
+    // de cualquiera de ellas podía llamar a otro endSession y mover la
+    // generación. El ciclo de vida se identifica por eso con este token y no
+    // con la generación: una cancelación provocada por el propio cierre no
+    // puede descartar una decisión que la API ya confirmó. Solo una sesión
+    // realmente nueva (`startSession`) o un cierre posterior lo reemplazan.
+    final closure = Object();
+    _activeClosure = closure;
     bool sameLifecycle() =>
-        endingGeneration == _sessionGeneration && !_authenticated;
+        identical(_activeClosure, closure) && !_authenticated;
+    final publishing = Completer<void>();
+    _confirmedClosure = publishing.future;
     try {
-      await endSession();
-    } finally {
-      if (sameLifecycle() && _api.isCurrentSessionIdentity(identity)) {
-        await _sessionRevokedHandler?.call(
-          reason,
-          SessionClosureContext(identity, sameLifecycle),
-        );
+      try {
+        await endSession();
+      } finally {
+        if (sameLifecycle() && _api.isCurrentSessionIdentity(identity)) {
+          await _sessionRevokedHandler?.call(
+            reason,
+            SessionClosureContext(identity, sameLifecycle),
+          );
+        }
       }
+    } finally {
+      publishing.complete();
+      if (identical(_confirmedClosure, publishing.future)) {
+        _confirmedClosure = null;
+      }
+      if (identical(_activeClosure, closure)) _activeClosure = null;
     }
   }
 

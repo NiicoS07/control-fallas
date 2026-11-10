@@ -72,6 +72,18 @@ class AuthProvider with ChangeNotifier {
     }
   }
 
+  /// Una operación cancelada por un cierre ya confirmado no debe reaccionar
+  /// como ante un fallo transitorio: ese cierre publica el estado real y el
+  /// motivo que el usuario tiene que ver, y un segundo `endSession()` aquí
+  /// cambiaría el ciclo de vida y lo descartaría. `_sessionEpoch` solo avanza
+  /// cuando alguien publica un estado de sesión nuevo, así que distingue
+  /// «cancelada por el propio cierre» de una cancelación cualquiera (cambio de
+  /// servidor, otra cuenta) que sí debe seguir su camino.
+  Future<bool> _closureAlreadyPublished(int epoch) async {
+    await _realtime.sessionClosureInProgress;
+    return _sessionEpoch != epoch;
+  }
+
   Future<void> loadClosureNotice() async {
     _closureNotice = await SessionClosureNotice.load();
     notifyListeners();
@@ -148,6 +160,7 @@ class AuthProvider with ChangeNotifier {
   // Login
   Future<bool> login(String email, String password) async {
     final operation = ++_authOperation;
+    final epoch = _sessionEpoch;
     _isLoading = true;
     _error = null;
     notifyListeners();
@@ -177,7 +190,8 @@ class AuthProvider with ChangeNotifier {
       if (_disposed || operation != _authOperation) return false;
       // A failed storage commit leaves no coherent credentials. Clear the
       // old account from the UI too, rather than keeping a mixed session.
-      if (await _apiService.getToken() == null) {
+      if (await _apiService.getToken() == null &&
+          !await _closureAlreadyPublished(epoch)) {
         if (_disposed || operation != _authOperation) return false;
         _user = null;
         _sessionChecked = true;
@@ -250,6 +264,7 @@ class AuthProvider with ChangeNotifier {
   // en vez de pedir credenciales de nuevo.
   Future<bool> checkAuth() async {
     final operation = ++_authOperation;
+    final epoch = _sessionEpoch;
     bool current() => !_disposed && operation == _authOperation;
     try {
       _closureNotice = await SessionClosureNotice.load();
@@ -286,6 +301,7 @@ class AuthProvider with ChangeNotifier {
       }
 
       if (result == SessionValidationResult.retryableFailure) {
+        if (await _closureAlreadyPublished(epoch) || !current()) return false;
         await _realtime.endSession();
         if (!current()) return false;
         _sessionChecked = true;
@@ -307,6 +323,7 @@ class AuthProvider with ChangeNotifier {
       return true;
     } catch (e) {
       if (!current()) return false;
+      if (await _closureAlreadyPublished(epoch) || !current()) return false;
       // Sin red, timeout u otro fallo transitorio: se conserva el token
       // para reintentar, no se fuerza un nuevo login.
       await _realtime.endSession();
