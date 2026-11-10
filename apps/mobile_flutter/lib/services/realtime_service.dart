@@ -24,15 +24,10 @@ class _ScopeRegistration {
 }
 
 class _PendingSessionConfirmation {
-  _PendingSessionConfirmation(
-    this.generation,
-    this.origin,
-    this.token,
-    this.reason,
-  );
+  _PendingSessionConfirmation(this.generation, this.origin, this.reason);
   final int generation;
   final String origin;
-  final String token;
+  String? token;
   final String? reason;
   int failures = 0;
   Future<void>? inFlight;
@@ -458,19 +453,12 @@ class RealtimeService with WidgetsBindingObserver {
     if (!_authenticated) return;
     final generation = _sessionGeneration;
     final origin = ApiService.publicOrigin;
-    final token = await _api.getToken();
-    if (!_authenticated ||
-        generation != _sessionGeneration ||
-        origin != ApiService.publicOrigin ||
-        token == null)
-      return;
     var pending = _pendingConfirmation;
     if (pending == null ||
         pending.generation != generation ||
-        pending.origin != origin ||
-        pending.token != token) {
+        pending.origin != origin) {
       _cancelPendingConfirmation();
-      pending = _PendingSessionConfirmation(generation, origin, token, reason);
+      pending = _PendingSessionConfirmation(generation, origin, reason);
       _pendingConfirmation = pending;
     }
     await _trySessionConfirmation(pending);
@@ -493,12 +481,13 @@ class RealtimeService with WidgetsBindingObserver {
     _PendingSessionConfirmation pending,
   ) async {
     if (!_confirmationBelongsToSession(pending)) return false;
-    final token = await _api.getToken();
+    final token = await _api.getToken().timeout(const Duration(seconds: 5));
     if (!_confirmationBelongsToSession(pending)) return false;
-    if (token != pending.token) {
+    if (token == null || (pending.token != null && token != pending.token)) {
       _cancelPendingConfirmation(pending);
       return false;
     }
+    pending.token = token;
     return true;
   }
 

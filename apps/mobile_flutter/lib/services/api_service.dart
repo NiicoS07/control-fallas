@@ -75,6 +75,8 @@ class ApiService {
   static set publicOrigin(String value) {
     if (_publicOrigin == value) return;
     _publicOrigin = value;
+    _authGeneration++;
+    if (_sessionMutationsPending > 0) _sessionCleared = true;
     _serverChanges.add(null);
   }
   static String get baseUrl => '$publicOrigin/api';
@@ -83,6 +85,10 @@ class ApiService {
   Future<void> waitForSessionRenewal() async { await _renewInFlight; }
   static String? _lastSessionRejectionCode;
   String? get lastSessionRejectionCode => _lastSessionRejectionCode;
+  static int _authGeneration = 0;
+  static bool _sessionCleared = false;
+  static int _sessionMutationsPending = 0;
+  static Future<void>? _sessionStorageQueue;
   static Future<void> _pushQueue = Future<void>.value();
   final FlutterSecureStorage _storage = const FlutterSecureStorage();
   String? _realtimeEtag;
@@ -108,15 +114,79 @@ class ApiService {
     return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
   }
 
-  // Obtener token almacenado
-  Future<String?> getToken() async {
-    return await _storage.read(key: 'auth_token');
+  Future<T> _withSessionStorageLock<T>(Future<T> Function() action) {
+    _sessionMutationsPending++;
+    final previous = _sessionStorageQueue;
+    final operation = (previous == null ? action() : previous.then<T>((_) => action()))
+        .whenComplete(() { _sessionMutationsPending--; });
+    late final Future<void> barrier;
+    barrier = operation.then<void>((_) {}, onError: (_, __) {}).whenComplete(() {
+      if (identical(_sessionStorageQueue, barrier)) _sessionStorageQueue = null;
+    });
+    _sessionStorageQueue = barrier;
+    return operation;
   }
 
-  // Guardar token
-  Future<void> saveToken(String token) async {
+  bool _sessionMutationIsCurrent(int generation, String origin) =>
+      generation == _authGeneration && origin == publicOrigin;
+
+  Future<void> _deleteNativeSession() async {
+    try { await _storage.delete(key: 'auth_token'); }
+    finally { await _storage.delete(key: 'user_info'); }
+  }
+
+  // Reads never expose a native write belonging to an invalidated operation.
+  Future<String?> getToken() async {
+    if (_sessionCleared) return null;
+    final generation = _authGeneration;
+    final storageQueue = _sessionStorageQueue;
+    if (storageQueue != null) await storageQueue;
+    if (_sessionCleared || generation != _authGeneration) return null;
+    final token = await _storage.read(key: 'auth_token');
+    return !_sessionCleared && generation == _authGeneration ? token : null;
+  }
+
+  Future<void> saveToken(String token) {
+    final generation = ++_authGeneration;
+    final origin = publicOrigin;
     _lastSessionRejectionCode = null;
-    await _storage.write(key: 'auth_token', value: token);
+    return _withSessionStorageLock(() async {
+      if (!_sessionMutationIsCurrent(generation, origin)) return;
+      await _storage.write(key: 'auth_token', value: token);
+      if (!_sessionMutationIsCurrent(generation, origin)) {
+        // iOS may finish a native write AFTER a concurrent delete. Clean it
+        // inside the queue before a newer login can perform its own write.
+        await _deleteNativeSession();
+        return;
+      }
+      _sessionCleared = false;
+    });
+  }
+
+  Future<bool> _commitSession({
+    required String token,
+    required Map<String, dynamic> info,
+    required int expectedGeneration,
+    required String origin,
+  }) {
+    if (!_sessionMutationIsCurrent(expectedGeneration, origin)) return Future.value(false);
+    final generation = ++_authGeneration;
+    return _withSessionStorageLock(() async {
+      if (!_sessionMutationIsCurrent(generation, origin)) return false;
+      await _storage.write(key: 'auth_token', value: token);
+      if (!_sessionMutationIsCurrent(generation, origin)) {
+        await _deleteNativeSession();
+        return false;
+      }
+      await _storage.write(key: 'user_info', value: jsonEncode(info));
+      if (!_sessionMutationIsCurrent(generation, origin)) {
+        await _deleteNativeSession();
+        return false;
+      }
+      _sessionCleared = false;
+      _lastSessionRejectionCode = null;
+      return true;
+    });
   }
 
   Future<String> getInstallationId() async {
@@ -127,24 +197,41 @@ class ApiService {
     return created;
   }
 
-  // Guardar información del usuario
-  Future<void> saveUserInfo(Map<String, dynamic> user) async {
-    await _storage.write(key: 'user_info', value: jsonEncode(user));
+  Future<void> saveUserInfo(Map<String, dynamic> user) {
+    final generation = _authGeneration;
+    final origin = publicOrigin;
+    return _withSessionStorageLock(() async {
+      if (_sessionCleared || !_sessionMutationIsCurrent(generation, origin)) return;
+      await _storage.write(key: 'user_info', value: jsonEncode(user));
+      if (!_sessionMutationIsCurrent(generation, origin)) await _deleteNativeSession();
+    });
   }
 
-  // Obtener información del usuario guardada
   Future<Map<String, dynamic>?> getUserInfo() async {
+    if (_sessionCleared) return null;
+    final generation = _authGeneration;
+    final storageQueue = _sessionStorageQueue;
+    if (storageQueue != null) await storageQueue;
+    if (_sessionCleared || generation != _authGeneration) return null;
     final userJson = await _storage.read(key: 'user_info');
-    if (userJson != null) {
-      return jsonDecode(userJson);
-    }
-    return null;
+    if (_sessionCleared || generation != _authGeneration || userJson == null) return null;
+    return jsonDecode(userJson);
   }
 
-  // Eliminar token (logout)
-  Future<void> deleteToken() async {
-    await _storage.delete(key: 'auth_token');
-    await _storage.delete(key: 'user_info');
+  Future<void> deleteToken() {
+    _authGeneration++;
+    _sessionCleared = true;
+    // Do not wait for a stuck native write to finish before allowing local
+    // logout. Eager deletion clears current bytes; the queued fence waits
+    // for it and clears again after all older writes. Later logins cannot
+    // write until this fence finishes, so an old delete cannot erase them.
+    final deletion = _deleteNativeSession();
+    final fence = _withSessionStorageLock(() async {
+      try { await deletion; }
+      finally { await _deleteNativeSession(); }
+    });
+    unawaited(fence.catchError((Object _, StackTrace __) {}));
+    return deletion;
   }
 
   // Headers con autenticación
@@ -158,9 +245,11 @@ class ApiService {
 
   // Login
   Future<Map<String, dynamic>> login(String email, String password) async {
+    final generation = _authGeneration;
+    final origin = publicOrigin;
     try {
       final response = await http.post(
-        Uri.parse('$baseUrl/auth/custom-login'),
+        Uri.parse('$origin/api/auth/custom-login'),
         headers: {
           'Content-Type': 'application/json',
           'Idempotency-Key': _idempotencyKey(),
@@ -173,12 +262,9 @@ class ApiService {
         final data = envelope['data'] as Map<String, dynamic>;
         final session = data['session'] as Map<String, dynamic>;
 
-        if (session['accessToken'] != null) {
-          await saveToken(session['accessToken'] as String);
-        }
-
         final user = data['user'] as Map<String, dynamic>?;
-        await saveUserInfo({
+        final committed = await _commitSession(token: session['accessToken'] as String,
+          expectedGeneration: generation, origin: origin, info: {
           'id': session['principalId'],
           'email': user?['email'] ?? email,
           'nombre': user?['nombre'],
@@ -190,7 +276,7 @@ class ApiService {
           'sessionId': session['sessionId'],
           'expiresAt': session['expiresAt'],
         });
-
+        if (!committed) throw Exception('La sesión cambió durante el inicio de sesión');
         return data;
       } else {
         final errorData = jsonDecode(response.body);
@@ -271,6 +357,7 @@ class ApiService {
   }
 
   Future<SessionRenewResult> _renewSession() async {
+    final generation = _authGeneration;
     final origin = publicOrigin;
     try {
       final token = await getToken();
@@ -287,7 +374,7 @@ class ApiService {
       ).timeout(const Duration(seconds: 15));
       // Logout, login o cambio de servidor durante la petición: nunca
       // restaurar ni invalidar la sesión nueva con una respuesta vieja.
-      if (publicOrigin != origin || await getToken() != token) {
+      if (!_sessionMutationIsCurrent(generation, origin) || await getToken() != token) {
         return SessionRenewResult.retryableFailure;
       }
       if (response.statusCode == 401 || response.statusCode == 403) {
@@ -298,9 +385,9 @@ class ApiService {
       final decoded = jsonDecode(response.body) as Map<String, dynamic>;
       final data = decoded['data'] as Map<String, dynamic>;
       final session = data['session'] as Map<String, dynamic>;
-      await saveToken(session['accessToken'] as String);
-      await saveUserInfo({...?info, ...session});
-      return SessionRenewResult.renewed;
+      final committed = await _commitSession(token: session['accessToken'] as String,
+        info: {...?info, ...session}, expectedGeneration: generation, origin: origin);
+      return committed ? SessionRenewResult.renewed : SessionRenewResult.retryableFailure;
     } catch (_) {
       return SessionRenewResult.retryableFailure;
     }
