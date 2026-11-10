@@ -33,6 +33,7 @@ class _LoginScreenState extends State<LoginScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _shownRevocationNotice) return;
       final authProvider = Provider.of<AuthProvider>(context, listen: false);
+      authProvider.loadClosureNotice();
       if (authProvider.error != null) {
         _shownRevocationNotice = true;
         MessageHelper.showInfo(context, authProvider.error!);
@@ -150,7 +151,28 @@ class _LoginScreenState extends State<LoginScreen> {
                           textAlign: TextAlign.center,
                         ),
                       ],
-                      const SizedBox(height: 48),
+                      const SizedBox(height: 24),
+                      Consumer<AuthProvider>(builder: (context, auth, _) {
+                        final notice = auth.closureNotice;
+                        if (notice == null) return const SizedBox.shrink();
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 24),
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: palette.secondary,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.only(left: 16, top: 8, bottom: 8),
+                              child: Row(children: [
+                                Expanded(child: Text(notice.label(), style: textTheme.bodySmall?.copyWith(color: palette.foreground))),
+                                IconButton(tooltip: 'Descartar aviso', onPressed: auth.dismissClosureNotice, icon: const Icon(Icons.close, size: 18)),
+                              ]),
+                            ),
+                          ),
+                        );
+                      }),
+                      const SizedBox(height: 24),
                       TextFormField(
                         controller: _emailController,
                         keyboardType: TextInputType.emailAddress,

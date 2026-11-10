@@ -1,12 +1,17 @@
 import 'package:flutter/foundation.dart';
+
 import '../models/user_model.dart';
 import '../services/api_service.dart';
 import '../services/espacio_plano_service.dart';
 import '../services/realtime_service.dart';
+import '../services/session_closure_notice.dart';
 import 'branding_provider.dart';
 
 class AuthProvider with ChangeNotifier {
   final ApiService _apiService;
+  final RealtimeService _realtime;
+  SessionClosureNotice? _closureNotice;
+  SessionClosureNotice? get closureNotice => _closureNotice;
   // Ticket 8: opcional para no romper construcciones existentes de
   // AuthProvider() sin branding (tests, etc.) -- si es null, el fetch de
   // branding en login()/checkAuth() simplemente se omite.
@@ -38,21 +43,41 @@ class AuthProvider with ChangeNotifier {
   AuthProvider({
     BrandingProvider? brandingProvider,
     ApiService? apiService,
+    RealtimeService? realtimeService,
     Duration tokenReadTimeout = const Duration(seconds: 5),
     Duration sessionValidationTimeout = const Duration(seconds: 15),
   }) : _brandingProvider = brandingProvider,
        _apiService = apiService ?? ApiService(),
+       _realtime = realtimeService ?? RealtimeService.instance,
        _tokenReadTimeout = tokenReadTimeout,
        _sessionValidationTimeout = sessionValidationTimeout {
-    RealtimeService.instance.setSessionRevokedHandler((reason) async {
-      await _apiService.deleteToken();
-      _user = null;
-      _sessionChecked = true;
-      _connectionError = false;
-      _sessionEpoch++;
-      _error = reason == 'TENANT_SUSPENDED' ? 'Institución no disponible' : null;
-      notifyListeners();
-    });
+    _realtime.setSessionRevokedHandler(_closeAutomatically);
+  }
+
+  Future<void> loadClosureNotice() async {
+    _closureNotice = await SessionClosureNotice.load();
+    notifyListeners();
+  }
+
+  Future<void> dismissClosureNotice() async {
+    await SessionClosureNotice.clear();
+    _closureNotice = null;
+    notifyListeners();
+  }
+
+  Future<void> _closeAutomatically(String? reason) async {
+    try {
+      _closureNotice = await SessionClosureNotice.record(reason);
+    } catch (_) {
+      /* Un diagnóstico no debe impedir la revocación. */
+    }
+    await _apiService.deleteToken();
+    _user = null;
+    _sessionChecked = true;
+    _connectionError = false;
+    _sessionEpoch++;
+    _error = reason == 'TENANT_SUSPENDED' ? 'Institución no disponible' : null;
+    notifyListeners();
   }
 
   /// Descarga el branding público de la institución cuya sesión acaba de
@@ -74,7 +99,7 @@ class AuthProvider with ChangeNotifier {
 
   @override
   void dispose() {
-    RealtimeService.instance.setSessionRevokedHandler(null);
+    _realtime.setSessionRevokedHandler(null);
     super.dispose();
   }
 
@@ -90,8 +115,9 @@ class AuthProvider with ChangeNotifier {
       // Obtener información del usuario
       final userResponse = await _apiService.getCurrentUser();
       _user = User.fromJson(userResponse);
-      await RealtimeService.instance.startSession();
+      await _realtime.startSession();
       await _refreshBrandingSilently();
+      await dismissClosureNotice();
       _sessionChecked = true;
       _connectionError = false;
       _sessionEpoch++;
@@ -111,22 +137,37 @@ class AuthProvider with ChangeNotifier {
   Future<void> logout() async {
     try {
       try {
-        await _apiService.revokePushDevice();
-        await _apiService.logoutRemote();
+        await _apiService.waitForSessionRenewal().timeout(
+          const Duration(seconds: 16),
+        );
       } catch (_) {
-        // Offline logout converge por lease expiry; siempre se limpia la sesión local.
+        /* El cierre local no depende del servidor. */
+      }
+      try {
+        await _apiService.revokePushDevice().timeout(
+          const Duration(seconds: 5),
+        );
+      } catch (_) {
+        /* Aun si falla push, intentar revocar la sesión. */
+      }
+      try {
+        await _apiService.logoutRemote().timeout(const Duration(seconds: 5));
+      } catch (_) {
+        /* Sin red, siempre se limpia la sesión local. */
       }
     } finally {
-      await RealtimeService.instance.endSession();
-      await _apiService.deleteToken();
-      // Los planos cacheados son de la sesión que se cierra: quien entre
-      // después puede no tener permiso para verlos.
-      EspacioPlanoService.instance.limpiar();
-      _user = null;
-      _sessionChecked = true;
-      _connectionError = false;
-      _sessionEpoch++;
-      notifyListeners();
+      try {
+        await _realtime.endSession();
+      } finally {
+        await _apiService.deleteToken();
+        await dismissClosureNotice();
+        EspacioPlanoService.instance.limpiar();
+        _user = null;
+        _sessionChecked = true;
+        _connectionError = false;
+        _sessionEpoch++;
+        notifyListeners();
+      }
     }
   }
 
@@ -137,6 +178,7 @@ class AuthProvider with ChangeNotifier {
   // en vez de pedir credenciales de nuevo.
   Future<bool> checkAuth() async {
     try {
+      _closureNotice = await SessionClosureNotice.load();
       final token = await _apiService.getToken().timeout(_tokenReadTimeout);
       if (token == null) {
         _sessionChecked = true;
@@ -145,21 +187,29 @@ class AuthProvider with ChangeNotifier {
         return false;
       }
 
-      final result = await _apiService
-          .validateSession()
-          .timeout(_sessionValidationTimeout);
+      var result = await _apiService.validateSession().timeout(
+        _sessionValidationTimeout,
+      );
 
       if (result == SessionValidationResult.invalid) {
-        await RealtimeService.instance.endSession();
-        await _apiService.deleteToken();
-        _sessionChecked = true;
-        _connectionError = false;
-        notifyListeners();
-        return false;
+        final renewal = await _apiService.renewSession().timeout(
+          _sessionValidationTimeout,
+        );
+        if (renewal == SessionRenewResult.revoked) {
+          try {
+            await _realtime.endSession();
+          } finally {
+            await _closeAutomatically(_apiService.lastSessionRejectionCode);
+          }
+          return false;
+        }
+        result = renewal == SessionRenewResult.renewed
+            ? SessionValidationResult.valid
+            : SessionValidationResult.retryableFailure;
       }
 
       if (result == SessionValidationResult.retryableFailure) {
-        await RealtimeService.instance.endSession();
+        await _realtime.endSession();
         _sessionChecked = true;
         _connectionError = true;
         notifyListeners();
@@ -168,7 +218,7 @@ class AuthProvider with ChangeNotifier {
 
       final userResponse = await _apiService.getCurrentUser();
       _user = User.fromJson(userResponse);
-      await RealtimeService.instance.startSession();
+      await _realtime.startSession();
       await _refreshBrandingSilently();
       _sessionChecked = true;
       _connectionError = false;
@@ -178,7 +228,7 @@ class AuthProvider with ChangeNotifier {
     } catch (e) {
       // Sin red, timeout u otro fallo transitorio: se conserva el token
       // para reintentar, no se fuerza un nuevo login.
-      await RealtimeService.instance.endSession();
+      await _realtime.endSession();
       _sessionChecked = true;
       _connectionError = true;
       notifyListeners();
