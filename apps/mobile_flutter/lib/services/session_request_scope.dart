@@ -1,13 +1,98 @@
 import 'dart:async';
+import 'dart:io' show HttpClient;
+
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart' show IOClient;
 
 class _ActiveSessionRequest {
-  final http.Client client = http.Client();
+  // El transporte es propio (no el `http.Client()` por defecto) para poder
+  // volver a cerrarlo: ver `closeTransport`.
+  _ActiveSessionRequest() : _httpClient = HttpClient() {
+    client = IOClient(_httpClient);
+  }
+
+  // Reintentos del cierre, en milisegundos, hasta que el transporte termina.
+  static const _recloseDelays = <int>[10, 25, 50, 100, 200, 400, 800, 1600];
+
+  final HttpClient _httpClient;
+  late final http.Client client;
   final aborted = Completer<http.Response>();
   final released = Completer<void>();
+  late final Future<void> _transport;
+  bool _settled = false;
+  int _recloseAttempt = 0;
+  Timer? _reclose;
+
+  Future<http.Response> start(
+    String method,
+    Uri uri,
+    Map<String, String> headers,
+    String? body,
+  ) {
+    final response = method == 'GET'
+        ? client.get(uri, headers: headers)
+        : client.post(uri, headers: headers, body: body);
+    // El transporte real se observa aquí, no solo el Future que espera la
+    // respuesta: el llamador puede abandonarla por la cancelación.
+    _transport = response.then<void>(
+      (_) => _settle(),
+      onError: (_, __) => _settle(),
+    );
+    return response;
+  }
+
   void abort(Object error) {
-    client.close();
+    closeTransport();
     if (!aborted.isCompleted) aborted.completeError(error);
+  }
+
+  /// `HttpClient.close(force: true)` solo cancela las conexiones que ya
+  /// existen, y `Socket.startConnect` resuelve de forma asíncrona: una
+  /// cancelación puede caer antes de que el socket nazca, y entonces nadie lo
+  /// cierra y la respuesta queda pendiente para siempre. Reintentar el cierre
+  /// hasta que el transporte termina mata también a esa conexión tardía, así
+  /// no se fugan sockets ni clientes.
+  void closeTransport() {
+    _reclose?.cancel();
+    _reclose = null;
+    client.close();
+    if (_settled || _recloseAttempt >= _recloseDelays.length) return;
+    _httpClient.close(force: true);
+    final delay = Duration(milliseconds: _recloseDelays[_recloseAttempt++]);
+    _reclose = Timer(delay, closeTransport);
+  }
+
+  /// Espera a que el transporte termine, pero con un plazo acotado: liberar el
+  /// scope no puede depender de una petición colgada porque `logout()` y
+  /// `endSession()` esperan aquí.
+  Future<void> awaitTransport(Duration limit) async {
+    if (_settled) return;
+    final expired = Completer<void>();
+    final timer = Timer(limit, () {
+      if (!expired.isCompleted) expired.complete();
+    });
+    final finished = await Future.any([
+      _transport.then((_) => true),
+      expired.future.then((_) => false),
+    ]);
+    timer.cancel();
+    if (!finished) {
+      debugPrint(
+        '[session] transporte cancelado sin cerrar en ${limit.inMilliseconds} ms: '
+        'scope liberado igualmente',
+      );
+    }
+  }
+
+  void release() {
+    if (!released.isCompleted) released.complete();
+  }
+
+  void _settle() {
+    _settled = true;
+    _reclose?.cancel();
+    _reclose = null;
   }
 }
 
@@ -16,6 +101,8 @@ class _ActiveSessionRequest {
 class SessionRequestScope {
   SessionRequestScope({this.timeout = const Duration(seconds: 15)});
   final Duration timeout;
+  // Plazo de seguridad para dar por liberada una petición ya cancelada.
+  static const _cancelledTransportLimit = Duration(seconds: 1);
   final Set<_ActiveSessionRequest> _active = {};
   bool _closed = false;
 
@@ -28,9 +115,7 @@ class SessionRequestScope {
     if (_closed) throw http.ClientException('Session request cancelled');
     final request = _ActiveSessionRequest();
     _active.add(request);
-    final response = method == 'GET'
-        ? request.client.get(uri, headers: headers)
-        : request.client.post(uri, headers: headers, body: body);
+    final response = request.start(method, uri, headers, body);
     final deadline = Timer(
       timeout,
       () => request.abort(TimeoutException('Session request timeout', timeout)),
@@ -39,12 +124,10 @@ class SessionRequestScope {
       return await Future.any([response, request.aborted.future]);
     } finally {
       deadline.cancel();
-      request.client.close();
-      // Await the actual transport completion before releasing the scope or
-      // letting a retry start. The response future is observed on both paths.
-      await response.then<void>((_) {}, onError: (_, __) {});
+      request.closeTransport();
+      await request.awaitTransport(_cancelledTransportLimit);
       _active.remove(request);
-      request.released.complete();
+      request.release();
     }
   }
 
