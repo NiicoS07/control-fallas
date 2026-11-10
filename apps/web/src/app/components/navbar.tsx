@@ -26,6 +26,7 @@ import {
   FileText,
   CalendarClock,
   CalendarPlus,
+  ListChecks,
   type LucideIcon,
 } from "lucide-react";
 import { useTheme } from "@/contexts/ThemeContext";
@@ -121,8 +122,11 @@ const NAV_ENTRADAS: NavEntrada[] = [
           { href: "/admin/laboratorios", label: "Laboratorios por piso", icon: LayoutGrid },
           { href: "/admin/equipos", label: "Gestión de equipos", icon: Computer },
         ] },
-        { titulo: "Sistema", enlaces: [
+        { titulo: "Catálogos", enlaces: [
+          { href: "/admin/tipos-falla", label: "Tipos de falla", icon: ListChecks },
           { href: "/admin/categorias-mantencion", label: "Categorías de mantención", icon: Tags },
+        ] },
+        { titulo: "Sistema", enlaces: [
           { href: "/admin/auditoria", label: "Auditoría", icon: ScrollText },
         ] },
       ],
