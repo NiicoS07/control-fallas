@@ -209,3 +209,26 @@ test('RENEW drops S1 without a logout event, keeps S2 usable and records the dis
     } finally { rejected.close(); }
   } finally { oldSocket.close(); freshSocket.close(); }
 });
+
+test('principal PASSWORD_CHANGED still revokes all sessions and records acknowledgements', async () => {
+  const suffix = `${Date.now()}-password`;
+  const tenant = await prisma.tenant.create({ data: { status: 'ACTIVE', slug: `ws-${suffix}`, nombre: 'Password' } });
+  const user = await makeUser(tenant, suffix);
+  const sockets = await Promise.all(['one', 'two'].map(id => token(user, `${id}-${user.id}`).then(connect)));
+  try {
+    const reasons = [];
+    for (const socket of sockets) socket.on('session.revoked', (frame, ack) => { reasons.push(frame.reason); ack(); });
+    const disconnected = sockets.map(socket => once(socket, 'disconnect'));
+    await prisma.usuario.update({ where: { id: user.id }, data: { authEpoch: { increment: 1 } } });
+    const row = await prisma.principalRevocation.create({ data: { tenantId: tenant.id, principalKind: 'USER', principalId: user.id, authEpoch: user.authEpoch + 1, reason: 'PASSWORD_CHANGED' } });
+    await within(Promise.all(disconnected), 5_000, 'password change must disconnect every session');
+    assert.deepEqual(reasons, ['PASSWORD_CHANGED', 'PASSWORD_CHANGED']);
+    let results = [];
+    for (let i = 0; i < 30; i++) {
+      results = await prisma.socketRevocationResult.findMany({ where: { controlId: row.controlId } });
+      if (results.length === 2) break;
+      await sleep(100);
+    }
+    assert.equal(results.length, 2); assert.ok(results.every(row => row.ackedAt && row.disconnectedAt));
+  } finally { for (const socket of sockets) socket.close(); }
+});
