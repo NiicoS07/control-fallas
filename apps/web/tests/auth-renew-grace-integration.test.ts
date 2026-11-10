@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createServer } from 'node:net';
+import { io, type Socket } from 'socket.io-client';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { config as loadEnv } from 'dotenv';
@@ -708,6 +712,74 @@ test('rate limit de renew es por IP+principal: un USER con varios dispositivos e
     const responseB = await renewRoute(renewRequest(tokenB, ipB));
     assert.equal(responseB.status, 200, 'otro dispositivo del mismo usuario en otra red no debe verse afectado');
   } finally {
+    await prisma.idempotencyRecord.deleteMany({ where: { principalId: user.id } });
+    await prisma.sessionRevocation.deleteMany({ where: { principalId: user.id } });
+    await prisma.authRateLimit.deleteMany({ where: { routeId: 'auth.renew' } });
+    await prisma.auditLog.deleteMany({ where: { tenantId: tenant.id } });
+    await prisma.usuario.delete({ where: { id: user.id } });
+    await prisma.tenant.delete({ where: { id: tenant.id } });
+  }
+});
+
+
+test('real renew route rotates S1 to S2 while a real worker/socket drops S1 without logging out the client', async () => {
+  const probe = createServer();
+  await new Promise<void>(resolve => probe.listen(0, '127.0.0.1', resolve));
+  const port = (probe.address() as { port: number }).port;
+  await new Promise<void>(resolve => probe.close(() => resolve()));
+  const suffix = randomUUID();
+  const tenant = await prisma.tenant.create({ data: { status: 'ACTIVE', slug: `renew-socket-${suffix}`, nombre: 'Renew race' } });
+  const user = await prisma.usuario.create({ data: {
+    tenantId: tenant.id, email: `${suffix}@example.test`, nombre: 'Renew', rut: suffix,
+    telefono: '0', rol: RolUsuario.SOPORTE_TECNICO, accountState: 'ACTIVE', emailVerificado: true,
+  } });
+  const worker = spawn(process.execPath, ['src/index.js'], {
+    cwd: path.resolve(testDir, '../../realtime-worker'),
+    env: { ...process.env, WS_PORT: String(port), CF_INTERNAL_EVENT_KEYS: `test:${randomUUID()}` }, stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let diagnostics = '';
+  worker.stderr.on('data', chunk => { diagnostics += chunk; });
+  const sockets: Socket[] = [];
+  const base = `http://127.0.0.1:${port}`;
+  const connect = async (accessToken: string) => {
+    const socket = io(base, { transports: ['websocket'], reconnection: false, auth: { token: accessToken } });
+    sockets.push(socket);
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('socket connect timeout')), 5000);
+      socket.once('connect', () => { clearTimeout(timer); resolve(); });
+      socket.once('connect_error', error => { clearTimeout(timer); reject(error); });
+    });
+    return socket;
+  };
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`worker startup timeout: ${diagnostics}`)), 5000);
+      worker.stdout.on('data', chunk => { if (String(chunk).includes('listening')) { clearTimeout(timer); resolve(); } });
+    });
+    const s1 = await issueAccessSession({ kind: 'USER', id: user.id, tenantId: tenant.id,
+      tenantAccessEpoch: tenant.accessEpoch, role: user.rol, authEpoch: user.authEpoch, email: user.email });
+    const old = await connect(s1.accessToken);
+    const revoked: string[] = [];
+    old.on('session.revoked', (frame, ack) => { revoked.push(frame.reason); ack?.(); });
+    const disconnected = new Promise<void>(resolve => old.once('disconnect', () => resolve()));
+    const response = await renewRoute(renewRequest(s1.accessToken));
+    assert.equal(response.status, 200);
+    const s2 = (await response.json()).data.session;
+    assert.notEqual(s1.sessionId, s2.sessionId);
+    const fresh = await connect(s2.accessToken);
+    await Promise.race([disconnected, new Promise((_, reject) => setTimeout(() => reject(new Error('S1 not dropped')), 5000))]);
+    assert.deepEqual(revoked, [], 'the renewing client must not receive a logout instruction');
+    assert.equal(fresh.connected, true);
+    const ack: any = await new Promise(resolve => fresh.emit('scope.subscribe', { schemaVersion: 1, requestId: suffix, scopeType: 'tickets' }, resolve));
+    assert.equal(ack.accepted, true, 'S2 socket must remain usable');
+    const row = await prisma.sessionRevocation.findUniqueOrThrow({ where: { sessionId: s1.sessionId } });
+    assert.equal(row.reason, 'RENEW');
+    // The old token remains revoked at the API despite the absent socket event.
+    assert.equal((await renewRoute(renewRequest(s1.accessToken))).status, 401);
+  } finally {
+    for (const socket of sockets) socket.close();
+    if (worker.exitCode === null) { const exited = once(worker, 'exit'); worker.kill('SIGTERM'); await exited; }
+    await prisma.socketRevocationResult.deleteMany({ where: { controlId: { in: (await prisma.sessionRevocation.findMany({ where: { principalId: user.id }, select: { controlId: true } })).map(r => r.controlId) } } });
     await prisma.idempotencyRecord.deleteMany({ where: { principalId: user.id } });
     await prisma.sessionRevocation.deleteMany({ where: { principalId: user.id } });
     await prisma.authRateLimit.deleteMany({ where: { routeId: 'auth.renew' } });
