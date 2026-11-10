@@ -24,7 +24,9 @@ class _ScopeRegistration {
 }
 
 class RealtimeService with WidgetsBindingObserver {
-  RealtimeService._();
+  RealtimeService._() : _api = ApiService();
+  @visibleForTesting
+  RealtimeService.forTesting({required ApiService api}) : _api = api;
   static final RealtimeService instance = RealtimeService._();
 
   static String origin = const String.fromEnvironment(
@@ -34,7 +36,9 @@ class RealtimeService with WidgetsBindingObserver {
   static const _journalPrefix = 'realtime_event_journal_v1:';
   static const _watermarksKey = 'realtime_aggregate_watermarks_v1';
 
-  final ApiService _api = ApiService();
+  final ApiService _api;
+  Future<void>? _sessionConfirmation;
+  int _sessionGeneration = 0;
   final Map<String, QueryInvalidator> _invalidators = {};
   final Map<String, SensitiveCacheClearer> _cacheClearers = {};
   final Map<String, String> _scopeOwners = {};
@@ -121,6 +125,7 @@ class RealtimeService with WidgetsBindingObserver {
   }
 
   Future<void> startSession() async {
+    _sessionGeneration++;
     _authenticated = true;
     await refreshConfig();
     await _recoverJournal();
@@ -128,6 +133,7 @@ class RealtimeService with WidgetsBindingObserver {
   }
 
   Future<void> endSession() async {
+    _sessionGeneration++;
     _authenticated = false;
     _configTimer?.cancel();
     _effectiveTimer?.cancel();
@@ -152,28 +158,31 @@ class RealtimeService with WidgetsBindingObserver {
 
   Future<void> _resume() async {
     if (!_authenticated) return;
+    final generation = _sessionGeneration;
     SessionRenewResult renewResult;
     try {
       renewResult = await _api.renewSession();
     } catch (_) {
       renewResult = SessionRenewResult.retryableFailure;
     }
+    if (!_authenticated || generation != _sessionGeneration) return;
     if (renewResult == SessionRenewResult.renewed) {
       await refreshConfig();
       await _api.registerOrRenewPushDevice();
       await _recoverJournal();
     } else if (renewResult == SessionRenewResult.revoked) {
-      await _handleSessionRevoked();
+      await _closeConfirmedSession(_api.lastSessionRejectionCode);
     } else {
-      _mode = 'rest_only';
-      _startRestPolling();
+      _fallBackToRestOnly();
     }
   }
 
   Future<void> refreshConfig() async {
     if (!_authenticated) return;
+    final generation = _sessionGeneration;
     try {
       final config = await _api.getRealtimeConfig();
+      if (!_authenticated || generation != _sessionGeneration) return;
       if (config['_notModified'] != true) {
         final serverTime = DateTime.tryParse('${config['serverTime'] ?? ''}');
         if (serverTime != null) {
@@ -204,6 +213,7 @@ class RealtimeService with WidgetsBindingObserver {
     } catch (_) {
       _mode = 'rest_only';
     }
+    if (!_authenticated || generation != _sessionGeneration) return;
     _configTimer?.cancel();
     _configTimer = Timer(const Duration(seconds: 60), refreshConfig);
     if (_mode == 'socket' && _foreground) {
@@ -216,6 +226,8 @@ class RealtimeService with WidgetsBindingObserver {
 
   Future<void> _connect() async {
     _pollTimer?.cancel();
+    final installationId = await _api.getInstallationId();
+    await _api.waitForSessionRenewal();
     final token = await _api.getToken();
     if (token == null || !_foreground || !_authenticated) return;
     _disconnect();
@@ -244,7 +256,7 @@ class RealtimeService with WidgetsBindingObserver {
             'clientKind': 'flutter',
             'clientVersion': '1.0.0',
             'contractVersion': 1,
-            'installationId': await _api.getInstallationId(),
+            'installationId': installationId,
           })
           .build(),
     );
@@ -260,25 +272,31 @@ class RealtimeService with WidgetsBindingObserver {
       Map? data;
       if (payload is List && payload.isNotEmpty) {
         if (payload.last is Function) {
-          (payload.last as Function).call({'schemaVersion': 1, 'received': true});
+          (payload.last as Function).call({
+            'schemaVersion': 1,
+            'received': true,
+          });
         }
         if (payload.first is Map) data = payload.first as Map;
       } else if (payload is Map) {
         data = payload;
       }
-      unawaited(_handleSessionRevoked(data?['reason'] as String?));
+      unawaited(handleSessionSignal(data?['reason'] as String?));
     });
     socket.on('realtime.config.changed', (_) => unawaited(refreshConfig()));
     socket.onConnectError((error) {
       if (_isAuthReject(error)) {
-        unawaited(_handleSessionRevoked());
+        unawaited(handleSessionSignal(error.toString()));
       } else {
         _fallBackToRestOnly();
       }
     });
     socket.onError((_) => _fallBackToRestOnly());
     socket.onDisconnect((_) {
-      if (_foreground && _authenticated) _fallBackToRestOnly();
+      if (_foreground && _authenticated) {
+        _fallBackToRestOnly();
+        unawaited(_reconnectAfterRenewal(token));
+      }
     });
     socket.connect();
   }
@@ -382,9 +400,84 @@ class RealtimeService with WidgetsBindingObserver {
     socket?.dispose();
   }
 
-  Future<void> _handleSessionRevoked([String? reason]) async {
-    await endSession();
-    await _sessionRevokedHandler?.call(reason);
+  Future<void> _reconnectAfterRenewal(String oldToken) async {
+    await _api.waitForSessionRenewal();
+    if (_authenticated && _foreground && await _api.getToken() != oldToken) {
+      await refreshConfig();
+    }
+  }
+
+  /// Una señal de socket puede venir de S1 después de guardar S2. La API
+  /// confirma siempre el token actual; el socket nunca decide un logout.
+  Future<void> handleSessionSignal([String? reason]) {
+    if (reason == 'RENEW') {
+      debugPrint('[realtime] session.revoked RENEW descartado');
+      return Future<void>.value();
+    }
+    final pending = _sessionConfirmation;
+    if (pending != null) return pending;
+    final operation = _confirmSession(reason);
+    _sessionConfirmation = operation.whenComplete(() {
+      _sessionConfirmation = null;
+    });
+    return _sessionConfirmation!;
+  }
+
+  Future<void> _confirmSession(String? reason) async {
+    if (!_authenticated) return;
+    final generation = _sessionGeneration;
+    try {
+      final validation = await _api.validateSession().timeout(
+        const Duration(seconds: 15),
+      );
+      if (!_authenticated || generation != _sessionGeneration) return;
+      if (validation == SessionValidationResult.valid) {
+        // Evento obsoleto o worker mal configurado: conserva la sesión y
+        // deja el reintento del socket al refresh periódico (evita un loop).
+        _fallBackToRestOnly();
+        return;
+      }
+      if (validation == SessionValidationResult.invalid) {
+        final renewal = await _api.renewSession();
+        if (!_authenticated || generation != _sessionGeneration) return;
+        if (renewal == SessionRenewResult.revoked) {
+          final code = _api.lastSessionRejectionCode;
+          final detailedReason = const {
+            'LOGOUT',
+            'PASSWORD_CHANGED',
+            'INACTIVE',
+            'DELETED',
+            'RESET',
+            'TENANT_SUSPENDED',
+          }.contains(reason);
+          await _closeConfirmedSession(
+            code == 'TENANT_SUSPENDED'
+                ? code
+                : detailedReason
+                ? reason
+                : code ?? reason,
+          );
+          return;
+        }
+        if (renewal == SessionRenewResult.renewed) {
+          await refreshConfig();
+          return;
+        }
+      }
+    } catch (_) {
+      // No hay veredicto del servidor: conserva credenciales y reintenta.
+    }
+    if (_authenticated && generation == _sessionGeneration) {
+      _fallBackToRestOnly();
+    }
+  }
+
+  Future<void> _closeConfirmedSession(String? reason) async {
+    try {
+      await endSession();
+    } finally {
+      await _sessionRevokedHandler?.call(reason);
+    }
   }
 
   void _startRestPolling() {
@@ -407,6 +500,8 @@ class RealtimeService with WidgetsBindingObserver {
       'AUTH_REVOKED',
       'PRINCIPAL_INACTIVE',
       'CONTRACT_UNSUPPORTED',
+      'TENANT_SUSPENDED',
+      'TENANT_ACCESS_STALE',
     ].any(text.contains);
   }
 

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/foundation.dart'
@@ -69,6 +70,11 @@ class ApiService {
     defaultValue: 'https://control-fallas.dev',
   );
   static String get baseUrl => '$publicOrigin/api';
+  // Todas las instancias comparten el mismo secure storage.
+  static Future<SessionRenewResult>? _renewInFlight;
+  Future<void> waitForSessionRenewal() async { await _renewInFlight; }
+  static String? _lastSessionRejectionCode;
+  String? get lastSessionRejectionCode => _lastSessionRejectionCode;
   static Future<void> _pushQueue = Future<void>.value();
   final FlutterSecureStorage _storage = const FlutterSecureStorage();
   String? _realtimeEtag;
@@ -101,6 +107,7 @@ class ApiService {
 
   // Guardar token
   Future<void> saveToken(String token) async {
+    _lastSessionRejectionCode = null;
     await _storage.write(key: 'auth_token', value: token);
   }
 
@@ -227,12 +234,14 @@ class ApiService {
   }
 
   Future<SessionValidationResult> validateSession() async {
+    await waitForSessionRenewal();
     final response = await http.get(
       Uri.parse('$baseUrl/auth/session-state'),
       headers: await _getHeaders(),
     );
     if (response.statusCode == 200) return SessionValidationResult.valid;
     if (response.statusCode == 401 || response.statusCode == 403) {
+      _lastSessionRejectionCode = _sessionErrorCode(response.body);
       return SessionValidationResult.invalid;
     }
     // 5xx, 404 de un proxy mal configurado, etc.: no sabemos si la sesión
@@ -240,23 +249,53 @@ class ApiService {
     return SessionValidationResult.retryableFailure;
   }
 
-  Future<SessionRenewResult> renewSession() async {
-    final info = await getUserInfo();
-    final response = await http.post(
-      Uri.parse('$baseUrl/auth/renew'),
-      headers: {...await _getHeaders(), 'Idempotency-Key': _idempotencyKey()},
-      body: '{}',
-    );
-    if (response.statusCode == 401 || response.statusCode == 403) {
-      return SessionRenewResult.revoked;
+  String? _sessionErrorCode(String body) {
+    try { return (jsonDecode(body)['error']['code']) as String?; }
+    catch (_) { return null; }
+  }
+
+  Future<SessionRenewResult> renewSession() {
+    final pending = _renewInFlight;
+    if (pending != null) return pending;
+    final operation = _renewSession();
+    _renewInFlight = operation.whenComplete(() { _renewInFlight = null; });
+    return _renewInFlight!;
+  }
+
+  Future<SessionRenewResult> _renewSession() async {
+    final origin = publicOrigin;
+    try {
+      final token = await getToken();
+      if (token == null) return SessionRenewResult.retryableFailure;
+      final info = await getUserInfo();
+      final response = await http.post(
+        Uri.parse('$origin/api/auth/renew'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+          'Idempotency-Key': _idempotencyKey(),
+        },
+        body: '{}',
+      ).timeout(const Duration(seconds: 15));
+      // Logout, login o cambio de servidor durante la petición: nunca
+      // restaurar ni invalidar la sesión nueva con una respuesta vieja.
+      if (publicOrigin != origin || await getToken() != token) {
+        return SessionRenewResult.retryableFailure;
+      }
+      if (response.statusCode == 401 || response.statusCode == 403) {
+        _lastSessionRejectionCode = _sessionErrorCode(response.body);
+        return SessionRenewResult.revoked;
+      }
+      if (response.statusCode != 200) return SessionRenewResult.retryableFailure;
+      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+      final data = decoded['data'] as Map<String, dynamic>;
+      final session = data['session'] as Map<String, dynamic>;
+      await saveToken(session['accessToken'] as String);
+      await saveUserInfo({...?info, ...session});
+      return SessionRenewResult.renewed;
+    } catch (_) {
+      return SessionRenewResult.retryableFailure;
     }
-    if (response.statusCode != 200) return SessionRenewResult.retryableFailure;
-    final decoded = jsonDecode(response.body) as Map<String, dynamic>;
-    final data = decoded['data'] as Map<String, dynamic>;
-    final session = data['session'] as Map<String, dynamic>;
-    await saveToken(session['accessToken'] as String);
-    await saveUserInfo({...?info, ...session});
-    return SessionRenewResult.renewed;
   }
 
   /// Branding público de la institución (ticket 8). No requiere auth y
