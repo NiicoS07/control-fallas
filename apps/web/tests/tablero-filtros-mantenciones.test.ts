@@ -57,6 +57,16 @@ test('leer y volver a escribir no pierde ni cambia ningun filtro', () => {
   assert.deepEqual(vuelta.descartados, []);
 });
 
+test('la consulta siempre marca vista=mantenciones, incluso sin filtros', () => {
+  // Si no se reafirmara, "quitar filtros" (o cambiar cualquiera) reconstruye
+  // la URL sin la marca, y como el tablero por defecto muestra reportes, la
+  // pestaña "Mantenciones programadas" se vería de nuevo como "Reportes".
+  assert.equal(aConsultaMantenciones(FILTROS_MANTENCIONES_VACIOS), 'vista=mantenciones');
+  const params = new URLSearchParams(aConsultaMantenciones({ periodo: '2027-1', laboratorio: '', soporte: '' }));
+  assert.equal(params.get('vista'), 'mantenciones');
+  assert.equal(params.get('periodo'), '2027-1');
+});
+
 test('el aviso de descartados se lee como una frase', () => {
   assert.equal(listarDescartadosMantenciones([]), '');
   assert.equal(listarDescartadosMantenciones(['periodo']), 'período');

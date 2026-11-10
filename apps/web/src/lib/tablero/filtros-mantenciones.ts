@@ -76,8 +76,16 @@ export function normalizarFiltrosMantenciones(params: URLSearchParams): FiltrosM
   return { filtros, descartados };
 }
 
+/**
+ * A diferencia de `aConsulta` (reportes), acá siempre se escribe
+ * `vista=mantenciones`, pase lo que pase con los filtros: si no se
+ * reafirmara, limpiar un filtro (o cambiar cualquiera) reconstruiría la URL
+ * sin esa marca, y como el default del tablero es la vista de reportes, la
+ * pestaña "Mantenciones programadas" se vería de nuevo como "Reportes".
+ */
 export function aConsultaMantenciones(filtros: FiltrosMantenciones): string {
   const params = new URLSearchParams();
+  params.set('vista', 'mantenciones');
   if (filtros.periodo) params.set('periodo', filtros.periodo);
   if (filtros.laboratorio) params.set('laboratorio', filtros.laboratorio);
   if (filtros.soporte) params.set('soporte', filtros.soporte);

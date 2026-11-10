@@ -2,10 +2,11 @@
 
 import { Suspense } from "react";
 import { Loader2 } from "lucide-react";
-import TableroReportes from "./TableroReportes";
+import TableroPageContent from "./TableroPageContent";
 
 /**
- * Vista del tablero de reportes (RF041), para admin y soporte.
+ * El tablero (RF041), con dos vistas (opción B): "Reportes" y "Mantenciones
+ * programadas" (`TableroPageContent`, según `?vista=`), para admin y soporte.
  *
  * Los filtros viven en la query string, y `useSearchParams` obliga a tener el
  * contenido dentro de un `Suspense`.
@@ -19,7 +20,7 @@ export default function TableroPage() {
         </div>
       }
     >
-      <TableroReportes />
+      <TableroPageContent />
     </Suspense>
   );
 }
