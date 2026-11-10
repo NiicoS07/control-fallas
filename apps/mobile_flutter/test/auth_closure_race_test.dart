@@ -167,7 +167,7 @@ void main() {
       final auth = AuthProvider(apiService: api, realtimeService: service);
       expect(await auth.checkAuth(), isTrue);
       revokeOld = true;
-      service.registerCacheClearer('hold', () async {
+      service.registerCacheClearer('hold', (isCurrent) async {
         if (!clearStarted.isCompleted) clearStarted.complete();
         await clearRelease.future;
       });
@@ -281,7 +281,7 @@ void main() {
       Future<void>? loggingOut;
       try {
         expect(await auth.checkAuth(), isTrue);
-        service.registerCacheClearer('hold', () async {
+        service.registerCacheClearer('hold', (isCurrent) async {
           if (!clearStarted.isCompleted) clearStarted.complete();
           await clearRelease.future;
         });

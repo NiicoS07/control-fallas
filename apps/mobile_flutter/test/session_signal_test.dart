@@ -128,7 +128,7 @@ void main() {
   });
   test('a failing cache clearer cannot prevent confirmed revocation', () async {
     api.validation = SessionValidationResult.invalid;
-    service.registerCacheClearer('broken', () async {
+    service.registerCacheClearer('broken', (isCurrent) async {
       throw StateError('cache unavailable');
     });
     try {

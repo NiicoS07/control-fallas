@@ -203,7 +203,7 @@ void main() {
     test('a real login of another account discards the older closure', () async {
       expect(await auth.checkAuth(), isTrue);
       final clearing = Completer<void>(), release = Completer<void>();
-      service.registerCacheClearer('held', () async {
+      service.registerCacheClearer('held', (isCurrent) async {
         if (!clearing.isCompleted) clearing.complete();
         await release.future;
       });
@@ -223,10 +223,52 @@ void main() {
       service.unregisterCacheClearer('held');
     }, timeout: const Timeout(Duration(seconds: 40)));
 
+    test(
+      'a cache clearer already running cannot delete the new account cache',
+      () async {
+        expect(await auth.checkAuth(), isTrue);
+        final cache = <String>['S1-data'];
+        final clearing = Completer<void>(), release = Completer<void>();
+        var supersededWhenItCleared = false;
+        service.registerCacheClearer('async-map', (isCurrent) async {
+          if (!clearing.isCompleted) clearing.complete();
+          await release.future;
+          supersededWhenItCleared = !isCurrent();
+          if (!isCurrent()) return;
+          cache.clear();
+        });
+        revoked = true;
+        final closing = service.handleSessionSignal('PASSWORD_CHANGED');
+        await clearing.future;
+        revoked = false;
+
+        expect(await auth.login('new@example.test', 'unused'), isTrue);
+        cache
+          ..clear()
+          ..add('S3-data');
+        release.complete();
+        await closing.timeout(const Duration(seconds: 20));
+
+        expect(
+          supersededWhenItCleared,
+          isTrue,
+          reason: 'the clearer must be told that its session is already gone',
+        );
+        expect(await api.getToken(), 'S3');
+        expect(
+          cache,
+          ['S3-data'],
+          reason: 'the cleanup of the old session cannot empty the new cache',
+        );
+        service.unregisterCacheClearer('async-map');
+      },
+      timeout: const Timeout(Duration(seconds: 40)),
+    );
+
     test('a manual logout taken during a confirmed closure wins', () async {
       expect(await auth.checkAuth(), isTrue);
       final clearing = Completer<void>(), release = Completer<void>();
-      service.registerCacheClearer('held', () async {
+      service.registerCacheClearer('held', (isCurrent) async {
         if (!clearing.isCompleted) clearing.complete();
         await release.future;
       });

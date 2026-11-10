@@ -21,7 +21,11 @@ class SessionClosureContext {
 
 typedef SessionRevokedHandler =
     Future<void> Function(String? reason, SessionClosureContext closure);
-typedef SensitiveCacheClearer = Future<void> Function();
+/// `isCurrent` dice si el cierre que pidió la limpieza sigue siendo el estado
+/// vigente. Un limpiador que espera (leer prefs, tocar la UI) tiene que
+/// volver a consultarlo antes de borrar: entre medias puede haber entrado otra
+/// cuenta, y su caché no es la que había que limpiar.
+typedef SensitiveCacheClearer = Future<void> Function(bool Function() isCurrent);
 
 class _ScopeRegistration {
   _ScopeRegistration(this.scopeType, this.resourceId, this.required);
@@ -932,13 +936,14 @@ class RealtimeService with WidgetsBindingObserver {
   }
 
   Future<void> _clearSensitiveState({bool Function()? isCurrent}) async {
+    bool current() => isCurrent?.call() ?? true;
     for (final clearer in _cacheClearers.values.toList()) {
-      if (isCurrent?.call() == false) return;
-      await clearer();
+      if (!current()) return;
+      await clearer(current);
     }
-    if (isCurrent?.call() == false) return;
+    if (!current()) return;
     final prefs = await SharedPreferences.getInstance();
-    if (isCurrent?.call() == false) return;
+    if (!current()) return;
     await prefs.remove('map_pisos_cache');
   }
 

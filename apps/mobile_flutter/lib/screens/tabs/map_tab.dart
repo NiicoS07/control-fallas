@@ -50,10 +50,13 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
       }
     });
     RealtimeService.instance.registerScope('map', 'map');
-    RealtimeService.instance.registerCacheClearer('map', () async {
+    RealtimeService.instance.registerCacheClearer('map', (isCurrent) async {
       _cacheEpoch++;
       _requestSequence++;
       final prefs = await SharedPreferences.getInstance();
+      // Otra cuenta puede haber entrado mientras se esperaba a prefs: su
+      // caché no es la de la sesión que se estaba cerrando.
+      if (!isCurrent()) return;
       await prefs.remove(_cacheKey);
       if (mounted) setState(() => _pisos = []);
     });
