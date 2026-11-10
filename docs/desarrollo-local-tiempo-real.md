@@ -57,7 +57,7 @@ conexiones y al cerrar el proceso; nunca incluyen tokens ni secretos.
   sockets son locales a cada proceso. El claim de `revoke()` no usa CAS: con
   dos instancias no se garantiza que todas reciban y apliquen el fan-out de
   revocaciones. Este cambio no implementa coordinación entre workers.
-- **Cliente web.** `apps/web/src/providers/socket.ts` conserva las sesiones
+- **Cliente web.** `apps/web/src/lib/realtime/providers/socket.ts` conserva las sesiones
   ante `DEPENDENCY_UNAVAILABLE` y `SERVER_MISCONFIGURED`, pero actualmente
   no reintenta la conexión ni activa fallback por esos códigos. No se cambia
   ese provider aquí.
@@ -69,3 +69,40 @@ conexiones y al cerrar el proceso; nunca incluyen tokens ni secretos.
   S1 + clave + operación, recuperación del **mismo** resultado, ventana breve,
   solo motivo RENEW y nueva validación de principal, épocas y tenant. No se
   permite reutilizar S1 ni se implementa ese replay en este cambio.
+
+
+## Transporte cancelable y finalización de autenticación
+
+Cada validación/renovación posee un cliente HTTP dedicado. El timeout cierra
+el cliente, y el intento no libera su scope ni permite otro retry hasta que
+termina el transporte anterior. El cierre de sesión y los cambios de token u
+origen abortan los transportes activos. Esto también se aplica al arranque en
+frío y a la renovación compartida. Las pruebas observan los sockets TCP del
+peer de un HttpServer real: un handler HTTP retenido puede seguir contando en
+`connectionsInfo()` aunque el peer TCP ya haya enviado FIN.
+
+Un cierre confirmado conserva la identidad de autenticación (generación,
+origen y token) hasta el borrado condicionado y la publicación del aviso.
+Después de cada espera se comprueba esa identidad o el recibo de borrado:
+una sesión nueva no se borra ni recibe el motivo de una sesión anterior.
+Los avisos también se serializan y descartan escrituras obsoletas.
+
+Si falla una parte del guardado token + user_info, se invalida y limpia el
+par completo dentro de la cola antes de permitir nuevas escrituras. Nunca se
+mezcla el token de una cuenta con los metadatos de otra.
+
+### Dos límites operativos adicionales
+
+- Una operación nativa de almacenamiento que **nunca termina** mantiene
+  bloqueada la cola y un login posterior puede seguir esperando. No se añade
+  un deadline que salte la cola: el API del plugin no permite cancelar esa
+  escritura, y hacerlo reabriría las carreras de persistencia. El cierre
+  local invalida las lecturas y conserva su limpieza posterior ordenada;
+  se requiere recuperar/reiniciar el almacenamiento del dispositivo si la
+  operación nativa no responde. Un error que sí termina no envenena la cola.
+- Al superar las 256 claves de diagnóstico de handshake, los nuevos motivos
+  se agrupan en el bucket de exceso: se conserva el conteo total exacto y la
+  decisión de autorización, pero se pierde el desglose por motivo de ese
+  exceso (incluidos PRINCIPAL_INACTIVE y TENANT_SUSPENDED). Se prioriza
+  acotar memoria y volumen de logs durante una inundación; no se cambia
+  el logger en esta corrección.
