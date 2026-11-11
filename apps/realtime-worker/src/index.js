@@ -222,15 +222,73 @@ async function emitBatch() { if (currentConfig?.mode === 'rest_only' && currentC
 // alone (as `principalRevocation` correctly does for account-wide events
 // like deactivation) killed every socket for the user on every renewal,
 // including the one already reconnected under the brand-new session.
-async function revoke() { const owner=randomUUID(); for (const table of ['sessionRevocation','principalRevocation']) { const rows=await prisma[table].findMany({where:{OR:[{status:'PENDING'},{status:'PROCESSING',leaseExpiresAt:{lt:new Date()}}]},take:25}); for(const r of rows){ await prisma[table].update({where:{controlId:r.controlId},data:{status:'PROCESSING',attempts:{increment:1},leaseOwner:owner,leaseExpiresAt:new Date(Date.now()+leaseMs)}}); const key=`${r.tenantId}:${r.principalKind}:${r.principalId}`; const targets=[...(socketsByPrincipal.get(key)||[])].filter(socket=>table!=='sessionRevocation'||socket.data.principal.sessionId===r.sessionId); for(const socket of targets){ const ackedAt=table==='sessionRevocation' && r.reason==='RENEW' ? null : await new Promise(resolve=>socket.timeout(2000).emit('session.revoked',{schemaVersion:1,controlId:r.controlId,authEpoch:r.authEpoch,reason:r.reason},error=>resolve(error?null:new Date()))); socket.disconnect(true); await prisma.socketRevocationResult.upsert({where:{controlId_sessionId:{controlId:r.controlId,sessionId:socket.data.principal.sessionId}},create:{controlId:r.controlId,sessionId:socket.data.principal.sessionId,ackedAt,disconnectedAt:new Date()},update:{ackedAt,disconnectedAt:new Date()}}); } await prisma[table].update({where:{controlId:r.controlId},data:{status:'PROCESSED',processedAt:new Date(),leaseOwner:null,leaseExpiresAt:null}}); metrics.revocations++; } } }
+// Candidates are advisory: only the atomic PENDING/expired-lease transition
+// owns the fan-out. Completion must still belong to that same lease owner.
+function revocationCandidates(now = new Date()) {
+  return { OR: [{ status: 'PENDING' }, { status: 'PROCESSING', leaseExpiresAt: { lt: now } }] };
+}
+async function claimRevocation(table, controlId, owner) {
+  const now = new Date();
+  const claimed = await prisma[table].updateMany({
+    where: { controlId, ...revocationCandidates(now) },
+    data: { status: 'PROCESSING', attempts: { increment: 1 }, leaseOwner: owner, leaseExpiresAt: new Date(now.getTime() + leaseMs) },
+  });
+  return claimed.count === 1;
+}
+async function completeRevocation(table, controlId, owner) {
+  const completed = await prisma[table].updateMany({
+    where: { controlId, status: 'PROCESSING', leaseOwner: owner },
+    data: { status: 'PROCESSED', processedAt: new Date(), leaseOwner: null, leaseExpiresAt: null },
+  });
+  return completed.count === 1;
+}
+async function revoke() {
+  const owner = randomUUID();
+  for (const table of ['sessionRevocation', 'principalRevocation']) {
+    const rows = await prisma[table].findMany({ where: revocationCandidates(), orderBy: [{ createdAt: 'asc' }, { controlId: 'asc' }], take: 25 });
+    for (const r of rows) {
+      if (!await claimRevocation(table, r.controlId, owner)) continue;
+      const key = `${r.tenantId}:${r.principalKind}:${r.principalId}`;
+      const targets = [...(socketsByPrincipal.get(key) || [])].filter(socket => table !== 'sessionRevocation' || socket.data.principal.sessionId === r.sessionId);
+      for (const socket of targets) {
+        const ackedAt = table === 'sessionRevocation' && r.reason === 'RENEW' ? null : await new Promise(resolve => socket.timeout(2000).emit('session.revoked', { schemaVersion: 1, controlId: r.controlId, authEpoch: r.authEpoch, reason: r.reason }, error => resolve(error ? null : new Date())));
+        socket.disconnect(true);
+        await prisma.socketRevocationResult.upsert({
+          where: { controlId_sessionId: { controlId: r.controlId, sessionId: socket.data.principal.sessionId } },
+          create: { controlId: r.controlId, sessionId: socket.data.principal.sessionId, ackedAt, disconnectedAt: new Date() },
+          update: { ackedAt, disconnectedAt: new Date() },
+        });
+      }
+      if (await completeRevocation(table, r.controlId, owner)) metrics.revocations++;
+    }
+  }
+}
 
-// TenantRevocation: same claim/lease/retry protocol as sessionRevocation /
-// principalRevocation above, copied literally, but the fan-out target is
-// every socket for the tenant (via socketsByTenant) across ALL principals —
-// closer to principalRevocation's "disconnect everything" semantics, just
-// scoped by tenantId instead of a single principalId. One row revokes the
-// whole tenant: no per-user authEpoch bump, no N revocation rows.
-async function revokeTenants() { const owner=randomUUID(); const rows=await prisma.tenantRevocation.findMany({where:{OR:[{status:'PENDING'},{status:'PROCESSING',leaseExpiresAt:{lt:new Date()}}]},take:25}); for(const r of rows){ await prisma.tenantRevocation.update({where:{controlId:r.controlId},data:{status:'PROCESSING',attempts:{increment:1},leaseOwner:owner,leaseExpiresAt:new Date(Date.now()+leaseMs)}}); const targets=[...(socketsByTenant.get(r.tenantId)||[])]; for(const socket of targets){ const p=socket.data.principal; const ackedAt=await new Promise(resolve=>socket.timeout(2000).emit('session.revoked',{schemaVersion:1,controlId:r.controlId,authEpoch:p.authEpoch,reason:r.reason,tenantAccessEpoch:r.accessEpoch},error=>resolve(error?null:new Date()))); socket.disconnect(true); await prisma.socketRevocationResult.upsert({where:{controlId_sessionId:{controlId:r.controlId,sessionId:p.sessionId}},create:{controlId:r.controlId,sessionId:p.sessionId,ackedAt,disconnectedAt:new Date()},update:{ackedAt,disconnectedAt:new Date()}}); } await prisma.tenantRevocation.update({where:{controlId:r.controlId},data:{status:'PROCESSED',processedAt:new Date(),leaseOwner:null,leaseExpiresAt:null}}); metrics.tenantRevocations++; metrics.tenantRevocationLagMs=Date.now()-new Date(r.createdAt).getTime(); if(r.attempts>1) metrics.tenantRevocationRetries=(metrics.tenantRevocationRetries||0)+1; } }
+// The journal is global, but these targets are local to this worker. CAS
+// prevents duplicate claims; it does not distribute fan-out across processes.
+async function revokeTenants() {
+  const owner = randomUUID();
+  const rows = await prisma.tenantRevocation.findMany({ where: revocationCandidates(), orderBy: [{ createdAt: 'asc' }, { controlId: 'asc' }], take: 25 });
+  for (const r of rows) {
+    if (!await claimRevocation('tenantRevocation', r.controlId, owner)) continue;
+    const targets = [...(socketsByTenant.get(r.tenantId) || [])];
+    for (const socket of targets) {
+      const p = socket.data.principal;
+      const ackedAt = await new Promise(resolve => socket.timeout(2000).emit('session.revoked', { schemaVersion: 1, controlId: r.controlId, authEpoch: p.authEpoch, reason: r.reason, tenantAccessEpoch: r.accessEpoch }, error => resolve(error ? null : new Date())));
+      socket.disconnect(true);
+      await prisma.socketRevocationResult.upsert({
+        where: { controlId_sessionId: { controlId: r.controlId, sessionId: p.sessionId } },
+        create: { controlId: r.controlId, sessionId: p.sessionId, ackedAt, disconnectedAt: new Date() },
+        update: { ackedAt, disconnectedAt: new Date() },
+      });
+    }
+    if (await completeRevocation('tenantRevocation', r.controlId, owner)) {
+      metrics.tenantRevocations++;
+      metrics.tenantRevocationLagMs = Date.now() - new Date(r.createdAt).getTime();
+      if (r.attempts > 0) metrics.tenantRevocationRetries = (metrics.tenantRevocationRetries || 0) + 1;
+    }
+  }
+}
 
 // Outbox -> POST /internal/events bridge (ticket 10): claims materialized
 // EventDelivery rows (written by mutation producers, ticket 3) the same way
