@@ -68,14 +68,17 @@ conexiones y al cerrar el proceso; nunca incluyen tokens ni secretos.
   diseño separado: clave persistida antes de enviar, coincidencia exacta de
   S1 + clave + operación, recuperación del **mismo** resultado, ventana breve,
   solo motivo RENEW y nueva validación de principal, épocas y tenant. No se
-  permite reutilizar S1 ni se implementa ese replay en este cambio.
+  permite reutilizar S1 ni se implementa ese replay en este cambio. Nota
+  relacionada: una petición cancelada puede alcanzar a escribirse entera en el
+  socket antes de que el cierre lo destruya, así que el servidor puede
+  procesarla aunque el cliente ya no vaya a leer la respuesta.
 
 
 ## Transporte cancelable y finalización de autenticación
 
 Cada validación/renovación posee un cliente HTTP dedicado. El timeout cierra
 el cliente, y el intento no libera su scope ni permite otro retry hasta que
-termina el transporte anterior. El cierre de sesión y los cambios de token u
+termina el transporte anterior o vence el plazo de seguridad descrito abajo. El cierre de sesión y los cambios de token u
 origen abortan los transportes activos. Esto también se aplica al arranque en
 frío y a la renovación compartida. Las pruebas observan los sockets TCP del
 peer de un HttpServer real: un handler HTTP retenido puede seguir contando en
@@ -125,6 +128,35 @@ mezcla el token de una cuenta con los metadatos de otra.
   tickets) la consultan antes de borrar; uno nuevo que la ignore volvería a
   poder vaciar la caché de una sesión posterior, porque el borrado ocurre
   dentro del propio limpiador y el servicio no puede impedirlo desde fuera.
+  Las pruebas registran limpiadores sintéticos: que los dos reales honren el
+  predicado está en su código, no cubierto por una prueba.
+- Al terminar una cuenta se borran el diario de eventos, sus watermarks y la
+  caché de planos. Si en ese momento ya entró otra cuenta, la limpieza se
+  detiene para no tocar lo suyo, y los restos de la cuenta anterior pueden
+  quedar en el diario: no están etiquetados por cuenta, así que no se pueden
+  distinguir de los nuevos.
+- **Autenticación en web.** `session_request_scope.dart` es el único
+  `dart:io` de `lib/`: `flutter build web` compila (en web `dart:io` existe
+  como stub), pero `HttpClient()` lanza `UnsupportedError` en ejecución, así
+  que en web fallaría todo login/validate/renew. La app se publica para
+  android/ios (`flutter build apk`) y no hay CI web, de modo que hoy el
+  impacto es nulo; soportar web exigiría un import condicional con fallback
+  a `http.Client()`.
+- Un `checkAuth()` o un `login()` que arranque mientras un cierre confirmado
+  está entre el borrado del token y el registro del aviso incrementa
+  `_authOperation`, con lo que el aviso no llega a guardarse: la sesión se
+  cierra igual y el token se borra, pero el usuario llega al login sin ver el
+  motivo.
+- Un cambio de servidor durante un cierre confirmado descarta ese cierre (el
+  setter de `publicOrigin` cambia la generación de autenticación y la
+  identidad deja de coincidir): el token viejo queda en el almacenamiento y
+  la app sigue mostrando la cuenta anterior hasta el siguiente `checkAuth`,
+  que recibe 401 contra el servidor nuevo y vuelve a cerrar. El servidor
+  rechaza esa sesión mientras tanto.
+- La espera de `_closureAlreadyPublished` no tiene plazo: un paso del cierre
+  que no termine detiene también la vía de fallo transitorio de `checkAuth()`
+  y `login()`. Es otra obligación del contrato cooperativo: los limpiadores
+  registrados no pueden bloquear.
 - Una operación nativa de almacenamiento que **nunca termina** mantiene
   bloqueada la cola y un login posterior puede seguir esperando. No se añade
   un deadline que salte la cola: el API del plugin no permite cancelar esa
