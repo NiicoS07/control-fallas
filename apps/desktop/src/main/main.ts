@@ -6,6 +6,7 @@ import { randomUUID } from 'crypto';
 import * as dotenv from 'dotenv';
 import { PRESET_SERVERS, validateServerUrl, resolveServerUrl } from './serverUrl';
 import { fetchNoRedirect, RedirectNotAllowedError } from './serverHealth';
+import { createRealtimeSessionConfirmation, isRealtimeAuthRejection } from './realtimeSession';
 import { createRequestEpochGuard } from './requestEpoch';
 import { resolveTheme, validateTenantTheme } from '@shared/theme';
 import { validateTicketCreateBody } from './ticketCreateValidation';
@@ -115,6 +116,9 @@ let renewInFlight: Promise<RenewAttemptOutcome> | null = null;
 function renewSessionOnce(accessToken: string): Promise<RenewAttemptOutcome> {
   if (renewInFlight) return renewInFlight;
   const epoch = serverEpoch.current();
+  // Use the saved token, never a caller's stale startup snapshot.
+  accessToken = session()?.accessToken;
+  if (!accessToken) return Promise.resolve({ kind: 'UNAVAILABLE' });
   const run = (async (): Promise<RenewAttemptOutcome> => {
     const outcome = await (async (): Promise<RenewAttemptOutcome> => {
       try {
@@ -122,9 +126,12 @@ function renewSessionOnce(accessToken: string): Promise<RenewAttemptOutcome> {
         const response = await fetchNoRedirect(`${base}/api/auth/renew`, {
           method: 'POST',
           headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json', 'idempotency-key': randomUUID() },
-          body: '{}',
+          body: '{}', signal: AbortSignal.timeout(15_000),
         });
-        if (response.status === 401) return { kind: 'REJECTED' };
+        if (response.status === 401 || response.status === 403) {
+          const payload: any = await response.json().catch(() => null);
+          return { kind: 'REJECTED', reason: payload?.error?.code };
+        }
         if (!response.ok) return { kind: 'UNAVAILABLE' };
         const payload: any = await response.json();
         return { kind: 'SUCCESS', session: payload.data.session as StoredSession, credential: payload.data.credential, tenantSlug: payload.data.tenantSlug };
@@ -135,7 +142,7 @@ function renewSessionOnce(accessToken: string): Promise<RenewAttemptOutcome> {
     // El usuario pudo cambiar de servidor mientras esta renovación estaba en
     // vuelo: no aplicar un resultado que ya no corresponde al servidor
     // vigente (config.server.set ya limpió su propia sesión por su cuenta).
-    if (serverEpoch.isStale(epoch)) return outcome;
+    if (serverEpoch.isStale(epoch) || session()?.accessToken !== accessToken) return { kind: 'UNAVAILABLE' };
     if (outcome.kind === 'SUCCESS') {
       writeSession(outcome.session);
       if (outcome.credential) {
@@ -147,7 +154,7 @@ function renewSessionOnce(accessToken: string): Promise<RenewAttemptOutcome> {
     } else if (outcome.kind === 'REJECTED') {
       clearSession();
       realtimeSocket?.disconnect();
-      mainWindow?.webContents.send('control-fallas:session-revoked');
+      mainWindow?.webContents.send('control-fallas:session-revoked', outcome.reason === 'TENANT_SUSPENDED' ? 'TENANT_SUSPENDED' : 'REVOKED');
     }
     return outcome;
   })();
@@ -197,13 +204,50 @@ function validateInput(operationId: string, input: any) {
     validateTicketCreateBody(input.body);
   } else if (keys.length !== 0) throw new Error('INVALID_INPUT');
 }
+const confirmRealtimeSession = createRealtimeSessionConfirmation({
+  currentToken: () => session()?.accessToken,
+  waitForRenewal: async () => { await renewInFlight; },
+  validate: async accessToken => {
+    const epoch = serverEpoch.current();
+    const base = apiBase();
+    const response = await fetchNoRedirect(`${base}/api/auth/session-state`, {
+      headers: { authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(15_000),
+    });
+    return serverEpoch.isStale(epoch) ? 503 : response.status;
+  },
+  renew: renewSessionOnce,
+});
+
+async function handleRealtimeSessionSignal(reason?: string) {
+  const socket = realtimeSocket;
+  const epoch = serverEpoch.current();
+  const result = await confirmRealtimeSession(reason);
+  if (result === 'IGNORED') { console.debug('[realtime] session.revoked RENEW descartado'); return; }
+  // renewSessionOnce applies a confirmed revocation or new session itself.
+  if (!serverEpoch.isStale(epoch) && result !== 'REJECTED' && realtimeSocket === socket) {
+    realtimeSocket?.disconnect();
+    emitStatus('REST_ONLY');
+  }
+}
+
 function connectRealtime(urlOverride?: string) {
   const current = session(); if (!current?.accessToken) return;
+  realtimeSocket?.removeAllListeners();
   realtimeSocket?.disconnect();
-  realtimeSocket = io(urlOverride ?? apiBase(), { path: '/socket.io/', transports: ['websocket'], auth: { token: current.accessToken, accessToken: current.accessToken, clientKind: 'ELECTRON', contractVersion: 1 } });
+  realtimeSocket = io(urlOverride ?? apiBase(), { path: '/socket.io/', transports: ['websocket'], reconnection: false, auth: { token: current.accessToken, accessToken: current.accessToken, clientKind: 'ELECTRON', contractVersion: 1 } });
   realtimeSocket.on('connect', () => emitStatus('CONNECTED'));
-  realtimeSocket.on('disconnect', reason => emitStatus('DISCONNECTED', reason));
-  realtimeSocket.on('connect_error', error => emitStatus('ERROR', error.message));
+  const socket = realtimeSocket;
+  realtimeSocket.on('disconnect', reason => {
+    emitStatus('DISCONNECTED', reason);
+    // A renew may still be writing S2 when the worker drops S1.
+    void Promise.resolve(renewInFlight).then(() => {
+      if (realtimeSocket === socket && session()?.accessToken && session()?.accessToken !== current.accessToken) connectRealtime();
+    });
+  });
+  realtimeSocket.on('connect_error', (error: Error & { data?: { code?: string } }) => {
+    emitStatus('REST_ONLY', error.data?.code || error.message);
+    if (isRealtimeAuthRejection(error)) void handleRealtimeSessionSignal(error.data?.code || error.message);
+  });
   realtimeSocket.on('domain.event', raw => {
     try {
       if (Buffer.isBuffer(raw) && raw.byteLength > 64 * 1024) throw new Error('EVENT_FRAME_TOO_LARGE');
@@ -232,7 +276,10 @@ function connectRealtime(urlOverride?: string) {
       mainWindow?.webContents.send('control-fallas:invalidation', frame);
     } catch { emitStatus('ERROR', 'INVALID_EVENT_FRAME'); }
   });
-  realtimeSocket.on('session.revoked', (payload: any) => { clearSession(); realtimeSocket?.disconnect(); mainWindow?.webContents.send('control-fallas:session-revoked', payload?.reason === 'TENANT_SUSPENDED' ? 'TENANT_SUSPENDED' : 'REVOKED'); });
+  realtimeSocket.on('session.revoked', (payload: any, ack?: (value: unknown) => void) => {
+    ack?.({ schemaVersion: 1, received: true });
+    void handleRealtimeSessionSignal(payload?.reason);
+  });
 }
 
 /**
@@ -547,14 +594,13 @@ function createWindow() {
 // Inicializar app
 app.whenReady().then(() => {
   createWindow();
-  connectRealtime();
+  void runStartupRenewal().then(() => { if (!realtimeSocket?.connected) connectRealtime(); });
   void refreshBranding();
   lifecycleTimer = setInterval(refreshLifecycle, 60_000);
   lifecycleTimer.unref();
   // No bloquea la ventana: si hace falta renovar, reintenta con backoff en
   // segundo plano (ver runStartupRenewal) mientras la UI ya muestra lo que
   // tenga (sesión + estado sin conexión), nunca el login, por un fallo de red.
-  void runStartupRenewal();
   void refreshLifecycle();
 
   app.on('activate', () => {

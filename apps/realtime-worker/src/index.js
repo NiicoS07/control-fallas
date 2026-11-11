@@ -1,10 +1,19 @@
 require('dotenv').config();
+if (!process.env.NEXTAUTH_SECRET && process.env.NODE_ENV !== 'test') {
+  console.error('[realtime] Falta NEXTAUTH_SECRET / NEXTAUTH_SECRET is required. Desde apps/realtime-worker: set -a; . ../web/.env.local; set +a; WS_PORT=3002 npm run dev');
+  process.exit(1);
+}
+if (!process.env.CF_INTERNAL_EVENT_KEYS) {
+  console.warn('[realtime] WARNING: falta CF_INTERNAL_EVENT_KEYS; el despacho de eventos está deshabilitado. Cargue el entorno de apps/web/.env.local antes de iniciar el worker.');
+}
 const { createServer } = require('http');
 const { createHmac, createHash, randomUUID, timingSafeEqual } = require('crypto');
 const { Server } = require('socket.io');
 const { PrismaClient } = require('@prisma/client');
 const { decode } = require('next-auth/jwt');
 const { decryptPushToken, hasFcmCredentials, sendFcmDataOnly } = require('./fcm');
+const { createHandshakeRejectionLogger } = require('./handshake-logger');
+const handshakeRejections = createHandshakeRejectionLogger();
 
 const prisma = new PrismaClient();
 const port = Number(process.env.WS_PORT || 3002);
@@ -40,27 +49,38 @@ function rawBody(req) { return new Promise((resolve, reject) => { const chunks=[
 function hmac(timestamp, nonce, bodyHash, secret) { return createHmac('sha256', secret).update(`POST\n/internal/events\n${timestamp}\n${nonce}\n${bodyHash}`).digest('hex'); }
 function equal(a, b) { try { return timingSafeEqual(Buffer.from(a), Buffer.from(b)); } catch { return false; } }
 
+function rejectHandshake(next, code, context = {}, reason = code) {
+  handshakeRejections.log(code, context, reason);
+  return next(Object.assign(new Error(code), { data: { code } }));
+}
+
 async function authenticate(socket, next) {
+  let context = {};
   try {
+    if (!process.env.NEXTAUTH_SECRET) return rejectHandshake(next, 'SERVER_MISCONFIGURED');
     const bearer = socket.handshake.auth?.token || socket.handshake.headers.authorization?.replace(/^Bearer\s+/i, '');
-    if (!bearer || !process.env.NEXTAUTH_SECRET) return next(Object.assign(new Error('AUTH_REQUIRED'), { data: { code: 'AUTH_REQUIRED' } }));
-    const token = await decode({ token: bearer, secret: process.env.NEXTAUTH_SECRET });
+    if (!bearer) return rejectHandshake(next, 'AUTH_REQUIRED', {}, 'TOKEN_MISSING');
+    let token;
+    try { token = await decode({ token: bearer, secret: process.env.NEXTAUTH_SECRET }); }
+    catch (error) { return rejectHandshake(next, error?.code === 'ERR_JWT_EXPIRED' ? 'AUTH_EXPIRED' : 'AUTH_REVOKED', {}, 'TOKEN_INVALID_OR_EXPIRED'); }
     const id = token?.id || token?.sub; const sessionId = token?.sessionId || token?.jti;
-    if (!id || !sessionId || !['USER', 'DESKTOP_CREDENTIAL'].includes(token?.principalKind)) throw new Error('AUTH_REQUIRED');
+    if (!id || !sessionId || !['USER', 'DESKTOP_CREDENTIAL'].includes(token?.principalKind)) return rejectHandshake(next, 'AUTH_REVOKED', {}, 'CONTRACT_UNSUPPORTED');
+    context = { kind: token.principalKind, id, sessionId };
     const user = token.principalKind === 'USER'
       ? await prisma.usuario.findUnique({ where: { id: String(id) }, select: { id:true, tenantId:true, rol:true, accountState:true, authEpoch:true, emailVerificado:true } })
       : await prisma.credencialDocente.findUnique({ where: { id: String(id) }, select: { id:true, tenantId:true, activo:true, authEpoch:true } });
     const revoked = await prisma.sessionRevocation.findUnique({ where: { sessionId: String(sessionId) } });
     const active = token.principalKind === 'USER' ? user?.accountState === 'ACTIVE' : user?.activo;
-    if (!active || (token.principalKind === 'USER' && !user.emailVerificado)) throw new Error('PRINCIPAL_INACTIVE');
-    if (!user.tenantId || user.authEpoch !== token.authEpoch || revoked) throw new Error('AUTH_REVOKED');
+    if (!active || (token.principalKind === 'USER' && !user.emailVerificado)) return rejectHandshake(next, 'PRINCIPAL_INACTIVE', context);
+    if (revoked) return rejectHandshake(next, 'AUTH_REVOKED', context, 'SESSION_REVOKED');
+    if (!user.tenantId || user.authEpoch !== token.authEpoch) return rejectHandshake(next, 'AUTH_REVOKED', context, 'AUTH_EPOCH_STALE');
     const tenant = await prisma.tenant.findUnique({ where: { id: user.tenantId }, select: { status:true, accessEpoch:true } });
     const tokenTenantAccessEpoch = typeof token.tenantAccessEpoch === 'number' ? token.tenantAccessEpoch : null;
-    if (!tenant || tenant.status !== 'ACTIVE') throw new Error('TENANT_SUSPENDED');
-    if (tenant.accessEpoch !== tokenTenantAccessEpoch) throw new Error('TENANT_ACCESS_STALE');
+    if (!tenant || tenant.status !== 'ACTIVE') return rejectHandshake(next, 'TENANT_SUSPENDED', context);
+    if (tenant.accessEpoch !== tokenTenantAccessEpoch) return rejectHandshake(next, 'TENANT_ACCESS_STALE', context);
     socket.data.principal = { id:user.id, tenantId:user.tenantId, role:user.rol, kind:token.principalKind, authEpoch:user.authEpoch, sessionId:String(sessionId) };
     next();
-  } catch (error) { next(Object.assign(new Error(error.message || 'AUTH_REQUIRED'), { data: { code: error.message || 'AUTH_REQUIRED' } })); }
+  } catch { rejectHandshake(next, 'DEPENDENCY_UNAVAILABLE', context); }
 }
 
 async function resourceExists(tenantId, scope, id) {
@@ -202,7 +222,7 @@ async function emitBatch() { if (currentConfig?.mode === 'rest_only' && currentC
 // alone (as `principalRevocation` correctly does for account-wide events
 // like deactivation) killed every socket for the user on every renewal,
 // including the one already reconnected under the brand-new session.
-async function revoke() { const owner=randomUUID(); for (const table of ['sessionRevocation','principalRevocation']) { const rows=await prisma[table].findMany({where:{OR:[{status:'PENDING'},{status:'PROCESSING',leaseExpiresAt:{lt:new Date()}}]},take:25}); for(const r of rows){ await prisma[table].update({where:{controlId:r.controlId},data:{status:'PROCESSING',attempts:{increment:1},leaseOwner:owner,leaseExpiresAt:new Date(Date.now()+leaseMs)}}); const key=`${r.tenantId}:${r.principalKind}:${r.principalId}`; const targets=[...(socketsByPrincipal.get(key)||[])].filter(socket=>table!=='sessionRevocation'||socket.data.principal.sessionId===r.sessionId); for(const socket of targets){ const ackedAt=await new Promise(resolve=>socket.timeout(2000).emit('session.revoked',{schemaVersion:1,controlId:r.controlId,authEpoch:r.authEpoch,reason:r.reason},error=>resolve(error?null:new Date()))); socket.disconnect(true); await prisma.socketRevocationResult.upsert({where:{controlId_sessionId:{controlId:r.controlId,sessionId:socket.data.principal.sessionId}},create:{controlId:r.controlId,sessionId:socket.data.principal.sessionId,ackedAt,disconnectedAt:new Date()},update:{ackedAt,disconnectedAt:new Date()}}); } await prisma[table].update({where:{controlId:r.controlId},data:{status:'PROCESSED',processedAt:new Date(),leaseOwner:null,leaseExpiresAt:null}}); metrics.revocations++; } } }
+async function revoke() { const owner=randomUUID(); for (const table of ['sessionRevocation','principalRevocation']) { const rows=await prisma[table].findMany({where:{OR:[{status:'PENDING'},{status:'PROCESSING',leaseExpiresAt:{lt:new Date()}}]},take:25}); for(const r of rows){ await prisma[table].update({where:{controlId:r.controlId},data:{status:'PROCESSING',attempts:{increment:1},leaseOwner:owner,leaseExpiresAt:new Date(Date.now()+leaseMs)}}); const key=`${r.tenantId}:${r.principalKind}:${r.principalId}`; const targets=[...(socketsByPrincipal.get(key)||[])].filter(socket=>table!=='sessionRevocation'||socket.data.principal.sessionId===r.sessionId); for(const socket of targets){ const ackedAt=table==='sessionRevocation' && r.reason==='RENEW' ? null : await new Promise(resolve=>socket.timeout(2000).emit('session.revoked',{schemaVersion:1,controlId:r.controlId,authEpoch:r.authEpoch,reason:r.reason},error=>resolve(error?null:new Date()))); socket.disconnect(true); await prisma.socketRevocationResult.upsert({where:{controlId_sessionId:{controlId:r.controlId,sessionId:socket.data.principal.sessionId}},create:{controlId:r.controlId,sessionId:socket.data.principal.sessionId,ackedAt,disconnectedAt:new Date()},update:{ackedAt,disconnectedAt:new Date()}}); } await prisma[table].update({where:{controlId:r.controlId},data:{status:'PROCESSED',processedAt:new Date(),leaseOwner:null,leaseExpiresAt:null}}); metrics.revocations++; } } }
 
 // TenantRevocation: same claim/lease/retry protocol as sessionRevocation /
 // principalRevocation above, copied literally, but the fan-out target is
@@ -392,4 +412,4 @@ async function refreshBacklogMetrics() {
 async function tick(){ try { await prisma.$queryRaw`SELECT 1`; currentConfig=await prisma.realtimeConfig.upsert({where:{id:'default'},create:{id:'default',configVersion,mode:realtimeMode,effectiveAt:new Date(effectiveAt)},update:{}}); ready=true; await drainSocketQueue(); await revoke(); await revokeTenants(); const fcmBacklog=await prisma.eventDelivery.count({where:{sink:'FCM',status:{in:['PENDING','PROCESSING']}}}); if(fcmBacklog>0&&!hasFcmCredentials()) throw new Error('FCM_CREDENTIALS_MISSING'); await dispatchFcm(); await refreshBacklogMetrics(); await prisma.socketNonce.deleteMany({where:{expiresAt:{lt:new Date()}}}); } catch (error) { ready=false; console.error('realtime loop unavailable', error?.code || error?.message || 'UNKNOWN'); } }
 const tickTimer=setInterval(tick, 1000); tickTimer.unref(); tick();
 httpServer.listen(port,()=>console.log(`realtime worker listening on ${port}`));
-process.on('SIGTERM',async()=>{ clearInterval(tickTimer); io.close(); await prisma.$disconnect(); httpServer.close(()=>process.exit(0)); setTimeout(()=>process.exit(0),1_000).unref(); });
+process.on('SIGTERM',async()=>{ handshakeRejections.close(); clearInterval(tickTimer); io.close(); await prisma.$disconnect(); httpServer.close(()=>process.exit(0)); setTimeout(()=>process.exit(0),1_000).unref(); });

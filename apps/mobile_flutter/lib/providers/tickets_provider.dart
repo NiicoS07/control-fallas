@@ -43,10 +43,9 @@ class TicketsProvider with ChangeNotifier {
         await loadTickets(forceRefresh: true, silent: true);
       }
     });
-    RealtimeService.instance.registerCacheClearer(
-      'tickets',
-      () async => clearCache(),
-    );
+    RealtimeService.instance.registerCacheClearer('tickets', (isCurrent) async {
+      if (isCurrent()) clearCache();
+    });
   }
 
   @override

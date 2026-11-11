@@ -8,11 +8,25 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 
 import 'api_service.dart';
+import 'espacio_plano_service.dart';
+import 'session_request_scope.dart';
 
 typedef QueryInvalidator =
     Future<void> Function(Set<String> queryKeys, bool dirtyAll);
-typedef SessionRevokedHandler = Future<void> Function(String? reason);
-typedef SensitiveCacheClearer = Future<void> Function();
+
+class SessionClosureContext {
+  SessionClosureContext(this.identity, this.isSameLifecycle);
+  final AuthSessionIdentity identity;
+  final bool Function() isSameLifecycle;
+}
+
+typedef SessionRevokedHandler =
+    Future<void> Function(String? reason, SessionClosureContext closure);
+/// `isCurrent` dice si el cierre que pidió la limpieza sigue siendo el estado
+/// vigente. Un limpiador que espera (leer prefs, tocar la UI) tiene que
+/// volver a consultarlo antes de borrar: entre medias puede haber entrado otra
+/// cuenta, y su caché no es la que había que limpiar.
+typedef SensitiveCacheClearer = Future<void> Function(bool Function() isCurrent);
 
 class _ScopeRegistration {
   _ScopeRegistration(this.scopeType, this.resourceId, this.required);
@@ -23,8 +37,31 @@ class _ScopeRegistration {
   String? canonicalScope;
 }
 
+class _PendingSessionConfirmation {
+  _PendingSessionConfirmation(this.generation, this.origin, this.reason);
+  final int generation;
+  final String origin;
+  String? token;
+  AuthSessionIdentity? authIdentity;
+  final String? reason;
+  int failures = 0;
+  Future<void>? inFlight;
+  SessionRequestScope? transport;
+}
+
 class RealtimeService with WidgetsBindingObserver {
-  RealtimeService._();
+  RealtimeService._()
+    : _api = ApiService(),
+      _confirmationRetryInitialDelay = const Duration(seconds: 2),
+      _confirmationRetryMaxDelay = const Duration(minutes: 1);
+  @visibleForTesting
+  RealtimeService.forTesting({
+    required ApiService api,
+    Duration confirmationRetryInitialDelay = const Duration(seconds: 2),
+    Duration confirmationRetryMaxDelay = const Duration(minutes: 1),
+  }) : _api = api,
+       _confirmationRetryInitialDelay = confirmationRetryInitialDelay,
+       _confirmationRetryMaxDelay = confirmationRetryMaxDelay;
   static final RealtimeService instance = RealtimeService._();
 
   static String origin = const String.fromEnvironment(
@@ -34,7 +71,15 @@ class RealtimeService with WidgetsBindingObserver {
   static const _journalPrefix = 'realtime_event_journal_v1:';
   static const _watermarksKey = 'realtime_aggregate_watermarks_v1';
 
-  final ApiService _api = ApiService();
+  final ApiService _api;
+  final Duration _confirmationRetryInitialDelay;
+  final Duration _confirmationRetryMaxDelay;
+  _PendingSessionConfirmation? _pendingConfirmation;
+  Timer? _confirmationRetryTimer;
+  Object? _activeClosure;
+  Future<void>? _confirmedClosure;
+  StreamSubscription<void>? _serverChanges;
+  int _sessionGeneration = 0;
   final Map<String, QueryInvalidator> _invalidators = {};
   final Map<String, SensitiveCacheClearer> _cacheClearers = {};
   final Map<String, String> _scopeOwners = {};
@@ -65,6 +110,11 @@ class RealtimeService with WidgetsBindingObserver {
   void setSessionRevokedHandler(SessionRevokedHandler? handler) {
     _sessionRevokedHandler = handler;
   }
+
+  /// No nulo mientras un cierre ya confirmado por la API está publicando el
+  /// logout local. Las operaciones que ese cierre cancela lo esperan en vez de
+  /// tratar su cancelación como un fallo de red.
+  Future<void>? get sessionClosureInProgress => _confirmedClosure;
 
   void registerInvalidator(String id, QueryInvalidator invalidator) {
     _invalidators[id] = invalidator;
@@ -121,19 +171,45 @@ class RealtimeService with WidgetsBindingObserver {
   }
 
   Future<void> startSession() async {
+    _cancelPendingConfirmation();
+    // Una sesión realmente nueva es lo único que descarta la decisión de un
+    // cierre anterior (ver `closeConfirmedSession`).
+    _activeClosure = null;
+    _sessionGeneration++;
     _authenticated = true;
+    _serverChanges ??= ApiService.serverChanges.listen(
+      (_) => _cancelPendingConfirmation(),
+    );
     await refreshConfig();
     await _recoverJournal();
     await _api.registerOrRenewPushDevice();
   }
 
-  Future<void> endSession() async {
+  /// `clearAccountData` distingue el final real de una cuenta (logout, cierre
+  /// confirmado, sesión local sin credenciales coherentes) de un corte
+  /// transitorio: solo en el primero se tira el diario de eventos y la caché
+  /// de planos, que son trabajo pendiente y no deben perderse por un fallo de
+  /// red del que la misma cuenta se recupera.
+  Future<void> endSession({bool clearAccountData = false}) async {
+    final requestsReleased = ApiService.cancelSessionRequests();
+    final transport = _pendingConfirmation?.transport;
+    _cancelPendingConfirmation();
+    final endingGeneration = ++_sessionGeneration;
     _authenticated = false;
+    final serverChanges = _serverChanges;
+    _serverChanges = null;
     _configTimer?.cancel();
     _effectiveTimer?.cancel();
     _pollTimer?.cancel();
     _disconnect();
-    await _clearSensitiveState();
+    await transport?.close();
+    await requestsReleased;
+    await serverChanges?.cancel();
+    await _clearSensitiveState(
+      isCurrent: () =>
+          endingGeneration == _sessionGeneration && !_authenticated,
+      clearAccountData: clearAccountData,
+    );
   }
 
   @override
@@ -152,28 +228,40 @@ class RealtimeService with WidgetsBindingObserver {
 
   Future<void> _resume() async {
     if (!_authenticated) return;
+    final generation = _sessionGeneration;
+    final identity = await _api.captureSessionIdentity();
     SessionRenewResult renewResult;
     try {
       renewResult = await _api.renewSession();
     } catch (_) {
       renewResult = SessionRenewResult.retryableFailure;
     }
+    if (!_authenticated || generation != _sessionGeneration) return;
     if (renewResult == SessionRenewResult.renewed) {
       await refreshConfig();
       await _api.registerOrRenewPushDevice();
       await _recoverJournal();
     } else if (renewResult == SessionRenewResult.revoked) {
-      await _handleSessionRevoked();
+      await closeConfirmedSession(
+        _api.lastSessionRejectionCode,
+        identity: _api.lastSessionRejectionIdentity ?? identity,
+      );
     } else {
-      _mode = 'rest_only';
-      _startRestPolling();
+      _fallBackToRestOnly();
     }
   }
 
   Future<void> refreshConfig() async {
     if (!_authenticated) return;
+    // Connectivity/config refresh also provides an immediate retry, even
+    // when mode remains rest_only and there will be no new socket signal.
+    final pending = _pendingConfirmation;
+    if (pending != null) await _trySessionConfirmation(pending);
+    if (!_authenticated) return;
+    final generation = _sessionGeneration;
     try {
       final config = await _api.getRealtimeConfig();
+      if (!_authenticated || generation != _sessionGeneration) return;
       if (config['_notModified'] != true) {
         final serverTime = DateTime.tryParse('${config['serverTime'] ?? ''}');
         if (serverTime != null) {
@@ -204,6 +292,7 @@ class RealtimeService with WidgetsBindingObserver {
     } catch (_) {
       _mode = 'rest_only';
     }
+    if (!_authenticated || generation != _sessionGeneration) return;
     _configTimer?.cancel();
     _configTimer = Timer(const Duration(seconds: 60), refreshConfig);
     if (_mode == 'socket' && _foreground) {
@@ -216,6 +305,8 @@ class RealtimeService with WidgetsBindingObserver {
 
   Future<void> _connect() async {
     _pollTimer?.cancel();
+    final installationId = await _api.getInstallationId();
+    await _api.waitForSessionRenewal();
     final token = await _api.getToken();
     if (token == null || !_foreground || !_authenticated) return;
     _disconnect();
@@ -244,7 +335,7 @@ class RealtimeService with WidgetsBindingObserver {
             'clientKind': 'flutter',
             'clientVersion': '1.0.0',
             'contractVersion': 1,
-            'installationId': await _api.getInstallationId(),
+            'installationId': installationId,
           })
           .build(),
     );
@@ -260,25 +351,31 @@ class RealtimeService with WidgetsBindingObserver {
       Map? data;
       if (payload is List && payload.isNotEmpty) {
         if (payload.last is Function) {
-          (payload.last as Function).call({'schemaVersion': 1, 'received': true});
+          (payload.last as Function).call({
+            'schemaVersion': 1,
+            'received': true,
+          });
         }
         if (payload.first is Map) data = payload.first as Map;
       } else if (payload is Map) {
         data = payload;
       }
-      unawaited(_handleSessionRevoked(data?['reason'] as String?));
+      unawaited(handleSessionSignal(data?['reason'] as String?));
     });
     socket.on('realtime.config.changed', (_) => unawaited(refreshConfig()));
     socket.onConnectError((error) {
       if (_isAuthReject(error)) {
-        unawaited(_handleSessionRevoked());
+        unawaited(handleSessionSignal(error.toString()));
       } else {
         _fallBackToRestOnly();
       }
     });
     socket.onError((_) => _fallBackToRestOnly());
     socket.onDisconnect((_) {
-      if (_foreground && _authenticated) _fallBackToRestOnly();
+      if (_foreground && _authenticated) {
+        _fallBackToRestOnly();
+        unawaited(_reconnectAfterRenewal(token));
+      }
     });
     socket.connect();
   }
@@ -382,9 +479,199 @@ class RealtimeService with WidgetsBindingObserver {
     socket?.dispose();
   }
 
-  Future<void> _handleSessionRevoked([String? reason]) async {
-    await endSession();
-    await _sessionRevokedHandler?.call(reason);
+  Future<void> _reconnectAfterRenewal(String oldToken) async {
+    await _api.waitForSessionRenewal();
+    if (_authenticated && _foreground && await _api.getToken() != oldToken) {
+      await refreshConfig();
+    }
+  }
+
+  /// Una señal de socket puede venir de S1 después de guardar S2. La API
+  /// confirma siempre el token actual; el socket nunca decide un logout.
+  Future<void> handleSessionSignal([String? reason]) async {
+    if (reason == 'RENEW') {
+      debugPrint('[realtime] session.revoked RENEW descartado');
+      return;
+    }
+    if (!_authenticated) return;
+    final generation = _sessionGeneration;
+    final origin = ApiService.publicOrigin;
+    var pending = _pendingConfirmation;
+    if (pending == null ||
+        pending.generation != generation ||
+        pending.origin != origin) {
+      _cancelPendingConfirmation();
+      pending = _PendingSessionConfirmation(generation, origin, reason);
+      _pendingConfirmation = pending;
+    }
+    await _trySessionConfirmation(pending);
+  }
+
+  void _cancelPendingConfirmation([_PendingSessionConfirmation? pending]) {
+    if (pending != null && !identical(_pendingConfirmation, pending)) return;
+    _confirmationRetryTimer?.cancel();
+    _confirmationRetryTimer = null;
+    final transport = _pendingConfirmation?.transport;
+    if (transport != null) unawaited(transport.close());
+    _pendingConfirmation = null;
+  }
+
+  bool _confirmationBelongsToSession(_PendingSessionConfirmation pending) =>
+      identical(_pendingConfirmation, pending) &&
+      _authenticated &&
+      pending.generation == _sessionGeneration &&
+      pending.origin == ApiService.publicOrigin;
+
+  Future<bool> _confirmationTokenIsCurrent(
+    _PendingSessionConfirmation pending,
+  ) async {
+    if (!_confirmationBelongsToSession(pending)) return false;
+    final identity = await _api.captureSessionIdentity().timeout(
+      const Duration(seconds: 5),
+    );
+    if (!_confirmationBelongsToSession(pending)) return false;
+    final token = identity?.token;
+    if (identity == null ||
+        token == null ||
+        (pending.authIdentity != null &&
+            !_api.isCurrentSessionIdentity(pending.authIdentity!)) ||
+        (pending.token != null && token != pending.token)) {
+      _cancelPendingConfirmation(pending);
+      return false;
+    }
+    pending.authIdentity ??= identity;
+    pending.token = token;
+    return true;
+  }
+
+  Future<void> _trySessionConfirmation(_PendingSessionConfirmation pending) {
+    final inFlight = pending.inFlight;
+    if (inFlight != null) return inFlight;
+    _confirmationRetryTimer?.cancel();
+    _confirmationRetryTimer = null;
+    final transport = SessionRequestScope();
+    pending.transport = transport;
+    final operation = ApiService.withSessionRequestScope(
+      transport,
+      () => _confirmSession(pending),
+    ).whenComplete(transport.close);
+    pending.inFlight = operation.whenComplete(() {
+      pending.inFlight = null;
+      if (!_confirmationBelongsToSession(pending)) return;
+      // Independent of the socket, REST polling and foreground state.
+      // A bounded exponential delay prevents busy retries while API is down.
+      final multiplier = 1 << (pending.failures > 5 ? 5 : pending.failures);
+      final delayMs =
+          _confirmationRetryInitialDelay.inMilliseconds * multiplier;
+      final cappedMs = delayMs > _confirmationRetryMaxDelay.inMilliseconds
+          ? _confirmationRetryMaxDelay.inMilliseconds
+          : delayMs;
+      pending.failures++;
+      _confirmationRetryTimer = Timer(Duration(milliseconds: cappedMs), () {
+        _confirmationRetryTimer = null;
+        unawaited(_trySessionConfirmation(pending));
+      });
+    });
+    return pending.inFlight!;
+  }
+
+  Future<void> _confirmSession(_PendingSessionConfirmation pending) async {
+    try {
+      if (!await _confirmationTokenIsCurrent(pending)) return;
+      final validation = await _api.validateSession().timeout(
+        const Duration(seconds: 15),
+      );
+      if (!await _confirmationTokenIsCurrent(pending)) return;
+      if (validation == SessionValidationResult.valid) {
+        _cancelPendingConfirmation(pending);
+        _fallBackToRestOnly();
+        return;
+      }
+      if (validation == SessionValidationResult.invalid) {
+        final renewal = await _api.renewSession().timeout(
+          const Duration(seconds: 15),
+        );
+        if (!_confirmationBelongsToSession(pending)) return;
+        if (renewal == SessionRenewResult.revoked) {
+          final rejectionIdentity =
+              _api.lastSessionRejectionIdentity ?? pending.authIdentity;
+          if (rejectionIdentity == null ||
+              !_api.isCurrentSessionIdentity(rejectionIdentity)) {
+            return;
+          }
+          final code = _api.lastSessionRejectionCode;
+          final reason = pending.reason;
+          final detailedReason = const {
+            'LOGOUT',
+            'PASSWORD_CHANGED',
+            'INACTIVE',
+            'DELETED',
+            'RESET',
+            'TENANT_SUSPENDED',
+          }.contains(reason);
+          await closeConfirmedSession(
+            code == 'TENANT_SUSPENDED'
+                ? code
+                : detailedReason
+                ? reason
+                : code ?? reason,
+            identity: rejectionIdentity,
+          );
+          return;
+        }
+        if (renewal == SessionRenewResult.renewed) {
+          _cancelPendingConfirmation(pending);
+          await refreshConfig();
+          return;
+        }
+      }
+    } catch (_) {
+      // Keep the signal pending until the API supplies an authoritative result.
+    }
+    if (_confirmationBelongsToSession(pending)) _fallBackToRestOnly();
+  }
+
+  Future<void> closeConfirmedSession(
+    String? reason, {
+    AuthSessionIdentity? identity,
+  }) async {
+    final generation = _sessionGeneration;
+    identity ??= await _api.captureSessionIdentity();
+    if (identity == null ||
+        generation != _sessionGeneration ||
+        !_api.isCurrentSessionIdentity(identity)) {
+      return;
+    }
+    // El endSession de abajo cancela las operaciones en vuelo, y el `catch`
+    // de cualquiera de ellas podía llamar a otro endSession y mover la
+    // generación. El ciclo de vida se identifica por eso con este token y no
+    // con la generación: una cancelación provocada por el propio cierre no
+    // puede descartar una decisión que la API ya confirmó. Solo una sesión
+    // realmente nueva (`startSession`) o un cierre posterior lo reemplazan.
+    final closure = Object();
+    _activeClosure = closure;
+    bool sameLifecycle() =>
+        identical(_activeClosure, closure) && !_authenticated;
+    final publishing = Completer<void>();
+    _confirmedClosure = publishing.future;
+    try {
+      try {
+        await endSession(clearAccountData: true);
+      } finally {
+        if (sameLifecycle() && _api.isCurrentSessionIdentity(identity)) {
+          await _sessionRevokedHandler?.call(
+            reason,
+            SessionClosureContext(identity, sameLifecycle),
+          );
+        }
+      }
+    } finally {
+      publishing.complete();
+      if (identical(_confirmedClosure, publishing.future)) {
+        _confirmedClosure = null;
+      }
+      if (identical(_activeClosure, closure)) _activeClosure = null;
+    }
   }
 
   void _startRestPolling() {
@@ -407,6 +694,8 @@ class RealtimeService with WidgetsBindingObserver {
       'AUTH_REVOKED',
       'PRINCIPAL_INACTIVE',
       'CONTRACT_UNSUPPORTED',
+      'TENANT_SUSPENDED',
+      'TENANT_ACCESS_STALE',
     ].any(text.contains);
   }
 
@@ -653,12 +942,58 @@ class RealtimeService with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _clearSensitiveState() async {
+  Future<void> _clearSensitiveState({
+    bool Function()? isCurrent,
+    bool clearAccountData = false,
+  }) async {
+    bool current() => isCurrent?.call() ?? true;
     for (final clearer in _cacheClearers.values.toList()) {
-      await clearer();
+      if (!current()) return;
+      await clearer(current);
     }
+    if (!current()) return;
     final prefs = await SharedPreferences.getInstance();
+    if (!current()) return;
     await prefs.remove('map_pisos_cache');
+    if (!clearAccountData || !current()) return;
+    // Lo que quede aquí es de la cuenta que termina: los planos cacheados
+    // (los ids de laboratorio y aula se repiten entre instituciones) y el
+    // diario de eventos, que `_recoverJournal` reproduciría en el
+    // `startSession` de la cuenta siguiente.
+    EspacioPlanoService.instance.limpiar();
+    await _clearEventJournal(current);
+  }
+
+  Future<void> _clearEventJournal(bool Function() isCurrent) async {
+    Future<void> purge() async {
+      if (!isCurrent()) return;
+      final asyncPrefs = SharedPreferencesAsync();
+      final journalKeys = (await asyncPrefs.getKeys())
+          .where((key) => key.startsWith(_journalPrefix))
+          .toList();
+      for (final journalKey in journalKeys) {
+        if (!isCurrent()) return;
+        await asyncPrefs.remove(journalKey);
+      }
+      if (!isCurrent()) return;
+      final prefs = await SharedPreferences.getInstance();
+      if (!isCurrent()) return;
+      await prefs.remove(_watermarksKey);
+    }
+
+    try {
+      // Se encola detrás de una recuperación en curso para que no reescriba
+      // lo recién borrado, pero con plazo: esa recuperación invalida
+      // consultas por red y el cierre de sesión no puede esperarla. Al vencer
+      // se borra igual, y la purga encolada corre después; si para entonces
+      // entró otra cuenta, `isCurrent` la detiene y conserva lo suyo.
+      final queued = _withJournalLock(purge);
+      await queued
+          .then<void>((_) {}, onError: (_, __) {})
+          .timeout(const Duration(seconds: 2), onTimeout: purge);
+    } catch (_) {
+      /* Limpiar el diario nunca puede impedir ni romper un cierre. */
+    }
   }
 
   Map<String, dynamic> _readMap(String? value) {

@@ -31,7 +31,7 @@ export type RenewAttemptOutcome =
   | { kind: 'SUCCESS'; session: StoredSession; credential?: Record<string, unknown>; tenantSlug?: string }
   // Rechazo definitivo del servidor (401: credencial/usuario inactivo, sesión
   // revocada, authEpoch obsoleto, fuera de la ventana de gracia, etc.).
-  | { kind: 'REJECTED' }
+  | { kind: 'REJECTED'; reason?: string }
   // Red caída, el servidor no responde, 5xx, timeout: todo lo que no es un
   // 401 explícito se trata igual, conservando la sesión.
   | { kind: 'UNAVAILABLE' };
