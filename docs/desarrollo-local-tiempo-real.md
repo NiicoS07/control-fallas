@@ -51,12 +51,72 @@ un límite de 256 claves más una agrupación de exceso, sin expulsiones que
 permitan eludir el límite. Los agregados también se publican sin nuevas
 conexiones y al cerrar el proceso; nunca incluyen tokens ni secretos.
 
-## Límites conocidos fuera de este cambio
+## Ciclos del worker y prioridad de revocaciones
 
-- **Mantener una sola instancia del worker.** El journal es global pero los
-  sockets son locales a cada proceso. El claim de `revoke()` no usa CAS: con
-  dos instancias no se garantiza que todas reciban y apliquen el fan-out de
-  revocaciones. Este cambio no implementa coordinación entre workers.
+El worker mantiene el intervalo de 1 s y ejecuta como máximo un tick a la vez.
+Si el anterior sigue activo, descarta ese disparo; no forma una cola. El
+contador `ticksSkipped` en `/metrics` cuenta todas las omisiones y el warning
+se muestrea cada 30 s. El guardia se libera en `finally`, también ante fallos.
+Se conserva `setInterval` con guardia en vez de encadenar `setTimeout`: el
+encadenado añadiría otro segundo completo después de cada tick y aumentaría
+la latencia normal de revocación. SIGTERM y SIGINT detienen el intervalo y el
+logger, esperan el tick activo y cierran Socket.IO/HTTP antes de desconectar
+Prisma. El HTTP sigue disponible durante esa espera para los POST internos
+del tick; `close()` es idempotente.
+
+Tras comprobar BD/configuración, el orden es revocaciones de sesión/principal,
+revocaciones de tenant, drenado de sockets, FCM y mantenimiento/métricas. El
+drenado tiene un presupuesto de **600 ms** y un máximo de **200 unidades**
+(8 pasadas de hasta 25 pares despacho/emisión). Reclama una fila por operación,
+comprueba el presupuesto entre operaciones y limita el timeout HTTP al tiempo
+restante. Así no deja una tanda reclamada sin atender al agotar el presupuesto.
+Las consultas conservan el FIFO por `(destinationKey, orderingKey)` y la
+exclusión de una entrega anterior con lease PROCESSING vigente. Una ráfaga
+normal sigue avanzando dentro del mismo tick; el remanente queda para otro.
+
+Los claims de sesión, principal y tenant usan `updateMany` con controlId y
+estado PENDING o PROCESSING con lease vencido. Solo `count === 1` autoriza el
+fan-out; incrementar attempts y asignar el lease son parte de ese mismo CAS.
+La transición a PROCESSED también exige status PROCESSING y el mismo leaseOwner.
+Los claims de EventDelivery y SocketAcceptance ya eran atómicos mediante
+`FOR UPDATE SKIP LOCKED`; no se necesitan migraciones.
+
+La regresión se cubre en `apps/realtime-worker/test/tick.integration.test.js`:
+intervalos perdidos durante un tick lento, recuperación tras error, cierre
+ordenado (también con proceso real y consulta Postgres lenta), carreras sobre
+los tres journals con clientes Socket.IO reales, claim/despacho concurrente
+de entregas y prioridad/presupuesto ante 500 entregas pendientes. Las pruebas
+cargan el entry point sin modificar su fuente; inyectan el reloj de disparos,
+señales y dependencias lentas, manteniendo HTTP/Socket.IO y los CAS contra BD.
+
+## Límites conocidos
+
+- **Mantener una sola instancia del worker para el fan-out.** El CAS impide
+  que dos lectores reclamen simultáneamente una revocación PENDING o con el
+  mismo lease vencido. El journal sigue siendo global y los sockets locales:
+  el proceso ganador solo desconecta sus propios sockets y puede marcar la
+  fila PROCESSED antes de que otro proceso aplique la revocación a los suyos.
+  Un claim atómico no distribuye el evento a todas las instancias. Para
+  escalar se necesita difusión/coordinación entre procesos (por ejemplo un
+  canal compartido de control con aplicación local en cada worker), no una
+  migración para resolver esta carrera.
+- **Presupuesto cooperativo, sin garantía dura de tick menor a 1 s.** Una
+  consulta BD o poda de suscriptores ya iniciada puede exceder los 600 ms.
+  Tampoco se acotan aquí los envíos FCM ni el fan-out de revocaciones (cada
+  socket puede esperar su ack hasta 2 s). Esas operaciones pueden prolongar
+  el tick y retrasar una revocación creada durante él; se observan como ticks
+  omitidos. La prioridad elimina la espera detrás de una ráfaga de sockets
+  que ya estaba pendiente, sin prometer un SLA absoluto con dependencias lentas.
+- **Los leases conservan semántica de reintento, no exactly-once.** Duran 15 s;
+  un fallo después de emitir pero antes de persistir, o un fan-out que exceda
+  el lease con otro proceso reclamándolo, puede repetir efectos. El CAS evita
+  el doble claim inicial y la finalización por un dueño desplazado, pero no
+  renueva leases ni hace transaccional el envío al socket. El despliegue de
+  una instancia sigue siendo el soportado.
+- **Cierre con dependencias bloqueadas.** El apagado espera el tick; no fuerza
+  la salida a los 1 s mientras escribe en BD. Si una dependencia nunca termina,
+  el cierre también puede esperar indefinidamente y requiere el timeout de
+  terminación del supervisor del proceso.
 - **Cliente web.** `apps/web/src/lib/realtime/providers/socket.ts` conserva las sesiones
   ante `DEPENDENCY_UNAVAILABLE` y `SERVER_MISCONFIGURED`, pero actualmente
   no reintenta la conexión ni activa fallback por esos códigos. No se cambia
