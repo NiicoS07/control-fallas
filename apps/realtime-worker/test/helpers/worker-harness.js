@@ -31,13 +31,13 @@ function emptyPrisma() {
     socketNonce: { deleteMany: async () => ({ count: 0 }) },
   };
 }
-async function workerHarness(prisma = emptyPrisma()) {
+async function workerHarness(prisma = emptyPrisma(), { automatic = false, env: overrides = {} } = {}) {
   const filename = path.resolve(__dirname, '../../src/index.js');
   const requireFromWorker = createRequire(filename);
   const signals = new EventEmitter();
   const intervals = new Set();
   const logs = [];
-  const env = { ...process.env, WS_PORT: '0', NEXTAUTH_SECRET: randomBytes(32).toString('hex'), CF_INTERNAL_EVENT_KEYS: `test:${randomBytes(32).toString('hex')}` };
+  const env = { ...process.env, WS_PORT: '0', NEXTAUTH_SECRET: randomBytes(32).toString('hex'), CF_INTERNAL_EVENT_KEYS: `test:${randomBytes(32).toString('hex')}`, ...overrides };
   let tickTimer;
   const context = vm.createContext({
     require: name => name === '@prisma/client' ? { PrismaClient: function () { return prisma; } }
@@ -47,12 +47,13 @@ async function workerHarness(prisma = emptyPrisma()) {
     Buffer, URL, AbortController, fetch, performance,
     setTimeout, clearTimeout,
     setInterval: (fn, ms) => {
-      const timer = { fn, ms, unref() {} };
+      const timer = automatic ? setInterval(fn, ms) : { unref() {} };
+      timer.fn = fn; timer.ms = ms;
       intervals.add(timer);
       if (ms === 1000) tickTimer = timer;
       return timer;
     },
-    clearInterval: timer => intervals.delete(timer),
+    clearInterval: timer => { clearInterval(timer); intervals.delete(timer); },
   });
   const startup = deferred();
   const cleanup = prisma.socketNonce.deleteMany;
@@ -64,6 +65,7 @@ async function workerHarness(prisma = emptyPrisma()) {
   vm.runInContext(fs.readFileSync(filename, 'utf8') + `\n;globalThis.workerTest = {
     tick, revoke, revokeTenants, claimDeliveries, dispatchOutbox, drainSocketQueue, emitBatch,
     io, httpServer, metrics, prisma,
+    pollRevocations: typeof pollRevocations === 'function' ? pollRevocations : null,
     close: typeof close === 'function' ? close : null,
     inFlight: () => typeof tickInFlight === 'undefined' ? null : tickInFlight,
   };`, context, { filename });
