@@ -84,11 +84,21 @@ test('a new session is revoked within two seconds while three old sockets retain
 
 test('a 610 ms DomainEvent read defers without burning attempts or dead-lettering its FIFO group', async t => {
   const db = new PrismaClient();
+  // A delivery outside this test's FIFO group already exists when the entry
+  // point fires its initial tick. It must use real HTTP from the outset.
+  const foreign = await fixture(db, null, 'Foreign pending');
+  const [foreignEvent] = await deliveries(db, foreign, 1);
   const worker = await workerHarness(db);
+  const retriesBefore = worker.metrics.dispatchRetries;
+  const deadLettersBefore = worker.metrics.dispatchDeadLetter;
   const f = await fixture(db, worker, 'Budget');
   const originalUnique = db.domainEvent.findUnique.bind(db.domainEvent);
   const originalMany = db.domainEvent.findMany.bind(db.domainEvent);
   try {
+    const foreignRow = await db.eventDelivery.findFirstOrThrow({ where: { eventId: foreignEvent.eventId } });
+    assert.equal(foreignRow.status, 'DELIVERED', 'the initial harness tick must route its self-POST to the listening server');
+    assert.equal(foreignRow.attempts, 1, 'an unrelated startup delivery must not consume a spurious retry');
+    assert.equal(foreignRow.lastError, null);
     const events = await deliveries(db, f, 2, 'same');
     const ids = events.map(event => event.eventId);
     db.domainEvent.findUnique = async args => { await db.$queryRawUnsafe('SELECT pg_sleep(0.61)::text'); return originalUnique(args); };
@@ -107,9 +117,9 @@ test('a 610 ms DomainEvent read defers without burning attempts or dead-letterin
     assert.deepEqual(rows.map(row => row.status), ['DELIVERED', 'DELIVERED']);
     assert.deepEqual(rows.map(row => row.attempts), [1, 1]);
     assert.ok(rows.every(row => row.lastError === null));
-    assert.equal(worker.metrics.dispatchRetries, 0);
-    assert.equal(worker.metrics.dispatchDeadLetter, 0);
-    assert.equal(worker.metrics.accepted, 2);
+    assert.equal(worker.metrics.dispatchRetries - retriesBefore, 0);
+    assert.equal(worker.metrics.dispatchDeadLetter - deadLettersBefore, 0);
+    assert.equal(await db.socketAcceptance.count({ where: { eventId: { in: ids } } }), 2);
   } finally { db.domainEvent.findUnique = originalUnique; db.domainEvent.findMany = originalMany; await worker.stop(); }
 });
 

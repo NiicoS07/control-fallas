@@ -1,5 +1,5 @@
-// Load the unmodified entry point in an isolated global context. Only process
-// signals, scheduling and Prisma are injected; HTTP and Socket.IO stay real.
+// Load the unmodified entry point in an isolated global context. Signals,
+// scheduling, Prisma and the self-POST address are injected; HTTP/Socket.IO stay real.
 // This also runs against the pre-fix entry point in the regression copy.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -39,12 +39,16 @@ async function workerHarness(prisma = emptyPrisma(), { automatic = false, env: o
   const logs = [];
   const env = { ...process.env, WS_PORT: '0', NEXTAUTH_SECRET: randomBytes(32).toString('hex'), CF_INTERNAL_EVENT_KEYS: `test:${randomBytes(32).toString('hex')}`, ...overrides };
   let tickTimer;
+  const transportReady = deferred();
   const context = vm.createContext({
     require: name => name === '@prisma/client' ? { PrismaClient: function () { return prisma; } }
       : name === 'dotenv' ? { config() {} } : requireFromWorker(name),
     process: { env, on: signals.on.bind(signals), exit: code => logs.push(['exit', code]) },
     console: { log: (...args) => logs.push(args), warn: (...args) => logs.push(args), error: (...args) => logs.push(args) },
-    Buffer, URL, AbortController, fetch, performance,
+    Buffer, URL, AbortController, performance,
+    // Installed before evaluating the entry point: its initial tick may claim
+    // pre-existing deliveries before workerHarness() returns to the caller.
+    fetch: async (_url, options) => fetch(`${await transportReady.promise}/internal/events`, options),
     setTimeout, clearTimeout,
     setInterval: (fn, ms) => {
       const timer = automatic ? setInterval(fn, ms) : { unref() {} };
@@ -71,11 +75,13 @@ async function workerHarness(prisma = emptyPrisma(), { automatic = false, env: o
   };`, context, { filename });
   const worker = context.workerTest;
   if (!worker.httpServer.listening) await once(worker.httpServer, 'listening');
+  const base = `http://127.0.0.1:${worker.httpServer.address().port}`;
+  transportReady.resolve(base);
   await startup.promise;
   await worker.inFlight();
   return {
     ...worker, env, logs, intervals,
-    base: `http://127.0.0.1:${worker.httpServer.address().port}`,
+    base,
     fire: () => tickTimer.fn(),
     replace(name, value) { context.injected = value; vm.runInContext(`${name} = injected`, context); delete context.injected; },
     async stop() {
