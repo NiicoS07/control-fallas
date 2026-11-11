@@ -7,7 +7,10 @@ import { ChevronRight, Home } from "lucide-react";
 // Mapeo de rutas a nombres legibles
 const routeNames: Record<string, string> = {
   inicio: "Inicio",
-  tablero: "Tablero de Reportes",
+  // Genérico a propósito: el tablero tiene dos vistas (Reportes y
+  // Mantenciones programadas, RF041 opción B) elegidas por el parámetro
+  // `vista` de la URL, que este mapeo —basado solo en `usePathname()`— no ve.
+  tablero: "Tablero",
   historial: "Historial de Tickets",
   estadisticas: "Estadísticas",
   admin: "Administración",
