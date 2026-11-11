@@ -4,13 +4,34 @@ import 'dart:io';
 import 'package:flutter_secure_storage/test/test_flutter_secure_storage_platform.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile_flutter/models/laboratorio_model.dart';
 import 'package:mobile_flutter/providers/auth_provider.dart';
 import 'package:mobile_flutter/services/api_service.dart';
+import 'package:mobile_flutter/services/espacio_plano_service.dart';
 import 'package:mobile_flutter/services/realtime_service.dart';
 import 'package:mobile_flutter/services/session_closure_notice.dart';
+import 'package:mobile_flutter/tickets/plano_equipos.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'fake_shared_preferences_async.dart';
+
+PlanoEspacio _plano(int equipoId) => PlanoEspacio.desdeLayout(
+  Laboratorio.fromJson({
+    'id': 1,
+    'nombre': 'Lab',
+    'layoutJson': [
+      [
+        {
+          'id': 's-0-0',
+          'x': 0,
+          'y': 0,
+          'type': 'ESTUDIANTE',
+          'equipoId': equipoId,
+        },
+      ],
+    ],
+  }).layoutJson,
+);
 
 class ClosureApi extends ApiService {
   @override
@@ -115,6 +136,7 @@ void main() {
     });
 
     tearDown(() async {
+      EspacioPlanoService.instance.limpiar();
       auth.dispose();
       await service.endSession().timeout(const Duration(seconds: 5));
       for (final peer in heldPeers) {
@@ -264,6 +286,97 @@ void main() {
       },
       timeout: const Timeout(Duration(seconds: 40)),
     );
+
+    // El diario guarda frames de eventos de la cuenta que se cierra y
+    // `_recoverJournal()` los reproduce al arrancar la sesión siguiente; los
+    // ids de laboratorio se repiten entre instituciones.
+    Future<void> seedAccountData(String eventId, int equipoId) async {
+      await SharedPreferencesAsync().setString(
+        'realtime_event_journal_v1:$eventId',
+        jsonEncode({
+          'state': 'RECEIVED',
+          'source': 'socket',
+          'receivedAt': DateTime.now().toUtc().toIso8601String(),
+          'frame': {
+            'schemaVersion': 1,
+            'eventId': eventId,
+            'type': 'TicketUpdated',
+            'aggregate': {'type': 'ticket', 'id': '1', 'version': 7},
+            'changeKinds': const <String>[],
+            'queryKeys': const <String>['tenant:A:tickets'],
+            'occurredAt': DateTime.now().toUtc().toIso8601String(),
+          },
+        }),
+      );
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        'realtime_aggregate_watermarks_v1',
+        jsonEncode({'ticket:1': 7}),
+      );
+      EspacioPlanoService.instance.sembrarParaPruebas(
+        _plano(equipoId),
+        laboratorioId: 1,
+      );
+    }
+
+    Future<List<String>> journalKeys() async =>
+        (await SharedPreferencesAsync().getKeys())
+            .where((key) => key.startsWith('realtime_event_journal_v1:'))
+            .toList();
+
+    test('a confirmed closure takes the event journal and the plans with it', () async {
+      expect(await auth.checkAuth(), isTrue);
+      await seedAccountData('ev-A', 10);
+      expect(await journalKeys(), ['realtime_event_journal_v1:ev-A']);
+      revoked = true;
+
+      await service
+          .handleSessionSignal('PASSWORD_CHANGED')
+          .timeout(const Duration(seconds: 20));
+
+      expect(auth.isAuthenticated, isFalse);
+      expect(await journalKeys(), isEmpty);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('realtime_aggregate_watermarks_v1'), isNull);
+      expect(
+        EspacioPlanoService.instance.enCache(laboratorioId: 1),
+        isNull,
+        reason: 'los planos de la cuenta cerrada no siguen en memoria',
+      );
+    }, timeout: const Timeout(Duration(seconds: 40)));
+
+    test('the account data of a new login survives the older closure', () async {
+      expect(await auth.checkAuth(), isTrue);
+      await seedAccountData('ev-A', 10);
+      final clearing = Completer<void>(), release = Completer<void>();
+      service.registerCacheClearer('held', (isCurrent) async {
+        if (!clearing.isCompleted) clearing.complete();
+        await release.future;
+      });
+      revoked = true;
+      final closing = service.handleSessionSignal('PASSWORD_CHANGED');
+      await clearing.future;
+      revoked = false;
+
+      expect(await auth.login('new@example.test', 'unused'), isTrue);
+      await seedAccountData('ev-B', 99);
+      release.complete();
+      await closing.timeout(const Duration(seconds: 20));
+
+      expect(await api.getToken(), 'S3');
+      expect(
+        await journalKeys(),
+        contains('realtime_event_journal_v1:ev-B'),
+        reason: 'el diario de la cuenta nueva no es del cierre anterior',
+      );
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('realtime_aggregate_watermarks_v1'), isNotNull);
+      expect(
+        EspacioPlanoService.instance.enCache(laboratorioId: 1)?.posicionDe(99),
+        isNotNull,
+      );
+      service.unregisterCacheClearer('held');
+    }, timeout: const Timeout(Duration(seconds: 40)));
 
     test('a manual logout taken during a confirmed closure wins', () async {
       expect(await auth.checkAuth(), isTrue);

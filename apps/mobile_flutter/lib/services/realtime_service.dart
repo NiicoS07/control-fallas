@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 
 import 'api_service.dart';
+import 'espacio_plano_service.dart';
 import 'session_request_scope.dart';
 
 typedef QueryInvalidator =
@@ -184,7 +185,12 @@ class RealtimeService with WidgetsBindingObserver {
     await _api.registerOrRenewPushDevice();
   }
 
-  Future<void> endSession() async {
+  /// `clearAccountData` distingue el final real de una cuenta (logout, cierre
+  /// confirmado, sesión local sin credenciales coherentes) de un corte
+  /// transitorio: solo en el primero se tira el diario de eventos y la caché
+  /// de planos, que son trabajo pendiente y no deben perderse por un fallo de
+  /// red del que la misma cuenta se recupera.
+  Future<void> endSession({bool clearAccountData = false}) async {
     final requestsReleased = ApiService.cancelSessionRequests();
     final transport = _pendingConfirmation?.transport;
     _cancelPendingConfirmation();
@@ -202,6 +208,7 @@ class RealtimeService with WidgetsBindingObserver {
     await _clearSensitiveState(
       isCurrent: () =>
           endingGeneration == _sessionGeneration && !_authenticated,
+      clearAccountData: clearAccountData,
     );
   }
 
@@ -649,7 +656,7 @@ class RealtimeService with WidgetsBindingObserver {
     _confirmedClosure = publishing.future;
     try {
       try {
-        await endSession();
+        await endSession(clearAccountData: true);
       } finally {
         if (sameLifecycle() && _api.isCurrentSessionIdentity(identity)) {
           await _sessionRevokedHandler?.call(
@@ -935,7 +942,10 @@ class RealtimeService with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _clearSensitiveState({bool Function()? isCurrent}) async {
+  Future<void> _clearSensitiveState({
+    bool Function()? isCurrent,
+    bool clearAccountData = false,
+  }) async {
     bool current() => isCurrent?.call() ?? true;
     for (final clearer in _cacheClearers.values.toList()) {
       if (!current()) return;
@@ -945,6 +955,45 @@ class RealtimeService with WidgetsBindingObserver {
     final prefs = await SharedPreferences.getInstance();
     if (!current()) return;
     await prefs.remove('map_pisos_cache');
+    if (!clearAccountData || !current()) return;
+    // Lo que quede aquí es de la cuenta que termina: los planos cacheados
+    // (los ids de laboratorio y aula se repiten entre instituciones) y el
+    // diario de eventos, que `_recoverJournal` reproduciría en el
+    // `startSession` de la cuenta siguiente.
+    EspacioPlanoService.instance.limpiar();
+    await _clearEventJournal(current);
+  }
+
+  Future<void> _clearEventJournal(bool Function() isCurrent) async {
+    Future<void> purge() async {
+      if (!isCurrent()) return;
+      final asyncPrefs = SharedPreferencesAsync();
+      final journalKeys = (await asyncPrefs.getKeys())
+          .where((key) => key.startsWith(_journalPrefix))
+          .toList();
+      for (final journalKey in journalKeys) {
+        if (!isCurrent()) return;
+        await asyncPrefs.remove(journalKey);
+      }
+      if (!isCurrent()) return;
+      final prefs = await SharedPreferences.getInstance();
+      if (!isCurrent()) return;
+      await prefs.remove(_watermarksKey);
+    }
+
+    try {
+      // Se encola detrás de una recuperación en curso para que no reescriba
+      // lo recién borrado, pero con plazo: esa recuperación invalida
+      // consultas por red y el cierre de sesión no puede esperarla. Al vencer
+      // se borra igual, y la purga encolada corre después; si para entonces
+      // entró otra cuenta, `isCurrent` la detiene y conserva lo suyo.
+      final queued = _withJournalLock(purge);
+      await queued
+          .then<void>((_) {}, onError: (_, __) {})
+          .timeout(const Duration(seconds: 2), onTimeout: purge);
+    } catch (_) {
+      /* Limpiar el diario nunca puede impedir ni romper un cierre. */
+    }
   }
 
   Map<String, dynamic> _readMap(String? value) {

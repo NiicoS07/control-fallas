@@ -197,7 +197,7 @@ class AuthProvider with ChangeNotifier {
         _sessionChecked = true;
         _connectionError = false;
         _sessionEpoch++;
-        await _realtime.endSession();
+        await _realtime.endSession(clearAccountData: true);
       }
       if (_disposed || operation != _authOperation) return false;
       _error = e.toString();
@@ -236,7 +236,7 @@ class AuthProvider with ChangeNotifier {
     } finally {
       if (!_disposed && operation == _authOperation) {
         try {
-          await _realtime.endSession();
+          await _realtime.endSession(clearAccountData: true);
         } finally {
           if (!_disposed && operation == _authOperation) {
             await _apiService.deleteToken();
