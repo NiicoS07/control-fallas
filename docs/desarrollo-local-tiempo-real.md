@@ -84,11 +84,18 @@ peer de un HttpServer real: un handler HTTP retenido puede seguir contando en
 `HttpClient.close(force: true)` solo cancela las conexiones que ya existen y
 `Socket.startConnect` resuelve de forma asíncrona, así que una cancelación
 puede caer antes de que el socket nazca. Por eso cada petición es dueña de su
-`HttpClient` y el cierre se reintenta con retardos crecientes hasta que el
-transporte termina: así muere también esa conexión tardía. Y la liberación del
-scope tiene un plazo de seguridad de un segundo: pasado ese plazo el intento
-se da por liberado y se registra en debug, para que `endSession()` y el logout
-nunca queden esperando a una petición colgada.
+`HttpClient` y el cierre se repite mientras el transporte no haya terminado:
+primero con retardos crecientes (10 ms … 1,6 s) y después cada 1,6 s, sin
+rendirse. No se rinde porque establecer la conexión puede tardar varios
+segundos en una red móvil degradada (DNS + TCP + TLS): si el reintento parara
+antes, ese socket y su cliente quedarían vivos indefinidamente y la petición
+abandonada se escribiría al servidor después de cerrar la sesión local. La
+contrapartida es un temporizador por petición cada 1,6 s mientras el
+transporte no asiente; en la práctica asienta en cuanto el cierre alcanza a la
+conexión. La liberación del scope, en cambio, sí tiene un plazo de seguridad
+de un segundo: pasado ese plazo el intento se da por liberado y se registra en
+debug, para que `endSession()` y el logout nunca queden esperando a una
+petición colgada.
 
 Un cierre confirmado se identifica con su propio token de ciclo de vida, no
 con la generación de sesión: el `endSession()` del cierre cancela las

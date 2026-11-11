@@ -12,7 +12,8 @@ class _ActiveSessionRequest {
     client = IOClient(_httpClient);
   }
 
-  // Reintentos del cierre, en milisegundos, hasta que el transporte termina.
+  // Escalera de reintentos del cierre, en milisegundos. Agotada, se repite en
+  // la última demora mientras el transporte siga sin terminar.
   static const _recloseDelays = <int>[10, 25, 50, 100, 200, 400, 800, 1600];
 
   final HttpClient _httpClient;
@@ -50,17 +51,25 @@ class _ActiveSessionRequest {
   /// `HttpClient.close(force: true)` solo cancela las conexiones que ya
   /// existen, y `Socket.startConnect` resuelve de forma asíncrona: una
   /// cancelación puede caer antes de que el socket nazca, y entonces nadie lo
-  /// cierra y la respuesta queda pendiente para siempre. Reintentar el cierre
-  /// hasta que el transporte termina mata también a esa conexión tardía, así
-  /// no se fugan sockets ni clientes.
+  /// cierra y la respuesta queda pendiente para siempre. Por eso el cierre se
+  /// repite —con la escalera de demoras primero y después cada
+  /// `_recloseDelays.last`— mientras el transporte no termine: esa conexión
+  /// tardía puede tardar segundos en nacer en una red móvil, y rendirse
+  /// dejaría vivo su socket y su cliente. El reintento se detiene en cuanto el
+  /// transporte asienta (`_settle`), que es lo que ocurre al cerrarlo.
   void closeTransport() {
     _reclose?.cancel();
     _reclose = null;
     client.close();
-    if (_settled || _recloseAttempt >= _recloseDelays.length) return;
+    if (_settled) return;
     _httpClient.close(force: true);
-    final delay = Duration(milliseconds: _recloseDelays[_recloseAttempt++]);
-    _reclose = Timer(delay, closeTransport);
+    final index = _recloseAttempt < _recloseDelays.length
+        ? _recloseAttempt++
+        : _recloseDelays.length - 1;
+    _reclose = Timer(
+      Duration(milliseconds: _recloseDelays[index]),
+      closeTransport,
+    );
   }
 
   /// Espera a que el transporte termine, pero con un plazo acotado: liberar el
