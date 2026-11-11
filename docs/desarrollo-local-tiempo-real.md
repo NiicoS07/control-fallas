@@ -92,7 +92,10 @@ despacha hasta 8 grupos independientes a la vez y conserva ejecución secuencial
 dentro de cada grupo `(destinationKey, orderingKey)`. Cada claim de emisión
 solo obtiene el primer frame pendiente de cada grupo; esos grupos pueden
 emitirse en paralelo. Se mantiene la exclusión de PROCESSING vigente y el
-FIFO tanto al despachar como al emitir.
+FIFO tanto al despachar como al emitir. Los lotes esperan a que todas sus
+operaciones se asienten antes de propagar un error: una escritura/reset
+fallida no libera el guardia ni permite cerrar Prisma mientras otra fila
+sigue escribiéndose.
 
 El presupuesto decide si se empieza trabajo nuevo; **no aborta un HTTP que ya
 empezó**. Ese HTTP conserva su timeout de fallo de 5 s. Antes de iniciar cada

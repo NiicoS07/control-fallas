@@ -215,7 +215,32 @@ async function emitBatch(batchSize = 25) { if (currentConfig?.mode === 'rest_onl
     )
   ORDER BY current."receivedAt", current.id
   LIMIT $2 FOR UPDATE OF current SKIP LOCKED
-) UPDATE socket_acceptances s SET status='PROCESSING', attempts=attempts+1, "leaseOwner"=$1, "leaseExpiresAt"=now()+interval '15 seconds' FROM c WHERE s.id=c.id RETURNING s.*`, owner, batchSize); await Promise.all(rows.map(async row => { try { if (hash(row.eventFrameBytes)!==row.eventFrameSha256) throw new Error('FRAME_HASH_MISMATCH'); await pruneCredentialSubscribers(row.destinationKey); io.to(row.destinationKey).emit('domain.event', Buffer.from(row.eventFrameBytes)); await prisma.socketAcceptance.updateMany({where:{id:row.id,leaseOwner:owner,status:'PROCESSING'},data:{status:'EMITTED',emittedAt:new Date(),leaseOwner:null,leaseExpiresAt:null}}); metrics.emitted++; } catch(e) { metrics.retries++; await prisma.socketAcceptance.updateMany({where:{id:row.id,leaseOwner:owner},data:{status:'RECEIVED',lastError:String(e.message),leaseOwner:null,leaseExpiresAt:null}}); } })); return rows.length; }
+) UPDATE socket_acceptances s SET status='PROCESSING', attempts=attempts+1, "leaseOwner"=$1, "leaseExpiresAt"=now()+interval '15 seconds' FROM c WHERE s.id=c.id RETURNING s.*`, owner, batchSize);
+  const outcomes = await Promise.allSettled(rows.map(async row => {
+    try {
+      if (hash(row.eventFrameBytes) !== row.eventFrameSha256) throw new Error('FRAME_HASH_MISMATCH');
+      await pruneCredentialSubscribers(row.destinationKey);
+      io.to(row.destinationKey).emit('domain.event', Buffer.from(row.eventFrameBytes));
+      await prisma.socketAcceptance.updateMany({
+        where: { id: row.id, leaseOwner: owner, status: 'PROCESSING' },
+        data: { status: 'EMITTED', emittedAt: new Date(), leaseOwner: null, leaseExpiresAt: null },
+      });
+      metrics.emitted++;
+    } catch (e) {
+      metrics.retries++;
+      await prisma.socketAcceptance.updateMany({
+        where: { id: row.id, leaseOwner: owner },
+        data: { status: 'RECEIVED', lastError: String(e.message), leaseOwner: null, leaseExpiresAt: null },
+      });
+    }
+  }));
+  // A failed reset must not release the tick guard while another claimed
+  // row is still writing. Keep every sibling inside the tick/shutdown scope.
+  const failed = outcomes.find(result => result.status === 'rejected');
+  if (failed) throw failed.reason;
+  return rows.length;
+}
+
 // `sessionRevocation` is scoped to exactly one sessionId (e.g. issued every
 // time /api/auth/renew rotates a session) — only the socket still holding
 // that specific stale sessionId should be dropped. Matching by principal
