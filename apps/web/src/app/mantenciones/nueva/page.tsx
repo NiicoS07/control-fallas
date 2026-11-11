@@ -7,9 +7,11 @@ import { ArrowLeft, Check, Loader2, RefreshCcw, Wrench } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch } from "@/lib/api/client";
 import { CLASES, CLASES_ORDEN, type Clase } from "@/lib/mantenciones";
+import MiniPlano from "@/components/laboratorios/MiniPlano";
+import { parsearLayoutMiniPlano } from "@/lib/miniplano";
 
 type Categoria = { id: number; nombre: string; descripcion?: string | null };
-type Laboratorio = { id: number; nombre: string; numero?: string | null };
+type Laboratorio = { id: number; nombre: string; numero?: string | null; layoutJson?: unknown };
 type Equipo = {
   id: number;
   codigoQR?: string | null;
@@ -36,6 +38,8 @@ export default function NuevaMantencionPage() {
   const [categorias, setCategorias] = useState<Categoria[]>([]);
   const [laboratorios, setLaboratorios] = useState<Laboratorio[]>([]);
   const [equipos, setEquipos] = useState<Equipo[]>([]);
+  const [layoutJson, setLayoutJson] = useState<unknown>(null);
+  const [errorPlano, setErrorPlano] = useState(false);
   const [cargando, setCargando] = useState(true);
   const [cargandoEquipos, setCargandoEquipos] = useState(false);
   const [guardando, setGuardando] = useState(false);
@@ -84,18 +88,28 @@ export default function NuevaMantencionPage() {
   useEffect(() => {
     if (!laboratorioId) {
       setEquipos([]);
+      setLayoutJson(null);
+      setErrorPlano(false);
       setEquipoId("");
       return;
     }
     let vigente = true;
+    setEquipos([]);
+    setLayoutJson(null);
+    setErrorPlano(false);
+    setEquipoId("");
     setCargandoEquipos(true);
     apiFetch(`/api/laboratorios/${laboratorioId}`, { cache: "no-store" })
       .then(async (res) => (res.ok ? await res.json() : null))
       .then((data) => {
         if (!vigente) return;
         setEquipos(Array.isArray(data?.equipos) ? data.equipos : []);
+        setLayoutJson(data?.layoutJson ?? null);
       })
-      .catch((error) => console.error("Error al cargar los equipos del laboratorio:", error))
+      .catch((error) => {
+        console.error("Error al cargar los equipos del laboratorio:", error);
+        if (vigente) setErrorPlano(true);
+      })
       .finally(() => {
         if (vigente) setCargandoEquipos(false);
       });
@@ -108,6 +122,10 @@ export default function NuevaMantencionPage() {
     () => laboratorios.find((lab) => String(lab.id) === laboratorioId) ?? null,
     [laboratorios, laboratorioId],
   );
+  const planoTieneRanuras = parsearLayoutMiniPlano(layoutJson).some((fila) => fila.length > 0);
+  const idsEnPlano = new Set(parsearLayoutMiniPlano(layoutJson).flatMap((fila) => fila.flatMap((slot) => slot.equipoId ? [slot.equipoId] : [])));
+  const equiposFueraDelPlano = equipos.filter((equipo) => !idsEnPlano.has(equipo.id));
+  const equipoElegido = equipos.find((equipo) => String(equipo.id) === equipoId);
 
   const puedeGuardar = Boolean(laboratorioId && categoriaId && descripcion.trim() && !guardando);
 
@@ -220,20 +238,43 @@ export default function NuevaMantencionPage() {
             <label className={labelClass} htmlFor="equipo">
               Equipo <span className="font-normal text-gray-500 dark:text-gray-400">(opcional)</span>
             </label>
-            <select
-              id="equipo"
-              className={inputClass}
-              value={equipoId}
-              onChange={(event) => setEquipoId(event.target.value)}
-              disabled={!laboratorioId || cargandoEquipos}
-            >
-              <option value="">Toda la sala</option>
-              {equipos.map((equipo) => (
-                <option key={equipo.id} value={equipo.id}>
-                  {nombreEquipo(equipo)}
-                </option>
-              ))}
-            </select>
+            {laboratorioId && planoTieneRanuras && !errorPlano ? (
+              <div className="space-y-3">
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" aria-pressed={!equipoId} onClick={() => setEquipoId("")} className={`rounded-lg border px-3 py-2 text-sm ${!equipoId ? "border-[var(--brand-primary)] bg-[var(--brand-primary)]/10" : "dark:border-zinc-600"}`}>
+                    Toda la sala
+                  </button>
+                  {equipoElegido && <button type="button" onClick={() => setEquipoId("")} className="rounded-lg border px-3 py-2 text-sm dark:border-zinc-600">Quitar equipo</button>}
+                </div>
+                <MiniPlano
+                  laboratorio={{ id: Number(laboratorioId), nombre: laboratorioElegido?.nombre, layoutJson, equipos }}
+                  modo="uno"
+                  tamano="medio"
+                  seleccion={equipoId ? [Number(equipoId)] : []}
+                  onSeleccionar={(ids) => setEquipoId(ids[0] ? String(ids[0]) : "")}
+                  etiquetaAccesible={`Elegir equipo para la mantención en ${laboratorioElegido?.nombre ?? "el laboratorio"}`}
+                />
+                {equiposFueraDelPlano.length > 0 && (
+                  <p className="text-xs text-amber-700 dark:text-amber-300">Hay equipos sin ubicar; puedes elegirlos en la lista.</p>
+                )}
+                <details>
+                  <summary className="cursor-pointer text-sm font-medium text-[var(--brand-primary)]">Elegir de la lista</summary>
+                  <select id="equipo" className={`${inputClass} mt-2`} value={equipoId} onChange={(event) => setEquipoId(event.target.value)} disabled={cargandoEquipos}>
+                    <option value="">Toda la sala</option>
+                    {equipos.map((equipo) => <option key={equipo.id} value={equipo.id}>{nombreEquipo(equipo)}</option>)}
+                  </select>
+                </details>
+                {equipoElegido && <p className="text-sm text-gray-700 dark:text-gray-300">Equipo elegido: {nombreEquipo(equipoElegido)}</p>}
+              </div>
+            ) : (
+              <>
+                {laboratorioId && <p className="mb-2 text-xs text-gray-500 dark:text-gray-400">{errorPlano ? "El plano no está disponible; elige de la lista." : cargandoEquipos ? "Cargando plano…" : "Este laboratorio no tiene plano; elige de la lista."}</p>}
+                <select id="equipo" className={inputClass} value={equipoId} onChange={(event) => setEquipoId(event.target.value)} disabled={!laboratorioId || cargandoEquipos}>
+                  <option value="">Toda la sala</option>
+                  {equipos.map((equipo) => <option key={equipo.id} value={equipo.id}>{nombreEquipo(equipo)}</option>)}
+                </select>
+              </>
+            )}
             <p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
               {cargandoEquipos
                 ? "Cargando equipos..."
