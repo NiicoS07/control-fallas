@@ -323,7 +323,7 @@ function pollRevocations() {
   if (revocationPollInFlight) return revocationPollInFlight;
   revocationPollInFlight = (async () => {
     try { await revoke({ wait: false }); await revokeTenants({ wait: false }); }
-    catch (error) { console.error('revocation poll unavailable', error?.code || error?.message || 'UNKNOWN'); }
+    catch (error) { ready = false; console.error('revocation poll unavailable', error?.code || error?.message || 'UNKNOWN'); }
     finally { revocationPollInFlight = null; }
   })();
   return revocationPollInFlight;
@@ -406,7 +406,7 @@ async function dispatchOutbox(sink, deadline = Infinity, batchSize = dispatchBat
     const events = new Map(rows.filter(row => preparedEvents.has(row.eventId)).map(row => [row.eventId, preparedEvents.get(row.eventId)]));
     const missing = [...new Set(rows.filter(row => !events.has(row.eventId)).map(row => row.eventId))];
     if (missing.length) {
-      const loaded = await prisma.domainEvent.findMany({ where: { eventId: { in: missing } } });
+      const loaded = await prisma.domainEvent.findMany({ where: { eventId: { in: missing } }, select: { eventId: true, type: true, aggregateType: true, aggregateId: true, aggregateVersion: true, changeKinds: true, queryKeys: true, occurredAt: true } });
       const found = new Map(loaded.map(event => [event.eventId, event]));
       for (const eventId of missing) {
         const event = found.get(eventId) || null;
@@ -425,7 +425,7 @@ async function dispatchOutbox(sink, deadline = Infinity, batchSize = dispatchBat
     }
     const queues = [...groups.values()];
     let next = 0;
-    await Promise.all(Array.from({ length: Math.min(8, queues.length) }, async () => {
+    const outcomes = await Promise.allSettled(Array.from({ length: Math.min(8, queues.length) }, async () => {
       while (next < queues.length) {
         const group = queues[next++];
         for (const row of group) {
@@ -477,6 +477,8 @@ async function dispatchOutbox(sink, deadline = Infinity, batchSize = dispatchBat
         }
       }
     }));
+    const failed = outcomes.find(result => result.status === 'rejected');
+    if (failed) throw failed.reason;
   } catch (error) {
     // Genuine dependency failures retain the existing retry/backoff policy.
     for (const row of unsent.values()) await markDeliveryFailed(row.id, owner, String(error?.message || 'DISPATCH_ERROR'), {});
