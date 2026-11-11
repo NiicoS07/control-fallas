@@ -375,64 +375,127 @@ async function markDeliveryFailed(deliveryId, leaseOwner, error, { maxAttempts =
   await prisma.eventDelivery.updateMany({ where:{id:deliveryId,leaseOwner,status:'PROCESSING'}, data:{status:'PENDING',lastError:error,leaseOwner:null,leaseExpiresAt:null,availableAt:new Date(Date.now()+delayMs)} });
   return 'RETRY_SCHEDULED';
 }
+// DomainEvent is an immutable ledger. Retain a bounded prepared batch when a
+// slow read spends this tick's budget, so the next tick can send it without
+// repeating the same slow read forever. No delivery lease is held in memory.
+const preparedEvents = new Map();
+const preparedEventLimit = 200;
+function rememberEvent(eventId, event) {
+  preparedEvents.set(eventId, event);
+  while (preparedEvents.size > preparedEventLimit) preparedEvents.delete(preparedEvents.keys().next().value);
+}
+async function releaseUnsentDeliveries(rows, owner) {
+  if (!rows.length) return;
+  const released = await prisma.eventDelivery.updateMany({
+    where: { id: { in: rows.map(row => row.id) }, status: 'PROCESSING', leaseOwner: owner },
+    data: { status: 'PENDING', attempts: { decrement: 1 }, availableAt: new Date(), leaseOwner: null, leaseExpiresAt: null },
+  });
+  metrics.dispatchDeferred = (metrics.dispatchDeferred || 0) + released.count;
+}
 async function dispatchOutbox(sink, deadline = Infinity, batchSize = dispatchBatchSize) {
-  if (!dispatchKeyId) { if (!dispatchWarned) { dispatchWarned = true; console.error('dispatch loop disabled: CF_INTERNAL_EVENT_KEYS not configured'); } return; }
+  if (!dispatchKeyId) { if (!dispatchWarned) { dispatchWarned = true; console.error('dispatch loop disabled: CF_INTERNAL_EVENT_KEYS not configured'); } return 0; }
+  if (closing || performance.now() >= deadline) return 0;
   const owner = randomUUID();
   const rows = await claimDeliveries(sink, owner, dispatchLeaseMs, batchSize);
-  for (const row of rows) {
-    try {
-      const event = await prisma.domainEvent.findUnique({ where:{ eventId: row.eventId } });
-      if (!event) { await markDeliveryFailed(row.id, owner, 'DOMAIN_EVENT_MISSING', { maxAttempts: 0 }); metrics.dispatchDeadLetter++; continue; }
-      const frame = { schemaVersion:1, eventId:event.eventId, type:event.type, aggregate:{ type:event.aggregateType, id:event.aggregateId, version:event.aggregateVersion }, changeKinds:event.changeKinds, queryKeys:event.queryKeys, occurredAt:event.occurredAt.toISOString() };
-      const frameBytes = Buffer.from(JSON.stringify(frame));
-      const envelope = { schemaVersion:1, eventId:row.eventId, destinationKey:row.destinationKey, orderingKey:row.orderingKey, eventFrameBase64:frameBytes.toString('base64'), eventFrameSha256:hash(frameBytes) };
-      const body = Buffer.from(JSON.stringify(envelope));
-      const bodyHash = hash(body);
-      const timestamp = String(Math.floor(Date.now() / 1000));
-      const nonce = randomUUID().replace(/-/g, '');
-      const signature = hmac(timestamp, nonce, bodyHash, dispatchSecret);
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), Math.max(1, Math.min(5_000, deadline - performance.now())));
-      let response;
-      try {
-        response = await fetch(dispatchUrl, { method:'POST', headers:{ 'content-type':'application/json', 'x-cf-key-id':dispatchKeyId, 'x-cf-timestamp':timestamp, 'x-cf-nonce':nonce, 'x-cf-content-sha256':bodyHash, 'x-cf-signature':signature }, body, signal:controller.signal });
-      } finally { clearTimeout(timer); }
-      if (response.status === 202 || response.status === 200) {
-        await prisma.eventDelivery.updateMany({ where:{id:row.id,leaseOwner:owner,status:'PROCESSING'}, data:{status:'DELIVERED',deliveredAt:new Date(),leaseOwner:null,leaseExpiresAt:null} });
-        metrics.dispatched++;
-      } else if ([400,401,409,413].includes(response.status)) {
-        await markDeliveryFailed(row.id, owner, `HTTP_${response.status}`, { maxAttempts: 0 });
-        metrics.dispatchDeadLetter++;
-      } else {
-        await markDeliveryFailed(row.id, owner, `HTTP_${response.status}`, {});
-        metrics.dispatchRetries++;
+  const unsent = new Map(rows.map(row => [row.id, row]));
+  let sent = 0;
+  try {
+    if (closing || performance.now() >= deadline) return 0;
+    const events = new Map(rows.filter(row => preparedEvents.has(row.eventId)).map(row => [row.eventId, preparedEvents.get(row.eventId)]));
+    const missing = [...new Set(rows.filter(row => !events.has(row.eventId)).map(row => row.eventId))];
+    if (missing.length) {
+      const loaded = await prisma.domainEvent.findMany({ where: { eventId: { in: missing } } });
+      const found = new Map(loaded.map(event => [event.eventId, event]));
+      for (const eventId of missing) {
+        const event = found.get(eventId) || null;
+        events.set(eventId, event);
+        rememberEvent(eventId, event);
       }
-    } catch (error) {
-      await markDeliveryFailed(row.id, owner, String(error?.message || 'DISPATCH_ERROR'), {});
-      metrics.dispatchRetries++;
     }
-  }
-  return rows.length;
+    // Budget exhaustion is scheduling, not a delivery failure. Leave prepared
+    // immutable data cached and refund claims that never reached HTTP.
+    if (closing || performance.now() >= deadline) return 0;
+    const groups = new Map();
+    for (const row of rows) {
+      const key = JSON.stringify([row.destinationKey, row.orderingKey]);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(row);
+    }
+    const queues = [...groups.values()];
+    let next = 0;
+    await Promise.all(Array.from({ length: Math.min(8, queues.length) }, async () => {
+      while (next < queues.length) {
+        const group = queues[next++];
+        for (const row of group) {
+          // Do not start a request at the edge of the budget. Once started,
+          // HTTP has its normal 5 s failure timeout, never a 1 ms budget abort.
+          if (closing || deadline - performance.now() < 25) break;
+          try {
+            const event = events.get(row.eventId);
+            if (!event) {
+              unsent.delete(row.id);
+              await markDeliveryFailed(row.id, owner, 'DOMAIN_EVENT_MISSING', { maxAttempts: 0 });
+              preparedEvents.delete(row.eventId);
+              metrics.dispatchDeadLetter++;
+              continue;
+            }
+            const frame = { schemaVersion:1, eventId:event.eventId, type:event.type, aggregate:{ type:event.aggregateType, id:event.aggregateId, version:event.aggregateVersion }, changeKinds:event.changeKinds, queryKeys:event.queryKeys, occurredAt:event.occurredAt.toISOString() };
+            const frameBytes = Buffer.from(JSON.stringify(frame));
+            const envelope = { schemaVersion:1, eventId:row.eventId, destinationKey:row.destinationKey, orderingKey:row.orderingKey, eventFrameBase64:frameBytes.toString('base64'), eventFrameSha256:hash(frameBytes) };
+            const body = Buffer.from(JSON.stringify(envelope));
+            const bodyHash = hash(body);
+            const timestamp = String(Math.floor(Date.now() / 1000));
+            const nonce = randomUUID().replace(/-/g, '');
+            const signature = hmac(timestamp, nonce, bodyHash, dispatchSecret);
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 5_000);
+            let response;
+            unsent.delete(row.id);
+            sent++;
+            try {
+              response = await fetch(dispatchUrl, { method:'POST', headers:{ 'content-type':'application/json', 'x-cf-key-id':dispatchKeyId, 'x-cf-timestamp':timestamp, 'x-cf-nonce':nonce, 'x-cf-content-sha256':bodyHash, 'x-cf-signature':signature }, body, signal:controller.signal });
+            } finally { clearTimeout(timer); }
+            if (response.status === 202 || response.status === 200) {
+              const marked = await prisma.eventDelivery.updateMany({ where:{id:row.id,leaseOwner:owner,status:'PROCESSING'}, data:{status:'DELIVERED',deliveredAt:new Date(),leaseOwner:null,leaseExpiresAt:null} });
+              if (marked.count === 1) metrics.dispatched++;
+              preparedEvents.delete(row.eventId);
+            } else if ([400,401,409,413].includes(response.status)) {
+              await markDeliveryFailed(row.id, owner, `HTTP_${response.status}`, { maxAttempts: 0 });
+              preparedEvents.delete(row.eventId);
+              metrics.dispatchDeadLetter++;
+            } else {
+              await markDeliveryFailed(row.id, owner, `HTTP_${response.status}`, {});
+              metrics.dispatchRetries++;
+            }
+          } catch (error) {
+            unsent.delete(row.id);
+            await markDeliveryFailed(row.id, owner, String(error?.message || 'DISPATCH_ERROR'), {});
+            metrics.dispatchRetries++;
+          }
+        }
+      }
+    }));
+  } catch (error) {
+    // Genuine dependency failures retain the existing retry/backoff policy.
+    for (const row of unsent.values()) await markDeliveryFailed(row.id, owner, String(error?.message || 'DISPATCH_ERROR'), {});
+    metrics.dispatchRetries += unsent.size;
+    unsent.clear();
+  } finally { await releaseUnsentDeliveries([...unsent.values()], owner); }
+  return sent;
 }
 
-// Revocations run first. The drain gets 600 ms of the 1 s cadence and at
-// most 8 x 25 work units. Claim one row at a time so a deadline never leaves
-// a claimed batch waiting for its 15 s lease to expire. Each query retains
-// the strict FIFO / unexpired-PROCESSING exclusion; no parallel drain.
-// This is a cooperative budget: a database query or an emission already in
-// progress cannot be cancelled safely. HTTP dispatch uses the remaining time.
+// Eight batches preserve normal throughput. The budget stops new claims and
+// HTTP starts; an already started request/emission finishes cooperatively.
 const drainPasses = 8;
 const drainBudgetMs = 600;
 async function drainSocketQueue() {
   const deadline = performance.now() + drainBudgetMs;
   for (let pass = 0; pass < drainPasses; pass++) {
-    for (let item = 0; item < dispatchBatchSize; item++) {
-      if (closing || performance.now() >= deadline) return;
-      const dispatched = await dispatchOutbox('SOCKET', deadline, 1);
-      if (closing || performance.now() >= deadline) return;
-      const emitted = await emitBatch(1);
-      if (!dispatched && !emitted) return;
-    }
+    if (closing || performance.now() >= deadline) return;
+    const dispatched = await dispatchOutbox('SOCKET', deadline);
+    if (closing) return;
+    const emitted = await emitBatch();
+    if (!dispatched && !emitted) return;
   }
 }
 async function expireFcmDelivery(id, owner, error) {
