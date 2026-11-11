@@ -42,9 +42,11 @@ test('SIGTERM during an active tick waits before disconnecting Prisma and clears
   const db = emptyPrisma();
   const worker = await workerHarness(db);
   const gate = deferred();
+  const finishing = deferred();
+  const finishGate = deferred();
   let finished = false, disconnected = false, disconnectedTooSoon = false, starts = 0;
   db.$queryRaw = async () => { starts++; await gate.promise; };
-  db.socketNonce.deleteMany = async () => { finished = true; };
+  db.socketNonce.deleteMany = async () => { finishing.resolve(); await finishGate.promise; finished = true; };
   db.$disconnect = async () => { disconnectedTooSoon = !finished; disconnected = true; };
   const running = worker.fire();
   try {
@@ -52,16 +54,19 @@ test('SIGTERM during an active tick waits before disconnecting Prisma and clears
     await sleep(50);
     const earlyDisconnect = disconnected;
     gate.resolve();
+    await finishing.promise;
+    assert.equal(earlyDisconnect, false, 'Prisma must stay connected until the active tick completes');
+    assert.equal((await fetch(`${worker.base}/readyz`)).status, 503, 'finishing a tick must not restore readiness after SIGTERM');
+    finishGate.resolve();
     await running;
     await waitFor(() => disconnected, 'shutdown did not disconnect Prisma');
-    assert.equal(earlyDisconnect, false, 'Prisma must stay connected until the active tick completes');
     assert.equal(disconnectedTooSoon, false);
     assert.equal(worker.intervals.size, 0);
     assert.equal(worker.httpServer.listening, false);
     await worker.fire();
     assert.equal(starts, 1, 'closed worker must not start another tick');
     assert.equal((await worker.stop()), undefined, 'close is idempotent');
-  } finally { gate.resolve(); await worker.stop(); }
+  } finally { gate.resolve(); finishGate.resolve(); await running; await worker.stop(); }
 });
 
 test('a real SIGTERM process waits for its slow database tick and exits without live timers', async () => {
