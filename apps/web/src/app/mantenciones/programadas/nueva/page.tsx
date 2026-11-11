@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { apiJson } from "@/lib/api/client";
 import { publicarTicketMutado } from "@/lib/realtime/ticket-events";
+import MiniPlano from "@/components/laboratorios/MiniPlano";
+import { etiquetaCortaEquipo, parsearLayoutMiniPlano, validarAlcanceConEquipos } from "@/lib/miniplano";
 
 type Opcion = { id: number; nombre: string };
 type Equipo = {
@@ -35,6 +37,7 @@ export default function NuevaProgramada() {
   const [labs, setLabs] = useState<Opcion[]>([]);
   const [categorias, setCategorias] = useState<Opcion[]>([]);
   const [equipos, setEquipos] = useState<Equipo[]>([]);
+  const [layoutJson, setLayoutJson] = useState<unknown>(null);
   const [lab, setLab] = useState("");
   const [categoria, setCategoria] = useState("");
   const [periodo, setPeriodo] = useState("");
@@ -92,11 +95,16 @@ export default function NuevaProgramada() {
   useEffect(() => {
     let vigente = true;
     setEquipos([]);
+    setLayoutJson(null);
+    setEquiposCargando(false);
     if (!lab) return;
     setEquiposCargando(true);
-    void apiJson<{ equipos: Equipo[] }>(`/api/laboratorios/${lab}`)
+    void apiJson<{ equipos: Equipo[]; layoutJson?: unknown }>(`/api/laboratorios/${lab}`)
       .then((l) => {
-        if (vigente) setEquipos(l.equipos ?? []);
+        if (vigente) {
+          setEquipos(l.equipos ?? []);
+          setLayoutJson(l.layoutJson ?? null);
+        }
       })
       .catch((e) => {
         if (vigente) setError(e.message);
@@ -108,6 +116,11 @@ export default function NuevaProgramada() {
       vigente = false;
     };
   }, [lab]);
+  const grid = parsearLayoutMiniPlano(layoutJson);
+  const hayPlano = grid.some((row) => row.length > 0);
+  const idsEnPlano = new Set(grid.flatMap((row) => row.flatMap((slot) => slot.equipoId ? [slot.equipoId] : [])));
+  const equiposFueraDelPlano = equipos.filter((equipo) => !idsEnPlano.has(equipo.id));
+  const equipoPorId = new Map(equipos.map((equipo) => [equipo.id, equipo]));
   async function guardar(e: React.FormEvent) {
     e.preventDefault();
     setGuardando(true);
@@ -219,37 +232,56 @@ export default function NuevaProgramada() {
                   ? `${origen ? ids.length : equipos.length} equipos incluidos`
                   : `${ids.length} equipos elegidos`}
             </p>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {equipos
-                .filter((e) => !origen || ids.includes(e.id))
-                .map((e) => (
-                  <label
-                    key={e.id}
-                    className="flex items-start gap-2 rounded-lg border p-3 text-sm"
-                  >
-                    <input
-                      type="checkbox"
-                      disabled={completo || !!origenId || guardando}
-                      checked={completo || ids.includes(e.id)}
-                      onChange={(event) =>
-                        setIds((actual) =>
-                          event.target.checked
-                            ? [...actual, e.id]
-                            : actual.filter((id) => id !== e.id),
-                        )
-                      }
-                    />
-                    <span>
-                      {[e.tipo?.nombre, e.marca?.nombre, e.modelo?.nombre]
-                        .filter(Boolean)
-                        .join(" ") || `Equipo #${e.id}`}
-                      <span className="block text-xs text-gray-500">
-                        {e.codigoQR || `#${e.id}`}
-                      </span>
-                    </span>
-                  </label>
-                ))}
-            </div>
+            {!completo && hayPlano && (
+              <MiniPlano
+                laboratorio={{ id: Number(lab), nombre: labs.find((item) => String(item.id) === lab)?.nombre, layoutJson, equipos }}
+                modo={origenId ? "ver" : "varios"}
+                equiposResaltados={origenId ? ids : []}
+                seleccion={ids}
+                onSeleccionar={setIds}
+                tamano="medio"
+                etiquetaAccesible={`Seleccionar equipos para mantención en ${labs.find((item) => String(item.id) === lab)?.nombre ?? "el laboratorio"}`}
+              />
+            )}
+            {!completo && !equiposCargando && !hayPlano && (
+              <p className="mb-2 text-xs text-gray-500 dark:text-gray-400">Este laboratorio no tiene plano disponible; usa la lista de equipos.</p>
+            )}
+            {!completo && (equiposFueraDelPlano.length > 0 || !hayPlano) && (
+              <details className="mt-3" open={!hayPlano}>
+                <summary className="cursor-pointer text-sm font-medium text-[var(--brand-primary)]">
+                  {hayPlano ? `Elegir de la lista (${equiposFueraDelPlano.length} sin ubicar)` : "Elegir equipos de la lista"}
+                </summary>
+                <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                  {(hayPlano ? equiposFueraDelPlano : equipos)
+                    .filter((equipo) => !origen || ids.includes(equipo.id))
+                    .map((equipo) => (
+                      <label key={equipo.id} className="flex items-start gap-2 rounded-lg border p-3 text-sm">
+                        <input
+                          type="checkbox"
+                          disabled={!!origenId || guardando}
+                          checked={ids.includes(equipo.id)}
+                          onChange={(event) => setIds((actual) => event.target.checked
+                            ? [...new Set([...actual, equipo.id])]
+                            : actual.filter((id) => id !== equipo.id))}
+                        />
+                        <span>
+                          {[equipo.tipo?.nombre, equipo.marca?.nombre, equipo.modelo?.nombre].filter(Boolean).join(" ") || "Equipo"}
+                          <span className="block text-xs text-gray-500">{equipo.codigoQR || "Sin código QR"}</span>
+                        </span>
+                      </label>
+                    ))}
+                </div>
+              </details>
+            )}
+            {!completo && ids.length > 0 && (
+              <div aria-live="polite" className="mt-3 flex flex-wrap items-center gap-3 text-sm text-gray-600 dark:text-gray-300">
+                <span>{ids.length} equipos seleccionados: {ids.map((id) => {
+                  const equipo = equipoPorId.get(id);
+                  return equipo?.codigoQR ? etiquetaCortaEquipo(equipo.codigoQR) : equipo?.tipo?.nombre ?? "PC";
+                }).join(", ")}</span>
+                {!origenId && <button type="button" className="rounded-md border px-2 py-1 text-xs dark:border-zinc-600" onClick={() => setIds([])}>Limpiar</button>}
+              </div>
+            )}
           </div>
         )}
         <label className="block text-sm font-medium">
@@ -298,7 +330,7 @@ export default function NuevaProgramada() {
             !categoria ||
             !periodo.trim() ||
             !descripcion.trim() ||
-            (!completo && !ids.length) ||
+            !validarAlcanceConEquipos(completo, ids) ||
             (!!origenId && !origen)
           }
           className="rounded-xl bg-[var(--brand-primary)] px-5 py-2.5 text-white disabled:opacity-50"

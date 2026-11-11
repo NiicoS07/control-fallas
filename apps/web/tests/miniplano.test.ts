@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { alternarSeleccion, calcularTamanoCeldaMiniPlano, derivarUbicacionEquipo, etiquetaCortaEquipo, invertirSeleccion, parseEquipoQueryParam, parsearLayoutMiniPlano, resolverEstadoUbicacionEquipo, seleccionarTodos } from "../src/lib/miniplano";
+import { alternarSeleccion, calcularTamanoCeldaMiniPlano, derivarUbicacionEquipo, etiquetaCortaEquipo, invertirSeleccion, parseEquipoQueryParam, parsearLayoutMiniPlano, resolverEstadoUbicacionEquipo, seleccionarTodos, validarAlcanceConEquipos } from "../src/lib/miniplano";
 
 const layout = [[{ type: "PASILLO" }, { type: "ESTUDIANTE", equipoId: 11 }], [{ type: "DOCENTE", equipo: { id: 22 } }]];
 test("normaliza layout y deriva fila/posición con índice humano", () => {
@@ -36,4 +36,10 @@ test("tamaños mini/medio y query param equipo", () => {
   assert.equal(parseEquipoQueryParam(null), null);
   assert.equal(parseEquipoQueryParam("-1"), null);
   assert.equal(parseEquipoQueryParam("abc"), null);
+});
+test("alcance total no exige selección y alcance parcial exige un equipo válido", () => {
+  assert.equal(validarAlcanceConEquipos(true, []), true);
+  assert.equal(validarAlcanceConEquipos(false, []), false);
+  assert.equal(validarAlcanceConEquipos(false, [0]), false);
+  assert.equal(validarAlcanceConEquipos(false, [593]), true);
 });

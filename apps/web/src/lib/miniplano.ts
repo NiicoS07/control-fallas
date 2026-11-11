@@ -89,3 +89,7 @@ export function calcularTamanoCeldaMiniPlano(
   const totalColumnas = Math.max(1, columnas);
   return Math.max(38, Math.min(44, (520 - (totalColumnas - 1) * 4 - 16) / totalColumnas));
 }
+
+export function validarAlcanceConEquipos(alcanceCompleto: boolean, ids: number[]): boolean {
+  return alcanceCompleto || ids.some((id) => Number.isInteger(id) && id > 0);
+}
