@@ -245,6 +245,7 @@ async function completeRevocation(table, controlId, owner) {
 // Acks are background work, not part of either polling or the main tick.
 // Every socket starts the same 2 s acknowledgement window concurrently.
 const activeRevocations = new Map();
+const revocationHeartbeats = new Set();
 let revocationPollInFlight = null;
 function startRevocation(table, r, owner) {
   const key = `${table}:${r.controlId}`;
@@ -261,6 +262,7 @@ function startRevocation(table, r, owner) {
     finally { renewing = false; }
   }, leaseMs / 3);
   heartbeat.unref();
+  revocationHeartbeats.add(heartbeat);
   const task = Promise.resolve().then(async () => {
     const tenant = table === 'tenantRevocation';
     const principalKey = `${r.tenantId}:${r.principalKind}:${r.principalId}`;
@@ -292,7 +294,7 @@ function startRevocation(table, r, owner) {
     // Keep the lease for crash-style recovery. A failing task never poisons
     // the poller and cannot mark another owner's claim PROCESSED.
     console.error('revocation fan-out failed', error?.code || error?.message || 'UNKNOWN');
-  }).finally(() => { clearInterval(heartbeat); activeRevocations.delete(key); });
+  }).finally(() => { clearInterval(heartbeat); revocationHeartbeats.delete(heartbeat); activeRevocations.delete(key); });
   activeRevocations.set(key, task);
   return task;
 }
@@ -591,6 +593,8 @@ const tickTimer = setInterval(tick, 1000);
 tickTimer.unref();
 tick();
 httpServer.listen(port, () => console.log(`realtime worker listening on ${port}`));
+const configuredShutdownMs = Number(process.env.CF_WORKER_SHUTDOWN_TIMEOUT_MS || 30_000);
+const shutdownTimeoutMs = Number.isFinite(configuredShutdownMs) && configuredShutdownMs > 0 ? configuredShutdownMs : 30_000;
 function close() {
   if (closePromise) return closePromise;
   closing = true;
@@ -598,12 +602,33 @@ function close() {
   clearInterval(tickTimer);
   clearInterval(revocationTimer);
   handshakeRejections.close();
+  let timer;
   closePromise = (async () => {
-    // Keep HTTP alive until the active tick finishes its signed self-POSTs.
-    await Promise.all([tickInFlight, revocationPollInFlight]);
-    await Promise.all([...activeRevocations.values()]);
-    await new Promise(resolve => io.close(resolve));
-    await prisma.$disconnect();
+    try {
+      await Promise.race([
+        (async () => {
+          // Keep HTTP alive until active signed self-POSTs and fan-outs finish.
+          await Promise.all([tickInFlight, revocationPollInFlight]);
+          await Promise.all([...activeRevocations.values()]);
+          await new Promise(resolve => io.close(resolve));
+          await prisma.$disconnect();
+        })(),
+        new Promise(resolve => {
+          timer = setTimeout(() => {
+            console.error(`[realtime] shutdown deadline exceeded (${shutdownTimeoutMs} ms); forcing exit with active work`);
+            for (const heartbeat of revocationHeartbeats) clearInterval(heartbeat);
+            revocationHeartbeats.clear();
+            io.close();
+            httpServer.closeAllConnections?.();
+            // Never await a stuck driver while stopping node --watch. Unfinished
+            // claims remain leased for recovery by the next process.
+            Promise.resolve(prisma.$disconnect()).catch(() => {});
+            process.exit(1);
+            resolve();
+          }, shutdownTimeoutMs);
+        }),
+      ]);
+    } finally { clearTimeout(timer); }
   })();
   return closePromise;
 }
