@@ -95,8 +95,17 @@ test('revocation records the ack and disconnects the matching session', async ()
   socket.on('session.revoked',(_frame,ack)=>ack()); const disconnected=once(socket,'disconnect');
   const revocation=await prisma.sessionRevocation.create({data:{sessionId:`session-${user.id}`,principalKind:'USER',principalId:user.id,tenantId:tenant.id,authEpoch:user.authEpoch,reason:'LOGOUT'}});
   await within(disconnected,4_000,'revoked socket was not disconnected');
-  let result; for(let i=0;i<30 && !result;i++){ result=await prisma.socketRevocationResult.findUnique({where:{controlId_sessionId:{controlId:revocation.controlId,sessionId:`session-${user.id}`}}}); if(!result) await sleep(100); } assert.ok(result?.ackedAt); assert.ok(result?.disconnectedAt);
-  assert.equal((await prisma.sessionRevocation.findUniqueOrThrow({where:{controlId:revocation.controlId}})).status,'PROCESSED');
+  let result, processed;
+  // The result upsert precedes completion of the background fan-out. Observe
+  // both committed states instead of racing its final PROCESSED write.
+  for (let i = 0; i < 30; i++) {
+    result = await prisma.socketRevocationResult.findUnique({where:{controlId_sessionId:{controlId:revocation.controlId,sessionId:`session-${user.id}`}}});
+    processed = await prisma.sessionRevocation.findUniqueOrThrow({where:{controlId:revocation.controlId}});
+    if (result && processed.status === 'PROCESSED') break;
+    await sleep(100);
+  }
+  assert.ok(result?.ackedAt); assert.ok(result?.disconnectedAt);
+  assert.equal(processed.status, 'PROCESSED');
 });
 
 test('a tenant revocation disconnects every socket for that tenant and none from another tenant', async () => {
