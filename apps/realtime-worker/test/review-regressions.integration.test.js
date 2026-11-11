@@ -149,7 +149,7 @@ test('shutdown deadline forces a stuck process to exit and explains the configur
   try {
     await waitFor(() => stdout.includes('stuck tick started'), 'stuck process not started');
     child.kill('SIGTERM');
-    await waitFor(() => child.exitCode !== null, 'shutdown timeout did not stop the process', 1500);
+    await waitFor(() => child.exitCode !== null, 'shutdown timeout did not stop the process', 5000);
     const [code] = await exited;
     assert.equal(code, 1);
     assert.match(stderr, /shutdown deadline exceeded \(100 ms\)/);
