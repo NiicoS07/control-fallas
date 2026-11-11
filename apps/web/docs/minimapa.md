@@ -17,3 +17,5 @@ La marca usa contorno y pulso, con alternativa estática cuando `prefers-reduced
 Demo de QA interna: `/admin/minimapa-demo`, restringida al rol ADMIN. El GET de laboratorios hidrata equipos en `slot.equipo`; los slots legacy pueden conservar solo `equipoId`, por lo que se recomienda pasar también `equipos` para detectar los no ubicados.
 
 La demo mantiene los equipos afectados de `ver` aparte de la selección de `uno`/`varios`; la selección se resume con los códigos/nombres y puede limpiarse. El equipo a marcar se elige entre los equipos ubicados y el pulso termina al interactuar con esa celda. «Volver a marcar» lo rearma. El selector «Tamaño» permite probar `mini` y `medio`.
+
+En el detalle del ticket, «Ver en el laboratorio» agrega `?equipo=` cuando hay un solo afectado, para enfocar ese PC; con varios equipos abre el laboratorio sin elegir uno, manteniendo el plano completo y solo el conjunto del ticket resaltado. El nombre del laboratorio se pide a la API de laboratorio, en vez de reutilizar el campo textual heredado `ticket.ubicacion` (que podía representar un aula); la web no muestra aulas.

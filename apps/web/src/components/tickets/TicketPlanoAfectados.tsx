@@ -1,0 +1,127 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import MiniPlano from "@/components/laboratorios/MiniPlano";
+import { apiFetch } from "@/lib/api/client";
+import { idsEquiposAfectadosTicket, parsearLayoutMiniPlano, type MiniPlanoEquipo } from "@/lib/miniplano";
+
+interface EquipoTicket {
+  id: number;
+  codigoQR?: string | null;
+  tipo?: { nombre?: string | null; icono?: string | null } | null;
+  marca?: { nombre?: string | null } | null;
+  modelo?: { nombre?: string | null } | null;
+}
+
+interface ItemTicket {
+  equipoId: number;
+  resultado?: string | null;
+  equipo?: EquipoTicket | null;
+}
+
+interface LaboratorioTicket {
+  id: number;
+  nombre: string;
+  numero?: string | null;
+  layoutJson?: unknown;
+}
+
+export default function TicketPlanoAfectados({
+  laboratorioId,
+  items,
+}: {
+  laboratorioId: number | null;
+  items: ItemTicket[];
+}) {
+  const router = useRouter();
+  const [laboratorio, setLaboratorio] = useState<LaboratorioTicket | null>(null);
+  const [falloCarga, setFalloCarga] = useState(false);
+  const idsAfectados = useMemo(() => idsEquiposAfectadosTicket(items), [items]);
+  const equiposMapa: MiniPlanoEquipo[] = useMemo(() => items.map((item) => item.equipo ?? { id: item.equipoId }), [items]);
+
+  useEffect(() => {
+    setLaboratorio(null);
+    setFalloCarga(false);
+    if (!laboratorioId) return;
+    let vigente = true;
+    apiFetch(`/api/laboratorios/${laboratorioId}`, { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("No se pudo cargar el laboratorio");
+        const value: LaboratorioTicket = await response.json();
+        if (vigente) setLaboratorio(value);
+      })
+      .catch(() => { if (vigente) setFalloCarga(true); });
+    return () => { vigente = false; };
+  }, [laboratorioId]);
+
+  const linkLaboratorio = laboratorioId
+    ? `/laboratorios/${laboratorioId}${idsAfectados.length === 1 ? `?equipo=${idsAfectados[0]}` : ""}`
+    : undefined;
+  const hayPlano = parsearLayoutMiniPlano(laboratorio?.layoutJson).some((row) => row.length > 0);
+
+  return (
+    <section className="space-y-3" aria-label="Equipos afectados">
+      <div className="flex items-start gap-3">
+        <div>
+          <p className="text-sm font-medium text-gray-500 dark:text-gray-400">Ubicación</p>
+          {laboratorioId ? (
+            laboratorio ? (
+              <Link href={`/laboratorios/${laboratorio.id}`} className="font-medium text-gray-900 hover:underline dark:text-white">
+                {laboratorio.nombre}{laboratorio.numero ? ` · ${laboratorio.numero}` : ""}
+              </Link>
+            ) : (
+              <p className="font-medium text-gray-900 dark:text-white">{falloCarga ? "Laboratorio" : "Cargando laboratorio…"}</p>
+            )
+          ) : <p className="font-medium text-gray-900 dark:text-white">Sin laboratorio asignado</p>}
+        </div>
+      </div>
+
+      {laboratorio && hayPlano && idsAfectados.length > 0 && (
+        <MiniPlano
+          laboratorio={{ ...laboratorio, equipos: equiposMapa }}
+          modo="ver"
+          equiposResaltados={idsAfectados}
+          tamano="medio"
+          etiquetaAccesible={`Plano de ${laboratorio.nombre} con ${idsAfectados.length} equipos afectados resaltados`}
+          onEquipoClick={(equipoId) => router.push(`/equipos/detalle/${equipoId}`)}
+        />
+      )}
+      {laboratorio && !hayPlano && <p className="text-xs text-gray-500 dark:text-gray-400">Este laboratorio no tiene plano; consulta los equipos en la lista.</p>}
+
+      {falloCarga && laboratorioId && (
+        <p className="text-xs text-gray-500 dark:text-gray-400">No se pudo cargar el plano; puedes consultar los equipos en la lista.</p>
+      )}
+      {!laboratorioId && <p className="text-xs text-gray-500 dark:text-gray-400">El ticket no tiene un laboratorio asociado.</p>}
+
+      <div className="space-y-2">
+        <p className="text-sm font-medium text-gray-700 dark:text-gray-300">Equipos afectados ({items.length})</p>
+        {items.length ? (
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {items.map((item) => {
+              const equipo = item.equipo;
+              return (
+                <li key={item.equipoId}>
+                  <Link href={`/equipos/detalle/${item.equipoId}`} className="block min-w-0 rounded-lg border border-gray-200 p-2 text-sm hover:bg-gray-50 dark:border-zinc-700 dark:hover:bg-zinc-700/50">
+                    <span className="block truncate font-medium text-gray-900 dark:text-white">
+                      {[equipo?.tipo?.nombre, equipo?.marca?.nombre, equipo?.modelo?.nombre].filter(Boolean).join(" ") || "Equipo"}
+                    </span>
+                    <span className="block truncate text-xs text-gray-500 dark:text-gray-400">{equipo?.codigoQR || "Sin código QR"}</span>
+                    {item.resultado && <span className="mt-1 inline-block rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-700 dark:bg-zinc-700 dark:text-gray-200">{item.resultado.replace(/_/g, " ")}</span>}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        ) : <p className="text-sm text-gray-500 dark:text-gray-400">No hay equipos afectados registrados.</p>}
+      </div>
+
+      {linkLaboratorio && (
+        <Link href={linkLaboratorio} className="inline-flex text-sm font-medium text-[var(--brand-primary)] hover:underline">
+          Ver en el laboratorio
+        </Link>
+      )}
+    </section>
+  );
+}

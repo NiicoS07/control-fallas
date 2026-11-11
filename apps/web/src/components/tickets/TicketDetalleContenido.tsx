@@ -8,7 +8,6 @@ import {
   AlertCircle,
   CheckCircle,
   Clock,
-  MapPin,
   Monitor,
   AlertTriangle,
   FileText,
@@ -31,6 +30,7 @@ import ChatTicket from "./ChatTicket";
 import SolicitudCerrar from "./SolicitudCerrar";
 import SolicitudEquipos from "./SolicitudEquipos";
 import SolicitudReabrir from "./SolicitudReabrir";
+import TicketPlanoAfectados from "./TicketPlanoAfectados";
 import type { Reapertura, TicketDetalle } from "./ticket-detalle-types";
 
 /**
@@ -171,30 +171,7 @@ export default function TicketDetalleContenido({
         <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Detalles del Ticket</h2>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="flex items-start gap-3">
-            <MapPin className="w-5 h-5 text-gray-400 mt-0.5" />
-            <div>
-              <p className="text-sm font-medium text-gray-500 dark:text-gray-400">Ubicación</p>
-              {ticket.laboratorioId ? (
-                <Link
-                  href={`/laboratorios/${ticket.laboratorioId}`}
-                  className="text-gray-900 dark:text-white hover:text-[var(--brand-accent)] dark:hover:text-[var(--brand-accent)] hover:underline transition"
-                >
-                  {ticket.ubicacion}
-                </Link>
-              ) : (
-                <p className="text-gray-900 dark:text-white">{ticket.ubicacion}</p>
-              )}
-            </div>
-          </div>
-
-          <div className="flex items-start gap-3">
-            <Monitor className="w-5 h-5 text-gray-400 mt-0.5" />
-            <div>
-              <p className="text-sm font-medium text-gray-500 dark:text-gray-400">Equipos afectados</p>
-              <p className="text-gray-900 dark:text-white">{ticket.cantidadEquipos}</p>
-            </div>
-          </div>
+          <TicketPlanoAfectados laboratorioId={ticket.laboratorioId} items={ticket.itemsEquipo ?? []} />
 
           <div className="flex items-start gap-3">
             <User className="w-5 h-5 text-gray-400 mt-0.5" />
@@ -230,7 +207,7 @@ export default function TicketDetalleContenido({
             ticketId={ticket.id}
             items={ticket.itemsEquipo ?? []}
             alcanceEspacioCompleto={ticket.alcanceEspacioCompleto}
-            ubicacion={ticket.ubicacion}
+            ubicacion={ticket.laboratorioId ? ticket.ubicacion : "Sin laboratorio asignado"}
             puedeEjecutar={puedeEjecutarSolicitud(usuario, ticket)}
             onCambiado={onSolicitudCambiada}
           />

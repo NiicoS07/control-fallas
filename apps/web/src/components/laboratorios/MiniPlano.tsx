@@ -33,6 +33,7 @@ export interface MiniPlanoProps {
   etiquetaAccesible?: string;
   enlacePlano?: { href: string; etiqueta: string };
   marcaEstatica?: boolean;
+  onEquipoClick?: (id: number) => void;
 }
 
 const SLOT_LABELS: Record<string, string> = {
@@ -133,6 +134,7 @@ export default function MiniPlano({
   etiquetaAccesible,
   enlacePlano,
   marcaEstatica = false,
+  onEquipoClick,
 }: MiniPlanoProps) {
   const grid = useMemo(() => parsearLayoutMiniPlano(laboratorio.layoutJson), [laboratorio.layoutJson]);
   const [marcaActiva, setMarcaActiva] = useState(true);
@@ -146,6 +148,10 @@ export default function MiniPlano({
   const cellSize = calcularTamanoCeldaMiniPlano(tamano, columns, compacto);
 
   const select = (id: number) => {
+    if (modo === "ver") {
+      onEquipoClick?.(id);
+      return;
+    }
     if (modo === "uno") onSeleccionar?.([id]);
     if (modo === "varios") onSeleccionar?.(alternarSeleccion(seleccion, id));
   };

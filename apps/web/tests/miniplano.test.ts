@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { alternarSeleccion, calcularTamanoCeldaMiniPlano, derivarUbicacionEquipo, etiquetaCortaEquipo, invertirSeleccion, parseEquipoQueryParam, parsearLayoutMiniPlano, resolverEstadoUbicacionEquipo, seleccionarTodos, validarAlcanceConEquipos } from "../src/lib/miniplano";
+import { alternarSeleccion, calcularTamanoCeldaMiniPlano, derivarUbicacionEquipo, etiquetaCortaEquipo, idsEquiposAfectadosTicket, invertirSeleccion, parseEquipoQueryParam, parsearLayoutMiniPlano, resolverEstadoUbicacionEquipo, seleccionarTodos, validarAlcanceConEquipos } from "../src/lib/miniplano";
 
 const layout = [[{ type: "PASILLO" }, { type: "ESTUDIANTE", equipoId: 11 }], [{ type: "DOCENTE", equipo: { id: 22 } }]];
 test("normaliza layout y deriva fila/posición con índice humano", () => {
@@ -42,4 +42,12 @@ test("alcance total no exige selección y alcance parcial exige un equipo válid
   assert.equal(validarAlcanceConEquipos(false, []), false);
   assert.equal(validarAlcanceConEquipos(false, [0]), false);
   assert.equal(validarAlcanceConEquipos(false, [593]), true);
+});
+test("mapea IDs afectados del ticket, evita duplicados y descarta IDs inválidos", () => {
+  assert.deepEqual(idsEquiposAfectadosTicket([
+    { equipoId: 41, equipo: { id: 41 } },
+    { equipoId: 42 },
+    { equipoId: 42 },
+    { equipoId: 0 },
+  ]), [41, 42]);
 });

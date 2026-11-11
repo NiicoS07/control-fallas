@@ -93,3 +93,10 @@ export function calcularTamanoCeldaMiniPlano(
 export function validarAlcanceConEquipos(alcanceCompleto: boolean, ids: number[]): boolean {
   return alcanceCompleto || ids.some((id) => Number.isInteger(id) && id > 0);
 }
+
+export function idsEquiposAfectadosTicket(
+  items: ReadonlyArray<{ equipoId: number; equipo?: { id?: number } | null }> = [],
+): number[] {
+  return [...new Set(items.map((item) => item.equipo?.id ?? item.equipoId)
+    .filter((id) => Number.isInteger(id) && id > 0))];
+}
