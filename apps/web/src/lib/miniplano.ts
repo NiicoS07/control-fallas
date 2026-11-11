@@ -60,3 +60,32 @@ export function etiquetaCortaEquipo(codigo?: string | null): string {
   if (codigo?.trim()) return codigo.trim().slice(-4);
   return "PC";
 }
+
+export function resolverEstadoUbicacionEquipo(input: {
+  equipoId: number;
+  estadoOperativo?: string | null;
+  laboratorioId?: number | null;
+  layoutJson?: unknown;
+}): "dado-baja" | "sin-laboratorio" | "sin-plano" | "sin-ubicar" | "ubicado" {
+  if (input.estadoOperativo === "DADO_BAJA") return "dado-baja";
+  if (!input.laboratorioId) return "sin-laboratorio";
+  const layout = parsearLayoutMiniPlano(input.layoutJson);
+  if (!layout.length || !layout.some((row) => row.length)) return "sin-plano";
+  return derivarUbicacionEquipo(layout, input.equipoId) ? "ubicado" : "sin-ubicar";
+}
+
+export function parseEquipoQueryParam(value: string | null): number | null {
+  if (!value || !/^\d+$/.test(value)) return null;
+  const id = Number(value);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
+export function calcularTamanoCeldaMiniPlano(
+  tamano: "mini" | "medio",
+  columnas: number,
+  compacto = false,
+): number {
+  if (tamano === "mini" || compacto) return compacto ? 23 : 28;
+  const totalColumnas = Math.max(1, columnas);
+  return Math.max(38, Math.min(44, (520 - (totalColumnas - 1) * 4 - 16) / totalColumnas));
+}

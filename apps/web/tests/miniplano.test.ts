@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { alternarSeleccion, derivarUbicacionEquipo, etiquetaCortaEquipo, invertirSeleccion, parsearLayoutMiniPlano, seleccionarTodos } from "../src/lib/miniplano";
+import { alternarSeleccion, calcularTamanoCeldaMiniPlano, derivarUbicacionEquipo, etiquetaCortaEquipo, invertirSeleccion, parseEquipoQueryParam, parsearLayoutMiniPlano, resolverEstadoUbicacionEquipo, seleccionarTodos } from "../src/lib/miniplano";
 
 const layout = [[{ type: "PASILLO" }, { type: "ESTUDIANTE", equipoId: 11 }], [{ type: "DOCENTE", equipo: { id: 22 } }]];
 test("normaliza layout y deriva fila/posición con índice humano", () => {
@@ -19,4 +19,21 @@ test("selección uno, varios, todos e invertir", () => {
 test("etiqueta corta conserva solo el sufijo del código y oculta IDs", () => {
   assert.equal(etiquetaCortaEquipo("EQP-MVZTXXCY-98296A"), "296A");
   assert.equal(etiquetaCortaEquipo(null), "PC");
+});
+test("estado de ubicación considera baja, laboratorio, plano y ranura", () => {
+  assert.equal(resolverEstadoUbicacionEquipo({ equipoId: 11, estadoOperativo: "DADO_BAJA", layoutJson: layout }), "dado-baja");
+  assert.equal(resolverEstadoUbicacionEquipo({ equipoId: 11 }), "sin-laboratorio");
+  assert.equal(resolverEstadoUbicacionEquipo({ equipoId: 11, laboratorioId: 5, layoutJson: [] }), "sin-plano");
+  assert.equal(resolverEstadoUbicacionEquipo({ equipoId: 99, laboratorioId: 5, layoutJson: layout }), "sin-ubicar");
+  assert.equal(resolverEstadoUbicacionEquipo({ equipoId: 11, laboratorioId: 5, layoutJson: layout }), "ubicado");
+});
+test("tamaños mini/medio y query param equipo", () => {
+  assert.equal(calcularTamanoCeldaMiniPlano("mini", 9), 28);
+  assert.equal(calcularTamanoCeldaMiniPlano("mini", 9, true), 23);
+  assert.equal(calcularTamanoCeldaMiniPlano("medio", 9), 44);
+  assert.ok(calcularTamanoCeldaMiniPlano("medio", 20) >= 38);
+  assert.equal(parseEquipoQueryParam("593"), 593);
+  assert.equal(parseEquipoQueryParam(null), null);
+  assert.equal(parseEquipoQueryParam("-1"), null);
+  assert.equal(parseEquipoQueryParam("abc"), null);
 });

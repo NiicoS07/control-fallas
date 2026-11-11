@@ -34,6 +34,7 @@ export default function MiniPlanoDemoPage() {
   const [laboratorios, setLaboratorios] = useState<Lab[]>([]);
   const [laboratorioId, setLaboratorioId] = useState<number>();
   const [modo, setModo] = useState<MiniPlanoModo>("ver");
+  const [tamano, setTamano] = useState<"mini" | "medio">("mini");
   const [seleccion, setSeleccion] = useState<number[]>([]);
   const [equipoMarcado, setEquipoMarcado] = useState<number>();
   const [affectedGroup, setAffectedGroup] = useState(0);
@@ -115,6 +116,13 @@ export default function MiniPlanoDemoPage() {
             {MODOS.map((value) => <option key={value} value={value}>{value}</option>)}
           </select>
         </label>
+        <label className="text-sm">
+          Tamaño
+          <select className="ml-2 rounded-lg border bg-white px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900" value={tamano} onChange={(event) => setTamano(event.target.value as "mini" | "medio")}>
+            <option value="mini">Mini</option>
+            <option value="medio">Medio</option>
+          </select>
+        </label>
         {modo === "ver" && locatedIds.length > 0 && (
           <button type="button" className="rounded-lg border px-3 py-2 text-sm dark:border-zinc-700" onClick={() => setAffectedGroup((current) => current + 3)}>
             Cambiar equipos afectados
@@ -148,7 +156,7 @@ export default function MiniPlanoDemoPage() {
             equiposResaltados={modo === "ver" ? affectedIds : []}
             seleccion={seleccion}
             onSeleccionar={setSeleccion}
-            compacto
+            tamano={tamano}
           />
           <div aria-live="polite" className="flex flex-wrap items-center gap-3 text-sm text-zinc-600 dark:text-zinc-300">
             <span>{seleccion.length} {seleccion.length === 1 ? "equipo seleccionado" : "equipos seleccionados"}{seleccion.length ? `: ${etiquetasSeleccionadas.join(", ")}` : ""}</span>

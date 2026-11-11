@@ -32,6 +32,7 @@ import { useSession } from "next-auth/react";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import TicketDetalleModal from "@/components/tickets/TicketDetalleModal";
 import { formatearFechaHoraOGuion } from "@/lib/fechas";
+import { parseEquipoQueryParam } from "@/lib/miniplano";
 
 type SlotType = "ESTUDIANTE" | "DOCENTE" | "PROYECTOR" | "PASILLO" | "BLOQUEADO" | "VACIO";
 type EstadoOperativo = "ACTIVO" | "INACTIVO" | "DADO_BAJA";
@@ -194,6 +195,8 @@ export default function LaboratorioViewPage() {
     equipo: Equipo;
     slot?: Slot;
   } | null>(null);
+  const [equipoMarcadoId, setEquipoMarcadoId] = useState<number | null>(null);
+  const [equipoMarcadoNoEncontrado, setEquipoMarcadoNoEncontrado] = useState(false);
   const [tickets, setTickets] = useState<any[]>([]);
   const [loadingTickets, setLoadingTickets] = useState(true);
   const [selectedTicket, setSelectedTicket] = useState<any | null>(null);
@@ -220,6 +223,25 @@ export default function LaboratorioViewPage() {
       }
     }
   }, [tickets]);
+
+  useEffect(() => {
+    if (!laboratorio?.layoutJson) return;
+    const equipoId = parseEquipoQueryParam(new URLSearchParams(window.location.search).get("equipo"));
+    if (equipoId === null) return;
+    const slot = laboratorio.layoutJson.flat().find((item) => item.equipoId === equipoId || item.equipo?.id === equipoId);
+    if (!slot) {
+      setEquipoMarcadoNoEncontrado(true);
+      return;
+    }
+    setEquipoMarcadoNoEncontrado(false);
+    setEquipoMarcadoId(equipoId);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const target = document.getElementById(`equipo-slot-${equipoId}`);
+      if (!target) return;
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      target.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center", inline: "center" });
+    }));
+  }, [laboratorio]);
 
   // Funciones de carga de datos
   async function fetchData() {
@@ -475,8 +497,13 @@ export default function LaboratorioViewPage() {
 
       return (
         <button
+          id={`equipo-slot-${equipo.id}`}
+          aria-label={`${equipo.codigoQR ?? `Equipo ${equipo.id}`}${equipoMarcadoId === equipo.id ? ", equipo marcado" : ""}`}
+          onPointerEnter={() => { if (equipoMarcadoId === equipo.id) setEquipoMarcadoId(null); }}
+          onFocus={() => { if (equipoMarcadoId === equipo.id) setEquipoMarcadoId(null); }}
+          onTouchStart={() => { if (equipoMarcadoId === equipo.id) setEquipoMarcadoId(null); }}
           onClick={() => setSelectedEquipo({ equipo, slot })}
-          className={`${baseClasses} border rounded-xl font-semibold hover:scale-[1.04] hover:z-10 relative transition-transform duration-150 ease-out cursor-pointer ${estadoStyle.slot}`}
+          className={`${baseClasses} border rounded-xl font-semibold hover:scale-[1.04] hover:z-10 relative transition-transform duration-150 ease-out cursor-pointer ${estadoStyle.slot} ${equipoMarcadoId === equipo.id ? "miniplano-destacado ring-2 ring-amber-500 border-amber-600" : ""}`}
         >
           <TipoIcon iconName={equipo.tipo.icono} className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6" />
           {(equipo.estadoTecnico !== "OK" || equipo.estadoOperativo === "DADO_BAJA" || equipo.estadoOperativo === "INACTIVO") && (
@@ -510,8 +537,13 @@ export default function LaboratorioViewPage() {
 
     return (
       <button
+        id={`equipo-slot-${equipo.id}`}
+        aria-label={`${equipo.codigoQR ?? `Equipo ${equipo.id}`}${equipoMarcadoId === equipo.id ? ", equipo marcado" : ""}`}
+        onPointerEnter={() => { if (equipoMarcadoId === equipo.id) setEquipoMarcadoId(null); }}
+        onFocus={() => { if (equipoMarcadoId === equipo.id) setEquipoMarcadoId(null); }}
+        onTouchStart={() => { if (equipoMarcadoId === equipo.id) setEquipoMarcadoId(null); }}
         onClick={() => setSelectedEquipo({ equipo, slot })}
-        className={`${baseClasses} border rounded-xl font-semibold hover:scale-[1.04] hover:z-10 relative transition-transform duration-150 ease-out cursor-pointer ${estadoStyle.slot}`}
+        className={`${baseClasses} border rounded-xl font-semibold hover:scale-[1.04] hover:z-10 relative transition-transform duration-150 ease-out cursor-pointer ${estadoStyle.slot} ${equipoMarcadoId === equipo.id ? "miniplano-destacado ring-2 ring-amber-500 border-amber-600" : ""}`}
       >
         <TipoIcon iconName={equipo.tipo.icono} className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6" />
         {equipo.rol === "DOCENTE" && (
@@ -564,6 +596,11 @@ export default function LaboratorioViewPage() {
           {/* Layout del laboratorio (100% en móvil y tablet, 2/3 en desktop) */}
           <div className="lg:col-span-2">
             <div className="bg-white rounded-xl shadow p-4 md:p-6">
+              {equipoMarcadoNoEncontrado && (
+                <p role="status" className="mb-3 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                  Ese equipo no está en este laboratorio.
+                </p>
+              )}
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-lg font-semibold">Layout del Laboratorio</h2>
                 <div className="flex items-center gap-3">
@@ -965,6 +1002,16 @@ export default function LaboratorioViewPage() {
 
       {/* Estilos personalizados para scrollbar */}
       <style jsx>{`
+        @keyframes miniplano-highlight {
+          50% { outline: 4px solid rgb(245 158 11 / 35%); outline-offset: 4px; }
+        }
+        .miniplano-destacado {
+          outline: 1px solid rgb(245 158 11 / 20%);
+          animation: miniplano-highlight 900ms ease-in-out infinite;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .miniplano-destacado { animation: none; outline: 3px solid #f59e0b; }
+        }
         .custom-scrollbar::-webkit-scrollbar {
           width: 6px;
         }

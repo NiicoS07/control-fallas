@@ -8,7 +8,6 @@ import Link from "next/link";
 import {
   ArrowLeft,
   Monitor,
-  MapPin,
   QrCode as QrCodeIcon,
   Tag,
   Activity,
@@ -22,11 +21,11 @@ import {
   User,
   Calendar,
   RefreshCcw,
-  ExternalLink,
   Wrench,
 } from "lucide-react";
 import QRCode from "react-qr-code";
 import { TipoIcon } from "@/components/ui/TipoIcon";
+import UbicacionEquipo from "@/components/laboratorios/UbicacionEquipo";
 import {
   HistorialEquipoTimeline,
   type HistorialItem,
@@ -361,31 +360,7 @@ export default function EquipoDetallePage() {
                   </div>
                 )}
 
-                {(equipo.laboratorio || equipo.aula) && (
-                  <div className="flex items-start gap-3">
-                    <MapPin className="w-5 h-5 text-gray-400 mt-0.5" />
-                    <div className="flex-1">
-                      <p className="text-sm text-gray-600 dark:text-gray-400">Ubicación</p>
-                      <p className="font-medium text-gray-900 dark:text-white">
-                        {equipo.laboratorio?.nombre || equipo.aula?.nombre}
-                      </p>
-                      {(equipo.laboratorio?.piso || equipo.aula?.piso) && (
-                        <p className="text-sm text-gray-500 dark:text-gray-400">
-                          {equipo.laboratorio?.piso?.nombre || equipo.aula?.piso?.nombre}
-                        </p>
-                      )}
-                      {equipo.laboratorio && (
-                        <Link
-                          href={`/laboratorios/${equipo.laboratorio.id}`}
-                          className="inline-flex items-center gap-1.5 mt-2 px-3 py-1.5 text-xs font-medium text-[var(--brand-primary)] hover:text-[var(--brand-accent)] dark:text-red-400 dark:hover:text-[var(--brand-accent)] bg-red-50 hover:bg-red-100 dark:bg-red-900/20 dark:hover:bg-red-900/30 rounded-lg transition-colors"
-                        >
-                          Ver vista del laboratorio
-                          <ExternalLink className="w-3.5 h-3.5" />
-                        </Link>
-                      )}
-                    </div>
-                  </div>
-                )}
+                <UbicacionEquipo equipo={equipo} />
 
                 {equipo.credencialDocente && (
                   <div className="flex items-start gap-3">
