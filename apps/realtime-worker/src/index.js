@@ -409,7 +409,48 @@ async function refreshBacklogMetrics() {
   for (const r of rows) { backlog[r.sink] = backlog[r.sink] || {}; backlog[r.sink][r.status] = r._count._all; }
   metrics.backlog = backlog;
 }
-async function tick(){ try { await prisma.$queryRaw`SELECT 1`; currentConfig=await prisma.realtimeConfig.upsert({where:{id:'default'},create:{id:'default',configVersion,mode:realtimeMode,effectiveAt:new Date(effectiveAt)},update:{}}); ready=true; await drainSocketQueue(); await revoke(); await revokeTenants(); const fcmBacklog=await prisma.eventDelivery.count({where:{sink:'FCM',status:{in:['PENDING','PROCESSING']}}}); if(fcmBacklog>0&&!hasFcmCredentials()) throw new Error('FCM_CREDENTIALS_MISSING'); await dispatchFcm(); await refreshBacklogMetrics(); await prisma.socketNonce.deleteMany({where:{expiresAt:{lt:new Date()}}}); } catch (error) { ready=false; console.error('realtime loop unavailable', error?.code || error?.message || 'UNKNOWN'); } }
-const tickTimer=setInterval(tick, 1000); tickTimer.unref(); tick();
-httpServer.listen(port,()=>console.log(`realtime worker listening on ${port}`));
-process.on('SIGTERM',async()=>{ handshakeRejections.close(); clearInterval(tickTimer); io.close(); await prisma.$disconnect(); httpServer.close(()=>process.exit(0)); setTimeout(()=>process.exit(0),1_000).unref(); });
+async function runTick(){ try { await prisma.$queryRaw`SELECT 1`; currentConfig=await prisma.realtimeConfig.upsert({where:{id:'default'},create:{id:'default',configVersion,mode:realtimeMode,effectiveAt:new Date(effectiveAt)},update:{}}); ready=true; await drainSocketQueue(); await revoke(); await revokeTenants(); const fcmBacklog=await prisma.eventDelivery.count({where:{sink:'FCM',status:{in:['PENDING','PROCESSING']}}}); if(fcmBacklog>0&&!hasFcmCredentials()) throw new Error('FCM_CREDENTIALS_MISSING'); await dispatchFcm(); await refreshBacklogMetrics(); await prisma.socketNonce.deleteMany({where:{expiresAt:{lt:new Date()}}}); } catch (error) { ready=false; console.error('realtime loop unavailable', error?.code || error?.message || 'UNKNOWN'); } }
+// Keep the 1 s cadence; missed ticks are discarded, never queued. A chained
+// timeout would add 1 s after every slow tick and hide overload instead.
+let tickInFlight = null;
+let closing = false;
+let closePromise;
+let lastSkipLogAt = -Infinity;
+metrics.ticksSkipped = 0;
+function tick() {
+  if (closing) return Promise.resolve();
+  if (tickInFlight) {
+    metrics.ticksSkipped++;
+    if (Date.now() - lastSkipLogAt >= 30_000) {
+      lastSkipLogAt = Date.now();
+      console.warn('[realtime] tick skipped: previous tick still running', { ticksSkipped: metrics.ticksSkipped });
+    }
+    return Promise.resolve();
+  }
+  tickInFlight = (async () => {
+    try { await runTick(); }
+    finally { tickInFlight = null; if (closing) ready = false; }
+  })();
+  return tickInFlight;
+}
+const tickTimer = setInterval(tick, 1000);
+tickTimer.unref();
+tick();
+httpServer.listen(port, () => console.log(`realtime worker listening on ${port}`));
+function close() {
+  if (closePromise) return closePromise;
+  closing = true;
+  ready = false;
+  clearInterval(tickTimer);
+  handshakeRejections.close();
+  closePromise = (async () => {
+    // Keep HTTP alive until the active tick finishes its signed self-POSTs.
+    await tickInFlight;
+    await new Promise(resolve => io.close(resolve));
+    await prisma.$disconnect();
+  })();
+  return closePromise;
+}
+for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => {
+  close().catch(error => { console.error('realtime shutdown failed', error?.code || error?.message || 'UNKNOWN'); process.exitCode = 1; });
+});
