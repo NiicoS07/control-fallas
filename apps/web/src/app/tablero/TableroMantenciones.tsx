@@ -28,6 +28,12 @@ import TarjetaMantencionCard from "./TarjetaMantencionCard";
  * agrupada por avance y no por `estado` crudo. De solo lectura, igual que el
  * tablero de reportes: las tarjetas cambian de columna solas cuando soporte
  * toma, deja, marca equipos o cierra/cancela desde la app móvil o el detalle.
+ *
+ * A diferencia del tablero de reportes (`TableroReportes`/`TarjetaTicket`),
+ * esta vista no ofrece ni siquiera el cambio de prioridad: nada de lo que
+ * dibuja hace un PATCH. "Solo lectura" acá es estricto — no hay ningún
+ * control de escritura, por eso el barrido de `tablero-solo-lectura.test.ts`
+ * no busca `/prioridad` en estos archivos como sí lo hace en los de reportes.
  */
 
 type ColumnaApi = {
@@ -158,17 +164,29 @@ export default function TableroMantenciones() {
    * `MantencionesProgramadas` arma su lista de laboratorios a partir de las
    * filas que ya tiene, sin pedir un catálogo aparte.
    */
+  // Nombres de soporte vistos en cualquier carga anterior, para que el
+  // elegido en el filtro no desaparezca del `<select>` si, al combinarlo con
+  // otro filtro (período o laboratorio), el tablero recién cargado ya no lo
+  // trae: sin esto el control queda sin ninguna opción marcada.
+  const etiquetasSoporteConocidas = useRef<Map<string, string>>(new Map());
+
   const soportes = useMemo<OpcionFiltro[]>(() => {
     const nombres = new Map<string, string>();
     for (const columna of columnas) {
       for (const tarjeta of columna.tarjetas) {
-        for (const asignado of tarjeta.asignados) nombres.set(asignado.usuarioId, asignado.nombre);
+        for (const asignado of tarjeta.asignados) {
+          nombres.set(asignado.usuarioId, asignado.nombre);
+          etiquetasSoporteConocidas.current.set(asignado.usuarioId, asignado.nombre);
+        }
       }
+    }
+    if (filtros.soporte && !nombres.has(filtros.soporte)) {
+      nombres.set(filtros.soporte, etiquetasSoporteConocidas.current.get(filtros.soporte) ?? "Soporte seleccionado");
     }
     return [...nombres.entries()]
       .map(([valor, etiqueta]) => ({ valor, etiqueta }))
       .sort((a, b) => a.etiqueta.localeCompare(b.etiqueta, "es"));
-  }, [columnas]);
+  }, [columnas, filtros.soporte]);
 
   const periodosOpciones = useMemo<OpcionFiltro[]>(
     () => periodos.map((p) => ({ valor: p, etiqueta: p })),
