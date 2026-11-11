@@ -242,52 +242,89 @@ async function completeRevocation(table, controlId, owner) {
   });
   return completed.count === 1;
 }
-async function revoke() {
-  const owner = randomUUID();
-  for (const table of ['sessionRevocation', 'principalRevocation']) {
-    const rows = await prisma[table].findMany({ where: revocationCandidates(), orderBy: [{ createdAt: 'asc' }, { controlId: 'asc' }], take: 25 });
-    for (const r of rows) {
-      if (!await claimRevocation(table, r.controlId, owner)) continue;
-      const key = `${r.tenantId}:${r.principalKind}:${r.principalId}`;
-      const targets = [...(socketsByPrincipal.get(key) || [])].filter(socket => table !== 'sessionRevocation' || socket.data.principal.sessionId === r.sessionId);
-      for (const socket of targets) {
-        const ackedAt = table === 'sessionRevocation' && r.reason === 'RENEW' ? null : await new Promise(resolve => socket.timeout(2000).emit('session.revoked', { schemaVersion: 1, controlId: r.controlId, authEpoch: r.authEpoch, reason: r.reason }, error => resolve(error ? null : new Date())));
-        socket.disconnect(true);
-        await prisma.socketRevocationResult.upsert({
-          where: { controlId_sessionId: { controlId: r.controlId, sessionId: socket.data.principal.sessionId } },
-          create: { controlId: r.controlId, sessionId: socket.data.principal.sessionId, ackedAt, disconnectedAt: new Date() },
-          update: { ackedAt, disconnectedAt: new Date() },
-        });
-      }
-      if (await completeRevocation(table, r.controlId, owner)) metrics.revocations++;
-    }
-  }
-}
-
-// The journal is global, but these targets are local to this worker. CAS
-// prevents duplicate claims; it does not distribute fan-out across processes.
-async function revokeTenants() {
-  const owner = randomUUID();
-  const rows = await prisma.tenantRevocation.findMany({ where: revocationCandidates(), orderBy: [{ createdAt: 'asc' }, { controlId: 'asc' }], take: 25 });
-  for (const r of rows) {
-    if (!await claimRevocation('tenantRevocation', r.controlId, owner)) continue;
-    const targets = [...(socketsByTenant.get(r.tenantId) || [])];
-    for (const socket of targets) {
+// Acks are background work, not part of either polling or the main tick.
+// Every socket starts the same 2 s acknowledgement window concurrently.
+const activeRevocations = new Map();
+let revocationPollInFlight = null;
+function startRevocation(table, r, owner) {
+  const key = `${table}:${r.controlId}`;
+  let renewing = false;
+  const heartbeat = setInterval(async () => {
+    if (renewing) return;
+    renewing = true;
+    try {
+      await prisma[table].updateMany({
+        where: { controlId: r.controlId, status: 'PROCESSING', leaseOwner: owner },
+        data: { leaseExpiresAt: new Date(Date.now() + leaseMs) },
+      });
+    } catch (error) { console.error('revocation lease renewal failed', error?.code || error?.message || 'UNKNOWN'); }
+    finally { renewing = false; }
+  }, leaseMs / 3);
+  heartbeat.unref();
+  const task = Promise.resolve().then(async () => {
+    const tenant = table === 'tenantRevocation';
+    const principalKey = `${r.tenantId}:${r.principalKind}:${r.principalId}`;
+    const targets = tenant ? [...(socketsByTenant.get(r.tenantId) || [])]
+      : [...(socketsByPrincipal.get(principalKey) || [])].filter(socket => table !== 'sessionRevocation' || socket.data.principal.sessionId === r.sessionId);
+    const results = await Promise.allSettled(targets.map(async socket => {
       const p = socket.data.principal;
-      const ackedAt = await new Promise(resolve => socket.timeout(2000).emit('session.revoked', { schemaVersion: 1, controlId: r.controlId, authEpoch: p.authEpoch, reason: r.reason, tenantAccessEpoch: r.accessEpoch }, error => resolve(error ? null : new Date())));
+      const ackedAt = table === 'sessionRevocation' && r.reason === 'RENEW' ? null : await new Promise(resolve => socket.timeout(2000).emit('session.revoked', {
+        schemaVersion: 1, controlId: r.controlId, authEpoch: tenant ? p.authEpoch : r.authEpoch,
+        reason: r.reason, ...(tenant ? { tenantAccessEpoch: r.accessEpoch } : {}),
+      }, error => resolve(error ? null : new Date())));
       socket.disconnect(true);
       await prisma.socketRevocationResult.upsert({
         where: { controlId_sessionId: { controlId: r.controlId, sessionId: p.sessionId } },
         create: { controlId: r.controlId, sessionId: p.sessionId, ackedAt, disconnectedAt: new Date() },
         update: { ackedAt, disconnectedAt: new Date() },
       });
+    }));
+    const failed = results.find(result => result.status === 'rejected');
+    if (failed) throw failed.reason;
+    if (await completeRevocation(table, r.controlId, owner)) {
+      if (tenant) {
+        metrics.tenantRevocations++;
+        metrics.tenantRevocationLagMs = Date.now() - new Date(r.createdAt).getTime();
+        if (r.attempts > 0) metrics.tenantRevocationRetries = (metrics.tenantRevocationRetries || 0) + 1;
+      } else metrics.revocations++;
     }
-    if (await completeRevocation('tenantRevocation', r.controlId, owner)) {
-      metrics.tenantRevocations++;
-      metrics.tenantRevocationLagMs = Date.now() - new Date(r.createdAt).getTime();
-      if (r.attempts > 0) metrics.tenantRevocationRetries = (metrics.tenantRevocationRetries || 0) + 1;
-    }
+  }).catch(error => {
+    // Keep the lease for crash-style recovery. A failing task never poisons
+    // the poller and cannot mark another owner's claim PROCESSED.
+    console.error('revocation fan-out failed', error?.code || error?.message || 'UNKNOWN');
+  }).finally(() => { clearInterval(heartbeat); activeRevocations.delete(key); });
+  activeRevocations.set(key, task);
+  return task;
+}
+async function scanRevocations(table) {
+  const owner = randomUUID();
+  const rows = await prisma[table].findMany({ where: revocationCandidates(), orderBy: [{ createdAt: 'asc' }, { controlId: 'asc' }], take: 25 });
+  const tasks = [];
+  for (const r of rows) {
+    if (activeRevocations.has(`${table}:${r.controlId}`)) continue;
+    if (!await claimRevocation(table, r.controlId, owner)) continue;
+    tasks.push(startRevocation(table, r, owner));
   }
+  return { tasks };
+}
+async function revoke({ wait = true } = {}) {
+  const tasks = [];
+  for (const table of ['sessionRevocation', 'principalRevocation']) tasks.push(...(await scanRevocations(table)).tasks);
+  if (wait) await Promise.all(tasks);
+}
+async function revokeTenants({ wait = true } = {}) {
+  const { tasks } = await scanRevocations('tenantRevocation');
+  if (wait) await Promise.all(tasks);
+}
+function pollRevocations() {
+  if (closing) return Promise.resolve();
+  if (revocationPollInFlight) return revocationPollInFlight;
+  revocationPollInFlight = (async () => {
+    try { await revoke({ wait: false }); await revokeTenants({ wait: false }); }
+    catch (error) { console.error('revocation poll unavailable', error?.code || error?.message || 'UNKNOWN'); }
+    finally { revocationPollInFlight = null; }
+  })();
+  return revocationPollInFlight;
 }
 
 // Outbox -> POST /internal/events bridge (ticket 10): claims materialized
@@ -460,7 +497,7 @@ async function refreshBacklogMetrics() {
   for (const r of rows) { backlog[r.sink] = backlog[r.sink] || {}; backlog[r.sink][r.status] = r._count._all; }
   metrics.backlog = backlog;
 }
-async function runTick(){ try { await prisma.$queryRaw`SELECT 1`; currentConfig=await prisma.realtimeConfig.upsert({where:{id:'default'},create:{id:'default',configVersion,mode:realtimeMode,effectiveAt:new Date(effectiveAt)},update:{}}); ready=!closing; await revoke(); await revokeTenants(); await drainSocketQueue(); const fcmBacklog=await prisma.eventDelivery.count({where:{sink:'FCM',status:{in:['PENDING','PROCESSING']}}}); if(fcmBacklog>0&&!hasFcmCredentials()) throw new Error('FCM_CREDENTIALS_MISSING'); await dispatchFcm(); await refreshBacklogMetrics(); await prisma.socketNonce.deleteMany({where:{expiresAt:{lt:new Date()}}}); } catch (error) { ready=false; console.error('realtime loop unavailable', error?.code || error?.message || 'UNKNOWN'); } }
+async function runTick(){ try { await prisma.$queryRaw`SELECT 1`; currentConfig=await prisma.realtimeConfig.upsert({where:{id:'default'},create:{id:'default',configVersion,mode:realtimeMode,effectiveAt:new Date(effectiveAt)},update:{}}); ready=!closing; await pollRevocations(); await drainSocketQueue(); const fcmBacklog=await prisma.eventDelivery.count({where:{sink:'FCM',status:{in:['PENDING','PROCESSING']}}}); if(fcmBacklog>0&&!hasFcmCredentials()) throw new Error('FCM_CREDENTIALS_MISSING'); await dispatchFcm(); await refreshBacklogMetrics(); await prisma.socketNonce.deleteMany({where:{expiresAt:{lt:new Date()}}}); } catch (error) { ready=false; console.error('realtime loop unavailable', error?.code || error?.message || 'UNKNOWN'); } }
 // Keep the 1 s cadence; missed ticks are discarded, never queued. A chained
 // timeout would add 1 s after every slow tick and hide overload instead.
 let tickInFlight = null;
@@ -484,6 +521,9 @@ function tick() {
   })();
   return tickInFlight;
 }
+// Control discovery keeps its own single-flight cadence even if data/FCM is slow.
+const revocationTimer = setInterval(pollRevocations, 1000);
+revocationTimer.unref();
 const tickTimer = setInterval(tick, 1000);
 tickTimer.unref();
 tick();
@@ -493,10 +533,12 @@ function close() {
   closing = true;
   ready = false;
   clearInterval(tickTimer);
+  clearInterval(revocationTimer);
   handshakeRejections.close();
   closePromise = (async () => {
     // Keep HTTP alive until the active tick finishes its signed self-POSTs.
-    await tickInFlight;
+    await Promise.all([tickInFlight, revocationPollInFlight]);
+    await Promise.all([...activeRevocations.values()]);
     await new Promise(resolve => io.close(resolve));
     await prisma.$disconnect();
   })();
