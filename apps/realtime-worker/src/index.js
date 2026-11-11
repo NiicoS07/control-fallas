@@ -202,7 +202,7 @@ io.on('connection', socket => {
   socket.on('disconnect',()=>{ const set=socketsByPrincipal.get(principalKey); set?.delete(socket); if (!set?.size) socketsByPrincipal.delete(principalKey); const tenantSet=socketsByTenant.get(p.tenantId); tenantSet?.delete(socket); if (!tenantSet?.size) socketsByTenant.delete(p.tenantId); });
 });
 
-async function emitBatch() { if (currentConfig?.mode === 'rest_only' && currentConfig.effectiveAt <= new Date()) return 0; const owner=randomUUID(); const rows=await prisma.$queryRawUnsafe(`WITH c AS (
+async function emitBatch(batchSize = 25) { if (currentConfig?.mode === 'rest_only' && currentConfig.effectiveAt <= new Date()) return 0; const owner=randomUUID(); const rows=await prisma.$queryRawUnsafe(`WITH c AS (
   SELECT current.id
   FROM socket_acceptances current
   WHERE (current.status='RECEIVED' OR (current.status='PROCESSING' AND current."leaseExpiresAt" < now()))
@@ -214,8 +214,8 @@ async function emitBatch() { if (currentConfig?.mode === 'rest_only' && currentC
         AND (earlier."receivedAt", earlier.id) < (current."receivedAt", current.id)
     )
   ORDER BY current."receivedAt", current.id
-  LIMIT 25 FOR UPDATE OF current SKIP LOCKED
-) UPDATE socket_acceptances s SET status='PROCESSING', attempts=attempts+1, "leaseOwner"=$1, "leaseExpiresAt"=now()+interval '15 seconds' FROM c WHERE s.id=c.id RETURNING s.*`, owner); for (const row of rows) { try { if (hash(row.eventFrameBytes)!==row.eventFrameSha256) throw new Error('FRAME_HASH_MISMATCH'); await pruneCredentialSubscribers(row.destinationKey); io.to(row.destinationKey).emit('domain.event', Buffer.from(row.eventFrameBytes)); await prisma.socketAcceptance.updateMany({where:{id:row.id,leaseOwner:owner,status:'PROCESSING'},data:{status:'EMITTED',emittedAt:new Date(),leaseOwner:null,leaseExpiresAt:null}}); metrics.emitted++; } catch(e) { metrics.retries++; await prisma.socketAcceptance.updateMany({where:{id:row.id,leaseOwner:owner},data:{status:'RECEIVED',lastError:String(e.message),leaseOwner:null,leaseExpiresAt:null}}); } } return rows.length; }
+  LIMIT $2 FOR UPDATE OF current SKIP LOCKED
+) UPDATE socket_acceptances s SET status='PROCESSING', attempts=attempts+1, "leaseOwner"=$1, "leaseExpiresAt"=now()+interval '15 seconds' FROM c WHERE s.id=c.id RETURNING s.*`, owner, batchSize); for (const row of rows) { try { if (hash(row.eventFrameBytes)!==row.eventFrameSha256) throw new Error('FRAME_HASH_MISMATCH'); await pruneCredentialSubscribers(row.destinationKey); io.to(row.destinationKey).emit('domain.event', Buffer.from(row.eventFrameBytes)); await prisma.socketAcceptance.updateMany({where:{id:row.id,leaseOwner:owner,status:'PROCESSING'},data:{status:'EMITTED',emittedAt:new Date(),leaseOwner:null,leaseExpiresAt:null}}); metrics.emitted++; } catch(e) { metrics.retries++; await prisma.socketAcceptance.updateMany({where:{id:row.id,leaseOwner:owner},data:{status:'RECEIVED',lastError:String(e.message),leaseOwner:null,leaseExpiresAt:null}}); } } return rows.length; }
 // `sessionRevocation` is scoped to exactly one sessionId (e.g. issued every
 // time /api/auth/renew rotates a session) — only the socket still holding
 // that specific stale sessionId should be dropped. Matching by principal
@@ -338,10 +338,10 @@ async function markDeliveryFailed(deliveryId, leaseOwner, error, { maxAttempts =
   await prisma.eventDelivery.updateMany({ where:{id:deliveryId,leaseOwner,status:'PROCESSING'}, data:{status:'PENDING',lastError:error,leaseOwner:null,leaseExpiresAt:null,availableAt:new Date(Date.now()+delayMs)} });
   return 'RETRY_SCHEDULED';
 }
-async function dispatchOutbox(sink) {
+async function dispatchOutbox(sink, deadline = Infinity, batchSize = dispatchBatchSize) {
   if (!dispatchKeyId) { if (!dispatchWarned) { dispatchWarned = true; console.error('dispatch loop disabled: CF_INTERNAL_EVENT_KEYS not configured'); } return; }
   const owner = randomUUID();
-  const rows = await claimDeliveries(sink, owner, dispatchLeaseMs, dispatchBatchSize);
+  const rows = await claimDeliveries(sink, owner, dispatchLeaseMs, batchSize);
   for (const row of rows) {
     try {
       const event = await prisma.domainEvent.findUnique({ where:{ eventId: row.eventId } });
@@ -355,7 +355,7 @@ async function dispatchOutbox(sink) {
       const nonce = randomUUID().replace(/-/g, '');
       const signature = hmac(timestamp, nonce, bodyHash, dispatchSecret);
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 5_000);
+      const timer = setTimeout(() => controller.abort(), Math.max(1, Math.min(5_000, deadline - performance.now())));
       let response;
       try {
         response = await fetch(dispatchUrl, { method:'POST', headers:{ 'content-type':'application/json', 'x-cf-key-id':dispatchKeyId, 'x-cf-timestamp':timestamp, 'x-cf-nonce':nonce, 'x-cf-content-sha256':bodyHash, 'x-cf-signature':signature }, body, signal:controller.signal });
@@ -378,31 +378,24 @@ async function dispatchOutbox(sink) {
   return rows.length;
 }
 
-// Un tick drena la cola de sockets en vez de mover una sola tanda.
-//
-// `claimDeliveries` y el claim de `emitBatch` son FIFO ESTRICTOS por
-// (destinationKey, orderingKey): mientras una entrega de ese grupo siga sin
-// terminar, la siguiente no se puede tomar. Con una sola pasada por tick eso
-// equivale a "un evento por agregado y por sala cada dos segundos" (una
-// pasada para despachar, otra para emitir), asi que una rafaga -- cerrar una
-// SOLICITUD de laboratorio completo emite el resultado de cada equipo, dos
-// cambios de estado del ticket, la mantencion y el cierre -- dejaba el frame
-// del cierre llegando >15 s despues del POST, medido. El escritorio lo
-// disimulaba porque recarga con CUALQUIER frame; la web y el movil esperan el
-// frame que trae SU queryKey, y ahi se veia el ticket sin actualizarse.
-//
-// Repetir el claim dentro del mismo tick no relaja ninguna garantia: cada
-// pasada vuelve a correr exactamente la misma consulta con el mismo NOT
-// EXISTS, de modo que la siguiente del grupo solo se toma cuando la anterior
-// ya quedo DELIVERED/EMITTED, y una que se atasco en PROCESSING sigue
-// bloqueando a las de atras igual que antes. El tope mantiene el tick acotado
-// para no retrasar las revocaciones, que tienen su propio SLA.
+// Revocations run first. The drain gets 600 ms of the 1 s cadence and at
+// most 8 x 25 work units. Claim one row at a time so a deadline never leaves
+// a claimed batch waiting for its 15 s lease to expire. Each query retains
+// the strict FIFO / unexpired-PROCESSING exclusion; no parallel drain.
+// This is a cooperative budget: a database query or an emission already in
+// progress cannot be cancelled safely. HTTP dispatch uses the remaining time.
 const drainPasses = 8;
+const drainBudgetMs = 600;
 async function drainSocketQueue() {
+  const deadline = performance.now() + drainBudgetMs;
   for (let pass = 0; pass < drainPasses; pass++) {
-    const dispatched = await dispatchOutbox('SOCKET');
-    const emitted = await emitBatch();
-    if (!dispatched && !emitted) return;
+    for (let item = 0; item < dispatchBatchSize; item++) {
+      if (closing || performance.now() >= deadline) return;
+      const dispatched = await dispatchOutbox('SOCKET', deadline, 1);
+      if (closing || performance.now() >= deadline) return;
+      const emitted = await emitBatch(1);
+      if (!dispatched && !emitted) return;
+    }
   }
 }
 async function expireFcmDelivery(id, owner, error) {
@@ -467,7 +460,7 @@ async function refreshBacklogMetrics() {
   for (const r of rows) { backlog[r.sink] = backlog[r.sink] || {}; backlog[r.sink][r.status] = r._count._all; }
   metrics.backlog = backlog;
 }
-async function runTick(){ try { await prisma.$queryRaw`SELECT 1`; currentConfig=await prisma.realtimeConfig.upsert({where:{id:'default'},create:{id:'default',configVersion,mode:realtimeMode,effectiveAt:new Date(effectiveAt)},update:{}}); ready=true; await drainSocketQueue(); await revoke(); await revokeTenants(); const fcmBacklog=await prisma.eventDelivery.count({where:{sink:'FCM',status:{in:['PENDING','PROCESSING']}}}); if(fcmBacklog>0&&!hasFcmCredentials()) throw new Error('FCM_CREDENTIALS_MISSING'); await dispatchFcm(); await refreshBacklogMetrics(); await prisma.socketNonce.deleteMany({where:{expiresAt:{lt:new Date()}}}); } catch (error) { ready=false; console.error('realtime loop unavailable', error?.code || error?.message || 'UNKNOWN'); } }
+async function runTick(){ try { await prisma.$queryRaw`SELECT 1`; currentConfig=await prisma.realtimeConfig.upsert({where:{id:'default'},create:{id:'default',configVersion,mode:realtimeMode,effectiveAt:new Date(effectiveAt)},update:{}}); ready=true; await revoke(); await revokeTenants(); await drainSocketQueue(); const fcmBacklog=await prisma.eventDelivery.count({where:{sink:'FCM',status:{in:['PENDING','PROCESSING']}}}); if(fcmBacklog>0&&!hasFcmCredentials()) throw new Error('FCM_CREDENTIALS_MISSING'); await dispatchFcm(); await refreshBacklogMetrics(); await prisma.socketNonce.deleteMany({where:{expiresAt:{lt:new Date()}}}); } catch (error) { ready=false; console.error('realtime loop unavailable', error?.code || error?.message || 'UNKNOWN'); } }
 // Keep the 1 s cadence; missed ticks are discarded, never queued. A chained
 // timeout would add 1 s after every slow tick and hide overload instead.
 let tickInFlight = null;
