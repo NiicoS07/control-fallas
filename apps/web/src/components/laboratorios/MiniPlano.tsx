@@ -1,10 +1,26 @@
 "use client";
+
+import { Monitor } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { alternarSeleccion, parsearLayoutMiniPlano, seleccionarTodos, invertirSeleccion, type MiniPlanoEquipo } from "@/lib/miniplano";
+import {
+  alternarSeleccion,
+  etiquetaCortaEquipo,
+  invertirSeleccion,
+  parsearLayoutMiniPlano,
+  seleccionarTodos,
+  type MiniPlanoEquipo,
+  type MiniPlanoSlot,
+} from "@/lib/miniplano";
 
 export type MiniPlanoModo = "ver" | "marcar" | "uno" | "varios";
+
 export interface MiniPlanoProps {
-  laboratorio: { id?: number; nombre?: string; layoutJson?: unknown; equipos?: MiniPlanoEquipo[] };
+  laboratorio: {
+    id?: number;
+    nombre?: string;
+    layoutJson?: unknown;
+    equipos?: MiniPlanoEquipo[];
+  };
   modo?: MiniPlanoModo;
   equiposResaltados?: number[];
   equipoMarcado?: number | null;
@@ -14,34 +30,218 @@ export interface MiniPlanoProps {
   etiquetaAccesible?: string;
 }
 
-const NOMBRES: Record<string, string> = { PASILLO: "Pasillo", BLOQUEADO: "Bloqueado", VACIO: "Vacío", PROYECTOR: "Proyector", DOCENTE: "Docente" };
-export default function MiniPlano({ laboratorio, modo = "ver", equiposResaltados = [], equipoMarcado, seleccion = [], onSeleccionar, compacto = false, etiquetaAccesible }: MiniPlanoProps) {
+const SLOT_LABELS: Record<string, string> = {
+  PASILLO: "Pasillo",
+  BLOQUEADO: "Bloqueado",
+  VACIO: "Vacío",
+  PROYECTOR: "Proyector",
+  DOCENTE: "Docente",
+};
+
+const ARROW_MOVES: Record<string, [number, number]> = {
+  ArrowUp: [-1, 0],
+  ArrowDown: [1, 0],
+  ArrowLeft: [0, -1],
+  ArrowRight: [0, 1],
+};
+
+function getSlotLabel(slot: MiniPlanoSlot): string {
+  if (slot.equipo) {
+    const nombre = slot.equipo.nombre ?? slot.equipo.tipo?.nombre ?? "Equipo";
+    return slot.equipo.codigoQR ? `${nombre} · ${slot.equipo.codigoQR}` : nombre;
+  }
+  return slot.label ?? SLOT_LABELS[slot.type] ?? slot.type;
+}
+
+function getSlotStyle(type: string): string {
+  if (type === "PASILLO") return "border-transparent bg-zinc-200/50 dark:bg-zinc-800/70";
+  if (type === "BLOQUEADO") return "border-amber-200/70 bg-amber-100/50 dark:border-amber-900/50 dark:bg-amber-950/40";
+  if (type === "PROYECTOR") return "border-violet-200/70 bg-violet-100/60 dark:border-violet-900/50 dark:bg-violet-950/40";
+  if (type === "DOCENTE") return "border-sky-200/70 bg-sky-100/60 dark:border-sky-900/50 dark:bg-sky-950/40";
+  return "border-dashed border-zinc-200/70 bg-transparent dark:border-zinc-700/70";
+}
+
+interface EquipoCellProps {
+  slot: MiniPlanoSlot;
+  row: number;
+  column: number;
+  selected: boolean;
+  marked: boolean;
+  cellSize: number;
+  onSelect: (id: number) => void;
+  onMarkedInteraction: () => void;
+  onArrow: (event: React.KeyboardEvent<HTMLButtonElement>, row: number, column: number) => void;
+}
+
+function EquipoCell({ slot, row, column, selected, marked, cellSize, onSelect, onMarkedInteraction, onArrow }: EquipoCellProps) {
+  const id = slot.equipoId!;
+  const fullLabel = getSlotLabel(slot);
+  const label = `${fullLabel}${selected ? ", seleccionado" : ""}${marked ? ", equipo marcado" : ""}, fila ${row + 1}, posición ${column + 1}`;
+
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-pressed={selected}
+      title={fullLabel}
+      onClick={() => onSelect(id)}
+      onPointerEnter={marked ? onMarkedInteraction : undefined}
+      onFocus={marked ? onMarkedInteraction : undefined}
+      onTouchStart={marked ? onMarkedInteraction : undefined}
+      onKeyDown={(event) => onArrow(event, row, column)}
+      className={`relative flex aspect-square min-w-0 items-center justify-center rounded-md border bg-white text-zinc-700 transition-colors dark:bg-zinc-950 dark:text-zinc-200 ${
+        selected
+          ? "border-sky-500 bg-sky-50 dark:bg-sky-950/60"
+          : "border-zinc-200 dark:border-zinc-700"
+      } ${marked ? "miniplano-pulse border-amber-600 ring-2 ring-amber-500" : ""} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500`}
+      style={{ width: cellSize, height: cellSize }}
+    >
+      <span aria-hidden="true" className="sr-only">
+        {etiquetaCortaEquipo(slot.equipo?.codigoQR)}
+      </span>
+      <Monitor aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={1.8} />
+    </button>
+  );
+}
+
+export default function MiniPlano({
+  laboratorio,
+  modo = "ver",
+  equiposResaltados = [],
+  equipoMarcado,
+  seleccion = [],
+  onSeleccionar,
+  compacto = false,
+  etiquetaAccesible,
+}: MiniPlanoProps) {
   const grid = useMemo(() => parsearLayoutMiniPlano(laboratorio.layoutJson), [laboratorio.layoutJson]);
   const [marcaActiva, setMarcaActiva] = useState(true);
+  useEffect(() => setMarcaActiva(true), [modo, equipoMarcado]);
   const buttons = useRef(new Map<string, HTMLButtonElement>());
-  const ids = [...new Set(grid.flat().map((slot) => slot.equipoId).filter((id): id is number => id !== undefined))];
+  const ids = [...new Set(grid.flat().flatMap((slot) => slot.equipoId ? [slot.equipoId] : []))];
   const located = new Set(ids);
   const unplaced = (laboratorio.equipos ?? []).filter((item) => !located.has(item.id));
-  useEffect(() => {
-    if (modo !== "marcar" || equipoMarcado == null) return;
-    setMarcaActiva(true);
-    const timer = window.setTimeout(() => setMarcaActiva(false), 8000);
-    return () => window.clearTimeout(timer);
-  }, [modo, equipoMarcado]);
-  const clearMark = () => { if (modo === "marcar") setMarcaActiva(false); };
-  const select = (id: number) => { if (modo === "uno") onSeleccionar?.([id]); else if (modo === "varios") onSeleccionar?.(alternarSeleccion(seleccion, id)); };
-  const title = (slot: (typeof grid)[number][number]) => slot.equipo ? `${slot.equipo.nombre ?? slot.equipo.tipo?.nombre ?? "Equipo"}${slot.equipo.codigoQR ? ` · ${slot.equipo.codigoQR}` : ""}` : slot.label ?? NOMBRES[slot.type] ?? slot.type;
-  if (!grid.length || !grid.some((row) => row.length)) return <section aria-label={etiquetaAccesible ?? `Plano de ${laboratorio.nombre ?? "laboratorio"}`} className="rounded-xl border border-dashed border-zinc-300 p-4 text-sm text-zinc-600 dark:border-zinc-700 dark:text-zinc-300"><p>Este laboratorio no tiene un plano válido.</p>{(laboratorio.equipos?.length ?? 0) > 0 && <ul className="mt-2 list-inside list-disc">{laboratorio.equipos!.map((eq) => <li key={eq.id}>{eq.codigoQR ?? eq.nombre ?? `Equipo ${eq.id}`}</li>)}</ul>}</section>;
-  return <section aria-label={etiquetaAccesible ?? `Plano de ${laboratorio.nombre ?? "laboratorio"}`} onMouseMove={clearMark} onTouchStart={clearMark} className="space-y-3">
-    {modo === "varios" && <div className="flex flex-wrap gap-2"><button type="button" className="rounded-lg border px-3 py-1.5 text-sm dark:border-zinc-700" onClick={() => onSeleccionar?.(seleccionarTodos(ids))}>Todo el laboratorio</button><button type="button" className="rounded-lg border px-3 py-1.5 text-sm dark:border-zinc-700" onClick={() => onSeleccionar?.(invertirSeleccion(seleccion, ids))}>Invertir</button></div>}
-    <div className="overflow-x-auto rounded-xl border border-zinc-200 bg-zinc-50 p-2 dark:border-zinc-800 dark:bg-zinc-900"><div className="grid min-w-[280px] gap-1.5" style={{ gridTemplateColumns: `repeat(${Math.max(...grid.map((r) => r.length))}, minmax(0, 1fr))` }}>
-      {grid.flatMap((row, y) => row.map((slot, x) => {
-        if (!slot.equipoId) return <div key={`${y}-${x}`} aria-hidden="true" title={title(slot)} className={`aspect-square min-w-0 rounded-md border border-zinc-200 dark:border-zinc-700 ${slot.type === "PASILLO" ? "bg-zinc-200/70 dark:bg-zinc-800" : slot.type === "BLOQUEADO" ? "bg-amber-100 dark:bg-amber-950/50" : "bg-white dark:bg-zinc-950"}`} />;
-        const id = slot.equipoId; const selected = modo === "varios" ? seleccion.includes(id) : modo === "uno" ? seleccion[0] === id : equiposResaltados.includes(id); const marked = modo === "marcar" && marcaActiva && equipoMarcado === id;
-        return <button ref={(el) => { const k = `${y}-${x}`; if (el) buttons.current.set(k, el); else buttons.current.delete(k); }} key={`${y}-${x}`} type="button" aria-label={`${title(slot)}${selected ? ", seleccionado" : ""}${marked ? ", equipo marcado" : ""}, fila ${y + 1}, posición ${x + 1}`} aria-pressed={modo === "uno" || modo === "varios" ? selected : undefined} title={title(slot)} onClick={() => select(id)} onKeyDown={(event) => { const moves: Record<string, [number, number]> = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }; const move = moves[event.key]; if (!move) return; event.preventDefault(); let yy = y + move[0], xx = x + move[1]; while (grid[yy]?.[xx] && !grid[yy][xx].equipoId) { yy += move[0]; xx += move[1]; } if (grid[yy]?.[xx]?.equipoId) buttons.current.get(`${yy}-${xx}`)?.focus(); }} className={`relative flex aspect-square min-w-0 items-center justify-center rounded-md border text-[10px] font-semibold sm:text-xs ${compacto ? "p-0.5" : "p-1"} ${selected ? "border-sky-600 bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-100" : "border-zinc-300 bg-white text-zinc-700 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-200"} ${marked ? "miniplano-pulse border-amber-600 ring-2 ring-amber-500" : ""} ${modo === "uno" || modo === "varios" ? "cursor-pointer hover:border-sky-500" : "cursor-default"} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500`}>{slot.equipo?.codigoQR ?? `#${id}`}{marked && <span className="sr-only">Marcado; se desactiva al mover el puntero o en ocho segundos.</span>}</button>;
-      }))}
-    </div></div>
-    {unplaced.length > 0 && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">Sin ubicar en el plano: {unplaced.map((eq) => eq.codigoQR ?? `Equipo ${eq.id}`).join(", ")}</p>}
-    <style jsx>{`@keyframes miniplano-pulse { 50% { outline-offset: 4px; } } .miniplano-pulse { animation: miniplano-pulse 900ms ease-in-out infinite; } @media (prefers-reduced-motion: reduce) { .miniplano-pulse { animation: none; outline: 3px solid currentColor; } }`}</style>
-  </section>;
+  const columns = Math.max(0, ...grid.map((row) => row.length));
+  const cellSize = compacto ? 23 : 28;
+
+  const select = (id: number) => {
+    if (modo === "uno") onSeleccionar?.([id]);
+    if (modo === "varios") onSeleccionar?.(alternarSeleccion(seleccion, id));
+  };
+
+  const focusArrowTarget = (
+    event: React.KeyboardEvent<HTMLButtonElement>,
+    row: number,
+    column: number,
+  ) => {
+    const move = ARROW_MOVES[event.key];
+    if (!move) return;
+    event.preventDefault();
+    let nextRow = row + move[0];
+    let nextColumn = column + move[1];
+    while (grid[nextRow]?.[nextColumn] && !grid[nextRow][nextColumn].equipoId) {
+      nextRow += move[0];
+      nextColumn += move[1];
+    }
+    if (grid[nextRow]?.[nextColumn]?.equipoId) {
+      buttons.current.get(`${nextRow}-${nextColumn}`)?.focus();
+    }
+  };
+
+  if (!grid.length || columns === 0) {
+    return (
+      <section
+        aria-label={etiquetaAccesible ?? `Plano de ${laboratorio.nombre ?? "laboratorio"}`}
+        className="rounded-xl border border-dashed border-zinc-300 p-3 text-sm text-zinc-600 dark:border-zinc-700 dark:text-zinc-300"
+      >
+        <p>Este laboratorio no tiene un plano válido.</p>
+        {(laboratorio.equipos?.length ?? 0) > 0 && (
+          <ul className="mt-2 list-inside list-disc">
+            {laboratorio.equipos!.map((equipo) => (
+              <li key={equipo.id}>{equipo.codigoQR ?? equipo.nombre ?? `Equipo ${equipo.id}`}</li>
+            ))}
+          </ul>
+        )}
+      </section>
+    );
+  }
+
+  return (
+    <section
+      aria-label={etiquetaAccesible ?? `Plano de ${laboratorio.nombre ?? "laboratorio"}`}
+      className="space-y-2"
+    >
+      {modo === "varios" && (
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="rounded-lg border px-2.5 py-1 text-xs dark:border-zinc-700" onClick={() => onSeleccionar?.(seleccionarTodos(ids))}>
+            Todo el laboratorio
+          </button>
+          <button type="button" className="rounded-lg border px-2.5 py-1 text-xs dark:border-zinc-700" onClick={() => onSeleccionar?.(invertirSeleccion(seleccion, ids))}>
+            Invertir
+          </button>
+        </div>
+      )}
+      <div className="max-w-full overflow-x-auto">
+        <div
+          className="mx-auto grid w-fit gap-1 rounded-xl border border-zinc-200 bg-zinc-50 p-2 dark:border-zinc-800 dark:bg-zinc-900"
+          style={{ gridTemplateColumns: `repeat(${columns}, ${cellSize}px)` }}
+        >
+          {grid.flatMap((row, y) =>
+            row.map((slot, x) => {
+              if (!slot.equipoId) {
+                return (
+                  <div
+                    key={`${y}-${x}`}
+                    aria-hidden="true"
+                    title={getSlotLabel(slot)}
+                    className="flex aspect-square items-center justify-center rounded-md border"
+                    style={{ width: cellSize, height: cellSize }}
+                  >
+                    <span className={`h-full w-full rounded-[5px] ${getSlotStyle(slot.type)}`} />
+                  </div>
+                );
+              }
+              const id = slot.equipoId;
+              const selected = modo === "varios"
+                ? seleccion.includes(id)
+                : modo === "uno"
+                  ? seleccion[0] === id
+                  : modo === "ver" && equiposResaltados.includes(id);
+              const marked = modo === "marcar" && marcaActiva && equipoMarcado === id;
+              return (
+                <div key={`${y}-${x}`} ref={(element) => {
+                  if (element) buttons.current.set(`${y}-${x}`, element.querySelector("button")!);
+                  else buttons.current.delete(`${y}-${x}`);
+                }}>
+                  <EquipoCell
+                    slot={slot}
+                    row={y}
+                    column={x}
+                    selected={selected}
+                    marked={marked}
+                    cellSize={cellSize}
+                    onSelect={select}
+                    onMarkedInteraction={() => setMarcaActiva(false)}
+                    onArrow={focusArrowTarget}
+                  />
+                </div>
+              );
+            }),
+          )}
+        </div>
+      </div>
+      {unplaced.length > 0 && (
+        <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+          Sin ubicar en el plano: {unplaced.map((equipo) => equipo.codigoQR ?? `Equipo ${equipo.id}`).join(", ")}
+        </p>
+      )}
+      <style jsx global>{`
+        @keyframes miniplano-pulse { 50% { outline-offset: 4px; } }
+        .miniplano-pulse { animation: miniplano-pulse 900ms ease-in-out infinite; }
+        @media (prefers-reduced-motion: reduce) {
+          .miniplano-pulse { animation: none; outline: 3px solid currentColor; }
+        }
+      `}</style>
+    </section>
+  );
 }

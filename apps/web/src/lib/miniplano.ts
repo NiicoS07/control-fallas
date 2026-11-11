@@ -54,3 +54,9 @@ export function invertirSeleccion(seleccion: number[], ids: number[]): number[] 
   const current = new Set(seleccion);
   return ids.filter((id) => !current.has(id));
 }
+
+/** Etiqueta de 4 caracteres para resúmenes; el minimapa usa un icono de PC. */
+export function etiquetaCortaEquipo(codigo?: string | null): string {
+  if (codigo?.trim()) return codigo.trim().slice(-4);
+  return "PC";
+}
