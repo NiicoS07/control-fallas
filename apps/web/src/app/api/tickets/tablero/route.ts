@@ -298,13 +298,17 @@ function parsePeriodoFiltro(raw: string | null): string | undefined {
   return raw;
 }
 
+/** El máximo de un `Int` de Postgres/Prisma: más que esto y la consulta falla con un 500, no un 400. */
+const INT_MAXIMO = 2147483647;
+
 /** Un id de laboratorio en la URL (sin prefijo: acá nunca hay aula con quien confundirlo). */
 function parseLaboratorioFiltro(raw: string | null): number | undefined {
   if (!raw) return undefined;
-  if (!/^\d+$/.test(raw) || Number(raw) <= 0) {
-    throw new ApiError(400, 'BAD_REQUEST', 'El laboratorio debe venir como un id numérico');
+  const id = Number(raw);
+  if (!/^\d+$/.test(raw) || id <= 0 || id > INT_MAXIMO) {
+    throw new ApiError(400, 'BAD_REQUEST', 'El laboratorio debe venir como un id numérico válido');
   }
-  return Number(raw);
+  return id;
 }
 
 /** Un id de soporte (`Usuario.id`) en la URL: se valida el formato, no que exista. */
@@ -342,7 +346,10 @@ async function tableroMantenciones(req: NextRequest, principal: AuthenticatedPri
   const base: Prisma.TicketWhereInput = {
     tenantId,
     mantencionProgramada: true,
-    ...(periodo ? { periodo: { contains: periodo, mode: 'insensitive' as const } } : {}),
+    // Igualdad exacta, no `contains`: la UI ofrece un `<select>` con los
+    // períodos que existen de verdad (`periodos` más abajo), así que elegir
+    // "2027-1" no puede traer también "2027-10" o "x2027-1x".
+    ...(periodo ? { periodo: { equals: periodo, mode: 'insensitive' as const } } : {}),
     ...(laboratorioId ? { laboratorioId } : {}),
     ...(soporteId ? { asignaciones: { some: { usuarioId: soporteId } } } : {}),
   };

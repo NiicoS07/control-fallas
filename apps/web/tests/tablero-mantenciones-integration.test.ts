@@ -297,10 +297,39 @@ test("filtra por periodo, laboratorio y soporte asignado", async () => {
   }
 });
 
+test("el filtro de periodo es igualdad exacta, no una busqueda parcial", async () => {
+  // Hallazgo de la revisión fría: la UI ofrece un <select> con los períodos
+  // que existen, así que "2027-1" no puede traer también "2027-10" (que lo
+  // contiene como substring) ni nada que lo contenga a él.
+  const e = await crearEscenario("periodo-exacto");
+  try {
+    const corto = await crear(e, { periodo: "2027-1" });
+    const prefijado = await crear(e, { periodo: "2027-10" });
+    const envuelto = await crear(e, { periodo: "x2027-1x" });
+
+    const { payload } = await tableroMantenciones("&periodo=2027-1", e.supportToken);
+    const ids = payload.data!.columnas.flatMap((c) => c.tarjetas.map((t) => t.id));
+    assert.deepEqual(ids, [corto.id]);
+    assert.ok(!ids.includes(prefijado.id), "2027-1 no debe traer 2027-10");
+    assert.ok(!ids.includes(envuelto.id), "2027-1 no debe traer x2027-1x");
+  } finally {
+    await limpiar(e);
+  }
+});
+
 test("un filtro mal escrito es 400 y no un tablero vacio en silencio", async () => {
   const e = await crearEscenario("malos");
   try {
-    for (const query of ["&laboratorio=lab:1", "&laboratorio=abc", "&laboratorio=0", "&soporte=" + encodeURIComponent("tiene espacio"), "&periodo=" + "x".repeat(81)]) {
+    for (const query of [
+      "&laboratorio=lab:1",
+      "&laboratorio=abc",
+      "&laboratorio=0",
+      // Fuera del rango de un Int de Postgres: sin el chequeo de rango, Prisma
+      // rechaza la consulta y queda como 500, no 400 (hallazgo de la revisión fría).
+      "&laboratorio=99999999999",
+      "&soporte=" + encodeURIComponent("tiene espacio"),
+      "&periodo=" + "x".repeat(81),
+    ]) {
       const { status, payload } = await tableroMantenciones(query, e.supportToken);
       assert.equal(status, 400, `${query} deberia ser 400`);
       assert.equal(payload.error?.code, "BAD_REQUEST", query);
