@@ -44,6 +44,18 @@ String _realtimeDebugUrl(String value) {
   ).toString();
 }
 
+Future<void> _registerPushWithoutBlocking(ApiService api) async {
+  try {
+    await api.registerOrRenewPushDevice();
+  } catch (error) {
+    if (kDebugMode) {
+      debugPrint(
+        '[push] registro del dispositivo falló error=${error.runtimeType}: ${_realtimeDebugMessage(error)}',
+      );
+    }
+  }
+}
+
 typedef QueryInvalidator =
     Future<void> Function(Set<String> queryKeys, bool dirtyAll);
 
@@ -219,7 +231,7 @@ class RealtimeService with WidgetsBindingObserver {
       etapa = 'recoverJournal';
       await _recoverJournal();
       etapa = 'registerOrRenewPushDevice';
-      await _api.registerOrRenewPushDevice();
+      await _registerPushWithoutBlocking(_api);
     } catch (error) {
       if (kDebugMode) {
         debugPrint(
@@ -284,7 +296,7 @@ class RealtimeService with WidgetsBindingObserver {
     if (!_authenticated || generation != _sessionGeneration) return;
     if (renewResult == SessionRenewResult.renewed) {
       await refreshConfig();
-      await _api.registerOrRenewPushDevice();
+      await _registerPushWithoutBlocking(_api);
       await _recoverJournal();
     } else if (renewResult == SessionRenewResult.revoked) {
       await closeConfirmedSession(

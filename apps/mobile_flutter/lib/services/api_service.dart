@@ -109,6 +109,11 @@ class AuthSessionIdentity {
 }
 
 class ApiService {
+  final http.Client? _pushHttpClient;
+
+  ApiService({http.Client? pushHttpClient})
+    : _pushHttpClient = pushHttpClient;
+
   // Mutable: el usuario puede cambiar de servidor desde el login
   // (ver `ServerConfig`). El valor inicial es el de compilación.
   static String _publicOrigin = const String.fromEnvironment(
@@ -574,9 +579,32 @@ class ApiService {
     return operation;
   }
 
+  Future<http.Response> _pushPost(
+    Uri uri, {
+    required Map<String, String> headers,
+    required String body,
+  }) {
+    final client = _pushHttpClient;
+    return client == null
+        ? http.post(uri, headers: headers, body: body)
+        : client.post(uri, headers: headers, body: body);
+  }
+
+  Future<http.Response> _pushPut(
+    Uri uri, {
+    required Map<String, String> headers,
+    required String body,
+  }) {
+    final client = _pushHttpClient;
+    return client == null
+        ? http.put(uri, headers: headers, body: body)
+        : client.put(uri, headers: headers, body: body);
+  }
+
   Future<void> _registerOrRenewPushDevice({
     String? refreshedToken,
-    bool retried = false,
+    bool retriedConflict = false,
+    bool retriedMissingDevice = false,
   }) async {
     final token =
         refreshedToken ?? await _storage.read(key: 'pending_fcm_token');
@@ -590,9 +618,10 @@ class ApiService {
     final rowVersion = int.tryParse(
       await _storage.read(key: 'push_row_version') ?? '',
     );
+    final usingExistingDevice = generation != null && rowVersion != null;
     http.Response response;
     if (generation == null || rowVersion == null) {
-      response = await http.post(
+      response = await _pushPost(
         Uri.parse('$baseUrl/push-devices'),
         headers: {...await _getHeaders(), 'Idempotency-Key': _idempotencyKey()},
         body: jsonEncode({
@@ -607,7 +636,7 @@ class ApiService {
         }),
       );
     } else if (refreshedToken != null) {
-      response = await http.put(
+      response = await _pushPut(
         Uri.parse('$baseUrl/push-devices/$installationId/token'),
         headers: {...await _getHeaders(), 'Idempotency-Key': _idempotencyKey()},
         body: jsonEncode({
@@ -617,7 +646,7 @@ class ApiService {
         }),
       );
     } else {
-      response = await http.put(
+      response = await _pushPut(
         Uri.parse('$baseUrl/push-devices/$installationId/lease'),
         headers: {...await _getHeaders(), 'Idempotency-Key': _idempotencyKey()},
         body: jsonEncode({
@@ -644,12 +673,24 @@ class ApiService {
       await _storage.write(key: 'pending_fcm_token', value: token);
       return;
     }
-    if (!retried &&
+    if (!retriedConflict &&
         response.statusCode == 409 &&
         await _applyConflictSnapshot(response)) {
       return _registerOrRenewPushDevice(
         refreshedToken: refreshedToken,
-        retried: true,
+        retriedConflict: true,
+        retriedMissingDevice: retriedMissingDevice,
+      );
+    }
+    if (!retriedMissingDevice &&
+        usingExistingDevice &&
+        response.statusCode == 404) {
+      await _storage.delete(key: 'push_generation');
+      await _storage.delete(key: 'push_row_version');
+      return _registerOrRenewPushDevice(
+        refreshedToken: refreshedToken,
+        retriedConflict: retriedConflict,
+        retriedMissingDevice: true,
       );
     }
     throw Exception('PushDevice ${response.statusCode}');
