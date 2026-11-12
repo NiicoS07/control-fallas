@@ -9,7 +9,7 @@ import { apiFetch } from "@/lib/api/client";
 import { CLASES, CLASES_ORDEN, type Clase } from "@/lib/mantenciones";
 import MiniPlano from "@/components/laboratorios/MiniPlano";
 import SwitchSegmentado from "@/components/ui/SwitchSegmentado";
-import { alternarSeleccion, parsearLayoutMiniPlano } from "@/lib/miniplano";
+import { alternarSeleccion, derivarUbicacionEquipo, etiquetaCortaEquipo, parsearLayoutMiniPlano } from "@/lib/miniplano";
 
 type Categoria = { id: number; nombre: string; descripcion?: string | null };
 type Laboratorio = { id: number; nombre: string; numero?: string | null; layoutJson?: unknown };
@@ -253,11 +253,13 @@ export default function NuevaMantencionPage() {
                   tamano="medio"
                   etiquetaAccesible={`Seleccionar equipos para la mantención en ${laboratorioElegido?.nombre ?? "el laboratorio"}`}
                 />
-                {equiposFueraDelPlano.length > 0 && <p className="text-xs text-amber-700 dark:text-amber-300">Hay equipos sin ubicar; selecciónalos en la lista.</p>}
                 {alcance === "equipos" && equiposFueraDelPlano.length > 0 && (
-                  <fieldset className="grid gap-2 sm:grid-cols-2" aria-label="Seleccionar equipos sin ubicar">
-                    {equiposFueraDelPlano.map((equipo) => <label key={equipo.id} className="flex items-center gap-2 rounded-lg border p-2 text-sm dark:border-zinc-700"><input type="checkbox" checked={equipoIds.includes(equipo.id)} onChange={() => setEquipoIds((actuales) => alternarSeleccion(actuales, equipo.id))} /><span>{nombreEquipo(equipo)}</span></label>)}
-                  </fieldset>
+                  <details className="rounded-lg border p-2 text-sm dark:border-zinc-700">
+                    <summary className="cursor-pointer">Elegir entre {equiposFueraDelPlano.length} equipos sin ubicar</summary>
+                    <fieldset className="mt-2 grid gap-2 sm:grid-cols-2" aria-label="Seleccionar equipos sin ubicar">
+                      {equiposFueraDelPlano.map((equipo) => <label key={equipo.id} className="flex items-center gap-2 rounded-lg border p-2 dark:border-zinc-700"><input type="checkbox" checked={equipoIds.includes(equipo.id)} onChange={() => setEquipoIds((actuales) => alternarSeleccion(actuales, equipo.id))} /><span>{equipo.tipo?.nombre ?? "Equipo"} · {etiquetaCortaEquipo(equipo.codigoQR)}</span></label>)}
+                    </fieldset>
+                  </details>
                 )}
               </div>
             ) : (
@@ -266,14 +268,15 @@ export default function NuevaMantencionPage() {
                 {alcance === "equipos" && <select id="equipo" multiple className={inputClass} value={equipoIds.map(String)} onChange={(event) => setEquipoIds(Array.from(event.target.selectedOptions, (option) => Number(option.value)))} disabled={!laboratorioId || cargandoEquipos} aria-label="Equipos del laboratorio">{equipos.map((equipo) => <option key={equipo.id} value={equipo.id}>{nombreEquipo(equipo)}</option>)}</select>}
               </div>
             )}
-            {alcance === "equipos" && equipoIds.length > 0 && <p className="text-sm text-gray-700 dark:text-gray-300">{equipoIds.length} equipos seleccionados: {equiposElegidos.map((equipo) => equipo.codigoQR ?? equipo.tipo?.nombre ?? "PC").join(", ")}</p>}
-            <p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-              {cargandoEquipos
-                ? "Cargando equipos..."
-                : !laboratorioId
-                  ? "Elige primero el laboratorio."
-                  : alcance === "sala" ? "Se registrará un trabajo para toda la sala." : "Selecciona uno o más equipos."}
-            </p>
+            {alcance === "equipos" && <div aria-live="polite" className="mt-3 flex flex-wrap items-center gap-3 text-sm text-gray-700 dark:text-gray-300">
+              <span>{equipoIds.length} {equipoIds.length === 1 ? "equipo seleccionado" : "equipos seleccionados"}</span>
+              {equipoIds.length > 0 && <button type="button" className="rounded-md border px-2 py-1 text-xs dark:border-zinc-600" onClick={() => setEquipoIds([])}>Limpiar</button>}
+              {equiposElegidos.length > 0 && <details className="text-xs"><summary className="cursor-pointer">Ver cuáles</summary><ul className="mt-1 space-y-1">{equiposElegidos.map((equipo) => {
+                const ubicacion = derivarUbicacionEquipo(layoutJson, equipo.id);
+                const nombre = equipo.tipo?.nombre ?? "Equipo";
+                return <li key={equipo.id}>{nombre} · {etiquetaCortaEquipo(equipo.codigoQR)}{ubicacion ? ` · Fila ${ubicacion.fila}, pos. ${ubicacion.posicion}` : " · Sin ubicar"}</li>;
+              })}</ul></details>}
+            </div>}
           </div>
 
           <div>

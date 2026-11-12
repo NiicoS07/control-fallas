@@ -7,7 +7,7 @@ import { apiJson } from "@/lib/api/client";
 import { publicarTicketMutado } from "@/lib/realtime/ticket-events";
 import MiniPlano from "@/components/laboratorios/MiniPlano";
 import SwitchSegmentado from "@/components/ui/SwitchSegmentado";
-import { etiquetaCortaEquipo, parsearLayoutMiniPlano, validarAlcanceConEquipos } from "@/lib/miniplano";
+import { derivarUbicacionEquipo, etiquetaCortaEquipo, parsearLayoutMiniPlano, validarAlcanceConEquipos } from "@/lib/miniplano";
 
 type Opcion = { id: number; nombre: string };
 type Equipo = {
@@ -209,13 +209,7 @@ export default function NuevaProgramada() {
         </fieldset>
         {lab && (
           <div>
-            <p className="mb-2 text-sm text-gray-500">
-              {equiposCargando
-                ? "Cargando equipos…"
-                : completo
-                  ? `${origen ? ids.length : equipos.length} equipos incluidos`
-                  : `${ids.length} equipos elegidos`}
-            </p>
+              {completo && <p className="mb-2 text-sm text-gray-500">{equiposCargando ? "Cargando equipos…" : `${equipos.length} equipos incluidos`}</p>}
             {hayPlano && (
               <MiniPlano
                 laboratorio={{ id: Number(lab), nombre: labs.find((item) => String(item.id) === lab)?.nombre, layoutJson, equipos }}
@@ -234,8 +228,8 @@ export default function NuevaProgramada() {
             )}
             {!completo && (equiposFueraDelPlano.length > 0 || !hayPlano) && (
               <details className="mt-3" open={!hayPlano}>
-                <summary className="cursor-pointer text-sm font-medium text-[var(--brand-primary)]">
-                  {hayPlano ? `Elegir de la lista (${equiposFueraDelPlano.length} sin ubicar)` : "Elegir equipos de la lista"}
+                    <summary className="cursor-pointer text-sm font-medium text-[var(--brand-primary)]">
+                  {hayPlano ? `Elegir entre ${equiposFueraDelPlano.length} equipos sin ubicar` : "Elegir equipos de la lista"}
                 </summary>
                 <div className="mt-2 grid gap-2 sm:grid-cols-2">
                   {(hayPlano ? equiposFueraDelPlano : equipos)
@@ -252,22 +246,22 @@ export default function NuevaProgramada() {
                         />
                         <span>
                           {[equipo.tipo?.nombre, equipo.marca?.nombre, equipo.modelo?.nombre].filter(Boolean).join(" ") || "Equipo"}
-                          <span className="block text-xs text-gray-500">{equipo.codigoQR || "Sin código QR"}</span>
+                          <span className="block text-xs text-gray-500">{equipo.codigoQR ? etiquetaCortaEquipo(equipo.codigoQR) : "Sin código QR"}</span>
                         </span>
                       </label>
                     ))}
                 </div>
               </details>
             )}
-            {!completo && ids.length > 0 && (
-              <div aria-live="polite" className="mt-3 flex flex-wrap items-center gap-3 text-sm text-gray-600 dark:text-gray-300">
-                <span>{ids.length} equipos seleccionados: {ids.map((id) => {
-                  const equipo = equipoPorId.get(id);
-                  return equipo?.codigoQR ? etiquetaCortaEquipo(equipo.codigoQR) : equipo?.tipo?.nombre ?? "PC";
-                }).join(", ")}</span>
-                {!origenId && <button type="button" className="rounded-md border px-2 py-1 text-xs dark:border-zinc-600" onClick={() => setIds([])}>Limpiar</button>}
-              </div>
-            )}
+            {!completo && <div aria-live="polite" className="mt-3 flex flex-wrap items-center gap-3 text-sm text-gray-600 dark:text-gray-300">
+              <span>{ids.length} {ids.length === 1 ? "equipo seleccionado" : "equipos seleccionados"}</span>
+              {!origenId && ids.length > 0 && <button type="button" className="rounded-md border px-2 py-1 text-xs dark:border-zinc-600" onClick={() => setIds([])}>Limpiar</button>}
+              {ids.length > 0 && <details className="text-xs"><summary className="cursor-pointer">Ver cuáles</summary><ul className="mt-1 space-y-1">{ids.map((id) => {
+                const equipo = equipoPorId.get(id);
+                const ubicacion = derivarUbicacionEquipo(layoutJson, id);
+                return <li key={id}>{equipo?.tipo?.nombre ?? "Equipo"} · {equipo?.codigoQR ? etiquetaCortaEquipo(equipo.codigoQR) : "PC"}{ubicacion ? ` · Fila ${ubicacion.fila}, pos. ${ubicacion.posicion}` : " · Sin ubicar"}</li>;
+              })}</ul></details>}
+            </div>}
           </div>
         )}
         <label className="block text-sm font-medium">
