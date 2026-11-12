@@ -1,21 +1,26 @@
 # MiniPlano
 
-`MiniPlano` (`src/components/laboratorios/MiniPlano.tsx`) renderiza el `layoutJson` persistido como cuadrícula accesible. No escribe cambios ni requiere endpoint: recibe datos ya hidratados del laboratorio.
+`MiniPlano` (`src/components/laboratorios/MiniPlano.tsx`) renderiza `layoutJson` como cuadrícula accesible. Recibe datos ya hidratados del laboratorio.
 
 ```tsx
-<MiniPlano laboratorio={laboratorio} modo="ver" equiposResaltados={[12, 15]} compacto />
+<MiniPlano laboratorio={laboratorio} modo="ver" equiposResaltados={[12, 15]} tamano="medio" />
 <MiniPlano laboratorio={laboratorio} modo="uno" seleccion={seleccion} onSeleccionar={setSeleccion} />
 <MiniPlano laboratorio={laboratorio} modo="varios" seleccion={seleccion} onSeleccionar={setSeleccion} />
 <MiniPlano laboratorio={laboratorio} modo="marcar" equipoMarcado={12} />
-<MiniPlano laboratorio={laboratorio} modo="marcar" equipoMarcado={12} tamano="mini" />
 ```
 
-`laboratorio` acepta `id`, `nombre`, `layoutJson` y opcionalmente `equipos` para informar los no ubicados. `ver` resalta `equiposResaltados`; `marcar` pulsa `equipoMarcado` hasta que el puntero entra sobre esa celda o se enfoca/toca, sin timeout; `uno` devuelve arreglo de cero o un ID; `varios` alterna IDs y ofrece «Todo el laboratorio» e «Invertir». `tamano="mini"` usa celdas de 28 px (23 px con el alias legado `compacto`), y `tamano="medio"` es el valor predeterminado, con celdas de 38–44 px y ancho máximo aproximado de 520 px. `etiquetaAccesible` reemplaza el nombre accesible del plano.
+`laboratorio` acepta `id`, `nombre`, `layoutJson` y opcionalmente `equipos` para informar los no ubicados. `ver` resalta `equiposResaltados`; `marcar` pulsa hasta que se interactúa con la celda, sin límite de tiempo; `uno` devuelve cero o un ID; `varios` alterna selección y ofrece «Todo el laboratorio» e «Invertir». `incluirTodos` rellena todos los equipos para vistas de solo lectura. `tamano="mini"` usa celdas objetivo de 28 px (23 px con el alias legado `compacto`); `medio` es el valor predeterminado con celdas objetivo de 38–44 px y ancho máximo aproximado de 520 px. Se reduce al ancho disponible sin scroll horizontal.
 
-La marca usa contorno y pulso, con alternativa estática cuando `prefers-reduced-motion` está activo. `marcaEstatica` fija el contorno sin animación (para la ubicación en el detalle); `enlacePlano` vuelve el plano completo un único enlace accesible y muestra las celdas como vista previa no interactiva. Las celdas muestran un icono compacto y, en tamaño medio, el sufijo corto del código; el tooltip y la etiqueta accesible conservan nombre/código completo. Fila y posición son base 1: índice vertical + 1 e índice horizontal + 1 (incluidos pasillos/slots vacíos, como la cuadrícula del editor). El helper está en `src/lib/miniplano.ts`.
+## Tokens de estado
 
-Demo de QA interna: `/admin/minimapa-demo`, restringida al rol ADMIN. El GET de laboratorios hidrata equipos en `slot.equipo`; los slots legacy pueden conservar solo `equipoId`, por lo que se recomienda pasar también `equipos` para detectar los no ubicados.
+- `tonoResaltado="peligro"` (predeterminado en `ver`): rojo institucional con relleno para equipos afectados.
+- `tonoResaltado="primario"`: acento azul con relleno para selección del usuario o equipo consultado.
+- Ámbar se reserva para advertencias.
 
-La demo mantiene los equipos afectados de `ver` aparte de la selección de `uno`/`varios`; la selección se resume con los códigos/nombres y puede limpiarse. El equipo a marcar se elige entre los equipos ubicados y el pulso termina al interactuar con esa celda. «Volver a marcar» lo rearma. El selector «Tamaño» permite probar `mini` y `medio`.
+El color se acompaña de icono, estado accesible y etiqueta completa. `marcaEstatica` quita el pulso, para el detalle de equipo; `enlacePlano` vuelve la vista previa un único enlace accesible. Cada celda muestra solo el icono; tooltip y `aria-label` conservan nombre y código. Fila y posición son base 1: índice vertical/horizontal + 1, incluidos pasillos y huecos, igual que el editor. Los helpers puros viven en `src/lib/miniplano.ts`.
 
-En el detalle del ticket, «Ver en el laboratorio» agrega `?equipo=` cuando hay un solo afectado, para enfocar ese PC; con varios equipos abre el laboratorio sin elegir uno, manteniendo el plano completo y solo el conjunto del ticket resaltado. El nombre del laboratorio se pide a la API de laboratorio, en vez de reutilizar el campo textual heredado `ticket.ubicacion` (que podía representar un aula); la web no muestra aulas.
+La demo interna está en `/admin/minimapa-demo` (rol ADMIN). `SwitchSegmentado` (`src/components/ui/SwitchSegmentado.tsx`) es un radiogroup deslizante accesible por teclado y respeta `prefers-reduced-motion`.
+
+En tickets, «Ver en el laboratorio» enlaza con `?equipos=1,2,3` para marcar cada afectado. La página de laboratorio también acepta el legado `?equipo=1`. Consume esos parámetros una sola vez, conserva el resto de query y el hash y limpia la URL sin recarga ni entrada de historial. Las marcas se mantienen en memoria mientras esa vista siga abierta, incluso tras limpiar; una recarga no las restaura. «Mostrar marcas» las restaura durante esa vista. Pasar/focalizar/tocar un marcado limpia su tira contigua de fila; pasillos, huecos y equipos sin marcar dividen tiras. Si todo el laboratorio está marcado, una interacción limpia el grupo completo. Escape y «Quitar marcas» limpian todo. Hasta seis marcas pulsan continuamente; con más de seis, el pulso dura cuatro segundos y luego queda el relleno. Movimiento reducido desactiva el pulso.
+
+El detalle del ticket obtiene nombre/número del laboratorio desde su API, no de `ticket.ubicacion` heredado que podía ser un aula; la web no muestra aulas.

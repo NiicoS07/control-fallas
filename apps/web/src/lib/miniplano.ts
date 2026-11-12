@@ -80,6 +80,42 @@ export function parseEquipoQueryParam(value: string | null): number | null {
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
+export function parsearMarcasEntrada(href: string): { ids: number[]; urlLimpia: string } {
+  const url = new URL(href);
+  const values = [...url.searchParams.getAll("equipos").flatMap((item) => item.split(",")), ...url.searchParams.getAll("equipo")];
+  const ids = [...new Set(values.map((value) => parseEquipoQueryParam(value.trim())).filter((id): id is number => id !== null))];
+  url.searchParams.delete("equipo");
+  url.searchParams.delete("equipos");
+  return { ids, urlLimpia: `${url.pathname}${url.search}${url.hash}` };
+}
+
+export function consumirMarcasEntrada(href: string, history: { state?: unknown; replaceState: (data: unknown, unused: string, url?: string | URL | null) => void }): number[] {
+  const parsed = parsearMarcasEntrada(href);
+  const url = new URL(href);
+  if (url.searchParams.has("equipo") || url.searchParams.has("equipos")) history.replaceState(history.state ?? {}, "", parsed.urlLimpia);
+  return parsed.ids;
+}
+
+/** Grupos contiguos por fila: los huecos, pasillos y equipos ajenos separan las marcas. */
+export function agruparMarcasPorFila(layout: unknown, ids: number[]): number[][] {
+  const selected = new Set(ids);
+  const grid = parsearLayoutMiniPlano(layout);
+  const ubicados = new Set(grid.flat().flatMap((slot) => slot.equipoId ? [slot.equipoId] : []));
+  if (ids.length > 0 && ubicados.size === selected.size && [...ubicados].every((id) => selected.has(id))) {
+    return [ids];
+  }
+  const groups: number[][] = [];
+  for (const row of grid) {
+    let group: number[] = [];
+    for (const slot of row) {
+      if (slot.equipoId && selected.has(slot.equipoId)) group.push(slot.equipoId);
+      else if (group.length) { groups.push(group); group = []; }
+    }
+    if (group.length) groups.push(group);
+  }
+  return groups;
+}
+
 export function calcularTamanoCeldaMiniPlano(
   tamano: "mini" | "medio",
   columnas: number,

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { alternarSeleccion, calcularTamanoCeldaMiniPlano, derivarUbicacionEquipo, etiquetaCortaEquipo, idsEquiposAfectadosTicket, invertirSeleccion, parseEquipoQueryParam, parsearLayoutMiniPlano, resolverEstadoUbicacionEquipo, seleccionarTodos, validarAlcanceConEquipos } from "../src/lib/miniplano";
+import { agruparMarcasPorFila, alternarSeleccion, calcularTamanoCeldaMiniPlano, consumirMarcasEntrada, derivarUbicacionEquipo, etiquetaCortaEquipo, idsEquiposAfectadosTicket, invertirSeleccion, parseEquipoQueryParam, parsearLayoutMiniPlano, resolverEstadoUbicacionEquipo, seleccionarTodos, validarAlcanceConEquipos } from "../src/lib/miniplano";
 
 const layout = [[{ type: "PASILLO" }, { type: "ESTUDIANTE", equipoId: 11 }], [{ type: "DOCENTE", equipo: { id: 22 } }]];
 test("normaliza layout y deriva fila/posición con índice humano", () => {
@@ -50,4 +50,26 @@ test("mapea IDs afectados del ticket, evita duplicados y descarta IDs inválidos
     { equipoId: 42 },
     { equipoId: 0 },
   ]), [41, 42]);
+});
+test("consume equipo(s) de la URL y conserva filtros al reemplazarla", () => {
+  let replaced = "";
+  let replacementState: unknown;
+  const ids = consumirMarcasEntrada("https://example.test/laboratorios/1?filtro=pc&equipos=1,2,2&equipo=3#plano", {
+    state: { nextRouter: true },
+    replaceState: (data, _unused, url) => { replacementState = data; replaced = String(url); },
+  });
+  assert.deepEqual(ids, [1, 2, 3]);
+  assert.equal(replaced, "/laboratorios/1?filtro=pc#plano");
+  assert.deepEqual(replacementState, { nextRouter: true });
+});
+test("agrupa equipos contiguos por fila y separa pasillos, huecos y equipos no marcados", () => {
+  const groupedLayout = [[
+    { type: "ESTUDIANTE", equipoId: 1 }, { type: "ESTUDIANTE", equipoId: 2 },
+    { type: "PASILLO" }, { type: "ESTUDIANTE", equipoId: 3 },
+    { type: "VACIO" }, { type: "ESTUDIANTE", equipoId: 4 },
+  ], [{ type: "ESTUDIANTE", equipoId: 5 }]];
+  assert.deepEqual(agruparMarcasPorFila(groupedLayout, [1, 2, 3, 4, 5]), [[1, 2, 3, 4, 5]]);
+  assert.deepEqual(agruparMarcasPorFila(groupedLayout, [1, 5]), [[1], [5]]);
+  assert.deepEqual(agruparMarcasPorFila(groupedLayout, [1, 2, 3]), [[1, 2], [3]]);
+  assert.deepEqual(agruparMarcasPorFila(groupedLayout, [4, 5]), [[4], [5]]);
 });
