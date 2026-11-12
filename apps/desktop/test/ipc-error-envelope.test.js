@@ -71,11 +71,11 @@ test('describirErrorCrearTicket: un codigo sin traduccion muestra el codigo limp
   assert.doesNotMatch(resultado.mensaje, /Error invoking remote method/);
 });
 
-test('estadoTicketLabel traduce los tres estados activos y deja pasar uno desconocido tal cual', () => {
+test('estadoTicketLabel traduce estados conocidos y humaniza los desconocidos', () => {
   assert.equal(estadoTicketLabel('PENDIENTE'), 'Pendiente');
   assert.equal(estadoTicketLabel('EN_REVISION'), 'En revisión');
   assert.equal(estadoTicketLabel('REPARADO'), 'Reparado');
-  assert.equal(estadoTicketLabel('ALGO_NUEVO'), 'ALGO_NUEVO');
+  assert.equal(estadoTicketLabel('ALGO_NUEVO'), 'Algo nuevo');
 });
 
 // Ticket "layout-guardado-no-desasigna": una credencial de sala sin ningun

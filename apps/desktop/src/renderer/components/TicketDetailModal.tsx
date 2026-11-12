@@ -1,3 +1,4 @@
+import { getStatusMeta } from "../lib/statusPresentation";
 import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { X, Clock, Cpu, Users, MessageSquare, Edit3, XCircle, AlertTriangle, AlertCircle, Send, Check, CheckCheck, RotateCcw } from 'lucide-react';
 import { getRealtimeClient } from '../lib/realtime';
@@ -63,46 +64,9 @@ interface TicketDetailModalProps {
   onChatOpened?: () => void; // Callback para limpiar notificaciones cuando se abre el chat
 }
 
-const TICKET_STATUS_META: Record<
-  string,
-  { label: string; badge: string; dot: string }
-> = {
-  PENDIENTE: {
-    label: "Pendiente",
-    badge: "border border-amber-200 bg-amber-100 text-amber-700",
-    dot: "bg-amber-500",
-  },
-  EN_REVISION: {
-    label: "En revisión",
-    badge: "border border-blue-200 bg-blue-100 text-blue-700",
-    dot: "bg-blue-500",
-  },
-  REPARADO: {
-    label: "Reparado",
-    badge: "border border-emerald-200 bg-emerald-100 text-emerald-700",
-    dot: "bg-emerald-500",
-  },
-  CERRADO: {
-    label: "Cerrado",
-    badge: "border border-gray-300 bg-gray-200 text-gray-700",
-    dot: "bg-gray-500",
-  },
-  CANCELADO: {
-    label: "Cancelado",
-    badge: "border border-gray-200 bg-gray-100 text-gray-600",
-    dot: "bg-gray-400",
-  },
-};
 
 function getTicketStatusMeta(status: string) {
-  const normalized = status?.toUpperCase?.() ?? "";
-  return (
-    TICKET_STATUS_META[normalized] || {
-      label: normalized || "Desconocido",
-      badge: "border border-gray-200 bg-gray-100 text-gray-600",
-      dot: "bg-gray-400",
-    }
-  );
+  return getStatusMeta(status);
 }
 
 // RF039: etiqueta que distingue el tipo de ticket. Tono neutro (slate) para
@@ -123,22 +87,9 @@ function getTicketTipoMeta(tipo?: string | null) {
 // No es el `estado` del item (que es el de una falla): una solicitud nunca
 // toca estadoTecnico, asi que lo que el docente necesita ver es el avance por
 // equipo que marca soporte.
-const RESULTADO_META: Record<string, { label: string; badge: string; dot: string }> = {
-  PENDIENTE: { label: "Pendiente", badge: "border border-amber-200 bg-amber-100 text-amber-700", dot: "bg-amber-500" },
-  APLICADO: { label: "Aplicado", badge: "border border-emerald-200 bg-emerald-100 text-emerald-700", dot: "bg-emerald-500" },
-  CON_FALLA: { label: "Con falla", badge: "border border-red-200 bg-red-100 text-red-700", dot: "bg-red-500" },
-  OMITIDO: { label: "Omitido", badge: "border border-gray-200 bg-gray-100 text-gray-600", dot: "bg-gray-400" },
-};
-
 function getResultadoMeta(resultado?: string | null) {
-  const normalized = resultado?.toUpperCase?.() ?? "";
-  return (
-    RESULTADO_META[normalized] || {
-      label: "Sin resultado",
-      badge: "border border-gray-200 bg-gray-100 text-gray-500",
-      dot: "bg-gray-300",
-    }
-  );
+  const meta = getStatusMeta(resultado);
+  return resultado ? meta : { ...meta, label: "Sin resultado" };
 }
 
 function formatRelativeTime(input?: string | number | Date | null) {

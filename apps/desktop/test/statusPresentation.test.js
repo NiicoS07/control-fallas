@@ -1,0 +1,15 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { getStatusMeta, partitionTickets } from "../src/renderer/lib/statusPresentation";
+
+test("etiqueta estados y da color neutro a desconocidos", () => {
+  assert.equal(getStatusMeta("EN_REVISION").label, "En revisión");
+  assert.equal(getStatusMeta("NUEVO_ESTADO").label, "Nuevo estado");
+  assert.match(getStatusMeta("NUEVO_ESTADO").badge, /gray/);
+});
+
+test("particiona tickets terminales", () => {
+  const grupos = partitionTickets([{ estado: "PENDIENTE" }, { estado: "CERRADO" }, { estado: "REPARADO" }]);
+  assert.deepEqual(grupos.open.map(t => t.estado), ["PENDIENTE"]);
+  assert.deepEqual(grupos.closed.map(t => t.estado), ["CERRADO", "REPARADO"]);
+});

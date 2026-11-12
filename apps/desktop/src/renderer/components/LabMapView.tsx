@@ -1,3 +1,4 @@
+import { statusLabel } from "../lib/statusPresentation";
 import React from 'react';
 import { Monitor, User, AlertTriangle, Check } from 'lucide-react';
 import { TipoIcon } from './TipoIcon';
@@ -149,8 +150,8 @@ function LabMapView({
     const tooltip = [
       equipo.tipo?.nombre,
       equipo.rol ? (equipo.rol === 'DOCENTE' ? 'Docente' : 'Estudiante') : null,
-      `Técnico: ${estadoTecnico.replace('_', ' ').toLowerCase()}`,
-      `Operativo: ${estadoOperativo.replace('_', ' ').toLowerCase()}`,
+      `Técnico: ${statusLabel(estadoTecnico)}`,
+      `Operativo: ${statusLabel(estadoOperativo)}`,
     ]
       .filter(Boolean)
       .join(' | ');

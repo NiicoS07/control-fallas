@@ -1,3 +1,5 @@
+import { statusLabel } from "./statusPresentation";
+
 // Traduccion del error de `ticket.create` a un texto claro para un docente.
 // Separado de ReporteFallaModal.tsx para poder probarlo sin React: la unica
 // entrada es el `code`/`details` que ya llegaron limpios desde `lib/ipc.ts`
@@ -17,14 +19,8 @@ export interface ErrorCrearTicket {
   conflictos?: ConflictoEquipo[];
 }
 
-const ESTADO_TICKET_LABEL: Record<string, string> = {
-  PENDIENTE: 'Pendiente',
-  EN_REVISION: 'En revisión',
-  REPARADO: 'Reparado',
-};
-
 export function estadoTicketLabel(estado: string): string {
-  return ESTADO_TICKET_LABEL[estado] || estado;
+  return statusLabel(estado);
 }
 
 function parseConflictos(details: unknown): ConflictoEquipo[] {

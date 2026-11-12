@@ -1,4 +1,5 @@
-﻿import React, {
+﻿import { getStatusMeta, partitionTickets } from "../lib/statusPresentation";
+import React, {
   useEffect,
   useState,
   useCallback,
@@ -123,36 +124,6 @@ interface SummaryCard {
   chipClass?: string;
 }
 
-const TICKET_STATUS_META: Record<
-  string,
-  { label: string; badge: string; dot: string }
-> = {
-  PENDIENTE: {
-    label: "Pendiente",
-    badge: "border border-amber-200 bg-amber-100 text-amber-700",
-    dot: "bg-amber-500",
-  },
-  EN_REVISION: {
-    label: "En revisión",
-    badge: "border border-blue-200 bg-blue-100 text-blue-700",
-    dot: "bg-blue-500",
-  },
-  REPARADO: {
-    label: "Reparado",
-    badge: "border border-emerald-200 bg-emerald-100 text-emerald-700",
-    dot: "bg-emerald-500",
-  },
-  CERRADO: {
-    label: "Cerrado",
-    badge: "border border-gray-300 bg-gray-200 text-gray-700",
-    dot: "bg-gray-500",
-  },
-  CANCELADO: {
-    label: "Cancelado",
-    badge: "border border-gray-200 bg-gray-100 text-gray-600",
-    dot: "bg-gray-400",
-  },
-};
 
 // RF039: tipo de reporte. Sin rojo fijo — el rojo queda reservado para lo que
 // significa un problema (estados, alertas). SOLICITUD usa un tono neutro
@@ -172,14 +143,7 @@ const TICKET_PRIORIDAD_META: Record<string, { label: string; badge: string }> = 
 };
 
 function getTicketStatusMeta(status: string) {
-  const normalized = status?.toUpperCase?.() ?? "";
-  return (
-    TICKET_STATUS_META[normalized] || {
-      label: normalized || "Desconocido",
-      badge: "border border-gray-200 bg-gray-100 text-gray-600",
-      dot: "bg-gray-400",
-    }
-  );
+  return getStatusMeta(status);
 }
 
 function formatTicketStatus(status: string) {
@@ -248,6 +212,7 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedEquipos, setSelectedEquipos] = useState<number[]>([]);
   const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [closedTicketsExpanded, setClosedTicketsExpanded] = useState(false);
   const [loadingTickets, setLoadingTickets] = useState(true);
   const [refreshingTickets, setRefreshingTickets] = useState(false);
   const [ticketsError, setTicketsError] = useState<string | null>(null);
@@ -1354,7 +1319,7 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
                             </div>
 
                             <div className="space-y-2">
-                              {tickets.map((ticket) => {
+                              {partitionTickets(tickets).open.map((ticket) => {
                                 const meta = getTicketStatusMeta(ticket.estado);
                                 const tipoMeta = ticket.tipo ? TICKET_TIPO_META[ticket.tipo] : null;
                                 const prioridadMeta = ticket.prioridad ? TICKET_PRIORIDAD_META[ticket.prioridad] : null;
@@ -1413,6 +1378,18 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
                                   </button>
                                 );
                               })}
+                              {partitionTickets(tickets).closed.length > 0 && (
+                                <>
+                                  <button type="button" aria-expanded={closedTicketsExpanded} onClick={() => setClosedTicketsExpanded(v => !v)} className="w-full flex items-center gap-2 rounded-xl border border-gray-200 px-3 py-2 text-left text-sm font-semibold text-gray-600">
+                                    {closedTicketsExpanded ? <span aria-hidden="true">⌄</span> : <span aria-hidden="true">›</span>}
+                                    Cerrados ({partitionTickets(tickets).closed.length})
+                                  </button>
+                                  {closedTicketsExpanded && partitionTickets(tickets).closed.map(ticket => {
+                                    const meta = getTicketStatusMeta(ticket.estado);
+                                    return <button key={ticket.id} type="button" onClick={() => handleOpenTicketDetail(ticket.id)} className="w-full text-left rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 opacity-90"><div className="flex justify-between gap-2"><span className="truncate text-sm font-semibold">{ticket.titulo}</span><span className={`rounded-full px-2 py-1 text-xs ${meta.badge}`}>{meta.label}</span></div></button>;
+                                  })}
+                                </>
+                              )}
                             </div>
                           </>
                         )}
