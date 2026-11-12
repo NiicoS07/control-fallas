@@ -1,6 +1,8 @@
 "use client";
 
 import { Lock, Monitor, User } from "lucide-react";
+import Link from "next/link";
+import { esClicNormal } from "@/lib/esClicNormal";
 import {
   PRIORIDAD_LABEL,
   PrioridadBadge,
@@ -49,22 +51,8 @@ export default function TarjetaTicket({
 
   return (
     <article
-      role="button"
       aria-disabled={!puedeAbrir || undefined}
-      aria-label={
-        puedeAbrir
-          ? `Ticket #${tarjeta.id}: ${tarjeta.titulo}`
-          : `Ticket #${tarjeta.id}: ${tarjeta.titulo}. Sin acceso: lo tiene ${tarjeta.asignadoANombre || "otra persona"}.`
-      }
-      tabIndex={puedeAbrir ? 0 : undefined}
-      onClick={puedeAbrir ? () => onAbrir(tarjeta.id) : undefined}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" && puedeAbrir) {
-          e.preventDefault();
-          onAbrir(tarjeta.id);
-        }
-      }}
-      className={`block w-full rounded-xl border border-gray-200/80 bg-white p-3 text-left transition-[border-color,background-color,box-shadow] duration-150 dark:border-zinc-700/60 dark:bg-zinc-800 ${
+      className={`relative block w-full rounded-xl border border-gray-200/80 bg-white p-3 text-left transition-[border-color,background-color,box-shadow] duration-150 dark:border-zinc-700/60 dark:bg-zinc-800 ${
         puedeAbrir
           ? "cursor-pointer hover:border-[var(--brand-accent)]/40 hover:bg-gray-50/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] dark:hover:border-[var(--brand-accent)]/50 dark:hover:bg-zinc-800/80"
           : "cursor-default opacity-70"
@@ -72,9 +60,22 @@ export default function TarjetaTicket({
     >
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium text-gray-900 dark:text-gray-100">
-            {tarjeta.titulo}
-          </p>
+          {puedeAbrir ? (
+            <Link
+              href={`/tickets/${tarjeta.id}`}
+              aria-label={`Abrir ticket #${tarjeta.id}: ${tarjeta.titulo}`}
+              onClick={(event) => {
+                if (!esClicNormal(event)) return;
+                event.preventDefault();
+                onAbrir(tarjeta.id);
+              }}
+              className="truncate text-sm font-medium text-gray-900 hover:underline before:absolute before:inset-0 focus-visible:outline-none focus-visible:before:ring-2 focus-visible:before:ring-[var(--brand-primary)] dark:text-gray-100"
+            >
+              {tarjeta.titulo}
+            </Link>
+          ) : (
+            <p className="truncate text-sm font-medium text-gray-900 dark:text-gray-100">{tarjeta.titulo}</p>
+          )}
           <p className="truncate text-xs text-gray-500 dark:text-gray-400">{tarjeta.ubicacion}</p>
         </div>
         <span className="shrink-0 text-[0.7rem] font-mono text-gray-400 dark:text-gray-500">
@@ -112,7 +113,7 @@ export default function TarjetaTicket({
 
       {puedeRepriorizar && (
         <div
-          className="mt-2 flex items-center justify-between gap-2"
+          className="relative z-10 mt-2 flex items-center justify-between gap-2"
           // El control vive dentro de la tarjeta clicable: sin esto, el clic
           // en el desplegable también abriría el detalle.
           onClick={(e) => e.stopPropagation()}

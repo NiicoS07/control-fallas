@@ -3,6 +3,7 @@ import { newUuid } from "@/lib/uuid";
 import { apiFetch } from "@/lib/api/client";
 
 import { useState, useEffect, Suspense } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Eye, EyeOff, Lock, Loader2, CheckCircle, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
@@ -137,13 +138,9 @@ function ResetPasswordForm() {
           <p className="mt-2 text-sm text-[var(--cf-gris-texto)]">
             El enlace de restablecimiento ya no es valido o ha sido utilizado. Solicita uno nuevo para continuar.
           </p>
-          <button
-            type="button"
-            onClick={() => router.push('/auth/forgot-password')}
-            className={`${authPrimaryButtonClass} mt-6`}
-          >
+          <Link href="/auth/forgot-password" className={`${authPrimaryButtonClass} mt-6`}>
             Solicitar nuevo enlace
-          </button>
+          </Link>
         </AuthCard>
       </AuthLayout>
     );

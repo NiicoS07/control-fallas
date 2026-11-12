@@ -2,6 +2,8 @@
 import { apiFetch } from "@/lib/api/client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { esClicNormal } from "@/lib/esClicNormal";
 import { useParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowLeft, Save, RefreshCw, Grid3x3, Lock, Unlock, Trash2, Paintbrush, AlertTriangle, Lightbulb, Maximize2 } from "lucide-react";
@@ -323,20 +325,30 @@ export default function PisoLayoutGeneratorPage() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button
-              onClick={() => navigateSafe("/admin/pisos")}
-              className="btn-secondary inline-flex items-center gap-2 text-sm px-4 py-2 rounded-lg transition"
+            <Link
+              href="/admin/pisos"
+              onClick={(event) => {
+                if (!esClicNormal(event)) return;
+                event.preventDefault();
+                navigateSafe("/admin/pisos");
+              }}
+              className="btn-secondary inline-flex items-center gap-2 text-sm px-4 py-2 rounded-lg transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
             >
               <ArrowLeft className="w-4 h-4" />
               Volver
-            </button>
-            <button
-              onClick={() => navigateSafe("/admin/laboratorios")}
-              className="inline-flex items-center gap-2 text-sm px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition"
+            </Link>
+            <Link
+              href="/admin/laboratorios"
+              onClick={(event) => {
+                if (!esClicNormal(event)) return;
+                event.preventDefault();
+                navigateSafe("/admin/laboratorios");
+              }}
+              className="inline-flex items-center gap-2 text-sm px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
             >
               <ArrowLeft className="w-4 h-4 rotate-180" />
               Laboratorios
-            </button>
+            </Link>
           </div>
         </div>
         {tieneLabs && (

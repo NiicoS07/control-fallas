@@ -1,6 +1,8 @@
 "use client";
 
 import { Calendar, Monitor, Users } from "lucide-react";
+import Link from "next/link";
+import { esClicNormal } from "@/lib/esClicNormal";
 import { descripcionAlcance, descripcionProgreso, type TarjetaMantencion } from "@/lib/tablero/columnas-mantenciones";
 
 /**
@@ -35,18 +37,8 @@ export default function TarjetaMantencionCard({
 
   return (
     <article
-      role="button"
       aria-disabled={!puedeAbrir || undefined}
-      aria-label={`Mantención #${tarjeta.id}: ${tarjeta.titulo}`}
-      tabIndex={puedeAbrir ? 0 : undefined}
-      onClick={puedeAbrir ? () => onAbrir(tarjeta.id) : undefined}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" && puedeAbrir) {
-          e.preventDefault();
-          onAbrir(tarjeta.id);
-        }
-      }}
-      className={`block w-full rounded-xl border border-gray-200/80 bg-white p-3 text-left transition dark:border-zinc-700/60 dark:bg-zinc-800 ${
+      className={`relative block w-full rounded-xl border border-gray-200/80 bg-white p-3 text-left transition dark:border-zinc-700/60 dark:bg-zinc-800 ${
         puedeAbrir
           ? "cursor-pointer hover:border-[var(--brand-accent)]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] dark:hover:border-[var(--brand-accent)]/50"
           : "cursor-default opacity-70"
@@ -54,7 +46,22 @@ export default function TarjetaMantencionCard({
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium text-gray-900 dark:text-gray-100">{tarjeta.titulo}</p>
+          {puedeAbrir ? (
+            <Link
+              href={`/mantenciones/programadas/${tarjeta.id}`}
+              aria-label={`Abrir mantención programada #${tarjeta.id}: ${tarjeta.titulo}`}
+              onClick={(event) => {
+                if (!esClicNormal(event)) return;
+                event.preventDefault();
+                onAbrir(tarjeta.id);
+              }}
+              className="truncate text-sm font-medium text-gray-900 hover:underline before:absolute before:inset-0 focus-visible:outline-none focus-visible:before:ring-2 focus-visible:before:ring-[var(--brand-primary)] dark:text-gray-100"
+            >
+              {tarjeta.titulo}
+            </Link>
+          ) : (
+            <p className="truncate text-sm font-medium text-gray-900 dark:text-gray-100">{tarjeta.titulo}</p>
+          )}
           {tarjeta.descripcion && (
             <p className="line-clamp-2 text-xs text-gray-500 dark:text-gray-400">{tarjeta.descripcion}</p>
           )}

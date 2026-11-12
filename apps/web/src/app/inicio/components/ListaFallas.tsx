@@ -7,6 +7,8 @@ import SwitchSegmentado from "@/components/ui/SwitchSegmentado";
 import TicketDetalleModal from "@/components/tickets/TicketDetalleModal";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import { apiFetch } from "@/lib/api/client";
+import Link from "next/link";
+import { esClicNormal } from "@/lib/esClicNormal";
 import { colorEstado, etiquetaEstado, partitionTickets } from "@/lib/estados/presentacion";
 import {
   PRIORIDAD_LABEL,
@@ -118,10 +120,15 @@ function TicketItem({ ticket, onOpen }: { ticket: Ticket; onOpen: (id: number) =
 
   return (
     <li>
-      <button
-        type="button"
-        onClick={() => onOpen(ticket.id)}
-        className={`w-full cursor-pointer rounded-md border-l-4 px-2 py-2 text-left transition-colors hover:bg-gray-50 dark:hover:bg-zinc-800/80 ${
+      <Link
+        href={`/tickets/${ticket.id}`}
+        onClick={(event) => {
+          if (!esClicNormal(event)) return;
+          event.preventDefault();
+          onOpen(ticket.id);
+        }}
+        aria-label={`Abrir ticket #${ticket.id}: ${titulo}`}
+        className={`block w-full cursor-pointer rounded-md border-l-4 px-2 py-2 text-left transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] dark:hover:bg-zinc-800/80 ${
           BARRA_ESTADO[ticket.estado] ?? "border-l-transparent"
         }`}
       >
@@ -143,7 +150,7 @@ function TicketItem({ ticket, onOpen }: { ticket: Ticket; onOpen: (id: number) =
         <div className="mt-1 pl-2 text-[11px] text-gray-400 dark:text-gray-500">
           {haceCuanto(ticket.createdAt)}
         </div>
-      </button>
+      </Link>
     </li>
   );
 }

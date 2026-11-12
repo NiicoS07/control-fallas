@@ -4,6 +4,7 @@ import { apiFetch } from "@/lib/api/client";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
+import { esClicNormal } from "@/lib/esClicNormal";
 import LoadingSpinner from "@/app/components/LoadingSpinner";
 import { getRealtimeClient, getRealtimeProviderName } from "@/lib/realtime";
 import { queryKeys } from "@/lib/realtime/query-keys";
@@ -355,17 +356,21 @@ export default function MapaPisos() {
                     const isSelected = selected?.id === idAsig;
 
                     return (
-                      <button
+                      <Link
                         key={c.id || `${x}-${y}`}
-                        onClick={() =>
+                        href={`/laboratorios/${idAsig}`}
+                        aria-label={`Abrir laboratorio ${nombre}`}
+                        onClick={(event) => {
+                          if (!esClicNormal(event)) return;
+                          event.preventDefault();
                           setSelected({
                             id: idAsig!,
                             estado,
                             issues: generarIssues(estado),
                             label: nombre,
                             pisoId: piso.id,
-                          })
-                        }
+                          });
+                        }}
                         className={`w-[2.8rem] h-[2.8rem] sm:w-14 sm:h-14 md:w-[4.5rem] md:h-[4.5rem]
                                     rounded-lg font-semibold border flex flex-col items-center justify-center text-[0.48rem] sm:text-[0.6rem] md:text-xs leading-tight text-center ${
  estado === "OK"
@@ -386,7 +391,7 @@ export default function MapaPisos() {
                           <span className="font-medium">{n1}</span>
                           <span className="text-[0.55rem] sm:text-[0.625rem] md:text-xs">{n2}</span>
                         </div>
-                      </button>
+                      </Link>
                     );
                   })}
                 </div>
@@ -406,12 +411,12 @@ export default function MapaPisos() {
     return (
       <div className="flex flex-col items-center justify-center h-64 border border-slate-200 dark:border-zinc-700 rounded-lg bg-gray-50 dark:bg-zinc-900">
         <p className="text-gray-600 dark:text-gray-300 mb-4">No existen pisos registrados.</p>
-        <button
-          onClick={() => (window.location.href = "/admin/pisos")}
-          className="px-4 py-2 bg-[var(--theme-button-primary-bg)] text-[var(--theme-button-primary-text)] rounded-lg hover:bg-[var(--theme-button-primary-hover-bg)]"
+        <Link
+          href="/admin/pisos"
+          className="inline-block px-4 py-2 bg-[var(--theme-button-primary-bg)] text-[var(--theme-button-primary-text)] rounded-lg hover:bg-[var(--theme-button-primary-hover-bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
         >
           Crear nuevo piso
-        </button>
+        </Link>
       </div>
     );
   }

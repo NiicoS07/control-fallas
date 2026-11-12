@@ -3,7 +3,7 @@ import { newUuid } from "@/lib/uuid";
 import { apiFetch } from "@/lib/api/client";
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { Mail, Loader2, ArrowLeft, CheckCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -15,7 +15,6 @@ import {
 } from '../_components/AuthShell';
 
 export default function ForgotPasswordPage() {
-  const router = useRouter();
   const [email, setEmail] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [emailSent, setEmailSent] = useState(false);
@@ -110,14 +109,10 @@ export default function ForgotPasswordPage() {
                 )}
               </button>
 
-              <button
-                type="button"
-                onClick={() => router.push('/auth/login')}
-                  className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg text-sm font-semibold text-[var(--cf-boton)] transition hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-boton)]"
-              >
+              <Link href="/auth/login" className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg text-sm font-semibold text-[var(--cf-boton)] transition hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-boton)]">
                 <ArrowLeft className="h-4 w-4" />
                 Volver al inicio de sesion
-              </button>
+              </Link>
             </form>
           </>
         ) : (
@@ -131,14 +126,10 @@ export default function ForgotPasswordPage() {
                 Enviamos un enlace de restablecimiento a <span className="font-semibold text-[var(--cf-tinta)]">{email}</span>. Revisa tu bandeja de entrada y sigue las instrucciones.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => router.push('/auth/login')}
-              className={`${authPrimaryButtonClass}`}
-            >
+            <Link href="/auth/login" className={`${authPrimaryButtonClass}`}>
               <ArrowLeft className="h-4 w-4" />
               Volver al inicio de sesion
-            </button>
+            </Link>
           </div>
         )}
       </AuthCard>

@@ -414,11 +414,11 @@ export default function GestionPisosPage() {
                             idx % 2 === 0 ? "bg-white" : "bg-gray-50/50"
                           }`}
                         >
-                          <td className="px-4 py-3 font-medium">{piso.numero}</td>
+                          <td className="px-4 py-3 font-medium"><Link href={`/admin/pisos/${piso.id}/layout`} aria-label={`Abrir layout del piso ${piso.numero}`} className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]">{piso.numero}</Link></td>
                           <td className="px-4 py-3">Laboratorio</td>
                           <td className="px-4 py-3">{piso.nombre}</td>
                           <td className="px-4 py-3 text-center">
-                            <div className="flex gap-2 justify-center items-center flex-wrap">
+                            <div className="relative z-10 flex gap-2 justify-center items-center flex-wrap">
                               <button
                                 onClick={() => setEditando(piso)}
                                 className="text-blue-600 hover:text-blue-800 text-sm font-medium"

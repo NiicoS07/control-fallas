@@ -1,8 +1,9 @@
 ﻿'use client';
 
 import { useState, useEffect, Suspense, FormEvent } from 'react';
+import Link from 'next/link';
 import { getSession, signIn } from 'next-auth/react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { Eye, EyeOff } from 'lucide-react';
 import { AuthBrand, AuthCard, AuthLayout, AuthFormSkeleton, authIconButtonClass, authInputClass } from '../_components/AuthShell';
 import { toast } from 'sonner';
@@ -22,7 +23,6 @@ function postLoginRedirect(session: Awaited<ReturnType<typeof getSession>>): str
 }
 
 function LoginForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const rawCallbackUrl = searchParams.get('callbackUrl') || '/inicio';
   const callbackUrl = rawCallbackUrl === '/' ? '/inicio' : rawCallbackUrl;
@@ -170,13 +170,12 @@ function LoginForm() {
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-3 text-sm font-semibold text-[var(--cf-tinta)]">
               <label htmlFor="password">Contraseña</label>
-              <button
-                type="button"
+              <Link
+                href="/auth/forgot-password"
                 className="inline-flex min-h-11 shrink-0 items-center rounded-sm text-xs font-semibold text-[var(--cf-boton)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-boton)]"
-                onClick={() => router.push('/auth/forgot-password')}
               >
                 ¿Olvidaste tu contraseña?
-              </button>
+              </Link>
             </div>
             <div className="relative">
               <input

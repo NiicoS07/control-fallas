@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import { Eye, EyeOff, KeyRound, Loader2, Search } from 'lucide-react';
 import { apiJson } from '@/lib/api/client';
 import { formatearFechaOGuion } from '@/lib/fechas';
@@ -128,7 +129,7 @@ export default function CredencialesDocentePage() {
     <h2 className="mb-4 text-lg font-semibold flex items-center gap-2"><KeyRound className="h-5 w-5 text-[var(--brand-primary)]" />Laboratorios ({filas.length})</h2>
     <div className="rounded-xl border border-gray-200 dark:border-zinc-700 overflow-x-auto bg-white dark:bg-zinc-900">
       <table className="w-full text-sm text-left"><thead className="bg-[var(--brand-primary)] text-[var(--theme-button-primary-text)]"><tr>{['Laboratorio', 'Usuario', 'Estado', 'Fecha de creación', 'Acciones'].map(t => <th key={t} className="p-4 font-semibold">{t}</th>)}</tr></thead>
-        <tbody>{filas.map(l => { const c = porLaboratorio.get(l.id); return <tr key={l.id} className="border-t border-gray-200 dark:border-zinc-700"><td className="p-4 font-medium">{l.nombre}</td><td className="p-4 font-mono">{c?.username ?? '—'}</td><td className="p-4"><span className={`inline-block rounded-full px-3 py-1 text-xs whitespace-nowrap ${!c ? 'bg-gray-100 text-gray-700' : c.activo ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-900'}`}>{!c ? 'Sin credencial' : c.activo ? 'Activo' : 'Inactivo'}</span></td><td className="p-4 whitespace-nowrap">{c ? formatearFechaOGuion(c.createdAt) : '—'}</td><td className="p-4">{c ? acciones(c) : <button className="btn-primary rounded-lg px-3 py-2 text-sm whitespace-nowrap" disabled={ocupado} onClick={() => abrir({ tipo: 'crear', laboratorio: l })}>Crear credencial</button>}</td></tr>; })}
+        <tbody>{filas.map(l => { const c = porLaboratorio.get(l.id); return <tr key={l.id} className="border-t border-gray-200 dark:border-zinc-700"><td className="p-4 font-medium"><Link href={`/laboratorios/${l.id}`} className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]">{l.nombre}</Link></td><td className="p-4 font-mono">{c?.username ?? '—'}</td><td className="p-4"><span className={`inline-block rounded-full px-3 py-1 text-xs whitespace-nowrap ${!c ? 'bg-gray-100 text-gray-700' : c.activo ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-900'}`}>{!c ? 'Sin credencial' : c.activo ? 'Activo' : 'Inactivo'}</span></td><td className="p-4 whitespace-nowrap">{c ? formatearFechaOGuion(c.createdAt) : '—'}</td><td className="p-4">{c ? acciones(c) : <button className="btn-primary rounded-lg px-3 py-2 text-sm whitespace-nowrap" disabled={ocupado} onClick={() => abrir({ tipo: 'crear', laboratorio: l })}>Crear credencial</button>}</td></tr>; })}
           {!filas.length && <tr><td colSpan={5} className="p-6 text-center text-gray-500">{laboratorios.length ? 'No hay laboratorios que coincidan con el filtro.' : 'Aún no hay laboratorios. Los que crees aparecerán aquí sin credencial.'}</td></tr>}
         </tbody></table>
     </div>

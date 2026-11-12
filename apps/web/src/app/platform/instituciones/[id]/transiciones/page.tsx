@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import {
   activateInstitution,
   archiveInstitution,
@@ -36,7 +36,6 @@ const REASON_REQUIRED: Record<Action, boolean> = {
 
 export default function InstitucionTransicionesPage() {
   const { id } = useParams<{ id: string }>();
-  const router = useRouter();
   const [detail, setDetail] = useState<InstitutionDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<Action | null>(null);

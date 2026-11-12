@@ -3,6 +3,7 @@ import { newUuid } from "@/lib/uuid";
 import { apiFetch } from "@/lib/api/client";
 
 import { useState, useEffect, Suspense } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Eye, EyeOff, CheckCircle2, AlertCircle, Loader2, Lock } from 'lucide-react';
 import { toast } from 'sonner';
@@ -145,13 +146,9 @@ function ActivateContent() {
           </div>
           <h1 className="text-2xl font-semibold text-[var(--cf-tinta)]">Error de activacion</h1>
           <p className="mt-2 text-sm text-[var(--cf-gris-texto)]">{errorMessage}</p>
-          <button
-            type="button"
-            onClick={() => router.push('/auth/login')}
-            className={`${authPrimaryButtonClass} mt-6`}
-          >
+          <Link href="/auth/login" className={`${authPrimaryButtonClass} mt-6`}>
             Volver al login
-          </button>
+          </Link>
         </AuthCard>
       </AuthLayout>
     );

@@ -1992,13 +1992,12 @@ export default function AsignarEquiposPage() {
 
             <div className="bg-gray-50 dark:bg-zinc-800 px-6 py-4 flex flex-col gap-2">
               <div className="flex gap-2">
-                <button
-                  onClick={() => router.push(`/admin/equipos/detalle/${equipoSeleccionado.id}`)}
-                  className="flex-1 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition font-medium"
-                  disabled={loadingModal}
+                <Link
+                  href={`/equipos/detalle/${equipoSeleccionado.id}`}
+                  className="flex-1 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition font-medium text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
                 >
                   Ver Historial
-                </button>
+                </Link>
                 <button
                   onClick={() => setModalOpen(false)}
                   className="btn-secondary px-4 py-2 rounded-lg transition font-medium"
@@ -2006,14 +2005,13 @@ export default function AsignarEquiposPage() {
                   Cerrar
                 </button>
               </div>
-              <button
-                onClick={() => router.push("/admin/equipos/qr")}
-                className="flex items-center justify-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition font-medium"
-                disabled={loadingModal}
+              <Link
+                href="/admin/equipos/qr"
+                className="flex items-center justify-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
               >
                 <QrCode className="w-4 h-4" />
                 Gestionar Códigos QR
-              </button>
+              </Link>
             </div>
           </div>
         </div>

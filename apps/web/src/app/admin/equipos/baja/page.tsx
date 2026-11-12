@@ -3,6 +3,7 @@ import { apiFetch } from "@/lib/api/client";
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { esClicNormal } from "@/lib/esClicNormal";
 import { ArrowLeft, Trash2, Undo2, Search, RefreshCw, X } from "lucide-react";
 import { getRealtimeClient, getRealtimeProviderName } from "@/lib/realtime";
 import { queryKeys } from "@/lib/realtime/query-keys";
@@ -295,12 +296,15 @@ export default function DadosDeBajaPage() {
                   return (
                     <tr
                       key={e.id}
-                      className={`border-b border-gray-200 hover:bg-gray-50 transition cursor-pointer ${
+                      className={`relative border-b border-gray-200 hover:bg-gray-50 transition ${
                         idx % 2 === 0 ? "bg-white" : "bg-gray-50/50"
                       }`}
-                      onClick={() => setDetalleEquipo(e)}
                     >
-                      <td className="px-4 py-3 font-semibold break-all">{e.codigoQR ?? "-"}</td>
+                      <td className="px-4 py-3 font-semibold break-all"><Link href={`/equipos/detalle/${e.id}`} aria-label={`Ver detalle de equipo dado de baja ${e.codigoQR ?? e.id}`} onClick={(event) => {
+                        if (!esClicNormal(event)) return;
+                        event.preventDefault();
+                        setDetalleEquipo(e);
+                      }} className="before:absolute before:inset-0 hover:underline focus-visible:outline-none focus-visible:before:ring-2 focus-visible:before:ring-inset focus-visible:before:ring-[var(--brand-primary)]">{e.codigoQR ?? "Ver equipo"}</Link></td>
                       <td className="px-4 py-3 font-semibold">{tipoTxt}</td>
                       <td className="px-4 py-3">
                         <RolBadge rol={e.rol} />

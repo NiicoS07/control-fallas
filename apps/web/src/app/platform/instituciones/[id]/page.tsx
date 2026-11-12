@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import { getInstitution, listActivity, updateIdentity, RestClientError } from "../../_lib/api";
 import {
   PRIMARY_ADMIN_STATE_LABELS,
@@ -16,7 +16,6 @@ import { SkeletonCard, SkeletonTable } from "@/components/ui/Skeleton";
 
 export default function InstitucionResumenPage() {
   const { id } = useParams<{ id: string }>();
-  const router = useRouter();
   const [detail, setDetail] = useState<InstitutionDetail | null>(null);
   const [activity, setActivity] = useState<ActivityRow[]>([]);
   const [error, setError] = useState<string | null>(null);
