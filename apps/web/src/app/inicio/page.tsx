@@ -49,7 +49,7 @@ export default function InicioPage() {
 
           {/* Columna derecha → lista de fallas */}
           <div className="hidden md:block bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-xl shadow p-4">
-            <ListaFallas title="Fallas recientes" />
+          <ListaFallas title="Tickets recientes" />
           </div>
         </div>
       </main>
@@ -59,7 +59,7 @@ export default function InicioPage() {
         onClick={() => setShowDrawer(true)}
         className="md:hidden fixed bottom-4 right-4 bg-[var(--theme-button-primary-bg)] text-[var(--theme-button-primary-text)] px-4 py-2 rounded-lg shadow-lg"
       >
-        Fallas recientes
+        Tickets recientes
       </button>
 
       {/* Drawer lateral (móvil) */}
@@ -67,7 +67,7 @@ export default function InicioPage() {
         <div className="fixed inset-0 z-50 flex">
           <div className="bg-white dark:bg-zinc-900 dark:text-gray-100 w-80 h-full shadow-lg border-r border-red-100 dark:border-zinc-800 p-4">
             <div className="flex justify-between items-center mb-4">
-              <h5 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Fallas recientes</h5>
+              <h5 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Tickets recientes</h5>
               <button
                 onClick={() => setShowDrawer(false)}
                 className="text-gray-500 hover:text-black dark:text-gray-300 dark:hover:text-white"

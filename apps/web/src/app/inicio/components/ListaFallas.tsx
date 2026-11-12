@@ -1,5 +1,5 @@
 "use client";
-import { etiquetaEstado } from "@/lib/estados/presentacion";
+import { colorEstado, etiquetaEstado } from "@/lib/estados/presentacion";
 import { PRIORIDAD_LABEL, TIPO_REPORTE_LABEL, esPrioridad, esTipoReporte } from '@/lib/tickets/clasificacion-labels';
 import { apiFetch } from "@/lib/api/client";
 
@@ -8,6 +8,8 @@ import TicketDetalleModal from "@/components/tickets/TicketDetalleModal";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import { AlertCircle, Loader2, RefreshCw } from "lucide-react";
 import { Pagination, usePagination } from "@/app/components/Pagination";
+import SwitchSegmentado from "@/components/ui/SwitchSegmentado";
+import { partitionTickets } from "@/lib/estados/presentacion";
 
 interface ListaFallasProps {
   title?: string;
@@ -25,7 +27,7 @@ interface Ticket {
   tipoEquipo: string;
   tipoFalla: string;
   cantidadEquipos: number;
-  createdAt: Date;
+  createdAt: Date | string;
   reportadoPor: string;
 }
 
@@ -33,7 +35,26 @@ interface Ticket {
 // En esta lista el color se reserva para el estado: la clasificación va en
 // neutro (el color de marca de la institución puede ser rojo y confundirse
 // con "falla"), y un ticket terminado se apaga por completo.
-const ESTADOS_TERMINADOS = ['CERRADO', 'CANCELADO'];
+const ESTADOS_TERMINADOS = ["REPARADO", "CERRADO", "CANCELADO"];
+const TIPOS = [
+  { valor: "FALLA", etiqueta: "Fallas" },
+  { valor: "SOLICITUD", etiqueta: "Solicitudes" },
+  { valor: "MANTENCION", etiqueta: "Mantenciones" },
+] as const;
+
+function tipoDeTicket(ticket: Ticket): string {
+  return ticket.tipo?.toUpperCase() || "FALLA";
+}
+
+function haceCuanto(fecha: Date | string): string {
+  const minutos = Math.floor((Date.now() - new Date(fecha).getTime()) / 60_000);
+  if (!Number.isFinite(minutos) || minutos < 1) return "recién";
+  if (minutos < 60) return `hace ${minutos} min`;
+  const horas = Math.floor(minutos / 60);
+  if (horas < 24) return `hace ${horas} h`;
+  const dias = Math.floor(horas / 24);
+  return `hace ${dias} ${dias === 1 ? "día" : "días"}`;
+}
 
 const BARRA_ESTADO: Record<string, string> = {
   PENDIENTE: 'border-l-gray-400 dark:border-l-zinc-500',
@@ -46,13 +67,6 @@ const PUNTO_PRIORIDAD: Record<string, string> = {
   ALTA: 'bg-red-600',
   MEDIA: 'bg-amber-500',
   BAJA: 'bg-gray-400 dark:bg-zinc-500',
-};
-
-const PILDORA_ESTADO: Record<string, string> = {
-  PENDIENTE: 'bg-gray-100 text-gray-800 dark:bg-zinc-700 dark:text-gray-200',
-  EN_REVISION: 'bg-blue-100 text-blue-800 dark:bg-blue-500/20 dark:text-blue-200',
-  EN_REPARACION: 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200',
-  REPARADO: 'bg-teal-100 text-teal-800 dark:bg-teal-500/20 dark:text-teal-200',
 };
 
 function Clasificacion({ tipo, prioridad, terminado }: { tipo: string | null; prioridad: string | null; terminado: boolean }) {
@@ -80,11 +94,11 @@ function Clasificacion({ tipo, prioridad, terminado }: { tipo: string | null; pr
 export default function ListaFallas({ title }: ListaFallasProps = {}) {
   const [ticketAbiertoId, setTicketAbiertoId] = useState<number | null>(null);
   const [fallas, setFallas] = useState<Ticket[]>([]);
+  const [tipoActivo, setTipoActivo] = useState<(typeof TIPOS)[number]["valor"]>("FALLA");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Filtros por clasificación (RF039 / RF043). Cadena vacía = sin filtrar.
-  const [filtroTipo, setFiltroTipo] = useState("");
   const [filtroPrioridad, setFiltroPrioridad] = useState("");
 
   async function fetchFallas(isRefresh = false) {
@@ -100,7 +114,6 @@ export default function ListaFallas({ title }: ListaFallasProps = {}) {
 
       // Agregar timestamp para evitar caché del navegador
       const params = new URLSearchParams({ t: String(new Date().getTime()) });
-      if (filtroTipo) params.set('tipo', filtroTipo);
       if (filtroPrioridad) params.set('prioridad', filtroPrioridad);
       const url = `/api/tickets/recientes?${params.toString()}`;
       console.log('🌐 ListaFallas: Fetching desde:', url);
@@ -120,9 +133,9 @@ export default function ListaFallas({ title }: ListaFallasProps = {}) {
       const data = await response.json();
       console.log('✅ ListaFallas: Tickets recibidos:', data.length);
       setFallas(data);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('❌ Error al cargar fallas recientes:', err);
-      setError(err.message || 'Error al cargar las fallas');
+      setError(err instanceof Error ? err.message : 'Error al cargar las fallas');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -132,7 +145,7 @@ export default function ListaFallas({ title }: ListaFallasProps = {}) {
   // Cargar fallas al montar y cada vez que cambia un filtro
   useEffect(() => {
     fetchFallas();
-  }, [filtroTipo, filtroPrioridad]);
+  }, [filtroPrioridad]);
 
   // Escuchar eventos de tiempo real para actualizar
   useRealtimeSync('tickets-updated', (data) => {
@@ -151,6 +164,8 @@ export default function ListaFallas({ title }: ListaFallasProps = {}) {
   };
 
   // Paginación usando el hook personalizado - DEBE estar antes de los returns condicionales
+  const ticketsTipo = fallas.filter((ticket) => tipoDeTicket(ticket) === tipoActivo);
+  const { open: ticketsAbiertos, closed: ticketsCerrados } = partitionTickets(ticketsTipo);
   const {
     currentPage,
     setCurrentPage,
@@ -158,10 +173,14 @@ export default function ListaFallas({ title }: ListaFallasProps = {}) {
     paginatedItems: fallasPaginadas,
     itemsPerPage,
     totalItems,
-  } = usePagination(fallas, 10); // 10 items por página
+  } = usePagination(ticketsAbiertos, 10); // 10 items por página y categoría
 
-  const selectFiltro =
-    "rounded-lg border border-gray-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 px-2 py-1 text-xs text-gray-700 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)]";
+  const conteosAbiertos = Object.fromEntries(
+    TIPOS.map(({ valor }) => [
+      valor,
+      partitionTickets(fallas.filter((ticket) => tipoDeTicket(ticket) === valor)).open.length,
+    ]),
+  );
 
   // La barra de filtros se renderiza siempre, también cuando el resultado
   // viene vacío: si no, un filtro sin resultados dejaría al usuario sin forma
@@ -172,28 +191,18 @@ export default function ListaFallas({ title }: ListaFallasProps = {}) {
         <h3 className="text-base font-semibold text-gray-900 dark:text-gray-100">{title}</h3>
       )}
       <div className="flex flex-1 flex-wrap items-center justify-end gap-2">
-        <select
-          value={filtroTipo}
-          onChange={(e) => setFiltroTipo(e.target.value)}
-          aria-label="Filtrar por tipo de reporte"
-          className={selectFiltro}
-        >
-          <option value="">Todo tipo</option>
-          <option value="FALLA">{TIPO_REPORTE_LABEL.FALLA}</option>
-          <option value="MANTENCION">{TIPO_REPORTE_LABEL.MANTENCION}</option>
-          <option value="SOLICITUD">{TIPO_REPORTE_LABEL.SOLICITUD}</option>
-        </select>
-        <select
-          value={filtroPrioridad}
-          onChange={(e) => setFiltroPrioridad(e.target.value)}
-          aria-label="Filtrar por prioridad"
-          className={selectFiltro}
-        >
-          <option value="">Toda prioridad</option>
-          <option value="ALTA">{PRIORIDAD_LABEL.ALTA}</option>
-          <option value="MEDIA">{PRIORIDAD_LABEL.MEDIA}</option>
-          <option value="BAJA">{PRIORIDAD_LABEL.BAJA}</option>
-        </select>
+        <SwitchSegmentado
+          etiqueta="Filtrar por prioridad"
+          valor={filtroPrioridad}
+          onChange={setFiltroPrioridad}
+          className="w-full sm:w-auto sm:min-w-[17rem]"
+          opciones={[
+            { valor: "", etiqueta: "Todas" },
+            { valor: "ALTA", etiqueta: PRIORIDAD_LABEL.ALTA },
+            { valor: "MEDIA", etiqueta: PRIORIDAD_LABEL.MEDIA },
+            { valor: "BAJA", etiqueta: PRIORIDAD_LABEL.BAJA },
+          ]}
+        />
         <button
           onClick={handleRefresh}
           disabled={refreshing}
@@ -206,7 +215,7 @@ export default function ListaFallas({ title }: ListaFallasProps = {}) {
     </div>
   );
 
-  const hayFiltro = !!filtroTipo || !!filtroPrioridad;
+  const hayFiltro = !!filtroPrioridad;
 
   if (loading) {
     return (
@@ -235,11 +244,11 @@ export default function ListaFallas({ title }: ListaFallasProps = {}) {
     return (
       <div className="space-y-2">
         {cabecera}
-        <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 p-6 rounded-lg shadow text-center text-gray-500 dark:text-gray-300">
+        <div className="rounded-lg border border-slate-200 bg-white p-6 text-center text-gray-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-gray-300">
           <p>
             {hayFiltro
-              ? 'No hay reportes recientes con los filtros aplicados.'
-              : 'No hay fallas recientes registradas.'}
+              ? "No hay tickets recientes con los filtros aplicados."
+              : "No hay tickets recientes registrados."}
           </p>
         </div>
       </div>
@@ -251,77 +260,107 @@ export default function ListaFallas({ title }: ListaFallasProps = {}) {
     <div className="space-y-2">
       {cabecera}
 
-      <ul className="divide-y divide-gray-200 dark:divide-zinc-700 text-sm">
-        {fallasPaginadas.map((f) => {
-          const esReporteGrupo = f.cantidadEquipos > 1;
-          const terminado = ESTADOS_TERMINADOS.includes(f.estado);
+      <SwitchSegmentado
+        etiqueta="Tipo de ticket"
+        valor={tipoActivo}
+        onChange={(tipo) => {
+          setTipoActivo(tipo);
+          setCurrentPage(0);
+        }}
+        opciones={TIPOS.map((tipo) => ({
+          ...tipo,
+          contador: conteosAbiertos[tipo.valor] ?? 0,
+        }))}
+      />
 
-          return (
-            <li
-              key={f.id}
-              role="button"
-              tabIndex={0}
-              onClick={() => setTicketAbiertoId(f.id)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  setTicketAbiertoId(f.id);
-                }
-              }}
-              className={`py-1.5 px-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-zinc-800/80 transition-colors rounded-md border-l-4 ${terminado ? 'border-l-transparent opacity-60' : (BARRA_ESTADO[f.estado] ?? 'border-l-transparent')}`}
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex-1 min-w-0">
-                  {esReporteGrupo ? (
-                    // Reporte de grupo: Título personalizado, Laboratorio, Cantidad
-                    <>
-                      <p className="font-medium text-sm text-gray-900 dark:text-gray-100 truncate">
-                        {f.titulo || `Fallas en ${f.laboratorio}`}
-                      </p>
-                      <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
-                        {f.laboratorio}
-                      </p>
-                      <p className="text-xs text-gray-400 dark:text-gray-500">
-                        {f.cantidadEquipos} equipos
-                      </p>
-                    </>
-                  ) : (
-                    // Reporte individual: Título auto-generado, Tipo de falla
-                    <>
-                      <p className="font-medium text-sm text-gray-900 dark:text-gray-100 truncate">
-                        {f.titulo || `${f.tipoFalla} - ${f.tipoEquipo}`}
-                      </p>
-                      <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
-                        {f.tipoFalla}
-                      </p>
-                    </>
-                  )}
-                  <Clasificacion tipo={f.tipo} prioridad={f.prioridad} terminado={terminado} />
+      {ticketsAbiertos.length > 0 ? (
+        <ul className="divide-y divide-gray-200 text-sm dark:divide-zinc-700">
+          {fallasPaginadas.map((f) => {
+            const esReporteGrupo = f.cantidadEquipos > 1;
+            const terminado = ESTADOS_TERMINADOS.includes(f.estado);
+            const tipoLabel = esTipoReporte(tipoDeTicket(f))
+              ? TIPO_REPORTE_LABEL[tipoDeTicket(f) as keyof typeof TIPO_REPORTE_LABEL]
+              : "Ticket";
+
+            return (
+              <li
+                key={f.id}
+                role="button"
+                tabIndex={0}
+                onClick={() => setTicketAbiertoId(f.id)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    setTicketAbiertoId(f.id);
+                  }
+                }}
+                className={`cursor-pointer rounded-md border-l-4 px-2 py-1.5 transition-colors hover:bg-gray-50 dark:hover:bg-zinc-800/80 ${
+                  terminado ? "border-l-transparent opacity-60" : BARRA_ESTADO[f.estado] ?? "border-l-transparent"
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-gray-900 dark:text-gray-100">
+                      {f.titulo || (esReporteGrupo ? `${tipoLabel} en ${f.laboratorio}` : `${f.tipoFalla} - ${f.tipoEquipo}`)}
+                    </p>
+                    <p className="truncate text-xs text-gray-500 dark:text-gray-400">{f.laboratorio}</p>
+                    {esReporteGrupo ? (
+                      <p className="text-xs text-gray-400 dark:text-gray-500">{f.cantidadEquipos} equipos</p>
+                    ) : (
+                      <p className="truncate text-xs text-gray-400 dark:text-gray-500">{f.tipoFalla}</p>
+                    )}
+                    <Clasificacion tipo={f.tipo} prioridad={f.prioridad} terminado={terminado} />
+                  </div>
+                  <span className={`whitespace-nowrap rounded-full px-1.5 py-0.5 text-xs ${colorEstado(f.estado)}`}>
+                    {f.estado === "CERRADO" ? "✓ " : ""}{etiquetaEstado(f.estado, f.tipo)}
+                  </span>
                 </div>
-                <span
-                  className={`text-xs px-1.5 py-0.5 rounded-full whitespace-nowrap ${
-                    terminado
-                      ? 'bg-gray-100 text-gray-500 dark:bg-zinc-800 dark:text-gray-400'
-                      : PILDORA_ESTADO[f.estado] ?? PILDORA_ESTADO.PENDIENTE
-                  }`}
-                >
-                  {f.estado === 'CERRADO' ? `✓ ${etiquetaEstado(f.estado)}` : etiquetaEstado(f.estado)}
-                </span>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+                <div className="mt-1 pl-2 text-[11px] text-gray-400 dark:text-gray-500">
+                  {haceCuanto(f.createdAt)}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="rounded-lg border border-dashed border-gray-200 px-3 py-5 text-center text-sm text-gray-500 dark:border-zinc-700 dark:text-gray-400">
+          No hay {tipoActivo === "FALLA" ? "fallas" : tipoActivo === "SOLICITUD" ? "solicitudes" : "mantenciones"} abiertas.
+        </p>
+      )}
 
       {/* Paginación */}
-      <Pagination
-        currentPage={currentPage}
-        totalPages={totalPages}
-        onPageChange={setCurrentPage}
-        totalItems={totalItems}
-        itemsPerPage={itemsPerPage}
-        className="pt-2 border-t border-gray-200 dark:border-zinc-700"
-      />
+      {ticketsAbiertos.length > 0 && (
+        <Pagination
+          currentPage={currentPage}
+          totalPages={totalPages}
+          onPageChange={setCurrentPage}
+          totalItems={totalItems}
+          itemsPerPage={itemsPerPage}
+          className="border-t border-gray-200 pt-2 dark:border-zinc-700"
+        />
+      )}
+
+      {ticketsCerrados.length > 0 && (
+        <details className="rounded-lg border border-gray-200 dark:border-zinc-700">
+          <summary className="cursor-pointer rounded-lg px-3 py-2 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-zinc-800">
+            {TIPOS.find((tipo) => tipo.valor === tipoActivo)?.etiqueta} completadas y cerradas · {ticketsCerrados.length}
+          </summary>
+          <ul className="divide-y divide-gray-100 px-2 dark:divide-zinc-800">
+            {ticketsCerrados.map((ticket) => (
+              <li key={ticket.id}>
+                <button
+                  type="button"
+                  onClick={() => setTicketAbiertoId(ticket.id)}
+                  className="flex w-full items-center justify-between gap-2 py-2 text-left text-sm hover:text-[var(--brand-primary)]"
+                >
+                  <span className="min-w-0 truncate">{ticket.titulo || `${ticket.tipoFalla} - ${ticket.tipoEquipo}`}</span>
+                  <span className="shrink-0 text-xs text-gray-500">{etiquetaEstado(ticket.estado, ticket.tipo)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </div>
       <TicketDetalleModal ticketId={ticketAbiertoId} onClose={() => setTicketAbiertoId(null)} />
     </>
