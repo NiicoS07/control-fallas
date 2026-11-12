@@ -10,6 +10,7 @@ import {
   AuthBrand,
   AuthCard,
   AuthLayout,
+  AuthFormSkeleton,
   authIconButtonClass,
   authInputClass,
   authPrimaryButtonClass,
@@ -67,7 +68,7 @@ function ActivateContent() {
           setStep('error');
           setErrorMessage(data.error || 'Token invalido o expirado');
         }
-      } catch (error) {
+      } catch {
         setStep('error');
         setErrorMessage('Error al verificar el token');
       }
@@ -122,7 +123,7 @@ function ActivateContent() {
           description: data.error,
         });
       }
-    } catch (error) {
+    } catch {
       toast.error('Error inesperado', {
         description: 'Por favor intenta nuevamente',
       });
@@ -132,17 +133,7 @@ function ActivateContent() {
   };
 
   if (step === 'loading') {
-    return (
-      <AuthLayout>
-        <AuthCard className="text-center">
-          <div className="flex flex-col items-center gap-3 text-[var(--cf-gris-texto)]">
-            <Loader2 className="h-8 w-8 animate-spin text-[var(--cf-boton)]" />
-            <p className="text-sm font-medium text-[var(--cf-tinta)]">Verificando token...</p>
-            <p className="text-xs text-[var(--cf-gris-texto)]">Esto tomara solo un momento</p>
-          </div>
-        </AuthCard>
-      </AuthLayout>
-    );
+    return <AuthFormSkeleton fields={2} />;
   }
 
   if (step === 'error') {
@@ -178,7 +169,6 @@ function ActivateContent() {
             Tu cuenta esta lista. Te redirigiremos al inicio de sesion en segundos.
           </p>
           <div className="mt-6 flex items-center justify-center gap-2 text-[var(--cf-gris-texto)]">
-            <Loader2 className="h-5 w-5 animate-spin text-[var(--cf-boton)]" />
             <span className="text-sm font-medium">Preparando redireccion...</span>
           </div>
         </AuthCard>
@@ -225,6 +215,7 @@ function ActivateContent() {
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
                 className={authIconButtonClass}
+                aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
               >
                 {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
               </button>
@@ -259,6 +250,7 @@ function ActivateContent() {
                 type="button"
                 onClick={() => setShowConfirmPassword((prev) => !prev)}
                 className={authIconButtonClass}
+                aria-label={showConfirmPassword ? 'Ocultar confirmación' : 'Mostrar confirmación'}
               >
                 {showConfirmPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
               </button>
@@ -299,16 +291,7 @@ function ActivateContent() {
 export default function ActivatePage() {
   return (
     <Suspense
-      fallback={
-        <AuthLayout>
-          <AuthCard className="text-center">
-            <div className="flex flex-col items-center gap-3 text-[var(--cf-gris-texto)]">
-              <Loader2 className="h-8 w-8 animate-spin text-[var(--cf-boton)]" />
-              <p className="text-sm font-medium text-[var(--cf-tinta)]">Cargando activacion...</p>
-            </div>
-          </AuthCard>
-        </AuthLayout>
-      }
+      fallback={<AuthFormSkeleton fields={2} />}
     >
       <ActivateContent />
     </Suspense>

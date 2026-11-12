@@ -3,13 +3,12 @@ import { newUuid } from "@/lib/uuid";
 import { apiFetch } from "@/lib/api/client";
 
 import { useState } from 'react';
-import { signOut, useSession } from 'next-auth/react';
+import { signOut } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
-import { Eye, EyeOff, Lock, Loader2, AlertCircle, CheckCircle } from 'lucide-react';
+import { Eye, EyeOff, Lock, AlertCircle, CheckCircle } from 'lucide-react';
 import { Boton } from '@/components/ui/Boton';
 
 export default function CambiarContrasenaPage() {
-  const { data: session } = useSession();
   const router = useRouter();
 
   const [formData, setFormData] = useState({
@@ -103,7 +102,7 @@ export default function CambiarContrasenaPage() {
           confirmPassword: '',
         });
 
-        // Mostrar spinner y redirigir después de 2 segundos
+        // Mantener visible la confirmación antes de cerrar sesión y redirigir.
         setTimeout(() => {
           setIsRedirecting(true);
           setTimeout(() => {
@@ -117,7 +116,7 @@ export default function CambiarContrasenaPage() {
           texto: data.error || 'Error al cambiar la contraseña',
         });
       }
-    } catch (error) {
+    } catch {
       setMensaje({
         show: true,
         tipo: 'error',
@@ -129,14 +128,14 @@ export default function CambiarContrasenaPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-zinc-900 py-8">
-      <div className="max-w-2xl mx-auto px-4">
+    <div className="min-h-screen bg-slate-50 py-8 text-slate-900 dark:bg-zinc-950 dark:text-zinc-100 sm:py-12">
+      <div className="mx-auto max-w-2xl px-4 sm:px-6">
         {/* Header */}
         <div className="mb-6">
-          <h1 className="text-2xl md:text-3xl font-bold text-gray-800 dark:text-white">
-            Cambiar Contraseña
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+            Cambiar contraseña
           </h1>
-          <p className="text-gray-600 dark:text-gray-400 mt-1">
+          <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-zinc-400">
             Actualiza tu contraseña de acceso
           </p>
         </div>
@@ -146,8 +145,8 @@ export default function CambiarContrasenaPage() {
           <div
             className={`mb-6 p-4 rounded-lg flex items-center gap-3 ${
               mensaje.tipo === 'success'
-                ? 'bg-green-50 dark:bg-green-900/20 text-green-800 dark:text-green-200 border border-green-200 dark:border-green-800'
-                : 'bg-red-50 dark:bg-red-900/20 text-red-800 dark:text-red-200 border border-red-200 dark:border-red-800'
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-100'
+                : 'border-red-200 bg-red-50 text-red-900 dark:border-red-900 dark:bg-red-950/40 dark:text-red-100'
             }`}
           >
             {mensaje.tipo === 'success' ? (
@@ -155,29 +154,33 @@ export default function CambiarContrasenaPage() {
             ) : (
               <AlertCircle className="w-5 h-5 flex-shrink-0" />
             )}
-            <p className="text-sm font-medium">{mensaje.texto}</p>
+            <p className="text-sm font-medium" role={mensaje.tipo === 'error' ? 'alert' : 'status'}>{mensaje.texto}</p>
           </div>
         )}
 
         {/* Formulario */}
-        <div className="bg-white dark:bg-zinc-800 rounded-xl shadow-md p-6">
-          <form onSubmit={handleSubmit} className="space-y-6">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900 sm:p-7">
+          <div className="mb-6 border-b border-slate-100 pb-5 dark:border-zinc-800">
+            <h2 className="text-base font-semibold">Nueva contraseña</h2>
+            <p className="mt-1 text-sm text-slate-600 dark:text-zinc-400">Debe tener al menos 8 caracteres.</p>
+          </div>
+          <form onSubmit={handleSubmit} className="space-y-5">
             {/* Contraseña actual */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                Contraseña Actual <span className="text-red-600">*</span>
-              </label>
+              <label htmlFor="current-password" className="mb-1.5 block text-sm font-medium">Contraseña actual</label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                   <Lock className="w-5 h-5 text-gray-400" />
                 </div>
                 <input
                   type={showPasswords.current ? 'text' : 'password'}
+                  id="current-password"
+                  autoComplete="current-password"
                   value={formData.currentPassword}
                   onChange={(e) =>
                     setFormData({ ...formData, currentPassword: e.target.value })
                   }
-                  className="w-full pl-10 pr-10 py-2.5 border border-gray-300 dark:border-zinc-600 rounded-lg focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-[var(--brand-primary)] dark:bg-zinc-700 dark:text-white"
+                  className="min-h-11 w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-12 text-sm outline-none transition-colors focus:border-[var(--brand-primary)] focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]/25 dark:border-zinc-600 dark:bg-zinc-950 dark:text-white"
                   placeholder="Ingresa tu contraseña actual"
                   required
                 />
@@ -186,7 +189,8 @@ export default function CambiarContrasenaPage() {
                   onClick={() =>
                     setShowPasswords({ ...showPasswords, current: !showPasswords.current })
                   }
-                  className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+                  className="absolute inset-y-0 right-1 flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-500 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] dark:text-gray-400 dark:hover:text-white"
+                  aria-label={showPasswords.current ? 'Ocultar contraseña actual' : 'Mostrar contraseña actual'}
                 >
                   {showPasswords.current ? (
                     <EyeOff className="w-5 h-5" />
@@ -199,18 +203,19 @@ export default function CambiarContrasenaPage() {
 
             {/* Nueva contraseña */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                Nueva Contraseña <span className="text-red-600">*</span>
-              </label>
+              <label htmlFor="new-password" className="mb-1.5 block text-sm font-medium">Nueva contraseña</label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                   <Lock className="w-5 h-5 text-gray-400" />
                 </div>
                 <input
                   type={showPasswords.new ? 'text' : 'password'}
+                  id="new-password"
+                  aria-describedby="new-password-help"
+                  autoComplete="new-password"
                   value={formData.newPassword}
                   onChange={(e) => setFormData({ ...formData, newPassword: e.target.value })}
-                  className="w-full pl-10 pr-10 py-2.5 border border-gray-300 dark:border-zinc-600 rounded-lg focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-[var(--brand-primary)] dark:bg-zinc-700 dark:text-white"
+                  className="min-h-11 w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-12 text-sm outline-none transition-colors focus:border-[var(--brand-primary)] focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]/25 dark:border-zinc-600 dark:bg-zinc-950 dark:text-white"
                   placeholder="Mínimo 8 caracteres"
                   required
                 />
@@ -219,7 +224,8 @@ export default function CambiarContrasenaPage() {
                   onClick={() =>
                     setShowPasswords({ ...showPasswords, new: !showPasswords.new })
                   }
-                  className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+                  className="absolute inset-y-0 right-1 flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-500 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] dark:text-gray-400 dark:hover:text-white"
+                  aria-label={showPasswords.new ? 'Ocultar nueva contraseña' : 'Mostrar nueva contraseña'}
                 >
                   {showPasswords.new ? (
                     <EyeOff className="w-5 h-5" />
@@ -228,27 +234,27 @@ export default function CambiarContrasenaPage() {
                   )}
                 </button>
               </div>
-              <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-                Debe tener al menos 8 caracteres
+              <p id="new-password-help" className={`mt-1.5 text-xs ${formData.newPassword.length >= 8 ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-600 dark:text-zinc-400'}`} aria-live="polite">
+                {formData.newPassword.length >= 8 ? '✓ ' : '• '}Al menos 8 caracteres
               </p>
             </div>
 
             {/* Confirmar nueva contraseña */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                Confirmar Nueva Contraseña <span className="text-red-600">*</span>
-              </label>
+              <label htmlFor="confirm-password" className="mb-1.5 block text-sm font-medium">Confirmar nueva contraseña</label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                   <Lock className="w-5 h-5 text-gray-400" />
                 </div>
                 <input
                   type={showPasswords.confirm ? 'text' : 'password'}
+                  id="confirm-password"
+                  autoComplete="new-password"
                   value={formData.confirmPassword}
                   onChange={(e) =>
                     setFormData({ ...formData, confirmPassword: e.target.value })
                   }
-                  className="w-full pl-10 pr-10 py-2.5 border border-gray-300 dark:border-zinc-600 rounded-lg focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-[var(--brand-primary)] dark:bg-zinc-700 dark:text-white"
+                  className="min-h-11 w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-12 text-sm outline-none transition-colors focus:border-[var(--brand-primary)] focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]/25 dark:border-zinc-600 dark:bg-zinc-950 dark:text-white"
                   placeholder="Confirma tu nueva contraseña"
                   required
                 />
@@ -257,7 +263,8 @@ export default function CambiarContrasenaPage() {
                   onClick={() =>
                     setShowPasswords({ ...showPasswords, confirm: !showPasswords.confirm })
                   }
-                  className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+                  className="absolute inset-y-0 right-1 flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-500 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] dark:text-gray-400 dark:hover:text-white"
+                  aria-label={showPasswords.confirm ? 'Ocultar confirmación' : 'Mostrar confirmación'}
                 >
                   {showPasswords.confirm ? (
                     <EyeOff className="w-5 h-5" />
@@ -266,26 +273,31 @@ export default function CambiarContrasenaPage() {
                   )}
                 </button>
               </div>
+              {formData.confirmPassword && (
+                <p className={`mt-1.5 text-xs ${formData.newPassword === formData.confirmPassword ? 'text-emerald-700 dark:text-emerald-300' : 'text-red-700 dark:text-red-300'}`} aria-live="polite">
+                  {formData.newPassword === formData.confirmPassword ? 'Las contraseñas coinciden.' : 'Las contraseñas no coinciden.'}
+                </p>
+              )}
             </div>
 
             {/* Botones */}
-            <div className="flex gap-3 pt-4">
+            <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row">
               <Boton
                 type="button"
                 onClick={() => router.back()}
                 variant="secondary"
-                className="flex-1 px-4 py-2.5 rounded-lg"
+                className="min-h-11 flex-1 px-4 py-2.5"
               >
                 Cancelar
               </Boton>
               <Boton
                 type="submit"
                 disabled={isSubmitting}
-                className="flex-1 px-4 py-2.5"
+                className="min-h-11 flex-1 px-4 py-2.5"
                 cargando={isSubmitting}
                 textoCargando="Cambiando..."
               >
-                Cambiar Contraseña
+                Cambiar contraseña
               </Boton>
             </div>
           </form>
@@ -294,10 +306,10 @@ export default function CambiarContrasenaPage() {
         {/* Modal de redirección */}
         {isRedirecting && (
           <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-            <div className="bg-white dark:bg-zinc-800 rounded-xl shadow-2xl p-8 max-w-sm w-full mx-4">
+            <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-7 dark:border-zinc-700 dark:bg-zinc-900">
               <div className="flex flex-col items-center">
                 <div className="mb-4">
-                  <Loader2 className="w-12 h-12 text-[var(--brand-primary)] animate-spin" />
+                  <CheckCircle className="h-10 w-10 text-emerald-600 dark:text-emerald-400" />
                 </div>
                 <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
                   Contraseña actualizada

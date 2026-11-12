@@ -10,6 +10,7 @@ import {
   AuthBrand,
   AuthCard,
   AuthLayout,
+  AuthFormSkeleton,
   authIconButtonClass,
   authInputClass,
   authPrimaryButtonClass,
@@ -52,7 +53,7 @@ function ResetPasswordForm() {
             description: payload.error || 'El enlace ha expirado o es invalido',
           });
         }
-      } catch (error) {
+      } catch {
         setTokenValid(false);
         toast.error('Error al validar el token');
       } finally {
@@ -112,7 +113,7 @@ function ResetPasswordForm() {
           description: data.error || 'No se pudo restablecer la contrasena',
         });
       }
-    } catch (error) {
+    } catch {
       toast.error('Error inesperado', {
         description: 'Por favor intenta de nuevo mas tarde',
       });
@@ -122,19 +123,7 @@ function ResetPasswordForm() {
   };
 
   if (isValidating) {
-    return (
-      <AuthLayout>
-        <AuthCard className="text-center">
-          <div className="flex flex-col items-center gap-4 text-[var(--cf-gris-texto)]">
-            <Loader2 className="h-8 w-8 animate-spin text-[var(--cf-boton)]" />
-            <div>
-              <p className="text-lg font-semibold text-[var(--cf-tinta)]">Validando enlace...</p>
-              <p className="mt-1 text-sm text-[var(--cf-gris-texto)]">Estamos comprobando la solicitud.</p>
-            </div>
-          </div>
-        </AuthCard>
-      </AuthLayout>
-    );
+    return <AuthFormSkeleton fields={2} />;
   }
 
   if (!token || !tokenValid) {
@@ -172,7 +161,6 @@ function ResetPasswordForm() {
             Tu contrasena ha sido actualizada exitosamente. Te redirigiremos al inicio de sesion en unos instantes.
           </p>
           <div className="mt-6 flex items-center justify-center gap-2 text-[var(--cf-gris-texto)]">
-            <Loader2 className="h-5 w-5 animate-spin text-[var(--cf-boton)]" />
             <span className="text-sm font-medium">Redirigiendo...</span>
           </div>
         </AuthCard>
@@ -214,7 +202,7 @@ function ResetPasswordForm() {
                 onClick={() => setShowPassword((prev) => !prev)}
                 className={authIconButtonClass}
                 disabled={isLoading}
-                tabIndex={-1}
+                tabIndex={0}
               >
                 {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
               </button>
@@ -243,7 +231,7 @@ function ResetPasswordForm() {
                 onClick={() => setShowConfirmPassword((prev) => !prev)}
                 className={authIconButtonClass}
                 disabled={isLoading}
-                tabIndex={-1}
+                tabIndex={0}
               >
                 {showConfirmPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
               </button>
@@ -292,17 +280,7 @@ function ResetPasswordForm() {
 export default function ResetPasswordPage() {
   return (
     <Suspense
-      fallback={
-        <AuthLayout>
-          <AuthCard className="text-center">
-            <div className="flex flex-col items-center gap-3 text-[var(--cf-gris-texto)]">
-              <Loader2 className="h-8 w-8 animate-spin text-[var(--cf-boton)]" />
-              <p className="text-sm font-medium text-[var(--cf-tinta)]">Cargando...</p>
-              <p className="text-xs text-[var(--cf-gris-texto)]">Preparando el formulario</p>
-            </div>
-          </AuthCard>
-        </AuthLayout>
-      }
+      fallback={<AuthFormSkeleton />}
     >
       <ResetPasswordForm />
     </Suspense>

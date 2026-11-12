@@ -10,7 +10,6 @@ import {
   AuthBrand,
   AuthCard,
   AuthLayout,
-  authIconButtonClass,
   authInputClass,
   authPrimaryButtonClass,
 } from '../_components/AuthShell';
@@ -53,7 +52,7 @@ export default function ForgotPasswordPage() {
           description: data.error || 'No se pudo enviar el correo',
         });
       }
-    } catch (error) {
+    } catch {
       toast.error('Error inesperado', {
         description: 'Por favor, intenta de nuevo mas tarde',
       });
@@ -69,9 +68,9 @@ export default function ForgotPasswordPage() {
           <>
             <div className="mb-8 text-center">
               <AuthBrand />
-          <h1 className="mb-2 text-2xl font-semibold text-[var(--cf-tinta)]">Olvidaste tu contrasena?</h1>
-              <p className="text-sm text-[var(--cf-gris-texto)]">
-                Ingresa tu correo institucional y enviaremos un enlace para restablecer tu contrasena.
+              <h1 className="mb-2 text-2xl font-semibold tracking-tight text-[var(--cf-tinta)]">¿Olvidaste tu contraseña?</h1>
+              <p className="text-sm leading-6 text-[var(--cf-gris-texto)]">
+                Ingresa tu correo institucional y te enviaremos un enlace para restablecerla.
               </p>
             </div>
 
@@ -114,7 +113,7 @@ export default function ForgotPasswordPage() {
               <button
                 type="button"
                 onClick={() => router.push('/auth/login')}
-                className="inline-flex w-full items-center justify-center gap-2 text-sm font-semibold text-[var(--cf-boton)] transition hover:underline"
+                  className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg text-sm font-semibold text-[var(--cf-boton)] transition hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-boton)]"
               >
                 <ArrowLeft className="h-4 w-4" />
                 Volver al inicio de sesion
