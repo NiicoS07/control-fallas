@@ -1432,6 +1432,7 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
           onCancel={handleCancelTicket}
           onEdit={handleEditTicket}
           credentialId={user.id}
+          laboratorio={laboratorio}
           onMessageSent={handleMessageSent}
           openChat={shouldOpenChat}
           onChatOpened={() => {

@@ -4,6 +4,7 @@ import { X, Clock, Cpu, Users, MessageSquare, Edit3, XCircle, AlertTriangle, Ale
 import { getRealtimeClient } from '../lib/realtime';
 import { invoke } from '../lib/ipc';
 import { describirErrorAccionTicket, puedeActuarEnTicket, puedeCancelarTicket } from '../lib/ticketActionErrors';
+import MiniPlano from './MiniPlano';
 
 interface Ticket {
   id: number;
@@ -62,6 +63,7 @@ interface TicketDetailModalProps {
   onMessageSent?: () => void; // Callback para actualizar el ticket después de enviar mensaje
   openChat?: boolean; // Nueva prop para abrir el chat automáticamente
   onChatOpened?: () => void; // Callback para limpiar notificaciones cuando se abre el chat
+  laboratorio?: { nombre?: string; layoutJson?: unknown } | null;
 }
 
 
@@ -134,7 +136,7 @@ function formatRelativeTime(input?: string | number | Date | null) {
     : `En ${years} año${yearSuffix}`;
 }
 
-function TicketDetailModal({ ticket, onClose, onCancel, onEdit, credentialId, onMessageSent, openChat = false, onChatOpened }: TicketDetailModalProps) {
+function TicketDetailModal({ ticket, onClose, onCancel, onEdit, credentialId, onMessageSent, openChat = false, onChatOpened, laboratorio }: TicketDetailModalProps) {
   const [cancelling, setCancelling] = useState(false);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
@@ -1085,6 +1087,11 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, credentialId, on
             )}
 
             {/* Equipos */}
+            <section className="mb-5 rounded-2xl border border-gray-200 bg-white p-4">
+              <h3 className="mb-3 text-sm font-semibold text-gray-800">Ubicación y equipos afectados</h3>
+              {laboratorio?.nombre && <p className="mb-2 text-xs text-gray-500">{laboratorio.nombre}</p>}
+              <MiniPlano layoutJson={laboratorio?.layoutJson} equiposResaltados={(localTicket.itemsEquipo || []).map(item => item.equipoId)} tono={localTicket.tipo?.toUpperCase() === 'FALLA' ? 'falla' : 'info'} tamano="medio" />
+            </section>
             <div>
               <h3 className="text-sm font-semibold text-gray-700 mb-3">
                 {esSolicitud ? 'Equipos de la Solicitud' : 'Equipos Reportados'}
