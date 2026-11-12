@@ -170,9 +170,16 @@ export default function TicketDetalleContenido({
       <div className="bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-xl shadow-sm p-6 mb-6">
         <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Detalles del Ticket</h2>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <TicketPlanoAfectados laboratorioId={ticket.laboratorioId} items={ticket.itemsEquipo ?? []} />
-
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="flex items-start gap-3">
+            <Monitor className="w-5 h-5 text-gray-400 mt-0.5" />
+            <div>
+              <p className="text-sm font-medium text-gray-500 dark:text-gray-400">Ubicación</p>
+              {ticket.laboratorioId ? (
+                <Link href={`/laboratorios/${ticket.laboratorioId}`} className="text-gray-900 hover:underline dark:text-white">Laboratorio #{ticket.laboratorioId}</Link>
+              ) : <p className="text-gray-900 dark:text-white">Sin laboratorio asignado</p>}
+            </div>
+          </div>
           <div className="flex items-start gap-3">
             <User className="w-5 h-5 text-gray-400 mt-0.5" />
             <div>
@@ -190,6 +197,8 @@ export default function TicketDetalleContenido({
           </div>
         </div>
       </div>
+
+      <TicketPlanoAfectados laboratorioId={ticket.laboratorioId} items={ticket.itemsEquipo ?? []} tipoTicket={ticket.tipo ?? ""} />
 
       {/* Descripción */}
       {ticket.descripcion && (

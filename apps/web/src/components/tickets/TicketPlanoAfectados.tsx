@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import MiniPlano from "@/components/laboratorios/MiniPlano";
 import { apiFetch } from "@/lib/api/client";
-import { idsEquiposAfectadosTicket, parsearLayoutMiniPlano, type MiniPlanoEquipo } from "@/lib/miniplano";
+import { idsEquiposAfectadosTicket, parsearLayoutMiniPlano, tonoTicketMiniPlano, type MiniPlanoEquipo } from "@/lib/miniplano";
 
 interface EquipoTicket {
   id: number;
@@ -18,6 +18,7 @@ interface EquipoTicket {
 interface ItemTicket {
   equipoId: number;
   resultado?: string | null;
+  estado?: string | null;
   equipo?: EquipoTicket | null;
 }
 
@@ -31,9 +32,11 @@ interface LaboratorioTicket {
 export default function TicketPlanoAfectados({
   laboratorioId,
   items,
+  tipoTicket,
 }: {
   laboratorioId: number | null;
   items: ItemTicket[];
+  tipoTicket: string;
 }) {
   const router = useRouter();
   const [laboratorio, setLaboratorio] = useState<LaboratorioTicket | null>(null);
@@ -56,13 +59,15 @@ export default function TicketPlanoAfectados({
     return () => { vigente = false; };
   }, [laboratorioId]);
 
+  const tono = tonoTicketMiniPlano(tipoTicket);
   const linkLaboratorio = laboratorioId
-    ? `/laboratorios/${laboratorioId}${idsAfectados.length ? `?equipos=${idsAfectados.join(",")}` : ""}`
+    ? `/laboratorios/${laboratorioId}${idsAfectados.length ? `?equipos=${idsAfectados.join(",")}&marca=${tono === "peligro" ? "falla" : "info"}` : ""}`
     : undefined;
   const hayPlano = parsearLayoutMiniPlano(laboratorio?.layoutJson).some((row) => row.length > 0);
 
   return (
-    <section className="space-y-3" aria-label="Equipos afectados">
+    <section className="mb-6 space-y-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-zinc-700 dark:bg-zinc-800 sm:p-6" aria-labelledby="ubicacion-ticket-heading">
+      <h2 id="ubicacion-ticket-heading" className="text-lg font-semibold text-gray-900 dark:text-white">Ubicación y equipos afectados</h2>
       <div className="flex items-start gap-3">
         <div>
           <p className="text-sm font-medium text-gray-500 dark:text-gray-400">Ubicación</p>
@@ -78,15 +83,15 @@ export default function TicketPlanoAfectados({
         </div>
       </div>
 
-      <div className="grid min-w-0 gap-4 md:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] md:items-start">
+      <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(260px,0.6fr)] lg:items-start">
       <div className="min-w-0">
       {laboratorio && hayPlano && idsAfectados.length > 0 && (
         <MiniPlano
           laboratorio={{ ...laboratorio, equipos: equiposMapa }}
           modo="ver"
           equiposResaltados={idsAfectados}
-          tamano="medio"
-          tonoResaltado="peligro"
+          tamano="grande"
+          tonoResaltado={tono}
           etiquetaAccesible={`Plano de ${laboratorio.nombre} con ${idsAfectados.length} equipos afectados resaltados`}
           onEquipoClick={(equipoId) => router.push(`/equipos/detalle/${equipoId}`)}
         />
@@ -101,7 +106,7 @@ export default function TicketPlanoAfectados({
       <div className="space-y-2">
         <p className="text-sm font-medium text-gray-700 dark:text-gray-300">Equipos afectados ({items.length})</p>
         {items.length ? (
-          <ul className="grid gap-2 sm:grid-cols-2">
+          <ul className="grid min-w-0 gap-2">
             {items.map((item) => {
               const equipo = item.equipo;
               return (
@@ -110,8 +115,8 @@ export default function TicketPlanoAfectados({
                     <span className="block truncate font-medium text-gray-900 dark:text-white">
                       {[equipo?.tipo?.nombre, equipo?.marca?.nombre, equipo?.modelo?.nombre].filter(Boolean).join(" ") || "Equipo"}
                     </span>
-                    <span className="block truncate text-xs text-gray-500 dark:text-gray-400">{equipo?.codigoQR || "Sin código QR"}</span>
-                    {item.resultado && <span className="mt-1 inline-block rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-700 dark:bg-zinc-700 dark:text-gray-200">{item.resultado.replace(/_/g, " ")}</span>}
+                    <span className="block break-all text-xs text-gray-500 dark:text-gray-400">{equipo?.codigoQR || "Sin código QR"}</span>
+                    {(item.resultado || item.estado) && <span className="mt-1 inline-block rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-700 dark:bg-zinc-700 dark:text-gray-200">{(item.resultado ?? item.estado)?.replace(/_/g, " ")}</span>}
                   </Link>
                 </li>
               );
