@@ -8,6 +8,29 @@ import '../services/session_closure_notice.dart';
 import '../services/session_request_scope.dart';
 import 'branding_provider.dart';
 
+String _checkAuthDebugMessage(Object error) {
+  var message = error.toString();
+  message = message
+      .replaceAll(RegExp(r'Bearer\s+[^\s,;]+', caseSensitive: false), 'Bearer [redactado]')
+      .replaceAll(
+        RegExp(r'(access[_-]?token|refresh[_-]?token|token)\s*[:=]\s*[^\s,;}]+', caseSensitive: false),
+        '[credencial redactada]',
+      )
+      .replaceAll(
+        RegExp(r'(authorization|cookie)\s*[:=]\s*[^\s,;}]+', caseSensitive: false),
+        '[header redactado]',
+      )
+      .replaceAll(
+        RegExp(r'(https?://[^\s?]+)\?[^\s]+', caseSensitive: false),
+        r'$1',
+      );
+  final payloadStart = message.indexOf(RegExp(r'[\[{]'));
+  if (payloadStart >= 0) {
+    message = '${message.substring(0, payloadStart)}[contenido omitido]';
+  }
+  return message.length > 200 ? '${message.substring(0, 199)}…' : message;
+}
+
 class AuthProvider with ChangeNotifier {
   final ApiService _apiService;
   final RealtimeService _realtime;
@@ -143,7 +166,12 @@ class AuthProvider with ChangeNotifier {
       final tenantSlug = info?['tenantSlug'] as String?;
       if (tenantSlug == null || tenantSlug.isEmpty) return;
       await brandingProvider.refresh(tenantSlug);
-    } catch (_) {
+    } catch (error) {
+      if (kDebugMode) {
+        debugPrint(
+          '[checkAuth] etapa=refreshBranding error=${error.runtimeType}: ${_checkAuthDebugMessage(error)}',
+        );
+      }
       // Nunca debe impedir que login/checkAuth terminen exitosamente.
     }
   }
@@ -266,8 +294,10 @@ class AuthProvider with ChangeNotifier {
     final operation = ++_authOperation;
     final epoch = _sessionEpoch;
     bool current() => !_disposed && operation == _authOperation;
+    var etapa = 'sessionClosureNotice';
     try {
       _closureNotice = await SessionClosureNotice.load();
+      etapa = 'token';
       final token = await _apiService.getToken().timeout(_tokenReadTimeout);
       if (!current()) return false;
       if (token == null) {
@@ -279,12 +309,15 @@ class AuthProvider with ChangeNotifier {
         return false;
       }
 
+      etapa = 'captureSessionIdentity';
       final identity = await _apiService.captureSessionIdentity();
       if (!current()) return false;
+      etapa = 'validateSession';
       var result = await _sessionRequest(_apiService.validateSession);
       if (!current()) return false;
 
       if (result == SessionValidationResult.invalid) {
+        etapa = 'renew';
         final renewal = await _sessionRequest(_apiService.renewSession);
         if (!current()) return false;
         if (renewal == SessionRenewResult.revoked) {
@@ -310,10 +343,13 @@ class AuthProvider with ChangeNotifier {
         return false;
       }
 
+      etapa = 'getCurrentUser/User.fromJson';
       final userResponse = await _apiService.getCurrentUser();
       if (!current()) return false;
       _user = User.fromJson(userResponse);
+      etapa = 'realtime.startSession';
       await _realtime.startSession();
+      etapa = 'refreshBranding';
       await _refreshBrandingSilently();
       if (!current()) return false;
       _sessionChecked = true;
@@ -322,6 +358,11 @@ class AuthProvider with ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
+      if (kDebugMode) {
+        debugPrint(
+          '[checkAuth] etapa=$etapa error=${e.runtimeType}: ${_checkAuthDebugMessage(e)}',
+        );
+      }
       if (!current()) return false;
       if (await _closureAlreadyPublished(epoch) || !current()) return false;
       // Sin red, timeout u otro fallo transitorio: se conserva el token

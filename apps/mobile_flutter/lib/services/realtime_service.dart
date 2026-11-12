@@ -11,6 +11,39 @@ import 'api_service.dart';
 import 'espacio_plano_service.dart';
 import 'session_request_scope.dart';
 
+String _realtimeDebugMessage(Object error) {
+  var message = error.toString();
+  message = message
+      .replaceAll(RegExp(r'Bearer\s+[^\s,;]+', caseSensitive: false), 'Bearer [redactado]')
+      .replaceAll(
+        RegExp(r'(access[_-]?token|refresh[_-]?token|token)\s*[:=]\s*[^\s,;}]+', caseSensitive: false),
+        '[credencial redactada]',
+      )
+      .replaceAll(
+        RegExp(r'(authorization|cookie)\s*[:=]\s*[^\s,;}]+', caseSensitive: false),
+        '[header redactado]',
+      )
+      .replaceAll(
+        RegExp(r'(https?://[^\s?]+)\?[^\s]+', caseSensitive: false),
+        r'$1',
+      );
+  final payloadStart = message.indexOf(RegExp(r'[\[{]'));
+  if (payloadStart >= 0) {
+    message = '${message.substring(0, payloadStart)}[contenido omitido]';
+  }
+  return message.length > 200 ? '${message.substring(0, 199)}…' : message;
+}
+
+String _realtimeDebugUrl(String value) {
+  final uri = Uri.parse(value);
+  return Uri(
+    scheme: uri.scheme,
+    host: uri.host,
+    port: uri.hasPort ? uri.port : null,
+    path: uri.path,
+  ).toString();
+}
+
 typedef QueryInvalidator =
     Future<void> Function(Set<String> queryKeys, bool dirtyAll);
 
@@ -180,9 +213,21 @@ class RealtimeService with WidgetsBindingObserver {
     _serverChanges ??= ApiService.serverChanges.listen(
       (_) => _cancelPendingConfirmation(),
     );
-    await refreshConfig();
-    await _recoverJournal();
-    await _api.registerOrRenewPushDevice();
+    var etapa = 'refreshConfig';
+    try {
+      await refreshConfig();
+      etapa = 'recoverJournal';
+      await _recoverJournal();
+      etapa = 'registerOrRenewPushDevice';
+      await _api.registerOrRenewPushDevice();
+    } catch (error) {
+      if (kDebugMode) {
+        debugPrint(
+          '[checkAuth] RealtimeService.startSession etapa=$etapa error=${error.runtimeType}: ${_realtimeDebugMessage(error)} url=${_realtimeDebugUrl(ApiService.publicOrigin)}',
+        );
+      }
+      rethrow;
+    }
   }
 
   /// `clearAccountData` distingue el final real de una cuenta (logout, cierre

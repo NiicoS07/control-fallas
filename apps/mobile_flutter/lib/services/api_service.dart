@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/foundation.dart'
-    show defaultTargetPlatform, TargetPlatform;
+    show defaultTargetPlatform, TargetPlatform, debugPrint, kDebugMode;
 import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'session_request_scope.dart';
@@ -25,6 +25,36 @@ enum SessionRenewResult { renewed, revoked, retryableFailure }
 /// cualquier otro status (502/503/504 de un proxy caído, 500) es un fallo
 /// transitorio del servidor, no una sesión inválida, y debe conservarlo.
 enum SessionValidationResult { valid, invalid, retryableFailure }
+
+String _checkAuthDebugMessage(Object error) {
+  var message = error.toString();
+  message = message
+      .replaceAll(RegExp(r'Bearer\s+[^\s,;]+', caseSensitive: false), 'Bearer [redactado]')
+      .replaceAll(
+        RegExp(r'(access[_-]?token|refresh[_-]?token|token)\s*[:=]\s*[^\s,;}]+', caseSensitive: false),
+        '[credencial redactada]',
+      )
+      .replaceAll(
+        RegExp(r'(authorization|cookie)\s*[:=]\s*[^\s,;}]+', caseSensitive: false),
+        '[header redactado]',
+      )
+      .replaceAll(
+        RegExp(r'(https?://[^\s?]+)\?[^\s]+', caseSensitive: false),
+        r'$1',
+      );
+  final payloadStart = message.indexOf(RegExp(r'[\[{]'));
+  if (payloadStart >= 0) {
+    message = '${message.substring(0, payloadStart)}[contenido omitido]';
+  }
+  return message.length > 200 ? '${message.substring(0, 199)}…' : message;
+}
+
+String _debugUrlWithoutQuery(Uri uri) => Uri(
+  scheme: uri.scheme,
+  host: uri.host,
+  port: uri.hasPort ? uri.port : null,
+  path: uri.path,
+).toString();
 
 /// Resultado de una consulta al endpoint público de branding (ticket 8).
 /// `notModified` es true cuando el backend respondió 304 (el ETag cacheado
@@ -376,11 +406,12 @@ class ApiService {
   }
 
   Future<Map<String, dynamic>> getRealtimeConfig() async {
+    final uri = Uri.parse('$publicOrigin/realtime/config');
     try {
       // Nginx proxies this path straight to the realtime worker, unlike the
       // rest of the API which lives under /api — it is not under baseUrl.
       final response = await http.get(
-        Uri.parse('$publicOrigin/realtime/config'),
+        uri,
         headers: {
           ...await _getHeaders(),
           if (_realtimeEtag != null) 'If-None-Match': _realtimeEtag!,
@@ -400,7 +431,12 @@ class ApiService {
       _realtimeConfigCache = config;
       _realtimeConfigFetchedAt = DateTime.now().toUtc();
       return Map<String, dynamic>.from(config);
-    } catch (_) {
+    } catch (error) {
+      if (kDebugMode) {
+        debugPrint(
+          '[checkAuth] getRealtimeConfig error=${error.runtimeType}: ${_checkAuthDebugMessage(error)} url=${_debugUrlWithoutQuery(uri)}',
+        );
+      }
       final fetchedAt = _realtimeConfigFetchedAt;
       if (_realtimeConfigCache != null &&
           fetchedAt != null &&
@@ -425,6 +461,9 @@ class ApiService {
     }
     // 5xx, 404 de un proxy mal configurado, etc.: no sabemos si la sesión
     // sigue vigente, así que no se trata como inválida.
+    if (kDebugMode) {
+      debugPrint('[checkAuth] session-state respondió ${response.statusCode}');
+    }
     return SessionValidationResult.retryableFailure;
   }
 
