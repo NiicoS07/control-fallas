@@ -15,6 +15,7 @@ class Ticket {
   final List<TicketComment> comentarios;
   final List<TicketReapertura> reaperturas;
   final DateTime? fechaCierre;
+
   /// `FALLA` (por defecto, incluye los tickets de antes de que existiera esta
   /// columna) o `SOLICITUD`: una solicitud no sigue el flujo de reparación,
   /// cada equipo lleva su propio `resultado` (ver `TicketEquipmentItem`).
@@ -25,19 +26,25 @@ class Ticket {
   final List<MantencionAsignacion> asignaciones;
   final int? solicitudOrigenId;
   final List<MantencionDerivadaInfo> mantencionesDerivadas;
-  bool get solicitudConvertida => esSolicitud && mantencionesDerivadas.isNotEmpty;
-  bool participa(String? usuarioId) => usuarioId != null && asignaciones.any((a) => a.usuarioId == usuarioId);
+  bool get solicitudConvertida =>
+      esSolicitud && mantencionesDerivadas.isNotEmpty;
+  bool participa(String? usuarioId) =>
+      usuarioId != null && asignaciones.any((a) => a.usuarioId == usuarioId);
   bool get abierta => estado != 'CERRADO' && estado != 'CANCELADO';
+
   /// Solo en SOLICITUD: se pidió para el laboratorio o aula completo, no
   /// equipos sueltos.
   final bool alcanceEspacioCompleto;
+
   /// Solo en SOLICITUD: se cerró con equipos OMITIDO.
   final bool cerradoConExcepciones;
+
   /// Solo en SOLICITUD: categoría con la que se anota el registro de
   /// mantención al cerrarla (la relación completa, cuando el detalle la
   /// trae; la lista de tickets solo trae el id).
   final int? categoriaMantencionId;
   final CategoriaMantencionInfo? categoriaMantencion;
+
   /// Solo en una FALLA nacida de una solicitud: de qué equipo/solicitud
   /// salió. Solo lo trae el detalle del ticket, no la lista.
   final SolicitudItemOrigenInfo? solicitudItemOrigen;
@@ -87,21 +94,28 @@ class Ticket {
           ? User(
               id: json['asignadoA'].toString(),
               nombre: json['asignadoANombre'] ?? 'Sin asignar',
-              apellido: '', // No hay apellido en el schema, solo nombre completo
+              apellido:
+                  '', // No hay apellido en el schema, solo nombre completo
             )
           : null,
       reportadoPorNombre: json['reportadoPorNombre'],
-      itemsEquipo: (json['itemsEquipo'] as List?)
-          ?.map((item) => TicketEquipmentItem.fromJson(item))
-          .toList() ?? [],
+      itemsEquipo:
+          (json['itemsEquipo'] as List?)
+              ?.map((item) => TicketEquipmentItem.fromJson(item))
+              .toList() ??
+          [],
       laboratorioId: json['laboratorioId'],
       aulaId: json['aulaId'],
-      comentarios: (json['comentarios'] as List?)
-          ?.map((comment) => TicketComment.fromJson(comment))
-          .toList() ?? [],
-      reaperturas: (json['reaperturas'] as List?)
-          ?.map((reapertura) => TicketReapertura.fromJson(reapertura))
-          .toList() ?? [],
+      comentarios:
+          (json['comentarios'] as List?)
+              ?.map((comment) => TicketComment.fromJson(comment))
+              .toList() ??
+          [],
+      reaperturas:
+          (json['reaperturas'] as List?)
+              ?.map((reapertura) => TicketReapertura.fromJson(reapertura))
+              .toList() ??
+          [],
       fechaCierre: json['fechaCierre'] != null
           ? DateTime.parse(json['fechaCierre'])
           : null,
@@ -109,9 +123,13 @@ class Ticket {
       mantencionProgramada: json['mantencionProgramada'] == true,
       periodo: json['periodo'],
       version: json['version'] ?? 1,
-      asignaciones: (json['asignaciones'] as List? ?? []).map((a) => MantencionAsignacion.fromJson(a)).toList(),
+      asignaciones: (json['asignaciones'] as List? ?? [])
+          .map((a) => MantencionAsignacion.fromJson(a))
+          .toList(),
       solicitudOrigenId: json['solicitudOrigenId'],
-      mantencionesDerivadas: (json['mantencionesDerivadas'] as List? ?? []).map((m) => MantencionDerivadaInfo.fromJson(m)).toList(),
+      mantencionesDerivadas: (json['mantencionesDerivadas'] as List? ?? [])
+          .map((m) => MantencionDerivadaInfo.fromJson(m))
+          .toList(),
       alcanceEspacioCompleto: json['alcanceEspacioCompleto'] == true,
       cerradoConExcepciones: json['cerradoConExcepciones'] == true,
       categoriaMantencionId: json['categoriaMantencionId'],
@@ -124,8 +142,7 @@ class Ticket {
     );
   }
 
-  String getEstadoDisplay() => humanizarEstado(estado);
-
+  String getEstadoDisplay() => humanizarEstadoTicket(estado, tipo: tipo);
 
   String getPrioridadDisplay() {
     switch (prioridad) {
@@ -147,15 +164,28 @@ class MantencionDerivadaInfo {
   final int id;
   final String estado;
   final String? periodo;
-  const MantencionDerivadaInfo({required this.id, required this.estado, this.periodo});
-  factory MantencionDerivadaInfo.fromJson(Map<String, dynamic> json) => MantencionDerivadaInfo(id: json['id'], estado: json['estado'] ?? 'PENDIENTE', periodo: json['periodo']);
+  const MantencionDerivadaInfo({
+    required this.id,
+    required this.estado,
+    this.periodo,
+  });
+  factory MantencionDerivadaInfo.fromJson(Map<String, dynamic> json) =>
+      MantencionDerivadaInfo(
+        id: json['id'],
+        estado: json['estado'] ?? 'PENDIENTE',
+        periodo: json['periodo'],
+      );
 }
 
 class MantencionAsignacion {
   final String usuarioId;
   final String nombre;
   const MantencionAsignacion({required this.usuarioId, required this.nombre});
-  factory MantencionAsignacion.fromJson(Map<String, dynamic> json) => MantencionAsignacion(usuarioId: json['usuarioId'].toString(), nombre: json['nombre'] ?? 'Soporte');
+  factory MantencionAsignacion.fromJson(Map<String, dynamic> json) =>
+      MantencionAsignacion(
+        usuarioId: json['usuarioId'].toString(),
+        nombre: json['nombre'] ?? 'Soporte',
+      );
 }
 
 class User {
@@ -163,11 +193,7 @@ class User {
   final String nombre;
   final String apellido;
 
-  User({
-    required this.id,
-    required this.nombre,
-    required this.apellido,
-  });
+  User({required this.id, required this.nombre, required this.apellido});
 
   factory User.fromJson(Map<String, dynamic> json) {
     return User(
@@ -192,13 +218,16 @@ class TicketEquipmentItem {
   final DateTime? fechaResolucion;
   final EquipmentInfo? equipo;
   final FallaType? tipoFalla;
+
   /// Solo en los items de una SOLICITUD: cómo quedó este equipo
   /// (`PENDIENTE`/`APLICADO`/`CON_FALLA`/`OMITIDO`). `null` en los items de
   /// una falla, que se rigen por `estado`.
   final String? resultado;
+
   /// Texto libre de soporte sobre este equipo en una solicitud: versión,
   /// método o el síntoma cuando quedó CON_FALLA.
   final String? detalle;
+
   /// Fallas que soporte abrió desde este item cuando quedó CON_FALLA. Solo
   /// lo trae el detalle del ticket (`GET /api/tickets/[id]`), no la lista.
   final List<FallaDerivadaInfo> fallasDerivadas;
@@ -241,7 +270,8 @@ class TicketEquipmentItem {
           : null,
       resultado: json['resultado'],
       detalle: json['detalle'],
-      fallasDerivadas: (json['fallasDerivadas'] as List?)
+      fallasDerivadas:
+          (json['fallasDerivadas'] as List?)
               ?.map((falla) => FallaDerivadaInfo.fromJson(falla))
               .toList() ??
           const [],
@@ -249,7 +279,6 @@ class TicketEquipmentItem {
   }
 
   String getEstadoDisplay() => humanizarEstado(estado);
-
 }
 
 class EquipmentInfo {
@@ -295,11 +324,7 @@ class FallaType {
   final String nombre;
   final String? descripcion;
 
-  FallaType({
-    required this.id,
-    required this.nombre,
-    this.descripcion,
-  });
+  FallaType({required this.id, required this.nombre, this.descripcion});
 
   factory FallaType.fromJson(Map<String, dynamic> json) {
     return FallaType(
@@ -311,9 +336,9 @@ class FallaType {
 }
 
 enum MessageStatus {
-  sending,    // Enviando (reloj o tick simple)
-  sent,       // Enviado (doble tick gris)
-  read,       // Leído (doble tick azul)
+  sending, // Enviando (reloj o tick simple)
+  sent, // Enviado (doble tick gris)
+  read, // Leído (doble tick azul)
 }
 
 class TicketComment {
@@ -323,7 +348,8 @@ class TicketComment {
   final String? autorNombre;
   final String? autorTipo; // 'PROFESOR', 'DOCENTE', 'SOPORTE_TECNICO'
   final MessageStatus status;
-  final bool isOptimistic; // True si es un mensaje temporal (no confirmado por servidor)
+  final bool
+  isOptimistic; // True si es un mensaje temporal (no confirmado por servidor)
 
   TicketComment({
     required this.id,
@@ -360,11 +386,7 @@ class TicketComment {
        isOptimistic = true;
 
   // Copiar con nuevos valores
-  TicketComment copyWith({
-    int? id,
-    MessageStatus? status,
-    bool? isOptimistic,
-  }) {
+  TicketComment copyWith({int? id, MessageStatus? status, bool? isOptimistic}) {
     return TicketComment(
       id: id ?? this.id,
       mensaje: mensaje,
@@ -406,9 +428,9 @@ class TicketReapertura {
       reabiertoPorNombre: json['reabiertoPorNombre'],
       reabiertoPorTipo: json['reabiertoPorTipo'],
       motivo: json['motivo'] ?? '',
-      equiposReabiertos: (json['equiposReabiertos'] as List?)
-          ?.map((e) => e as int)
-          .toList() ?? [],
+      equiposReabiertos:
+          (json['equiposReabiertos'] as List?)?.map((e) => e as int).toList() ??
+          [],
       fechaReapertura: json['fechaReapertura'] != null
           ? DateTime.parse(json['fechaReapertura'])
           : DateTime.now(),
@@ -425,7 +447,10 @@ class CategoriaMantencionInfo {
   const CategoriaMantencionInfo({required this.id, required this.nombre});
 
   factory CategoriaMantencionInfo.fromJson(Map<String, dynamic> json) {
-    return CategoriaMantencionInfo(id: json['id'], nombre: json['nombre'] ?? '');
+    return CategoriaMantencionInfo(
+      id: json['id'],
+      nombre: json['nombre'] ?? '',
+    );
   }
 }
 
@@ -486,7 +511,11 @@ class CategoriaMantencion {
   final String nombre;
   final String? descripcion;
 
-  const CategoriaMantencion({required this.id, required this.nombre, this.descripcion});
+  const CategoriaMantencion({
+    required this.id,
+    required this.nombre,
+    this.descripcion,
+  });
 
   factory CategoriaMantencion.fromJson(Map<String, dynamic> json) {
     return CategoriaMantencion(

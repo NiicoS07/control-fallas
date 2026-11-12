@@ -3,9 +3,8 @@ import '../theme/app_theme.dart';
 
 /// Etiqueta neutra que distingue una SOLICITUD de una FALLA en las listas y
 /// el detalle de tickets del soporte. El color de las tarjetas se reserva
-/// para el estado, así que esta etiqueta es siempre gris: esquinas
-/// redondeadas, sin sombra dura de color. No se dibuja para una FALLA (es el
-/// tipo implícito de siempre, ya se distingue por el resto de la tarjeta).
+/// para el estado, así que esta etiqueta es siempre neutra. También identifica
+/// fallas de forma explícita en las listas de soporte.
 class TipoReporteBadge extends StatelessWidget {
   final String? tipo;
 
@@ -13,7 +12,7 @@ class TipoReporteBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (tipo != 'SOLICITUD') return const SizedBox.shrink();
+    if (tipo != 'SOLICITUD' && tipo != 'FALLA') return const SizedBox.shrink();
     final palette = context.palette;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -23,8 +22,12 @@ class TipoReporteBadge extends StatelessWidget {
         border: Border.all(color: palette.border),
       ),
       child: Text(
-        'Solicitud',
-        style: TextStyle(color: palette.mutedForeground, fontSize: 10, fontWeight: FontWeight.w700),
+        tipo == 'SOLICITUD' ? 'Solicitud' : 'Falla',
+        style: TextStyle(
+          color: palette.mutedForeground,
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+        ),
       ),
     );
   }

@@ -5,34 +5,82 @@ String humanizarEstado(String? value) {
   final raw = (value ?? '').trim();
   if (raw.isEmpty) return 'Desconocido';
   const labels = <String, String>{
-    'PENDIENTE': 'Pendiente', 'EN_REVISION': 'En revisión', 'REPARADO': 'Reparado', 'CERRADO': 'Cerrado', 'CANCELADO': 'Cancelado',
-    'ACTIVO': 'Activo', 'INACTIVO': 'Inactivo', 'DADO_BAJA': 'Dado de baja', 'OK': 'Ok', 'FALLA_REPORTADA': 'Falla reportada', 'EN_REPARACION': 'En reparación',
-    'APLICADO': 'Aplicado', 'CON_FALLA': 'Con falla', 'OMITIDO': 'Omitido', 'BORRADOR': 'Borrador', 'ABIERTA': 'Abierta', 'CARGADA': 'Cargada',
+    'PENDIENTE': 'Pendiente',
+    'EN_REVISION': 'En revisión',
+    'REPARADO': 'Reparado',
+    'CERRADO': 'Cerrado',
+    'CANCELADO': 'Cancelado',
+    'ACTIVO': 'Activo',
+    'INACTIVO': 'Inactivo',
+    'DADO_BAJA': 'Dado de baja',
+    'OK': 'Ok',
+    'FALLA_REPORTADA': 'Falla reportada',
+    'EN_REPARACION': 'En reparación',
+    'APLICADO': 'Aplicado',
+    'CON_FALLA': 'Con falla',
+    'OMITIDO': 'Omitido',
+    'BORRADOR': 'Borrador',
+    'ABIERTA': 'Abierta',
+    'CARGADA': 'Cargada',
   };
   final known = labels[raw.toUpperCase()];
   if (known != null) return known;
-  final words = raw.toLowerCase().replaceAll(RegExp(r'[_-]+'), ' ').replaceAll(RegExp(r'\s+'), ' ');
-  return words.isEmpty ? 'Desconocido' : '${words[0].toUpperCase()}${words.substring(1)}';
+  final words = raw
+      .toLowerCase()
+      .replaceAll(RegExp(r'[_-]+'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ');
+  return words.isEmpty
+      ? 'Desconocido'
+      : '${words[0].toUpperCase()}${words.substring(1)}';
+}
+
+/// Etiqueta de estado del ticket, adaptada al flujo de solicitudes.
+String humanizarEstadoTicket(String? estado, {String tipo = 'FALLA'}) {
+  if ((estado ?? '').toUpperCase() == 'REPARADO' &&
+      tipo.toUpperCase() == 'SOLICITUD') {
+    return 'Completado';
+  }
+  return humanizarEstado(estado);
 }
 
 const estadosTicketTerminales = {'REPARADO', 'CERRADO', 'CANCELADO'};
 
-({List<T> abiertos, List<T> cerrados}) particionarTickets<T>(List<T> tickets, String Function(T) estado) {
-  final cerrados = tickets.where((ticket) => estadosTicketTerminales.contains(estado(ticket))).toList();
-  final abiertos = tickets.where((ticket) => !estadosTicketTerminales.contains(estado(ticket))).toList();
+({List<T> abiertos, List<T> cerrados}) particionarTickets<T>(
+  List<T> tickets,
+  String Function(T) estado,
+) {
+  final cerrados = tickets
+      .where((ticket) => estadosTicketTerminales.contains(estado(ticket)))
+      .toList();
+  final abiertos = tickets
+      .where((ticket) => !estadosTicketTerminales.contains(estado(ticket)))
+      .toList();
   return (abiertos: abiertos, cerrados: cerrados);
 }
 
-Color colorEstadoTicket(String estado, AppColorPalette palette) {
+Color colorEstadoTicket(
+  String estado,
+  AppColorPalette palette, {
+  String tipo = 'FALLA',
+}) {
   switch (estado.toUpperCase()) {
-    case 'PENDIENTE': return const Color(0xFFB7791F);
-    case 'EN_REVISION': return const Color(0xFF2563A6);
-    case 'REPARADO': return const Color(0xFF16805D);
-    case 'CERRADO': return const Color(0xFF7653A6);
-    case 'CANCELADO': return const Color(0xFFB43B43);
-    case 'APLICADO': return const Color(0xFF16805D);
-    case 'CON_FALLA': return const Color(0xFFB43B43);
-    case 'OMITIDO': return const Color(0xFF946200);
-    default: return palette.mutedForeground;
+    case 'PENDIENTE':
+      return const Color(0xFFB7791F);
+    case 'EN_REVISION':
+      return const Color(0xFF2563A6);
+    case 'REPARADO':
+      return const Color(0xFF16805D);
+    case 'CERRADO':
+      return const Color(0xFF7653A6);
+    case 'CANCELADO':
+      return const Color(0xFFB43B43);
+    case 'APLICADO':
+      return const Color(0xFF16805D);
+    case 'CON_FALLA':
+      return const Color(0xFFB43B43);
+    case 'OMITIDO':
+      return const Color(0xFF946200);
+    default:
+      return palette.mutedForeground;
   }
 }
