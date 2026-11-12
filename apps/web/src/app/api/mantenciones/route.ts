@@ -74,47 +74,62 @@ export async function POST(req: NextRequest) {
         const categoriaId = parsePositiveInt(body.categoriaId, 'categoriaId');
         const laboratorioId = parsePositiveInt(body.laboratorioId, 'laboratorioId');
         const equipoId = parseOptionalPositiveInt(body.equipoId, 'equipoId');
+        const equipoIdsInput: number[] | null = Array.isArray(body.equipoIds)
+          ? [...new Set<number>((body.equipoIds as unknown[]).map((value) => parsePositiveInt(value, 'equipoIds')))]
+          : null;
+        if (Array.isArray(body.equipoIds) && equipoId !== null) {
+          throw new ApiError(400, 'BAD_REQUEST', 'Envía equipoId o equipoIds, no ambos');
+        }
         const ticketId = parseOptionalPositiveInt(body.ticketId, 'ticketId');
         const clase = parseClase(body.clase);
         const descripcion = parseDescripcion(body.descripcion);
         const fechaRealizacion = parseFechaRealizacion(body.fechaRealizacion);
 
-        await resolveReferencias(
-          tx,
-          tenantId,
-          { categoriaId, laboratorioId, equipoId, ticketId },
-          { requireCategoriaActiva: true },
-        );
-
-        const created = await tx.registroMantencion.create({
-          data: {
+        const ids: Array<number | null> = equipoIdsInput ?? (equipoId !== null ? [equipoId] : [null]);
+        if (equipoIdsInput && equipoIdsInput.length === 0) {
+          throw new ApiError(400, 'BAD_REQUEST', 'Selecciona al menos un equipo o registra el trabajo para toda la sala');
+        }
+        for (const id of ids) {
+          await resolveReferencias(
+            tx,
             tenantId,
-            categoriaId,
-            laboratorioId,
-            equipoId,
-            ticketId,
-            clase,
-            descripcion,
-            ...(fechaRealizacion ? { fechaRealizacion } : {}),
-            autorId: principal.id,
-            autorNombre: await autorNombre(tx, principal),
-          },
-          select: registroSelect,
-        });
+            { categoriaId, laboratorioId, equipoId: id, ticketId },
+            { requireCategoriaActiva: true },
+          );
+        }
+        const nombreAutor = await autorNombre(tx, principal);
+        const created = [];
+        for (const id of ids) {
+          created.push(await tx.registroMantencion.create({
+            data: {
+              tenantId,
+              categoriaId,
+              laboratorioId,
+              equipoId: id,
+              ticketId,
+              clase,
+              descripcion,
+              ...(fechaRealizacion ? { fechaRealizacion } : {}),
+              autorId: principal.id,
+              autorNombre: nombreAutor,
+            },
+            select: registroSelect,
+          }));
+        }
 
-        await emitDomainEvents(tx, tenantId, context, actorFromPrincipal(principal), [{
+        await emitDomainEvents(tx, tenantId, context, actorFromPrincipal(principal), created.map((registro) => ({
           aggregateType: AggregateType.MAINTENANCE,
-          aggregateId: String(created.id),
-          aggregateVersion: created.version,
+          aggregateId: String(registro.id),
+          aggregateVersion: registro.version,
           type: DomainEventType.MaintenanceChanged,
           changeKinds: ['created'],
           beforeScopes: [],
           afterScopes: maintenanceScopes(),
-          queryKeys: maintenanceQueryKeys(tenantId, [created.equipo?.id]),
-          payload: { registro: created },
-        }]);
+          queryKeys: maintenanceQueryKeys(tenantId, [registro.equipo?.id]),
+          payload: { registro },
+        })));
 
-        return successOutcome(created, context.meta, 201);
+        return successOutcome({ ...created[0], registros: created, cantidad: created.length }, context.meta, 201);
       },
     });
   } catch (error) {

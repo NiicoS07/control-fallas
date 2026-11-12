@@ -6,6 +6,7 @@ import { useSession } from "next-auth/react";
 import { apiJson } from "@/lib/api/client";
 import { publicarTicketMutado } from "@/lib/realtime/ticket-events";
 import MiniPlano from "@/components/laboratorios/MiniPlano";
+import SwitchSegmentado from "@/components/ui/SwitchSegmentado";
 import { etiquetaCortaEquipo, parsearLayoutMiniPlano, validarAlcanceConEquipos } from "@/lib/miniplano";
 
 type Opcion = { id: number; nombre: string };
@@ -202,26 +203,9 @@ export default function NuevaProgramada() {
             ))}
           </select>
         </label>
-        <fieldset disabled={!!origenId || guardando} className="space-y-2">
+        <fieldset disabled={!!origenId || guardando}>
           <legend className="mb-2 text-sm font-medium">Alcance</legend>
-          <label className="mr-5 inline-flex gap-2 text-sm">
-            <input
-              type="radio"
-              name="alcance"
-              checked={completo}
-              onChange={() => setCompleto(true)}
-            />{" "}
-            Todo el laboratorio
-          </label>
-          <label className="inline-flex gap-2 text-sm">
-            <input
-              type="radio"
-              name="alcance"
-              checked={!completo}
-              onChange={() => setCompleto(false)}
-            />{" "}
-            Algunos equipos
-          </label>
+          <SwitchSegmentado etiqueta="Alcance" valor={completo ? "completo" : "algunos"} onChange={(value) => setCompleto(value === "completo")} opciones={[{ valor: "completo", etiqueta: "Todo el laboratorio" }, { valor: "algunos", etiqueta: "Algunos equipos" }]} disabled={!!origenId || guardando} />
         </fieldset>
         {lab && (
           <div>
@@ -232,10 +216,12 @@ export default function NuevaProgramada() {
                   ? `${origen ? ids.length : equipos.length} equipos incluidos`
                   : `${ids.length} equipos elegidos`}
             </p>
-            {!completo && hayPlano && (
+            {hayPlano && (
               <MiniPlano
                 laboratorio={{ id: Number(lab), nombre: labs.find((item) => String(item.id) === lab)?.nombre, layoutJson, equipos }}
-                modo={origenId ? "ver" : "varios"}
+                modo={completo || origenId ? "ver" : "varios"}
+                incluirTodos={completo}
+                tonoResaltado="primario"
                 equiposResaltados={origenId ? ids : []}
                 seleccion={ids}
                 onSeleccionar={setIds}

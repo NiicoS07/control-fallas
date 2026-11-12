@@ -183,6 +183,18 @@ test('maintenance.create: valida el cuerpo y rechaza referencias ajenas al tenan
     assert.equal(eventos, 1);
 
     assert.equal(await prisma.registroMantencion.count({ where: { tenantId: propio.tenant.id } }), 1);
+
+    const segundoEquipo = await prisma.equipo.create({
+      data: { tenantId: propio.tenant.id, tipoId: propio.tipo.id, laboratorioId: propio.laboratorio.id },
+    });
+    const multiple = await createMaintenance(
+      jsonRequest(url, 'POST', soporte.token, { ...base, equipoIds: [propio.equipo.id, segundoEquipo.id] }),
+    );
+    assert.equal(multiple.status, 201);
+    const multipleBody = await multiple.json();
+    assert.equal(multipleBody.data.cantidad, 2);
+    assert.deepEqual(multipleBody.data.registros.map((item: { equipo: { id: number } }) => item.equipo.id), [propio.equipo.id, segundoEquipo.id]);
+    assert.equal(await prisma.registroMantencion.count({ where: { tenantId: propio.tenant.id } }), 3);
   } finally {
     await cleanupTenant(propio.tenant.id);
     await cleanupTenant(ajeno.tenant.id);
