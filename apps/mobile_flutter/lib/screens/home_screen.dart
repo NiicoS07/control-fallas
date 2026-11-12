@@ -8,6 +8,7 @@ import '../widgets/mantenciones_programadas_button.dart';
 import 'tabs/tickets_list_tab.dart';
 import 'tabs/map_tab.dart';
 import 'tabs/profile_tab.dart';
+import 'mantenciones_programadas_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({Key? key}) : super(key: key);
@@ -19,8 +20,6 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int _currentIndex = 0;
   final PageController _pageController = PageController();
-  final GlobalKey<TicketsListTabState> _misTicketsKey =
-      GlobalKey<TicketsListTabState>();
 
   @override
   void initState() {
@@ -117,12 +116,11 @@ class _HomeScreenState extends State<HomeScreen> {
                       }).length;
                 return MantencionesProgramadasButton(
                   pendientes: pendientes,
-                  selected: _misTicketsKey.currentState?.mostrarProgramadas ?? false,
-                  onPressed: () {
-                    _misTicketsKey.currentState
-                        ?.alternarMantencionesProgramadas();
-                    setState(() {});
-                  },
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const MantencionesProgramadasScreen(),
+                    ),
+                  ),
                 );
               },
             ),
@@ -138,7 +136,7 @@ class _HomeScreenState extends State<HomeScreen> {
         physics: const NeverScrollableScrollPhysics(),
         children: [
           TicketsListTab(mode: TicketListMode.available),
-          TicketsListTab.myTickets(key: _misTicketsKey),
+          TicketsListTab.myTickets(),
           TicketsListTab(mode: TicketListMode.othersTickets),
           MapTab(),
           ProfileTab(),

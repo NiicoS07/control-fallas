@@ -878,6 +878,26 @@ class ApiService {
     }
   }
 
+  /// Lista las mantenciones programadas visibles para el usuario actual.
+  /// El endpoint devuelve también laboratorio, asignaciones e indicadores de
+  /// avance por equipo, por lo que no hace falta cargar cada ticket aparte.
+  Future<List<dynamic>> getMantencionesProgramadas() async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/mantenciones-programadas'),
+      headers: await _getHeaders(),
+    );
+    if (response.statusCode == 200) {
+      final data = _unwrap(response.body);
+      if (data is List) return data;
+      throw const FormatException('Respuesta inválida de mantenciones');
+    }
+    final data = jsonDecode(response.body);
+    throw Exception(
+      data['error']?['message'] ??
+          'Error al obtener mantenciones: ${response.statusCode}',
+    );
+  }
+
   // Obtener detalles de un equipo por ID
   Future<Map<String, dynamic>> getEquipmentById(int id) async {
     try {

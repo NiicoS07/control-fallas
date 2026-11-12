@@ -7,6 +7,8 @@ import 'package:mobile_flutter/models/user_model.dart' as auth_model;
 import 'package:mobile_flutter/providers/auth_provider.dart';
 import 'package:mobile_flutter/providers/tickets_provider.dart';
 import 'package:mobile_flutter/screens/tabs/tickets_list_tab.dart';
+import 'package:mobile_flutter/screens/mantenciones_programadas_screen.dart';
+import 'package:mobile_flutter/services/api_service.dart';
 import 'package:mobile_flutter/theme/app_theme.dart';
 import 'package:mobile_flutter/widgets/mantenciones_programadas_button.dart';
 
@@ -52,6 +54,11 @@ class _Auth extends AuthProvider {
 
   @override
   auth_model.User? get user => _testUser;
+}
+
+class _ProgramadasApi extends ApiService {
+  @override
+  Future<List<dynamic>> getMantencionesProgramadas() async => [];
 }
 
 Future<void> _pumpTab(WidgetTester tester, List<Ticket> tickets) async {
@@ -144,9 +151,8 @@ void main() {
     expect(find.text('Mantenciones programadas'), findsNothing);
   });
 
-  testWidgets('AppBar entry filters the existing list to scheduled maintenance', (tester) async {
+  testWidgets('AppBar entry opens the separate scheduled-maintenance screen', (tester) async {
     SharedPreferences.setMockInitialValues({});
-    final key = GlobalKey<TicketsListTabState>();
     final auth = _Auth(auth_model.User(
       id: _userId,
       email: '',
@@ -160,6 +166,7 @@ void main() {
           ChangeNotifierProvider<TicketsProvider>(create: (_) => _Tickets([
             _ticket(id: 'normal', tipo: 'FALLA', estado: 'PENDIENTE'),
             _ticket(id: 'plan', tipo: 'FALLA', estado: 'EN_REVISION', programada: true),
+            _ticket(id: 'plan-cerrado', tipo: 'FALLA', estado: 'CERRADO', programada: true),
           ])),
           ChangeNotifierProvider<AuthProvider>.value(value: auth),
         ],
@@ -169,10 +176,16 @@ void main() {
             appBar: AppBar(actions: [
               MantencionesProgramadasButton(
                 pendientes: 1,
-                onPressed: () => key.currentState?.alternarMantencionesProgramadas(),
+                onPressed: () => Navigator.of(tester.element(find.byType(AppBar))).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => MantencionesProgramadasScreen(
+                      api: _ProgramadasApi(),
+                    ),
+                  ),
+                ),
               ),
             ]),
-            body: TicketsListTab.myTickets(key: key),
+            body: TicketsListTab.myTickets(),
           ),
         ),
       ),
@@ -180,10 +193,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Ticket normal'), findsOneWidget);
     expect(find.text('Ticket plan'), findsNothing);
+    expect(find.text('Cerrados · 0'), findsNothing);
     await tester.tap(find.byTooltip('Mantenciones programadas'));
     await tester.pumpAndSettle();
-    expect(find.text('Ticket normal'), findsNothing);
-    expect(find.text('Ticket plan'), findsOneWidget);
+    expect(find.text('Mantenciones programadas'), findsOneWidget);
   });
 
   testWidgets('Mant. segment filters ticket type MANTENCION, not the scheduled flag', (tester) async {

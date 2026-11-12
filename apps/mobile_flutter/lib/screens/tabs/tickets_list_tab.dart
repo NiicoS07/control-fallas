@@ -47,20 +47,10 @@ class TicketsListTab extends StatefulWidget {
 class TicketsListTabState extends State<TicketsListTab> {
   TicketViewMode _viewMode = TicketViewMode.cards;
   String? _selectedEstado;
-  bool _mostrarProgramadas = false;
   _TipoTicketFiltro _tipoTicketFiltro = _TipoTicketFiltro.fallas;
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
   late bool _filtersLoaded;
-
-  bool get mostrarProgramadas => _mostrarProgramadas;
-
-  void alternarMantencionesProgramadas() {
-    setState(() {
-      _mostrarProgramadas = !_mostrarProgramadas;
-      _closedExpanded = false;
-    });
-  }
 
   @override
   void initState() {
@@ -111,22 +101,17 @@ class TicketsListTabState extends State<TicketsListTab> {
   }
 
   List<Ticket> _filterTickets(List<Ticket> tickets) {
-    if (_mostrarProgramadas) {
-      tickets = tickets.where((t) => t.mantencionProgramada).toList();
-    } else {
-      tickets = tickets.where((ticket) {
-        switch (_tipoTicketFiltro) {
-          case _TipoTicketFiltro.fallas:
-            return ticket.tipo != 'SOLICITUD' &&
-                ticket.tipo != 'MANTENCION' &&
-                !ticket.mantencionProgramada;
-          case _TipoTicketFiltro.solicitudes:
-            return ticket.tipo == 'SOLICITUD' && !ticket.mantencionProgramada;
-          case _TipoTicketFiltro.mantenciones:
-            return ticket.tipo == 'MANTENCION';
-        }
-      }).toList();
-    }
+    tickets = tickets.where((ticket) {
+      if (ticket.mantencionProgramada) return false;
+      switch (_tipoTicketFiltro) {
+        case _TipoTicketFiltro.fallas:
+          return ticket.tipo != 'SOLICITUD' && ticket.tipo != 'MANTENCION';
+        case _TipoTicketFiltro.solicitudes:
+          return ticket.tipo == 'SOLICITUD';
+        case _TipoTicketFiltro.mantenciones:
+          return ticket.tipo == 'MANTENCION';
+      }
+    }).toList();
     // Solo aplicar filtros en "Mis Tickets" y "Otros Tickets"
     if (widget.mode == TicketListMode.available) {
       return tickets;
@@ -308,9 +293,8 @@ class TicketsListTabState extends State<TicketsListTab> {
             // Mis tickets asignados
             allTickets = ticketsProvider.tickets
                 .where(
-                  (t) => t.mantencionProgramada
-                      ? t.participa(currentUserId)
-                      : t.asignado?.id == currentUserId,
+                  (t) => !t.mantencionProgramada &&
+                      t.asignado?.id == currentUserId,
                 )
                 .toList();
             break;
@@ -318,9 +302,8 @@ class TicketsListTabState extends State<TicketsListTab> {
             // Tickets de otros usuarios (no míos)
             allTickets = ticketsProvider.tickets
                 .where(
-                  (t) => t.mantencionProgramada
-                      ? t.asignaciones.isNotEmpty && !t.participa(currentUserId)
-                      : t.asignado != null && t.asignado!.id != currentUserId,
+                  (t) => !t.mantencionProgramada &&
+                      t.asignado != null && t.asignado!.id != currentUserId,
                 )
                 .toList();
             break;
@@ -392,7 +375,7 @@ class TicketsListTabState extends State<TicketsListTab> {
 
         return Column(
           children: [
-            if (!_mostrarProgramadas) _buildTypeSelector(allTickets, palette),
+            _buildTypeSelector(allTickets, palette),
             // Toolbar con filtros - solo mostrar en mis tickets y otros tickets, y solo cuando los filtros están cargados
             if (widget.mode != TicketListMode.available && _filtersLoaded)
               _buildToolbar(palette),
@@ -719,9 +702,7 @@ class TicketsListTabState extends State<TicketsListTab> {
 
   Widget _buildEmptyState(AppColorPalette palette, TextTheme textTheme) {
     final hasActiveFilters = _selectedEstado != null || _searchQuery.isNotEmpty;
-    final emptyLabel = _mostrarProgramadas
-        ? 'No hay mantenciones programadas pendientes'
-        : switch (_tipoTicketFiltro) {
+    final emptyLabel = switch (_tipoTicketFiltro) {
             _TipoTicketFiltro.fallas => 'No hay fallas abiertas',
             _TipoTicketFiltro.solicitudes => 'No hay solicitudes abiertas',
             _TipoTicketFiltro.mantenciones => 'No hay mantenciones abiertas',
@@ -873,9 +854,7 @@ class TicketsListTabState extends State<TicketsListTab> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                _mostrarProgramadas
-                    ? 'No hay mantenciones programadas abiertas'
-                    : switch (_tipoTicketFiltro) {
+                switch (_tipoTicketFiltro) {
                         _TipoTicketFiltro.fallas => 'No hay fallas abiertas',
                         _TipoTicketFiltro.solicitudes => 'No hay solicitudes abiertas',
                         _TipoTicketFiltro.mantenciones => 'No hay mantenciones abiertas',
@@ -1008,31 +987,6 @@ class TicketsListTabState extends State<TicketsListTab> {
                           height: 1.2,
                         ),
                       ),
-                      if (ticket.mantencionProgramada) ...[
-                        Text(
-                          'Período: ${ticket.periodo ?? '—'}',
-                          style: TextStyle(
-                            color: palette.mutedForeground,
-                            fontSize: 12,
-                          ),
-                        ),
-                        Text(
-                          '${ticket.itemsEquipo.where((i) => i.resultado == 'APLICADO').length}/${ticket.itemsEquipo.length} listos',
-                          style: TextStyle(
-                            color: palette.mutedForeground,
-                            fontSize: 12,
-                          ),
-                        ),
-                        Text(
-                          ticket.asignaciones.isEmpty
-                              ? 'Sin soportes asignados'
-                              : 'La tomaron: ${ticket.asignaciones.map((a) => a.nombre).join(', ')}',
-                          style: TextStyle(
-                            color: palette.mutedForeground,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
                       if (ticket.tipo == 'SOLICITUD' ||
                           ticket.tipo == 'FALLA' ||
                           ticket.tipo == 'MANTENCION') ...[
@@ -1226,24 +1180,6 @@ class TicketsListTabState extends State<TicketsListTab> {
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
-                            if (ticket.mantencionProgramada) ...[
-                              Text(
-                                '${ticket.periodo ?? ''} · ${ticket.itemsEquipo.where((i) => i.resultado == 'APLICADO').length}/${ticket.itemsEquipo.length} listos',
-                                style: TextStyle(
-                                  color: palette.mutedForeground,
-                                  fontSize: 12,
-                                ),
-                              ),
-                              Text(
-                                ticket.asignaciones
-                                    .map((a) => a.nombre)
-                                    .join(', '),
-                                style: TextStyle(
-                                  color: palette.mutedForeground,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ],
                             if (ticket.tipo == 'SOLICITUD' ||
                                 ticket.tipo == 'FALLA' ||
                                 ticket.tipo == 'MANTENCION') ...[
