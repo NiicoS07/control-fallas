@@ -2,7 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { agruparMarcasPorFila, alternarSeleccion, calcularTamanoCeldaMiniPlano, clasesEstadoCeldaMiniPlano, consumirMarcasEntrada, derivarUbicacionEquipo, equipoActivoMiniPlano, estadoCeldaMiniPlano, etiquetaCortaEquipo, idsEquiposAfectadosTicket, invertirSeleccion, leyendaMiniPlano, parseEquipoQueryParam, parseMarcaQueryParam, parsearLayoutMiniPlano, resolverEstadoUbicacionEquipo, seleccionarTodos, tonoTicketMiniPlano, validarAlcanceConEquipos } from "../src/lib/miniplano";
 import { contrastRatio, readableTextOn } from "@control-fallas/shared";
-import { coloresSwitchDeshabilitado } from "../src/lib/switch-segmentado";
+import {
+  coloresSwitchDeshabilitado,
+  debeDeshabilitarAlcanceProgramado,
+  resolverColoresSwitchDeshabilitado,
+} from "../src/lib/switch-segmentado";
 
 const layout = [[{ type: "PASILLO" }, { type: "ESTUDIANTE", equipoId: 11 }], [{ type: "DOCENTE", equipo: { id: 22 } }]];
 test("normaliza layout y deriva fila/posición con índice humano", () => {
@@ -50,6 +54,20 @@ test("switch disabled mezcla el primario con su superficie y conserva contraste 
       assert.notEqual(colors.fondo, primary);
     }
   }
+});
+test("switch disabled resuelve fallback oscuro/claro con contraste AA", () => {
+  const claro = resolverColoresSwitchDeshabilitado("", false);
+  const oscuro = resolverColoresSwitchDeshabilitado("", true);
+  assert.equal(claro.fondo, "#8997b0");
+  assert.equal(oscuro.fondo, "#1b2943");
+  assert.ok(contrastRatio(claro.texto, claro.fondo) >= 4.5);
+  assert.ok(contrastRatio(oscuro.texto, oscuro.fondo) >= 4.5);
+});
+test("alcance programado se habilita solo al elegir laboratorio y sin guardar/origen", () => {
+  assert.equal(debeDeshabilitarAlcanceProgramado(false, null, false), true);
+  assert.equal(debeDeshabilitarAlcanceProgramado(true, "solicitud-1", false), true);
+  assert.equal(debeDeshabilitarAlcanceProgramado(true, null, true), true);
+  assert.equal(debeDeshabilitarAlcanceProgramado(true, null, false), false);
 });
 test("alcance total no exige selección y alcance parcial exige un equipo válido", () => {
   assert.equal(validarAlcanceConEquipos(true, []), true);

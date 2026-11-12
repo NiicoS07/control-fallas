@@ -8,6 +8,7 @@ import { publicarTicketMutado } from "@/lib/realtime/ticket-events";
 import MiniPlano from "@/components/laboratorios/MiniPlano";
 import SwitchSegmentado from "@/components/ui/SwitchSegmentado";
 import { derivarUbicacionEquipo, etiquetaCortaEquipo, parsearLayoutMiniPlano, validarAlcanceConEquipos } from "@/lib/miniplano";
+import { debeDeshabilitarAlcanceProgramado } from "@/lib/switch-segmentado";
 
 type Opcion = { id: number; nombre: string };
 type Equipo = {
@@ -205,7 +206,7 @@ export default function NuevaProgramada() {
         </label>
         <fieldset disabled={!!origenId || guardando}>
           <legend className="mb-2 text-sm font-medium">Alcance</legend>
-          <SwitchSegmentado etiqueta="Alcance" valor={completo ? "completo" : "algunos"} onChange={(value) => setCompleto(value === "completo")} opciones={[{ valor: "completo", etiqueta: "Todo el laboratorio" }, { valor: "algunos", etiqueta: "Algunos equipos" }]} disabled={!!origenId || guardando} />
+          <SwitchSegmentado etiqueta="Alcance" valor={completo ? "completo" : "algunos"} onChange={(value) => setCompleto(value === "completo")} opciones={[{ valor: "completo", etiqueta: "Todo el laboratorio" }, { valor: "algunos", etiqueta: "Algunos equipos" }]} disabled={debeDeshabilitarAlcanceProgramado(Boolean(lab), origenId, guardando)} />
         </fieldset>
         {lab && (
           <div>

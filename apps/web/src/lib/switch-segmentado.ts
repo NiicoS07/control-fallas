@@ -1,5 +1,7 @@
 import { readableTextOn } from "@control-fallas/shared";
 
+export const COLOR_PRIMARIO_SWITCH_FALLBACK = "#1D3A6B";
+
 function componentes(hex: string): [number, number, number] | null {
   const match = /^#([\da-f]{6})$/i.exec(hex.trim());
   if (!match) return null;
@@ -19,4 +21,18 @@ export function coloresSwitchDeshabilitado(primario: string, oscuro: boolean): {
   const superficie = oscuro ? "#18181b" : "#f4f4f5";
   const fondo = mezclarColor(superficie, primario, 0.5);
   return fondo ? { fondo, texto: readableTextOn(fondo) } : null;
+}
+
+/** Keeps disabled colors theme-correct before tenant branding is available. */
+export function resolverColoresSwitchDeshabilitado(primario: string, oscuro: boolean): { fondo: string; texto: string } {
+  return coloresSwitchDeshabilitado(primario, oscuro)
+    ?? coloresSwitchDeshabilitado(COLOR_PRIMARIO_SWITCH_FALLBACK, oscuro)!;
+}
+
+export function debeDeshabilitarAlcanceProgramado(
+  laboratorioElegido: boolean,
+  origenId: string | null,
+  guardando: boolean,
+): boolean {
+  return !laboratorioElegido || Boolean(origenId) || guardando;
 }
