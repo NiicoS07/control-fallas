@@ -19,7 +19,7 @@ import {
   maintenanceQueryKeys,
   maintenanceScopes,
 } from '@/lib/api/realtime-events';
-import { ApiError, emptyOutcome, jsonError, successOutcome, toApiError } from '@/lib/api/rest';
+import { ApiError, emptyOutcome, jsonError, jsonSuccess, successOutcome, toApiError } from '@/lib/api/rest';
 import { numericId } from '@/lib/api/ticket-command';
 import { authorize, requireTenant } from '@/lib/auth/authorize';
 import { authenticateRequest } from '@/lib/auth/session';
@@ -38,6 +38,19 @@ async function loadForCommand(tenantId: string, id: number) {
   });
   if (!current) throw new ApiError(404, 'NOT_FOUND', 'Registro de mantencion no encontrado');
   return current;
+}
+
+// GET /api/mantenciones/[id] - detalle del registro; panel solo para soporte/admin
+export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
+  try {
+    const principal = await authenticateRequest(req);
+    const tenantId = requireTenant(principal);
+    authorize(principal, 'SUPPORT_OR_ADMIN', { tenantId });
+    const id = numericId(params.id, 'Registro ID');
+    const registro = await prisma.registroMantencion.findFirst({ where: { tenantId, id }, select: registroSelect });
+    if (!registro) throw new ApiError(404, 'NOT_FOUND', 'Registro de mantencion no encontrado');
+    return jsonSuccess(registro);
+  } catch (error) { return jsonError(toApiError(error)); }
 }
 
 // PUT /api/mantenciones/[id] - Editar; solo el autor o un admin

@@ -209,9 +209,11 @@ export default function BuscadorEquiposPage() {
             {/* Vista móvil - Cards */}
             <div className="md:hidden space-y-3">
               {equiposPaginados.map((equipo) => (
-                <div
+                <Link
                   key={equipo.id}
-                  className="bg-white dark:bg-zinc-800 rounded-lg p-4 border border-gray-200 dark:border-zinc-700 shadow-sm"
+                  href={`/equipos/detalle/${equipo.id}`}
+                  aria-label={`Ver detalle de ${equipo.tipo.nombre} ${equipo.codigoQR ?? ""}`}
+                  className="block rounded-lg border border-gray-200 bg-white p-4 shadow-sm transition-colors hover:border-[var(--brand-primary)]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] dark:border-zinc-700 dark:bg-zinc-800"
                 >
                   <div className="space-y-3">
                     {/* Equipo */}
@@ -299,16 +301,12 @@ export default function BuscadorEquiposPage() {
 
                     {/* Botón Ver Detalle */}
                     <div className="pt-3 border-t border-gray-200 dark:border-zinc-700">
-                      <Link
-                        href={`/equipos/detalle/${equipo.id}`}
-                        className="w-full flex items-center justify-center gap-1.5 px-3 py-2 text-sm font-medium bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)] text-[var(--theme-button-primary-text)] rounded-lg transition-colors"
-                      >
-                        Ver Detalle
-                        <ExternalLink className="w-3.5 h-3.5" />
-                      </Link>
+                      <span className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-[var(--theme-button-primary-bg)] px-3 py-2 text-sm font-medium text-[var(--theme-button-primary-text)]">
+                        Ver Detalle <ExternalLink className="h-3.5 w-3.5" />
+                      </span>
                     </div>
                   </div>
-                </div>
+                </Link>
               ))}
             </div>
 
@@ -345,10 +343,11 @@ export default function BuscadorEquiposPage() {
                     {equiposPaginados.map((equipo) => (
                     <tr
                       key={equipo.id}
-                      className="hover:bg-gray-50 dark:hover:bg-zinc-700/50 transition-colors"
+                      className="relative hover:bg-gray-50 dark:hover:bg-zinc-700/50 transition-colors"
                     >
                       {/* Equipo */}
                       <td className="px-4 py-4">
+                        <Link href={`/equipos/detalle/${equipo.id}`} aria-label={`Ver detalle de equipo ${equipo.codigoQR ?? equipo.id}`} className="absolute inset-0 z-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--brand-primary)]" />
                         <div>
                           <div className="font-medium text-gray-900 dark:text-white">
                             {equipo.tipo.nombre}
@@ -433,7 +432,7 @@ export default function BuscadorEquiposPage() {
                       </td>
 
                       {/* Acciones */}
-                      <td className="px-4 py-4 text-right">
+                      <td className="relative z-10 px-4 py-4 text-right">
                         <Link
                           href={`/equipos/detalle/${equipo.id}`}
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-[var(--brand-primary)] hover:text-[var(--brand-accent)] dark:text-red-400 dark:hover:text-[var(--brand-accent)] hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"

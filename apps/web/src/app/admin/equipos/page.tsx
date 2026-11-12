@@ -856,8 +856,8 @@ export default function GestionEquiposPage() {
                   {equiposPaginados.map((e) => {
                     const tipoTxt = typeof e.tipo === "string" ? e.tipo : e.tipo?.nombre ?? "—";
                     return (
-                      <tr key={e.id} className="hover:bg-gray-50 dark:hover:bg-zinc-700/30 transition-colors">
-                        <td className="px-4 py-3 font-mono text-xs text-gray-900 dark:text-gray-100">{e.codigoQR ?? "—"}</td>
+                      <tr key={e.id} className="relative hover:bg-gray-50 dark:hover:bg-zinc-700/30 transition-colors">
+                        <td className="px-4 py-3 font-mono text-xs text-gray-900 dark:text-gray-100"><Link href={`/equipos/detalle/${e.id}`} aria-label={`Ver detalle de equipo ${e.codigoQR ?? e.id}`} className="absolute inset-0 z-0 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--brand-primary)]"/><span className="relative z-10 pointer-events-none">{e.codigoQR ?? "—"}</span></td>
                         <td className="px-4 py-3 text-gray-900 dark:text-gray-100">{tipoTxt}</td>
                         <td className="px-4 py-3 text-gray-600 dark:text-gray-400">{e.marca?.nombre ?? "—"}</td>
                         <td className="px-4 py-3 text-gray-600 dark:text-gray-400">{e.modelo?.nombre ?? "—"}</td>
@@ -885,8 +885,8 @@ export default function GestionEquiposPage() {
                             {etiquetaEstado(e.estadoTecnico)}
                           </span>
                         </td>
-                        <td className="px-4 py-3">
-                          <div className="flex gap-2 justify-center items-center">
+                        <td className="relative z-10 px-4 py-3">
+                          <div className="relative z-10 flex gap-2 justify-center items-center">
                             <button
                               className="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 text-sm font-medium inline-flex items-center gap-1"
                               onClick={() => abrirEdicion(e)}

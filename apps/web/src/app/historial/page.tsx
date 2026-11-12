@@ -2,7 +2,7 @@
 import { apiFetch } from "@/lib/api/client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import {
   AlertCircle,
   CheckCircle,
@@ -38,7 +38,6 @@ interface Ticket {
 }
 
 export default function HistorialPage() {
-  const router = useRouter();
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -276,10 +275,10 @@ export default function HistorialPage() {
         <div className="space-y-4">
           <div className="grid grid-cols-1 gap-4">
             {ticketsPaginados.map((ticket) => (
-              <div
+              <Link
                 key={ticket.id}
-                onClick={() => router.push(`/tickets/${ticket.id}`)}
-                className="bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg shadow-sm hover:shadow-md transition-all cursor-pointer p-4"
+                href={`/tickets/${ticket.id}`}
+                className="block bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg transition-colors hover:border-[var(--brand-primary)]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] p-4"
               >
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex-1 min-w-0">
@@ -322,7 +321,7 @@ export default function HistorialPage() {
                     {etiquetaEstado(ticket.estado)}
                   </span>
                 </div>
-              </div>
+              </Link>
             ))}
           </div>
 

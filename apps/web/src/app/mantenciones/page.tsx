@@ -534,9 +534,10 @@ export default function PanelMantencionesPage() {
                   {registros.map((registro) => (
                     <li
                       key={registro.id}
-                      className="rounded-xl border border-gray-200 p-4 transition hover:border-[var(--brand-primary)]/40 dark:border-zinc-700"
+                      className="relative rounded-xl border border-gray-200 p-4 transition hover:border-[var(--brand-primary)]/40 dark:border-zinc-700"
                     >
-                      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                      <Link href={`/mantenciones/${registro.id}`} aria-label={`Ver detalle de mantención ${registro.id}`} className="absolute inset-0 z-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]" />
+                      <div className="pointer-events-none relative z-10 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                         <div className="min-w-0 flex-1">
                           <div className="mb-1.5 flex flex-wrap items-center gap-2">
                             <span
@@ -571,14 +572,14 @@ export default function PanelMantencionesPage() {
                             {registro.ticketId && (
                               <Link
                                 href={`/tickets/${registro.ticketId}`}
-                                className="underline-offset-2 hover:underline"
+                                className="pointer-events-auto relative z-20 underline-offset-2 hover:underline"
                               >
                                 Ticket #{registro.ticketId}
                               </Link>
                             )}
                           </p>
                         </div>
-                        <div className="flex shrink-0 gap-1">
+                        <div className="pointer-events-auto flex shrink-0 gap-1">
                           {registro.equipo && (
                             <Link
                               href={`/equipos/detalle/${registro.equipo.id}`}
