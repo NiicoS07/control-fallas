@@ -183,10 +183,10 @@ export function calcularTamanoCeldaMiniPlano(
   columnas: number,
   compacto = false,
 ): number {
-  if (tamano === "mini" || compacto) return compacto ? 23 : 28;
+  if (tamano === "mini" || compacto) return compacto ? 25 : 30;
   const totalColumnas = Math.max(1, columnas);
-  if (tamano === "grande") return Math.max(48, Math.min(56, (760 - (totalColumnas - 1) * 4 - 16) / totalColumnas));
-  return Math.max(38, Math.min(44, (520 - (totalColumnas - 1) * 4 - 16) / totalColumnas));
+  if (tamano === "grande") return Math.max(60, Math.min(68, (820 - (totalColumnas - 1) * 4 - 16) / totalColumnas));
+  return Math.max(48, Math.min(54, (620 - (totalColumnas - 1) * 4 - 16) / totalColumnas));
 }
 
 export function validarAlcanceConEquipos(alcanceCompleto: boolean, ids: number[]): boolean {

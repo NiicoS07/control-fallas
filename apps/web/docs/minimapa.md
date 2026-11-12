@@ -13,9 +13,9 @@
 
 ## Tamaños y leyenda
 
-- `mini`: celdas objetivo de 28 px (23 px con el alias legado `compacto`); no dibuja leyenda, cada casilla tiene tooltip.
-- `medio`: celdas objetivo de 38–44 px, ancho máximo aproximado de 520 px; tamaño predeterminado.
-- `grande`: celdas objetivo de 48–56 px, ancho máximo aproximado de 760 px; se usa en la tarjeta de ubicación del detalle del ticket.
+- `mini`: celdas objetivo de 30 px (25 px con el alias legado `compacto`); no dibuja leyenda, cada casilla tiene tooltip.
+- `medio`: celdas objetivo de 48–54 px, ancho máximo aproximado de 620 px; tamaño predeterminado.
+- `grande`: celdas objetivo de 60–68 px, ancho máximo aproximado de 820 px; se usa en la tarjeta de ubicación del detalle del ticket.
 
 Los tamaños `medio` y `grande` se reducen al ancho disponible, sin scroll horizontal. La leyenda desplegable explica equipos, puestos especiales, pasillo, vacío y los tonos de información y falla. PROYECTOR se muestra con icono morado y borde punteado; DOCENTE/ESTUDIANTE, BLOQUEADO, PASILLO y VACIO tienen tratamientos e iconos discretos. Las casillas vacías no son seleccionables.
 
@@ -35,6 +35,6 @@ Los enlaces informativos usan `?equipo=ID&marca=info`; tickets enlazan `?equipos
 
 ## Controles y pantallas
 
-`SwitchSegmentado` (`src/components/ui/SwitchSegmentado.tsx`) es un radiogroup con flechas de teclado, foco visible y transición reducida. Su pastilla activa toma `--brand-primary`; el texto se elige entre blanco/negro según contraste WCAG, con razón mínima AA (4.5:1). La selección cambia con el branding institucional.
+`SwitchSegmentado` (`src/components/ui/SwitchSegmentado.tsx`) es un radiogroup con flechas de teclado, foco visible y transición reducida. Su pastilla activa toma `--brand-primary`; el texto se elige entre blanco/negro según contraste WCAG, con razón mínima AA (4.5:1). Deshabilitado, la pastilla mezcla al 50% ese primario con la superficie clara/oscura del control y vuelve a elegir texto con contraste AA; se mantiene legible y no atenúa el texto por opacidad. La selección cambia con el branding institucional.
 
 La demo interna está en `/admin/minimapa-demo` (rol ADMIN) y permite probar los tres tamaños. El detalle del ticket muestra una tarjeta propia «Ubicación y equipos afectados» debajo de «Detalles del Ticket»; el nombre y número del laboratorio provienen de su API, no de `ticket.ubicacion` heredado que podía representar un aula. La tarjeta usa el tamaño grande y se ajusta al ancho del modal del inicio.

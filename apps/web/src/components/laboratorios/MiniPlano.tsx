@@ -102,7 +102,7 @@ function EquipoCell({ slot, row, column, selected, marked, medio, grande, static
     <Monitor
       aria-hidden="true"
       className="shrink-0"
-      style={{ width: grande ? "min(20px, 50%)" : medio ? "min(16px, 50%)" : "min(12px, 55%)", height: grande ? "min(20px, 50%)" : medio ? "min(16px, 50%)" : "min(12px, 55%)" }}
+      style={{ width: grande ? "min(24px, 50%)" : medio ? "min(20px, 50%)" : "min(14px, 55%)", height: grande ? "min(24px, 50%)" : medio ? "min(20px, 50%)" : "min(14px, 55%)" }}
       strokeWidth={1.8}
     />
   );

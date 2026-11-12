@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { agruparMarcasPorFila, alternarSeleccion, calcularTamanoCeldaMiniPlano, clasesEstadoCeldaMiniPlano, consumirMarcasEntrada, derivarUbicacionEquipo, equipoActivoMiniPlano, estadoCeldaMiniPlano, etiquetaCortaEquipo, idsEquiposAfectadosTicket, invertirSeleccion, leyendaMiniPlano, parseEquipoQueryParam, parseMarcaQueryParam, parsearLayoutMiniPlano, resolverEstadoUbicacionEquipo, seleccionarTodos, tonoTicketMiniPlano, validarAlcanceConEquipos } from "../src/lib/miniplano";
 import { contrastRatio, readableTextOn } from "@control-fallas/shared";
+import { coloresSwitchDeshabilitado } from "../src/lib/switch-segmentado";
 
 const layout = [[{ type: "PASILLO" }, { type: "ESTUDIANTE", equipoId: 11 }], [{ type: "DOCENTE", equipo: { id: 22 } }]];
 test("normaliza layout y deriva fila/posición con índice humano", () => {
@@ -29,16 +30,26 @@ test("estado de ubicación considera baja, laboratorio, plano y ranura", () => {
   assert.equal(resolverEstadoUbicacionEquipo({ equipoId: 11, laboratorioId: 5, layoutJson: layout }), "ubicado");
 });
 test("tamaños mini/medio y query param equipo", () => {
-  assert.equal(calcularTamanoCeldaMiniPlano("mini", 9), 28);
-  assert.equal(calcularTamanoCeldaMiniPlano("mini", 9, true), 23);
-  assert.equal(calcularTamanoCeldaMiniPlano("medio", 9), 44);
-  assert.ok(calcularTamanoCeldaMiniPlano("medio", 20) >= 38);
-  assert.equal(calcularTamanoCeldaMiniPlano("grande", 8), 56);
-  assert.ok(calcularTamanoCeldaMiniPlano("grande", 20) >= 48);
+  assert.equal(calcularTamanoCeldaMiniPlano("mini", 9), 30);
+  assert.equal(calcularTamanoCeldaMiniPlano("mini", 9, true), 25);
+  assert.equal(calcularTamanoCeldaMiniPlano("medio", 9), 54);
+  assert.ok(calcularTamanoCeldaMiniPlano("medio", 20) >= 48);
+  assert.equal(calcularTamanoCeldaMiniPlano("grande", 8), 68);
+  assert.ok(calcularTamanoCeldaMiniPlano("grande", 20) >= 60);
   assert.equal(parseEquipoQueryParam("593"), 593);
   assert.equal(parseEquipoQueryParam(null), null);
   assert.equal(parseEquipoQueryParam("-1"), null);
   assert.equal(parseEquipoQueryParam("abc"), null);
+});
+test("switch disabled mezcla el primario con su superficie y conserva contraste AA", () => {
+  for (const primary of ["#A31427", "#1D3A6B", "#F4C300", "#FFFFFF"]) {
+    for (const dark of [false, true]) {
+      const colors = coloresSwitchDeshabilitado(primary, dark);
+      assert.ok(colors);
+      assert.ok(contrastRatio(colors.texto, colors.fondo) >= 4.5, `${primary} oscuro=${dark}: ${colors.texto} sobre ${colors.fondo}`);
+      assert.notEqual(colors.fondo, primary);
+    }
+  }
 });
 test("alcance total no exige selección y alcance parcial exige un equipo válido", () => {
   assert.equal(validarAlcanceConEquipos(true, []), true);
