@@ -17,6 +17,7 @@ import {
   Users,
   IdCard,
   LayoutGrid,
+  Home,
   ScrollText,
   Search,
   Wrench,
@@ -31,13 +32,20 @@ import {
 } from "lucide-react";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useBranding } from "@/contexts/BrandingContext";
+import {
+  enlacesVisiblesPorRol,
+  puedeVerAccesoNav,
+  requiereDesplegable,
+  rutaMasEspecifica,
+  type AccesoNav,
+} from "./nav-match";
 
 /**
  * Estructura del menú, compartida por la barra de escritorio y el panel móvil.
- * Cinco entradas para el administrador (cuatro para soporte, que no ve
- * Administración). «Inicio» no es una entrada: el logo ya lleva a /inicio.
+ * Seis entradas para el administrador (cinco para soporte, que no ve
+ * Administración). El logo y «Inicio» llevan al dashboard /inicio.
  */
-type NavEnlace = { href: string; label: string; icon: LucideIcon; soloAdmin?: boolean };
+type NavEnlace = { href: string; label: string; icon: LucideIcon; soloAdmin?: boolean; acceso?: AccesoNav };
 type NavSeccion = { titulo?: string; enlaces: NavEnlace[] };
 type NavEntrada =
   | { tipo: "enlace"; id: string; label: string; href: string; icon: LucideIcon; activo: string[] }
@@ -49,10 +57,11 @@ type NavEntrada =
       activo: string[];
       /** Una columna por elemento; más de una se dibuja como panel ancho. */
       columnas: NavSeccion[][];
-      acceso: "todos" | "mantenciones" | "admin";
+      acceso: AccesoNav;
     };
 
 const NAV_ENTRADAS: NavEntrada[] = [
+  { tipo: "enlace", id: "inicio", label: "Inicio", href: "/inicio", icon: Home, activo: ["/inicio"] },
   {
     tipo: "menu",
     id: "tickets",
@@ -83,20 +92,30 @@ const NAV_ENTRADAS: NavEntrada[] = [
     id: "mantenciones",
     label: "Mantenciones",
     icon: Wrench,
-    activo: ["/mantenciones"],
+    activo: [],
     acceso: "mantenciones",
     columnas: [[
       { titulo: "Trabajo programado", enlaces: [
         { href: "/mantenciones/programadas", label: "Mantenciones programadas", icon: CalendarClock },
         { href: "/mantenciones/programadas/nueva", label: "Nueva mantención programada", icon: CalendarPlus, soloAdmin: true },
       ] },
-      { titulo: "Historial", enlaces: [
+      { titulo: "Registro", enlaces: [
         { href: "/mantenciones/nueva", label: "Registrar trabajo realizado", icon: Wrench },
-        { href: "/mantenciones", label: "Panel de mantenciones", icon: BarChart3 },
       ] },
     ]],
   },
-  { tipo: "enlace", id: "estadisticas", label: "Estadísticas", href: "/estadisticas", icon: BarChart3, activo: ["/estadisticas"] },
+  {
+    tipo: "menu",
+    id: "estadisticas",
+    label: "Estadísticas",
+    icon: BarChart3,
+    activo: [],
+    acceso: "todos",
+    columnas: [[{ enlaces: [
+      { href: "/estadisticas", label: "Resumen general", icon: BarChart3 },
+      { href: "/mantenciones", label: "Mantenciones", icon: Wrench, acceso: "mantenciones" },
+    ] }]],
+  },
   {
     tipo: "menu",
     id: "administracion",
@@ -134,11 +153,6 @@ const NAV_ENTRADAS: NavEntrada[] = [
   },
 ];
 
-/** ¿`pathname` está en `base` (igual o debajo)? Evita que «/historial» marque «/historial-equipos». */
-function enRuta(pathname: string | null | undefined, base: string): boolean {
-  return pathname === base || Boolean(pathname?.startsWith(base + "/"));
-}
-
 export default function Navbar() {
   const { data: session, status } = useSession();
   const pathname = usePathname();
@@ -162,19 +176,23 @@ export default function Navbar() {
   // «Administración» aparecían de golpe y desplazaban la barra. Mientras carga
   // el menú conserva su lugar pero no se ve.
   const cargandoSesion = status === "loading";
-  const rol = (session?.user as any)?.rol as string | undefined;
-  const esAdmin = rol === "ADMIN";
-  // Mantenciones es para soporte y administración; una credencial docente no
-  // llega a esta navbar, así que basta con excluir otros roles.
-  const puedeVerMantenciones = Boolean(session?.user) && (esAdmin || rol === "SOPORTE_TECNICO");
-  const entradasVisibles = NAV_ENTRADAS.filter((e) => {
-    if (e.tipo === "enlace") return true;
-    if (e.acceso === "admin") return esAdmin;
-    if (e.acceso === "mantenciones") return puedeVerMantenciones;
-    return true;
-  });
-  const entradaActiva = (e: NavEntrada) => e.activo.some((base) => enRuta(pathname, base));
-  const enlacesVisibles = (seccion: NavSeccion) => seccion.enlaces.filter((l) => !l.soloAdmin || esAdmin);
+  const rol = (session?.user as { rol?: string } | undefined)?.rol;
+  const entradasVisibles = NAV_ENTRADAS.filter((e) => e.tipo === "enlace" || puedeVerAccesoNav(e.acceso, rol));
+  const rutasDeEntrada = (e: NavEntrada) => e.tipo === "menu"
+    ? [...e.activo, ...e.columnas.flat(2).flatMap((seccion) => enlacesVisiblesPorRol(seccion.enlaces, rol).map((l) => l.href))]
+    : [...e.activo, e.href];
+  const todasLasRutas = entradasVisibles.flatMap(rutasDeEntrada);
+  const rutaActiva = rutaMasEspecifica(pathname, todasLasRutas);
+  const entradaActiva = (e: NavEntrada) => rutasDeEntrada(e).includes(rutaActiva ?? "");
+  const enlaceActivo = (enlaces: NavEnlace[], href: string) =>
+    rutaMasEspecifica(pathname, enlaces.map((l) => l.href)) === href;
+  const enlacesVisibles = (seccion: NavSeccion) => enlacesVisiblesPorRol(seccion.enlaces, rol);
+  const enlacesDeMenu = (entrada: Extract<NavEntrada, { tipo: "menu" }>) =>
+    entrada.columnas.flat(2).flatMap((seccion) =>
+      cargandoSesion && entrada.id === "estadisticas"
+        ? enlacesVisiblesPorRol(seccion.enlaces, "ADMIN")
+        : enlacesVisiblesPorRol(seccion.enlaces, rol)
+    );
 
   return (
     <>
@@ -301,7 +319,7 @@ export default function Navbar() {
             className="items-center justify-between hidden w-full md:flex md:w-auto md:order-1"
             id="navbar-sticky"
           >
-            <ul className={`flex flex-col p-4 md:p-0 mt-4 font-medium border border-[var(--brand-accent)] rounded-lg bg-[var(--brand-accent)] md:space-x-6 rtl:space-x-reverse md:flex-row md:mt-0 md:border-0 md:bg-transparent ${cargandoSesion ? "invisible" : ""}`}>
+            <ul className={`flex flex-col p-4 md:p-0 mt-4 font-medium border border-[var(--brand-accent)] rounded-lg bg-[var(--brand-accent)] md:space-x-3 lg:space-x-5 rtl:space-x-reverse md:flex-row md:mt-0 md:border-0 md:bg-transparent ${cargandoSesion ? "invisible" : ""}`}>
               {entradasVisibles.map((entrada) => {
                 const Icono = entrada.icon;
                 const activa = entradaActiva(entrada);
@@ -317,6 +335,18 @@ export default function Navbar() {
                     </li>
                   );
                 }
+                const enlacesMenu = enlacesDeMenu(entrada);
+                if (!requiereDesplegable(enlacesMenu.length)) {
+                  const destino = enlacesMenu[0];
+                  return destino ? (
+                    <li key={entrada.id}>
+                      <a href={destino.href} className={`${claseBase} ${entrada.id === "estadisticas" ? "min-w-[9rem]" : ""} ${activa ? "font-semibold" : ""}`}>
+                        <Icono className="w-4 h-4" />
+                        {entrada.label}
+                      </a>
+                    </li>
+                  ) : null;
+                }
                 const ancho = entrada.columnas.length > 1;
                 return (
                   <li key={entrada.id} className="relative">
@@ -324,7 +354,7 @@ export default function Navbar() {
                       id={`dropdown-${entrada.id}`}
                       data-dropdown-toggle={`dropdownMenu-${entrada.id}`}
                       data-dropdown-placement={entrada.acceso === "admin" ? "bottom-end" : "bottom-start"}
-                      className={`${claseBase} justify-between w-full ${activa ? "font-semibold" : ""}`}
+                      className={`${claseBase} justify-between w-full ${entrada.id === "estadisticas" ? "min-w-[9rem]" : ""} ${activa ? "font-semibold" : ""}`}
                       type="button"
                     >
                       <Icono className="w-4 h-4" />
@@ -358,7 +388,7 @@ export default function Navbar() {
                                           <a
                                             href={enlace.href}
                                             className={`flex items-center gap-2 rounded-lg px-4 py-2.5 hover:bg-gray-100 dark:hover:bg-zinc-600 transition-colors ${
-                                              enRuta(pathname, enlace.href) ? "font-semibold" : ""
+                                              enlaceActivo(entrada.columnas.flat(2).flatMap((s) => enlacesVisibles(s)), enlace.href) ? "font-semibold" : ""
                                             }`}
                                           >
                                             <IconoEnlace className="w-4 h-4" />
@@ -429,6 +459,23 @@ export default function Navbar() {
                   </li>
                 );
               }
+              const enlacesMenu = enlacesDeMenu(entrada);
+              if (!requiereDesplegable(enlacesMenu.length)) {
+                const destino = enlacesMenu[0];
+                return destino ? (
+                  <li key={entrada.id}>
+                    <a
+                      href={destino.href}
+                      className={`flex items-center gap-2 py-2.5 px-3 rounded-lg transition-colors ${
+                        activa ? "bg-[var(--theme-navbar-active)]/90" : "hover:bg-[var(--brand-accent)]/80"
+                      }`}
+                    >
+                      <Icono className="w-4 h-4" />
+                      {entrada.label}
+                    </a>
+                  </li>
+                ) : null;
+              }
               return (
                 <li key={entrada.id}>
                   <button
@@ -469,7 +516,7 @@ export default function Navbar() {
                                   <a
                                     href={enlace.href}
                                     className={`flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors ${
-                                      enRuta(pathname, enlace.href) ? "font-semibold" : ""
+                                      enlaceActivo(entrada.columnas.flat(2).flatMap((s) => enlacesVisibles(s)), enlace.href) ? "font-semibold" : ""
                                     }`}
                                   >
                                     <IconoEnlace className="w-4 h-4" />
