@@ -21,7 +21,7 @@ export function Boton({ cargando = false, textoCargando, children, disabled, var
   const resolvedVariant = variant ?? "default";
   return (
     <Button aria-busy={cargando || undefined} disabled={disabled || cargando} variant={resolvedVariant} {...props} className={`${VARIANTES[resolvedVariant]} min-h-10 transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] focus-visible:ring-offset-2 ${props.className ?? ""}`}>
-      {cargando ? <LoaderCircle aria-hidden="true" className="h-4 w-4 animate-spin" /> : null}
+      {cargando ? <LoaderCircle aria-hidden="true" className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : null}
       {cargando && textoCargando ? textoCargando : children}
     </Button>
   );
