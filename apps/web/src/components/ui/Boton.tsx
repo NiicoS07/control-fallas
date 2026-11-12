@@ -9,7 +9,7 @@ type BotonProps = ButtonProps & {
 };
 
 const VARIANTES: Record<NonNullable<ButtonProps["variant"]>, string> = {
-  default: "bg-[var(--brand-primary)] text-white hover:bg-[var(--brand-primary)]/90 shadow-none",
+  default: "bg-[var(--brand-primary)] text-[var(--theme-button-primary-text)] hover:bg-[var(--brand-primary)]/90 shadow-none",
   destructive: "bg-red-700 text-white hover:bg-red-800 shadow-none dark:bg-red-800 dark:hover:bg-red-700",
   outline: "border-slate-300 bg-white text-slate-800 hover:bg-slate-50 shadow-none dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800",
   secondary: "btn-secondary shadow-none",
