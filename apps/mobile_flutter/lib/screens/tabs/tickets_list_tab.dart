@@ -9,6 +9,7 @@ import '../../models/ticket_model.dart';
 import '../../theme/app_theme.dart';
 import '../../services/api_service.dart';
 import '../../utils/message_helper.dart';
+import '../../utils/estado_presentacion.dart';
 import '../ticket_detail_screen.dart';
 import '../../widgets/animated_widgets.dart';
 import '../../widgets/tipo_reporte_badge.dart';
@@ -251,20 +252,7 @@ class _TicketsListTabState extends State<TicketsListTab> {
   }
 
   Color _getStatusColor(AppColorPalette palette, String estado) {
-    switch (estado) {
-      case 'PENDIENTE':
-        return Colors.amber.shade600; // Ámbar/amarillo - alerta, pendiente
-      case 'EN_REVISION':
-        return Colors.blue.shade600; // Azul - en revisión
-      case 'RESUELTO':
-        return Colors.green.shade600; // Verde - completado/reparado
-      case 'CERRADO':
-        return Colors.grey.shade600; // Gris - finalizado
-      case 'CANCELADO':
-        return Colors.grey.shade500; // Gris claro - cancelado
-      default:
-        return palette.mutedForeground;
-    }
+    return colorEstadoTicket(estado, palette);
   }
 
   @override
@@ -498,7 +486,7 @@ class _TicketsListTabState extends State<TicketsListTab> {
                       ),
                       const SizedBox(width: 8),
                       _buildFilterChip(
-                        label: 'En Revisión',
+                  label: 'En revisión',
                         isSelected: _selectedEstado == 'EN_REVISION',
                         onTap: () {
                           setState(() => _selectedEstado = 'EN_REVISION');
@@ -756,12 +744,21 @@ class _TicketsListTabState extends State<TicketsListTab> {
   }
 
   Widget _buildCardsView(List<Ticket> tickets, AppColorPalette palette, TextTheme textTheme) {
+    final groups = particionarTickets(tickets, (t) => t.estado);
+    final closed = groups.cerrados;
+    final open = groups.abiertos;
+    final showClosedGroup = _selectedEstado == null && _searchQuery.isEmpty;
     return StaggeredListView(
       padding: const EdgeInsets.all(16),
-      itemCount: tickets.length,
+      itemCount: showClosedGroup ? open.length + (closed.isEmpty ? 0 : 1 + (_closedExpanded ? closed.length : 0)) : tickets.length,
       staggerDelay: const Duration(milliseconds: 30),
       itemBuilder: (context, index) {
-        final ticket = tickets[index];
+        if (showClosedGroup && index >= open.length) {
+          if (index == open.length) return _closedHeader(closed.length);
+          final ticket = closed[index - open.length - 1];
+          return Padding(padding: const EdgeInsets.only(bottom: 12), child: _buildTicketCard(context, ticket, palette, textTheme));
+        }
+        final ticket = showClosedGroup ? open[index] : tickets[index];
         return Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: _buildTicketCard(context, ticket, palette, textTheme),
@@ -771,12 +768,21 @@ class _TicketsListTabState extends State<TicketsListTab> {
   }
 
   Widget _buildListView(List<Ticket> tickets, AppColorPalette palette, TextTheme textTheme) {
+    final groups = particionarTickets(tickets, (t) => t.estado);
+    final closed = groups.cerrados;
+    final open = groups.abiertos;
+    final showClosedGroup = _selectedEstado == null && _searchQuery.isEmpty;
     return StaggeredListView(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      itemCount: tickets.length,
+      itemCount: showClosedGroup ? open.length + (closed.isEmpty ? 0 : 1 + (_closedExpanded ? closed.length : 0)) : tickets.length,
       staggerDelay: const Duration(milliseconds: 30),
       itemBuilder: (context, index) {
-        final ticket = tickets[index];
+        if (showClosedGroup && index >= open.length) {
+          if (index == open.length) return _closedHeader(closed.length);
+          final ticket = closed[index - open.length - 1];
+          return Padding(padding: const EdgeInsets.only(bottom: 4), child: _buildTicketListItem(context, ticket, palette, textTheme));
+        }
+        final ticket = showClosedGroup ? open[index] : tickets[index];
         return Padding(
           padding: const EdgeInsets.only(bottom: 4),
           child: _buildTicketListItem(context, ticket, palette, textTheme),
@@ -784,6 +790,20 @@ class _TicketsListTabState extends State<TicketsListTab> {
       },
     );
   }
+
+  bool _closedExpanded = false;
+
+  Widget _closedHeader(int count) => Semantics(
+    button: true, expanded: _closedExpanded, label: 'Cerrados ($count)',
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: TextButton.icon(
+        onPressed: () => setState(() => _closedExpanded = !_closedExpanded),
+        icon: Icon(_closedExpanded ? Icons.expand_less : Icons.chevron_right, size: 18),
+        label: Text('Cerrados ($count)'),
+      ),
+    ),
+  );
 
   Widget _buildTicketCard(
     BuildContext context,

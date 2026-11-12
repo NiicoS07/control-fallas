@@ -10,6 +10,8 @@
 /// en vez de validar.
 library;
 
+import '../utils/estado_presentacion.dart';
+
 const List<String> resultadosValidos = [
   'PENDIENTE',
   'APLICADO',
@@ -21,16 +23,7 @@ bool esResultadoSolicitud(String? value) =>
     value != null && resultadosValidos.contains(value);
 
 String resultadoLabel(String? resultado) {
-  switch (resultado) {
-    case 'APLICADO':
-      return 'Aplicado';
-    case 'CON_FALLA':
-      return 'Con falla';
-    case 'OMITIDO':
-      return 'Omitido';
-    default:
-      return 'Pendiente';
-  }
+  return resultado == null ? 'Sin resultado' : humanizarEstado(resultado);
 }
 
 /// Espejo de `RESULTADOS_QUE_EXIGEN_DETALLE` del servidor.

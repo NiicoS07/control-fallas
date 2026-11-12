@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
+import 'estado_presentacion.dart';
 
 /// Helper functions for equipment estado colors and icons
 /// Supports the double state system (estadoOperativo + estadoTecnico)
@@ -17,7 +18,7 @@ Color getEstadoTecnicoColor(String estadoTecnico, AppColorPalette palette) {
     case 'EN_REPARACION':
       return palette.chart4; // Orange
     case 'REPARADO':
-      return palette.chart5; // Yellow/Greenish
+      return const Color(0xFF16805D); // Verde medio, distinguible de otros estados
     default:
       return palette.mutedForeground;
   }
@@ -47,18 +48,7 @@ IconData getEstadoTecnicoIcon(String estadoTecnico) {
 }
 
 String getEstadoTecnicoLabel(String estadoTecnico) {
-  switch (estadoTecnico) {
-    case 'OK':
-      return 'OK';
-    case 'FALLA_REPORTADA':
-      return 'Falla Reportada';
-    case 'EN_REPARACION':
-      return 'En Reparación';
-    case 'REPARADO':
-      return 'Reparado';
-    default:
-      return estadoTecnico;
-  }
+  return humanizarEstado(estadoTecnico);
 }
 
 // ============================================
@@ -92,16 +82,7 @@ IconData getEstadoOperativoIcon(String estadoOperativo) {
 }
 
 String getEstadoOperativoLabel(String estadoOperativo) {
-  switch (estadoOperativo) {
-    case 'ACTIVO':
-      return 'Activo';
-    case 'INACTIVO':
-      return 'Inactivo';
-    case 'DADO_BAJA':
-      return 'Dado de Baja';
-    default:
-      return estadoOperativo;
-  }
+  return humanizarEstado(estadoOperativo);
 }
 
 // ============================================

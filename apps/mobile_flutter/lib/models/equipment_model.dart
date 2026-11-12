@@ -1,3 +1,5 @@
+import '../utils/estado_presentacion.dart';
+
 class Equipment {
   final int id;
   final String tipo;
@@ -92,33 +94,11 @@ class Equipment {
     );
   }
 
-  String getEstadoOperativoDisplay() {
-    switch (estadoOperativo) {
-      case 'ACTIVO':
-        return 'Activo';
-      case 'INACTIVO':
-        return 'Inactivo';
-      case 'DADO_BAJA':
-        return 'Dado de Baja';
-      default:
-        return estadoOperativo;
-    }
-  }
+  String getEstadoOperativoDisplay() => humanizarEstado(estadoOperativo);
 
-  String getEstadoTecnicoDisplay() {
-    switch (estadoTecnico) {
-      case 'OK':
-        return 'OK';
-      case 'FALLA_REPORTADA':
-        return 'Falla Reportada';
-      case 'EN_REPARACION':
-        return 'En Reparación';
-      case 'REPARADO':
-        return 'Reparado';
-      default:
-        return estadoTecnico;
-    }
-  }
+
+  String getEstadoTecnicoDisplay() => humanizarEstado(estadoTecnico);
+
 
   // Legacy method for backward compatibility
   String getEstadoDisplay() {

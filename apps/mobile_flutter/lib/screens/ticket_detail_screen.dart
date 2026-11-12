@@ -7,6 +7,7 @@ import '../services/espacio_plano_service.dart';
 import '../services/realtime_service.dart';
 import '../models/ticket_model.dart';
 import '../theme/app_theme.dart';
+import '../utils/estado_presentacion.dart';
 import '../utils/message_helper.dart';
 import '../widgets/animated_widgets.dart';
 import '../providers/tickets_provider.dart';
@@ -282,18 +283,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
   }
 
   Color _getItemStatusColor(AppColorPalette palette, String estado) {
-    switch (estado) {
-      case 'PENDIENTE':
-        return Colors.amber.shade600; // Ámbar - pendiente
-      case 'EN_REVISION':
-        return Colors.blue.shade600; // Azul - en revisión
-      case 'REPARADO':
-        return Colors.green.shade600; // Verde - reparado
-      case 'CERRADO':
-        return Colors.grey.shade600; // Gris - cerrado
-      default:
-        return palette.mutedForeground;
-    }
+    return colorEstadoTicket(estado, palette);
   }
 
   // Recargar ticket desde el servidor
@@ -2469,7 +2459,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
                         SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'Estado: ${item.estado}',
+                            'Estado: ${humanizarEstado(item.estado)}',
                             style: TextStyle(
                               color: Colors.orange,
                               fontSize: 14,

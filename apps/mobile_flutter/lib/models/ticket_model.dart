@@ -1,3 +1,5 @@
+import '../utils/estado_presentacion.dart';
+
 class Ticket {
   final String id;
   final String titulo;
@@ -122,22 +124,8 @@ class Ticket {
     );
   }
 
-  String getEstadoDisplay() {
-    switch (estado) {
-      case 'PENDIENTE':
-        return 'Pendiente';
-      case 'EN_REVISION':
-        return 'En Revisión';
-      case 'RESUELTO':
-        return 'Resuelto';
-      case 'CERRADO':
-        return 'Cerrado';
-      case 'CANCELADO':
-        return 'Cancelado';
-      default:
-        return estado;
-    }
-  }
+  String getEstadoDisplay() => humanizarEstado(estado);
+
 
   String getPrioridadDisplay() {
     switch (prioridad) {
@@ -260,20 +248,8 @@ class TicketEquipmentItem {
     );
   }
 
-  String getEstadoDisplay() {
-    switch (estado) {
-      case 'PENDIENTE':
-        return 'Pendiente';
-      case 'EN_REVISION':
-        return 'En Reparación';
-      case 'REPARADO':
-        return 'Reparado';
-      case 'CERRADO':
-        return 'Cerrado';
-      default:
-        return estado;
-    }
-  }
+  String getEstadoDisplay() => humanizarEstado(estado);
+
 }
 
 class EquipmentInfo {

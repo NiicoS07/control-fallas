@@ -563,7 +563,7 @@ class _LabMapScreenState extends State<LabMapScreen> {
         break;
       default:
         statusColor = palette.mutedForeground;
-        statusLabel = ticket.estado;
+        statusLabel = ticket.getEstadoDisplay();
     }
 
     return InkWell(
