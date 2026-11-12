@@ -61,6 +61,9 @@ export async function apiFetch(input: RequestInfo | URL, init: RequestInit = {})
       const retrySeconds = Math.min(2, Math.max(0, Number(response.headers.get('retry-after')) || 1));
       await new Promise((resolve) => setTimeout(resolve, retrySeconds * 1000));
     } catch (error) {
+      // Una petición cancelada por cambio de filtro/desmontaje no es un fallo
+      // transitorio y no debe reintentarse con la misma señal abortada.
+      if (init.signal?.aborted) throw error;
       if (attempt === 2) throw error;
     }
   }

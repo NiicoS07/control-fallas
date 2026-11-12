@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Bar,
@@ -41,6 +41,7 @@ import {
   formatFechaHora,
 } from "@/lib/mantenciones";
 import { EditarMantencionDialog, type Registro } from "./EditarMantencionDialog";
+import { cargarOpcionesMantenciones, cargarResumenYLista } from "@/lib/mantenciones/cargas";
 
 type Resumen = {
   total: number;
@@ -111,16 +112,21 @@ export default function PanelMantencionesPage() {
   const [laboratorios, setLaboratorios] = useState<Laboratorio[]>([]);
   const [editando, setEditando] = useState<Registro | null>(null);
   const [borrando, setBorrando] = useState<Registro | null>(null);
+  const solicitudActual = useRef(0);
+  const cargarRef = useRef<() => Promise<void>>(async () => {});
+  const temporizadorRealtime = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const cargar = useCallback(async () => {
+  // Es una cadena primitiva: no cambia al re-renderizar por sesión, carga o
+  // datos, solo cuando cambia realmente un filtro.
+  const query = queryDe(filtros);
+
+  const cargar = useCallback(async (signal?: AbortSignal) => {
+    const solicitud = ++solicitudActual.current;
     setCargando(true);
     setError(null);
     try {
-      const query = queryDe(filtros);
-      const [resResumen, resLista] = await Promise.all([
-        apiFetch(`/api/mantenciones/resumen?${query}`, { cache: "no-store" }),
-        apiFetch(`/api/mantenciones?${queryDe(filtros, { pagina, limite: LIMITE })}`, { cache: "no-store" }),
-      ]);
+      const [resResumen, resLista] = await cargarResumenYLista(query, pagina, LIMITE, apiFetch, signal);
+      if (signal?.aborted || solicitud !== solicitudActual.current) return;
       if (resResumen.status === 403 || resLista.status === 403) {
         setError("No tienes permiso para ver el registro de mantenciones.");
         return;
@@ -136,26 +142,42 @@ export default function PanelMantencionesPage() {
       setRegistros(datosLista.registros ?? []);
       setTotal(datosLista.total ?? 0);
     } catch (problema) {
+      if (signal?.aborted || solicitud !== solicitudActual.current) return;
       console.error("Error al cargar el panel de mantenciones:", problema);
       setError("Ocurrió un error al cargar el panel.");
     } finally {
-      setCargando(false);
+      if (!signal?.aborted && solicitud === solicitudActual.current) setCargando(false);
     }
-  }, [filtros, pagina]);
+  }, [query, pagina]);
+
+  cargarRef.current = () => cargar();
 
   useEffect(() => {
-    void cargar();
+    const controller = new AbortController();
+    void cargar(controller.signal);
+    return () => controller.abort();
   }, [cargar]);
 
   useEffect(() => {
-    apiFetch("/api/mantenciones/categorias", { cache: "no-store" })
-      .then(async (res) => (res.ok ? await res.json() : []))
-      .then(setCategorias)
-      .catch(() => setCategorias([]));
-    apiFetch("/api/laboratorios", { cache: "no-store" })
-      .then(async (res) => (res.ok ? await res.json() : []))
-      .then(setLaboratorios)
-      .catch(() => setLaboratorios([]));
+    const controller = new AbortController();
+    void cargarOpcionesMantenciones(apiFetch, controller.signal)
+      .then(async ([categoriasRes, laboratoriosRes]) => {
+        if (controller.signal.aborted) return;
+        const [categoriasData, laboratoriosData] = await Promise.all([
+          categoriasRes.ok ? categoriasRes.json() : [],
+          laboratoriosRes.ok ? laboratoriosRes.json() : [],
+        ]);
+        if (controller.signal.aborted) return;
+        setCategorias(categoriasData);
+        setLaboratorios(laboratoriosData);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setCategorias([]);
+          setLaboratorios([]);
+        }
+      });
+    return () => controller.abort();
   }, []);
 
   // El outbox emite MaintenanceChanged a las salas de rol de soporte y admin,
@@ -163,12 +185,25 @@ export default function PanelMantencionesPage() {
   useEffect(() => {
     if (!tenantId || getRealtimeProviderName() !== "socket") return;
     const cliente = getRealtimeClient();
+    const programarCarga = () => {
+      if (temporizadorRealtime.current) clearTimeout(temporizadorRealtime.current);
+      // Un evento MaintenanceChanged invalida a la vez la lista y el resumen;
+      // agrupa ambos callbacks en una sola recarga de la vista.
+      temporizadorRealtime.current = setTimeout(() => {
+        temporizadorRealtime.current = null;
+        void cargarRef.current();
+      }, 150);
+    };
     const bajas = [
-      cliente.subscribe(queryKeys.maintenanceList(tenantId), () => void cargar()),
-      cliente.subscribe(queryKeys.maintenanceSummary(tenantId), () => void cargar()),
+      cliente.subscribe(queryKeys.maintenanceList(tenantId), programarCarga),
+      cliente.subscribe(queryKeys.maintenanceSummary(tenantId), programarCarga),
     ];
-    return () => bajas.forEach((baja) => baja());
-  }, [cargar, tenantId]);
+    return () => {
+      bajas.forEach((baja) => baja());
+      if (temporizadorRealtime.current) clearTimeout(temporizadorRealtime.current);
+      temporizadorRealtime.current = null;
+    };
+  }, [tenantId]);
 
   const totalPaginas = Math.max(1, Math.ceil(total / LIMITE));
   const hayFiltrosExtra = Boolean(filtros.laboratorioId || filtros.categoriaId || filtros.clase);
