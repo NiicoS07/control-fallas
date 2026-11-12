@@ -32,7 +32,7 @@ import { useSession } from "next-auth/react";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import TicketDetalleModal from "@/components/tickets/TicketDetalleModal";
 import { formatearFechaHoraOGuion } from "@/lib/fechas";
-import { agruparMarcasPorFila, consumirMarcasEntrada, parsearLayoutMiniPlano } from "@/lib/miniplano";
+import { agruparMarcasPorFila, consumirMarcasEntrada, parsearLayoutMiniPlano, type TonoMiniPlano } from "@/lib/miniplano";
 
 type SlotType = "ESTUDIANTE" | "DOCENTE" | "PROYECTOR" | "PASILLO" | "BLOQUEADO" | "VACIO";
 type EstadoOperativo = "ACTIVO" | "INACTIVO" | "DADO_BAJA";
@@ -198,7 +198,8 @@ export default function LaboratorioViewPage() {
     slot?: Slot;
   } | null>(null);
   const [equiposMarcados, setEquiposMarcados] = useState<number[]>([]);
-  const marcasLlegadaRef = useRef<number[] | null>(null);
+  const marcasLlegadaRef = useRef<{ ids: number[]; marca: "falla" | "info" } | null>(null);
+  const [marcaIntencion, setMarcaIntencion] = useState<"falla" | "info">("info");
   const pulsoTimerRef = useRef<number | null>(null);
   const [pulsoEntrada, setPulsoEntrada] = useState(false);
   const [equipoMarcadoNoEncontrado, setEquipoMarcadoNoEncontrado] = useState(false);
@@ -211,10 +212,11 @@ export default function LaboratorioViewPage() {
   const esAdmin = (session?.user as { rol?: string } | undefined)?.rol === "ADMIN";
   const [pdfStatus, setPdfStatus] = useState<{ type: "success" | "error" | "info" | ""; message: string }>({ type: "", message: "" });
 
-  function activarPulsoMarcas(ids: number[]) {
+  function activarPulsoMarcas(ids: number[], marca: "falla" | "info") {
     if (pulsoTimerRef.current !== null) window.clearTimeout(pulsoTimerRef.current);
     pulsoTimerRef.current = null;
     setPulsoEntrada(true);
+    setMarcaIntencion(marca);
     if (ids.length > 6) {
       pulsoTimerRef.current = window.setTimeout(() => setPulsoEntrada(false), 4_000);
     }
@@ -241,15 +243,15 @@ export default function LaboratorioViewPage() {
   useEffect(() => {
     if (marcasLlegadaRef.current === null) {
       marcasLlegadaRef.current = consumirMarcasEntrada(window.location.href, window.history);
-      if (!marcasLlegadaRef.current.length) return;
-      setEquiposMarcados(marcasLlegadaRef.current);
-      activarPulsoMarcas(marcasLlegadaRef.current);
-    } else if (queryKey && (searchParams.has("equipo") || searchParams.has("equipos"))) {
+      if (!marcasLlegadaRef.current.ids.length) return;
+      setEquiposMarcados(marcasLlegadaRef.current.ids);
+      activarPulsoMarcas(marcasLlegadaRef.current.ids, marcasLlegadaRef.current.marca);
+    } else if (queryKey && (searchParams.has("equipo") || searchParams.has("equipos") || searchParams.has("marca"))) {
       const nuevas = consumirMarcasEntrada(window.location.href, window.history);
-      if (nuevas.length) {
+      if (nuevas.ids.length) {
         marcasLlegadaRef.current = nuevas;
-        setEquiposMarcados(nuevas);
-        activarPulsoMarcas(nuevas);
+        setEquiposMarcados(nuevas.ids);
+        activarPulsoMarcas(nuevas.ids, nuevas.marca);
       }
     }
     if (!laboratorio?.layoutJson || !equiposMarcados.length) return;
@@ -267,12 +269,24 @@ export default function LaboratorioViewPage() {
 
   function limpiarGrupoMarca(equipoId: number) {
     const grupo = agruparMarcasPorFila(laboratorio?.layoutJson, equiposMarcados).find((items) => items.includes(equipoId)) ?? [];
-    setEquiposMarcados((actuales) => actuales.filter((id) => !grupo.includes(id)));
+    const restantes = equiposMarcados.filter((id) => !grupo.includes(id));
+    setEquiposMarcados(restantes);
+    if (!restantes.length) setEquipoMarcadoNoEncontrado(false);
+  }
+
+  function claseMarcaEquipo(equipoId: number) {
+    if (!equiposMarcados.includes(equipoId)) return "";
+    const tono: TonoMiniPlano = marcaIntencion === "falla" ? "peligro" : "primario";
+    const color = tono === "peligro"
+      ? "border-red-300 bg-red-50 text-red-700 dark:border-red-400/60 dark:bg-red-500/20 dark:text-red-200"
+      : "border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-400/60 dark:bg-blue-500/20 dark:text-blue-200";
+    const pulso = pulsoEntrada ? (tono === "peligro" ? "miniplano-pulse-danger" : "miniplano-pulse-primary") : "";
+    return `miniplano-destacado ${color} ${pulso}`;
   }
 
   useEffect(() => {
     if (!equiposMarcados.length) return;
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") setEquiposMarcados([]); };
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") { setEquiposMarcados([]); setEquipoMarcadoNoEncontrado(false); } };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [equiposMarcados]);
@@ -537,7 +551,7 @@ export default function LaboratorioViewPage() {
           onFocus={() => { if (equiposMarcados.includes(equipo.id)) limpiarGrupoMarca(equipo.id); }}
           onTouchStart={() => { if (equiposMarcados.includes(equipo.id)) limpiarGrupoMarca(equipo.id); }}
           onClick={() => setSelectedEquipo({ equipo, slot })}
-          className={`${baseClasses} border rounded-xl font-semibold hover:scale-[1.04] hover:z-10 relative transition-transform duration-150 ease-out cursor-pointer ${estadoStyle.slot} ${equiposMarcados.includes(equipo.id) ? `miniplano-destacado border-red-700 bg-red-600 text-white dark:border-red-400 dark:bg-red-700 ${pulsoEntrada ? "miniplano-pulse" : ""}` : ""}`}
+          className={`${baseClasses} border rounded-xl font-semibold hover:scale-[1.04] hover:z-10 relative transition-transform duration-150 ease-out cursor-pointer ${estadoStyle.slot} ${claseMarcaEquipo(equipo.id)}`}
         >
           <TipoIcon iconName={equipo.tipo.icono} className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6" />
           {(equipo.estadoTecnico !== "OK" || equipo.estadoOperativo === "DADO_BAJA" || equipo.estadoOperativo === "INACTIVO") && (
@@ -577,7 +591,7 @@ export default function LaboratorioViewPage() {
         onFocus={() => { if (equiposMarcados.includes(equipo.id)) limpiarGrupoMarca(equipo.id); }}
         onTouchStart={() => { if (equiposMarcados.includes(equipo.id)) limpiarGrupoMarca(equipo.id); }}
         onClick={() => setSelectedEquipo({ equipo, slot })}
-        className={`${baseClasses} border rounded-xl font-semibold hover:scale-[1.04] hover:z-10 relative transition-transform duration-150 ease-out cursor-pointer ${estadoStyle.slot} ${equiposMarcados.includes(equipo.id) ? `miniplano-destacado border-red-700 bg-red-600 text-white dark:border-red-400 dark:bg-red-700 ${pulsoEntrada ? "miniplano-pulse" : ""}` : ""}`}
+        className={`${baseClasses} border rounded-xl font-semibold hover:scale-[1.04] hover:z-10 relative transition-transform duration-150 ease-out cursor-pointer ${estadoStyle.slot} ${claseMarcaEquipo(equipo.id)}`}
       >
         <TipoIcon iconName={equipo.tipo.icono} className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6" />
         {equipo.rol === "DOCENTE" && (
@@ -639,9 +653,9 @@ export default function LaboratorioViewPage() {
                 <h2 className="text-lg font-semibold">Layout del Laboratorio</h2>
                 <div className="flex items-center gap-3">
                   {equiposMarcados.length > 0 ? (
-                    <button type="button" className="text-xs text-gray-600 underline dark:text-gray-300" onClick={() => setEquiposMarcados([])}>Quitar marcas</button>
-                  ) : marcasLlegadaRef.current?.length ? (
-                    <button type="button" className="text-xs text-gray-600 underline dark:text-gray-300" onClick={() => { const ids = marcasLlegadaRef.current ?? []; setEquiposMarcados(ids); activarPulsoMarcas(ids); }}>Mostrar marcas</button>
+                    <button type="button" className="text-xs text-gray-600 underline dark:text-gray-300" onClick={() => { setEquiposMarcados([]); setEquipoMarcadoNoEncontrado(false); }}>Quitar marcas</button>
+                  ) : marcasLlegadaRef.current?.ids.length ? (
+                    <button type="button" className="text-xs text-gray-600 underline dark:text-gray-300" onClick={() => { const llegada = marcasLlegadaRef.current; if (llegada) { setEquiposMarcados(llegada.ids); activarPulsoMarcas(llegada.ids, llegada.marca); } }}>Mostrar marcas</button>
                   ) : null}
                   {esAdmin && equiposSinQr.length > 0 && (
                     <button
@@ -1041,13 +1055,16 @@ export default function LaboratorioViewPage() {
 
       {/* Estilos personalizados para scrollbar */}
       <style jsx>{`
-        @keyframes miniplano-highlight {
-          50% { outline: 4px solid rgb(220 38 38 / 35%); outline-offset: 4px; }
+        @keyframes miniplano-pulse-danger {
+          50% { outline: 3px solid rgb(239 68 68 / 20%); outline-offset: 2px; }
         }
-        .miniplano-destacado { outline: 1px solid rgb(220 38 38 / 20%); }
-        .miniplano-pulse { animation: miniplano-highlight 900ms ease-in-out infinite; }
+        @keyframes miniplano-pulse-primary {
+          50% { outline: 3px solid rgb(59 130 246 / 20%); outline-offset: 2px; }
+        }
+        .miniplano-pulse-danger { animation: miniplano-pulse-danger 900ms ease-in-out infinite; }
+        .miniplano-pulse-primary { animation: miniplano-pulse-primary 900ms ease-in-out infinite; }
         @media (prefers-reduced-motion: reduce) {
-          .miniplano-pulse { animation: none; outline: 3px solid #dc2626; }
+          .miniplano-pulse-danger, .miniplano-pulse-primary { animation: none; }
         }
         .custom-scrollbar::-webkit-scrollbar {
           width: 6px;

@@ -3,6 +3,9 @@ export interface MiniPlanoEquipo {
   codigoQR?: string | null;
   tipo?: { nombre?: string | null } | null;
   nombre?: string | null;
+  rol?: string | null;
+  estadoOperativo?: string | null;
+  estadoTecnico?: string | null;
 }
 
 export interface MiniPlanoSlot {
@@ -80,20 +83,49 @@ export function parseEquipoQueryParam(value: string | null): number | null {
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
-export function parsearMarcasEntrada(href: string): { ids: number[]; urlLimpia: string } {
+export function parsearMarcasEntrada(href: string): { ids: number[]; urlLimpia: string; marca: "falla" | "info" } {
   const url = new URL(href);
   const values = [...url.searchParams.getAll("equipos").flatMap((item) => item.split(",")), ...url.searchParams.getAll("equipo")];
   const ids = [...new Set(values.map((value) => parseEquipoQueryParam(value.trim())).filter((id): id is number => id !== null))];
+  const marca = parseMarcaQueryParam(url.searchParams.get("marca"));
   url.searchParams.delete("equipo");
   url.searchParams.delete("equipos");
-  return { ids, urlLimpia: `${url.pathname}${url.search}${url.hash}` };
+  url.searchParams.delete("marca");
+  return { ids, urlLimpia: `${url.pathname}${url.search}${url.hash}`, marca };
 }
 
-export function consumirMarcasEntrada(href: string, history: { state?: unknown; replaceState: (data: unknown, unused: string, url?: string | URL | null) => void }): number[] {
+export type TonoMiniPlano = "peligro" | "primario";
+
+export function equipoActivoMiniPlano(equipo: MiniPlanoEquipo | null | undefined): boolean {
+  return equipo?.estadoOperativo === "ACTIVO" && equipo.estadoTecnico === "OK";
+}
+
+export function tonoTicketMiniPlano(tipo: string | null | undefined): TonoMiniPlano {
+  return tipo === "FALLA" ? "peligro" : "primario";
+}
+
+export function parseMarcaQueryParam(value: string | null): "falla" | "info" {
+  return value === "falla" ? "falla" : "info";
+}
+
+export function leyendaMiniPlano(tamano: "mini" | "medio" | "grande") {
+  if (tamano === "mini") return [];
+  return [
+    { tipo: "equipo", etiqueta: "Equipo" },
+    { tipo: "proyector", etiqueta: "Proyector" },
+    { tipo: "docente", etiqueta: "Puesto docente" },
+    { tipo: "pasillo", etiqueta: "Pasillo" },
+    { tipo: "vacio", etiqueta: "Vacío" },
+    { tipo: "seleccion", etiqueta: "Selección / información" },
+    { tipo: "falla", etiqueta: "Falla" },
+  ] as const;
+}
+
+export function consumirMarcasEntrada(href: string, history: { state?: unknown; replaceState: (data: unknown, unused: string, url?: string | URL | null) => void }): { ids: number[]; marca: "falla" | "info" } {
   const parsed = parsearMarcasEntrada(href);
   const url = new URL(href);
-  if (url.searchParams.has("equipo") || url.searchParams.has("equipos")) history.replaceState(history.state ?? {}, "", parsed.urlLimpia);
-  return parsed.ids;
+  if (url.searchParams.has("equipo") || url.searchParams.has("equipos") || url.searchParams.has("marca")) history.replaceState(history.state ?? {}, "", parsed.urlLimpia);
+  return { ids: parsed.ids, marca: parsed.marca };
 }
 
 /** Grupos contiguos por fila: los huecos, pasillos y equipos ajenos separan las marcas. */
@@ -117,12 +149,13 @@ export function agruparMarcasPorFila(layout: unknown, ids: number[]): number[][]
 }
 
 export function calcularTamanoCeldaMiniPlano(
-  tamano: "mini" | "medio",
+  tamano: "mini" | "medio" | "grande",
   columnas: number,
   compacto = false,
 ): number {
   if (tamano === "mini" || compacto) return compacto ? 23 : 28;
   const totalColumnas = Math.max(1, columnas);
+  if (tamano === "grande") return Math.max(48, Math.min(56, (760 - (totalColumnas - 1) * 4 - 16) / totalColumnas));
   return Math.max(38, Math.min(44, (520 - (totalColumnas - 1) * 4 - 16) / totalColumnas));
 }
 

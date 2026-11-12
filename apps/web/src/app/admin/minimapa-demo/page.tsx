@@ -34,7 +34,7 @@ export default function MiniPlanoDemoPage() {
   const [laboratorios, setLaboratorios] = useState<Lab[]>([]);
   const [laboratorioId, setLaboratorioId] = useState<number>();
   const [modo, setModo] = useState<MiniPlanoModo>("ver");
-  const [tamano, setTamano] = useState<"mini" | "medio">("mini");
+  const [tamano, setTamano] = useState<"mini" | "medio" | "grande">("mini");
   const [seleccion, setSeleccion] = useState<number[]>([]);
   const [equipoMarcado, setEquipoMarcado] = useState<number>();
   const [affectedGroup, setAffectedGroup] = useState(0);
@@ -118,9 +118,10 @@ export default function MiniPlanoDemoPage() {
         </label>
         <label className="text-sm">
           Tamaño
-          <select className="ml-2 rounded-lg border bg-white px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900" value={tamano} onChange={(event) => setTamano(event.target.value as "mini" | "medio")}>
+          <select className="ml-2 rounded-lg border bg-white px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900" value={tamano} onChange={(event) => setTamano(event.target.value as "mini" | "medio" | "grande")}>
             <option value="mini">Mini</option>
             <option value="medio">Medio</option>
+            <option value="grande">Grande</option>
           </select>
         </label>
         {modo === "ver" && locatedIds.length > 0 && (

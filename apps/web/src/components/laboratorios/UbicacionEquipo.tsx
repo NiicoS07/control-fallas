@@ -56,7 +56,7 @@ export default function UbicacionEquipo({ equipo }: { equipo: EquipoUbicacion })
     layoutJson: laboratorio?.layoutJson,
   });
   const ubicacion = laboratorio ? derivarUbicacionEquipo(laboratorio.layoutJson, equipo.id) : null;
-  const linkLaboratorio = laboratorioId ? `/laboratorios/${laboratorioId}?equipo=${equipo.id}` : undefined;
+  const linkLaboratorio = laboratorioId ? `/laboratorios/${laboratorioId}?equipo=${equipo.id}&marca=info` : undefined;
 
   return (
     <section className="space-y-2 border-t border-gray-200 pt-3 dark:border-zinc-700" aria-labelledby={`ubicacion-equipo-${equipo.id}`}>

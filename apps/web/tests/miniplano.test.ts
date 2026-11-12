@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { agruparMarcasPorFila, alternarSeleccion, calcularTamanoCeldaMiniPlano, consumirMarcasEntrada, derivarUbicacionEquipo, etiquetaCortaEquipo, idsEquiposAfectadosTicket, invertirSeleccion, parseEquipoQueryParam, parsearLayoutMiniPlano, resolverEstadoUbicacionEquipo, seleccionarTodos, validarAlcanceConEquipos } from "../src/lib/miniplano";
+import { agruparMarcasPorFila, alternarSeleccion, calcularTamanoCeldaMiniPlano, consumirMarcasEntrada, derivarUbicacionEquipo, equipoActivoMiniPlano, etiquetaCortaEquipo, idsEquiposAfectadosTicket, invertirSeleccion, leyendaMiniPlano, parseEquipoQueryParam, parseMarcaQueryParam, parsearLayoutMiniPlano, resolverEstadoUbicacionEquipo, seleccionarTodos, tonoTicketMiniPlano, validarAlcanceConEquipos } from "../src/lib/miniplano";
+import { contrastRatio, readableTextOn } from "@control-fallas/shared";
 
 const layout = [[{ type: "PASILLO" }, { type: "ESTUDIANTE", equipoId: 11 }], [{ type: "DOCENTE", equipo: { id: 22 } }]];
 test("normaliza layout y deriva fila/posición con índice humano", () => {
@@ -32,6 +33,8 @@ test("tamaños mini/medio y query param equipo", () => {
   assert.equal(calcularTamanoCeldaMiniPlano("mini", 9, true), 23);
   assert.equal(calcularTamanoCeldaMiniPlano("medio", 9), 44);
   assert.ok(calcularTamanoCeldaMiniPlano("medio", 20) >= 38);
+  assert.equal(calcularTamanoCeldaMiniPlano("grande", 8), 56);
+  assert.ok(calcularTamanoCeldaMiniPlano("grande", 20) >= 48);
   assert.equal(parseEquipoQueryParam("593"), 593);
   assert.equal(parseEquipoQueryParam(null), null);
   assert.equal(parseEquipoQueryParam("-1"), null);
@@ -54,13 +57,28 @@ test("mapea IDs afectados del ticket, evita duplicados y descarta IDs inválidos
 test("consume equipo(s) de la URL y conserva filtros al reemplazarla", () => {
   let replaced = "";
   let replacementState: unknown;
-  const ids = consumirMarcasEntrada("https://example.test/laboratorios/1?filtro=pc&equipos=1,2,2&equipo=3#plano", {
+  const ids = consumirMarcasEntrada("https://example.test/laboratorios/1?filtro=pc&equipos=1,2,2&equipo=3&marca=falla#plano", {
     state: { nextRouter: true },
     replaceState: (data, _unused, url) => { replacementState = data; replaced = String(url); },
   });
-  assert.deepEqual(ids, [1, 2, 3]);
+  assert.deepEqual(ids, { ids: [1, 2, 3], marca: "falla" });
   assert.equal(replaced, "/laboratorios/1?filtro=pc#plano");
   assert.deepEqual(replacementState, { nextRouter: true });
+});
+test("marca de llegada elige tonos suaves por intención/tipo de ticket y leyenda por tamaño", () => {
+  assert.equal(parseMarcaQueryParam("falla"), "falla");
+  assert.equal(parseMarcaQueryParam(null), "info");
+  assert.equal(tonoTicketMiniPlano("FALLA"), "peligro");
+  assert.equal(tonoTicketMiniPlano("SOLICITUD"), "primario");
+  assert.equal(tonoTicketMiniPlano("MANTENCION"), "primario");
+  assert.deepEqual(leyendaMiniPlano("mini"), []);
+  assert.ok(leyendaMiniPlano("grande").some((item) => item.tipo === "proyector"));
+  assert.ok(leyendaMiniPlano("medio").some((item) => item.tipo === "falla"));
+  for (const primary of ["#1D3A6B", "#A31427", "#F4C300", "#FFFFFF"]) {
+    assert.ok(contrastRatio(readableTextOn(primary), primary) >= 4.5);
+  }
+  assert.equal(equipoActivoMiniPlano({ id: 5, estadoOperativo: "ACTIVO", estadoTecnico: "OK" }), true);
+  assert.equal(equipoActivoMiniPlano({ id: 5, estadoOperativo: "ACTIVO", estadoTecnico: "FALLA_REPORTADA" }), false);
 });
 test("agrupa equipos contiguos por fila y separa pasillos, huecos y equipos no marcados", () => {
   const groupedLayout = [[
