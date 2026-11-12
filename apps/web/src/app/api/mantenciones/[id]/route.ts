@@ -24,6 +24,7 @@ import { numericId } from '@/lib/api/ticket-command';
 import { authorize, requireTenant } from '@/lib/auth/authorize';
 import { authenticateRequest } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
+import { idsEquiposResaltados, seleccionarMantencionesRelacionadas } from '@/lib/mantenciones/detalle';
 
 /**
  * Autoriza antes de reclamar la Idempotency-Key, igual que los comandos de
@@ -40,17 +41,81 @@ async function loadForCommand(tenantId: string, id: number) {
   return current;
 }
 
-// GET /api/mantenciones/[id] - detalle del registro; panel solo para soporte/admin
+// GET /api/mantenciones/[id] - Detalle del registro; solo soporte/admin.
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   try {
     const principal = await authenticateRequest(req);
     const tenantId = requireTenant(principal);
     authorize(principal, 'SUPPORT_OR_ADMIN', { tenantId });
     const id = numericId(params.id, 'Registro ID');
-    const registro = await prisma.registroMantencion.findFirst({ where: { tenantId, id }, select: registroSelect });
+    const registro = await prisma.registroMantencion.findFirst({
+      where: { tenantId, id },
+      select: {
+        ...registroSelect,
+        equipoId: true,
+        laboratorioId: true,
+        laboratorio: {
+          select: {
+            id: true,
+            nombre: true,
+            numero: true,
+            layoutJson: true,
+            equipos: {
+              select: {
+                id: true,
+                codigoQR: true,
+                estadoOperativo: true,
+                estadoTecnico: true,
+                tipo: { select: { id: true, nombre: true, icono: true } },
+                marca: { select: { nombre: true } },
+                modelo: { select: { nombre: true } },
+              },
+            },
+          },
+        },
+        ticket: { select: { id: true, titulo: true, tipo: true, mantencionProgramada: true } },
+      },
+    });
     if (!registro) throw new ApiError(404, 'NOT_FOUND', 'Registro de mantencion no encontrado');
-    return jsonSuccess(registro);
-  } catch (error) { return jsonError(toApiError(error)); }
+    if (!registro.laboratorio) throw new ApiError(404, 'NOT_FOUND', 'El laboratorio del registro no esta disponible');
+
+    const [autor, candidatas] = await Promise.all([
+      prisma.usuario.findFirst({ where: { tenantId, id: registro.autorId }, select: { rol: true } }),
+      prisma.registroMantencion.findMany({
+        where: {
+          tenantId,
+          id: { not: registro.id },
+          ...(registro.equipoId != null
+            ? { equipoId: registro.equipoId }
+            : { laboratorioId: registro.laboratorioId }),
+        },
+        select: {
+          id: true,
+          equipoId: true,
+          laboratorioId: true,
+          clase: true,
+          fechaRealizacion: true,
+          categoria: { select: { nombre: true } },
+        },
+        orderBy: [{ fechaRealizacion: 'desc' }, { id: 'desc' }],
+        take: 5,
+      }),
+    ]);
+
+    const puedeEditar = principal.kind === 'USER' && (
+      principal.role === 'ADMIN' ||
+      (principal.role === 'SOPORTE_TECNICO' && registro.autorId === principal.id)
+    );
+    return jsonSuccess({
+      ...registro,
+      autorRol: autor?.rol ?? null,
+      puedeEditar,
+      equiposResaltados: idsEquiposResaltados(registro.equipoId, registro.laboratorio.equipos),
+      relacionadas: seleccionarMantencionesRelacionadas(registro, candidatas),
+    });
+  } catch (error) {
+    return jsonError(toApiError(error));
+  }
 }
 
 // PUT /api/mantenciones/[id] - Editar; solo el autor o un admin

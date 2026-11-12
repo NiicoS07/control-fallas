@@ -14,7 +14,7 @@ import { NextRequest } from 'next/server';
 import { issueAccessSession } from '../src/lib/auth/session';
 import { prisma } from '../src/lib/prisma';
 import { GET as listMaintenance, POST as createMaintenance } from '../src/app/api/mantenciones/route';
-import { DELETE as deleteMaintenance, PUT as updateMaintenance } from '../src/app/api/mantenciones/[id]/route';
+import { DELETE as deleteMaintenance, GET as getMaintenanceDetail, PUT as updateMaintenance } from '../src/app/api/mantenciones/[id]/route';
 import { GET as getSummary } from '../src/app/api/mantenciones/resumen/route';
 import {
   GET as listCategories,
@@ -203,7 +203,7 @@ test('maintenance.create: valida el cuerpo y rechaza referencias ajenas al tenan
 
 test('maintenance: solo el autor o un admin pueden editar y eliminar', async () => {
   const suffix = `${Date.now()}-${process.pid}-authz`;
-  const { tenant, categoria, laboratorio } = await seedTenant('authz', suffix);
+  const { tenant, categoria, laboratorio, equipo } = await seedTenant('authz', suffix);
   try {
     const autor = await createUser(tenant.id, RolUsuario.SOPORTE_TECNICO, `${suffix}-autor`);
     const otroSoporte = await prisma.usuario.create({
@@ -228,6 +228,20 @@ test('maintenance: solo el autor o un admin pueden editar y eliminar', async () 
       },
     });
     const url = `http://localhost/api/mantenciones/${registro.id}`;
+    const detalleAutor = await getMaintenanceDetail(getRequest(url, autor.token), { params: { id: String(registro.id) } });
+    assert.equal(detalleAutor.status, 200);
+    const detalleAutorData = (await detalleAutor.json()).data;
+    assert.equal(detalleAutorData.puedeEditar, true);
+    assert.equal(detalleAutorData.autorRol, RolUsuario.SOPORTE_TECNICO);
+    assert.deepEqual(detalleAutorData.equiposResaltados, [equipo.id]);
+
+    const detalleOtroSoporte = await getMaintenanceDetail(getRequest(url, otroSesion.accessToken), { params: { id: String(registro.id) } });
+    assert.equal(detalleOtroSoporte.status, 200);
+    assert.equal((await detalleOtroSoporte.json()).data.puedeEditar, false);
+
+    const detalleAdmin = await getMaintenanceDetail(getRequest(url, admin.token), { params: { id: String(registro.id) } });
+    assert.equal((await detalleAdmin.json()).data.puedeEditar, true);
+
     const edicion = {
       laboratorioId: laboratorio.id,
       categoriaId: categoria.id,
@@ -392,6 +406,16 @@ test('maintenance: la lista, los agregados y el catálogo solo ven el propio ten
         },
       ],
     });
+
+    const registroAjeno = await prisma.registroMantencion.findFirstOrThrow({
+      where: { tenantId: ajeno.tenant.id, descripcion: 'De otra institución' },
+      select: { id: true },
+    });
+    const detalleAjeno = await getMaintenanceDetail(
+      getRequest(`http://localhost/api/mantenciones/${registroAjeno.id}`, soporte.token),
+      { params: { id: String(registroAjeno.id) } },
+    );
+    assert.equal(detalleAjeno.status, 404, 'el detalle de otro tenant debe parecer inexistente');
 
     const lista = await listMaintenance(getRequest('http://localhost/api/mantenciones', soporte.token));
     assert.equal(lista.status, 200);
@@ -598,6 +622,12 @@ test('maintenance: una credencial docente no puede registrar ni listar mantencio
 
     const lista = await listMaintenance(getRequest('http://localhost/api/mantenciones', sesion.accessToken));
     assert.equal(lista.status, 403);
+
+    const detalle = await getMaintenanceDetail(
+      getRequest('http://localhost/api/mantenciones/1', sesion.accessToken),
+      { params: { id: '1' } },
+    );
+    assert.equal(detalle.status, 403);
 
     assert.equal(await prisma.registroMantencion.count({ where: { tenantId: tenant.id } }), 0);
   } finally {
