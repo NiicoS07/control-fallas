@@ -75,6 +75,8 @@ interface Ticket {
   // RF039 / RF043. Opcionales porque un ticket servido por una API anterior no
   // los trae.
   tipo?: 'FALLA' | 'MANTENCION' | 'SOLICITUD' | null;
+  laboratorioId?: number | null;
+  laboratorio?: { id?: number; nombre?: string } | null;
   prioridad?: 'BAJA' | 'MEDIA' | 'ALTA' | null;
   fechaReporte?: string;
   fechaActualizacion?: string;
@@ -915,6 +917,8 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
   const ticketsUpdatedLabel = ticketsUpdatedAt
     ? formatRelativeTime(ticketsUpdatedAt)
     : "Sin registro";
+  const ticketTypes = ["FALLA", "SOLICITUD", ...(tickets.some(ticket => ticket.tipo?.toUpperCase() === "MANTENCION") ? ["MANTENCION"] : [])];
+  const selectedTypeIndex = Math.max(0, ticketTypes.indexOf(ticketTypeFilter));
 
   const isTicketsSkeleton = loadingTickets && tickets.length === 0;
 
@@ -1320,7 +1324,11 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
                             </div>
 
                             <div className="space-y-2">
-                              <div role="tablist" aria-label="Tipo de ticket" className="flex rounded-full bg-gray-100 p-1">{(["FALLA", "SOLICITUD", ...(tickets.some(t => t.tipo === "MANTENCION") ? ["MANTENCION"] : [])] as string[]).map(type => { const count = partitionTickets(partitionTicketsByType(tickets)[type as keyof ReturnType<typeof partitionTicketsByType>]).open.length; const label = type === "FALLA" ? "Fallas" : type === "SOLICITUD" ? "Solicitudes" : "Mantención"; return <button key={type} role="tab" aria-selected={ticketTypeFilter === type} onClick={() => { setTicketTypeFilter(type); setClosedTicketsExpanded(false); }} className={`flex-1 rounded-full px-2 py-2 text-xs font-semibold transition-colors duration-150 ${ticketTypeFilter === type ? "bg-white text-red-700 shadow-sm" : "text-gray-500 hover:text-gray-800"}`}>{label} <span className="ml-1 rounded-full bg-gray-100 px-1.5 py-0.5">{count}</span></button>; })}</div>
+                              <div role="tablist" aria-label="Tipo de ticket" className="relative flex rounded-full bg-gray-100 p-1">
+                                <span aria-hidden="true" className="pointer-events-none absolute bottom-1 top-1 left-1 rounded-full shadow-sm transition-transform duration-200 ease-out motion-reduce:transition-none" style={{ width: `calc((100% - 8px) / ${ticketTypes.length})`, transform: `translateX(${selectedTypeIndex * 100}%)`, backgroundColor: 'var(--theme-button-primary-bg, var(--color-primary, #dc2626))' }} />
+                                {ticketTypes.map(type => { const count = partitionTickets(partitionTicketsByType(tickets)[type as keyof ReturnType<typeof partitionTicketsByType>]).open.length; const label = type === "FALLA" ? "Fallas" : type === "SOLICITUD" ? "Solicitudes" : "Mantención"; const active = ticketTypeFilter === type; return <button key={type} role="tab" aria-selected={active} onClick={() => { setTicketTypeFilter(type); setClosedTicketsExpanded(false); }} style={active ? { color: 'var(--theme-button-primary-text, #fff)' } : undefined} className={`relative z-10 flex-1 rounded-full px-2 py-2 text-xs font-semibold transition-colors duration-150 ${active ? "" : "text-gray-500 hover:text-gray-800"}`}>{label} <span className="ml-1 rounded-full bg-black/5 px-1.5 py-0.5">{count}</span></button>; })}
+                              </div>
+                              {partitionTickets(partitionTicketsByType(tickets)[ticketTypeFilter as keyof ReturnType<typeof partitionTicketsByType>]).open.length === 0 && partitionTickets(partitionTicketsByType(tickets)[ticketTypeFilter as keyof ReturnType<typeof partitionTicketsByType>]).closed.length === 0 && <p className="rounded-xl border border-dashed border-gray-200 px-3 py-4 text-center text-sm text-gray-500">No hay tickets en esta categoría.</p>}
                               {partitionTickets(partitionTicketsByType(tickets)[ticketTypeFilter as keyof ReturnType<typeof partitionTicketsByType>]).open.map((ticket) => {
                                 const meta = getTicketStatusMeta(ticket.estado, ticket.tipo);
                                 const tipoMeta = ticket.tipo ? TICKET_TIPO_META[ticket.tipo] : null;
@@ -1432,7 +1440,7 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
           onCancel={handleCancelTicket}
           onEdit={handleEditTicket}
           credentialId={user.id}
-          laboratorio={laboratorio}
+          credentialLaboratoryId={laboratorioIdDeSesion(user)}
           onMessageSent={handleMessageSent}
           openChat={shouldOpenChat}
           onChatOpened={() => {

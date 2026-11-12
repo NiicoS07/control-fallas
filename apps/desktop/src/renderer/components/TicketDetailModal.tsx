@@ -14,6 +14,8 @@ interface Ticket {
   // RF039. Opcional porque un ticket servido por una API anterior no lo trae
   // (se asume FALLA, como en el resto del escritorio).
   tipo?: 'FALLA' | 'MANTENCION' | 'SOLICITUD' | null;
+  laboratorioId?: number | null;
+  laboratorio?: { id?: number; nombre?: string } | null;
   fechaReporte?: string;
   fechaActualizacion?: string;
   fechaCierre?: string | null;
@@ -63,7 +65,7 @@ interface TicketDetailModalProps {
   onMessageSent?: () => void; // Callback para actualizar el ticket después de enviar mensaje
   openChat?: boolean; // Nueva prop para abrir el chat automáticamente
   onChatOpened?: () => void; // Callback para limpiar notificaciones cuando se abre el chat
-  laboratorio?: { nombre?: string; layoutJson?: unknown } | null;
+  credentialLaboratoryId?: number | null;
 }
 
 
@@ -136,10 +138,11 @@ function formatRelativeTime(input?: string | number | Date | null) {
     : `En ${years} año${yearSuffix}`;
 }
 
-function TicketDetailModal({ ticket, onClose, onCancel, onEdit, credentialId, onMessageSent, openChat = false, onChatOpened, laboratorio }: TicketDetailModalProps) {
+function TicketDetailModal({ ticket, onClose, onCancel, onEdit, credentialId, onMessageSent, openChat = false, onChatOpened, credentialLaboratoryId }: TicketDetailModalProps) {
   const [cancelling, setCancelling] = useState(false);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
+  const [ticketLaboratory, setTicketLaboratory] = useState<{ id?: number; nombre?: string; layoutJson?: unknown; equipos?: Array<{ id: number; codigoQR?: string | null; nombre?: string | null }> } | null>(null);
 
   // Estados para reabrir ticket (RF029)
   const [reopening, setReopening] = useState(false);
@@ -159,6 +162,27 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, credentialId, on
       new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
     ) : []
   }));
+
+  useEffect(() => {
+    let active = true;
+    setTicketLaboratory(null);
+    (async () => {
+      try {
+        const response = await invoke<any>('ticket.detail', { id: ticket.id });
+        const fresh = Array.isArray(response) ? response[0] : response;
+        if (active && fresh) setLocalTicket(previous => ({ ...previous, ...fresh }));
+        const ticketLabId = Number(fresh?.laboratorioId ?? fresh?.laboratorio?.id ?? ticket.laboratorioId ?? ticket.laboratorio?.id);
+        // lab.desktopDetail is scoped by the authenticated desktop credential. Never
+        // request or render a different laboratory than the credential owns.
+        if (!Number.isSafeInteger(ticketLabId) || ticketLabId <= 0 || ticketLabId !== credentialLaboratoryId) return;
+        const lab = await invoke<any>('lab.desktopDetail', { id: credentialLaboratoryId });
+        if (active && lab?.id === credentialLaboratoryId) setTicketLaboratory(lab);
+      } catch {
+        if (active) setTicketLaboratory(null);
+      }
+    })();
+    return () => { active = false; };
+  }, [ticket.id, ticket.laboratorioId, ticket.laboratorio?.id, credentialLaboratoryId]);
 
   // Estados del chat
   const [mensajeNuevo, setMensajeNuevo] = useState('');
@@ -1089,8 +1113,9 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, credentialId, on
             {/* Equipos */}
             <section className="mb-5 rounded-2xl border border-gray-200 bg-white p-4">
               <h3 className="mb-3 text-sm font-semibold text-gray-800">Ubicación y equipos afectados</h3>
-              {laboratorio?.nombre && <p className="mb-2 text-xs text-gray-500">{laboratorio.nombre}</p>}
-              <MiniPlano layoutJson={laboratorio?.layoutJson} equiposResaltados={(localTicket.itemsEquipo || []).map(item => item.equipoId)} tono={localTicket.tipo?.toUpperCase() === 'FALLA' ? 'falla' : 'info'} tamano="medio" />
+              {ticketLaboratory?.nombre && <p className="mb-2 text-xs text-gray-500">{ticketLaboratory.nombre}</p>}
+              {ticketLaboratory ? <MiniPlano laboratorio={{ ...ticketLaboratory, equipos: ticketLaboratory.equipos || [] }} modo="ver" equiposResaltados={(localTicket.itemsEquipo || []).map(item => item.equipo?.id ?? item.equipoId)} ticketTipo={localTicket.tipo} tonoResaltado={localTicket.tipo?.toUpperCase() === 'FALLA' ? 'peligro' : 'primario'} tamano="medio" /> : <p className="rounded-xl border border-dashed border-gray-200 bg-gray-50 px-3 py-4 text-sm text-gray-500">Plano no disponible para este laboratorio.</p>}
+              {(localTicket.itemsEquipo || []).length > 0 && <ul className="mt-3 flex flex-wrap gap-2" aria-label="Equipos afectados">{localTicket.itemsEquipo!.map(item => <li key={item.id} className="rounded-full border border-gray-200 bg-white px-2.5 py-1 text-xs text-gray-600">{item.equipo?.codigoQR || item.equipo?.identificador || item.equipo?.tipo?.nombre || `Equipo ${item.equipoId}`}</li>)}</ul>}
             </section>
             <div>
               <h3 className="text-sm font-semibold text-gray-700 mb-3">

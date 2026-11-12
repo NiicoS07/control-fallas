@@ -131,7 +131,13 @@ export function equipoActivoMiniPlano(equipo: MiniPlanoEquipo | null | undefined
 }
 
 export function tonoTicketMiniPlano(tipo: string | null | undefined): TonoMiniPlano {
-  return tipo === "FALLA" ? "peligro" : "primario";
+  return tipo?.toUpperCase() === "FALLA" ? "peligro" : "primario";
+}
+
+/** A ticket's type is the only source of danger red in ticket location maps. */
+export function estadoTicketCeldaMiniPlano(tipo: string | null | undefined, afectado: boolean, seleccionado = false): EstadoCeldaMiniPlano {
+  if (afectado) return tonoTicketMiniPlano(tipo) === "peligro" ? "falla" : "informacion";
+  return seleccionado ? "seleccionado" : "neutral";
 }
 
 export function parseMarcaQueryParam(value: string | null): "falla" | "info" {
