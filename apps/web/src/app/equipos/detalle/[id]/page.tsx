@@ -78,6 +78,7 @@ type Equipo = {
       id: number;
       titulo: string;
       estado: string;
+      tipo: string;
       fechaReporte: string;
     };
   }>;
@@ -461,7 +462,7 @@ export default function EquipoDetallePage() {
                             ESTADOS_TICKET[item.ticket.estado]?.color || "bg-gray-100 text-gray-800"
                           }`}
                         >
-                          {etiquetaEstado(item.ticket.estado)}
+                          {etiquetaEstado(item.ticket.estado, item.ticket.tipo)}
                         </span>
                       </div>
                       <p className="text-sm text-gray-600 dark:text-gray-400 mb-2">

@@ -309,6 +309,7 @@ export default function TableroReportes() {
               total={columna.total}
               mostradas={columna.tarjetas.length}
               recortada={columna.recortada}
+              tipoFiltro={filtros.tipo}
             >
               {columna.tarjetas.map((tarjeta) => (
                 <TarjetaTicket

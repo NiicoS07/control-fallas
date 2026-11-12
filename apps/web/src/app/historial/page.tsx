@@ -318,7 +318,7 @@ export default function HistorialPage() {
                   </div>
 
                   <span className={`px-3 py-1 rounded-full text-sm font-medium whitespace-nowrap ${getEstadoBadge(ticket.estado)}`}>
-                    {etiquetaEstado(ticket.estado)}
+                    {etiquetaEstado(ticket.estado, ticket.tipo)}
                   </span>
                 </div>
               </Link>

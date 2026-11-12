@@ -9,24 +9,29 @@ export default function ColumnaTablero({
   total,
   mostradas,
   recortada,
+  tipoFiltro,
   children,
 }: {
   estado: EstadoTablero;
   total: number;
   mostradas: number;
   recortada: boolean;
+  tipoFiltro?: string;
   children: React.ReactNode;
 }) {
   const terminal = ESTADOS_TERMINALES.includes(estado);
+  const tituloEstado = estado === "REPARADO" && tipoFiltro === "SOLICITUD"
+    ? "Completado"
+    : ESTADO_LABEL[estado];
 
   return (
     <section
-      aria-label={`${ESTADO_LABEL[estado]} (${total})`}
+      aria-label={`${tituloEstado} (${total})`}
       className="flex min-w-[15rem] flex-1 flex-col rounded-xl border border-gray-200/70 bg-gray-50/80 dark:border-zinc-700/50 dark:bg-zinc-900/50"
     >
       <header className="flex items-baseline justify-between gap-2 px-3 pt-3 pb-2">
         <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-200">
-          {ESTADO_LABEL[estado]}
+          {tituloEstado}
         </h2>
         <span className="rounded-full bg-gray-200/70 px-2 py-0.5 text-xs font-medium text-gray-600 dark:bg-zinc-700/60 dark:text-gray-300">
           {total}

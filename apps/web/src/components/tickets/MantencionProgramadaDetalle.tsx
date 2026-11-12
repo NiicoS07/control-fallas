@@ -114,7 +114,7 @@ export default function MantencionProgramadaDetalle({
       <header className="space-y-3 rounded-xl border border-gray-200 bg-white p-5 dark:border-zinc-700 dark:bg-zinc-800">
         <p className="text-sm text-gray-500">
           Mantención #{ticket.id} · {ticket.periodo} ·{" "}
-          {etiquetaEstado(ticket.estado)}
+          {etiquetaEstado(ticket.estado, ticket.tipo)}
         </p>
         <h1 className="text-2xl font-semibold">{ticket.titulo}</h1>
         <p className="whitespace-pre-wrap">{ticket.descripcion}</p>

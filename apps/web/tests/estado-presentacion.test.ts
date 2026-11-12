@@ -9,6 +9,13 @@ test("muestra etiquetas claras y degrada estados desconocidos", () => {
   assert.match(colorEstado("NUEVO_ESTADO"), /gray/);
 });
 
+test("presenta REPARADO como Completado solo para solicitudes", () => {
+  assert.equal(etiquetaEstado("REPARADO", "SOLICITUD"), "Completado");
+  assert.equal(etiquetaEstado("reparado", "solicitud"), "Completado");
+  assert.equal(etiquetaEstado("REPARADO", "FALLA"), "Reparado");
+  assert.equal(etiquetaEstado("REPARADO"), "Reparado");
+});
+
 test("particiona estados terminales sin alterar el orden", () => {
   const grupos = partitionTickets([{ estado: "CERRADO" }, { estado: "PENDIENTE" }, { estado: "REPARADO" }, { estado: "CANCELADO" }]);
   assert.deepEqual(grupos.open.map(t => t.estado), ["PENDIENTE"]);

@@ -6,9 +6,12 @@ const ETIQUETAS: Record<string, string> = {
   INVITED: "Invitado", ACTIVE: "Activo", DISABLED: "Deshabilitado", PREPARATION: "Preparación", SUSPENDED: "Suspendido", ARCHIVED: "Archivado",
 };
 
-export function etiquetaEstado(value: string | null | undefined): string {
+export function etiquetaEstado(value: string | null | undefined, tipo?: string | null): string {
   const raw = String(value ?? "").trim();
   if (!raw) return "Desconocido";
+  if (raw.toUpperCase() === "REPARADO" && String(tipo ?? "").toUpperCase() === "SOLICITUD") {
+    return "Completado";
+  }
   if (ETIQUETAS[raw.toUpperCase()]) return ETIQUETAS[raw.toUpperCase()];
   const words = raw.toLocaleLowerCase("es-CL").replace(/[_-]+/g, " ").replace(/\s+/g, " ");
   return words.charAt(0).toLocaleUpperCase("es-CL") + words.slice(1);

@@ -3,6 +3,7 @@
 import { RefreshCw, X } from "lucide-react";
 import { PRIORIDAD_LABEL, TIPO_REPORTE_LABEL } from "@/components/ui/ClasificacionTicket";
 import { hayFiltro, type FiltrosTablero } from "@/lib/tablero/filtros";
+import SwitchSegmentado from "@/components/ui/SwitchSegmentado";
 
 /**
  * Barra de filtros del tablero. No guarda estado ni valida nada: los valores
@@ -36,29 +37,31 @@ export default function FiltrosTablero({
 
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-200/70 bg-gray-50/80 px-3 py-2.5 dark:border-zinc-700/50 dark:bg-zinc-900/50">
-      <select
-        aria-label="Filtrar por tipo de reporte"
-        value={filtros.tipo}
-        onChange={(e) => onCambiar({ tipo: e.target.value })}
-        className={control}
-      >
-        <option value="">Todo tipo</option>
-        <option value="FALLA">{TIPO_REPORTE_LABEL.FALLA}</option>
-        <option value="MANTENCION">{TIPO_REPORTE_LABEL.MANTENCION}</option>
-        <option value="SOLICITUD">{TIPO_REPORTE_LABEL.SOLICITUD}</option>
-      </select>
+      <SwitchSegmentado
+        etiqueta="Tipo de reporte"
+        valor={filtros.tipo || ""}
+        onChange={(tipo) => onCambiar({ tipo })}
+        className="w-full sm:w-auto sm:min-w-[21rem]"
+        opciones={[
+          { valor: "", etiqueta: "Todos" },
+          { valor: "FALLA", etiqueta: TIPO_REPORTE_LABEL.FALLA },
+          { valor: "MANTENCION", etiqueta: TIPO_REPORTE_LABEL.MANTENCION },
+          { valor: "SOLICITUD", etiqueta: TIPO_REPORTE_LABEL.SOLICITUD },
+        ]}
+      />
 
-      <select
-        aria-label="Filtrar por prioridad"
-        value={filtros.prioridad}
-        onChange={(e) => onCambiar({ prioridad: e.target.value })}
-        className={control}
-      >
-        <option value="">Toda prioridad</option>
-        <option value="ALTA">{PRIORIDAD_LABEL.ALTA}</option>
-        <option value="MEDIA">{PRIORIDAD_LABEL.MEDIA}</option>
-        <option value="BAJA">{PRIORIDAD_LABEL.BAJA}</option>
-      </select>
+      <SwitchSegmentado
+        etiqueta="Prioridad"
+        valor={filtros.prioridad || ""}
+        onChange={(prioridad) => onCambiar({ prioridad })}
+        className="w-full sm:w-auto sm:min-w-[18rem]"
+        opciones={[
+          { valor: "", etiqueta: "Todas" },
+          { valor: "ALTA", etiqueta: PRIORIDAD_LABEL.ALTA },
+          { valor: "MEDIA", etiqueta: PRIORIDAD_LABEL.MEDIA },
+          { valor: "BAJA", etiqueta: PRIORIDAD_LABEL.BAJA },
+        ]}
+      />
 
       <select
         aria-label="Filtrar por sala o laboratorio"

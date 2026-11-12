@@ -64,9 +64,9 @@ export default function TarjetaTicket({
           onAbrir(tarjeta.id);
         }
       }}
-      className={`block w-full rounded-xl border border-gray-200/80 bg-white p-3 text-left transition dark:border-zinc-700/60 dark:bg-zinc-800 ${
+      className={`block w-full rounded-xl border border-gray-200/80 bg-white p-3 text-left transition-[border-color,background-color,box-shadow] duration-150 dark:border-zinc-700/60 dark:bg-zinc-800 ${
         puedeAbrir
-          ? "cursor-pointer hover:border-[var(--brand-accent)]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] dark:hover:border-[var(--brand-accent)]/50"
+          ? "cursor-pointer hover:border-[var(--brand-accent)]/40 hover:bg-gray-50/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] dark:hover:border-[var(--brand-accent)]/50 dark:hover:bg-zinc-800/80"
           : "cursor-default opacity-70"
       }`}
     >

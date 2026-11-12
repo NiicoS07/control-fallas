@@ -155,7 +155,7 @@ export default function TicketDetalleContenido({
           <div className="flex items-center gap-2">
             {getEstadoIcon(ticket.estado)}
             <span className={`px-3 py-1 rounded-full text-sm font-medium ${getEstadoBadge(ticket.estado)}`}>
-              {etiquetaEstado(ticket.estado)}
+              {etiquetaEstado(ticket.estado, ticket.tipo)}
             </span>
           </div>
           {esSolicitud && muestraAvisoExcepciones(ticket) && (

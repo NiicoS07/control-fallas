@@ -1,5 +1,5 @@
 "use client";
-import { etiquetaEstado } from "@/lib/estados/presentacion";
+import { colorEstado, etiquetaEstado } from "@/lib/estados/presentacion";
 import { partitionTickets } from "@/lib/estados/presentacion";
 import { newUuid } from "@/lib/uuid";
 import { apiFetch } from "@/lib/api/client";
@@ -818,7 +818,7 @@ export default function LaboratorioViewPage() {
 
                         <div className="flex items-center justify-between text-xs">
                           <span className={`font-medium ${config.text}`}>
-                            {etiquetaEstado(ticket.estado)}
+                            {etiquetaEstado(ticket.estado, ticket.tipo)}
                           </span>
                           <span className="text-gray-500 dark:text-gray-400">
                             {ticket.itemsEquipo?.length || 0} equipo{ticket.itemsEquipo?.length !== 1 ? "s" : ""}
@@ -843,9 +843,23 @@ export default function LaboratorioViewPage() {
                   })}
                   {partitionTickets(tickets).closed.length > 0 && (
                     <details className="rounded-xl border border-gray-200 dark:border-zinc-700">
-                      <summary className="cursor-pointer list-none px-3 py-2 text-sm font-semibold text-gray-600 dark:text-gray-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--brand-primary)]">› Cerrados ({partitionTickets(tickets).closed.length})</summary>
+                      <summary className="cursor-pointer list-none px-3 py-2 text-sm font-semibold text-gray-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--brand-primary)] dark:text-gray-300">
+                        › Cerrados ({partitionTickets(tickets).closed.length})
+                      </summary>
                       <div className="space-y-2 border-t border-gray-200 p-2 dark:border-zinc-700">
-                        {partitionTickets(tickets).closed.map(ticket => <button key={ticket.id} type="button" onClick={() => setSelectedTicket(ticket)} className="flex w-full items-center justify-between gap-2 rounded-lg border border-gray-200 bg-gray-50 p-3 text-left dark:border-zinc-700 dark:bg-zinc-900"><span className="truncate text-sm font-medium">{ticket.titulo}</span><span className="shrink-0 rounded-full bg-violet-100 px-2 py-1 text-xs text-violet-800 dark:bg-violet-950/50 dark:text-violet-200">{etiquetaEstado(ticket.estado)}</span></button>)}
+                        {partitionTickets(tickets).closed.map((ticket) => (
+                          <button
+                            key={ticket.id}
+                            type="button"
+                            onClick={() => setSelectedTicket(ticket)}
+                            className="flex w-full items-center justify-between gap-2 rounded-lg border border-gray-200 bg-gray-50 p-3 text-left dark:border-zinc-700 dark:bg-zinc-900"
+                          >
+                            <span className="truncate text-sm font-medium">{ticket.titulo}</span>
+                            <span className={`shrink-0 rounded-full border px-2 py-1 text-xs ${colorEstado(ticket.estado)}`}>
+                              {etiquetaEstado(ticket.estado, ticket.tipo)}
+                            </span>
+                          </button>
+                        ))}
                       </div>
                     </details>
                   )}

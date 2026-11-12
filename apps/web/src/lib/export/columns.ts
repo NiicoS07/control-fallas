@@ -187,7 +187,7 @@ function prioridadLegible(prioridad: string | null | undefined): string {
 export const COLUMNAS_TICKETS = [
   { key: 'id', header: 'ID Ticket', width: 10, value: (t) => t.id },
   { key: 'titulo', header: 'Título', width: 30, value: (t) => t.titulo ?? '' },
-  { key: 'estado', header: 'Estado', width: 15, value: (t) => t.estado ? etiquetaEstado(t.estado) : '' },
+  { key: 'estado', header: 'Estado', width: 15, value: (t) => t.estado ? etiquetaEstado(t.estado, t.tipo) : '' },
   { key: 'tipo', header: 'Tipo', width: 14, value: (t) => tipoLegible(t.tipo) },
   { key: 'prioridad', header: 'Prioridad', width: 12, value: (t) => prioridadLegible(t.prioridad) },
   { key: 'descripcion', header: 'Descripción', width: 40, value: (t) => t.descripcion || 'Sin descripción' },
