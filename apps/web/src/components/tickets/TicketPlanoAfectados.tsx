@@ -57,7 +57,7 @@ export default function TicketPlanoAfectados({
   }, [laboratorioId]);
 
   const linkLaboratorio = laboratorioId
-    ? `/laboratorios/${laboratorioId}${idsAfectados.length === 1 ? `?equipo=${idsAfectados[0]}` : ""}`
+    ? `/laboratorios/${laboratorioId}${idsAfectados.length ? `?equipos=${idsAfectados.join(",")}` : ""}`
     : undefined;
   const hayPlano = parsearLayoutMiniPlano(laboratorio?.layoutJson).some((row) => row.length > 0);
 
@@ -78,12 +78,15 @@ export default function TicketPlanoAfectados({
         </div>
       </div>
 
+      <div className="grid min-w-0 gap-4 md:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] md:items-start">
+      <div className="min-w-0">
       {laboratorio && hayPlano && idsAfectados.length > 0 && (
         <MiniPlano
           laboratorio={{ ...laboratorio, equipos: equiposMapa }}
           modo="ver"
           equiposResaltados={idsAfectados}
           tamano="medio"
+          tonoResaltado="peligro"
           etiquetaAccesible={`Plano de ${laboratorio.nombre} con ${idsAfectados.length} equipos afectados resaltados`}
           onEquipoClick={(equipoId) => router.push(`/equipos/detalle/${equipoId}`)}
         />
@@ -94,7 +97,7 @@ export default function TicketPlanoAfectados({
         <p className="text-xs text-gray-500 dark:text-gray-400">No se pudo cargar el plano; puedes consultar los equipos en la lista.</p>
       )}
       {!laboratorioId && <p className="text-xs text-gray-500 dark:text-gray-400">El ticket no tiene un laboratorio asociado.</p>}
-
+      </div>
       <div className="space-y-2">
         <p className="text-sm font-medium text-gray-700 dark:text-gray-300">Equipos afectados ({items.length})</p>
         {items.length ? (
@@ -115,6 +118,7 @@ export default function TicketPlanoAfectados({
             })}
           </ul>
         ) : <p className="text-sm text-gray-500 dark:text-gray-400">No hay equipos afectados registrados.</p>}
+      </div>
       </div>
 
       {linkLaboratorio && (

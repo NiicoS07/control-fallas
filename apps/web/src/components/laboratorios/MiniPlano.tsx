@@ -6,7 +6,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   alternarSeleccion,
   calcularTamanoCeldaMiniPlano,
-  etiquetaCortaEquipo,
   invertirSeleccion,
   parsearLayoutMiniPlano,
   seleccionarTodos,
@@ -34,6 +33,8 @@ export interface MiniPlanoProps {
   enlacePlano?: { href: string; etiqueta: string };
   marcaEstatica?: boolean;
   onEquipoClick?: (id: number) => void;
+  tonoResaltado?: "peligro" | "primario";
+  incluirTodos?: boolean;
 }
 
 const SLOT_LABELS: Record<string, string> = {
@@ -73,32 +74,36 @@ interface EquipoCellProps {
   column: number;
   selected: boolean;
   marked: boolean;
-  cellSize: number;
   medio: boolean;
   staticCell: boolean;
   pulse: boolean;
+  marcaPrimaria: boolean;
   onSelect: (id: number) => void;
   onMarkedInteraction: () => void;
   onArrow: (event: React.KeyboardEvent<HTMLButtonElement>, row: number, column: number) => void;
 }
 
-function EquipoCell({ slot, row, column, selected, marked, cellSize, medio, staticCell, pulse, onSelect, onMarkedInteraction, onArrow }: EquipoCellProps) {
+function EquipoCell({ slot, row, column, selected, marked, medio, staticCell, pulse, marcaPrimaria, onSelect, onMarkedInteraction, onArrow }: EquipoCellProps) {
   const id = slot.equipoId!;
   const fullLabel = getSlotLabel(slot);
   const label = `${fullLabel}${selected ? ", seleccionado" : ""}${marked ? ", equipo marcado" : ""}, fila ${row + 1}, posición ${column + 1}`;
 
   const className = `relative flex aspect-square min-w-0 flex-col items-center justify-center gap-0.5 rounded-md border bg-white text-zinc-700 transition-colors dark:bg-zinc-950 dark:text-zinc-200 ${
     selected
-      ? "border-sky-500 bg-sky-50 dark:bg-sky-950/60"
+      ? "border-sky-600 bg-sky-100 text-sky-950 dark:border-sky-400 dark:bg-sky-900 dark:text-sky-50"
       : "border-zinc-200 dark:border-zinc-700"
-  } ${marked ? `${pulse ? "miniplano-pulse" : ""} border-amber-600 ring-2 ring-amber-500` : ""} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500`;
-  const content = <>
-    <Monitor aria-hidden="true" className={medio ? "h-4 w-4" : "h-3.5 w-3.5"} strokeWidth={1.8} />
-    {medio && <span aria-hidden="true" className="max-w-full truncate text-[8px] leading-none">{etiquetaCortaEquipo(slot.equipo?.codigoQR)}</span>}
-  </>;
+  } ${marked ? `${pulse ? "miniplano-pulse" : ""} ${marcaPrimaria ? "border-sky-600 bg-sky-100 text-sky-950 dark:border-sky-400 dark:bg-sky-900 dark:text-sky-50" : "border-red-700 bg-red-600 text-white dark:border-red-400 dark:bg-red-700"}` : ""} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500`;
+  const content = (
+    <Monitor
+      aria-hidden="true"
+      className="shrink-0"
+      style={{ width: medio ? "min(28px, 72%)" : "min(20px, 72%)", height: medio ? "min(28px, 72%)" : "min(20px, 72%)" }}
+      strokeWidth={1.8}
+    />
+  );
 
   if (staticCell) {
-    return <div aria-hidden="true" title={fullLabel} className={className} style={{ width: cellSize, height: cellSize }}>{content}</div>;
+    return <div aria-hidden="true" title={fullLabel} className={className} style={{ width: "100%", minWidth: 0, aspectRatio: "1 / 1" }}>{content}</div>;
   }
   return (
     <button
@@ -112,11 +117,8 @@ function EquipoCell({ slot, row, column, selected, marked, cellSize, medio, stat
       onTouchStart={marked ? onMarkedInteraction : undefined}
       onKeyDown={(event) => onArrow(event, row, column)}
       className={className}
-      style={{ width: cellSize, height: cellSize }}
+      style={{ width: "100%", minWidth: 0, aspectRatio: "1 / 1" }}
     >
-      <span aria-hidden="true" className="sr-only">
-        {etiquetaCortaEquipo(slot.equipo?.codigoQR)}
-      </span>
       {content}
     </button>
   );
@@ -135,6 +137,8 @@ export default function MiniPlano({
   enlacePlano,
   marcaEstatica = false,
   onEquipoClick,
+  tonoResaltado = "peligro",
+  incluirTodos = false,
 }: MiniPlanoProps) {
   const grid = useMemo(() => parsearLayoutMiniPlano(laboratorio.layoutJson), [laboratorio.layoutJson]);
   const [marcaActiva, setMarcaActiva] = useState(true);
@@ -184,19 +188,19 @@ export default function MiniPlano({
             aria-hidden="true"
             title={getSlotLabel(slot)}
             className="flex aspect-square items-center justify-center rounded-md border"
-            style={{ width: cellSize, height: cellSize }}
+            style={{ width: "100%", minWidth: 0, aspectRatio: "1 / 1" }}
           >
             <span className={`h-full w-full rounded-[5px] ${getSlotStyle(slot.type)}`} />
           </div>
         );
       }
       const id = slot.equipoId;
-      const selected = modo === "varios"
+      const selected = incluirTodos || (modo === "varios"
         ? seleccion.includes(id)
         : modo === "uno"
           ? seleccion[0] === id
-          : modo === "ver" && equiposResaltados.includes(id);
-      const marked = modo === "marcar" && marcaActiva && equipoMarcado === id;
+          : modo === "ver" && equiposResaltados.includes(id));
+      const marked = (modo === "marcar" && marcaActiva && equipoMarcado === id) || (modo === "ver" && tonoResaltado === "peligro" && equiposResaltados.includes(id));
       return (
         <div key={`${y}-${x}`} ref={(element) => {
           const button = element?.querySelector("button");
@@ -209,10 +213,10 @@ export default function MiniPlano({
             column={x}
             selected={selected}
             marked={marked}
-            cellSize={cellSize}
             medio={medio}
             staticCell={Boolean(enlacePlano)}
-            pulse={!marcaEstatica}
+            pulse={!marcaEstatica && modo === "marcar"}
+            marcaPrimaria={modo === "marcar" && tonoResaltado === "primario"}
             onSelect={select}
             onMarkedInteraction={() => setMarcaActiva(false)}
             onArrow={focusArrowTarget}
@@ -255,18 +259,18 @@ export default function MiniPlano({
           </button>
         </div>
       )}
-      <div className="max-w-full overflow-x-auto">
+      <div className="mx-auto max-w-full">
         {enlacePlano ? (
-          <Link href={enlacePlano.href} aria-label={enlacePlano.etiqueta} className="mx-auto block w-fit rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500">
+          <Link href={enlacePlano.href} aria-label={enlacePlano.etiqueta} className="mx-auto block max-w-full rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500">
             <div
-              className="grid w-fit gap-1 rounded-xl border border-zinc-200 bg-zinc-50 p-2 dark:border-zinc-800 dark:bg-zinc-900"
-              style={{ gridTemplateColumns: `repeat(${columns}, ${cellSize}px)` }}
+              className="mx-auto grid max-w-full gap-1 rounded-xl border border-zinc-200 bg-zinc-50 p-2 dark:border-zinc-800 dark:bg-zinc-900"
+              style={{ width: `min(100%, ${columns * cellSize + (columns - 1) * 4 + 16}px)`, gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
             >{renderedCells}</div>
           </Link>
         ) : (
           <div
-          className="mx-auto grid w-fit gap-1 rounded-xl border border-zinc-200 bg-zinc-50 p-2 dark:border-zinc-800 dark:bg-zinc-900"
-          style={{ gridTemplateColumns: `repeat(${columns}, ${cellSize}px)` }}
+          className="mx-auto grid max-w-full gap-1 rounded-xl border border-zinc-200 bg-zinc-50 p-2 dark:border-zinc-800 dark:bg-zinc-900"
+          style={{ width: `min(100%, ${columns * cellSize + (columns - 1) * 4 + 16}px)`, gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
           >{renderedCells}</div>
         )}
       </div>

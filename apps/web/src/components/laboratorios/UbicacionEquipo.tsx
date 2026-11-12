@@ -98,6 +98,7 @@ export default function UbicacionEquipo({ equipo }: { equipo: EquipoUbicacion })
                 equiposResaltados={[equipo.id]}
                 tamano="mini"
                 marcaEstatica
+                tonoResaltado="primario"
                 etiquetaAccesible={`Plano de ${laboratorio.nombre} con ${equipo.codigoQR ?? "este equipo"} resaltado`}
                 enlacePlano={linkLaboratorio ? {
                   href: linkLaboratorio,
