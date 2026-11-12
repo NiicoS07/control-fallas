@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { agruparMarcasPorFila, alternarSeleccion, calcularTamanoCeldaMiniPlano, consumirMarcasEntrada, derivarUbicacionEquipo, equipoActivoMiniPlano, etiquetaCortaEquipo, idsEquiposAfectadosTicket, invertirSeleccion, leyendaMiniPlano, parseEquipoQueryParam, parseMarcaQueryParam, parsearLayoutMiniPlano, resolverEstadoUbicacionEquipo, seleccionarTodos, tonoTicketMiniPlano, validarAlcanceConEquipos } from "../src/lib/miniplano";
+import { agruparMarcasPorFila, alternarSeleccion, calcularTamanoCeldaMiniPlano, clasesEstadoCeldaMiniPlano, consumirMarcasEntrada, derivarUbicacionEquipo, equipoActivoMiniPlano, estadoCeldaMiniPlano, etiquetaCortaEquipo, idsEquiposAfectadosTicket, invertirSeleccion, leyendaMiniPlano, parseEquipoQueryParam, parseMarcaQueryParam, parsearLayoutMiniPlano, resolverEstadoUbicacionEquipo, seleccionarTodos, tonoTicketMiniPlano, validarAlcanceConEquipos } from "../src/lib/miniplano";
 import { contrastRatio, readableTextOn } from "@control-fallas/shared";
 
 const layout = [[{ type: "PASILLO" }, { type: "ESTUDIANTE", equipoId: 11 }], [{ type: "DOCENTE", equipo: { id: 22 } }]];
@@ -79,6 +79,17 @@ test("marca de llegada elige tonos suaves por intención/tipo de ticket y leyend
   }
   assert.equal(equipoActivoMiniPlano({ id: 5, estadoOperativo: "ACTIVO", estadoTecnico: "OK" }), true);
   assert.equal(equipoActivoMiniPlano({ id: 5, estadoOperativo: "ACTIVO", estadoTecnico: "FALLA_REPORTADA" }), false);
+});
+test("las celdas seleccionadas resuelven el azul y prevalecen a los estilos neutros o activos", () => {
+  const selected = estadoCeldaMiniPlano({ selected: true, activo: true });
+  const selectedClasses = clasesEstadoCeldaMiniPlano(selected);
+  assert.equal(selected, "seleccionado");
+  assert.match(selectedClasses, /!bg-blue-50/);
+  assert.match(selectedClasses, /!border-blue-300/);
+  assert.match(selectedClasses, /!text-blue-700/);
+  assert.equal(estadoCeldaMiniPlano({ selected: true, marked: true, marcaPrimaria: false }), "falla");
+  assert.equal(estadoCeldaMiniPlano({ selected: false, activo: true }), "activo");
+  assert.equal(estadoCeldaMiniPlano({}), "neutral");
 });
 test("agrupa equipos contiguos por fila y separa pasillos, huecos y equipos no marcados", () => {
   const groupedLayout = [[

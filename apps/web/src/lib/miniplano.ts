@@ -96,6 +96,36 @@ export function parsearMarcasEntrada(href: string): { ids: number[]; urlLimpia: 
 
 export type TonoMiniPlano = "peligro" | "primario";
 
+export type EstadoCeldaMiniPlano = "neutral" | "activo" | "seleccionado" | "informacion" | "falla";
+
+/** Resuelve la apariencia de una celda en un único lugar para evitar clases
+ * de estado que se pisen por el orden de generación de Tailwind. */
+export function estadoCeldaMiniPlano(estado: {
+  selected?: boolean;
+  marked?: boolean;
+  marcaPrimaria?: boolean;
+  activo?: boolean;
+}): EstadoCeldaMiniPlano {
+  if (estado.marked) return estado.marcaPrimaria ? "informacion" : "falla";
+  if (estado.selected) return "seleccionado";
+  if (estado.activo) return "activo";
+  return "neutral";
+}
+
+export function clasesEstadoCeldaMiniPlano(estado: EstadoCeldaMiniPlano): string {
+  switch (estado) {
+    case "seleccionado":
+    case "informacion":
+      return "!border-blue-300 !bg-blue-50 !text-blue-700 dark:!border-blue-400/60 dark:!bg-blue-500/20 dark:!text-blue-200";
+    case "falla":
+      return "!border-red-300 !bg-red-50 !text-red-700 dark:!border-red-400/60 dark:!bg-red-500/20 dark:!text-red-200";
+    case "activo":
+      return "!border-green-300 !bg-green-50 !text-green-700 dark:!border-green-400/60 dark:!bg-green-500/20 dark:!text-green-200";
+    default:
+      return "!border-zinc-200 !bg-white !text-zinc-400 dark:!border-zinc-700 dark:!bg-zinc-950 dark:!text-zinc-400";
+  }
+}
+
 export function equipoActivoMiniPlano(equipo: MiniPlanoEquipo | null | undefined): boolean {
   return equipo?.estadoOperativo === "ACTIVO" && equipo.estadoTecnico === "OK";
 }
@@ -114,7 +144,7 @@ export function leyendaMiniPlano(tamano: "mini" | "medio" | "grande") {
     { tipo: "equipo", etiqueta: "Equipo" },
     { tipo: "proyector", etiqueta: "Proyector" },
     { tipo: "docente", etiqueta: "Puesto docente" },
-    { tipo: "pasillo", etiqueta: "Pasillo" },
+    { tipo: "pasillo", etiqueta: "Pasillo (casilla tenue)" },
     { tipo: "vacio", etiqueta: "Vacío" },
     { tipo: "seleccion", etiqueta: "Selección / información" },
     { tipo: "falla", etiqueta: "Falla" },

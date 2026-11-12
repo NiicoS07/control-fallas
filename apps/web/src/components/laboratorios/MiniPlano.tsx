@@ -1,12 +1,14 @@
 "use client";
 
-import { ArrowLeftRight, LockKeyhole, Monitor, Projector, UserRound } from "lucide-react";
+import { LockKeyhole, Monitor, Projector, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   alternarSeleccion,
   calcularTamanoCeldaMiniPlano,
+  clasesEstadoCeldaMiniPlano,
   equipoActivoMiniPlano,
+  estadoCeldaMiniPlano,
   invertirSeleccion,
   leyendaMiniPlano,
   parsearLayoutMiniPlano,
@@ -79,6 +81,7 @@ interface EquipoCellProps {
   selected: boolean;
   marked: boolean;
   medio: boolean;
+  grande: boolean;
   staticCell: boolean;
   pulse: boolean;
   marcaPrimaria: boolean;
@@ -88,23 +91,18 @@ interface EquipoCellProps {
   onArrow: (event: React.KeyboardEvent<HTMLButtonElement>, row: number, column: number) => void;
 }
 
-function EquipoCell({ slot, row, column, selected, marked, medio, staticCell, pulse, marcaPrimaria, activo, onSelect, onMarkedInteraction, onArrow }: EquipoCellProps) {
+function EquipoCell({ slot, row, column, selected, marked, medio, grande, staticCell, pulse, marcaPrimaria, activo, onSelect, onMarkedInteraction, onArrow }: EquipoCellProps) {
   const id = slot.equipoId!;
   const fullLabel = getSlotLabel(slot);
   const label = `${fullLabel}${selected ? ", seleccionado" : ""}${marked ? ", equipo marcado" : ""}, fila ${row + 1}, posición ${column + 1}`;
 
-  const className = `relative flex aspect-square min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg border border-zinc-200 bg-white text-zinc-700 transition-colors dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-200 ${
-    activo ? "border-green-300 bg-green-50 text-green-700 dark:border-green-400/60 dark:bg-green-500/20 dark:text-green-200" : ""
-  } ${
-    selected
-      ? "border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-400/60 dark:bg-blue-500/20 dark:text-blue-200"
-      : activo ? "" : "border-zinc-200 dark:border-zinc-700"
-  } ${marked ? `${pulse ? (marcaPrimaria ? "miniplano-pulse-primary" : "miniplano-pulse-danger") : ""} ${marcaPrimaria ? "border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-400/60 dark:bg-blue-500/20 dark:text-blue-200" : "border-red-300 bg-red-50 text-red-700 dark:border-red-400/60 dark:bg-red-500/20 dark:text-red-200"}` : ""} hover:border-zinc-300 dark:hover:border-zinc-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300/70`;
+  const estadoVisual = estadoCeldaMiniPlano({ selected, marked, marcaPrimaria, activo });
+  const className = `relative flex aspect-square min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg border border-zinc-200 bg-white text-zinc-500 transition-colors dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-400 ${clasesEstadoCeldaMiniPlano(estadoVisual)} ${marked ? (pulse ? (marcaPrimaria ? "miniplano-pulse-primary" : "miniplano-pulse-danger") : "") : ""} hover:border-zinc-300 dark:hover:border-zinc-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300/70`;
   const content = (
     <Monitor
       aria-hidden="true"
       className="shrink-0"
-      style={{ width: medio ? "min(28px, 72%)" : "min(20px, 72%)", height: medio ? "min(28px, 72%)" : "min(20px, 72%)" }}
+      style={{ width: grande ? "min(20px, 50%)" : medio ? "min(16px, 50%)" : "min(12px, 55%)", height: grande ? "min(20px, 50%)" : medio ? "min(16px, 50%)" : "min(12px, 55%)" }}
       strokeWidth={1.8}
     />
   );
@@ -113,7 +111,7 @@ function EquipoCell({ slot, row, column, selected, marked, medio, staticCell, pu
     return <div aria-hidden="true" title={fullLabel} className={className} style={{ width: "100%", minWidth: 0, aspectRatio: "1 / 1" }}>
       {content}
       {slot.type === "PROYECTOR" && <Projector aria-hidden="true" className="absolute left-0.5 top-0.5 h-3 w-3 text-violet-600 dark:text-violet-200" />}
-      {slot.type === "DOCENTE" && slot.equipo?.rol === "DOCENTE" && <UserRound aria-hidden="true" className="absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full bg-blue-500 p-0.5 text-white" />}
+      {slot.type === "DOCENTE" && slot.equipo?.rol === "DOCENTE" && <span aria-hidden="true" className="absolute right-1 top-1 h-2 w-2 rounded-full bg-blue-500" />}
     </div>;
   }
   return (
@@ -132,7 +130,7 @@ function EquipoCell({ slot, row, column, selected, marked, medio, staticCell, pu
     >
       {content}
       {slot.type === "PROYECTOR" && <Projector aria-hidden="true" className="absolute left-0.5 top-0.5 h-3 w-3 text-violet-600 dark:text-violet-200" />}
-      {slot.type === "DOCENTE" && slot.equipo?.rol === "DOCENTE" && <UserRound aria-hidden="true" className="absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full bg-blue-500 p-0.5 text-white" />}
+      {slot.type === "DOCENTE" && slot.equipo?.rol === "DOCENTE" && <span aria-hidden="true" className="absolute right-1 top-1 h-2 w-2 rounded-full bg-blue-500" />}
     </button>
   );
 }
@@ -208,7 +206,6 @@ export default function MiniPlano({
             {slot.type === "DOCENTE" && <UserRound aria-hidden="true" className="h-4 w-4 text-sky-700 dark:text-sky-200" />}
             {slot.type === "ESTUDIANTE" && <Monitor aria-hidden="true" className="h-4 w-4 text-gray-400 dark:text-gray-400" />}
             {slot.type === "BLOQUEADO" && <LockKeyhole aria-hidden="true" className="h-3.5 w-3.5 text-amber-800 dark:text-amber-200" />}
-            {slot.type === "PASILLO" && <ArrowLeftRight aria-hidden="true" className="h-3.5 w-3.5 text-zinc-500 dark:text-zinc-400" />}
           </span>
           </div>
         );
@@ -233,6 +230,7 @@ export default function MiniPlano({
             selected={selected}
             marked={marked}
             medio={medio}
+            grande={!compacto && tamano === "grande"}
             staticCell={Boolean(enlacePlano)}
             pulse={!marcaEstatica && modo === "marcar"}
             marcaPrimaria={modo === "marcar" && tonoResaltado === "primario"}
@@ -308,7 +306,7 @@ export default function MiniPlano({
                 {item.tipo === "equipo" && <Monitor aria-hidden="true" className="h-3.5 w-3.5" />}
                 {item.tipo === "proyector" && <Projector aria-hidden="true" className="h-3.5 w-3.5 text-violet-600" />}
                 {item.tipo === "docente" && <UserRound aria-hidden="true" className="h-3.5 w-3.5 text-sky-600" />}
-                {item.tipo === "pasillo" && <ArrowLeftRight aria-hidden="true" className="h-3.5 w-3.5" />}
+                {item.tipo === "pasillo" && <span aria-hidden="true" className="h-3 w-3 rounded border border-transparent bg-zinc-200/50 dark:bg-zinc-700/40" />}
                 {item.tipo === "vacio" && <span aria-hidden="true" className="h-3 w-3 rounded border border-dashed border-zinc-400" />}
                 {item.tipo === "seleccion" && <span aria-hidden="true" className="h-3 w-3 rounded border border-blue-300 bg-blue-50 dark:border-blue-400/60 dark:bg-blue-500/20" />}
                 {item.tipo === "falla" && <span aria-hidden="true" className="h-3 w-3 rounded border border-red-300 bg-red-50 dark:border-red-400/60 dark:bg-red-500/20" />}
