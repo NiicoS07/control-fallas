@@ -819,6 +819,7 @@ export default function GestionEquiposPage() {
               icono={<AlertCircle className="h-8 w-8" />}
               titulo={hayFiltrosActivos ? "No se encontraron equipos" : "No hay equipos registrados"}
               descripcion={hayFiltrosActivos ? "Prueba con otros filtros o límpialos para ver todos los equipos." : "Registra un equipo para empezar a gestionar el inventario."}
+              accion={hayFiltrosActivos ? <button className={btnSecondary} onClick={limpiarFiltros} type="button">Limpiar filtros</button> : undefined}
             />
           ) : (
             <>

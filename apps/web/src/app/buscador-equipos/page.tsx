@@ -10,6 +10,7 @@ import { EstadoError } from "@/components/ui/EstadoError";
 import { EstadoVacio } from "@/components/ui/EstadoVacio";
 import { SkeletonTable } from "@/components/ui/Skeleton";
 import { Badge } from "@/components/ui/Badge";
+import { Boton } from "@/components/ui/Boton";
 
 type Equipo = {
   id: number;
@@ -206,7 +207,19 @@ export default function BuscadorEquiposPage() {
         ) : loadError ? (
           <EstadoError mensaje={loadError} onReintentar={fetchEquipos} />
         ) : equiposFiltrados.length === 0 ? (
-          <EstadoVacio icono={<AlertCircle className="h-8 w-8" />} titulo="No se encontraron equipos" descripcion="Prueba con otro código, ubicación o estado." />
+          <EstadoVacio
+            icono={<AlertCircle className="h-8 w-8" />}
+            titulo="No se encontraron equipos"
+            descripcion="Prueba con otro código, ubicación o estado."
+            accion={(
+              <Boton variant="outline" size="sm" onClick={() => {
+                setSearchTerm("");
+                setEstadoFilter("TODOS");
+              }}>
+                Limpiar filtros
+              </Boton>
+            )}
+          />
         ) : (
           <div className="space-y-4">
             {/* Vista móvil - Cards */}
