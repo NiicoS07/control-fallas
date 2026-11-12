@@ -40,7 +40,7 @@ export const registroSelect = {
   createdAt: true,
   updatedAt: true,
   categoria: { select: { id: true, nombre: true } },
-  laboratorio: { select: { id: true, nombre: true, numero: true, layoutJson: true } },
+  laboratorio: { select: { id: true, nombre: true, numero: true } },
   equipo: {
     select: {
       id: true,
