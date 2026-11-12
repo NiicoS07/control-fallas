@@ -3,6 +3,7 @@ import { etiquetaEstado } from "@/lib/estados/presentacion";
 import { apiFetch, apiJson } from "@/lib/api/client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Skeleton, SkeletonCard, SkeletonTable } from "@/components/ui/Skeleton";
@@ -964,13 +965,13 @@ export default function AsignarEquiposPage() {
             </p>
           </div>
           <div className="flex gap-2">
-            <button
-              onClick={() => router.push(`/admin/laboratorios/${labId}/layout`)}
-              className="btn-secondary inline-flex items-center gap-2 text-sm px-4 py-2 rounded-lg transition"
+            <Link
+              href={`/admin/laboratorios/${labId}/layout`}
+              className="btn-secondary inline-flex items-center gap-2 text-sm px-4 py-2 rounded-lg transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
             >
               <LayoutGrid className="w-4 h-4" />
               Editar Layout
-            </button>
+            </Link>
             <button
               onClick={() => setAutoAssignOpen(true)}
               disabled={bloqueoTickets.activo || equiposDisponibles.length === 0}
@@ -992,20 +993,20 @@ export default function AsignarEquiposPage() {
               <Trash2 className="w-4 h-4" />
               Quitar todos
             </button>
-            <button
-              onClick={() => router.push(`/laboratorios/${labId}`)}
-              className="btn-secondary inline-flex items-center gap-2 text-sm px-4 py-2 rounded-lg transition"
+            <Link
+              href={`/laboratorios/${labId}`}
+              className="btn-secondary inline-flex items-center gap-2 text-sm px-4 py-2 rounded-lg transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
             >
               <Monitor className="w-4 h-4" />
               Ver laboratorio
-            </button>
-            <button
-              onClick={() => router.push("/admin/laboratorios/gestion")}
-              className="btn-secondary inline-flex items-center gap-2 text-sm px-4 py-2 rounded-lg transition"
+            </Link>
+            <Link
+              href="/admin/laboratorios/gestion"
+              className="btn-secondary inline-flex items-center gap-2 text-sm px-4 py-2 rounded-lg transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
             >
               <ArrowLeft className="w-4 h-4" />
               Volver
-            </button>
+            </Link>
           </div>
         </div>
 

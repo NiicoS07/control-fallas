@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
   activateInstitution,
@@ -196,9 +197,9 @@ export default function InstitucionTransicionesPage() {
       )}
 
       <div className="flex justify-end">
-        <button type="button" onClick={() => router.push("/platform")} className="text-sm text-[var(--cf-gris-texto)] hover:underline">
+        <Link href="/platform" className="text-sm text-[var(--cf-gris-texto)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]">
           Volver al dashboard
-        </button>
+        </Link>
       </div>
     </div>
   );

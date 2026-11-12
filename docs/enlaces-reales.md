@@ -9,6 +9,8 @@ Inventario de navegación por interacción de usuario en `apps/web/src`. Se excl
 | `app/admin/historial-equipos/page.tsx` | Nombre/tipo de equipo | `/equipos/detalle/<id>` | Enlace real | Link accesible en celda principal. |
 | `app/admin/laboratorios/gestion/page.tsx` | Nombre de laboratorio | `/laboratorios/<id>` | Enlace real | Link en celda principal; editar sigue siendo acción. |
 | `app/platform/page.tsx` | Fila de institución | `/platform/instituciones/<id>` | Enlace real | Enlace estirado con etiqueta accesible. |
+| `app/platform/instituciones/[id]/page.tsx`, `transiciones/page.tsx` | Volver al dashboard | `/platform` | Enlace real | Botones convertidos a enlaces. |
+| `app/admin/laboratorios/[id]/equipos/page.tsx` | Editar layout, ver laboratorio, volver | Rutas de laboratorio/admin | Enlace real | Botones de navegación convertidos a `Link`; acciones de selección siguen siendo botones. |
 | `app/admin/laboratorios/page.tsx` | Botón “Crear piso de laboratorios” | `/admin/pisos` | Enlace real | Se sustituyó la navegación imperativa. |
 | `app/inicio/components/MapaPisos.tsx` | Acciones vacías de layout/asignación | `/admin/pisos/<id>/layout`, `/admin/laboratorios` | Enlace real | Se sustituyeron botones de navegación por enlaces. |
 | `app/admin/usuarios/page.tsx` | Fila de usuario | Modal de detalles | Modal | Se conserva: no hay ruta de detalle/edición de usuario equivalente verificada. |
@@ -20,7 +22,6 @@ Inventario de navegación por interacción de usuario en `apps/web/src`. Se excl
 | `components/tickets/TicketPlanoAfectados.tsx` | Equipo seleccionado | `/equipos/detalle/<id>` | `router.push` | Pendiente: el clic actual es parte de selección del plano; requiere patrón enlace más selección. |
 | `app/admin/laboratorios/[id]/equipos/page.tsx` | Navegación entre equipos/layout/lab | Rutas admin/laboratorio | Botones con `router.push` | Pendiente de revisión por el flujo de edición del layout y los modales de selección. |
 | `app/admin/laboratorios/[id]/layout/page.tsx` | Atajos a equipos/gestión | Rutas admin | Botones con `router.push` | Pendiente de conversión. |
-| `app/platform/instituciones/[id]/page.tsx`, `transiciones/page.tsx` | Volver a plataforma | `/platform` | Botón con `router.push` | Pendiente de conversión a enlace. |
 | `app/admin/credenciales/page.tsx` | Laboratorio/credencial | — | Texto y acciones modales | No se halló una ruta de detalle/edición de credencial; acciones son mutaciones/modal. |
 | `app/admin/pisos/page.tsx`, `app/admin/auditoria/page.tsx` | Filas | Layout/detalle/modal | Navegación modal o imperativa | Pendiente de verificar destinos y acciones internas. |
 | `app/mantenciones/[id]/page.tsx` | Volver tras guardar/cancelar | `/mantenciones` | `router.push` | Excluido: navegación posterior a mutación/acción de flujo. |
