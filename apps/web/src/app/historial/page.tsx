@@ -1,7 +1,7 @@
 "use client";
 import { apiFetch } from "@/lib/api/client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
@@ -16,9 +16,9 @@ import { Pagination, usePagination } from "@/app/components/Pagination";
 import {
   PRIORIDAD_LABEL,
   PrioridadBadge,
-  TIPO_REPORTE_LABEL,
   TipoReporteBadge,
 } from "@/components/ui/ClasificacionTicket";
+import { etiquetaEstado } from "@/lib/estados/presentacion";
 import { formatearFechaHoraOGuion } from "@/lib/fechas";
 
 interface Ticket {
@@ -47,8 +47,9 @@ export default function HistorialPage() {
   const [filtroTipo, setFiltroTipo] = useState<string>("");
   const [filtroPrioridad, setFiltroPrioridad] = useState<string>("");
   const [busqueda, setBusqueda] = useState("");
+  const [busquedaAplicada, setBusquedaAplicada] = useState("");
 
-  async function fetchTickets() {
+  const fetchTickets = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
@@ -57,7 +58,7 @@ export default function HistorialPage() {
       if (filtroEstado) params.append("estado", filtroEstado);
       if (filtroTipo) params.append("tipo", filtroTipo);
       if (filtroPrioridad) params.append("prioridad", filtroPrioridad);
-      if (busqueda) params.append("search", busqueda);
+      if (busquedaAplicada) params.append("search", busquedaAplicada);
 
       const response = await apiFetch(`/api/tickets?${params.toString()}`, {
         cache: 'no-store'
@@ -70,7 +71,13 @@ export default function HistorialPage() {
       const data = await response.json();
 
       // Formatear datos para el frontend
-      const formattedTickets = data.map((ticket: any) => {
+      const formattedTickets = data.map((ticket: {
+        id: number; titulo: string | null; descripcion: string | null; estado: string; tipo?: string | null; prioridad?: string | null;
+        laboratorio?: { nombre: string; numero?: string | number | null } | null;
+        aula?: { nombre: string; numero?: string | number | null } | null;
+        laboratorioId: number | null; itemsEquipo: Array<{ equipo?: { tipo?: { nombre?: string | null } | null } | null; tipoFalla?: { nombre?: string | null } | null }>;
+        fechaReporte: string; reportadoPorNombre?: string | null;
+      }) => {
         // Obtener ubicación con nombre completo
         let ubicacion = 'Sin ubicación';
         if (ticket.laboratorio) {
@@ -101,21 +108,21 @@ export default function HistorialPage() {
       });
 
       setTickets(formattedTickets);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Error al cargar historial:', err);
-      setError(err.message || 'Error al cargar el historial');
+      setError(err instanceof Error ? err.message : 'Error al cargar el historial');
     } finally {
       setLoading(false);
     }
-  }
+  }, [filtroEstado, filtroTipo, filtroPrioridad, busquedaAplicada]);
 
   useEffect(() => {
     fetchTickets();
-  }, [filtroEstado, filtroTipo, filtroPrioridad]);
+  }, [fetchTickets]);
 
   const handleBuscar = (e: React.FormEvent) => {
     e.preventDefault();
-    fetchTickets();
+    setBusquedaAplicada(busqueda);
   };
 
   // Paginación usando el hook personalizado - DEBE estar antes de los returns condicionales
@@ -204,26 +211,31 @@ export default function HistorialPage() {
             >
               <option value="">Todos los estados</option>
               <option value="PENDIENTE">Pendiente</option>
-              <option value="EN_REVISION">En Revisión</option>
+              <option value="EN_REVISION">En revisión</option>
               <option value="REPARADO">Reparado</option>
               <option value="CERRADO">Cerrado</option>
               <option value="CANCELADO">Cancelado</option>
             </select>
           </div>
 
-          {/* Filtro por tipo de reporte (RF039) */}
-          <div className="relative">
-            <Filter className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
-            <select
-              value={filtroTipo}
-              onChange={(e) => setFiltroTipo(e.target.value)}
-              aria-label="Filtrar por tipo de reporte"
-              className="w-full pl-10 pr-4 py-2 border border-gray-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-zinc-900 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)]"
-            >
-              <option value="">Todos los tipos</option>
-              <option value="FALLA">{TIPO_REPORTE_LABEL.FALLA}</option>
-              <option value="MANTENCION">{TIPO_REPORTE_LABEL.MANTENCION}</option>
-            </select>
+          {/* Filtro segmentado por tipo de reporte */}
+          <div className="md:col-span-2 flex flex-wrap gap-2" role="group" aria-label="Filtrar historial por tipo">
+            {([
+              ["", "Todos"],
+              ["FALLA", "Fallas"],
+              ["SOLICITUD", "Solicitudes"],
+              ["MANTENCION", "Mantenciones"],
+            ] as const).map(([tipo, label]) => (
+              <button
+                key={tipo || "todos"}
+                type="button"
+                aria-pressed={filtroTipo === tipo}
+                onClick={() => setFiltroTipo(tipo)}
+                className={`rounded-full border px-3 py-2 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--brand-primary)] ${filtroTipo === tipo ? "border-[var(--brand-primary)] bg-[var(--brand-primary)] text-white" : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-gray-200 dark:hover:bg-zinc-700"}`}
+              >
+                {label}
+              </button>
+            ))}
           </div>
 
           {/* Filtro por prioridad (RF043) */}
@@ -307,7 +319,7 @@ export default function HistorialPage() {
                   </div>
 
                   <span className={`px-3 py-1 rounded-full text-sm font-medium whitespace-nowrap ${getEstadoBadge(ticket.estado)}`}>
-                    {ticket.estado}
+                    {etiquetaEstado(ticket.estado)}
                   </span>
                 </div>
               </div>
