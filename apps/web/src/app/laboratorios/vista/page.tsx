@@ -14,6 +14,8 @@ import {
   Settings,
   QrCode,
   X,
+  Info,
+  ArrowRight,
 } from "lucide-react";
 import { TipoIcon } from "@/components/ui/TipoIcon";
 import QRCode from "react-qr-code";
@@ -221,18 +223,30 @@ export default function VistaLaboratoriosPage() {
         : (ESTADO_STYLES[equipo.estadoTecnico] ?? ESTADO_STYLES.OK);
 
       return (
-        <button
-          onClick={() => setSelectedEquipo({ equipo, slot, labNombre: lab.nombre })}
-          className={`${baseClasses} border rounded-xl font-semibold hover:scale-[1.04] hover:z-10 relative transition-transform duration-150 ease-out cursor-pointer ${estadoStyle.slot}`}
-        >
-          <TipoIcon iconName={equipo.tipo.icono} className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6" />
-          {equipo.rol === "DOCENTE" && (
-            <User className="absolute -bottom-0.5 -right-0.5 w-4 h-4 sm:w-5 sm:h-5 bg-blue-500 text-white rounded-full p-0.5" />
-          )}
-          {(equipo.estadoTecnico === "FALLA_REPORTADA" || equipo.estadoTecnico === "EN_REPARACION" || equipo.estadoOperativo === "INACTIVO" || equipo.estadoOperativo === "DADO_BAJA") && (
-            <AlertTriangle className="absolute -top-1 -right-1 w-3 h-3 sm:w-4 sm:h-4 text-red-600 bg-white rounded-full p-0.5" />
-          )}
-        </button>
+        <div className="relative group">
+          <Link
+            href={`/laboratorios/${lab.id}?equipo=${equipo.id}&marca=info`}
+            aria-label={`Equipo ${equipo.codigoQR || equipo.id}, fila ${slot.y + 1}, posición ${slot.x + 1}`}
+            className={`${baseClasses} border rounded-xl font-semibold hover:scale-[1.04] hover:z-10 relative transition-transform duration-150 ease-out cursor-pointer ${estadoStyle.slot}`}
+          >
+            <TipoIcon iconName={equipo.tipo.icono} className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6" />
+            {equipo.rol === "DOCENTE" && (
+              <User className="absolute -bottom-0.5 -right-0.5 w-4 h-4 sm:w-5 sm:h-5 bg-blue-500 text-white rounded-full p-0.5" />
+            )}
+            {(equipo.estadoTecnico === "FALLA_REPORTADA" || equipo.estadoTecnico === "EN_REPARACION" || equipo.estadoOperativo === "INACTIVO" || equipo.estadoOperativo === "DADO_BAJA") && (
+              <AlertTriangle className="absolute -top-1 -right-1 w-3 h-3 sm:w-4 sm:h-4 text-red-600 bg-white rounded-full p-0.5" />
+            )}
+          </Link>
+          <button
+            type="button"
+            onClick={() => setSelectedEquipo({ equipo, slot, labNombre: lab.nombre })}
+            aria-label={`Ver información de equipo ${equipo.codigoQR || equipo.id}`}
+            title="Ver información del equipo"
+            className="absolute -right-1 -top-1 z-20 grid h-5 w-5 place-items-center rounded-full border border-white bg-white text-[var(--brand-primary)] shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--brand-primary)]"
+          >
+            <Info className="h-3 w-3" />
+          </button>
+        </div>
       );
     }
 
@@ -261,8 +275,10 @@ export default function VistaLaboratoriosPage() {
       : (ESTADO_STYLES[equipo.estadoTecnico] ?? ESTADO_STYLES.OK);
 
     return (
-      <button
-        onClick={() => setSelectedEquipo({ equipo, slot, labNombre: lab.nombre })}
+      <div className="relative group">
+      <Link
+        href={`/laboratorios/${lab.id}?equipo=${equipo.id}&marca=info`}
+        aria-label={`Equipo ${equipo.codigoQR || equipo.id}, fila ${slot.y + 1}, posición ${slot.x + 1}`}
         className={`${baseClasses} border rounded-xl font-semibold hover:scale-[1.04] hover:z-10 relative transition-transform duration-150 ease-out cursor-pointer ${estadoStyle.slot}`}
       >
         <TipoIcon iconName={equipo.tipo.icono} className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6" />
@@ -272,7 +288,15 @@ export default function VistaLaboratoriosPage() {
         {(equipo.estadoTecnico === "FALLA_REPORTADA" || equipo.estadoTecnico === "EN_REPARACION" || equipo.estadoOperativo === "INACTIVO" || equipo.estadoOperativo === "DADO_BAJA") && (
           <AlertTriangle className="absolute -top-1 -right-1 w-3 h-3 sm:w-4 sm:h-4 text-red-600 bg-white rounded-full p-0.5" />
         )}
-      </button>
+      </Link>
+      <button
+        type="button"
+        onClick={() => setSelectedEquipo({ equipo, slot, labNombre: lab.nombre })}
+        aria-label={`Ver información de equipo ${equipo.codigoQR || equipo.id}`}
+        title="Ver información del equipo"
+        className="absolute -right-1 -top-1 z-20 grid h-5 w-5 place-items-center rounded-full border border-white bg-white text-[var(--brand-primary)] shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--brand-primary)]"
+      ><Info className="h-3 w-3" /></button>
+      </div>
     );
   }
 
@@ -330,18 +354,20 @@ export default function VistaLaboratoriosPage() {
         </div>
 
         {/* Estadísticas y botón */}
-        <div className="flex items-center justify-between text-sm pt-2 border-t">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm pt-2 border-t">
           <span className="text-gray-600">
             {equiposAsignados} / {totalSlots} equipos asignados
           </span>
-          <Link
-            href={`/admin/laboratorios/${lab.id}/equipos`}
-            className="flex items-center gap-1 text-blue-600 hover:text-blue-700 font-medium"
-          >
-            <Settings className="w-4 h-4" />
-            <span className="hidden sm:inline">Asignar equipos</span>
-            <span className="sm:hidden">Asignar</span>
-          </Link>
+          <div className="flex items-center gap-3">
+            <Link href={`/laboratorios/${lab.id}`} className="inline-flex items-center gap-1 rounded-md text-[var(--brand-primary)] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--brand-primary)]">
+              Abrir laboratorio <ArrowRight className="h-4 w-4" />
+            </Link>
+            <Link href={`/admin/laboratorios/${lab.id}/equipos`} className="flex items-center gap-1 text-blue-600 hover:text-blue-700 font-medium">
+              <Settings className="w-4 h-4" />
+              <span className="hidden sm:inline">Asignar equipos</span>
+              <span className="sm:hidden">Asignar</span>
+            </Link>
+          </div>
         </div>
       </div>
     );
@@ -393,7 +419,7 @@ export default function VistaLaboratoriosPage() {
                     {labs.map((lab) => (
                       <div key={lab.id} className="bg-white dark:bg-zinc-900 rounded-xl shadow p-4 flex flex-col gap-3">
                         <div className="flex items-center justify-between">
-                          <h3 className="font-semibold">{lab.nombre}</h3>
+                          <h3 className="font-semibold"><Link href={`/laboratorios/${lab.id}`} className="rounded-sm hover:text-[var(--brand-primary)] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--brand-primary)]">{lab.nombre}</Link></h3>
                           {lab.numero && (
                             <span className="text-sm bg-gray-100 px-2 py-1 rounded">
                               N° {lab.numero}
@@ -419,7 +445,7 @@ export default function VistaLaboratoriosPage() {
                   {labsSinPiso.map((lab) => (
                     <div key={lab.id} className="bg-white dark:bg-zinc-900 rounded-xl shadow p-4 flex flex-col gap-3">
                       <div className="flex items-center justify-between">
-                        <h3 className="font-semibold">{lab.nombre}</h3>
+                        <h3 className="font-semibold"><Link href={`/laboratorios/${lab.id}`} className="rounded-sm hover:text-[var(--brand-primary)] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--brand-primary)]">{lab.nombre}</Link></h3>
                         {lab.numero && (
                           <span className="text-sm bg-gray-100 px-2 py-1 rounded">
                             N° {lab.numero}

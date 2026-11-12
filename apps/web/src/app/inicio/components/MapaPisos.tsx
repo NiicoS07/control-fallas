@@ -3,6 +3,7 @@ import { apiFetch } from "@/lib/api/client";
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import Link from "next/link";
 import LoadingSpinner from "@/app/components/LoadingSpinner";
 import { getRealtimeClient, getRealtimeProviderName } from "@/lib/realtime";
 import { queryKeys } from "@/lib/realtime/query-keys";
@@ -445,7 +446,11 @@ export default function MapaPisos() {
                   ✕
                 </button>
 
-                <h4 className="font-bold text-lg text-gray-900 dark:text-gray-100 mb-2">{selected.label}</h4>
+                <h4 className="font-bold text-lg text-gray-900 dark:text-gray-100 mb-2">
+                  <Link href={`/laboratorios/${selected.id}`} className="rounded-sm hover:text-[var(--brand-primary)] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--brand-primary)]">
+                    {selected.label || "Abrir laboratorio"}
+                  </Link>
+                </h4>
                 <span
                   className={`inline-block px-2 py-1 text-xs rounded mb-4 ${
                     selected.estado === "OK"
@@ -509,14 +514,10 @@ export default function MapaPisos() {
                   )}
                 </ul>
 
-                <button
-                  onClick={() => {
-                    window.location.href = `/laboratorios/${selected.id}`;
-                  }}
-                  className="w-full px-4 py-2 bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)] text-[var(--theme-button-primary-text)] rounded-lg transition font-medium"
-                >
-                  Ver detalles completos
-                </button>
+                <Link
+                  href={`/laboratorios/${selected.id}`}
+                  className="block w-full rounded-lg bg-[var(--theme-button-primary-bg)] px-4 py-2 text-center font-medium text-[var(--theme-button-primary-text)] transition hover:bg-[var(--theme-button-primary-hover-bg)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-primary)]"
+                >Abrir laboratorio</Link>
               </div>
             </div>
           </div>,

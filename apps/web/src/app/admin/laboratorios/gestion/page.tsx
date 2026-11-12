@@ -328,6 +328,12 @@ export default function GestionLaboratoriosPage() {
                     </div>
 
                     <div className="pt-3 border-t flex flex-col gap-2">
+                      <Link
+                        href={`/laboratorios/${lab.id}`}
+                        className="w-full rounded-lg border border-[var(--brand-primary)] px-3 py-2 text-center text-sm font-medium text-[var(--brand-primary)] hover:bg-[var(--brand-primary)]/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--brand-primary)]"
+                      >
+                        Ver laboratorio
+                      </Link>
                       <button
                         onClick={() => setEditando(lab)}
                         className="w-full px-3 py-2 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium"
@@ -411,6 +417,12 @@ export default function GestionLaboratoriosPage() {
                               >
                                 Editar
                               </button>
+                              <Link
+                                href={`/laboratorios/${lab.id}`}
+                                className="text-[var(--brand-primary)] hover:underline text-sm font-medium"
+                              >
+                                Ver laboratorio
+                              </Link>
                               <Link
                                 href={`/admin/laboratorios/${lab.id}/layout`}
                                 className="text-purple-600 hover:text-purple-800 text-sm font-medium"
