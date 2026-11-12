@@ -41,7 +41,7 @@ export default function FiltrosTablero({
         etiqueta="Tipo de reporte"
         valor={filtros.tipo || ""}
         onChange={(tipo) => onCambiar({ tipo })}
-        className="w-full sm:w-auto sm:min-w-[21rem]"
+        tamano="compacto"
         opciones={[
           { valor: "", etiqueta: "Todos" },
           { valor: "FALLA", etiqueta: TIPO_REPORTE_LABEL.FALLA },
@@ -54,7 +54,7 @@ export default function FiltrosTablero({
         etiqueta="Prioridad"
         valor={filtros.prioridad || ""}
         onChange={(prioridad) => onCambiar({ prioridad })}
-        className="w-full sm:w-auto sm:min-w-[18rem]"
+        tamano="compacto"
         opciones={[
           { valor: "", etiqueta: "Todas" },
           { valor: "ALTA", etiqueta: PRIORIDAD_LABEL.ALTA },

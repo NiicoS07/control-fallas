@@ -47,9 +47,9 @@ export default function InicioPage() {
             <MapaPisos />
           </div>
 
-          {/* Columna derecha → lista de fallas */}
-          <div className="hidden md:block bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-xl shadow p-4">
-          <ListaFallas title="Tickets recientes" />
+          {/* Columna derecha → fallas y trabajo planificado */}
+          <div className="hidden space-y-4 md:block">
+            <ListaFallas />
           </div>
         </div>
       </main>
@@ -59,13 +59,13 @@ export default function InicioPage() {
         onClick={() => setShowDrawer(true)}
         className="md:hidden fixed bottom-4 right-4 bg-[var(--theme-button-primary-bg)] text-[var(--theme-button-primary-text)] px-4 py-2 rounded-lg shadow-lg"
       >
-        Tickets recientes
+        Ver tickets
       </button>
 
       {/* Drawer lateral (móvil) */}
       {showDrawer && (
         <div className="fixed inset-0 z-50 flex">
-          <div className="bg-white dark:bg-zinc-900 dark:text-gray-100 w-80 h-full shadow-lg border-r border-red-100 dark:border-zinc-800 p-4">
+          <div className="h-full w-80 overflow-y-auto border-r border-red-100 bg-white p-4 shadow-lg dark:border-zinc-800 dark:bg-zinc-900 dark:text-gray-100">
             <div className="flex justify-between items-center mb-4">
               <h5 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Tickets recientes</h5>
               <button

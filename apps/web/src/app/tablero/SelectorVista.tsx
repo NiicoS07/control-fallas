@@ -25,7 +25,7 @@ export default function SelectorVista({
       valor={vista}
       onChange={onCambiar}
       siguientePorTeclado={indiceSiguienteTab}
-      className="w-full sm:w-auto"
+      tamano="compacto"
     />
   );
 }
