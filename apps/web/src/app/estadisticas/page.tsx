@@ -2,8 +2,11 @@
 import { etiquetaEstado } from "@/lib/estados/presentacion";
 import { apiFetch } from "@/lib/api/client";
 import { fechaParaNombreArchivo } from "@/lib/fechas";
+import { EstadoError } from "@/components/ui/EstadoError";
+import { SkeletonCard } from "@/components/ui/Skeleton";
 
 import { useEffect, useState, type ReactNode } from "react";
+import dynamic from "next/dynamic";
 import {
   BarChart3,
   TrendingUp,
@@ -13,21 +16,21 @@ import {
   Loader2,
   Download,
 } from "lucide-react";
-import {
-  BarChart,
-  Bar,
-  PieChart,
-  Pie,
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-  ResponsiveContainer,
-  Cell,
-} from "recharts";
+
+const GraficoCargando = () => <div aria-hidden="true" className="h-[300px] animate-pulse rounded-lg bg-slate-100 dark:bg-zinc-900" />;
+const BarChart = dynamic(() => import("recharts").then((module) => module.BarChart), { ssr: false, loading: GraficoCargando });
+const Bar = dynamic(() => import("recharts").then((module) => module.Bar), { ssr: false });
+const PieChart = dynamic(() => import("recharts").then((module) => module.PieChart), { ssr: false, loading: GraficoCargando });
+const Pie = dynamic(() => import("recharts").then((module) => module.Pie), { ssr: false });
+const LineChart = dynamic(() => import("recharts").then((module) => module.LineChart), { ssr: false, loading: GraficoCargando });
+const Line = dynamic(() => import("recharts").then((module) => module.Line), { ssr: false });
+const XAxis = dynamic(() => import("recharts").then((module) => module.XAxis), { ssr: false });
+const YAxis = dynamic(() => import("recharts").then((module) => module.YAxis), { ssr: false });
+const CartesianGrid = dynamic(() => import("recharts").then((module) => module.CartesianGrid), { ssr: false });
+const Tooltip = dynamic(() => import("recharts").then((module) => module.Tooltip), { ssr: false });
+const Legend = dynamic(() => import("recharts").then((module) => module.Legend), { ssr: false });
+const ResponsiveContainer = dynamic(() => import("recharts").then((module) => module.ResponsiveContainer), { ssr: false, loading: GraficoCargando });
+const Cell = dynamic(() => import("recharts").then((module) => module.Cell), { ssr: false });
 
 interface EstadisticasData {
   totalTickets: number;
@@ -356,19 +359,21 @@ export default function EstadisticasPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-screen">
-        <Loader2 className="w-8 h-8 animate-spin text-[var(--brand-primary)] " />
+      <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6" aria-busy="true">
+        <div className="space-y-2">
+          <div className="h-8 w-72 animate-pulse rounded bg-slate-200 dark:bg-zinc-700" />
+          <div className="h-4 w-96 max-w-full animate-pulse rounded bg-slate-200 dark:bg-zinc-700" />
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{Array.from({ length: 4 }, (_, index) => <SkeletonCard className="h-28" key={index} />)}</div>
+        <div className="grid gap-4 lg:grid-cols-2"><SkeletonCard className="h-80" /><SkeletonCard className="h-80" /></div>
       </div>
     );
   }
 
   if (error || !stats) {
     return (
-      <div className="max-w-4xl mx-auto p-6">
-        <div className="bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-900/40 rounded-lg p-6 text-center">
-          <AlertCircle className="w-12 h-12 text-red-600 dark:text-red-300 mx-auto mb-4" />
-          <p className="text-red-800 dark:text-red-200">{error || 'Error al cargar estadísticas'}</p>
-        </div>
+      <div className="mx-auto max-w-4xl p-6">
+        <EstadoError mensaje={error || 'Error al cargar estadísticas'} onReintentar={() => window.location.reload()} />
       </div>
     );
   }
