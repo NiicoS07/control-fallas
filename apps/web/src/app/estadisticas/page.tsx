@@ -10,7 +10,6 @@ import { useEffect, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import {
   BarChart3,
-  TrendingUp,
   AlertCircle,
   CheckCircle,
   Clock,
@@ -19,19 +18,10 @@ import {
 } from "lucide-react";
 
 const GraficoCargando = () => <div aria-hidden="true" className="h-[300px] animate-pulse motion-reduce:animate-none rounded-lg bg-slate-100 dark:bg-zinc-900" />;
-const BarChart = dynamic(() => import("recharts").then((module) => module.BarChart), { ssr: false, loading: GraficoCargando });
-const Bar = dynamic(() => import("recharts").then((module) => module.Bar), { ssr: false });
-const PieChart = dynamic(() => import("recharts").then((module) => module.PieChart), { ssr: false, loading: GraficoCargando });
-const Pie = dynamic(() => import("recharts").then((module) => module.Pie), { ssr: false });
-const LineChart = dynamic(() => import("recharts").then((module) => module.LineChart), { ssr: false, loading: GraficoCargando });
-const Line = dynamic(() => import("recharts").then((module) => module.Line), { ssr: false });
-const XAxis = dynamic(() => import("recharts").then((module) => module.XAxis), { ssr: false });
-const YAxis = dynamic(() => import("recharts").then((module) => module.YAxis), { ssr: false });
-const CartesianGrid = dynamic(() => import("recharts").then((module) => module.CartesianGrid), { ssr: false });
-const Tooltip = dynamic(() => import("recharts").then((module) => module.Tooltip), { ssr: false });
-const Legend = dynamic(() => import("recharts").then((module) => module.Legend), { ssr: false });
-const ResponsiveContainer = dynamic(() => import("recharts").then((module) => module.ResponsiveContainer), { ssr: false, loading: GraficoCargando });
-const Cell = dynamic(() => import("recharts").then((module) => module.Cell), { ssr: false });
+const GraficosEstadisticas = dynamic(() => import("./GraficosEstadisticas"), {
+  ssr: false,
+  loading: GraficoCargando,
+});
 
 interface EstadisticasData {
   totalTickets: number;
@@ -77,8 +67,6 @@ interface EstadisticasData {
     cancelados: number;
   }>;
 }
-
-const COLORS = ['#ef4444', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6'];
 
 /** Formatos de exportación que acepta la API (RF047). */
 type FormatoExport = 'csv' | 'xlsx' | 'pdf';
@@ -600,233 +588,38 @@ export default function EstadisticasPage() {
         </div>
       </div>
 
-      {/* Gráfica de evolución - meses / semanas / días */}
-      <div className="mb-6 bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg shadow-sm p-6 overflow-hidden">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
-            {chartMode === 'meses'
-              ? 'Evolución Mensual de Tickets'
-              : chartMode === 'semanas'
-              ? 'Evolución Semanal de Tickets'
-              : 'Evolución Diaria de Tickets'}
-          </h3>
-          <div className="w-full shrink-0 sm:w-auto">
-            <SwitchSegmentado
-              etiqueta="Agrupar estadísticas por"
-              valor={chartMode}
-              onChange={setChartMode}
-              opciones={[
-                { valor: "meses", etiqueta: "Meses" },
-                { valor: "semanas", etiqueta: "Semanas" },
-                { valor: "dias", etiqueta: "Días" },
-              ]}
-            />
-          </div>
-        </div>
-
-        {(() => {
-          const chartData =
-            chartMode === 'meses'
-              ? stats.estadisticasMensuales
-              : chartMode === 'semanas'
-              ? stats.estadisticasSemanales
-              : stats.estadisticasDiarias;
-          const hasData = chartData && chartData.length > 0;
-
-          if (!hasData) {
-            return (
-              <div className="text-sm text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-zinc-900 border border-dashed border-gray-200 dark:border-zinc-700 rounded-lg p-4">
-                No hay datos {chartMode === 'meses' ? 'mensuales' : chartMode === 'semanas' ? 'semanales' : 'diarios'} disponibles.
-              </div>
-            );
-          }
-
-          return (
-            <div className="overflow-x-auto">
-              <div className="min-w-[320px]">
-                <ResponsiveContainer width="100%" height={300}>
-                  <LineChart data={chartData}>
-                    <CartesianGrid strokeDasharray="3 3" className="stroke-gray-200 dark:stroke-zinc-700" />
-                    <XAxis dataKey={chartMode === 'meses' ? 'mes' : chartMode === 'semanas' ? 'semana' : 'dia'} className="text-xs" />
-                    <YAxis className="text-xs" />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: 'rgba(255, 255, 255, 0.95)',
-                        border: '1px solid #e5e7eb',
-                        borderRadius: '0.5rem',
-                      }}
-                    />
-                    <Legend />
-                    <Line type="monotone" dataKey="total" stroke="#3b82f6" strokeWidth={2} name="Total" />
-                    <Line type="monotone" dataKey="cerrados" stroke="#10b981" strokeWidth={2} name="Cerrados" />
-                    <Line type="monotone" dataKey="pendientes" stroke="#f59e0b" strokeWidth={2} name="Pendientes" />
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-          );
-        })()}
-      </div>
-
-      {/* Gráficas por piso y tipo */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-        {/* Tickets por Piso */}
-        <div className="bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg shadow-sm p-6 overflow-hidden">
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
-            Tickets por Piso
-          </h3>
-          <div className="overflow-x-auto">
-            <div className="min-w-[320px]">
-              <ResponsiveContainer width="100%" height={300}>
-                <BarChart data={stats.pisos}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#3f3f46" strokeOpacity={0.35} />
-                  <XAxis dataKey="piso" className="text-xs" tick={{ fill: '#d4d4d8' }} />
-                  <YAxis className="text-xs" tick={{ fill: '#d4d4d8' }} />
-                  <Tooltip
-                    cursor={{ fill: 'rgba(63,63,70,0.35)' }}
-                contentStyle={{
-                  backgroundColor: 'rgba(24, 24, 27, 0.9)',
-                  border: '1px solid #3f3f46',
-                  borderRadius: '0.5rem',
-                  color: '#e5e7eb',
-                }}
-              />
-                <Bar
-                  dataKey="cantidad"
-                  fill="#ef4444"
-                  activeBar={{ fill: '#ef4444', opacity: 0.9 }}
-                  name="Tickets"
-                />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-        </div>
-
-        {/* Tickets por Tipo de Equipo */}
-        <div className="bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg shadow-sm p-6 overflow-hidden">
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
-            Tipos de Equipo con más Fallas
-          </h3>
-          <div className="overflow-x-auto">
-            <div className="min-w-[320px]">
-              <ResponsiveContainer width="100%" height={300}>
-                <BarChart data={stats.tipos}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#3f3f46" strokeOpacity={0.35} />
-                  <XAxis dataKey="tipo" className="text-xs" angle={-45} textAnchor="end" height={100} tick={{ fill: '#d4d4d8' }} />
-                  <YAxis className="text-xs" tick={{ fill: '#d4d4d8' }} />
-                  <Tooltip
-                    cursor={{ fill: 'rgba(63,63,70,0.35)' }}
-                contentStyle={{
-                  backgroundColor: 'rgba(24, 24, 27, 0.9)',
-                  border: '1px solid #3f3f46',
-                  borderRadius: '0.5rem',
-                  color: '#e5e7eb',
-                }}
-              />
-                <Bar
-                  dataKey="cantidad"
-                  fill="#3b82f6"
-                  activeBar={{ fill: '#3b82f6', opacity: 0.9 }}
-                  name="Tickets"
-                />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+          {chartMode === "meses"
+            ? "Evolución mensual de tickets"
+            : chartMode === "semanas"
+              ? "Evolución semanal de tickets"
+              : "Evolución diaria de tickets"}
+        </h2>
+        <div className="w-full shrink-0 sm:w-auto">
+          <SwitchSegmentado
+            etiqueta="Agrupar estadísticas por"
+            valor={chartMode}
+            onChange={setChartMode}
+            opciones={[
+              { valor: "meses", etiqueta: "Meses" },
+              { valor: "semanas", etiqueta: "Semanas" },
+              { valor: "dias", etiqueta: "Días" },
+            ]}
+          />
         </div>
       </div>
 
-      {/* Gráficas de distribución y ubicaciones */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-        {/* Distribución por Estado */}
-        <div className="bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg shadow-sm p-6">
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
-            Distribución por Estado de Tickets
-          </h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
-            {/* Gráfico de Pie */}
-            <div>
-              <ResponsiveContainer width="100%" height={200}>
-                <PieChart>
-                  <Pie
-                    data={stats.distribucionEstados}
-                    dataKey="cantidad"
-                    nameKey="estado"
-                    cx="50%"
-                    cy="50%"
-                    outerRadius={80}
-                    innerRadius={40}
-                  >
-                    {stats.distribucionEstados.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-
-            {/* Leyenda personalizada */}
-            <div className="space-y-2">
-              {stats.distribucionEstados.map((entry, index) => (
-                <div key={index} className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 flex-1">
-                    <div
-                      className="w-3 h-3 rounded-full flex-shrink-0"
-                      style={{ backgroundColor: COLORS[index % COLORS.length] }}
-                    />
-                    <span className="text-sm text-gray-700 dark:text-gray-300 truncate">
-                      {etiquetaEstado(entry.estado)}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2 flex-shrink-0">
-                    <span className="text-sm font-semibold text-gray-900 dark:text-white">
-                      {entry.cantidad}
-                    </span>
-                    <span className="text-xs text-gray-500 dark:text-gray-400">
-                      ({entry.porcentaje}%)
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* Top Ubicaciones con Fallas */}
-        <div className="bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg shadow-sm p-6 overflow-hidden">
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
-            Ubicaciones con más Fallas
-          </h3>
-          <div className="overflow-x-auto">
-            <div className="min-w-[320px]">
-              <ResponsiveContainer width="100%" height={300}>
-                <BarChart data={stats.ubicaciones} layout="vertical">
-                  <CartesianGrid strokeDasharray="3 3" stroke="#3f3f46" strokeOpacity={0.35} />
-                  <XAxis type="number" className="text-xs" tick={{ fill: '#d4d4d8' }} />
-                  <YAxis dataKey="ubicacion" type="category" className="text-xs" width={120} tick={{ fill: '#d4d4d8' }} />
-                  <Tooltip
-                    cursor={{ fill: 'rgba(63,63,70,0.35)' }}
-                contentStyle={{
-                  backgroundColor: 'rgba(24, 24, 27, 0.9)',
-                  border: '1px solid #3f3f46',
-                  borderRadius: '0.5rem',
-                  color: '#e5e7eb',
-                }}
-              />
-                <Bar
-                  dataKey="cantidad"
-                  fill="#10b981"
-                  activeBar={{ fill: '#10b981', opacity: 0.9 }}
-                  name="Tickets"
-                />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-        </div>
-      </div>
+      <GraficosEstadisticas
+        chartMode={chartMode}
+        estadisticasMensuales={stats.estadisticasMensuales}
+        estadisticasSemanales={stats.estadisticasSemanales}
+        estadisticasDiarias={stats.estadisticasDiarias}
+        pisos={stats.pisos}
+        tipos={stats.tipos}
+        distribucionEstados={stats.distribucionEstados}
+        ubicaciones={stats.ubicaciones}
+      />
 
     </div>
   );
