@@ -13,9 +13,26 @@ export async function GET(req: NextRequest) {
       include: { tipo: true, marca: true, modelo: true, laboratorio: principal.kind === 'DESKTOP_CREDENTIAL' ? { select: desktopSpaceSelect } : true, aula: principal.kind === 'DESKTOP_CREDENTIAL' ? { select: desktopSpaceSelect } : true,
         credencialDocente: { select: { id: true, username: true, descripcion: true } },
         historial: { orderBy: { fecha: 'desc' }, take: 1 },
-        ticketItems: { ...(principal.kind === 'DESKTOP_CREDENTIAL' ? { where: { ticket: { tenantId: principal.tenantId, reportadoPor: principal.id } } } : {}), select: { id: true, ticket: { select: { id: true, estado: true } } } } },
+        ticketItems: { ...(principal.kind === 'DESKTOP_CREDENTIAL' ? { where: { ticket: { tenantId: principal.tenantId, reportadoPor: principal.id } } } : {}), select: { id: true, ticket: { select: { id: true, estado: true } } } },
+        _count: { select: { historial: true } } },
       orderBy: { id: 'desc' },
     });
-    return jsonSuccess(equipment);
+    // El buscador de equipos lee `estadisticas` de cada equipo; sin ella
+    // `estadisticas.ticketsAbiertos` reventaba el render. Mismo contrato que
+    // /api/equipos-historial, sin las mantenciones (esta lista no las cuenta).
+    const enriched = equipment.map((item) => {
+      const ultimoEvento = item.historial[0];
+      return {
+        ...item,
+        estadisticas: {
+          totalHistorial: item._count.historial,
+          ultimaAccion: ultimoEvento?.accion,
+          ultimaFecha: ultimoEvento?.fecha,
+          ticketsTotal: item.ticketItems.length,
+          ticketsAbiertos: item.ticketItems.filter(({ ticket }) => !['CERRADO', 'CANCELADO'].includes(ticket.estado)).length,
+        },
+      };
+    });
+    return jsonSuccess(enriched);
   } catch (error) { return jsonError(toApiError(error)); }
 }
