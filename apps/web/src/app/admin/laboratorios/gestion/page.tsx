@@ -7,8 +7,8 @@ import { ArrowUpDown } from "lucide-react";
 import { getRealtimeClient, getRealtimeProviderName } from "@/lib/realtime";
 import { queryKeys } from "@/lib/realtime/query-keys";
 import { useTenantId } from "@/hooks/useRealtimeLabs";
-import LoadingSpinner from "@/app/components/LoadingSpinner";
 import { Pagination, usePagination } from "@/app/components/Pagination";
+import { SkeletonCard, SkeletonTable } from "@/components/ui/Skeleton";
 
 interface Laboratorio {
   id: number;
@@ -244,7 +244,22 @@ export default function GestionLaboratoriosPage() {
     totalItems,
   } = usePagination(labsOrdenados, 10); // 10 items por página
 
-  if (loading) return <LoadingSpinner message="Cargando laboratorios..." />;
+  if (loading) {
+    return (
+      <main
+        className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6"
+        aria-busy="true"
+        aria-label="Cargando laboratorios"
+      >
+        <div className="h-8 w-64 animate-pulse rounded bg-slate-200 motion-reduce:animate-none dark:bg-zinc-700" />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <SkeletonCard className="h-24" />
+          <SkeletonCard className="h-24" />
+        </div>
+        <SkeletonTable rows={6} columns={4} />
+      </main>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-100">

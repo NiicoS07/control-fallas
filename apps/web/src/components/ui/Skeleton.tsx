@@ -1,11 +1,13 @@
 import { cn } from "@/lib/utils";
+import type { CSSProperties } from "react";
 
 type SkeletonProps = {
   className?: string;
   lines?: number;
+  style?: CSSProperties;
 };
 
-export function Skeleton({ className, lines = 1 }: SkeletonProps) {
+export function Skeleton({ className, lines = 1, style }: SkeletonProps) {
   return (
     <div
       aria-hidden="true"
@@ -14,6 +16,7 @@ export function Skeleton({ className, lines = 1 }: SkeletonProps) {
         className,
       )}
       data-skeleton-lines={lines}
+      style={style}
     />
   );
 }
@@ -60,6 +63,33 @@ export function SkeletonCard({ className }: { className?: string }) {
     <div aria-label="Cargando contenido" aria-busy="true" className={cn("space-y-4 rounded-xl border border-slate-200 bg-white p-5 dark:border-zinc-700 dark:bg-zinc-900", className)}>
       <Skeleton className="h-5 w-1/3" />
       <SkeletonLines lines={3} />
+    </div>
+  );
+}
+
+export function SkeletonForm({ fields = 3, className }: { fields?: number; className?: string }) {
+  return (
+    <div className={cn("space-y-5 rounded-xl border border-slate-200 bg-white p-5 dark:border-zinc-700 dark:bg-zinc-900", className)} aria-label="Cargando formulario" aria-busy="true">
+      {Array.from({ length: fields }, (_, index) => (
+        <div className="space-y-2" key={index}>
+          <Skeleton className="h-4 w-32" />
+          <Skeleton className="h-11 w-full rounded-lg" />
+        </div>
+      ))}
+      <Skeleton className="h-10 w-32 rounded-lg" />
+    </div>
+  );
+}
+
+export function SkeletonChart({ className }: { className?: string }) {
+  return (
+    <div className={cn("space-y-5 rounded-xl border border-slate-200 bg-white p-5 dark:border-zinc-700 dark:bg-zinc-900", className)} aria-label="Cargando gráfica" aria-busy="true">
+      <Skeleton className="h-5 w-2/5" />
+      <div className="flex h-52 items-end gap-3 border-b border-l border-slate-200 px-3 pb-2 dark:border-zinc-700">
+        {[42, 66, 52, 82, 58, 74, 48, 90].map((height, index) => (
+          <Skeleton className="flex-1 rounded-t" style={{ height: `${height}%` }} key={index} />
+        ))}
+      </div>
     </div>
   );
 }

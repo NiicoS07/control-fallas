@@ -1,4 +1,4 @@
-import { SkeletonCard } from "@/components/ui/Skeleton";
+import { SkeletonCard, SkeletonChart } from "@/components/ui/Skeleton";
 
 export default function EstadisticasLoading() {
   return (
@@ -17,8 +17,8 @@ export default function EstadisticasLoading() {
         ))}
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
-        <SkeletonCard className="h-80" />
-        <SkeletonCard className="h-80" />
+        <SkeletonChart className="h-80" />
+        <SkeletonChart className="h-80" />
       </div>
     </main>
   );

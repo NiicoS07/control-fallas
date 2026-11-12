@@ -5,6 +5,7 @@ import { apiFetch } from "@/lib/api/client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Download, QrCode, Loader2, CheckCircle2, Clock } from "lucide-react";
+import { SkeletonCard } from "@/components/ui/Skeleton";
 import { Pagination, usePagination } from "@/app/components/Pagination";
 import { formatearFechaOGuion } from "@/lib/fechas";
 
@@ -583,9 +584,11 @@ export default function QREquiposPage() {
         </div>
 
         {loading ? (
-          <div className="flex items-center justify-center py-12">
-            <Loader2 className="w-6 h-6 animate-spin text-gray-400" />
-            <span className="ml-2 text-gray-600">Cargando equipos...</span>
+          <div className="space-y-3" aria-busy="true" aria-label="Cargando equipos para códigos QR">
+            <SkeletonCard className="h-24" />
+            <SkeletonCard className="h-24" />
+            <SkeletonCard className="h-24" />
+            <SkeletonCard className="h-24" />
           </div>
         ) : (filtro === "sin_qr" ? equiposSinQr : equipos).length === 0 ? (
           <div className="text-center py-12">

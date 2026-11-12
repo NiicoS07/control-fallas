@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { TipoIcon } from "@/components/ui/TipoIcon";
 import { IconSelector } from "@/components/ui/IconSelector";
+import { SkeletonCard, SkeletonTable } from "@/components/ui/Skeleton";
 
 /* ---------- Tipos ---------- */
 type Tipo = {
@@ -651,12 +652,13 @@ export default function CatalogoPage() {
   // Estado de carga inicial
   if (initialLoading) {
     return (
-      <div className="p-6 flex items-center justify-center min-h-screen">
-        <div className="text-center">
-          <Loader2 className="w-12 h-12 animate-spin text-[var(--brand-primary)] mx-auto mb-4" />
-          <p className="text-gray-600 dark:text-gray-400">Cargando catálogo...</p>
+      <main className="mx-auto max-w-7xl space-y-5 p-4 sm:p-6" aria-busy="true" aria-label="Cargando catálogo de equipos">
+        <div className="h-8 w-64 animate-pulse rounded bg-slate-200 motion-reduce:animate-none dark:bg-zinc-700" />
+        <div className="grid gap-5 lg:grid-cols-[18rem_1fr]">
+          <SkeletonTable rows={8} columns={1} />
+          <SkeletonCard className="min-h-[32rem]" />
         </div>
-      </div>
+      </main>
     );
   }
 

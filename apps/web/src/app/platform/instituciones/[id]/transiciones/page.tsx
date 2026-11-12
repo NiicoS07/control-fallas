@@ -13,6 +13,7 @@ import {
 } from "../../../_lib/api";
 import { READINESS_LABELS, STATUS_LABELS, type InstitutionDetail } from "../../../_lib/types";
 import { formatearFechaHoraOGuion } from "@/lib/fechas";
+import { SkeletonForm } from "@/components/ui/Skeleton";
 
 type Action = "activate" | "suspend" | "reactivate" | "archive" | "restore";
 
@@ -55,7 +56,7 @@ export default function InstitucionTransicionesPage() {
   }, [id]);
 
   if (error && !detail) return <p className="rounded-md bg-red-50 p-4 text-sm text-red-700">{error}</p>;
-  if (!detail) return <p className="text-sm text-[var(--cf-gris-texto)]">Cargando…</p>;
+  if (!detail) return <SkeletonForm fields={3} />;
 
   const availableActions: Action[] = (() => {
     switch (detail.status) {

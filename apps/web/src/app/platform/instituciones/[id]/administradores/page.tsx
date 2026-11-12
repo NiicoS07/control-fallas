@@ -8,6 +8,7 @@ import {
 } from '../../../_lib/api';
 import type { AdminListItem, AdminsResponse, InstitutionDetail } from '../../../_lib/types';
 import { adminVisibleState, ADMIN_VISIBLE_STATE_LABELS } from '../../../_lib/types';
+import { SkeletonTable } from '@/components/ui/Skeleton';
 
 type Banner = { tone: 'error' | 'success' | 'info'; text: string } | null;
 
@@ -157,7 +158,7 @@ export default function AdministradoresPage() {
     }
   }
 
-  if (loading && !data) return <p className="text-sm text-[var(--cf-gris-texto)]">Cargando administradores…</p>;
+  if (loading && !data) return <SkeletonTable rows={6} columns={4} />;
   if (!data) return null;
 
   const quotaFull = data.quota.limit !== null && data.quota.usage >= data.quota.limit;

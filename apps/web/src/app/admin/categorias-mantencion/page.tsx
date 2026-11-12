@@ -5,6 +5,7 @@ import { CheckCircle, Edit2, Loader2, Plus, RefreshCcw, Trash2, XCircle } from "
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { toast } from "sonner";
 import { apiFetch } from "@/lib/api/client";
+import { SkeletonCard } from "@/components/ui/Skeleton";
 
 type Categoria = {
   id: number;
@@ -225,9 +226,10 @@ export default function CategoriasMantencionPage() {
       ) : (
         <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-zinc-700 dark:bg-zinc-800">
           {cargando ? (
-            <div className="flex items-center justify-center gap-2 py-10 text-gray-500 dark:text-gray-400">
-              <RefreshCcw className="h-5 w-5 animate-spin" />
-              Cargando...
+            <div className="space-y-3" aria-busy="true" aria-label="Cargando categorías">
+              <SkeletonCard className="h-24" />
+              <SkeletonCard className="h-24" />
+              <SkeletonCard className="h-24" />
             </div>
           ) : categorias.length === 0 ? (
             <p className="py-10 text-center text-sm text-gray-500 dark:text-gray-400">

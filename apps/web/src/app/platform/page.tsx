@@ -15,6 +15,7 @@ import {
 } from "./_lib/types";
 import { resolveOutOfRangePage } from "./_lib/pagination";
 import { formatearFechaHoraOGuion } from "@/lib/fechas";
+import { SkeletonCard, SkeletonTable } from "@/components/ui/Skeleton";
 
 const STATUS_OPTIONS: TenantStatus[] = ["PREPARATION", "ACTIVE", "SUSPENDED", "ARCHIVED"];
 const PAGE_SIZE = 20;
@@ -51,7 +52,20 @@ function QuotaBadge({ alert }: { alert: QuotaAlertLevel | null }) {
 
 export default function PlatformDashboardPage() {
   return (
-    <Suspense fallback={<p className="text-sm text-[var(--cf-gris-texto)]">Cargando…</p>}>
+    <Suspense
+      fallback={
+        <div className="space-y-5" aria-busy="true" aria-label="Cargando instituciones">
+          <div className="h-8 w-56 animate-pulse rounded bg-slate-200 motion-reduce:animate-none dark:bg-zinc-700" />
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {Array.from({ length: 4 }, (_, index) => (
+              <SkeletonCard className="h-24" key={index} />
+            ))}
+          </div>
+          <SkeletonCard className="h-20" />
+          <SkeletonTable rows={7} columns={5} />
+        </div>
+      }
+    >
       <PlatformDashboardContent />
     </Suspense>
   );
@@ -207,7 +221,7 @@ function PlatformDashboardContent() {
 
       {error && <p className="rounded-md bg-red-50 p-4 text-sm text-red-700">{error}</p>}
 
-      {!error && loading && <p className="text-sm text-[var(--cf-gris-texto)]">Cargando…</p>}
+      {!error && loading && <SkeletonTable rows={7} columns={5} />}
 
       {!error && !loading && items && items.length === 0 && (
         <div className="rounded-lg border border-dashed border-[var(--cf-borde)] bg-[var(--cf-superficie)] p-8 text-center">

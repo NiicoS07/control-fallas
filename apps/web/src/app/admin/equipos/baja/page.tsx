@@ -7,6 +7,7 @@ import { ArrowLeft, Trash2, Undo2, Search, RefreshCw, X } from "lucide-react";
 import { getRealtimeClient, getRealtimeProviderName } from "@/lib/realtime";
 import { queryKeys } from "@/lib/realtime/query-keys";
 import { useTenantId } from "@/hooks/useRealtimeLabs";
+import { SkeletonCard, SkeletonTable } from "@/components/ui/Skeleton";
 
 type Equipo = {
   id: number;
@@ -197,8 +198,8 @@ export default function DadosDeBajaPage() {
       {/* Vista móvil - Cards */}
       <div className="md:hidden space-y-3">
         {loading ? (
-          <div className="bg-white rounded-xl p-4 shadow-md">
-            <p className="text-sm text-gray-600">Cargando...</p>
+          <div className="space-y-3" aria-busy="true" aria-label="Cargando equipos dados de baja">
+            <SkeletonCard /><SkeletonCard /><SkeletonCard />
           </div>
         ) : filtered.length === 0 ? (
           <div className="bg-white rounded-xl p-6 shadow-md text-center">
@@ -272,7 +273,7 @@ export default function DadosDeBajaPage() {
       {/* Vista desktop - Tabla simple con modal de detalle */}
       <div className="hidden md:block rounded-xl ring-1 ring-inset ring-gray-200 shadow-md overflow-hidden">
         {loading ? (
-          <p className="p-4 bg-white">Cargando...</p>
+          <SkeletonTable rows={7} columns={5} />
         ) : filtered.length === 0 ? (
           <div className="p-8 bg-white text-center">
             <p className="text-sm text-gray-600">No hay equipos dados de baja que coincidan con la búsqueda.</p>

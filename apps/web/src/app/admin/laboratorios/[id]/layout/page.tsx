@@ -12,10 +12,10 @@ import {
 import { useEffect, useState, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { SkeletonCard } from "@/components/ui/Skeleton";
 import {
   ArrowLeft,
   Save,
-  RefreshCw,
   User,
   Users,
   Projector,
@@ -485,12 +485,11 @@ export default function LayoutLaboratorioPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-screen">
-        <div className="flex flex-col items-center gap-3">
-          <RefreshCw className="w-8 h-8 animate-spin text-[var(--brand-primary)]" />
-          <p className="text-gray-600">Cargando layout...</p>
-        </div>
-      </div>
+      <main className="mx-auto max-w-7xl space-y-5 p-4 sm:p-6" aria-busy="true" aria-label="Cargando distribución del laboratorio">
+        <div className="h-8 w-72 animate-pulse rounded bg-slate-200 motion-reduce:animate-none dark:bg-zinc-700" />
+        <SkeletonCard className="h-24" />
+        <SkeletonCard className="h-[30rem]" />
+      </main>
     );
   }
 

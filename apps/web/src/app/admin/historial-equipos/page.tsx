@@ -7,6 +7,7 @@ import Link from "next/link";
 import { Monitor, Search, RefreshCcw, ExternalLink, Activity, Clock, AlertCircle } from "lucide-react";
 import { Pagination, usePagination } from "@/app/components/Pagination";
 import { formatearFechaHoraOGuion } from "@/lib/fechas";
+import { SkeletonTable } from "@/components/ui/Skeleton";
 
 type Equipo = {
   id: number;
@@ -194,9 +195,7 @@ export default function HistorialEquiposPage() {
 
         {/* Table */}
         {loading ? (
-          <div className="flex items-center justify-center py-12">
-            <RefreshCcw className="w-8 h-8 text-[var(--brand-primary)] animate-spin" />
-          </div>
+          <SkeletonTable rows={7} columns={5} />
         ) : equiposFiltrados.length === 0 ? (
           <div className="bg-white dark:bg-zinc-800 rounded-lg shadow-sm border border-gray-200 dark:border-zinc-700 p-12 text-center">
             <AlertCircle className="w-12 h-12 text-gray-400 mx-auto mb-4" />

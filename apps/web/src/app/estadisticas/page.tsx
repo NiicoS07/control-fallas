@@ -3,7 +3,7 @@ import { etiquetaEstado } from "@/lib/estados/presentacion";
 import { apiFetch } from "@/lib/api/client";
 import { fechaParaNombreArchivo } from "@/lib/fechas";
 import { EstadoError } from "@/components/ui/EstadoError";
-import { SkeletonCard } from "@/components/ui/Skeleton";
+import { SkeletonCard, SkeletonChart } from "@/components/ui/Skeleton";
 import SwitchSegmentado from "@/components/ui/SwitchSegmentado";
 
 import { useEffect, useState, type ReactNode } from "react";
@@ -17,7 +17,7 @@ import {
   Download,
 } from "lucide-react";
 
-const GraficoCargando = () => <div aria-hidden="true" className="h-[300px] animate-pulse motion-reduce:animate-none rounded-lg bg-slate-100 dark:bg-zinc-900" />;
+const GraficoCargando = () => <SkeletonChart className="h-[300px]" />;
 const GraficosEstadisticas = dynamic(() => import("./GraficosEstadisticas"), {
   ssr: false,
   loading: GraficoCargando,

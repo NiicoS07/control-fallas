@@ -7,6 +7,7 @@ import {
 import {
   MAIL_TEMPLATE_LABELS, MailTemplateFields, MailTemplateRow, MailTemplateType, MailTemplatesResponse,
 } from '@/app/platform/_lib/types';
+import { SkeletonCard, SkeletonForm } from '@/components/ui/Skeleton';
 
 const EMPTY_FIELDS: MailTemplateFields = { subject: '', greeting: '', body: '', buttonText: '', footer: '' };
 
@@ -112,7 +113,7 @@ export default function MailTemplatesEditor({ tenantId }: { tenantId: string }) 
     }
   }
 
-  if (loading && !data) return <p className="text-sm text-[var(--cf-gris-texto)]">Cargando plantillas…</p>;
+  if (loading && !data) return <div className="grid gap-5 lg:grid-cols-2" aria-busy="true"><SkeletonForm fields={5} /><SkeletonCard className="min-h-96" /></div>;
   if (!data) return null;
 
   const currentRow = data.templates[activeType];

@@ -1,6 +1,7 @@
 "use client";
 import { apiFetch } from "@/lib/api/client";
 import { formatearFechaHoraOGuion } from "@/lib/fechas";
+import { SkeletonTable } from "@/components/ui/Skeleton";
 
 import { useEffect, useState } from "react";
 import {
@@ -12,7 +13,6 @@ import {
   Search,
   ChevronLeft,
   ChevronRight,
-  Loader2,
   Download,
   RefreshCw
 } from "lucide-react";
@@ -282,9 +282,7 @@ export default function AuditoriaPage() {
         {/* Tabla de Logs */}
         <div className="bg-white dark:bg-zinc-800 rounded-xl shadow-sm border border-gray-200 dark:border-zinc-700 overflow-hidden">
           {loading ? (
-            <div className="flex items-center justify-center py-12">
-              <Loader2 className="w-8 h-8 text-[var(--brand-primary)] animate-spin" />
-            </div>
+            <SkeletonTable rows={7} columns={5} />
           ) : error ? (
             <div className="text-center py-12">
               <p className="text-red-600 dark:text-red-400">{error}</p>

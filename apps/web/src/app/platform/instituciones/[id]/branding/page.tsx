@@ -19,6 +19,7 @@ import { fetchPublishedLogoAsFile, LogoRasterizeError, rasterizeLogoToPng } from
 import { normalizeThemeForPublish } from "../../../_lib/theme-editor";
 import type { InstitutionDetail } from "../../../_lib/types";
 import { AparienciaAvanzada } from "./AparienciaAvanzada";
+import { SkeletonForm } from "@/components/ui/Skeleton";
 
 type PreviewSurface = "web" | "escritorio" | "movil";
 
@@ -218,7 +219,7 @@ export default function InstitucionBrandingPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft?.logoFondoActivo, draft?.primaryColor, logoUrlForContrast]);
 
-  if (!detail || !draft) return <p className="text-sm text-[var(--cf-gris-texto)]">Cargando…</p>;
+  if (!detail || !draft) return <SkeletonForm fields={5} />;
 
   const hasChanges = detail.branding
     ? draft.primaryColor !== detail.branding.primaryColor

@@ -2,6 +2,7 @@
 
 import { useTenantId } from '@/hooks/useRealtimeLabs';
 import MailTemplatesEditor from '@/app/components/mail-templates/MailTemplatesEditor';
+import { SkeletonForm } from '@/components/ui/Skeleton';
 
 export default function PlantillasCorreoPage() {
   const tenantId = useTenantId();
@@ -11,7 +12,7 @@ export default function PlantillasCorreoPage() {
       <h1 className="text-2xl font-semibold">Plantillas de correo</h1>
       {tenantId
         ? <MailTemplatesEditor tenantId={tenantId} />
-        : <p className="text-sm text-gray-500">Cargando…</p>}
+        : <SkeletonForm fields={4} />}
     </div>
   );
 }

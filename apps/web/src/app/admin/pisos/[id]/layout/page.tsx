@@ -8,6 +8,7 @@ import { ArrowLeft, Save, RefreshCw, Grid3x3, Lock, Unlock, Trash2, Paintbrush, 
 import { getRealtimeClient, getRealtimeProviderName } from "@/lib/realtime";
 import { queryKeys } from "@/lib/realtime/query-keys";
 import { useTenantId } from "@/hooks/useRealtimeLabs";
+import { SkeletonCard } from "@/components/ui/Skeleton";
 
 interface Piso {
   id: number;
@@ -295,12 +296,11 @@ export default function PisoLayoutGeneratorPage() {
 
   if (loading)
     return (
-      <div className="flex items-center justify-center min-h-screen">
-        <div className="flex flex-col items-center gap-3">
-          <RefreshCw className="w-8 h-8 animate-spin text-[var(--brand-primary)]" />
-          <p className="text-gray-600">Cargando layout...</p>
-        </div>
-      </div>
+      <main className="mx-auto max-w-7xl space-y-5 p-4 sm:p-6" aria-busy="true" aria-label="Cargando distribución del piso">
+        <div className="h-8 w-72 animate-pulse rounded bg-slate-200 motion-reduce:animate-none dark:bg-zinc-700" />
+        <SkeletonCard className="h-24" />
+        <SkeletonCard className="h-[30rem]" />
+      </main>
     );
 
   return (

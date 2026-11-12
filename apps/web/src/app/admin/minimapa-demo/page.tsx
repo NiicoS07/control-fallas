@@ -5,6 +5,7 @@ import { useSession } from "next-auth/react";
 import MiniPlano, { type MiniPlanoModo } from "@/components/laboratorios/MiniPlano";
 import { etiquetaCortaEquipo, parsearLayoutMiniPlano } from "@/lib/miniplano";
 import { apiFetch } from "@/lib/api/client";
+import { SkeletonCard } from "@/components/ui/Skeleton";
 
 type DemoEquipo = {
   id: number;
@@ -84,7 +85,18 @@ export default function MiniPlanoDemoPage() {
     return equipo?.codigoQR ?? equipo?.nombre ?? "Equipo sin código";
   });
 
-  if (status === "loading") return <main className="p-6">Cargando sesión…</main>;
+  if (status === "loading") {
+    return (
+      <main
+        className="mx-auto max-w-7xl space-y-5 p-4 sm:p-6"
+        aria-busy="true"
+        aria-label="Cargando demostración"
+      >
+        <div className="h-8 w-72 animate-pulse rounded bg-slate-200 motion-reduce:animate-none dark:bg-zinc-700" />
+        <SkeletonCard className="h-[32rem]" />
+      </main>
+    );
+  }
   if ((session?.user as { rol?: string } | undefined)?.rol !== "ADMIN") {
     return <main className="p-6">Acceso restringido a administradores.</main>;
   }

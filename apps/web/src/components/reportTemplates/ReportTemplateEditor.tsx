@@ -18,6 +18,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import { SkeletonCard, SkeletonForm } from '@/components/ui/Skeleton';
 import {
   LARGO_MAXIMO_ENCABEZADO,
   LARGO_MAXIMO_PIE,
@@ -185,7 +186,7 @@ export default function ReportTemplateEditor({
     }
   }
 
-  if (!data || !draft) return <p className="text-sm text-gray-500">Cargando…</p>;
+  if (!data || !draft) return <div className="grid gap-5 lg:grid-cols-2" aria-busy="true"><SkeletonForm fields={4} /><SkeletonCard className="min-h-96" /></div>;
 
   return (
     <div className="space-y-6">

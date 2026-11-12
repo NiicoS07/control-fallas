@@ -12,6 +12,7 @@ import {
   type InstitutionDetail,
 } from "../../_lib/types";
 import { formatearFechaHoraOGuion } from "@/lib/fechas";
+import { SkeletonCard, SkeletonTable } from "@/components/ui/Skeleton";
 
 export default function InstitucionResumenPage() {
   const { id } = useParams<{ id: string }>();
@@ -72,7 +73,7 @@ export default function InstitucionResumenPage() {
   }
 
   if (error && !detail) return <p className="rounded-md bg-red-50 p-4 text-sm text-red-700">{error}</p>;
-  if (!detail) return <p className="text-sm text-[var(--cf-gris-texto)]">Cargando…</p>;
+  if (!detail) return <div className="space-y-5" aria-busy="true"><SkeletonCard className="h-48" /><SkeletonTable rows={5} columns={3} /></div>;
 
   return (
     <div className="space-y-6">

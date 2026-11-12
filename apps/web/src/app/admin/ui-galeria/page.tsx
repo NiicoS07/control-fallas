@@ -81,7 +81,21 @@ function MuestraComponentes({ tema }: { tema: "claro" | "oscuro" }) {
 export default function UIGaleriaPage() {
   const { data: session, status } = useSession();
   if (process.env.NODE_ENV !== "development") return <main className="p-6">Galería disponible solo en desarrollo.</main>;
-  if (status === "loading") return <main className="p-6">Cargando acceso…</main>;
+  if (status === "loading") {
+    return (
+      <main
+        className="mx-auto max-w-7xl space-y-5 p-4 sm:p-6"
+        aria-busy="true"
+        aria-label="Cargando galería de componentes"
+      >
+        <div className="h-8 w-56 animate-pulse rounded bg-slate-200 motion-reduce:animate-none dark:bg-zinc-700" />
+        <div className="grid gap-5 md:grid-cols-2">
+          <SkeletonCard className="h-[32rem]" />
+          <SkeletonCard className="h-[32rem]" />
+        </div>
+      </main>
+    );
+  }
   if ((session?.user as { rol?: string } | undefined)?.rol !== "ADMIN") return <main className="p-6">Acceso restringido a administradores.</main>;
 
   return (

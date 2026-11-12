@@ -5,6 +5,7 @@ import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import { listActivity, activityExportUrl, RestClientError } from './api';
 import type { ActivityRow } from './types';
 import { formatearFechaHoraOGuion } from '@/lib/fechas';
+import { Skeleton } from '@/components/ui/Skeleton';
 
 /**
  * Shared browser for `GET /api/platform/activity`, used both by the
@@ -119,7 +120,7 @@ export default function ActivityBrowser({ fixedTenantId }: { fixedTenantId?: str
 
       {error && <div className="rounded-md bg-red-50 px-4 py-2 text-sm text-red-700">{error}</div>}
 
-      <div className="overflow-x-auto rounded-lg border border-[var(--cf-borde)] bg-[var(--cf-superficie)]">
+      <div className="overflow-x-auto rounded-lg border border-[var(--cf-borde)] bg-[var(--cf-superficie)]" aria-busy={loading}>
         <table className="w-full text-sm">
           <thead className="bg-[var(--cf-fondo)] text-left text-[var(--cf-gris-texto)]">
             <tr>
@@ -131,7 +132,14 @@ export default function ActivityBrowser({ fixedTenantId }: { fixedTenantId?: str
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--cf-borde)]">
-            {items.map((row) => (
+            {loading && Array.from({ length: 7 }, (_, row) => (
+              <tr key={`skeleton-${row}`} aria-hidden="true">
+                {Array.from({ length: fixedTenantId ? 4 : 5 }, (_, column) => (
+                  <td className="px-4 py-3" key={column}><Skeleton className="h-4 w-full" /></td>
+                ))}
+              </tr>
+            ))}
+            {!loading && items.map((row) => (
               <tr
                 key={row.id}
                 className="cursor-pointer hover:bg-[var(--cf-fondo)]"

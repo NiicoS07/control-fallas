@@ -5,9 +5,9 @@ import { apiFetch, apiJson } from "@/lib/api/client";
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { Skeleton, SkeletonCard, SkeletonTable } from "@/components/ui/Skeleton";
 import {
   ArrowLeft,
-  RefreshCw,
   Monitor,
   User,
   Users,
@@ -930,24 +930,19 @@ export default function AsignarEquiposPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-gray-50 dark:bg-zinc-950">
-        <div className="flex flex-col items-center gap-3">
-          <RefreshCw className="w-8 h-8 animate-spin text-[var(--brand-primary)]" />
-          <p className="text-gray-600">Cargando...</p>
-        </div>
-
+      <main className="mx-auto max-w-7xl space-y-5 bg-gray-50 p-4 dark:bg-zinc-950 sm:p-6" aria-busy="true" aria-label="Cargando equipos del laboratorio">
+        <div className="h-8 w-72 animate-pulse rounded bg-slate-200 motion-reduce:animate-none dark:bg-zinc-700" />
+        <SkeletonCard className="h-24" />
+        <SkeletonTable rows={7} columns={5} />
         {bloqueoTickets.activo && (
-          <div className="mb-4 bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-4 shadow-sm">
-            <div className="flex items-start gap-3">
-              <AlertTriangle className="w-5 h-5 text-amber-600 mt-0.5" />
-              <div>
-                <p className="text-sm font-semibold">Movimiento bloqueado</p>
-                <p className="text-sm mt-1">{bloqueoTickets.mensaje || "Hay tickets abiertos en este laboratorio. Cierra o mueve los tickets antes de reorganizar los equipos."}</p>
-              </div>
-            </div>
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100">
+            <p className="text-sm font-semibold">Movimiento bloqueado</p>
+            <p className="mt-1 text-sm">
+              {bloqueoTickets.mensaje || "Hay tickets abiertos en este laboratorio. Cierra o mueve los tickets antes de reorganizar los equipos."}
+            </p>
           </div>
         )}
-      </div>
+      </main>
     );
   }
 
@@ -1848,9 +1843,12 @@ export default function AsignarEquiposPage() {
 
             <div className="p-6 space-y-4">
               {loadingModal ? (
-                <div className="flex flex-col items-center justify-center py-12">
-                  <RefreshCw className="w-8 h-8 animate-spin text-[var(--brand-primary)] mb-3" />
-                  <p className="text-sm text-gray-500">Cargando información actualizada...</p>
+                <div className="space-y-5" aria-busy="true" aria-label="Cargando información del equipo">
+                  <div className="flex items-center gap-3 border-b border-slate-200 pb-4 dark:border-zinc-700">
+                    <Skeleton className="h-12 w-12 shrink-0 rounded-lg" />
+                    <div className="flex-1 space-y-2"><Skeleton className="h-3 w-20" /><Skeleton className="h-5 w-36" /></div>
+                  </div>
+                  <div className="space-y-4"><Skeleton className="h-4 w-24" /><Skeleton className="h-4 w-40" /><Skeleton className="h-4 w-32" /><Skeleton className="h-20 w-full" /></div>
                 </div>
               ) : (
                 <>

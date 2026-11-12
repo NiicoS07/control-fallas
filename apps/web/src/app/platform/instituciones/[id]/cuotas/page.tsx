@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { useParams } from 'next/navigation';
 import { getQuotas, saveQuotas, RestClientError } from '../../../_lib/api';
 import type { QuotaLimits, QuotasResponse } from '../../../_lib/types';
+import { SkeletonCard, SkeletonForm } from '@/components/ui/Skeleton';
 
 const DIMENSIONS: { key: keyof QuotaLimits; usageKey: keyof QuotasResponse['usage']; label: string }[] = [
   { key: 'maxAdmins', usageKey: 'admins', label: 'Administradores' },
@@ -53,7 +54,7 @@ export default function CuotasPage() {
 
   useEffect(() => { reload(); }, [reload]);
 
-  if (loading && !data) return <p className="text-sm text-[var(--cf-gris-texto)]">Cargando cuotas…</p>;
+  if (loading && !data) return <div className="grid gap-4 lg:grid-cols-[1.2fr_0.8fr]" aria-busy="true"><SkeletonCard className="h-72" /><SkeletonForm fields={3} /></div>;
   if (!data) return null;
 
   const reducesBelowUsage = DIMENSIONS.some((d) => form[d.key] < data.usage[d.usageKey]);

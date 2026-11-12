@@ -25,6 +25,23 @@
 - Mostrar primero el contenido disponible y cargar secciones secundarias progresivamente; ejecutar en paralelo solicitudes independientes.
 - Los estados vacíos explican qué falta y ofrecen una acción cuando existe. Los errores dicen qué falló y permiten «Reintentar».
 
+### Cargas por pantalla
+
+| Pantalla | Vista previa durante la carga |
+| --- | --- |
+| Inicio de sesión y rutas de auth | Marca, título, campos y acción en una tarjeta de formulario. |
+| Perfil: cambiar contraseña | Título y formulario de tres campos, con superficie de tarjeta. |
+| Estadísticas | Cuatro indicadores y paneles de gráfica con ejes/barras. |
+| Buscador e historial de equipos | Filtros y filas de tabla; se conserva la vista de tabla en su ruta de carga. |
+| Admin: usuarios, equipos, credenciales, auditoría y bajas | Cabecera, controles de búsqueda/acción y filas de tabla. |
+| Admin: laboratorios y tipos/categorías | Controles y tarjetas/listado de resultados. |
+| Admin: catálogo de equipos y códigos QR | Lista de selección y tarjetas de equipo. |
+| Admin: distribución de laboratorio o piso | Barra de acciones y plano en forma de celdas. |
+| Plataforma: instituciones | Indicadores, filtros y tabla; las pestañas de cada institución cargan formularios, resumen o tablas según su contenido. |
+| Plantillas de correo e informes | Campos del editor y panel de vista previa. |
+
+Los indicadores de espera giratorios se reservan para botones de acción y operaciones pequeñas. El contenido grande usa un esqueleto con la forma final.
+
 ## Accesibilidad y consistencia
 
 - Contraste WCAG AA, foco visible con teclado, etiquetas asociadas a controles y objetivos táctiles de al menos 44 × 44 px cuando el espacio lo permita.

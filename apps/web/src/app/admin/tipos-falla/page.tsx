@@ -3,6 +3,7 @@ import { apiFetch } from "@/lib/api/client";
 
 import { useEffect, useState } from "react";
 import { Plus, Edit2, Trash2, RefreshCcw, AlertTriangle, CheckCircle, XCircle } from "lucide-react";
+import { SkeletonCard } from "@/components/ui/Skeleton";
 import {
   TIPO_REPORTE_LABEL,
   TipoReporteBadge,
@@ -316,9 +317,10 @@ export default function TiposFallaPage() {
       {/* Lista de tipos de falla */}
       <section className="bg-white border rounded-xl p-5 shadow-sm">
         {loading ? (
-          <div className="flex items-center justify-center py-8 text-gray-500">
-            <RefreshCcw className="w-5 h-5 animate-spin mr-2" />
-            Cargando...
+          <div className="space-y-3" aria-busy="true" aria-label="Cargando tipos de falla">
+            <SkeletonCard className="h-24" />
+            <SkeletonCard className="h-24" />
+            <SkeletonCard className="h-24" />
           </div>
         ) : tiposFalla.length === 0 ? (
           <div className="text-center py-8 text-gray-500 text-sm">
