@@ -41,7 +41,8 @@ class TicketDetailScreen extends StatelessWidget {
 class _TicketDetalleLegacy extends StatefulWidget {
   final Ticket ticket;
 
-  const _TicketDetalleLegacy({Key? key, required this.ticket}) : super(key: key);
+  const _TicketDetalleLegacy({Key? key, required this.ticket})
+    : super(key: key);
 
   @override
   State<_TicketDetalleLegacy> createState() => _TicketDetailScreenState();
@@ -117,10 +118,18 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
     try {
       final json = await _apiService.getTicketById(id.toString());
       if (!mounted) return;
-      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => TicketDetailScreen(ticket: Ticket.fromJson(json))));
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => TicketDetailScreen(ticket: Ticket.fromJson(json)),
+        ),
+      );
     } catch (e) {
       if (mounted) {
-        await MessageHelper.showError(context, 'No se pudo abrir la mantención', e.toString().replaceFirst('Exception: ', ''));
+        await MessageHelper.showError(
+          context,
+          'No se pudo abrir la mantención',
+          e.toString().replaceFirst('Exception: ', ''),
+        );
       }
     }
   }
@@ -221,7 +230,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
                 ? reglas.resultadoLabel(item.resultado)
                 : item.getEstadoDisplay(),
             color: _ticket.esSolicitud
-                ? _getResultadoColor(palette, item.resultado)
+                ? const Color(0xFF7AA7E8)
                 : _getItemStatusColor(palette, item.estado),
           ),
         )
@@ -235,19 +244,6 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
       item.equipo?.modelo,
     ].where((parte) => parte != null && parte.isNotEmpty).toList();
     return partes.isNotEmpty ? partes.join(' ') : 'Equipo #${item.equipoId}';
-  }
-
-  Color _getResultadoColor(AppColorPalette palette, String? resultado) {
-    switch (resultado) {
-      case 'APLICADO':
-        return Colors.green.shade600;
-      case 'CON_FALLA':
-        return Colors.red.shade600;
-      case 'OMITIDO':
-        return Colors.amber.shade700;
-      default:
-        return palette.mutedForeground;
-    }
   }
 
   @override
@@ -980,12 +976,14 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
     );
     final hasAnyWorkDone = hasItemsInRepair || hasItemsRepaired;
 
-    final motivoSolicitud = _ticket.solicitudConvertida ? reglas.MotivoSolicitud.terminada : reglas.motivoSolicitud(
-      userId: usuarioActual?.id,
-      userRol: usuarioActual?.rol,
-      asignadoAId: _ticket.asignado?.id,
-      estado: _ticket.estado,
-    );
+    final motivoSolicitud = _ticket.solicitudConvertida
+        ? reglas.MotivoSolicitud.terminada
+        : reglas.motivoSolicitud(
+            userId: usuarioActual?.id,
+            userRol: usuarioActual?.rol,
+            asignadoAId: _ticket.asignado?.id,
+            estado: _ticket.estado,
+          );
     final tomarDentroDelAviso =
         _ticket.esSolicitud &&
         !_ticket.solicitudConvertida &&
@@ -1568,6 +1566,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
                       plano: _plano,
                       cargando: _cargandoPlano,
                       equipos: _equiposParaPlano(palette),
+                      esFalla: _ticket.tipo == 'FALLA',
                       seleccionado: _equipoSeleccionado,
                       onSeleccionar: _seleccionarEquipo,
                       laboratorioId: _ticket.laboratorioId,
@@ -1581,10 +1580,11 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
                   ],
 
                   if (_ticket.esSolicitud) ...[
-                    if (_ticket.solicitudConvertida) SolicitudConvertidaAviso(
-                      mantenciones: _ticket.mantencionesDerivadas,
-                      onVerMantencion: _verMantencionConvertida,
-                    ),
+                    if (_ticket.solicitudConvertida)
+                      SolicitudConvertidaAviso(
+                        mantenciones: _ticket.mantencionesDerivadas,
+                        onVerMantencion: _verMantencionConvertida,
+                      ),
                     SolicitudEquipos(
                       ticketId: _ticket.id,
                       items: ordenarEquiposSolicitud(
@@ -1597,16 +1597,20 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
                       ubicacion: _ticket.laboratorioId != null
                           ? 'Laboratorio'
                           : 'Aula',
-                      puedeEjecutar: !_ticket.solicitudConvertida && reglas.puedeEjecutarSolicitud(
-                        userId: usuarioActual?.id,
-                        userRol: usuarioActual?.rol,
-                        asignadoAId: _ticket.asignado?.id,
-                      ),
+                      puedeEjecutar:
+                          !_ticket.solicitudConvertida &&
+                          reglas.puedeEjecutarSolicitud(
+                            userId: usuarioActual?.id,
+                            userRol: usuarioActual?.rol,
+                            asignadoAId: _ticket.asignado?.id,
+                          ),
                       motivo: motivoSolicitud,
                       asignadoANombre: _ticket.asignado?.nombre,
                       estado: _ticket.estado,
                       userRol: usuarioActual?.rol,
-                      onTomar: _ticket.solicitudConvertida ? null : _tomarTicket,
+                      onTomar: _ticket.solicitudConvertida
+                          ? null
+                          : _tomarTicket,
                       posicionDe: (equipoId) =>
                           _plano?.posicionDe(equipoId)?.descripcion,
                       seleccionado: _equipoSeleccionado,
@@ -1835,7 +1839,8 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
                   // En una SOLICITUD sin asignar el botón ya va dentro del
                   // aviso, arriba y junto a los equipos, donde el técnico lo
                   // busca; acá abajo sería el mismo botón repetido.
-                  if (!_ticket.solicitudConvertida && _ticket.estado == 'PENDIENTE' &&
+                  if (!_ticket.solicitudConvertida &&
+                      _ticket.estado == 'PENDIENTE' &&
                       _ticket.asignado == null &&
                       !tomarDentroDelAviso)
                     SizedBox(
@@ -1891,7 +1896,8 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
                     ),
 
                   // Botón liberar ticket (solo si soy propietario, no está cerrado, NO todos reparados, y NO hay trabajo realizado)
-                  if (!_ticket.solicitudConvertida && _isOwner &&
+                  if (!_ticket.solicitudConvertida &&
+                      _isOwner &&
                       _ticket.estado != 'CERRADO' &&
                       _ticket.estado != 'CANCELADO' &&
                       !allItemsResolved &&

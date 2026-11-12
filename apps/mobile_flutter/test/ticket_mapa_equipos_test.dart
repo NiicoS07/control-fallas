@@ -4,6 +4,7 @@ import 'package:mobile_flutter/models/laboratorio_model.dart';
 import 'package:mobile_flutter/theme/app_theme.dart';
 import 'package:mobile_flutter/tickets/plano_equipos.dart';
 import 'package:mobile_flutter/widgets/lab_map_view.dart';
+import 'package:mobile_flutter/widgets/mini_plano.dart';
 import 'package:mobile_flutter/widgets/ticket_mapa_equipos.dart';
 
 /// El bloque "Dónde están" del detalle: qué muestra en cada estado de carga
@@ -59,14 +60,15 @@ Widget _app(Widget hijo) => MaterialApp(
 
 void main() {
   group('estados del bloque', () {
-    testWidgets('sin espacio no se muestra nada', (tester) async {
+    testWidgets('sin espacio conserva la lista sin dibujar el plano', (tester) async {
       await tester.pumpWidget(_app(TicketMapaEquipos(
         plano: _plano(),
         equipos: _equipos,
         onSeleccionar: (_) {},
       )));
 
-      expect(find.text('Dónde están'), findsNothing);
+      expect(find.text('Ubicación y equipos afectados'), findsOneWidget);
+      expect(find.text('Este ticket no tiene un laboratorio o aula asociado.'), findsOneWidget);
     });
 
     testWidgets('mientras carga lo dice, sin dibujar un plano vacío',
@@ -79,12 +81,12 @@ void main() {
         onSeleccionar: (_) {},
       )));
 
-      expect(find.text('Dónde están'), findsOneWidget);
+      expect(find.text('Ubicación y equipos afectados'), findsOneWidget);
       expect(find.text('Cargando el plano...'), findsOneWidget);
       expect(find.byType(LabMapView), findsNothing);
     });
 
-    testWidgets('si el plano no se pudo cargar, el bloque desaparece',
+    testWidgets('si el plano no se pudo cargar, conserva la lista de equipos',
         (tester) async {
       await tester.pumpWidget(_app(TicketMapaEquipos(
         plano: null,
@@ -94,10 +96,11 @@ void main() {
         onSeleccionar: (_) {},
       )));
 
-      expect(find.text('Dónde están'), findsNothing);
+      expect(find.text('Ubicación y equipos afectados'), findsOneWidget);
+      expect(find.text('Este laboratorio o aula no tiene plano disponible.'), findsOneWidget);
     });
 
-    testWidgets('un espacio sin plano guardado tampoco muestra el bloque',
+    testWidgets('un espacio sin plano guardado conserva la lista de equipos',
         (tester) async {
       await tester.pumpWidget(_app(TicketMapaEquipos(
         plano: PlanoEspacio.vacio,
@@ -106,7 +109,8 @@ void main() {
         onSeleccionar: (_) {},
       )));
 
-      expect(find.text('Dónde están'), findsNothing);
+      expect(find.text('Ubicación y equipos afectados'), findsOneWidget);
+      expect(find.text('Este laboratorio o aula no tiene plano disponible.'), findsOneWidget);
     });
 
     testWidgets('con plano pero sin equipos ubicados, lo dice claramente',
@@ -126,7 +130,7 @@ void main() {
       )));
 
       expect(
-        find.text('El equipo de este ticket no está ubicado en el plano del espacio.'),
+        find.text('El equipo no está ubicado en el plano.'),
         findsOneWidget,
       );
       expect(find.byType(LabMapView), findsNothing);
@@ -183,11 +187,10 @@ void main() {
         onSeleccionar: tocados.add,
       )));
 
-      // Los puestos del plano, sin contar el detector del scroll de la
-      // pantalla: el primero es el del equipo 10.
+      // El minimapa activa puestos de equipos, sin incluir los pasillos.
       final puestos = find.descendant(
-        of: find.byType(LabMapView),
-        matching: find.byType(GestureDetector),
+        of: find.byType(MiniPlano),
+        matching: find.byIcon(Icons.computer),
       );
       await tester.tap(puestos.first);
       await tester.pump();

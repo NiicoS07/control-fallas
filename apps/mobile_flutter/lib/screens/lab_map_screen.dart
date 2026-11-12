@@ -14,6 +14,8 @@ import 'ticket_detail_screen.dart';
 class LabMapScreen extends StatefulWidget {
   final int laboratorioId;
   final int? highlightEquipoId;
+  final List<int> highlightEquipoIds;
+  final bool marcaFalla;
 
   /// `true` cuando el id es de un aula: el plano se pide a `GET /aulas/{id}`,
   /// no a `GET /laboratorios/{id}`. Sin esto, el plano de un ticket de aula
@@ -25,6 +27,8 @@ class LabMapScreen extends StatefulWidget {
     Key? key,
     required this.laboratorioId,
     this.highlightEquipoId,
+    this.highlightEquipoIds = const [],
+    this.marcaFalla = false,
     this.esAula = false,
   }) : super(key: key);
 
@@ -38,6 +42,10 @@ class _LabMapScreenState extends State<LabMapScreen> {
   List<Ticket> _tickets = [];
   bool _isLoading = true;
   String? _error;
+  late final Set<int> _marcasActivas = {
+    ...widget.highlightEquipoIds,
+    if (widget.highlightEquipoId != null) widget.highlightEquipoId!,
+  };
 
   @override
   void initState() {
@@ -72,9 +80,11 @@ class _LabMapScreenState extends State<LabMapScreen> {
     try {
       final allTickets = await _apiService.getAssignedTickets();
       final labTickets = allTickets
-          .where((t) => widget.esAula
-              ? t['aulaId'] == widget.laboratorioId
-              : t['laboratorioId'] == widget.laboratorioId)
+          .where(
+            (t) => widget.esAula
+                ? t['aulaId'] == widget.laboratorioId
+                : t['laboratorioId'] == widget.laboratorioId,
+          )
           .map((t) => Ticket.fromJson(t))
           .take(3) // Máximo 3 tickets
           .toList();
@@ -119,163 +129,159 @@ class _LabMapScreenState extends State<LabMapScreen> {
       ),
       body: _isLoading
           ? Center(
-              child: SpinKitFadingCircle(
-                color: palette.primary,
-                size: 50.0,
-              ),
+              child: SpinKitFadingCircle(color: palette.primary, size: 50.0),
             )
           : _error != null
-              ? Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.error_outline,
-                        color: palette.destructive,
-                        size: 60,
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        'Error al cargar el laboratorio',
-                        style: textTheme.titleMedium?.copyWith(
-                          color: palette.destructive,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 24),
-                        child: Text(
-                          _error!,
-                          style: textTheme.bodyMedium?.copyWith(
-                            color: palette.mutedForeground,
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      FilledButton.icon(
-                        onPressed: _loadLaboratorio,
-                        icon: const Icon(Icons.refresh),
-                        label: const Text('Reintentar'),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: palette.primary,
-                          foregroundColor: palette.primaryForeground,
-                        ),
-                      ),
-                    ],
+          ? Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.error_outline,
+                    color: palette.destructive,
+                    size: 60,
                   ),
-                )
-              : Column(
-                  children: [
-                    // Header Card
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: palette.card,
-                        border: Border(
-                          bottom: BorderSide(color: palette.border, width: 1),
-                        ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Error al cargar el laboratorio',
+                    style: textTheme.titleMedium?.copyWith(
+                      color: palette.destructive,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    child: Text(
+                      _error!,
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: palette.mutedForeground,
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  FilledButton.icon(
+                    onPressed: _loadLaboratorio,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Reintentar'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: palette.primary,
+                      foregroundColor: palette.primaryForeground,
+                    ),
+                  ),
+                ],
+              ),
+            )
+          : Column(
+              children: [
+                // Header Card
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: palette.card,
+                    border: Border(
+                      bottom: BorderSide(color: palette.border, width: 1),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
                         children: [
-                          Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(10),
-                                decoration: BoxDecoration(
-                                  color: palette.primary.withOpacity(0.1),
-                                  borderRadius: BorderRadius.circular(10),
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: palette.primary.withOpacity(0.1),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Icon(
+                              Icons.map_outlined,
+                              color: palette.primary,
+                              size: 24,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  widget.esAula
+                                      ? 'Layout del Aula'
+                                      : 'Layout del Laboratorio',
+                                  style: textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                    color: palette.foreground,
+                                  ),
                                 ),
-                                child: Icon(
-                                  Icons.map_outlined,
-                                  color: palette.primary,
-                                  size: 24,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                const SizedBox(height: 4),
+                                Row(
                                   children: [
-                                    Text(
-                                      widget.esAula
-                                          ? 'Layout del Aula'
-                                          : 'Layout del Laboratorio',
-                                      style: textTheme.titleMedium?.copyWith(
-                                        fontWeight: FontWeight.bold,
-                                        color: palette.foreground,
-                                      ),
+                                    Icon(
+                                      Icons.swipe,
+                                      size: 14,
+                                      color: palette.mutedForeground,
                                     ),
-                                    const SizedBox(height: 4),
-                                    Row(
-                                      children: [
-                                        Icon(
-                                          Icons.swipe,
-                                          size: 14,
-                                          color: palette.mutedForeground,
-                                        ),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          _getEquipmentSummary(),
-                                          style: textTheme.bodySmall?.copyWith(
-                                            color: palette.mutedForeground,
-                                          ),
-                                        ),
-                                      ],
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      _getEquipmentSummary(),
+                                      style: textTheme.bodySmall?.copyWith(
+                                        color: palette.mutedForeground,
+                                      ),
                                     ),
                                   ],
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ],
                       ),
-                    ),
+                    ],
+                  ),
+                ),
 
-                    // Map Area with Scrollbars
-                    Expanded(
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: palette.background,
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              palette.muted.withOpacity(0.03),
-                              palette.background,
-                            ],
-                          ),
-                        ),
+                // Map Area with Scrollbars
+                Expanded(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: palette.background,
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          palette.muted.withOpacity(0.03),
+                          palette.background,
+                        ],
+                      ),
+                    ),
+                    child: Scrollbar(
+                      thumbVisibility: true,
+                      trackVisibility: true,
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.vertical,
                         child: Scrollbar(
                           thumbVisibility: true,
                           trackVisibility: true,
                           child: SingleChildScrollView(
-                            scrollDirection: Axis.vertical,
-                            child: Scrollbar(
-                              thumbVisibility: true,
-                              trackVisibility: true,
-                              child: SingleChildScrollView(
-                                scrollDirection: Axis.horizontal,
-                                padding: const EdgeInsets.all(16.0),
-                                child: _buildLayoutGrid(palette),
-                              ),
-                            ),
+                            scrollDirection: Axis.horizontal,
+                            padding: const EdgeInsets.all(16.0),
+                            child: _buildLayoutGrid(palette),
                           ),
                         ),
                       ),
                     ),
-
-                    // Tickets del laboratorio
-                    if (_tickets.isNotEmpty)
-                      _buildTicketsSection(palette),
-
-                    // Legend
-                    _buildLegend(palette),
-                  ],
+                  ),
                 ),
+
+                // Tickets del laboratorio
+                if (_tickets.isNotEmpty) _buildTicketsSection(palette),
+
+                // Legend
+                _buildLegend(palette),
+              ],
+            ),
     );
   }
 
@@ -284,10 +290,7 @@ class _LabMapScreenState extends State<LabMapScreen> {
       return Center(
         child: Text(
           'No hay layout disponible',
-          style: TextStyle(
-            color: palette.mutedForeground,
-            fontSize: 14,
-          ),
+          style: TextStyle(color: palette.mutedForeground, fontSize: 14),
         ),
       );
     }
@@ -297,8 +300,18 @@ class _LabMapScreenState extends State<LabMapScreen> {
     return LabMapView(
       layout: _laboratorio!.layoutJson,
       seleccionado: widget.highlightEquipoId,
+      resaltados: {
+        for (final id in _marcasActivas)
+          id: widget.marcaFalla
+              ? const Color(0xFFFFE6E6)
+              : const Color(0xFFE7F0FF),
+      },
       onTapCelda: (celda) {
         final equipo = celda.equipo;
+        final id = celda.equipoId ?? equipo?.id;
+        if (id != null && _marcasActivas.contains(id)) {
+          setState(() => _marcasActivas.remove(id));
+        }
         if (equipo != null) _showEquipmentDetails(equipo);
       },
     );
@@ -313,11 +326,14 @@ class _LabMapScreenState extends State<LabMapScreen> {
     }
 
     final totalEquipment = allSlots.where((s) => s.equipo != null).length;
-    final activeEquipment = allSlots.where((s) =>
-      s.equipo != null &&
-      s.equipo!.estadoTecnico != 'FALLA_REPORTADA' &&
-      s.equipo!.estadoOperativo == 'ACTIVO'
-    ).length;
+    final activeEquipment = allSlots
+        .where(
+          (s) =>
+              s.equipo != null &&
+              s.equipo!.estadoTecnico != 'FALLA_REPORTADA' &&
+              s.equipo!.estadoOperativo == 'ACTIVO',
+        )
+        .length;
 
     return '$activeEquipment/$totalEquipment equipos activos';
   }
@@ -330,7 +346,7 @@ class _LabMapScreenState extends State<LabMapScreen> {
       builder: (context) {
         final palette = context.palette;
         final textTheme = Theme.of(context).textTheme;
-        
+
         return Container(
           decoration: BoxDecoration(
             color: palette.background,
@@ -353,7 +369,7 @@ class _LabMapScreenState extends State<LabMapScreen> {
                 ),
               ),
               const SizedBox(height: 24),
-              
+
               Row(
                 children: [
                   Container(
@@ -392,9 +408,9 @@ class _LabMapScreenState extends State<LabMapScreen> {
                   ),
                 ],
               ),
-              
+
               const SizedBox(height: 24),
-              
+
               // Status Cards
               Row(
                 children: [
@@ -413,15 +429,18 @@ class _LabMapScreenState extends State<LabMapScreen> {
                       palette,
                       'Operativo',
                       equipment.getEstadoOperativoDisplay(),
-                      getEstadoOperativoColor(equipment.estadoOperativo, palette),
+                      getEstadoOperativoColor(
+                        equipment.estadoOperativo,
+                        palette,
+                      ),
                       getEstadoOperativoIcon(equipment.estadoOperativo),
                     ),
                   ),
                 ],
               ),
-              
+
               const SizedBox(height: 24),
-              
+
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
@@ -430,7 +449,8 @@ class _LabMapScreenState extends State<LabMapScreen> {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (_) => EquipmentDetailScreen(equipoId: equipment.id),
+                        builder: (_) =>
+                            EquipmentDetailScreen(equipoId: equipment.id),
                       ),
                     ).then((_) => _loadLaboratorio()); // Reload on return
                   },
@@ -441,7 +461,7 @@ class _LabMapScreenState extends State<LabMapScreen> {
                   ),
                 ),
               ),
-              
+
               const SizedBox(height: 16),
             ],
           ),
@@ -570,9 +590,7 @@ class _LabMapScreenState extends State<LabMapScreen> {
       onTap: () {
         Navigator.push(
           context,
-          MaterialPageRoute(
-            builder: (_) => TicketDetailScreen(ticket: ticket),
-          ),
+          MaterialPageRoute(builder: (_) => TicketDetailScreen(ticket: ticket)),
         );
       },
       child: Container(
@@ -681,10 +699,30 @@ class _LabMapScreenState extends State<LabMapScreen> {
             spacing: 16,
             runSpacing: 8,
             children: [
-              _buildLegendItem(palette, 'Activo', const Color(0xFF16A34A), Icons.check_circle),
-              _buildLegendItem(palette, 'Falla', const Color(0xFFDC2626), Icons.error),
-              _buildLegendItem(palette, 'Reparación', const Color(0xFFD97706), Icons.build),
-              _buildLegendItem(palette, 'Reparado', const Color(0xFF0D9488), Icons.check_circle_outline),
+              _buildLegendItem(
+                palette,
+                'Activo',
+                const Color(0xFF16A34A),
+                Icons.check_circle,
+              ),
+              _buildLegendItem(
+                palette,
+                'Falla',
+                const Color(0xFFDC2626),
+                Icons.error,
+              ),
+              _buildLegendItem(
+                palette,
+                'Reparación',
+                const Color(0xFFD97706),
+                Icons.build,
+              ),
+              _buildLegendItem(
+                palette,
+                'Reparado',
+                const Color(0xFF0D9488),
+                Icons.check_circle_outline,
+              ),
             ],
           ),
         ],
@@ -692,7 +730,12 @@ class _LabMapScreenState extends State<LabMapScreen> {
     );
   }
 
-  Widget _buildLegendItem(AppColorPalette palette, String label, Color color, IconData icon) {
+  Widget _buildLegendItem(
+    AppColorPalette palette,
+    String label,
+    Color color,
+    IconData icon,
+  ) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
@@ -703,11 +746,7 @@ class _LabMapScreenState extends State<LabMapScreen> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            icon,
-            size: 14,
-            color: color,
-          ),
+          Icon(icon, size: 14, color: color),
           const SizedBox(width: 6),
           Text(
             label,

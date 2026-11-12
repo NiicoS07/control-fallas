@@ -1,0 +1,95 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile_flutter/models/laboratorio_model.dart';
+import 'package:mobile_flutter/theme/app_theme.dart';
+import 'package:mobile_flutter/utils/mini_plano_helpers.dart';
+import 'package:mobile_flutter/widgets/mini_plano.dart';
+
+void main() {
+  final layout = parseLayoutJson([
+    [
+      {'x': 0, 'y': 0, 'type': 'ESTUDIANTE', 'equipoId': 12},
+      {'x': 1, 'y': 0, 'type': 'PASILLO'},
+      {'x': 2, 'y': 0, 'type': 'PROYECTOR', 'equipoId': 13},
+    ],
+  ]);
+
+  test('deriva posición base uno, incluyendo casillas anteriores', () {
+    expect(
+      derivarPosicionMiniPlano(layout, 13)?.descripcion,
+      'Fila 1, posición 3',
+    );
+    expect(derivarPosicionMiniPlano(layout, 404), isNull);
+  });
+
+  test('solo las fallas marcan rojo; solicitudes quedan azules', () {
+    expect(esFallaMiniPlano('FALLA'), isTrue);
+    expect(esFallaMiniPlano('SOLICITUD'), isFalse);
+    expect(esFallaMiniPlano('MANTENCION'), isFalse);
+  });
+
+  testWidgets('selecciona equipo en modo uno y muestra estado accesible', (
+    tester,
+  ) async {
+    List<int> seleccion = [];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: Scaffold(
+          body: MiniPlano(
+            layout: layout,
+            modo: MiniPlanoModo.uno,
+            onSeleccionar: (value) => seleccion = value,
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byIcon(Icons.computer).first);
+    expect(seleccion, [12]);
+    expect(find.bySemanticsLabel(RegExp('Equipo 12')), findsOneWidget);
+  });
+
+  testWidgets('sin plano muestra aviso en lugar de una grilla vacía', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: Scaffold(body: MiniPlano(layout: [])),
+      ),
+    );
+    expect(
+      find.text('Este laboratorio no tiene plano disponible.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('tipo FALLA usa rojo y SOLICITUD usa azul', (tester) async {
+    Future<void> mostrar(String tipo) => tester.pumpWidget(MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: Scaffold(
+            body: MiniPlano(
+              layout: layout,
+              equiposResaltados: const [12],
+              tipoMarca: tipo,
+            ),
+          ),
+        ));
+
+    await mostrar('FALLA');
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is Material && widget.color == const Color(0xFFFFE6E6),
+      ),
+      findsOneWidget,
+    );
+
+    await mostrar('SOLICITUD');
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is Material && widget.color == const Color(0xFFE7F0FF),
+      ),
+      findsOneWidget,
+    );
+  });
+}

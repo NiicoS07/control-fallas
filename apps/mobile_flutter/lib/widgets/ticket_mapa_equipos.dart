@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../screens/lab_map_screen.dart';
 import '../theme/app_theme.dart';
 import '../tickets/plano_equipos.dart';
-import 'lab_map_view.dart';
+import 'mini_plano.dart';
 
 /// Un equipo del ticket, como lo muestra el bloque del plano.
 class EquipoEnPlano {
@@ -56,6 +56,7 @@ class TicketMapaEquipos extends StatelessWidget {
   /// Una línea extra arriba del plano: la usa el detalle para avisar que lo
   /// resaltado son los equipos que faltan, después de leer un código ajeno.
   final String? nota;
+  final bool esFalla;
 
   const TicketMapaEquipos({
     super.key,
@@ -67,6 +68,7 @@ class TicketMapaEquipos extends StatelessWidget {
     this.laboratorioId,
     this.aulaId,
     this.nota,
+    this.esFalla = false,
   });
 
   @override
@@ -75,14 +77,11 @@ class TicketMapaEquipos extends StatelessWidget {
     final espacioId = laboratorioId ?? aulaId;
     // Nada que mostrar: sin espacio, o el espacio no tiene plano guardado. El
     // bloque desaparece en vez de ocupar la pantalla con un aviso inútil.
-    if (espacioId == null) return const SizedBox.shrink();
-    if (!cargando && (plano == null || !plano!.tienePlano)) {
-      return const SizedBox.shrink();
-    }
-
-    final ubicados = equipos
-        .where((equipo) => plano?.posicionDe(equipo.equipoId) != null)
-        .toList();
+    final ubicados = espacioId == null
+        ? <EquipoEnPlano>[]
+        : equipos
+            .where((equipo) => plano?.posicionDe(equipo.equipoId) != null)
+            .toList();
     final sinUbicar = equipos.length - ubicados.length;
 
     return Card(
@@ -106,7 +105,7 @@ class TicketMapaEquipos extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Dónde están',
+                    'Ubicación y equipos afectados',
                     style: TextStyle(
                       color: palette.foreground,
                       fontSize: 16,
@@ -114,12 +113,16 @@ class TicketMapaEquipos extends StatelessWidget {
                     ),
                   ),
                 ),
-                TextButton(
+                if (espacioId != null) TextButton(
                   onPressed: () => Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => LabMapScreen(
                         laboratorioId: espacioId,
                         esAula: laboratorioId == null,
+                        highlightEquipoIds: equipos
+                            .map((equipo) => equipo.equipoId)
+                            .toList(),
+                        marcaFalla: esFalla,
                         highlightEquipoId:
                             seleccionado ??
                             (equipos.isNotEmpty
@@ -133,7 +136,7 @@ class TicketMapaEquipos extends StatelessWidget {
                     minimumSize: const Size(0, 32),
                   ),
                   child: Text(
-                    'Plano completo',
+                    'Ver en el laboratorio',
                     style: TextStyle(color: palette.primary, fontSize: 12),
                   ),
                 ),
@@ -152,11 +155,25 @@ class TicketMapaEquipos extends StatelessWidget {
                 ),
               )
             else if (ubicados.isEmpty)
-              Text(
-                equipos.length == 1
-                    ? 'El equipo de este ticket no está ubicado en el plano del espacio.'
-                    : 'Los equipos de este ticket no están ubicados en el plano del espacio.',
-                style: TextStyle(color: palette.mutedForeground, fontSize: 12),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    espacioId == null
+                        ? 'Este ticket no tiene un laboratorio o aula asociado.'
+                        : plano == null || !plano!.tienePlano
+                            ? 'Este laboratorio o aula no tiene plano disponible.'
+                            : equipos.length == 1
+                                ? 'El equipo no está ubicado en el plano.'
+                                : 'Los equipos no están ubicados en el plano.',
+                    style: TextStyle(color: palette.mutedForeground, fontSize: 12),
+                  ),
+                  const SizedBox(height: 8),
+                  ...equipos.map((equipo) => Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Text('${equipo.codigo ?? equipo.nombre} · ${equipo.estado}', style: TextStyle(color: palette.mutedForeground, fontSize: 12)),
+                  )),
+                ],
               )
             else ...[
               Text(
@@ -164,22 +181,31 @@ class TicketMapaEquipos extends StatelessWidget {
                 style: TextStyle(color: palette.mutedForeground, fontSize: 12),
               ),
               const SizedBox(height: 12),
-              LabMapView(
+              MiniPlano(
                 layout: plano!.layout,
-                resaltados: {
-                  for (final equipo in ubicados) equipo.equipoId: equipo.color,
-                },
-                seleccionado: seleccionado,
-                atenuarElResto: true,
-                escalarParaCaber: true,
-                cellSize: 38,
-                onTapCelda: (celda) {
-                  final equipoId = celda.equipoId;
-                  if (equipoId != null) onSeleccionar(equipoId);
-                },
+                equiposResaltados: ubicados
+                    .map((equipo) => equipo.equipoId)
+                    .toList(),
+                seleccion: seleccionado == null ? const [] : [seleccionado!],
+                modo: MiniPlanoModo.ver,
+                tipoMarca: esFalla ? 'FALLA' : 'SOLICITUD',
+                tamano: MiniPlanoTamano.medio,
+                onEquipoTap: onSeleccionar,
               ),
               const SizedBox(height: 12),
               _buildFicha(context, palette, ubicados),
+              ...ubicados.map(
+                (equipo) => Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Text(
+                    '${equipo.codigo ?? equipo.nombre} · ${equipo.estado}',
+                    style: TextStyle(
+                      color: palette.mutedForeground,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              ),
               if (sinUbicar > 0) ...[
                 const SizedBox(height: 8),
                 Text(

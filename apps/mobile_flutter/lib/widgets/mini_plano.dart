@@ -1,0 +1,359 @@
+import 'package:flutter/material.dart';
+
+import '../models/laboratorio_model.dart';
+import '../theme/app_theme.dart';
+import '../utils/mini_plano_helpers.dart';
+import '../services/api_service.dart';
+import '../screens/lab_map_screen.dart';
+
+enum MiniPlanoModo { ver, marcar, uno, varios }
+
+enum MiniPlanoTamano { mini, medio, grande }
+
+/// Plano compacto para ubicar equipos en detalles y para elegir equipos.
+class MiniPlano extends StatefulWidget {
+  final List<List<Slot>> layout;
+  final List<int> equiposResaltados;
+  final int? equipoMarcado;
+  final List<int> seleccion;
+  final MiniPlanoModo modo;
+  final MiniPlanoTamano tamano;
+  final String tipoMarca;
+  final ValueChanged<List<int>>? onSeleccionar;
+  final ValueChanged<int>? onEquipoTap;
+  final bool marcaEstatica;
+
+  const MiniPlano({
+    super.key,
+    required this.layout,
+    this.equiposResaltados = const [],
+    this.equipoMarcado,
+    this.seleccion = const [],
+    this.modo = MiniPlanoModo.ver,
+    this.tamano = MiniPlanoTamano.medio,
+    this.tipoMarca = 'SOLICITUD',
+    this.onSeleccionar,
+    this.onEquipoTap,
+    this.marcaEstatica = false,
+  });
+
+  @override
+  State<MiniPlano> createState() => _MiniPlanoState();
+}
+
+class _MiniPlanoState extends State<MiniPlano>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulso = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1700),
+  )..repeat(reverse: true);
+  int? _marcaActiva;
+
+  @override
+  void initState() {
+    super.initState();
+    _marcaActiva = widget.equipoMarcado;
+  }
+
+  @override
+  void didUpdateWidget(covariant MiniPlano oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.equipoMarcado != widget.equipoMarcado) {
+      _marcaActiva = widget.equipoMarcado;
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulso.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    if (!widget.layout.any((row) => row.isNotEmpty)) {
+      return Text(
+        'Este laboratorio no tiene plano disponible.',
+        style: TextStyle(color: palette.mutedForeground),
+      );
+    }
+    final cells = widget.layout.expand((row) => row).toList();
+    final maxX = cells
+        .map((slot) => slot.x)
+        .fold<int>(0, (a, b) => a > b ? a : b);
+    final maxY = cells
+        .map((slot) => slot.y)
+        .fold<int>(0, (a, b) => a > b ? a : b);
+    final byPosition = {for (final slot in cells) '${slot.x},${slot.y}': slot};
+    final target = widget.tamano == MiniPlanoTamano.mini
+        ? 30.0
+        : widget.tamano == MiniPlanoTamano.grande
+        ? 62.0
+        : 50.0;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final gap = widget.tamano == MiniPlanoTamano.mini ? 3.0 : 5.0;
+        final requestedWidth = (maxX + 1) * target + maxX * gap;
+        final cellSize =
+            constraints.maxWidth.isFinite &&
+                requestedWidth > constraints.maxWidth
+            ? ((constraints.maxWidth - maxX * gap) / (maxX + 1)).clamp(
+                14.0,
+                target,
+              )
+            : target;
+        return Semantics(
+          label: 'Plano del laboratorio',
+          child: GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: (maxX + 1) * (maxY + 1),
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: maxX + 1,
+              crossAxisSpacing: gap,
+              mainAxisSpacing: gap,
+              childAspectRatio: 1,
+            ),
+            itemBuilder: (context, index) {
+              final x = index % (maxX + 1);
+              final y = index ~/ (maxX + 1);
+              final slot = byPosition['$x,$y'];
+              if (slot == null) return const SizedBox.shrink();
+              final id = slot.equipoId ?? slot.equipo?.id;
+              final isMarked =
+                  id != null &&
+                  ((widget.modo == MiniPlanoModo.marcar &&
+                          _marcaActiva == id) ||
+                      (widget.modo == MiniPlanoModo.ver &&
+                          widget.equiposResaltados.contains(id) &&
+                          esFallaMiniPlano(widget.tipoMarca)));
+              final selected =
+                  id != null &&
+                  (widget.seleccion.contains(id) ||
+                      (widget.modo == MiniPlanoModo.ver &&
+                          widget.equiposResaltados.contains(id)));
+              final passage = slot.type == SlotType.pasillo;
+            final dark = Theme.of(context).brightness == Brightness.dark;
+            final color = passage
+                ? palette.secondary.withValues(alpha: .45)
+                : palette.card;
+              final fill = isMarked
+                ? dark ? const Color(0xFF4B2025) : const Color(0xFFFFE6E6)
+                  : selected
+                ? dark ? const Color(0xFF16385B) : const Color(0xFFE7F0FF)
+                  : color;
+              final border = isMarked
+                  ? const Color(0xFFD96B70)
+                  : selected
+                  ? const Color(0xFF7AA7E8)
+                  : palette.border;
+              final iconColor = isMarked
+                  ? const Color(0xFFB43B43)
+                  : selected
+                  ? const Color(0xFF2563A6)
+                  : palette.mutedForeground;
+              final name =
+                  slot.equipo?.tipo ??
+                  slot.label ??
+                  (passage ? 'Pasillo' : 'Equipo');
+              return AnimatedBuilder(
+                animation: _pulso,
+                builder: (context, child) {
+                  final reduced = MediaQuery.disableAnimationsOf(context);
+                  final width = isMarked && !widget.marcaEstatica && !reduced
+                      ? 1.2 + _pulso.value * .8
+                      : 1.0;
+                  return Semantics(
+                    button: id != null && widget.modo != MiniPlanoModo.ver,
+                    label: id == null
+                        ? name
+                        : '$name ${slot.equipo?.numeroSerie ?? 'Equipo $id'}${selected || isMarked ? ', marcado' : ''}',
+                    child: Material(
+                      color: fill,
+                      borderRadius: BorderRadius.circular(7),
+                      child: InkWell(
+                        onTap: id == null
+                            ? null
+                            : () {
+                                if (widget.modo == MiniPlanoModo.marcar) {
+                                  setState(() => _marcaActiva = null);
+                                }
+                                widget.onEquipoTap?.call(id);
+                                if (widget.modo == MiniPlanoModo.uno ||
+                                    widget.modo == MiniPlanoModo.varios) {
+                                  final next = [...widget.seleccion];
+                                  if (next.contains(id)) {
+                                    next.remove(id);
+                                  } else if (widget.modo == MiniPlanoModo.uno) {
+                                    next
+                                      ..clear()
+                                      ..add(id);
+                                  } else {
+                                    next.add(id);
+                                  }
+                                  widget.onSeleccionar?.call(next);
+                                }
+                              },
+                        borderRadius: BorderRadius.circular(7),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 170),
+                          width: cellSize,
+                          height: cellSize,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(7),
+                            border: Border.all(color: border, width: width),
+                          ),
+                        child: Center(
+                          child: passage
+                              ? const SizedBox.shrink()
+                              : slot.type == SlotType.docente
+                                  ? Container(
+                                      width: cellSize < 24 ? 7 : 10,
+                                      height: cellSize < 24 ? 7 : 10,
+                                      decoration: const BoxDecoration(
+                                        color: Color(0xFF4B8FE8),
+                                        shape: BoxShape.circle,
+                                      ),
+                                    )
+                                  : Icon(
+                                      slot.type == SlotType.proyector
+                                          ? Icons.videocam_outlined
+                                          : Icons.computer,
+                                      size: cellSize < 24
+                                          ? 12
+                                          : cellSize < 38
+                                              ? 17
+                                              : 21,
+                                      color: slot.type == SlotType.proyector
+                                          ? const Color(0xFF8B68B7)
+                                          : iconColor,
+                                    ),
+                        ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Ubicación del equipo dentro de su laboratorio/aula, con acceso al plano.
+class MiniPlanoUbicacionEquipo extends StatefulWidget {
+  final int espacioId;
+  final bool esAula;
+  final int equipoId;
+  const MiniPlanoUbicacionEquipo({
+    super.key,
+    required this.espacioId,
+    required this.equipoId,
+    this.esAula = false,
+  });
+
+  @override
+  State<MiniPlanoUbicacionEquipo> createState() =>
+      _MiniPlanoUbicacionEquipoState();
+}
+
+class _MiniPlanoUbicacionEquipoState extends State<MiniPlanoUbicacionEquipo> {
+  List<List<Slot>> _layout = const [];
+  bool _cargando = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _cargar();
+  }
+
+  Future<void> _cargar() async {
+    try {
+      final api = ApiService();
+      final json = widget.esAula
+          ? await api.getAulaById(widget.espacioId)
+          : await api.getLaboratorioById(widget.espacioId);
+      if (!mounted) return;
+      setState(() {
+        _layout = parseLayoutJson(json['layoutJson']);
+        _cargando = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _cargando = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    if (_cargando) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 12),
+        child: LinearProgressIndicator(),
+      );
+    }
+    if (_layout.isEmpty) {
+      return Text(
+        'No hay plano disponible para este espacio.',
+        style: TextStyle(color: palette.mutedForeground),
+      );
+    }
+    final posicion = derivarPosicionMiniPlano(_layout, widget.equipoId);
+    if (posicion == null) {
+      return Text(
+        'Sin ubicar en el plano.',
+        style: TextStyle(color: palette.mutedForeground),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          posicion.descripcion,
+          style: TextStyle(color: palette.mutedForeground),
+        ),
+        const SizedBox(height: 8),
+        InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => LabMapScreen(
+                laboratorioId: widget.espacioId,
+                esAula: widget.esAula,
+                highlightEquipoId: widget.equipoId,
+              ),
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(3),
+            child: MiniPlano(
+              layout: _layout,
+              equiposResaltados: [widget.equipoId],
+              modo: MiniPlanoModo.ver,
+              tamano: MiniPlanoTamano.mini,
+              tipoMarca: 'SOLICITUD',
+            ),
+          ),
+        ),
+        TextButton.icon(
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => LabMapScreen(
+                laboratorioId: widget.espacioId,
+                esAula: widget.esAula,
+                highlightEquipoId: widget.equipoId,
+              ),
+            ),
+          ),
+          icon: const Icon(Icons.map_outlined, size: 18),
+          label: const Text('Ver en el laboratorio'),
+        ),
+      ],
+    );
+  }
+}
