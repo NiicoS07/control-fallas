@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/tickets_provider.dart';
+import '../providers/auth_provider.dart';
 import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/mantenciones_programadas_button.dart';
 import 'tabs/tickets_list_tab.dart';
 import 'tabs/map_tab.dart';
 import 'tabs/profile_tab.dart';
@@ -17,6 +19,8 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int _currentIndex = 0;
   final PageController _pageController = PageController();
+  final GlobalKey<TicketsListTabState> _misTicketsKey =
+      GlobalKey<TicketsListTabState>();
 
   @override
   void initState() {
@@ -98,6 +102,30 @@ class _HomeScreenState extends State<HomeScreen> {
                 );
               },
             ),
+          if (_currentIndex == 1)
+            Consumer2<TicketsProvider, AuthProvider>(
+              builder: (context, ticketsProvider, authProvider, _) {
+                final userId = authProvider.user?.id;
+                final pendientes = userId == null ||
+                        (ticketsProvider.isLoading && !ticketsProvider.hasCache)
+                    ? null
+                    : ticketsProvider.tickets.where((ticket) {
+                        return ticket.mantencionProgramada &&
+                            ticket.participa(userId) &&
+                            !{'REPARADO', 'CERRADO', 'CANCELADO'}
+                                .contains(ticket.estado);
+                      }).length;
+                return MantencionesProgramadasButton(
+                  pendientes: pendientes,
+                  selected: _misTicketsKey.currentState?.mostrarProgramadas ?? false,
+                  onPressed: () {
+                    _misTicketsKey.currentState
+                        ?.alternarMantencionesProgramadas();
+                    setState(() {});
+                  },
+                );
+              },
+            ),
         ],
       ),
       body: PageView(
@@ -108,9 +136,9 @@ class _HomeScreenState extends State<HomeScreen> {
           });
         },
         physics: const NeverScrollableScrollPhysics(),
-        children: const [
+        children: [
           TicketsListTab(mode: TicketListMode.available),
-          TicketsListTab(mode: TicketListMode.myTickets),
+          TicketsListTab.myTickets(key: _misTicketsKey),
           TicketsListTab(mode: TicketListMode.othersTickets),
           MapTab(),
           ProfileTab(),

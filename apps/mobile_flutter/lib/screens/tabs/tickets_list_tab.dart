@@ -41,17 +41,26 @@ class TicketsListTab extends StatefulWidget {
       super(key: key);
 
   @override
-  State<TicketsListTab> createState() => _TicketsListTabState();
+  State<TicketsListTab> createState() => TicketsListTabState();
 }
 
-class _TicketsListTabState extends State<TicketsListTab> {
+class TicketsListTabState extends State<TicketsListTab> {
   TicketViewMode _viewMode = TicketViewMode.cards;
   String? _selectedEstado;
-  bool _soloMantenciones = false;
+  bool _mostrarProgramadas = false;
   _TipoTicketFiltro _tipoTicketFiltro = _TipoTicketFiltro.fallas;
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
   late bool _filtersLoaded;
+
+  bool get mostrarProgramadas => _mostrarProgramadas;
+
+  void alternarMantencionesProgramadas() {
+    setState(() {
+      _mostrarProgramadas = !_mostrarProgramadas;
+      _closedExpanded = false;
+    });
+  }
 
   @override
   void initState() {
@@ -102,18 +111,21 @@ class _TicketsListTabState extends State<TicketsListTab> {
   }
 
   List<Ticket> _filterTickets(List<Ticket> tickets) {
-    tickets = tickets.where((ticket) {
-      switch (_tipoTicketFiltro) {
-        case _TipoTicketFiltro.fallas:
-          return ticket.tipo != 'SOLICITUD' && !ticket.mantencionProgramada;
-        case _TipoTicketFiltro.solicitudes:
-          return ticket.tipo == 'SOLICITUD' && !ticket.mantencionProgramada;
-        case _TipoTicketFiltro.mantenciones:
-          return ticket.mantencionProgramada;
-      }
-    }).toList();
-    if (_soloMantenciones) {
+    if (_mostrarProgramadas) {
       tickets = tickets.where((t) => t.mantencionProgramada).toList();
+    } else {
+      tickets = tickets.where((ticket) {
+        switch (_tipoTicketFiltro) {
+          case _TipoTicketFiltro.fallas:
+            return ticket.tipo != 'SOLICITUD' &&
+                ticket.tipo != 'MANTENCION' &&
+                !ticket.mantencionProgramada;
+          case _TipoTicketFiltro.solicitudes:
+            return ticket.tipo == 'SOLICITUD' && !ticket.mantencionProgramada;
+          case _TipoTicketFiltro.mantenciones:
+            return ticket.tipo == 'MANTENCION';
+        }
+      }).toList();
     }
     // Solo aplicar filtros en "Mis Tickets" y "Otros Tickets"
     if (widget.mode == TicketListMode.available) {
@@ -380,34 +392,15 @@ class _TicketsListTabState extends State<TicketsListTab> {
 
         return Column(
           children: [
-            _buildTypeSelector(allTickets, palette),
+            if (!_mostrarProgramadas) _buildTypeSelector(allTickets, palette),
             // Toolbar con filtros - solo mostrar en mis tickets y otros tickets, y solo cuando los filtros están cargados
             if (widget.mode != TicketListMode.available && _filtersLoaded)
               _buildToolbar(palette),
 
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: FilterChip(
-                  label: const Text('Mantenciones programadas'),
-                  selected: _soloMantenciones,
-                  onSelected: (value) => setState(() {
-                    _soloMantenciones = value;
-                    if (value) {
-                      _tipoTicketFiltro = _TipoTicketFiltro.mantenciones;
-                    } else if (_tipoTicketFiltro ==
-                        _TipoTicketFiltro.mantenciones) {
-                      _tipoTicketFiltro = _TipoTicketFiltro.fallas;
-                    }
-                  }),
-                ),
-              ),
-            ),
             // Lista de tickets
             Expanded(
               child: tickets.isEmpty
-                  ? _buildEmptyState(palette, textTheme, allTickets.isEmpty)
+                  ? _buildEmptyState(palette, textTheme)
                   : RefreshIndicator(
                       onRefresh: () => ticketsProvider.refreshTickets(),
                       color: palette.primary,
@@ -441,14 +434,15 @@ class _TicketsListTabState extends State<TicketsListTab> {
   }
 
   Widget _buildTypeSelector(List<Ticket> tickets, AppColorPalette palette) {
-    final disponibles = tickets.any((ticket) => ticket.mantencionProgramada);
+    final disponibles = tickets.any((ticket) => ticket.tipo == 'MANTENCION');
     int abiertos(_TipoTicketFiltro tipo) => tickets.where((ticket) {
       final coincide = switch (tipo) {
         _TipoTicketFiltro.fallas =>
-          ticket.tipo != 'SOLICITUD' && !ticket.mantencionProgramada,
-        _TipoTicketFiltro.solicitudes =>
-          ticket.tipo == 'SOLICITUD' && !ticket.mantencionProgramada,
-        _TipoTicketFiltro.mantenciones => ticket.mantencionProgramada,
+          ticket.tipo != 'SOLICITUD' &&
+          ticket.tipo != 'MANTENCION' &&
+          !ticket.mantencionProgramada,
+        _TipoTicketFiltro.solicitudes => ticket.tipo == 'SOLICITUD' && !ticket.mantencionProgramada,
+        _TipoTicketFiltro.mantenciones => ticket.tipo == 'MANTENCION',
       };
       return coincide && !estadosTicketTerminales.contains(ticket.estado);
     }).length;
@@ -459,7 +453,10 @@ class _TicketsListTabState extends State<TicketsListTab> {
       ),
       ButtonSegment(
         value: _TipoTicketFiltro.solicitudes,
-        label: Text('Solicitudes (${abiertos(_TipoTicketFiltro.solicitudes)})'),
+        label: Semantics(
+          label: 'Solicitudes, ${abiertos(_TipoTicketFiltro.solicitudes)} abiertas',
+          child: Text('Solic. (${abiertos(_TipoTicketFiltro.solicitudes)})'),
+        ),
       ),
       if (disponibles)
         ButtonSegment(
@@ -489,8 +486,6 @@ class _TicketsListTabState extends State<TicketsListTab> {
           ),
           onSelectionChanged: (selection) => setState(() {
             _tipoTicketFiltro = selection.first;
-            _soloMantenciones =
-                selection.first == _TipoTicketFiltro.mantenciones;
             _closedExpanded = false;
           }),
         ),
@@ -722,119 +717,64 @@ class _TicketsListTabState extends State<TicketsListTab> {
     );
   }
 
-  IconData _getEmptyIcon() {
-    switch (widget.mode) {
-      case TicketListMode.available:
-        return Icons.inbox_outlined;
-      case TicketListMode.myTickets:
-        return Icons.history;
-      case TicketListMode.othersTickets:
-        return Icons.people_outline;
-    }
-  }
-
-  String _getEmptyTitle() {
-    switch (widget.mode) {
-      case TicketListMode.available:
-        return 'No hay tickets disponibles';
-      case TicketListMode.myTickets:
-        return 'No tienes historial de tickets';
-      case TicketListMode.othersTickets:
-        return 'Sin tickets de otros técnicos';
-    }
-  }
-
-  String _getEmptyMessage() {
-    switch (widget.mode) {
-      case TicketListMode.available:
-        return '¡Todo está funcionando correctamente!';
-      case TicketListMode.myTickets:
-        return 'Tus tickets asignados aparecerán aquí';
-      case TicketListMode.othersTickets:
-        return 'No hay tickets de otros técnicos en este momento';
-    }
-  }
-
-  Widget _buildEmptyState(
-    AppColorPalette palette,
-    TextTheme textTheme,
-    bool isReallyEmpty,
-  ) {
+  Widget _buildEmptyState(AppColorPalette palette, TextTheme textTheme) {
     final hasActiveFilters = _selectedEstado != null || _searchQuery.isNotEmpty;
-    final emptyByType = !isReallyEmpty && !hasActiveFilters;
-    final typeTitle = switch (_tipoTicketFiltro) {
-      _TipoTicketFiltro.fallas => 'No hay fallas en esta lista',
-      _TipoTicketFiltro.solicitudes => 'No hay solicitudes en esta lista',
-      _TipoTicketFiltro.mantenciones => 'No hay mantenciones en esta lista',
-    };
-
-    return Center(
-      child: ScaleFadeWidget(
-        duration: const Duration(milliseconds: 350),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: palette.secondary,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                hasActiveFilters ? Icons.filter_alt_off : _getEmptyIcon(),
-                size: 48,
-                color: palette.mutedForeground,
-              ),
-            ),
-            const SizedBox(height: 24),
-            Text(
-              hasActiveFilters
-                  ? 'No se encontraron tickets'
-                  : emptyByType
-                      ? typeTitle
-                      : _getEmptyTitle(),
-              style: textTheme.titleMedium?.copyWith(
-                color: palette.foreground,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              hasActiveFilters
-                  ? 'Intenta ajustar los filtros de búsqueda'
-                  : emptyByType
-                      ? 'Elige otro tipo para ver sus tickets.'
-                      : _getEmptyMessage(),
-              style: textTheme.bodyMedium?.copyWith(
-                color: palette.mutedForeground,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            if (hasActiveFilters) ...[
-              const SizedBox(height: 16),
-              AnimatedScaleButton(
-                onTap: () {
-                  setState(() {
-                    _selectedEstado = null;
-                    _searchController.clear();
-                    _searchQuery = '';
-                  });
-                  _saveFilterEstado(null);
-                },
-                child: FilledButton.icon(
-                  onPressed: null,
-                  icon: const Icon(Icons.clear_all, size: 18),
-                  label: const Text('Limpiar filtros'),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: palette.primary,
-                    foregroundColor: palette.primaryForeground,
-                    disabledBackgroundColor: palette.primary,
-                    disabledForegroundColor: palette.primaryForeground,
+    final emptyLabel = _mostrarProgramadas
+        ? 'No hay mantenciones programadas pendientes'
+        : switch (_tipoTicketFiltro) {
+            _TipoTicketFiltro.fallas => 'No hay fallas abiertas',
+            _TipoTicketFiltro.solicitudes => 'No hay solicitudes abiertas',
+            _TipoTicketFiltro.mantenciones => 'No hay mantenciones abiertas',
+          };
+    return Align(
+      alignment: Alignment.topLeft,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: MediaQuery.sizeOf(context).width - 32,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    hasActiveFilters
+                        ? Icons.filter_alt_off
+                        : Icons.inbox_outlined,
+                    size: 18,
+                    color: palette.mutedForeground,
                   ),
-                ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      hasActiveFilters
+                          ? 'Ningún ticket coincide con los filtros'
+                          : emptyLabel,
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: palette.mutedForeground,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
               ),
+              if (hasActiveFilters)
+                TextButton(
+                  onPressed: () {
+                    setState(() {
+                      _selectedEstado = null;
+                      _searchController.clear();
+                      _searchQuery = '';
+                    });
+                    _saveFilterEstado(null);
+                  },
+                  child: const Text('Limpiar filtros'),
+                ),
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -849,23 +789,27 @@ class _TicketsListTabState extends State<TicketsListTab> {
     final closed = groups.cerrados;
     final open = groups.abiertos;
     final showClosedGroup = _selectedEstado == null && _searchQuery.isEmpty;
+    final showOpenEmpty = showClosedGroup && open.isEmpty;
     return StaggeredListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
       itemCount: showClosedGroup
-          ? open.length +
-                (closed.isEmpty ? 0 : 1 + (_closedExpanded ? closed.length : 0))
+          ? open.length + (showOpenEmpty ? 1 : 0) + (closed.isEmpty ? 0 : 1)
           : tickets.length,
       staggerDelay: const Duration(milliseconds: 30),
       itemBuilder: (context, index) {
-        if (showClosedGroup && index >= open.length) {
-          if (index == open.length) return _closedHeader(closed.length);
-          final ticket = closed[index - open.length - 1];
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: _buildTicketCard(context, ticket, palette, textTheme),
-          );
+        if (showClosedGroup) {
+          if (index < open.length) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _buildTicketCard(context, open[index], palette, textTheme),
+            );
+          }
+          if (showOpenEmpty && index == open.length) {
+            return _buildOpenEmptyState(palette, textTheme, closed.isNotEmpty);
+          }
+          return _closedSection(context, closed, palette, textTheme, compact: false);
         }
-        final ticket = showClosedGroup ? open[index] : tickets[index];
+        final ticket = tickets[index];
         return Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: _buildTicketCard(context, ticket, palette, textTheme),
@@ -883,23 +827,27 @@ class _TicketsListTabState extends State<TicketsListTab> {
     final closed = groups.cerrados;
     final open = groups.abiertos;
     final showClosedGroup = _selectedEstado == null && _searchQuery.isEmpty;
+    final showOpenEmpty = showClosedGroup && open.isEmpty;
     return StaggeredListView(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
       itemCount: showClosedGroup
-          ? open.length +
-                (closed.isEmpty ? 0 : 1 + (_closedExpanded ? closed.length : 0))
+          ? open.length + (showOpenEmpty ? 1 : 0) + (closed.isEmpty ? 0 : 1)
           : tickets.length,
       staggerDelay: const Duration(milliseconds: 30),
       itemBuilder: (context, index) {
-        if (showClosedGroup && index >= open.length) {
-          if (index == open.length) return _closedHeader(closed.length);
-          final ticket = closed[index - open.length - 1];
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 4),
-            child: _buildTicketListItem(context, ticket, palette, textTheme),
-          );
+        if (showClosedGroup) {
+          if (index < open.length) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: _buildTicketListItem(context, open[index], palette, textTheme),
+            );
+          }
+          if (showOpenEmpty && index == open.length) {
+            return _buildOpenEmptyState(palette, textTheme, closed.isNotEmpty);
+          }
+          return _closedSection(context, closed, palette, textTheme, compact: true);
         }
-        final ticket = showClosedGroup ? open[index] : tickets[index];
+        final ticket = tickets[index];
         return Padding(
           padding: const EdgeInsets.only(bottom: 4),
           child: _buildTicketListItem(context, ticket, palette, textTheme),
@@ -910,22 +858,103 @@ class _TicketsListTabState extends State<TicketsListTab> {
 
   bool _closedExpanded = false;
 
-  Widget _closedHeader(int count) => Semantics(
-    button: true,
-    expanded: _closedExpanded,
-    label: 'Cerrados ($count)',
-    child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: TextButton.icon(
-        onPressed: () => setState(() => _closedExpanded = !_closedExpanded),
-        icon: Icon(
-          _closedExpanded ? Icons.expand_less : Icons.chevron_right,
-          size: 18,
+  Widget _buildOpenEmptyState(
+    AppColorPalette palette,
+    TextTheme textTheme,
+    bool hasClosed,
+  ) => Padding(
+    padding: const EdgeInsets.fromLTRB(4, 12, 4, 12),
+    child: Row(
+      children: [
+        Icon(Icons.inbox_outlined, size: 18, color: palette.mutedForeground),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                _mostrarProgramadas
+                    ? 'No hay mantenciones programadas abiertas'
+                    : switch (_tipoTicketFiltro) {
+                        _TipoTicketFiltro.fallas => 'No hay fallas abiertas',
+                        _TipoTicketFiltro.solicitudes => 'No hay solicitudes abiertas',
+                        _TipoTicketFiltro.mantenciones => 'No hay mantenciones abiertas',
+                      },
+                style: textTheme.bodyMedium?.copyWith(color: palette.mutedForeground),
+              ),
+              if (hasClosed)
+                Text(
+                  'Los tickets cerrados aparecen a continuación.',
+                  style: textTheme.bodySmall?.copyWith(color: palette.mutedForeground),
+                ),
+            ],
+          ),
         ),
-        label: Text('Cerrados ($count)'),
-      ),
+      ],
     ),
   );
+
+  Widget _closedSection(
+    BuildContext context,
+    List<Ticket> closed,
+    AppColorPalette palette,
+    TextTheme textTheme, {
+    required bool compact,
+  }) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final duration = Duration(milliseconds: reduceMotion ? 0 : 180);
+    return Column(
+      children: [
+        Semantics(
+          button: true,
+          expanded: _closedExpanded,
+          label: 'Cerrados · ${closed.length}',
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: () => setState(() => _closedExpanded = !_closedExpanded),
+              child: Container(
+                height: 48,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                decoration: BoxDecoration(
+                  border: Border(top: BorderSide(color: palette.border, width: 1)),
+                ),
+                child: Row(
+                  children: [
+                    Text(
+                      'Cerrados · ${closed.length}',
+                      style: textTheme.bodyMedium?.copyWith(color: palette.mutedForeground),
+                    ),
+                    const Spacer(),
+                    AnimatedRotation(
+                      turns: _closedExpanded ? 0.25 : 0,
+                      duration: duration,
+                      child: Icon(Icons.chevron_right, color: palette.mutedForeground),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        AnimatedSize(
+          duration: duration,
+          curve: Curves.easeInOut,
+          alignment: Alignment.topCenter,
+          child: _closedExpanded
+              ? Column(
+                  children: closed.map((ticket) => Padding(
+                    padding: EdgeInsets.only(bottom: compact ? 4 : 8),
+                    child: compact
+                        ? _buildTicketListItem(context, ticket, palette, textTheme)
+                        : _buildTicketCard(context, ticket, palette, textTheme),
+                  )).toList(),
+                )
+              : const SizedBox(width: double.infinity),
+        ),
+      ],
+    );
+  }
 
   Widget _buildTicketCard(
     BuildContext context,
@@ -1004,7 +1033,9 @@ class _TicketsListTabState extends State<TicketsListTab> {
                           ),
                         ),
                       ],
-                      if (ticket.esSolicitud || ticket.tipo == 'FALLA') ...[
+                      if (ticket.tipo == 'SOLICITUD' ||
+                          ticket.tipo == 'FALLA' ||
+                          ticket.tipo == 'MANTENCION') ...[
                         const SizedBox(height: 6),
                         TipoReporteBadge(tipo: ticket.tipo),
                       ],
@@ -1213,8 +1244,9 @@ class _TicketsListTabState extends State<TicketsListTab> {
                                 ),
                               ),
                             ],
-                            if (ticket.esSolicitud ||
-                                ticket.tipo == 'FALLA') ...[
+                            if (ticket.tipo == 'SOLICITUD' ||
+                                ticket.tipo == 'FALLA' ||
+                                ticket.tipo == 'MANTENCION') ...[
                               const SizedBox(width: 8),
                               TipoReporteBadge(tipo: ticket.tipo),
                             ],
