@@ -16,13 +16,24 @@ const META: Record<string, StatusMeta> = {
   OMITIDO: { label: "Omitido", badge: "border border-slate-300 bg-slate-100 text-slate-700", dot: "bg-slate-500" },
 };
 const UNKNOWN: StatusMeta = { label: "Desconocido", badge: "border border-gray-200 bg-gray-100 text-gray-600", dot: "bg-gray-400" };
-export function getStatusMeta(status?: string | null): StatusMeta {
+export function getStatusMeta(status?: string | null, ticketType?: string | null): StatusMeta {
   const raw = String(status ?? "").trim();
+  if (raw.toUpperCase() === "REPARADO" && ticketType?.toUpperCase() === "SOLICITUD") {
+    return { ...META.REPARADO, label: "Completado" };
+  }
   return META[raw.toUpperCase()] ?? (raw ? { ...UNKNOWN, label: raw.toLowerCase().replace(/[_-]+/g, " ").replace(/^\p{L}/u, c => c.toUpperCase()) } : UNKNOWN);
 }
-export function statusLabel(status?: string | null): string { return getStatusMeta(status).label; }
+export function statusLabel(status?: string | null, ticketType?: string | null): string { return getStatusMeta(status, ticketType).label; }
 export const CLOSED_TICKET_STATES = ["REPARADO", "CERRADO", "CANCELADO"] as const;
 export function isClosedTicket(status: string): boolean { return (CLOSED_TICKET_STATES as readonly string[]).includes(status.toUpperCase()); }
 export function partitionTickets<T extends { estado: string }>(tickets: T[]) {
   return { open: tickets.filter(t => !isClosedTicket(t.estado)), closed: tickets.filter(t => isClosedTicket(t.estado)) };
+}
+export function partitionTicketsByType<T extends { tipo?: string | null }>(tickets: T[]) {
+  const normalized = (type?: string | null) => String(type || "FALLA").toUpperCase();
+  return {
+    FALLA: tickets.filter(t => normalized(t.tipo) === "FALLA"),
+    SOLICITUD: tickets.filter(t => normalized(t.tipo) === "SOLICITUD"),
+    MANTENCION: tickets.filter(t => normalized(t.tipo) === "MANTENCION"),
+  };
 }

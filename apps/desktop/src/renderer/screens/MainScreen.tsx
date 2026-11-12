@@ -1,4 +1,4 @@
-﻿import { getStatusMeta, partitionTickets } from "../lib/statusPresentation";
+import { getStatusMeta, partitionTickets, partitionTicketsByType } from "../lib/statusPresentation";
 import React, {
   useEffect,
   useState,
@@ -142,8 +142,8 @@ const TICKET_PRIORIDAD_META: Record<string, { label: string; badge: string }> = 
   ALTA: { label: "Prioridad alta", badge: "border border-blue-300 bg-blue-600 text-white" },
 };
 
-function getTicketStatusMeta(status: string) {
-  return getStatusMeta(status);
+function getTicketStatusMeta(status: string, type?: string | null) {
+  return getStatusMeta(status, type);
 }
 
 function formatTicketStatus(status: string) {
@@ -213,6 +213,7 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
   const [selectedEquipos, setSelectedEquipos] = useState<number[]>([]);
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [closedTicketsExpanded, setClosedTicketsExpanded] = useState(false);
+  const [ticketTypeFilter, setTicketTypeFilter] = useState("FALLA");
   const [loadingTickets, setLoadingTickets] = useState(true);
   const [refreshingTickets, setRefreshingTickets] = useState(false);
   const [ticketsError, setTicketsError] = useState<string | null>(null);
@@ -1319,8 +1320,9 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
                             </div>
 
                             <div className="space-y-2">
-                              {partitionTickets(tickets).open.map((ticket) => {
-                                const meta = getTicketStatusMeta(ticket.estado);
+                              <div role="tablist" aria-label="Tipo de ticket" className="flex rounded-full bg-gray-100 p-1">{(["FALLA", "SOLICITUD", ...(tickets.some(t => t.tipo === "MANTENCION") ? ["MANTENCION"] : [])] as string[]).map(type => { const count = partitionTickets(partitionTicketsByType(tickets)[type as keyof ReturnType<typeof partitionTicketsByType>]).open.length; const label = type === "FALLA" ? "Fallas" : type === "SOLICITUD" ? "Solicitudes" : "Mantención"; return <button key={type} role="tab" aria-selected={ticketTypeFilter === type} onClick={() => { setTicketTypeFilter(type); setClosedTicketsExpanded(false); }} className={`flex-1 rounded-full px-2 py-2 text-xs font-semibold transition-colors duration-150 ${ticketTypeFilter === type ? "bg-white text-red-700 shadow-sm" : "text-gray-500 hover:text-gray-800"}`}>{label} <span className="ml-1 rounded-full bg-gray-100 px-1.5 py-0.5">{count}</span></button>; })}</div>
+                              {partitionTickets(partitionTicketsByType(tickets)[ticketTypeFilter as keyof ReturnType<typeof partitionTicketsByType>]).open.map((ticket) => {
+                                const meta = getTicketStatusMeta(ticket.estado, ticket.tipo);
                                 const tipoMeta = ticket.tipo ? TICKET_TIPO_META[ticket.tipo] : null;
                                 const prioridadMeta = ticket.prioridad ? TICKET_PRIORIDAD_META[ticket.prioridad] : null;
                                 const lastUpdate =
@@ -1378,14 +1380,14 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
                                   </button>
                                 );
                               })}
-                              {partitionTickets(tickets).closed.length > 0 && (
+                              {partitionTickets(partitionTicketsByType(tickets)[ticketTypeFilter as keyof ReturnType<typeof partitionTicketsByType>]).closed.length > 0 && (
                                 <>
                                   <button type="button" aria-expanded={closedTicketsExpanded} onClick={() => setClosedTicketsExpanded(v => !v)} className="w-full flex items-center gap-2 rounded-xl border border-gray-200 px-3 py-2 text-left text-sm font-semibold text-gray-600">
                                     {closedTicketsExpanded ? <span aria-hidden="true">⌄</span> : <span aria-hidden="true">›</span>}
-                                    Cerrados ({partitionTickets(tickets).closed.length})
+                                    Cerrados ({partitionTickets(partitionTicketsByType(tickets)[ticketTypeFilter as keyof ReturnType<typeof partitionTicketsByType>]).closed.length})
                                   </button>
-                                  {closedTicketsExpanded && partitionTickets(tickets).closed.map(ticket => {
-                                    const meta = getTicketStatusMeta(ticket.estado);
+                                  {closedTicketsExpanded && partitionTickets(partitionTicketsByType(tickets)[ticketTypeFilter as keyof ReturnType<typeof partitionTicketsByType>]).closed.map(ticket => {
+                                    const meta = getTicketStatusMeta(ticket.estado, ticket.tipo);
                                     return <button key={ticket.id} type="button" onClick={() => handleOpenTicketDetail(ticket.id)} className="w-full text-left rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 opacity-90"><div className="flex justify-between gap-2"><span className="truncate text-sm font-semibold">{ticket.titulo}</span><span className={`rounded-full px-2 py-1 text-xs ${meta.badge}`}>{meta.label}</span></div></button>;
                                   })}
                                 </>

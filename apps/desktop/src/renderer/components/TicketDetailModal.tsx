@@ -65,8 +65,8 @@ interface TicketDetailModalProps {
 }
 
 
-function getTicketStatusMeta(status: string) {
-  return getStatusMeta(status);
+function getTicketStatusMeta(status: string, type?: string | null) {
+  return getStatusMeta(status, type);
 }
 
 // RF039: etiqueta que distingue el tipo de ticket. Tono neutro (slate) para
@@ -179,7 +179,7 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, credentialId, on
   // Ref para controlar fetch inicial desde notificación
   const hasInitialFetchRef = useRef(false);
 
-  const meta = getTicketStatusMeta(localTicket.estado);
+  const meta = getTicketStatusMeta(localTicket.estado, localTicket.tipo);
   const lastUpdate =
     localTicket.fechaActualizacion ||
     localTicket.updatedAt ||
@@ -1091,7 +1091,7 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, credentialId, on
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {(localTicket.itemsEquipo || []).map((item, idx) => {
-                  const itemMeta = esSolicitud ? getResultadoMeta(item.resultado) : getTicketStatusMeta(item.estado || 'PENDIENTE');
+                  const itemMeta = esSolicitud ? getResultadoMeta(item.resultado) : getTicketStatusMeta(item.estado || 'PENDIENTE', localTicket.tipo);
                   return (
                     <div
                       key={item.id}
