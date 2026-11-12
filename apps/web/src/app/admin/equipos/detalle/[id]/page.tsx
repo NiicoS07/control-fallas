@@ -1,4 +1,5 @@
 "use client";
+import { etiquetaEstado } from "@/lib/estados/presentacion";
 import { apiFetch } from "@/lib/api/client";
 
 import { useEffect, useState } from "react";
@@ -485,7 +486,7 @@ export default function EquipoDetallePage() {
                             ESTADOS_TICKET[item.ticket.estado]?.color || "bg-gray-100 text-gray-800"
                           }`}
                         >
-                          {ESTADOS_TICKET[item.ticket.estado]?.label || item.ticket.estado}
+                          {etiquetaEstado(item.ticket.estado)}
                         </span>
                       </div>
                       <p className="text-sm text-gray-600 dark:text-gray-400 mb-2">

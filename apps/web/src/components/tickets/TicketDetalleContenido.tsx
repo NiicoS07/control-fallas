@@ -17,6 +17,7 @@ import {
   ExternalLink,
 } from "lucide-react";
 import { TipoIcon } from "@/components/ui/TipoIcon";
+import { etiquetaEstado, colorEstado } from "@/lib/estados/presentacion";
 import { PrioridadBadge, TipoReporteBadge, type PrioridadTicket } from "@/components/ui/ClasificacionTicket";
 import { formatearFechaHoraOGuion } from "@/lib/fechas";
 import {
@@ -42,20 +43,7 @@ import type { Reapertura, TicketDetalle } from "./ticket-detalle-types";
  */
 
 function getEstadoBadge(estado: string) {
-  switch (estado) {
-    case "PENDIENTE":
-      return "bg-gray-100 text-gray-800 dark:bg-zinc-700 dark:text-gray-200";
-    case "EN_REVISION":
-      return "bg-blue-100 text-blue-800 dark:bg-blue-500/20 dark:text-blue-200";
-    case "REPARADO":
-      return "bg-green-100 text-green-800 dark:bg-green-500/20 dark:text-green-200";
-    case "CERRADO":
-      return "bg-green-100 text-green-800 dark:bg-green-500/20 dark:text-green-200";
-    case "CANCELADO":
-      return "bg-red-100 text-red-800 dark:bg-red-500/20 dark:text-red-200";
-    default:
-      return "bg-gray-100 text-gray-800 dark:bg-zinc-700 dark:text-gray-200";
-  }
+  return colorEstado(estado);
 }
 
 function getEstadoIcon(estado: string) {
@@ -167,7 +155,7 @@ export default function TicketDetalleContenido({
           <div className="flex items-center gap-2">
             {getEstadoIcon(ticket.estado)}
             <span className={`px-3 py-1 rounded-full text-sm font-medium ${getEstadoBadge(ticket.estado)}`}>
-              {ticket.estado}
+              {etiquetaEstado(ticket.estado)}
             </span>
           </div>
           {esSolicitud && muestraAvisoExcepciones(ticket) && (
@@ -418,7 +406,7 @@ export default function TicketDetalleContenido({
                                                   : "bg-gray-100 text-gray-700 dark:bg-zinc-700 dark:text-gray-300"
                                           }`}
                                         >
-                                          Op: {item.equipo.estadoOperativo.replace(/_/g, " ")}
+                                          Op: {item.equipo.estadoOperativo && etiquetaEstado(item.equipo.estadoOperativo)}
                                         </span>
                                         <span
                                           className={`px-1.5 py-0.5 rounded text-xs font-medium ${
@@ -433,7 +421,7 @@ export default function TicketDetalleContenido({
                                                     : "bg-gray-100 text-gray-700 dark:bg-zinc-700 dark:text-gray-300"
                                           }`}
                                         >
-                                          Tec: {item.equipo.estadoTecnico.replace(/_/g, " ")}
+                                          Tec: {item.equipo.estadoTecnico && etiquetaEstado(item.equipo.estadoTecnico)}
                                         </span>
                                       </div>
                                     </div>

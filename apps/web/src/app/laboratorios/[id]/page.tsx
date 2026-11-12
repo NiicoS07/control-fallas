@@ -1,4 +1,6 @@
 "use client";
+import { etiquetaEstado } from "@/lib/estados/presentacion";
+import { partitionTickets } from "@/lib/estados/presentacion";
 import { newUuid } from "@/lib/uuid";
 import { apiFetch } from "@/lib/api/client";
 
@@ -694,7 +696,7 @@ export default function LaboratorioViewPage() {
                 </div>
               ) : (
                 <div className="space-y-3 max-h-[600px] overflow-y-auto pr-2 custom-scrollbar">
-                  {tickets.map((ticket) => {
+                  {partitionTickets(tickets).open.map((ticket) => {
                     const estadoConfig = {
                       PENDIENTE: { bg: "bg-yellow-50 dark:bg-yellow-500/10", border: "border-yellow-200 dark:border-yellow-500/30", text: "text-yellow-700 dark:text-yellow-300", icon: AlertCircle },
                       EN_REVISION: { bg: "bg-blue-50 dark:bg-blue-500/10", border: "border-blue-200 dark:border-blue-500/30", text: "text-blue-700 dark:text-blue-300", icon: Clock },
@@ -726,7 +728,7 @@ export default function LaboratorioViewPage() {
 
                         <div className="flex items-center justify-between text-xs">
                           <span className={`font-medium ${config.text}`}>
-                            {ticket.estado.replace(/_/g, " ")}
+                            {etiquetaEstado(ticket.estado)}
                           </span>
                           <span className="text-gray-500 dark:text-gray-400">
                             {ticket.itemsEquipo?.length || 0} equipo{ticket.itemsEquipo?.length !== 1 ? "s" : ""}
@@ -749,6 +751,14 @@ export default function LaboratorioViewPage() {
                       </button>
                     );
                   })}
+                  {partitionTickets(tickets).closed.length > 0 && (
+                    <details className="rounded-xl border border-gray-200 dark:border-zinc-700">
+                      <summary className="cursor-pointer list-none px-3 py-2 text-sm font-semibold text-gray-600 dark:text-gray-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--brand-primary)]">› Cerrados ({partitionTickets(tickets).closed.length})</summary>
+                      <div className="space-y-2 border-t border-gray-200 p-2 dark:border-zinc-700">
+                        {partitionTickets(tickets).closed.map(ticket => <button key={ticket.id} type="button" onClick={() => setSelectedTicket(ticket)} className="flex w-full items-center justify-between gap-2 rounded-lg border border-gray-200 bg-gray-50 p-3 text-left dark:border-zinc-700 dark:bg-zinc-900"><span className="truncate text-sm font-medium">{ticket.titulo}</span><span className="shrink-0 rounded-full bg-violet-100 px-2 py-1 text-xs text-violet-800 dark:bg-violet-950/50 dark:text-violet-200">{etiquetaEstado(ticket.estado)}</span></button>)}
+                      </div>
+                    </details>
+                  )}
                 </div>
               )}
             </div>
@@ -835,7 +845,7 @@ export default function LaboratorioViewPage() {
                               : "bg-gray-100 text-gray-700 dark:bg-zinc-700 dark:text-zinc-200"
                           }`}
                         >
-                          {selectedEquipo.equipo.estadoOperativo.replace(/_/g, " ")}
+                          {etiquetaEstado(selectedEquipo.equipo.estadoOperativo)}
                         </span>
                         <span
                           className={`inline-block px-3 py-1 rounded-full text-sm font-medium ${
@@ -848,7 +858,7 @@ export default function LaboratorioViewPage() {
                               : "bg-green-100 text-green-700 dark:bg-green-500/20 dark:text-green-300"
                           }`}
                         >
-                          {selectedEquipo.equipo.estadoTecnico.replace(/_/g, " ")}
+                          {etiquetaEstado(selectedEquipo.equipo.estadoTecnico)}
                         </span>
                       </div>
                     </div>

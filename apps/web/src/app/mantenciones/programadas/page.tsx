@@ -1,4 +1,5 @@
 "use client";
+import { etiquetaEstado } from "@/lib/estados/presentacion";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
@@ -170,7 +171,7 @@ export default function MantencionesProgramadas() {
                   #{f.id} · {f.periodo}
                 </span>
                 <span className="rounded-full border px-2 py-0.5 text-xs">
-                  {f.estado.replaceAll("_", " ")}
+                  {etiquetaEstado(f.estado)}
                 </span>
               </div>
               <h2 className="font-semibold">

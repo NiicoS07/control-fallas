@@ -1,4 +1,5 @@
 "use client";
+import { etiquetaEstado } from "@/lib/estados/presentacion";
 import { apiFetch } from "@/lib/api/client";
 import { fechaParaNombreArchivo } from "@/lib/fechas";
 
@@ -485,7 +486,7 @@ export default function EstadisticasPage() {
                 <option value="">Todos</option>
                 {ESTADOS_TICKET.map((estado) => (
                   <option key={estado} value={estado}>
-                    {estado.replace(/_/g, ' ')}
+                    {etiquetaEstado(estado)}
                   </option>
                 ))}
               </select>
@@ -793,7 +794,7 @@ export default function EstadisticasPage() {
                       style={{ backgroundColor: COLORS[index % COLORS.length] }}
                     />
                     <span className="text-sm text-gray-700 dark:text-gray-300 truncate">
-                      {entry.estado.replace(/_/g, ' ')}
+                      {etiquetaEstado(entry.estado)}
                     </span>
                   </div>
                   <div className="flex items-center gap-2 flex-shrink-0">

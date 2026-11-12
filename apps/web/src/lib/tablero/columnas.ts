@@ -10,6 +10,8 @@
  * normal (la app móvil), no arrastrando tarjetas.
  */
 
+import { etiquetaEstado } from "@/lib/estados/presentacion";
+
 export const ESTADOS_TABLERO = [
   'PENDIENTE',
   'EN_REVISION',
@@ -23,13 +25,9 @@ export type EstadoTablero = (typeof ESTADOS_TABLERO)[number];
 /** Estados cuyas columnas se muestran recortadas a las últimas N, por fecha de cierre. */
 export const ESTADOS_TERMINALES: readonly EstadoTablero[] = ['CERRADO', 'CANCELADO'];
 
-export const ESTADO_LABEL: Record<EstadoTablero, string> = {
-  PENDIENTE: 'Pendiente',
-  EN_REVISION: 'En revisión',
-  REPARADO: 'Reparado',
-  CERRADO: 'Cerrado',
-  CANCELADO: 'Cancelado',
-};
+export const ESTADO_LABEL = Object.fromEntries(
+  ESTADOS_TABLERO.map(estado => [estado, etiquetaEstado(estado)]),
+) as Record<EstadoTablero, string>;
 
 export type TipoTablero = 'FALLA' | 'MANTENCION' | 'SOLICITUD';
 export type PrioridadTablero = 'BAJA' | 'MEDIA' | 'ALTA';

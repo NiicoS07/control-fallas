@@ -1,3 +1,4 @@
+import { etiquetaEstado } from "../estados/presentacion";
 /**
  * Columnas de las exportaciones de reportes (RF047).
  *
@@ -186,7 +187,7 @@ function prioridadLegible(prioridad: string | null | undefined): string {
 export const COLUMNAS_TICKETS = [
   { key: 'id', header: 'ID Ticket', width: 10, value: (t) => t.id },
   { key: 'titulo', header: 'Título', width: 30, value: (t) => t.titulo ?? '' },
-  { key: 'estado', header: 'Estado', width: 15, value: (t) => t.estado ?? '' },
+  { key: 'estado', header: 'Estado', width: 15, value: (t) => t.estado ? etiquetaEstado(t.estado) : '' },
   { key: 'tipo', header: 'Tipo', width: 14, value: (t) => tipoLegible(t.tipo) },
   { key: 'prioridad', header: 'Prioridad', width: 12, value: (t) => prioridadLegible(t.prioridad) },
   { key: 'descripcion', header: 'Descripción', width: 40, value: (t) => t.descripcion || 'Sin descripción' },
@@ -214,10 +215,10 @@ export const COLUMNAS_HISTORIAL_EQUIPOS = [
   { key: 'ubicacion', header: 'Ubicación', width: 20, value: (h) => ubicacionDeEquipo(h.equipo) },
   { key: 'detalle', header: 'Detalle', width: 50, value: (h) => h.detalle || 'Sin detalle' },
   { key: 'responsable', header: 'Responsable', width: 20, value: (h) => h.responsable || 'Sin responsable' },
-  { key: 'estadoOperativoAnterior', header: 'Estado Operativo Anterior', width: 22, value: (h) => h.estadoOperativoAnterior || 'N/A' },
-  { key: 'estadoOperativoNuevo', header: 'Estado Operativo Nuevo', width: 22, value: (h) => h.estadoOperativoNuevo || 'N/A' },
-  { key: 'estadoTecnicoAnterior', header: 'Estado Técnico Anterior', width: 22, value: (h) => h.estadoTecnicoAnterior || 'N/A' },
-  { key: 'estadoTecnicoNuevo', header: 'Estado Técnico Nuevo', width: 22, value: (h) => h.estadoTecnicoNuevo || 'N/A' },
+  { key: 'estadoOperativoAnterior', header: 'Estado Operativo Anterior', width: 22, value: (h) => h.estadoOperativoAnterior ? etiquetaEstado(h.estadoOperativoAnterior) : 'N/A' },
+  { key: 'estadoOperativoNuevo', header: 'Estado Operativo Nuevo', width: 22, value: (h) => h.estadoOperativoNuevo ? etiquetaEstado(h.estadoOperativoNuevo) : 'N/A' },
+  { key: 'estadoTecnicoAnterior', header: 'Estado Técnico Anterior', width: 22, value: (h) => h.estadoTecnicoAnterior ? etiquetaEstado(h.estadoTecnicoAnterior) : 'N/A' },
+  { key: 'estadoTecnicoNuevo', header: 'Estado Técnico Nuevo', width: 22, value: (h) => h.estadoTecnicoNuevo ? etiquetaEstado(h.estadoTecnicoNuevo) : 'N/A' },
 ] satisfies ReadonlyArray<ExportColumn<HistorialEquipoExport>>;
 
 /** Claves válidas de columna, una por reporte (RF045: valida `TenantReportTemplate.columnas`). */

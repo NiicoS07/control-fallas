@@ -1,4 +1,5 @@
 "use client";
+import { etiquetaEstado } from "@/lib/estados/presentacion";
 import { apiFetch } from "@/lib/api/client";
 
 import { useEffect, useMemo, useState } from "react";
@@ -868,7 +869,7 @@ export default function GestionEquiposPage() {
                               ? "bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300"
                               : "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400"
                           }`}>
-                            {e.estadoOperativo}
+                            {etiquetaEstado(e.estadoOperativo)}
                           </span>
                         </td>
                         <td className="px-4 py-3">
@@ -881,7 +882,7 @@ export default function GestionEquiposPage() {
                               ? "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400"
                               : "bg-teal-100 text-teal-800 dark:bg-teal-900/30 dark:text-teal-400"
                           }`}>
-                            {e.estadoTecnico}
+                            {etiquetaEstado(e.estadoTecnico)}
                           </span>
                         </td>
                         <td className="px-4 py-3">

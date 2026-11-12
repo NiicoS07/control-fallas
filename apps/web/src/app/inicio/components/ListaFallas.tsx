@@ -1,4 +1,5 @@
 "use client";
+import { etiquetaEstado } from "@/lib/estados/presentacion";
 import { PRIORIDAD_LABEL, TIPO_REPORTE_LABEL, esPrioridad, esTipoReporte } from '@/lib/tickets/clasificacion-labels';
 import { apiFetch } from "@/lib/api/client";
 
@@ -304,7 +305,7 @@ export default function ListaFallas({ title }: ListaFallasProps = {}) {
                       : PILDORA_ESTADO[f.estado] ?? PILDORA_ESTADO.PENDIENTE
                   }`}
                 >
-                  {f.estado === 'CERRADO' ? '✓ CERRADO' : f.estado}
+                  {f.estado === 'CERRADO' ? `✓ ${etiquetaEstado(f.estado)}` : etiquetaEstado(f.estado)}
                 </span>
               </div>
             </li>

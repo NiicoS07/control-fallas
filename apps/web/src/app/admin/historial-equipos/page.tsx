@@ -1,4 +1,5 @@
 "use client";
+import { etiquetaEstado } from "@/lib/estados/presentacion";
 import { apiFetch } from "@/lib/api/client";
 
 import { useEffect, useState } from "react";
@@ -247,14 +248,14 @@ export default function HistorialEquiposPage() {
                               ESTADOS_OPERATIVOS[equipo.estadoOperativo]?.color || ESTADOS_OPERATIVOS.INACTIVO.color
                             }`}
                           >
-                            {ESTADOS_OPERATIVOS[equipo.estadoOperativo]?.label || equipo.estadoOperativo}
+                            {etiquetaEstado(equipo.estadoOperativo)}
                           </span>
                           <span
                             className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border ${
                               ESTADOS_TECNICOS[equipo.estadoTecnico]?.color || ESTADOS_TECNICOS.OK.color
                             }`}
                           >
-                            {ESTADOS_TECNICOS[equipo.estadoTecnico]?.label || equipo.estadoTecnico}
+                            {etiquetaEstado(equipo.estadoTecnico)}
                           </span>
                         </div>
                       </div>
@@ -387,14 +388,14 @@ export default function HistorialEquiposPage() {
                               ESTADOS_OPERATIVOS[equipo.estadoOperativo]?.color || ESTADOS_OPERATIVOS.INACTIVO.color
                             }`}
                           >
-                            {ESTADOS_OPERATIVOS[equipo.estadoOperativo]?.label || equipo.estadoOperativo}
+                            {etiquetaEstado(equipo.estadoOperativo)}
                           </span>
                           <span
                             className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${
                               ESTADOS_TECNICOS[equipo.estadoTecnico]?.color || ESTADOS_TECNICOS.OK.color
                             }`}
                           >
-                            {ESTADOS_TECNICOS[equipo.estadoTecnico]?.label || equipo.estadoTecnico}
+                            {etiquetaEstado(equipo.estadoTecnico)}
                           </span>
                         </div>
                       </td>

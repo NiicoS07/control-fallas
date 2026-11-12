@@ -1,4 +1,5 @@
 "use client";
+import { etiquetaEstado } from "@/lib/estados/presentacion";
 import { apiFetch, apiJson } from "@/lib/api/client";
 
 import { useEffect, useState } from "react";
@@ -1412,7 +1413,7 @@ export default function AsignarEquiposPage() {
                           : "bg-white text-gray-600 border border-gray-200 hover:border-amber-300 hover:bg-amber-50"
                       }`}
                     >
-                      {estado.replace(/_/g, " ")}
+                      {etiquetaEstado(estado)}
                     </button>
                   ))}
                 </div>
@@ -1575,7 +1576,7 @@ export default function AsignarEquiposPage() {
                             ? "bg-blue-500"
                             : "bg-gray-500"
                         }`}></span>
-                        {equipo.estadoTecnico === "FALLA_REPORTADA" ? "FALLA" : equipo.estadoTecnico === "EN_REPARACION" ? "REPARACIÓN" : equipo.estadoOperativo === "ACTIVO" ? "ACTIVO" : equipo.estadoOperativo === "INACTIVO" ? "INACTIVO" : `${equipo.estadoOperativo}/${equipo.estadoTecnico}`}
+                        {etiquetaEstado(equipo.estadoTecnico === "OK" ? equipo.estadoOperativo : equipo.estadoTecnico)}
                       </span>
                     </div>
                   </div>
@@ -1905,7 +1906,7 @@ export default function AsignarEquiposPage() {
                           : "bg-gray-100 dark:bg-zinc-800 text-gray-700 dark:text-zinc-200"
                       }`}
                     >
-                      {equipoSeleccionado.estadoOperativo.replace(/_/g, " ")}
+                      {etiquetaEstado(equipoSeleccionado.estadoOperativo)}
                     </span>
                     <span
                       className={`inline-block px-3 py-1 rounded-full text-sm font-medium ${
@@ -1918,7 +1919,7 @@ export default function AsignarEquiposPage() {
                           : "bg-green-100 text-green-700"
                       }`}
                     >
-                      {equipoSeleccionado.estadoTecnico.replace(/_/g, " ")}
+                      {etiquetaEstado(equipoSeleccionado.estadoTecnico)}
                     </span>
                   </div>
                 </div>

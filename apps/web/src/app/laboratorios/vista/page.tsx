@@ -1,4 +1,5 @@
 "use client";
+import { etiquetaEstado } from "@/lib/estados/presentacion";
 import { apiFetch } from "@/lib/api/client";
 
 import { useEffect, useState } from "react";
@@ -519,7 +520,7 @@ export default function VistaLaboratoriosPage() {
                               : "bg-gray-100 text-gray-700 dark:bg-zinc-700 dark:text-zinc-200"
                           }`}
                         >
-                          {selectedEquipo.equipo.estadoOperativo.replace(/_/g, " ")}
+                          {etiquetaEstado(selectedEquipo.equipo.estadoOperativo)}
                         </span>
                         <span
                           className={`inline-block px-3 py-1 rounded-full text-sm font-medium ${
@@ -532,7 +533,7 @@ export default function VistaLaboratoriosPage() {
                               : "bg-green-100 text-green-700 dark:bg-green-500/20 dark:text-green-300"
                           }`}
                         >
-                          {selectedEquipo.equipo.estadoTecnico.replace(/_/g, " ")}
+                          {etiquetaEstado(selectedEquipo.equipo.estadoTecnico)}
                         </span>
                       </div>
                     </div>

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { etiquetaEstado } from '@/lib/estados/presentacion';
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
 import { ApiError, jsonError, toApiError } from '@/lib/api/rest';
@@ -279,7 +280,7 @@ function generatePDF(historial: any[], headers: Record<string, string>) {
       doc.setFont('helvetica', 'bold');
       doc.text('Estado Técnico:', margin, y);
       doc.setFont('helvetica', 'normal');
-      doc.text(`${entry.estadoTecnicoAnterior} → ${entry.estadoTecnicoNuevo}`, margin + 30, y);
+      doc.text(`${etiquetaEstado(entry.estadoTecnicoAnterior)} → ${etiquetaEstado(entry.estadoTecnicoNuevo)}`, margin + 30, y);
       y += 4;
     }
 
@@ -287,7 +288,7 @@ function generatePDF(historial: any[], headers: Record<string, string>) {
       doc.setFont('helvetica', 'bold');
       doc.text('Estado Operativo:', margin, y);
       doc.setFont('helvetica', 'normal');
-      doc.text(`${entry.estadoOperativoAnterior} → ${entry.estadoOperativoNuevo}`, margin + 35, y);
+      doc.text(`${etiquetaEstado(entry.estadoOperativoAnterior)} → ${etiquetaEstado(entry.estadoOperativoNuevo)}`, margin + 35, y);
       y += 4;
     }
 

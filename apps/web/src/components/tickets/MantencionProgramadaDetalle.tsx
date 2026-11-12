@@ -1,4 +1,5 @@
 "use client";
+import { etiquetaEstado } from "@/lib/estados/presentacion";
 import { useState } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
@@ -113,7 +114,7 @@ export default function MantencionProgramadaDetalle({
       <header className="space-y-3 rounded-xl border border-gray-200 bg-white p-5 dark:border-zinc-700 dark:bg-zinc-800">
         <p className="text-sm text-gray-500">
           Mantención #{ticket.id} · {ticket.periodo} ·{" "}
-          {ticket.estado.replaceAll("_", " ")}
+          {etiquetaEstado(ticket.estado)}
         </p>
         <h1 className="text-2xl font-semibold">{ticket.titulo}</h1>
         <p className="whitespace-pre-wrap">{ticket.descripcion}</p>

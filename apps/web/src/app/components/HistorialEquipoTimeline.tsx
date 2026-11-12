@@ -1,4 +1,5 @@
 "use client";
+import { etiquetaEstado } from "@/lib/estados/presentacion";
 
 import { useMemo } from "react";
 import Link from "next/link";
@@ -117,11 +118,11 @@ function EventoHistorial({
         !item.estadoOperativoAnterior &&
         !item.estadoTecnicoAnterior && (
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            {item.estadoAnterior && <span className={ESTADO_BADGE}>{item.estadoAnterior}</span>}
+            {item.estadoAnterior && <span className={ESTADO_BADGE}>{etiquetaEstado(item.estadoAnterior)}</span>}
             {item.estadoAnterior && item.estadoNuevo && <span className="text-gray-400">→</span>}
             {item.estadoNuevo && (
               <span className="px-2 py-1 rounded bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 text-xs sm:text-sm">
-                {item.estadoNuevo}
+                {etiquetaEstado(item.estadoNuevo)}
               </span>
             )}
           </div>
