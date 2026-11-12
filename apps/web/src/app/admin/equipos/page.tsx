@@ -7,6 +7,8 @@ import Link from "next/link";
 import { createPortal } from "react-dom";
 import { Settings2, Trash2, RefreshCcw, Package, Hash, Tag, Cpu, Activity, GraduationCap, Edit2, TrendingUp, QrCode, X, Info, Zap, CheckCircle2, AlertCircle } from "lucide-react";
 import { Pagination, usePagination } from "@/app/components/Pagination";
+import { EstadoVacio } from "@/components/ui/EstadoVacio";
+import { SkeletonTable } from "@/components/ui/Skeleton";
 
 /* ---------- rutas ---------- */
 const RUTA_GESTION_CATALOGO = "/admin/equipos/catalogo";
@@ -111,24 +113,6 @@ function Modal({
         </div>
       </div>
     </Portal>
-  );
-}
-
-/* ---------- Skeleton Loader ---------- */
-function TableSkeleton() {
-  return (
-    <div className="animate-pulse space-y-3">
-      {[...Array(5)].map((_, i) => (
-        <div key={i} className="flex gap-4 p-4 bg-gray-50 dark:bg-zinc-800/50 rounded-lg">
-          <div className="h-4 bg-gray-200 dark:bg-zinc-700 rounded w-24"></div>
-          <div className="h-4 bg-gray-200 dark:bg-zinc-700 rounded w-32"></div>
-          <div className="h-4 bg-gray-200 dark:bg-zinc-700 rounded w-28"></div>
-          <div className="h-4 bg-gray-200 dark:bg-zinc-700 rounded w-20"></div>
-          <div className="flex-1"></div>
-          <div className="h-4 bg-gray-200 dark:bg-zinc-700 rounded w-16"></div>
-        </div>
-      ))}
-    </div>
   );
 }
 
@@ -828,16 +812,14 @@ export default function GestionEquiposPage() {
         {/* Tabla */}
         <div className="overflow-x-auto">
           {loadingList && !initialLoadDone ? (
-            <div className="p-5">
-              <TableSkeleton />
-            </div>
+            <SkeletonTable rows={7} columns={7} />
           ) : equiposFiltrados.length === 0 ? (
-            <div className="p-12 text-center">
-              <AlertCircle className="w-12 h-12 text-gray-400 dark:text-gray-600 mx-auto mb-4" />
-              <p className="text-gray-600 dark:text-gray-400">
-                {hayFiltrosActivos ? "No se encontraron equipos con los filtros aplicados" : "No hay equipos registrados"}
-              </p>
-            </div>
+            <EstadoVacio
+              className="m-4"
+              icono={<AlertCircle className="h-8 w-8" />}
+              titulo={hayFiltrosActivos ? "No se encontraron equipos" : "No hay equipos registrados"}
+              descripcion={hayFiltrosActivos ? "Prueba con otros filtros o límpialos para ver todos los equipos." : "Registra un equipo para empezar a gestionar el inventario."}
+            />
           ) : (
             <>
               <table className="w-full text-sm">
