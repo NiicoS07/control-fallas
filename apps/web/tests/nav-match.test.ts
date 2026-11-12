@@ -27,8 +27,7 @@ describe("rutaMasEspecifica", () => {
   });
 
   it("does not confuse routes in other menus", () => {
-    const rutas = [...mantenciones, "/equipos/por-ubicar", "/historial", "/historial-equipos", "/admin/laboratorios", "/admin/laboratorios/gestion"];
-    assert.equal(rutaMasEspecifica("/equipos/por-ubicar", rutas), "/equipos/por-ubicar");
+    const rutas = [...mantenciones, "/historial", "/historial-equipos", "/admin/laboratorios", "/admin/laboratorios/gestion"];
     assert.equal(rutaMasEspecifica("/historial-equipos", rutas), "/historial-equipos");
     assert.equal(rutaMasEspecifica("/admin/laboratorios/gestion/123", rutas), "/admin/laboratorios/gestion");
     assert.equal(rutaMasEspecifica("/tablero", rutas), null);
@@ -55,14 +54,13 @@ describe("rutaMasEspecifica", () => {
 
   it("filters grouped destinations by role and collapses when one remains", () => {
     const enlaces = [
-      { href: "/equipos/por-ubicar", acceso: "mantenciones" as const },
       { href: "/estadisticas", acceso: "todos" as const },
       { href: "/mantenciones", acceso: "mantenciones" as const },
     ];
     assert.deepEqual(enlacesVisiblesPorRol(enlaces, "ADMIN"), enlaces);
     assert.deepEqual(enlacesVisiblesPorRol(enlaces, "SOPORTE_TECNICO"), enlaces);
-    assert.deepEqual(enlacesVisiblesPorRol(enlaces, "DOCENTE"), [enlaces[1]]);
-    assert.deepEqual(enlacesVisiblesPorRol(enlaces, "CREDENCIAL"), [enlaces[1]]);
+    assert.deepEqual(enlacesVisiblesPorRol(enlaces, "DOCENTE"), [enlaces[0]]);
+    assert.deepEqual(enlacesVisiblesPorRol(enlaces, "CREDENCIAL"), [enlaces[0]]);
     assert.equal(requiereDesplegable(enlacesVisiblesPorRol(enlaces, "DOCENTE").length), false);
     assert.equal(requiereDesplegable(enlacesVisiblesPorRol(enlaces, "SOPORTE_TECNICO").length), true);
   });

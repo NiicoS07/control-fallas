@@ -29,9 +29,7 @@ interface LaboratorioLayout extends EspacioEquipo {
 
 export default function UbicacionEquipo({ equipo }: { equipo: EquipoUbicacion }) {
   const { data: session } = useSession();
-  const rol = (session?.user as { rol?: string } | undefined)?.rol;
-  const esAdmin = rol === "ADMIN";
-  const puedeVerPorUbicar = esAdmin || rol === "SOPORTE_TECNICO";
+  const esAdmin = (session?.user as { rol?: string } | undefined)?.rol === "ADMIN";
   const [laboratorio, setLaboratorio] = useState<LaboratorioLayout | null>(null);
   const [cargaFallida, setCargaFallida] = useState(false);
 
@@ -84,14 +82,11 @@ export default function UbicacionEquipo({ equipo }: { equipo: EquipoUbicacion })
           ) : !laboratorio ? (
             <p role="status" className="text-xs text-gray-500 dark:text-gray-400">Cargando ubicación del equipo…</p>
           ) : estado === "sin-plano" ? (
-            <div className="space-y-2">
-              <p className="text-sm text-gray-600 dark:text-gray-300">Este laboratorio no tiene plano.</p>
-              {puedeVerPorUbicar && <Link href="/equipos/por-ubicar" className="text-xs font-medium text-[var(--brand-primary)] hover:underline">Ver equipos por ubicar</Link>}
-            </div>
+            <p className="text-sm text-gray-600 dark:text-gray-300">Este laboratorio no tiene plano.</p>
           ) : estado === "sin-ubicar" ? (
             <div className="space-y-2">
               <p className="rounded-md bg-amber-50 px-2 py-1.5 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">Sin ubicar en el plano.</p>
-              <div className="flex flex-wrap gap-3">{puedeVerPorUbicar && <Link href="/equipos/por-ubicar" className="text-xs font-medium text-[var(--brand-primary)] hover:underline">Ver equipos por ubicar</Link>}{esAdmin && <Link href={`/admin/laboratorios/${laboratorioId}/layout`} className="text-xs font-medium text-[var(--brand-primary)] hover:underline">Editar plano del laboratorio</Link>}</div>
+              {esAdmin && <Link href={`/admin/laboratorios/${laboratorioId}/layout`} className="text-xs font-medium text-[var(--brand-primary)] hover:underline">Editar plano del laboratorio</Link>}
             </div>
           ) : ubicacion ? (
             <>
@@ -119,7 +114,7 @@ export default function UbicacionEquipo({ equipo }: { equipo: EquipoUbicacion })
       ) : (
         <div className="space-y-1">
           <p className="text-sm text-gray-600 dark:text-gray-300">Sin laboratorio asignado.</p>
-          <div className="flex gap-3">{puedeVerPorUbicar && <Link href="/equipos/por-ubicar" className="text-xs font-medium text-[var(--brand-primary)] hover:underline">Ver equipos por ubicar</Link>}{esAdmin && <Link href="/admin/equipos" className="text-xs font-medium text-[var(--brand-primary)] hover:underline">Ir a gestión de equipos</Link>}</div>
+          {esAdmin && <Link href="/admin/equipos" className="text-xs font-medium text-[var(--brand-primary)] hover:underline">Ir a gestión de equipos</Link>}
         </div>
       )}
     </section>

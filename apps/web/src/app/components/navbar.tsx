@@ -24,7 +24,6 @@ import {
   Tags,
   Columns3,
   Mail,
-  MapPin,
   FileText,
   CalendarClock,
   CalendarPlus,
@@ -86,7 +85,6 @@ const NAV_ENTRADAS: NavEntrada[] = [
       { href: "/laboratorios/vista", label: "Vista de laboratorios", icon: LayoutGrid },
       { href: "/buscador-equipos", label: "Buscador de equipos", icon: Search },
       { href: "/historial-equipos", label: "Historial de equipos con fallas", icon: History },
-      { href: "/equipos/por-ubicar", label: "Equipos por ubicar", icon: MapPin, acceso: "mantenciones" },
     ] }]],
   },
   {
