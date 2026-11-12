@@ -4,6 +4,7 @@ import { apiFetch } from "@/lib/api/client";
 import { fechaParaNombreArchivo } from "@/lib/fechas";
 import { EstadoError } from "@/components/ui/EstadoError";
 import { SkeletonCard } from "@/components/ui/Skeleton";
+import SwitchSegmentado from "@/components/ui/SwitchSegmentado";
 
 import { useEffect, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
@@ -17,7 +18,7 @@ import {
   Download,
 } from "lucide-react";
 
-const GraficoCargando = () => <div aria-hidden="true" className="h-[300px] animate-pulse rounded-lg bg-slate-100 dark:bg-zinc-900" />;
+const GraficoCargando = () => <div aria-hidden="true" className="h-[300px] animate-pulse motion-reduce:animate-none rounded-lg bg-slate-100 dark:bg-zinc-900" />;
 const BarChart = dynamic(() => import("recharts").then((module) => module.BarChart), { ssr: false, loading: GraficoCargando });
 const Bar = dynamic(() => import("recharts").then((module) => module.Bar), { ssr: false });
 const PieChart = dynamic(() => import("recharts").then((module) => module.PieChart), { ssr: false, loading: GraficoCargando });
@@ -361,8 +362,8 @@ export default function EstadisticasPage() {
     return (
       <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6" aria-busy="true">
         <div className="space-y-2">
-          <div className="h-8 w-72 animate-pulse rounded bg-slate-200 dark:bg-zinc-700" />
-          <div className="h-4 w-96 max-w-full animate-pulse rounded bg-slate-200 dark:bg-zinc-700" />
+          <div className="h-8 w-72 animate-pulse motion-reduce:animate-none rounded bg-slate-200 dark:bg-zinc-700" />
+          <div className="h-4 w-96 max-w-full animate-pulse motion-reduce:animate-none rounded bg-slate-200 dark:bg-zinc-700" />
         </div>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{Array.from({ length: 4 }, (_, index) => <SkeletonCard className="h-28" key={index} />)}</div>
         <div className="grid gap-4 lg:grid-cols-2"><SkeletonCard className="h-80" /><SkeletonCard className="h-80" /></div>
@@ -609,40 +610,17 @@ export default function EstadisticasPage() {
               ? 'Evolución Semanal de Tickets'
               : 'Evolución Diaria de Tickets'}
           </h3>
-          <div className="inline-flex rounded-lg border border-gray-200 dark:border-zinc-700 overflow-hidden shrink-0">
-            <button
-              type="button"
-              onClick={() => setChartMode('meses')}
-              className={`px-3 py-1.5 text-xs font-semibold transition ${
-                chartMode === 'meses'
-                  ? 'bg-[var(--brand-primary)] text-white'
-                  : 'bg-white text-gray-700 hover:bg-gray-50 dark:bg-zinc-800 dark:text-gray-200 dark:hover:bg-zinc-700'
-              }`}
-            >
-              Meses
-            </button>
-            <button
-              type="button"
-              onClick={() => setChartMode('semanas')}
-              className={`px-3 py-1.5 text-xs font-semibold transition ${
-                chartMode === 'semanas'
-                  ? 'bg-[var(--brand-primary)] text-white'
-                  : 'bg-white text-gray-700 hover:bg-gray-50 dark:bg-zinc-800 dark:text-gray-200 dark:hover:bg-zinc-700'
-              }`}
-            >
-              Semanas
-            </button>
-            <button
-              type="button"
-              onClick={() => setChartMode('dias')}
-              className={`px-3 py-1.5 text-xs font-semibold transition ${
-                chartMode === 'dias'
-                  ? 'bg-[var(--brand-primary)] text-white'
-                  : 'bg-white text-gray-700 hover:bg-gray-50 dark:bg-zinc-800 dark:text-gray-200 dark:hover:bg-zinc-700'
-              }`}
-            >
-              Días
-            </button>
+          <div className="w-full shrink-0 sm:w-auto">
+            <SwitchSegmentado
+              etiqueta="Agrupar estadísticas por"
+              valor={chartMode}
+              onChange={setChartMode}
+              opciones={[
+                { valor: "meses", etiqueta: "Meses" },
+                { valor: "semanas", etiqueta: "Semanas" },
+                { valor: "dias", etiqueta: "Días" },
+              ]}
+            />
           </div>
         </div>
 

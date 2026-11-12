@@ -109,8 +109,8 @@ export default function CredencialesDocentePage() {
     return (
       <main className="mx-auto max-w-7xl space-y-5 p-4 sm:p-6" aria-busy="true">
         <div className="space-y-2">
-          <div className="h-7 w-72 animate-pulse rounded bg-slate-200 dark:bg-zinc-700" />
-          <div className="h-4 w-96 max-w-full animate-pulse rounded bg-slate-200 dark:bg-zinc-700" />
+          <div className="h-7 w-72 animate-pulse motion-reduce:animate-none rounded bg-slate-200 dark:bg-zinc-700" />
+          <div className="h-4 w-96 max-w-full animate-pulse motion-reduce:animate-none rounded bg-slate-200 dark:bg-zinc-700" />
         </div>
         <SkeletonTable rows={6} columns={5} />
       </main>

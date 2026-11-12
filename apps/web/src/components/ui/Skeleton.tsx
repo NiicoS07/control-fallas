@@ -10,7 +10,7 @@ export function Skeleton({ className, lines = 1 }: SkeletonProps) {
     <div
       aria-hidden="true"
       className={cn(
-        "animate-pulse rounded-md bg-slate-200/80 dark:bg-zinc-700/70",
+        "animate-pulse motion-reduce:animate-none rounded-md bg-slate-200/80 dark:bg-zinc-700/70",
         className,
       )}
       data-skeleton-lines={lines}
