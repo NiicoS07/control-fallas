@@ -840,7 +840,7 @@ export default function GestionEquiposPage() {
                     const tipoTxt = typeof e.tipo === "string" ? e.tipo : e.tipo?.nombre ?? "—";
                     return (
                       <tr key={e.id} className="relative hover:bg-gray-50 dark:hover:bg-zinc-700/30 transition-colors">
-                        <td className="px-4 py-3 font-mono text-xs text-gray-900 dark:text-gray-100"><Link href={`/equipos/detalle/${e.id}`} aria-label={`Ver detalle de equipo ${e.codigoQR ?? e.id}`} className="absolute inset-0 z-0 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--brand-primary)]"/><span className="relative z-10 pointer-events-none">{e.codigoQR ?? "—"}</span></td>
+                        <td className="px-4 py-3 font-mono text-xs text-gray-900 dark:text-gray-100"><Link href={`/equipos/detalle/${e.id}`} aria-label={`Ver detalle de equipo ${e.codigoQR ?? e.id}`} className="relative before:absolute before:inset-0 focus-visible:outline-none focus-visible:before:ring-2 focus-visible:before:ring-inset focus-visible:before:ring-[var(--brand-primary)] hover:underline">{e.codigoQR ?? "Ver equipo"}</Link></td>
                         <td className="px-4 py-3 text-gray-900 dark:text-gray-100">{tipoTxt}</td>
                         <td className="px-4 py-3 text-gray-600 dark:text-gray-400">{e.marca?.nombre ?? "—"}</td>
                         <td className="px-4 py-3 text-gray-600 dark:text-gray-400">{e.modelo?.nombre ?? "—"}</td>

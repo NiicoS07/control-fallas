@@ -770,12 +770,12 @@ async function handleDragEnd(event: any) {
                   <p className="text-gray-500 mb-4 text-sm text-center">
                     No existen pisos de tipo Laboratorio registrados.
                   </p>
-                  <button
-                    onClick={() => (window.location.href = "/admin/pisos")}
-                    className="px-4 py-2 bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)] text-[var(--theme-button-primary-text)] text-sm rounded-lg shadow-sm transition"
+                  <Link
+                    href="/admin/pisos"
+                    className="inline-block px-4 py-2 bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)] text-[var(--theme-button-primary-text)] text-sm rounded-lg shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
                   >
                     Crear piso de laboratorios
-                  </button>
+                  </Link>
                 </div>
               </section>
             ) : (

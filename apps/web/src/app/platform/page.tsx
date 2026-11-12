@@ -258,12 +258,11 @@ function PlatformDashboardContent() {
               {items.map((item) => (
                 <tr
                   key={item.id}
-                  className="cursor-pointer hover:bg-[var(--cf-fondo)]"
-                  onClick={() => router.push(`/platform/instituciones/${item.id}`)}
+                  className="relative hover:bg-[var(--cf-fondo)]"
                 >
                   <td className="px-4 py-3">
-                    <p className="font-medium text-[var(--cf-tinta)]">{item.nombre}</p>
-                    <p className="text-xs text-[var(--cf-gris-texto)]">/{item.slug}</p>
+                    <Link href={`/platform/instituciones/${item.id}`} aria-label={`Ver institución ${item.nombre}`} className="font-medium text-[var(--cf-tinta)] before:absolute before:inset-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--brand-primary)]">{item.nombre}</Link>
+                    <p className="relative pointer-events-none text-xs text-[var(--cf-gris-texto)]">/{item.slug}</p>
                   </td>
                   <td className="px-4 py-3"><StatusBadge status={item.status} /></td>
                   <td className="px-4 py-3">

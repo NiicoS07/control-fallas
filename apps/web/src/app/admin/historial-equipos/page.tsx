@@ -354,9 +354,9 @@ export default function HistorialEquiposPage() {
                       {/* Equipo */}
                       <td className="px-4 py-4">
                         <div>
-                          <div className="font-medium text-gray-900 dark:text-white">
+                          <Link href={`/equipos/detalle/${equipo.id}`} aria-label={`Ver detalle de equipo ${equipo.codigoQR ?? equipo.tipo.nombre}`} className="font-medium text-gray-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] dark:text-white">
                             {equipo.tipo.nombre}
-                          </div>
+                          </Link>
                           {equipo.codigoQR && (
                             <div className="text-xs text-gray-500 dark:text-gray-400">
                               QR: {equipo.codigoQR}

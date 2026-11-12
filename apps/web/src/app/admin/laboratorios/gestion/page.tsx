@@ -422,7 +422,7 @@ export default function GestionLaboratoriosPage() {
                             idx % 2 === 0 ? "bg-white" : "bg-gray-50/50"
                           }`}
                         >
-                          <td className="px-4 py-3 font-medium">{lab.nombre}</td>
+                          <td className="px-4 py-3 font-medium"><Link href={`/laboratorios/${lab.id}`} className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]">{lab.nombre}</Link></td>
                           <td className="px-4 py-3">{lab.numero || "-"}</td>
                           <td className="px-4 py-3 text-center">
                             <div className="flex gap-2 justify-center items-center flex-wrap">

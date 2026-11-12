@@ -299,24 +299,24 @@ export default function MapaPisos() {
                 <p className="text-gray-500 dark:text-gray-300 mb-3 text-sm text-center">
                   Este piso no tiene un layout definido.
                 </p>
-                <button
-                  onClick={() => (window.location.href = `/admin/pisos/${piso.id}/layout`)}
-                  className="px-4 py-2 bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)] text-[var(--theme-button-primary-text)] text-sm rounded-lg shadow-sm transition"
+                <Link
+                  href={`/admin/pisos/${piso.id}/layout`}
+                  className="inline-block px-4 py-2 bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)] text-[var(--theme-button-primary-text)] text-sm rounded-lg shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
                 >
                   Definir layout del piso
-                </button>
+                </Link>
               </div>
             ) : countSalas === 0 ? (
               <div className="flex flex-col items-center justify-center h-48">
                 <p className="text-gray-500 dark:text-gray-300 mb-3 text-sm text-center">
                   No hay {tipoNombre}s asignados a este piso.
                 </p>
-                <button
-                  onClick={() => (window.location.href = "/admin/laboratorios")}
-                  className="px-4 py-2 bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)] text-[var(--theme-button-primary-text)] text-sm rounded-lg shadow-sm transition"
+                <Link
+                  href="/admin/laboratorios"
+                  className="inline-block px-4 py-2 bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)] text-[var(--theme-button-primary-text)] text-sm rounded-lg shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
                 >
                   Asignar {tipoNombre}
-                </button>
+                </Link>
               </div>
             ) : (
               layout.map((fila, y) => (
