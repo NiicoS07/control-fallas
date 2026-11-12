@@ -4,8 +4,10 @@ import { useState, useEffect, Suspense, FormEvent } from 'react';
 import { getSession, signIn } from 'next-auth/react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Eye, EyeOff, Loader2 } from 'lucide-react';
-import { AuthBrand, AuthCard, AuthLayout, authIconButtonClass, authInputClass, authPrimaryButtonClass } from '../_components/AuthShell';
+import { AuthBrand, AuthCard, AuthLayout, authIconButtonClass, authInputClass } from '../_components/AuthShell';
 import { toast } from 'sonner';
+import { Boton } from '@/components/ui/Boton';
+import { CampoFormulario } from '@/components/ui/CampoFormulario';
 
 // SUPERADMIN is a platform identity (tenantId null) and must never land on a
 // tenant-scoped route; every other role always carries a tenantSlug once
@@ -133,10 +135,7 @@ function LoginForm() {
       </div>
 
       <form className="space-y-5" onSubmit={handleSubmit}>
-        <div className="space-y-2">
-          <label htmlFor="email" className="text-sm font-semibold text-[var(--cf-tinta)]">
-            Correo institucional
-          </label>
+        <CampoFormulario etiqueta="Correo institucional" id="email">
           <input
             type="email"
             name="email"
@@ -149,7 +148,7 @@ function LoginForm() {
             required
             disabled={isLoading}
           />
-        </div>
+        </CampoFormulario>
 
         <div className="space-y-2">
           <div className="flex items-center justify-between text-sm font-semibold text-[var(--cf-tinta)]">
@@ -183,7 +182,6 @@ function LoginForm() {
               }}
               className={authIconButtonClass}
               disabled={isLoading}
-              tabIndex={-1}
               aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
             >
               {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
@@ -205,20 +203,15 @@ function LoginForm() {
           </label>
         </div>
 
-        <button
+        <Boton
           type="submit"
           disabled={isLoading}
-          className={authPrimaryButtonClass}
+          className="min-h-12 w-full rounded-lg text-base font-semibold"
+          cargando={isLoading}
+          textoCargando="Validando credenciales..."
         >
-          {isLoading ? (
-            <>
-              <Loader2 className="h-5 w-5 animate-spin" />
-              Validando credenciales...
-            </>
-          ) : (
-            'Ingresar'
-          )}
-        </button>
+          Ingresar
+        </Boton>
       </form>
     </AuthCard>
     </AuthLayout>

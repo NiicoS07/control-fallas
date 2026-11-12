@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Eye, EyeOff, KeyRound, Loader2, Search } from 'lucide-react';
 import { apiJson } from '@/lib/api/client';
 import { formatearFechaOGuion } from '@/lib/fechas';
-import LoadingSpinner from '@/app/components/LoadingSpinner';
+import { SkeletonTable } from '@/components/ui/Skeleton';
 
 type Laboratorio = { id: number; nombre: string };
 type Credencial = {
@@ -105,7 +105,17 @@ export default function CredencialesDocentePage() {
     {c.laboratorioId !== null && <button className={boton} disabled={ocupado} onClick={() => abrir({ tipo: 'desvincular', credencial: c })}>Desvincular</button>}
   </div>;
 
-  if (loading) return <LoadingSpinner />;
+  if (loading) {
+    return (
+      <main className="mx-auto max-w-7xl space-y-5 p-4 sm:p-6" aria-busy="true">
+        <div className="space-y-2">
+          <div className="h-7 w-72 animate-pulse rounded bg-slate-200 dark:bg-zinc-700" />
+          <div className="h-4 w-96 max-w-full animate-pulse rounded bg-slate-200 dark:bg-zinc-700" />
+        </div>
+        <SkeletonTable rows={6} columns={5} />
+      </main>
+    );
+  }
   return <div className="min-h-screen bg-gray-50 dark:bg-zinc-950 p-4 sm:p-6 text-gray-800 dark:text-gray-100">
     <h1 className="text-2xl sm:text-3xl font-bold">Credenciales de Laboratorios</h1>
     <p className="mt-1 text-gray-600 dark:text-gray-400">Una credencial por laboratorio, con acceso a todos sus equipos.</p>

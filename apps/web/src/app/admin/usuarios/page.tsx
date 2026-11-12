@@ -25,7 +25,7 @@ import {
 import { RutInput } from '@/components/ui/RutInput';
 import { PhoneInput } from '@/components/ui/PhoneInput';
 import { validateRut, validatePhone } from '@control-fallas/shared';
-import LoadingSpinner from '@/app/components/LoadingSpinner';
+import { SkeletonTable } from '@/components/ui/Skeleton';
 
 /* ---------- TIPOS ---------- */
 interface Usuario {
@@ -375,8 +375,12 @@ export default function UsuariosPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-screen">
-        <LoadingSpinner />
+      <div className="mx-auto max-w-7xl space-y-5 p-4 md:p-6" aria-busy="true">
+        <div className="space-y-2">
+          <div className="h-7 w-56 animate-pulse rounded bg-slate-200 dark:bg-zinc-700" />
+          <div className="h-4 w-80 max-w-full animate-pulse rounded bg-slate-200 dark:bg-zinc-700" />
+        </div>
+        <SkeletonTable rows={7} columns={5} />
       </div>
     );
   }

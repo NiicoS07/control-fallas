@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { signOut, useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import { Eye, EyeOff, Lock, Loader2, AlertCircle, CheckCircle } from 'lucide-react';
+import { Boton } from '@/components/ui/Boton';
 
 export default function CambiarContrasenaPage() {
   const { data: session } = useSession();
@@ -269,27 +270,23 @@ export default function CambiarContrasenaPage() {
 
             {/* Botones */}
             <div className="flex gap-3 pt-4">
-              <button
+              <Boton
                 type="button"
                 onClick={() => router.back()}
-                className="btn-secondary flex-1 px-4 py-2.5 rounded-lg transition-colors"
+                variant="secondary"
+                className="flex-1 px-4 py-2.5 rounded-lg"
               >
                 Cancelar
-              </button>
-              <button
+              </Boton>
+              <Boton
                 type="submit"
                 disabled={isSubmitting}
-                className="flex-1 px-4 py-2.5 bg-[var(--theme-button-primary-bg)] text-[var(--theme-button-primary-text)] rounded-lg hover:bg-[var(--theme-button-primary-hover-bg)] transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                className="flex-1 px-4 py-2.5"
+                cargando={isSubmitting}
+                textoCargando="Cambiando..."
               >
-                {isSubmitting ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    Cambiando...
-                  </>
-                ) : (
-                  'Cambiar Contraseña'
-                )}
-              </button>
+                Cambiar Contraseña
+              </Boton>
             </div>
           </form>
         </div>

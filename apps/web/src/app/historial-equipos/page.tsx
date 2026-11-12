@@ -1,5 +1,4 @@
 "use client";
-import { etiquetaEstado } from "@/lib/estados/presentacion";
 import { apiFetch } from "@/lib/api/client";
 
 import { useEffect, useState } from "react";
@@ -7,6 +6,10 @@ import Link from "next/link";
 import { Monitor, Search, RefreshCcw, ExternalLink, Activity, Clock, AlertCircle } from "lucide-react";
 import { Pagination, usePagination } from "@/app/components/Pagination";
 import { formatearFechaHoraOGuion } from "@/lib/fechas";
+import { EstadoError } from "@/components/ui/EstadoError";
+import { EstadoVacio } from "@/components/ui/EstadoVacio";
+import { SkeletonTable } from "@/components/ui/Skeleton";
+import { Badge } from "@/components/ui/Badge";
 
 type Equipo = {
   id: number;
@@ -49,6 +52,7 @@ const ESTADOS_OPERATIVOS: Record<string, { label: string; color: string }> = {
 export default function HistorialEquiposPublicPage() {
   const [equipos, setEquipos] = useState<Equipo[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [estadoFilter, setEstadoFilter] = useState<string>("TODOS");
 
@@ -59,13 +63,17 @@ export default function HistorialEquiposPublicPage() {
   async function fetchEquipos() {
     try {
       setLoading(true);
+      setLoadError(null);
       const res = await apiFetch("/api/equipos-historial");
       if (res.ok) {
         const data = await res.json();
         setEquipos(data);
+      } else {
+        setLoadError("No se pudo cargar el historial de equipos.");
       }
     } catch (error) {
       console.error("Error al cargar equipos:", error);
+      setLoadError("No se pudo conectar para cargar el historial.");
     } finally {
       setLoading(false);
     }
@@ -187,16 +195,11 @@ export default function HistorialEquiposPublicPage() {
         </div>
 
         {loading ? (
-          <div className="flex items-center justify-center py-12">
-            <RefreshCcw className="w-8 h-8 text-[var(--brand-primary)] animate-spin" />
-          </div>
+          <SkeletonTable rows={6} columns={5} />
+        ) : loadError ? (
+          <EstadoError mensaje={loadError} onReintentar={fetchEquipos} />
         ) : equiposFiltrados.length === 0 ? (
-          <div className="bg-white dark:bg-zinc-800 rounded-lg shadow-sm border border-gray-200 dark:border-zinc-700 p-12 text-center">
-            <AlertCircle className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-            <p className="text-gray-600 dark:text-gray-400">
-              No se encontraron equipos con historial
-            </p>
-          </div>
+          <EstadoVacio icono={<AlertCircle className="h-8 w-8" />} titulo="No se encontraron equipos con historial" descripcion="Prueba con otros filtros o vuelve a revisar más tarde." />
         ) : (
           <div className="space-y-4">
             {/* Vista móvil - Cards */}
@@ -234,20 +237,8 @@ export default function HistorialEquiposPublicPage() {
                       <div>
                         <p className="text-xs text-gray-500 dark:text-gray-400 font-medium mb-1">Estados</p>
                         <div className="flex flex-col gap-1">
-                          <span
-                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border ${
-                              ESTADOS_OPERATIVOS[equipo.estadoOperativo]?.color || ESTADOS_OPERATIVOS.INACTIVO.color
-                            }`}
-                          >
-                            {etiquetaEstado(equipo.estadoOperativo)}
-                          </span>
-                          <span
-                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border ${
-                              ESTADOS_TECNICOS[equipo.estadoTecnico]?.color || ESTADOS_TECNICOS.OK.color
-                            }`}
-                          >
-                            {etiquetaEstado(equipo.estadoTecnico)}
-                          </span>
+                          <Badge estado={equipo.estadoOperativo} />
+                          <Badge estado={equipo.estadoTecnico} />
                         </div>
                       </div>
                     </div>
@@ -368,20 +359,8 @@ export default function HistorialEquiposPublicPage() {
 
                       <td className="px-4 py-4">
                         <div className="flex flex-col gap-1">
-                          <span
-                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${
-                              ESTADOS_OPERATIVOS[equipo.estadoOperativo]?.color || ESTADOS_OPERATIVOS.INACTIVO.color
-                            }`}
-                          >
-                            {etiquetaEstado(equipo.estadoOperativo)}
-                          </span>
-                          <span
-                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${
-                              ESTADOS_TECNICOS[equipo.estadoTecnico]?.color || ESTADOS_TECNICOS.OK.color
-                            }`}
-                          >
-                            {etiquetaEstado(equipo.estadoTecnico)}
-                          </span>
+                          <Badge estado={equipo.estadoOperativo} />
+                          <Badge estado={equipo.estadoTecnico} />
                         </div>
                       </td>
 

@@ -6,7 +6,7 @@ import Link from "next/link";
 import { getRealtimeClient, getRealtimeProviderName } from "@/lib/realtime";
 import { queryKeys } from "@/lib/realtime/query-keys";
 import { useTenantId } from "@/hooks/useRealtimeLabs";
-import LoadingSpinner from "@/app/components/LoadingSpinner";
+import { SkeletonCard, SkeletonTable } from "@/components/ui/Skeleton";
 import { Pagination, usePagination } from "@/app/components/Pagination";
 
 import {
@@ -679,7 +679,13 @@ async function handleDragEnd(event: any) {
     totalItems,
   } = usePagination(labsSinAsignar, 15); // 15 items por página
 
-  if (loading) return <LoadingSpinner message="Cargando laboratorios..." />;
+  if (loading) return (
+    <main className="mx-auto max-w-6xl space-y-5 p-4 sm:p-6" aria-busy="true">
+      <div className="space-y-2"><div className="h-7 w-60 animate-pulse rounded bg-slate-200 dark:bg-zinc-700" /><div className="h-4 w-80 max-w-full animate-pulse rounded bg-slate-200 dark:bg-zinc-700" /></div>
+      <div className="grid gap-4 md:grid-cols-2"><SkeletonCard /><SkeletonCard /></div>
+      <SkeletonTable rows={5} columns={4} />
+    </main>
+  );
 
   return (
     // 👇 quitamos min-h-screen para no competir con el layout padre
