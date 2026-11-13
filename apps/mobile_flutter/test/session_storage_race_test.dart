@@ -220,15 +220,18 @@ void main() {
   test('a late login response cannot cross a logout generation', () async {
     final api = ApiService();
     final login = api.login('test@example.test', 'unused');
+    // Subscribe to the error before logout cancels the transport. Awaiting the
+    // raw future only after the cleanup can surface an otherwise handled
+    // cancellation as an unhandled asynchronous error in the test zone.
+    final loginOutcome = login.then<Object?>(
+      (value) => value,
+      onError: (Object error) => error,
+    );
     await received.future;
     await api.deleteToken();
     releaseResponse.complete();
     storage.release.complete();
-    try {
-      await login;
-    } catch (_) {
-      /* Superseded login is rejected. */
-    }
+    expect(await loginOutcome, isA<Exception>());
     await expectNoNativeSession(api);
   });
 
