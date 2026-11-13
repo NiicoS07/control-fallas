@@ -12,7 +12,6 @@ import {
   invertirSeleccion,
   leyendaMiniPlano,
   parsearLayoutMiniPlano,
-  seleccionarTodos,
   type MiniPlanoEquipo,
   type MiniPlanoSlot,
 } from "@/lib/miniplano";
@@ -269,9 +268,6 @@ export default function MiniPlano({
     >
       {modo === "varios" && (
         <div className="flex flex-wrap gap-2">
-          <button type="button" className="rounded-lg border px-2.5 py-1 text-xs dark:border-zinc-700" onClick={() => onSeleccionar?.(seleccionarTodos(ids))}>
-            Todo el laboratorio
-          </button>
           <button type="button" className="rounded-lg border px-2.5 py-1 text-xs dark:border-zinc-700" onClick={() => onSeleccionar?.(invertirSeleccion(seleccion, ids))}>
             Invertir
           </button>

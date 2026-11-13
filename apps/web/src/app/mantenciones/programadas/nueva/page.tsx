@@ -7,7 +7,7 @@ import { apiJson } from "@/lib/api/client";
 import { publicarTicketMutado } from "@/lib/realtime/ticket-events";
 import MiniPlano from "@/components/laboratorios/MiniPlano";
 import SwitchSegmentado from "@/components/ui/SwitchSegmentado";
-import { derivarUbicacionEquipo, etiquetaCortaEquipo, parsearLayoutMiniPlano, validarAlcanceConEquipos } from "@/lib/miniplano";
+import { debeSerAlcanceCompleto, derivarUbicacionEquipo, etiquetaCortaEquipo, parsearLayoutMiniPlano, validarAlcanceConEquipos } from "@/lib/miniplano";
 import { debeDeshabilitarAlcanceProgramado } from "@/lib/switch-segmentado";
 
 type Opcion = { id: number; nombre: string };
@@ -123,6 +123,10 @@ export default function NuevaProgramada() {
   const idsEnPlano = new Set(grid.flatMap((row) => row.flatMap((slot) => slot.equipoId ? [slot.equipoId] : [])));
   const equiposFueraDelPlano = equipos.filter((equipo) => !idsEnPlano.has(equipo.id));
   const equipoPorId = new Map(equipos.map((equipo) => [equipo.id, equipo]));
+  const actualizarSeleccion = (seleccion: number[]) => {
+    setIds(seleccion);
+    if (debeSerAlcanceCompleto(seleccion, equipos.map((equipo) => equipo.id))) setCompleto(true);
+  };
   async function guardar(e: React.FormEvent) {
     e.preventDefault();
     setGuardando(true);
@@ -139,7 +143,7 @@ export default function NuevaProgramada() {
             periodo,
             descripcion,
             alcanceEspacioCompleto: completo,
-            equipoIds: ids,
+            equipoIds: completo ? [] : ids,
             ...(origenId ? { solicitudOrigenId: Number(origenId) } : {}),
           }),
         },
@@ -194,6 +198,7 @@ export default function NuevaProgramada() {
             onChange={(e) => {
               setLab(e.target.value);
               setIds([]);
+              setCompleto(true);
             }}
           >
             <option value="">Elige un laboratorio</option>
@@ -206,7 +211,10 @@ export default function NuevaProgramada() {
         </label>
         <fieldset disabled={!!origenId || guardando}>
           <legend className="mb-2 text-sm font-medium">Alcance</legend>
-          <SwitchSegmentado etiqueta="Alcance" valor={completo ? "completo" : "algunos"} onChange={(value) => setCompleto(value === "completo")} opciones={[{ valor: "completo", etiqueta: "Todo el laboratorio" }, { valor: "algunos", etiqueta: "Algunos equipos" }]} disabled={debeDeshabilitarAlcanceProgramado(Boolean(lab), origenId, guardando)} />
+          <SwitchSegmentado etiqueta="Alcance" valor={completo ? "completo" : "algunos"} onChange={(value) => {
+            if (value === "algunos" && completo) setIds([]);
+            setCompleto(value === "completo");
+          }} opciones={[{ valor: "completo", etiqueta: "Todo el laboratorio" }, { valor: "algunos", etiqueta: "Algunos equipos" }]} disabled={debeDeshabilitarAlcanceProgramado(Boolean(lab), origenId, guardando)} />
         </fieldset>
         {lab && (
           <div>
@@ -219,7 +227,7 @@ export default function NuevaProgramada() {
                 tonoResaltado="primario"
                 equiposResaltados={origenId ? ids : []}
                 seleccion={ids}
-                onSeleccionar={setIds}
+                onSeleccionar={actualizarSeleccion}
                 tamano="medio"
                 etiquetaAccesible={`Seleccionar equipos para mantención en ${labs.find((item) => String(item.id) === lab)?.nombre ?? "el laboratorio"}`}
               />
@@ -241,9 +249,9 @@ export default function NuevaProgramada() {
                           type="checkbox"
                           disabled={!!origenId || guardando}
                           checked={ids.includes(equipo.id)}
-                          onChange={(event) => setIds((actual) => event.target.checked
-                            ? [...new Set([...actual, equipo.id])]
-                            : actual.filter((id) => id !== equipo.id))}
+                          onChange={(event) => actualizarSeleccion(event.target.checked
+                            ? [...new Set([...ids, equipo.id])]
+                            : ids.filter((id) => id !== equipo.id))}
                         />
                         <span>
                           {[equipo.tipo?.nombre, equipo.marca?.nombre, equipo.modelo?.nombre].filter(Boolean).join(" ") || "Equipo"}

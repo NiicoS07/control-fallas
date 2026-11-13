@@ -9,7 +9,7 @@ import { apiFetch } from "@/lib/api/client";
 import { CLASES, CLASES_ORDEN, type Clase } from "@/lib/mantenciones";
 import MiniPlano from "@/components/laboratorios/MiniPlano";
 import SwitchSegmentado from "@/components/ui/SwitchSegmentado";
-import { alternarSeleccion, derivarUbicacionEquipo, etiquetaCortaEquipo, parsearLayoutMiniPlano } from "@/lib/miniplano";
+import { alternarSeleccion, debeSerAlcanceCompleto, derivarUbicacionEquipo, etiquetaCortaEquipo, parsearLayoutMiniPlano } from "@/lib/miniplano";
 
 type Categoria = { id: number; nombre: string; descripcion?: string | null };
 type Laboratorio = { id: number; nombre: string; numero?: string | null; layoutJson?: unknown };
@@ -128,6 +128,10 @@ export default function NuevaMantencionPage() {
   const idsEnPlano = new Set(parsearLayoutMiniPlano(layoutJson).flatMap((fila) => fila.flatMap((slot) => slot.equipoId ? [slot.equipoId] : [])));
   const equiposFueraDelPlano = equipos.filter((equipo) => !idsEnPlano.has(equipo.id));
   const equiposElegidos = equipos.filter((equipo) => equipoIds.includes(equipo.id));
+  const actualizarSeleccion = (seleccion: number[]) => {
+    setEquipoIds(seleccion);
+    if (debeSerAlcanceCompleto(seleccion, equipos.map((equipo) => equipo.id))) setAlcance("sala");
+  };
 
   const puedeGuardar = Boolean(laboratorioId && categoriaId && descripcion.trim() && !guardando && (alcance === "sala" || equipoIds.length > 0));
 
@@ -224,7 +228,11 @@ export default function NuevaMantencionPage() {
               id="laboratorio"
               className={inputClass}
               value={laboratorioId}
-              onChange={(event) => setLaboratorioId(event.target.value)}
+              onChange={(event) => {
+                setLaboratorioId(event.target.value);
+                setEquipoIds([]);
+                setAlcance("sala");
+              }}
               autoFocus
               required
             >
@@ -240,7 +248,10 @@ export default function NuevaMantencionPage() {
 
           <div>
             <span className={labelClass}>Alcance del trabajo</span>
-            <SwitchSegmentado etiqueta="Alcance del trabajo" valor={alcance} onChange={(value) => setAlcance(value)} opciones={[{ valor: "sala", etiqueta: "Toda la sala" }, { valor: "equipos", etiqueta: "Equipos específicos" }]} disabled={!laboratorioId || cargandoEquipos} />
+            <SwitchSegmentado etiqueta="Alcance del trabajo" valor={alcance} onChange={(value) => {
+              if (value === "equipos" && alcance === "sala") setEquipoIds([]);
+              setAlcance(value);
+            }} opciones={[{ valor: "sala", etiqueta: "Toda la sala" }, { valor: "equipos", etiqueta: "Equipos específicos" }]} disabled={!laboratorioId || cargandoEquipos} />
             {laboratorioId && planoTieneRanuras && !errorPlano ? (
               <div className="mt-3 space-y-2">
                 <MiniPlano
@@ -249,7 +260,7 @@ export default function NuevaMantencionPage() {
                   incluirTodos={alcance === "sala"}
                   tonoResaltado="primario"
                   seleccion={equipoIds}
-                  onSeleccionar={setEquipoIds}
+                  onSeleccionar={actualizarSeleccion}
                   tamano="medio"
                   etiquetaAccesible={`Seleccionar equipos para la mantención en ${laboratorioElegido?.nombre ?? "el laboratorio"}`}
                 />
@@ -257,7 +268,7 @@ export default function NuevaMantencionPage() {
                   <details className="rounded-lg border p-2 text-sm dark:border-zinc-700">
                     <summary className="cursor-pointer">Elegir entre {equiposFueraDelPlano.length} equipos sin ubicar</summary>
                     <fieldset className="mt-2 grid gap-2 sm:grid-cols-2" aria-label="Seleccionar equipos sin ubicar">
-                      {equiposFueraDelPlano.map((equipo) => <label key={equipo.id} className="flex items-center gap-2 rounded-lg border p-2 dark:border-zinc-700"><input type="checkbox" checked={equipoIds.includes(equipo.id)} onChange={() => setEquipoIds((actuales) => alternarSeleccion(actuales, equipo.id))} /><span>{equipo.tipo?.nombre ?? "Equipo"} · {etiquetaCortaEquipo(equipo.codigoQR)}</span></label>)}
+                      {equiposFueraDelPlano.map((equipo) => <label key={equipo.id} className="flex items-center gap-2 rounded-lg border p-2 dark:border-zinc-700"><input type="checkbox" checked={equipoIds.includes(equipo.id)} onChange={() => actualizarSeleccion(alternarSeleccion(equipoIds, equipo.id))} /><span>{equipo.tipo?.nombre ?? "Equipo"} · {etiquetaCortaEquipo(equipo.codigoQR)}</span></label>)}
                     </fieldset>
                   </details>
                 )}
@@ -265,7 +276,7 @@ export default function NuevaMantencionPage() {
             ) : (
               <div className="mt-2">
                 {laboratorioId && <p className="mb-2 text-xs text-gray-500 dark:text-gray-400">{errorPlano ? "El plano no está disponible; elige de la lista." : cargandoEquipos ? "Cargando plano…" : "Este laboratorio no tiene plano; elige de la lista."}</p>}
-                {alcance === "equipos" && <select id="equipo" multiple className={inputClass} value={equipoIds.map(String)} onChange={(event) => setEquipoIds(Array.from(event.target.selectedOptions, (option) => Number(option.value)))} disabled={!laboratorioId || cargandoEquipos} aria-label="Equipos del laboratorio">{equipos.map((equipo) => <option key={equipo.id} value={equipo.id}>{nombreEquipo(equipo)}</option>)}</select>}
+                {alcance === "equipos" && <select id="equipo" multiple className={inputClass} value={equipoIds.map(String)} onChange={(event) => actualizarSeleccion(Array.from(event.target.selectedOptions, (option) => Number(option.value)))} disabled={!laboratorioId || cargandoEquipos} aria-label="Equipos del laboratorio">{equipos.map((equipo) => <option key={equipo.id} value={equipo.id}>{nombreEquipo(equipo)}</option>)}</select>}
               </div>
             )}
             {alcance === "equipos" && <div aria-live="polite" className="mt-3 flex flex-wrap items-center gap-3 text-sm text-gray-700 dark:text-gray-300">

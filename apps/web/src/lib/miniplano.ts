@@ -53,6 +53,14 @@ export function alternarSeleccion(seleccion: number[], id: number): number[] {
 }
 
 export function seleccionarTodos(ids: number[]): number[] { return [...new Set(ids)]; }
+
+/** True when every selectable device is selected (ignoring duplicate/stale IDs). */
+export function debeSerAlcanceCompleto(seleccionados: number[], disponibles: number[]): boolean {
+  const disponiblesUnicos = new Set(disponibles);
+  if (disponiblesUnicos.size === 0) return false;
+  const seleccionadosDisponibles = new Set(seleccionados.filter((id) => disponiblesUnicos.has(id)));
+  return seleccionadosDisponibles.size === disponiblesUnicos.size;
+}
 export function invertirSeleccion(seleccion: number[], ids: number[]): number[] {
   const current = new Set(seleccion);
   return ids.filter((id) => !current.has(id));

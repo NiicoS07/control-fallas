@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { agruparMarcasPorFila, alternarSeleccion, calcularTamanoCeldaMiniPlano, clasesEstadoCeldaMiniPlano, consumirMarcasEntrada, derivarUbicacionEquipo, equipoActivoMiniPlano, estadoCeldaMiniPlano, etiquetaCortaEquipo, idsEquiposAfectadosTicket, invertirSeleccion, leyendaMiniPlano, parseEquipoQueryParam, parseMarcaQueryParam, parsearLayoutMiniPlano, resolverEstadoUbicacionEquipo, seleccionarTodos, tonoTicketMiniPlano, validarAlcanceConEquipos } from "../src/lib/miniplano";
+import { agruparMarcasPorFila, alternarSeleccion, calcularTamanoCeldaMiniPlano, clasesEstadoCeldaMiniPlano, consumirMarcasEntrada, debeSerAlcanceCompleto, derivarUbicacionEquipo, equipoActivoMiniPlano, estadoCeldaMiniPlano, etiquetaCortaEquipo, idsEquiposAfectadosTicket, invertirSeleccion, leyendaMiniPlano, parseEquipoQueryParam, parseMarcaQueryParam, parsearLayoutMiniPlano, resolverEstadoUbicacionEquipo, seleccionarTodos, tonoTicketMiniPlano, validarAlcanceConEquipos } from "../src/lib/miniplano";
 import { contrastRatio, readableTextOn } from "@control-fallas/shared";
 import {
   coloresSwitchDeshabilitado,
@@ -21,6 +21,15 @@ test("selección uno, varios, todos e invertir", () => {
   assert.deepEqual(alternarSeleccion([1, 2], 1), [2]);
   assert.deepEqual(seleccionarTodos([1, 1, 2]), [1, 2]);
   assert.deepEqual(invertirSeleccion([2], [1, 2, 3]), [1, 3]);
+});
+test("detecta alcance completo solo al cubrir todos los equipos disponibles", () => {
+  assert.equal(debeSerAlcanceCompleto([], []), false);
+  assert.equal(debeSerAlcanceCompleto([], [1, 2]), false);
+  assert.equal(debeSerAlcanceCompleto([1], [1, 2]), false);
+  assert.equal(debeSerAlcanceCompleto([1, 2], [1, 2]), true);
+  assert.equal(debeSerAlcanceCompleto([1, 1, 2, 2], [1, 2, 2]), true);
+  assert.equal(debeSerAlcanceCompleto([1, 99], [1, 2]), false);
+  assert.equal(debeSerAlcanceCompleto([1, 2, 99], [1, 2]), true);
 });
 test("etiqueta corta conserva solo el sufijo del código y oculta IDs", () => {
   assert.equal(etiquetaCortaEquipo("EQP-MVZTXXCY-98296A"), "296A");
