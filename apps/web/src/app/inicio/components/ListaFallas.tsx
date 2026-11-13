@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { ChevronDown, RefreshCw } from "lucide-react";
 import { Pagination, usePagination } from "@/app/components/Pagination";
 import SwitchSegmentado from "@/components/ui/SwitchSegmentado";
 import TicketDetalleModal from "@/components/tickets/TicketDetalleModal";
@@ -157,23 +157,10 @@ function TicketItem({ ticket, onOpen }: { ticket: Ticket; onOpen: (id: number) =
 
 function EsqueletoTickets() {
   return (
-    <ul role="status" aria-label="Cargando tickets" className="divide-y divide-gray-200 text-sm dark:divide-zinc-700">
-      <li className="sr-only">Cargando tickets…</li>
-      {[0, 1, 2].map((fila) => (
-        <li key={fila} className="block w-full px-2 py-2">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0 flex-1 space-y-2">
-              <div className="skeleton-shimmer h-4 w-3/4 rounded" />
-              <div className="skeleton-shimmer h-3 w-1/2 rounded" />
-              <div className="skeleton-shimmer h-3 w-2/3 rounded" />
-              <div className="skeleton-shimmer h-4 w-24 rounded-full" />
-            </div>
-            <div className="skeleton-shimmer h-5 w-16 shrink-0 rounded-full" />
-          </div>
-          <div className="skeleton-shimmer mt-1 h-3 w-20 rounded" />
-        </li>
-      ))}
-    </ul>
+    <div role="status" aria-label="Cargando tickets" className="space-y-3 py-1">
+      {["w-full", "w-11/12", "w-4/5"].map((ancho) => <div key={ancho} className={`skeleton-shimmer h-3 ${ancho} rounded`} />)}
+      <span className="sr-only">Cargando tickets…</span>
+    </div>
   );
 }
 
@@ -218,8 +205,9 @@ function ListaTickets({
           ))}
         </ul>
       ) : (
-        <p className="rounded-lg border border-dashed border-gray-200 px-3 py-5 text-center text-sm text-gray-500 dark:border-zinc-700 dark:text-gray-400">
-          No hay {categoria.toLowerCase()} abiertas.
+        <p className="flex items-center gap-2 px-1 py-2 text-sm text-gray-500 dark:text-gray-400">
+          <span aria-hidden="true" className="h-2 w-2 rounded-full bg-emerald-500" />
+          Sin {categoria.toLowerCase()} abiertas
         </p>
       )}
 
@@ -235,9 +223,9 @@ function ListaTickets({
       )}
 
       {closed.length > 0 && (
-        <details className="rounded-lg border border-gray-200 dark:border-zinc-700">
-          <summary className="cursor-pointer rounded-lg px-3 py-2 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-zinc-800">
-            {categoria} completadas y cerradas · {closed.length}
+        <details className="border-t border-gray-200 pt-2 dark:border-zinc-700">
+          <summary className="cursor-pointer list-none py-1 text-sm font-medium text-gray-600 transition-colors hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] dark:text-gray-300 dark:hover:text-white [&::-webkit-details-marker]:hidden">
+            <span className="inline-flex items-center gap-1.5"><ChevronDown aria-hidden="true" className="h-4 w-4" />Cerradas y completadas · {closed.length}</span>
           </summary>
           <ul className="divide-y divide-gray-100 px-2 dark:divide-zinc-800">
             {closed.map((ticket) => (
@@ -253,7 +241,8 @@ function ListaTickets({
 export default function ListaFallas() {
   const [ticketAbiertoId, setTicketAbiertoId] = useState<number | null>(null);
   const [tickets, setTickets] = useState<Ticket[]>([]);
-  const [tipoPlanificado, setTipoPlanificado] = useState<TipoPlanificado>("SOLICITUD");
+  const [pestana, setPestana] = useState<TipoPlanificado | "FALLA">("FALLA");
+  const [filtroAbierto, setFiltroAbierto] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -299,94 +288,41 @@ export default function ListaFallas() {
   const ticketsMantenciones = tickets.filter((ticket) => tipoDeTicket(ticket) === "MANTENCION");
   const solicitudesAbiertas = partitionTickets(ticketsSolicitudes).open.length;
   const mantencionesAbiertas = partitionTickets(ticketsMantenciones).open.length;
-  const tieneMantencionesVisibles = ticketsMantenciones.length > 0;
-  const ticketsPlanificados = tipoPlanificado === "SOLICITUD" ? ticketsSolicitudes : ticketsMantenciones;
-
-  useEffect(() => {
-    if (!tieneMantencionesVisibles && tipoPlanificado === "MANTENCION") {
-      setTipoPlanificado("SOLICITUD");
-    }
-  }, [tieneMantencionesVisibles, tipoPlanificado]);
+  const cantidadFallasAbiertas = partitionTickets(ticketsFallas).open.length;
+  const ticketsSeleccionados = pestana === "FALLA" ? ticketsFallas : pestana === "SOLICITUD" ? ticketsSolicitudes : ticketsMantenciones;
+  const categoriaSeleccionada = pestana === "FALLA" ? "Fallas" : pestana === "SOLICITUD" ? "Solicitudes" : "Mantenciones";
 
   const actualizar = () => void fetchTickets(true);
   const abrirTicket = (id: number) => setTicketAbiertoId(id);
-  const { open: fallasAbiertas } = partitionTickets(ticketsFallas);
-  const cantidadFallasAbiertas = fallasAbiertas.length;
 
   return (
     <>
-      <div className="space-y-4">
-        <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900">
-          <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            {loading ? <div className="flex items-center gap-2" aria-hidden="true"><div className="skeleton-shimmer h-5 w-14 rounded" /><div className="skeleton-shimmer h-5 w-20 rounded-full" /></div> : <h3 className="flex items-center gap-2 text-base font-semibold text-gray-900 dark:text-gray-100">
-              Fallas
-              <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600 dark:bg-zinc-800 dark:text-gray-300">
-                {cantidadFallasAbiertas} abiertas
-              </span>
-            </h3>}
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              {loading && <div aria-hidden="true" className="skeleton-shimmer h-9 w-40 rounded-lg" />}
-              <SwitchSegmentado
-                etiqueta="Filtrar por prioridad"
-                valor={filtroPrioridad}
-                onChange={setFiltroPrioridad}
-                tamano="compacto"
-                opciones={OPCIONES_PRIORIDAD}
-              />
-              <button
-                type="button"
-                onClick={actualizar}
-                disabled={refreshing}
-                aria-label="Actualizar"
-                title="Actualizar"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] disabled:cursor-not-allowed disabled:opacity-50 dark:text-gray-400 dark:hover:bg-zinc-800 dark:hover:text-gray-100"
-              >
-                <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} aria-hidden="true" />
+      <section aria-labelledby="tickets-abiertos-titulo" className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900">
+        <header className="mb-3 flex min-w-0 flex-wrap items-center justify-between gap-2">
+          <h3 id="tickets-abiertos-titulo" className="text-base font-semibold text-gray-900 dark:text-gray-100">Tickets abiertos</h3>
+          <div className="ml-auto flex items-center gap-1">
+            {pestana === "FALLA" && <div className="relative">
+              <button type="button" aria-haspopup="true" aria-expanded={filtroAbierto} aria-label={`Filtrar prioridad: ${filtroPrioridad ? PRIORIDAD_LABEL[filtroPrioridad as keyof typeof PRIORIDAD_LABEL] : "Todas"}`} onClick={() => setFiltroAbierto(!filtroAbierto)} onKeyDown={(event) => { if (event.key === "Escape") setFiltroAbierto(false); }} className="inline-flex h-9 items-center gap-1 rounded-lg px-2 text-xs font-medium text-gray-600 hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] dark:text-gray-300 dark:hover:bg-zinc-800">
+                Prioridad: {filtroPrioridad ? PRIORIDAD_LABEL[filtroPrioridad as keyof typeof PRIORIDAD_LABEL] : "Todas"}<ChevronDown aria-hidden="true" className="h-3.5 w-3.5" />
               </button>
-            </div>
-          </header>
-          <ListaTickets
-            tickets={ticketsFallas}
-            categoria="Fallas"
-            cargando={loading}
-            error={error}
-            alAbrir={abrirTicket}
-          />
-        </section>
-
-        <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900">
-          <header className="mb-3 flex flex-wrap items-center justify-between gap-3">
-            {loading ? <div aria-hidden="true" className="skeleton-shimmer h-5 w-56 rounded" /> : <h3 className="flex items-center gap-2 text-base font-semibold text-gray-900 dark:text-gray-100">
-              Solicitudes y mantenciones
-              {!tieneMantencionesVisibles && (
-                <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600 dark:bg-zinc-800 dark:text-gray-300">
-                  {solicitudesAbiertas} abiertas
-                </span>
-              )}
-            </h3>}
-            {loading && <div aria-hidden="true" className="skeleton-shimmer h-8 w-36 rounded-lg" />}
-            {tieneMantencionesVisibles && (
-              <SwitchSegmentado
-                etiqueta="Tipo de trabajo planificado"
-                valor={tipoPlanificado}
-                onChange={setTipoPlanificado}
-                tamano="compacto"
-                opciones={[
-                  { valor: "SOLICITUD", etiqueta: "Solicitudes", contador: solicitudesAbiertas },
-                  { valor: "MANTENCION", etiqueta: "Mantenciones", contador: mantencionesAbiertas },
-                ]}
-              />
-            )}
-          </header>
-          <ListaTickets
-            tickets={ticketsPlanificados}
-            categoria={tipoPlanificado === "SOLICITUD" ? "Solicitudes" : "Mantenciones"}
-            cargando={loading}
-            error={error}
-            alAbrir={abrirTicket}
-          />
-        </section>
-      </div>
+              {filtroAbierto && <div role="menu" aria-label="Prioridad" className="absolute right-0 z-20 mt-1 min-w-32 rounded-lg border border-gray-200 bg-white p-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-800">
+                {OPCIONES_PRIORIDAD.map((opcion) => <button key={opcion.valor} type="button" role="menuitemradio" aria-checked={filtroPrioridad === opcion.valor} onClick={() => { setFiltroPrioridad(opcion.valor); setFiltroAbierto(false); }} onKeyDown={(event) => { if (event.key === "Escape") setFiltroAbierto(false); }} className="block w-full rounded-md px-3 py-1.5 text-left text-sm text-gray-700 hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] dark:text-gray-200 dark:hover:bg-zinc-700">{opcion.etiqueta}</button>)}
+              </div>}
+            </div>}
+            <button type="button" onClick={actualizar} disabled={refreshing} aria-label="Actualizar" title="Actualizar" className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] disabled:cursor-not-allowed disabled:opacity-50 dark:text-gray-400 dark:hover:bg-zinc-800 dark:hover:text-gray-100">
+              <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} aria-hidden="true" />
+            </button>
+          </div>
+        </header>
+        {loading ? <div aria-hidden="true" className="mb-3 grid grid-cols-3 gap-1 rounded-xl border border-zinc-300 bg-zinc-100 p-1 dark:border-zinc-700 dark:bg-zinc-900">{[0, 1, 2].map((item) => <div key={item} className="skeleton-shimmer h-7 rounded-lg" />)}</div> : <div className="mb-3 min-w-0">
+          <SwitchSegmentado etiqueta="Tipo de ticket" valor={pestana} onChange={setPestana} tamano="compacto" className="w-full min-w-0 [&_button]:min-w-0 [&_button]:px-1 [&_button]:text-[10px] sm:[&_button]:px-2 sm:[&_button]:text-xs" opciones={[
+            { valor: "FALLA", etiqueta: "Fallas", contador: cantidadFallasAbiertas },
+            { valor: "SOLICITUD", etiqueta: "Solicitudes", contador: solicitudesAbiertas },
+            { valor: "MANTENCION", etiqueta: "Mantenciones", contador: mantencionesAbiertas },
+          ]} />
+        </div>}
+        <ListaTickets tickets={ticketsSeleccionados} categoria={categoriaSeleccionada} cargando={loading} error={error} alAbrir={abrirTicket} />
+      </section>
       <TicketDetalleModal ticketId={ticketAbiertoId} onClose={() => setTicketAbiertoId(null)} />
     </>
   );
