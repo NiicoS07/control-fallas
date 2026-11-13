@@ -789,7 +789,7 @@ class ApiService {
   // `TICKET_VIEW` deja ver un PENDIENTE sin asignar, lo propio, o un
   // CERRADO/CANCELADO de cualquiera, pero NO un ticket activo asignado a
   // *otro* soporte: a diferencia de la lista, esta ruta puede responder 403
-  // en ese caso (ver "Otros Tickets"). Los llamadores que no sean dueños del
+  // en ese caso (ver "Tickets del equipo"). Los llamadores que no sean dueños del
   // ticket deben tratar el error como "sin detalle extra disponible" y
   // seguir con los datos de la lista.
   Future<Map<String, dynamic>> getTicketById(String ticketId) async {

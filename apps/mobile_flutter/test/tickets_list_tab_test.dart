@@ -6,12 +6,12 @@ import 'package:mobile_flutter/models/ticket_model.dart';
 import 'package:mobile_flutter/models/user_model.dart' as auth_model;
 import 'package:mobile_flutter/providers/auth_provider.dart';
 import 'package:mobile_flutter/providers/tickets_provider.dart';
+import 'package:mobile_flutter/providers/theme_provider.dart';
+import 'package:mobile_flutter/providers/accessibility_provider.dart';
 import 'package:mobile_flutter/screens/tabs/tickets_list_tab.dart';
 import 'package:mobile_flutter/screens/home_screen.dart';
-import 'package:mobile_flutter/screens/mantenciones_programadas_screen.dart';
 import 'package:mobile_flutter/services/api_service.dart';
 import 'package:mobile_flutter/theme/app_theme.dart';
-import 'package:mobile_flutter/widgets/mantenciones_programadas_button.dart';
 
 const _userId = 'soporte-1';
 
@@ -20,6 +20,7 @@ Ticket _ticket({
   required String tipo,
   required String estado,
   bool programada = false,
+  String? assignedId,
 }) => Ticket.fromJson({
   'id': id,
   'titulo': 'Ticket $id',
@@ -27,8 +28,8 @@ Ticket _ticket({
   'tipo': tipo,
   'prioridad': 'MEDIA',
   'fechaReporte': '2026-10-01T12:00:00.000Z',
-  'asignadoA': _userId,
-  'asignadoANombre': 'Soporte',
+  'asignadoA': assignedId ?? _userId,
+  'asignadoANombre': assignedId == null || assignedId == _userId ? 'Soporte' : 'Otra persona',
   'mantencionProgramada': programada,
   if (programada) 'asignaciones': [{'usuarioId': _userId, 'nombre': 'Soporte'}],
 });
@@ -47,6 +48,7 @@ class _Tickets extends TicketsProvider {
   String? get error => null;
   int sequence = 0;
   List<Ticket> added = const [];
+  Future<void> Function()? onRefresh;
   @override
   int get realtimeSequence => sequence;
   @override
@@ -60,12 +62,12 @@ class _Tickets extends TicketsProvider {
   @override
   Future<void> loadTickets({bool forceRefresh = false, bool silent = false, bool countRealtimeNew = false}) async {}
   @override
-  Future<void> refreshTickets() async {}
+  Future<void> refreshTickets() async { await onRefresh?.call(); }
 }
 
 class _Auth extends AuthProvider {
   _Auth(this._testUser);
-  final auth_model.User _testUser;
+  final auth_model.User? _testUser;
 
   @override
   auth_model.User? get user => _testUser;
@@ -138,123 +140,182 @@ void main() {
     expect(find.text('Ticket 1'), findsNothing);
   });
 
-  testWidgets('Mantenciones button displays a badge only when a count exists', (tester) async {
-    var taps = 0;
-    Future<void> pumpButton(int? count) => tester.pumpWidget(MaterialApp(
-      theme: AppTheme.lightTheme,
-      home: Scaffold(
-        appBar: AppBar(actions: [
-          MantencionesProgramadasButton(
-            pendientes: count,
-            onPressed: () => taps++,
-          ),
-        ]),
-      ),
-    ));
-
-    await pumpButton(null);
-    expect(find.byTooltip('Mantenciones programadas'), findsOneWidget);
-    expect(find.text('3'), findsNothing);
-    await pumpButton(3);
-    expect(find.text('3'), findsOneWidget);
-    await tester.tap(find.byTooltip('Mantenciones programadas'));
-    expect(taps, 1);
-  });
-
-  testWidgets('there is no loose programmed-maintenance filter chip', (tester) async {
-    await _pumpTab(tester, []);
-    expect(find.text('Mantenciones programadas'), findsNothing);
-  });
-
-  testWidgets('AppBar entry opens the separate scheduled-maintenance screen', (tester) async {
-    SharedPreferences.setMockInitialValues({});
-    final auth = _Auth(auth_model.User(
-      id: _userId,
-      email: '',
-      nombre: 'Soporte',
-      apellido: '',
-      rol: 'SOPORTE_TECNICO',
-    ));
-    await tester.pumpWidget(
-      MultiProvider(
-        providers: [
-          ChangeNotifierProvider<TicketsProvider>(create: (_) => _Tickets([
-            _ticket(id: 'normal', tipo: 'FALLA', estado: 'PENDIENTE'),
-            _ticket(id: 'plan', tipo: 'FALLA', estado: 'EN_REVISION', programada: true),
-            _ticket(id: 'plan-cerrado', tipo: 'FALLA', estado: 'CERRADO', programada: true),
-          ])),
-          ChangeNotifierProvider<AuthProvider>.value(value: auth),
-        ],
-        child: MaterialApp(
-          theme: AppTheme.lightTheme,
-          home: Scaffold(
-            appBar: AppBar(actions: [
-              MantencionesProgramadasButton(
-                pendientes: 1,
-                onPressed: () => Navigator.of(tester.element(find.byType(AppBar))).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => MantencionesProgramadasScreen(
-                      api: _ProgramadasApi(),
-                    ),
-                  ),
-                ),
-              ),
-            ]),
-            body: TicketsListTab.myTickets(),
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Ticket normal'), findsOneWidget);
-    expect(find.text('Ticket plan'), findsNothing);
-    expect(find.text('Cerrados · 0'), findsNothing);
-    await tester.tap(find.byTooltip('Mantenciones programadas'));
-    await tester.pumpAndSettle();
-    expect(find.text('Mantenciones programadas'), findsOneWidget);
-  });
-
-  testWidgets('Home exposes the extended scheduled-maintenance shortcut on My Tickets', (tester) async {
+  testWidgets('Home navigation exposes the maintenance destination and title scope selector', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 780);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(MultiProvider(
       providers: [
         ChangeNotifierProvider<TicketsProvider>(create: (_) => _Tickets([
-          _ticket(id: 'plan', tipo: 'FALLA', estado: 'EN_REVISION', programada: true),
+          _ticket(id: 'team', tipo: 'FALLA', estado: 'PENDIENTE', assignedId: 'soporte-2'),
+          _ticket(id: 'mine', tipo: 'FALLA', estado: 'PENDIENTE'),
         ])),
         ChangeNotifierProvider<AuthProvider>(create: (_) => _Auth(auth_model.User(
-          id: _userId, email: '', nombre: 'Soporte', apellido: '', rol: 'SOPORTE_TECNICO',
+          id: _userId, email: 'support@example.test', nombre: 'Soporte', apellido: 'Uno', rol: 'SOPORTE_TECNICO',
         ))),
       ],
-      child: MaterialApp(theme: AppTheme.lightTheme, home: const HomeScreen()),
+      child: MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: HomeScreen(maintenanceApi: _ProgramadasApi()),
+      ),
     ));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Mis Tickets'));
-    await tester.pumpAndSettle();
-    expect(find.byType(FloatingActionButton), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    expect(find.text('Disponibles'), findsWidgets);
+    expect(find.text('Mis tickets'), findsWidgets);
     expect(find.text('Mantenciones'), findsOneWidget);
-    expect(find.text('1'), findsWidgets);
+    expect(find.text('Mapa'), findsOneWidget);
+    expect(find.text('Otros'), findsNothing);
+    expect(find.text('Perfil'), findsNothing);
+    expect(find.byType(FloatingActionButton), findsNothing);
+    expect(find.byTooltip('Recargar'), findsNothing);
+
+    await tester.tap(find.byType(NavigationDestination).at(1));
+    await tester.pumpAndSettle();
+    expect(find.text('Mis tickets'), findsWidgets);
+    await tester.tap(find.text('Mis tickets').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Tickets del equipo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tickets del equipo'), findsOneWidget);
+    expect(find.text('Ticket team'), findsOneWidget);
+    expect(find.text('Tomó Otra persona'), findsOneWidget);
 
     HomeScreen.prepareTicketNavigation(
-      _ticket(id: 'push', tipo: 'SOLICITUD', estado: 'PENDIENTE'),
+      _ticket(id: 'push', tipo: 'SOLICITUD', estado: 'PENDIENTE', assignedId: 'soporte-2'),
     );
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('Solicitudes, 0 abiertas, seleccionado'), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 1250));
   });
 
-  testWidgets('Mant. segment filters ticket type MANTENCION, not the scheduled flag', (tester) async {
+  testWidgets('novelty badges appear on an unseen scope and clear when entered', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final tickets = _Tickets([]);
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<TicketsProvider>.value(value: tickets),
+        ChangeNotifierProvider<AuthProvider>(create: (_) => _Auth(auth_model.User(
+          id: _userId, email: '', nombre: 'Soporte', apellido: 'Uno', rol: 'SOPORTE_TECNICO',
+        ))),
+      ],
+      child: MaterialApp(theme: AppTheme.lightTheme, home: HomeScreen(maintenanceApi: _ProgramadasApi())),
+    ));
+    await tester.pumpAndSettle();
+    tickets.emitRealtime([
+      _ticket(id: 'mine-new', tipo: 'FALLA', estado: 'PENDIENTE'),
+      _ticket(id: 'team-new', tipo: 'SOLICITUD', estado: 'PENDIENTE', assignedId: 'soporte-2'),
+    ]);
+    await tester.pump();
+    await tester.pump();
+
+    var nav = tester.widget<NavigationBar>(find.byType(NavigationBar));
+    expect(((nav.destinations[1] as NavigationDestination).icon as Badge).isLabelVisible, isTrue);
+    await tester.tap(find.byType(NavigationDestination).at(1));
+    await tester.pumpAndSettle();
+    nav = tester.widget<NavigationBar>(find.byType(NavigationBar));
+    expect(((nav.destinations[1] as NavigationDestination).icon as Badge).isLabelVisible, isFalse);
+
+    await tester.tap(find.text('Mis tickets').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Tickets del equipo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Solicitudes'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ticket team-new'), findsOneWidget);
+    expect(find.text('Tomó Otra persona'), findsOneWidget);
+  });
+
+  testWidgets('avatar menu offers profile, settings and confirmed logout', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<TicketsProvider>(create: (_) => _Tickets([])),
+        ChangeNotifierProvider<AuthProvider>(create: (_) => _Auth(auth_model.User(
+          id: _userId, email: 'support@example.test', nombre: 'Soporte', apellido: 'Uno', rol: 'SOPORTE_TECNICO',
+        ))),
+        ChangeNotifierProvider<ThemeProvider>(create: (_) => ThemeProvider()),
+        ChangeNotifierProvider<AccessibilityProvider>(create: (_) => AccessibilityProvider()),
+      ],
+      child: MaterialApp(theme: AppTheme.lightTheme, home: HomeScreen(maintenanceApi: _ProgramadasApi())),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Perfil, Soporte Uno'), findsOneWidget);
+    await tester.tap(find.byTooltip('Perfil, Soporte Uno'));
+    await tester.pumpAndSettle();
+    expect(find.text('Soporte Uno'), findsOneWidget);
+    expect(find.text('support@example.test'), findsOneWidget);
+    expect(find.text('Mi perfil'), findsOneWidget);
+    expect(find.text('Ajustes y servidor'), findsOneWidget);
+    expect(find.text('Cerrar sesión'), findsOneWidget);
+    await tester.tap(find.text('Mi perfil'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mi perfil'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Perfil, Soporte Uno'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ajustes y servidor'));
+    await tester.pumpAndSettle();
+    expect(find.text('Configuración'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Perfil, Soporte Uno'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cerrar sesión'));
+    await tester.pumpAndSettle();
+    expect(find.text('¿Cerrar sesión?'), findsOneWidget);
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('la navegación mantiene las cuatro secciones aunque falte el rol', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<TicketsProvider>(create: (_) => _Tickets([])),
+        ChangeNotifierProvider<AuthProvider>(create: (_) => _Auth(null)),
+      ],
+      child: MaterialApp(theme: AppTheme.lightTheme, home: HomeScreen(maintenanceApi: _ProgramadasApi())),
+    ));
+    await tester.pumpAndSettle();
+    expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).destinations, hasLength(4));
+    expect(find.text('Mantenciones'), findsWidgets);
+    expect(find.text('Mapa'), findsOneWidget);
+  });
+
+  testWidgets('Disponibles permite deslizar para actualizar cuando está vacío', (tester) async {
+    var refreshCount = 0;
+    final tickets = _Tickets([]);
+    tickets.onRefresh = () async { refreshCount++; };
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<TicketsProvider>.value(value: tickets),
+        ChangeNotifierProvider<AuthProvider>(create: (_) => _Auth(auth_model.User(
+          id: _userId, email: '', nombre: 'Soporte', apellido: '', rol: 'SOPORTE_TECNICO',
+        ))),
+      ],
+      child: MaterialApp(theme: AppTheme.lightTheme, home: const Scaffold(body: TicketsListTab.available())),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byType(RefreshIndicator), findsOneWidget);
+    expect(find.text('No hay fallas abiertas'), findsOneWidget);
+    await tester.drag(find.byType(ListView).last, const Offset(0, 220));
+    await tester.pumpAndSettle();
+    expect(refreshCount, 1);
+  });
+
+  testWidgets('Fallas segment includes MANTENCION ticket type but excludes scheduled tickets', (tester) async {
     await _pumpTab(tester, [
       _ticket(id: 'tipo', tipo: 'MANTENCION', estado: 'PENDIENTE'),
       _ticket(id: 'programada', tipo: 'FALLA', estado: 'EN_REVISION', programada: true),
     ]);
-    expect(find.text('Ticket tipo'), findsNothing);
-    expect(find.text('Ticket programada'), findsNothing);
-    expect(find.text('No hay fallas abiertas'), findsOneWidget);
-
-    await tester.tap(find.text('Mant.'));
-    await tester.pumpAndSettle();
     expect(find.text('Ticket tipo'), findsOneWidget);
     expect(find.text('Ticket programada'), findsNothing);
+    expect(find.text('Mant.'), findsNothing);
   });
 
   testWidgets('a single realtime type auto-selects its segment and highlights the new card', (tester) async {

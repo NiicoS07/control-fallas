@@ -9,12 +9,15 @@ import '../services/api_service.dart';
 import '../services/realtime_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/estado_presentacion.dart';
+import '../utils/ticket_novelty_store.dart';
 import 'mantencion_detail_screen.dart';
 
 class MantencionesProgramadasScreen extends StatefulWidget {
   final ApiService? api;
+  final bool embedded;
+  final TicketNoveltyStore? novelties;
 
-  const MantencionesProgramadasScreen({super.key, this.api});
+  const MantencionesProgramadasScreen({super.key, this.api, this.embedded = false, this.novelties});
 
   @override
   State<MantencionesProgramadasScreen> createState() =>
@@ -126,14 +129,17 @@ class _MantencionesProgramadasScreenState
 
     return Scaffold(
       backgroundColor: palette.background,
-      appBar: AppBar(
-        title: const Text('Mantenciones programadas'),
-        backgroundColor: palette.background,
-        surfaceTintColor: Colors.transparent,
-      ),
+      appBar: widget.embedded
+          ? null
+          : AppBar(
+              title: const Text('Mantenciones programadas'),
+              backgroundColor: palette.background,
+              surfaceTintColor: Colors.transparent,
+            ),
       body: RefreshIndicator(
         onRefresh: _cargar,
         child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
           children: [
             _buildFilters(periodos, laboratorios, palette),
@@ -178,6 +184,7 @@ class _MantencionesProgramadasScreenState
   Widget _programadaCard(_Programada row, String? userId) => _ProgramadaCard(
     row: row,
     userId: userId,
+    highlighted: widget.novelties?.contains(2, 'programadas', row.ticket.id) ?? false,
     onTap: () => Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => MantencionDetailScreen(ticket: row.ticket)),
     ),
@@ -382,11 +389,13 @@ class _Programada {
 class _ProgramadaCard extends StatelessWidget {
   final _Programada row;
   final String? userId;
+  final bool highlighted;
   final VoidCallback onTap;
 
   const _ProgramadaCard({
     required this.row,
     required this.userId,
+    required this.highlighted,
     required this.onTap,
   });
 
@@ -400,7 +409,9 @@ class _ProgramadaCard extends StatelessWidget {
     final tomadaPorTi = row.ticket.participa(userId);
     final status = colorEstadoTicket(row.ticket.estado, palette);
     return Card(
-      color: palette.card,
+      color: highlighted
+          ? Color.lerp(palette.card, Theme.of(context).colorScheme.primary, 0.10)
+          : palette.card,
       elevation: 0,
       margin: const EdgeInsets.only(bottom: 10),
       shape: RoundedRectangleBorder(

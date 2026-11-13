@@ -16,9 +16,19 @@ class ProfileTab extends StatelessWidget {
       listen: false,
     );
 
-    // Limpiar cache al cerrar sesión
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('¿Cerrar sesión?'),
+        content: const Text('Tendrás que volver a iniciar sesión para continuar.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancelar')),
+          FilledButton.tonal(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Cerrar sesión')),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
     ticketsProvider.clearCache();
-
     await authProvider.logout();
   }
 
@@ -31,6 +41,7 @@ class ProfileTab extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: palette.background,
+      appBar: AppBar(title: const Text('Mi perfil')),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Column(

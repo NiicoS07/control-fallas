@@ -311,7 +311,11 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
     }
 
     if (_error != null) {
-      return Center(
+      return RefreshIndicator(
+        onRefresh: () => _loadPisos(showLoading: false),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: [SizedBox(height: MediaQuery.sizeOf(context).height * 0.72, child: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -354,14 +358,22 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
             ),
           ],
         ),
+          ))],
+        ),
       );
     }
 
     if (_pisos.isEmpty) {
-      return Center(
-        child: Text(
-          'No hay pisos registrados',
-          style: textTheme.bodyLarge?.copyWith(color: palette.mutedForeground),
+      return RefreshIndicator(
+        onRefresh: () => _loadPisos(showLoading: false),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: [SizedBox(height: MediaQuery.sizeOf(context).height * 0.72, child: Center(
+            child: Text(
+              'No hay pisos registrados',
+              style: textTheme.bodyLarge?.copyWith(color: palette.mutedForeground),
+            ),
+          ))],
         ),
       );
     }
@@ -373,6 +385,7 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
       child: Stack(
         children: [
           ListView.builder(
+            physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.all(16),
             itemCount: _pisos.length,
             itemBuilder: (context, index) {
@@ -388,7 +401,7 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
               top: 0,
               left: 0,
               right: 0,
-              child: Container(
+              child: SizedBox(
                 height: 3,
                 child: LinearProgressIndicator(
                   backgroundColor: Colors.transparent,
@@ -421,27 +434,34 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      piso.nombre,
-                      style: GoogleFonts.inter(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: palette.foreground,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        piso.nombre,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.inter(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: palette.foreground,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '$count $label disponibles',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: palette.mutedForeground,
+                      const SizedBox(height: 4),
+                      Text(
+                        '$count $label disponibles',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: palette.mutedForeground,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
+                const SizedBox(width: 12),
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(

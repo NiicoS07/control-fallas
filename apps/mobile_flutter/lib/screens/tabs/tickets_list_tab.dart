@@ -18,12 +18,12 @@ import '../../utils/ticket_novelty_store.dart';
 
 enum TicketViewMode { cards, list }
 
-enum _TipoTicketFiltro { fallas, solicitudes, mantenciones }
+enum _TipoTicketFiltro { fallas, solicitudes }
 
 enum TicketListMode {
   available, // Tickets disponibles (sin asignar)
   myTickets, // Mis tickets asignados
-  othersTickets, // Tickets de otros (solo lectura)
+  teamTickets, // Tickets de otras personas del equipo (solo lectura)
 }
 
 class TicketsListTab extends StatefulWidget {
@@ -39,8 +39,8 @@ class TicketsListTab extends StatefulWidget {
   const TicketsListTab.myTickets({Key? key, this.novelties})
     : mode = TicketListMode.myTickets,
       super(key: key);
-  const TicketsListTab.others({Key? key, this.novelties})
-    : mode = TicketListMode.othersTickets,
+  const TicketsListTab.teamTickets({Key? key, this.novelties})
+    : mode = TicketListMode.teamTickets,
       super(key: key);
 
   @override
@@ -59,11 +59,17 @@ class TicketsListTabState extends State<TicketsListTab> {
   late bool _filtersLoaded;
 
   bool isViewingSegment(String key) => _segmentKey(_tipoTicketFiltro) == key;
+  String get currentNoveltySegment => _segmentKey(_tipoTicketFiltro);
+  bool get isViewingTeamScope => widget.mode == TicketListMode.teamTickets;
+
+  void clearCurrentScopeNovelty({required bool team}) {
+    final segment = _segmentKey(_tipoTicketFiltro);
+    widget.novelties?.clear(1, team ? 'team-$segment' : segment);
+  }
 
   void selectTicket(Ticket ticket) {
     final segment = _ticketSegment(ticket);
     if (segment == null) return;
-    widget.novelties?.clear(widget.mode.index, _segmentKey(segment));
     if (!mounted) return;
     setState(() {
       _tipoTicketFiltro = segment;
@@ -128,14 +134,12 @@ class TicketsListTabState extends State<TicketsListTab> {
       if (ticket.mantencionProgramada) return false;
       switch (_tipoTicketFiltro) {
         case _TipoTicketFiltro.fallas:
-          return ticket.tipo != 'SOLICITUD' && ticket.tipo != 'MANTENCION';
+          return ticket.tipo != 'SOLICITUD';
         case _TipoTicketFiltro.solicitudes:
           return ticket.tipo == 'SOLICITUD';
-        case _TipoTicketFiltro.mantenciones:
-          return ticket.tipo == 'MANTENCION';
       }
     }).toList();
-    // Solo aplicar filtros en "Mis Tickets" y "Otros Tickets"
+    // Solo aplicar filtros en las vistas asignadas (propias y del equipo).
     if (widget.mode == TicketListMode.available) {
       return tickets;
     }
@@ -295,7 +299,7 @@ class TicketsListTabState extends State<TicketsListTab> {
     final textTheme = Theme.of(context).textTheme;
 
     // Mostrar loading hasta que los filtros se carguen (solo en mis tickets)
-    if (widget.mode == TicketListMode.myTickets && !_filtersLoaded) {
+    if (widget.mode != TicketListMode.available && !_filtersLoaded) {
       return Center(
         child: SpinKitDoubleBounce(color: palette.primary, size: 50.0),
       );
@@ -328,7 +332,7 @@ class TicketsListTabState extends State<TicketsListTab> {
                 )
                 .toList();
             break;
-          case TicketListMode.othersTickets:
+          case TicketListMode.teamTickets:
             // Tickets de otros usuarios (no míos)
             allTickets = ticketsProvider.tickets
                 .where(
@@ -350,7 +354,13 @@ class TicketsListTabState extends State<TicketsListTab> {
         }
 
         if (error != null && !ticketsProvider.hasCache) {
-          return Center(
+          return RefreshIndicator(
+            onRefresh: () => ticketsProvider.refreshTickets(),
+            color: palette.primary,
+            backgroundColor: palette.background,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              children: [SizedBox(height: MediaQuery.sizeOf(context).height * 0.72, child: Center(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -400,6 +410,8 @@ class TicketsListTabState extends State<TicketsListTab> {
                 ),
               ],
             ),
+              ))],
+            ),
           );
         }
 
@@ -413,7 +425,17 @@ class TicketsListTabState extends State<TicketsListTab> {
             // Lista de tickets
             Expanded(
               child: tickets.isEmpty
-                  ? _buildEmptyState(palette, textTheme)
+                  ? RefreshIndicator(
+                      onRefresh: () => ticketsProvider.refreshTickets(),
+                      color: palette.primary,
+                      backgroundColor: palette.background,
+                      child: LayoutBuilder(
+                        builder: (context, constraints) => ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          children: [SizedBox(height: constraints.maxHeight, child: _buildEmptyState(palette, textTheme))],
+                        ),
+                      ),
+                    )
                   : RefreshIndicator(
                       onRefresh: () => ticketsProvider.refreshTickets(),
                       color: palette.primary,
@@ -447,15 +469,10 @@ class TicketsListTabState extends State<TicketsListTab> {
   }
 
   Widget _buildTypeSelector(List<Ticket> tickets, AppColorPalette palette) {
-    final disponibles = tickets.any((ticket) => ticket.tipo == 'MANTENCION');
     int abiertos(_TipoTicketFiltro tipo) => tickets.where((ticket) {
       final coincide = switch (tipo) {
-        _TipoTicketFiltro.fallas =>
-          ticket.tipo != 'SOLICITUD' &&
-          ticket.tipo != 'MANTENCION' &&
-          !ticket.mantencionProgramada,
-        _TipoTicketFiltro.solicitudes => ticket.tipo == 'SOLICITUD' && !ticket.mantencionProgramada,
-        _TipoTicketFiltro.mantenciones => ticket.tipo == 'MANTENCION',
+        _TipoTicketFiltro.fallas => ticket.tipo != 'SOLICITUD',
+        _TipoTicketFiltro.solicitudes => ticket.tipo == 'SOLICITUD',
       };
       return coincide && !estadosTicketTerminales.contains(ticket.estado);
     }).length;
@@ -465,23 +482,15 @@ class TicketsListTabState extends State<TicketsListTab> {
         label: 'Fallas',
         semanticsLabel: 'Fallas',
         count: abiertos(_TipoTicketFiltro.fallas),
-        newCount: widget.novelties?.count(widget.mode.index, 'fallas') ?? 0,
+        newCount: widget.novelties?.count(_noveltyTab, _isTeamScope ? 'team-fallas' : 'fallas') ?? 0,
       ),
       AnimatedSegment(
         value: _TipoTicketFiltro.solicitudes,
         label: 'Solicitudes',
         semanticsLabel: 'Solicitudes',
         count: abiertos(_TipoTicketFiltro.solicitudes),
-        newCount: widget.novelties?.count(widget.mode.index, 'solicitudes') ?? 0,
+        newCount: widget.novelties?.count(_noveltyTab, _isTeamScope ? 'team-solicitudes' : 'solicitudes') ?? 0,
       ),
-      if (disponibles)
-        AnimatedSegment(
-          value: _TipoTicketFiltro.mantenciones,
-          label: 'Mant.',
-          semanticsLabel: 'Mantenciones',
-          count: abiertos(_TipoTicketFiltro.mantenciones),
-          newCount: widget.novelties?.count(widget.mode.index, 'mantenciones') ?? 0,
-        ),
     ];
     if (!opciones.any((option) => option.value == _tipoTicketFiltro)) {
       _tipoTicketFiltro = _TipoTicketFiltro.fallas;
@@ -492,7 +501,7 @@ class TicketsListTabState extends State<TicketsListTab> {
         segments: opciones,
         selected: _tipoTicketFiltro,
         onChanged: (selection) {
-          widget.novelties?.clear(widget.mode.index, _segmentKey(selection));
+          widget.novelties?.clear(_noveltyTab, _isTeamScope ? 'team-${_segmentKey(selection)}' : _segmentKey(selection));
           setState(() {
             _tipoTicketFiltro = selection;
             _closedExpanded = false;
@@ -729,10 +738,9 @@ class TicketsListTabState extends State<TicketsListTab> {
   Widget _buildEmptyState(AppColorPalette palette, TextTheme textTheme) {
     final hasActiveFilters = _selectedEstado != null || _searchQuery.isNotEmpty;
     final emptyLabel = switch (_tipoTicketFiltro) {
-      _TipoTicketFiltro.fallas => 'No hay fallas abiertas',
-      _TipoTicketFiltro.solicitudes => 'No hay solicitudes abiertas',
-      _TipoTicketFiltro.mantenciones => 'No hay mantenciones abiertas',
-    };
+      _TipoTicketFiltro.fallas => _isTeamScope ? 'No hay fallas del equipo' : 'No hay fallas abiertas',
+      _TipoTicketFiltro.solicitudes => _isTeamScope ? 'No hay solicitudes del equipo' : 'No hay solicitudes abiertas',
+      };
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
@@ -801,6 +809,7 @@ class TicketsListTabState extends State<TicketsListTab> {
     return StaggeredListView(
       controller: _listScrollController,
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 100),
+      physics: const AlwaysScrollableScrollPhysics(),
       itemCount: showClosedGroup
           ? open.length + (showOpenEmpty ? 1 : 0) + (closed.isEmpty ? 0 : 1)
           : tickets.length,
@@ -840,6 +849,7 @@ class TicketsListTabState extends State<TicketsListTab> {
     return StaggeredListView(
       controller: _listScrollController,
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 100),
+      physics: const AlwaysScrollableScrollPhysics(),
       itemCount: showClosedGroup
           ? open.length + (showOpenEmpty ? 1 : 0) + (closed.isEmpty ? 0 : 1)
           : tickets.length,
@@ -889,16 +899,15 @@ class TicketsListTabState extends State<TicketsListTab> {
             const SizedBox(height: 12),
             Text(
               switch (_tipoTicketFiltro) {
-                _TipoTicketFiltro.fallas => 'No hay fallas abiertas',
-                _TipoTicketFiltro.solicitudes => 'No hay solicitudes abiertas',
-                _TipoTicketFiltro.mantenciones => 'No hay mantenciones abiertas',
-              },
+                _TipoTicketFiltro.fallas => _isTeamScope ? 'No hay fallas del equipo' : 'No hay fallas abiertas',
+                _TipoTicketFiltro.solicitudes => _isTeamScope ? 'No hay solicitudes del equipo' : 'No hay solicitudes abiertas',
+                          },
               textAlign: TextAlign.center,
               style: textTheme.titleMedium?.copyWith(color: palette.foreground, fontSize: 19, fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 5),
             Text(
-              hasClosed ? 'Cuando llegue un ticket aparecerá aquí.' : 'Cuando llegue un ticket aparecerá aquí.',
+              hasClosed ? (_isTeamScope ? 'Los tickets del equipo aparecerán aquí.' : 'Cuando llegue un ticket aparecerá aquí.') : 'Cuando llegue un ticket aparecerá aquí.',
               textAlign: TextAlign.center,
               style: textTheme.bodyMedium?.copyWith(color: palette.mutedForeground),
             ),
@@ -911,12 +920,13 @@ class TicketsListTabState extends State<TicketsListTab> {
   String _segmentKey(_TipoTicketFiltro tipo) => switch (tipo) {
     _TipoTicketFiltro.fallas => 'fallas',
     _TipoTicketFiltro.solicitudes => 'solicitudes',
-    _TipoTicketFiltro.mantenciones => 'mantenciones',
   };
+
+  int get _noveltyTab => widget.mode == TicketListMode.available ? 0 : 1;
+  bool get _isTeamScope => widget.mode == TicketListMode.teamTickets;
 
   _TipoTicketFiltro? _ticketSegment(Ticket ticket) => switch (ticket.tipo) {
     'SOLICITUD' => _TipoTicketFiltro.solicitudes,
-    'MANTENCION' => _TipoTicketFiltro.mantenciones,
     _ => _TipoTicketFiltro.fallas,
   };
 
@@ -926,7 +936,7 @@ class TicketsListTabState extends State<TicketsListTab> {
       return switch (widget.mode) {
         TicketListMode.available => ticket.estado == 'PENDIENTE' && ticket.asignado == null,
         TicketListMode.myTickets => ticket.asignado?.id == userId,
-        TicketListMode.othersTickets => ticket.asignado != null && ticket.asignado!.id != userId,
+        TicketListMode.teamTickets => ticket.asignado != null && ticket.asignado!.id != userId,
       };
     }).toList();
     if (candidates.isEmpty) return;
@@ -946,7 +956,11 @@ class TicketsListTabState extends State<TicketsListTab> {
         _tipoTicketFiltro = segments.single;
         _closedExpanded = false;
       });
-      widget.novelties?.clear(widget.mode.index, _segmentKey(segments.single));
+      if (_isTeamScope) {
+        widget.novelties?.clear(_noveltyTab, 'team-${_segmentKey(segments.single)}');
+      } else {
+        widget.novelties?.clear(_noveltyTab, _segmentKey(segments.single));
+      }
     }
     Future<void>.delayed(const Duration(milliseconds: 900), () {
       if (!mounted) return;
@@ -1142,13 +1156,15 @@ class TicketsListTabState extends State<TicketsListTab> {
                   const SizedBox(height: 12),
 
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      _buildStatusBadge(
-                        ticket.estado,
-                        ticket.getEstadoDisplay(),
-                        palette,
+                      Flexible(
+                        child: _buildStatusBadge(
+                          ticket.estado,
+                          ticket.getEstadoDisplay(),
+                          palette,
+                        ),
                       ),
+                      const SizedBox(width: 8),
 
                       if (ticket.estado == 'PENDIENTE' &&
                           ticket.asignado == null &&
@@ -1181,8 +1197,10 @@ class TicketsListTabState extends State<TicketsListTab> {
                           ),
                         )
                       else if (ticket.asignado?.nombre.isNotEmpty == true)
-                        Row(
-                          children: [
+                        Flexible(
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
                             Container(
                               width: 24,
                               height: 24,
@@ -1207,15 +1225,23 @@ class TicketsListTabState extends State<TicketsListTab> {
                               ),
                             ),
                             const SizedBox(width: 8),
-                            Text(
-                              ticket.asignado?.nombre ?? '',
-                              style: textTheme.bodySmall?.copyWith(
-                                color: palette.mutedForeground,
-                                fontWeight: FontWeight.w500,
+                            Flexible(
+                              child: Text(
+                                widget.mode == TicketListMode.teamTickets
+                                    ? 'Tomó ${ticket.asignado?.nombre ?? ''}'
+                                    : ticket.asignado?.nombre ?? '',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.end,
+                                style: textTheme.bodySmall?.copyWith(
+                                  color: palette.mutedForeground,
+                                  fontWeight: FontWeight.w500,
+                                ),
                               ),
                             ),
                           ],
                         ),
+                      ),
                     ],
                   ),
                 ],
@@ -1343,7 +1369,9 @@ class TicketsListTabState extends State<TicketsListTab> {
                               const SizedBox(width: 4),
                               Expanded(
                                 child: Text(
-                                  ticket.asignado?.nombre ?? '',
+                                  widget.mode == TicketListMode.teamTickets
+                                      ? 'Tomó ${ticket.asignado?.nombre ?? ''}'
+                                      : ticket.asignado?.nombre ?? '',
                                   style: textTheme.bodySmall?.copyWith(
                                     color: palette.mutedForeground,
                                   ),
@@ -1397,12 +1425,16 @@ class TicketsListTabState extends State<TicketsListTab> {
             ),
           ),
           const SizedBox(width: 6),
-          Text(
-            label,
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ],

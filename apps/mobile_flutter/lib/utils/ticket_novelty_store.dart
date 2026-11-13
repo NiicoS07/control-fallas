@@ -6,6 +6,9 @@ class TicketNoveltyStore extends ChangeNotifier {
 
   int count(int tab, String segment) => _pending[tab]?[segment]?.length ?? 0;
 
+  bool contains(int tab, String segment, String id) =>
+      _pending[tab]?[segment]?.contains(id) == true;
+
   void add({required String id, required int tab, required String segment}) {
     if (!_seenIds.add(id)) return;
     (_pending[tab] ??= {})[segment] ??= <String>{};

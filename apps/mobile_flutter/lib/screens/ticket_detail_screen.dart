@@ -311,7 +311,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
         // (bloquea sus botones); la lista de tickets no lo trae, solo el
         // detalle. Es un best-effort: TICKET_VIEW puede rechazar esta
         // llamada con 403 cuando el ticket está asignado a OTRO soporte (el
-        // caso de "Otros Tickets", de solo lectura), y ahí seguimos con los
+        // caso de "Tickets del equipo", de solo lectura), y ahí seguimos con los
         // datos de la lista -- sin botones que ofrecer de todos modos.
         if (ticket.esSolicitud) {
           try {

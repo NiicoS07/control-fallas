@@ -5,6 +5,8 @@ import 'package:google_fonts/google_fonts.dart';
 import '../providers/theme_provider.dart';
 import '../providers/accessibility_provider.dart';
 import '../theme/app_theme.dart';
+import '../services/server_config.dart';
+import '../widgets/server_config_sheet.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -57,6 +59,26 @@ class SettingsScreen extends StatelessWidget {
               _buildButtonSizeCard(context),
               const SizedBox(height: 32),
 
+              Text('Servidor', style: GoogleFonts.inter(fontSize: 18, fontWeight: FontWeight.bold, color: palette.foreground)),
+              const SizedBox(height: 12),
+              Card(
+                color: palette.card,
+                elevation: 0,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: palette.border)),
+                child: ListTile(
+                  leading: Icon(Icons.dns_outlined, color: palette.primary),
+                  title: const Text('Ajustes y servidor'),
+                  subtitle: Text(ServerConfig.current, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  trailing: Icon(Icons.chevron_right, color: palette.mutedForeground),
+                  onTap: () async {
+                    final changed = await showServerConfigSheet(context);
+                    if (changed == true && context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Servidor actualizado. Reinicia sesión para conectar.')));
+                    }
+                  },
+                ),
+              ),
+              const SizedBox(height: 24),
               // Botón para restablecer
               _buildResetButton(context),
             ],

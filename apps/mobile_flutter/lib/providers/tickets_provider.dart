@@ -116,10 +116,13 @@ class TicketsProvider with ChangeNotifier {
       }
       final newTickets = response.map((json) => Ticket.fromJson(json)).toList();
       if (countRealtimeNew) {
-        final oldIds = _tickets.map((ticket) => ticket.id).toSet();
-        _realtimeAddedTickets = newTickets
-            .where((ticket) => !oldIds.contains(ticket.id))
-            .toList();
+        final oldById = {for (final ticket in _tickets) ticket.id: ticket};
+        _realtimeAddedTickets = newTickets.where((ticket) {
+          final previous = oldById[ticket.id];
+          if (previous == null) return true;
+          return previous.asignado?.id != ticket.asignado?.id ||
+              (!previous.mantencionProgramada && ticket.mantencionProgramada);
+        }).toList();
         _realtimeSequence++;
       } else {
         _realtimeAddedTickets = const [];
@@ -164,7 +167,9 @@ class TicketsProvider with ChangeNotifier {
       // Comparar campos críticos que afectan la UI
       if (t1!.estado != t2.estado ||
           t1.version != t2.version ||
-          t1.asignado != t2.asignado ||
+          t1.asignado?.id != t2.asignado?.id ||
+          t1.mantencionProgramada != t2.mantencionProgramada ||
+          t1.tipo != t2.tipo ||
           t1.fechaCreacion != t2.fechaCreacion ||
           t1.fechaCierre != t2.fechaCierre) {
         return false;

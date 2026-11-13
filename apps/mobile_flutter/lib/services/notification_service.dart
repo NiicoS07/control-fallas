@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
 import '../screens/ticket_chat_screen.dart';
 import '../screens/ticket_detail_screen.dart';
-import '../screens/home_screen.dart';
+import '../screens/mantencion_detail_screen.dart';
 import '../models/ticket_model.dart';
 import '../theme/app_theme.dart';
 import 'api_service.dart';
@@ -28,6 +28,7 @@ class NotificationService {
 
   // Callback para cuando llega un nuevo ticket
   void Function()? _onNewTicketCallback;
+  void Function(Ticket ticket)? _onTicketNavigationCallback;
 
   /// Inicializar notificaciones
   Future<void> initialize(GlobalKey<NavigatorState> navigatorKey) async {
@@ -204,6 +205,14 @@ class NotificationService {
     _currentActiveTicketId = null;
   }
 
+  void setTicketNavigationCallback(void Function(Ticket ticket) callback) {
+    _onTicketNavigationCallback = callback;
+  }
+
+  void clearTicketNavigationCallback() {
+    _onTicketNavigationCallback = null;
+  }
+
   /// Registrar callback para cuando llega un nuevo ticket
   void setOnNewTicketCallback(void Function() callback) {
     _onNewTicketCallback = callback;
@@ -254,7 +263,7 @@ class NotificationService {
       }
 
       final ticketObj = Ticket.fromJson(ticket);
-      HomeScreen.prepareTicketNavigation(ticketObj);
+      _onTicketNavigationCallback?.call(ticketObj);
 
       // Determinar si el ticket está asignado al usuario actual
       final currentUser = await api.getCurrentUser();
@@ -264,6 +273,16 @@ class NotificationService {
       // Cerrar el loading
       if (context.mounted) {
         Navigator.of(context).pop();
+      }
+
+      // Una mantención programada abre el detalle propio de su flujo.
+      if (ticketObj.mantencionProgramada) {
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => MantencionDetailScreen(ticket: ticketObj),
+          ),
+        );
+        return;
       }
 
       // Navegar según el tipo de notificación y estado del ticket
