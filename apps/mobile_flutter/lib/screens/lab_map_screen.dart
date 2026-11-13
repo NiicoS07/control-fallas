@@ -13,6 +13,7 @@ import 'equipment_detail_screen.dart';
 import 'ticket_detail_screen.dart';
 
 class LabMapScreen extends StatefulWidget {
+  final ApiService? apiService;
   final int laboratorioId;
   final int? highlightEquipoId;
   final List<int> highlightEquipoIds;
@@ -27,6 +28,7 @@ class LabMapScreen extends StatefulWidget {
   const LabMapScreen({
     Key? key,
     required this.laboratorioId,
+    this.apiService,
     this.highlightEquipoId,
     this.highlightEquipoIds = const [],
     this.marcaFalla = false,
@@ -38,7 +40,7 @@ class LabMapScreen extends StatefulWidget {
 }
 
 class _LabMapScreenState extends State<LabMapScreen> {
-  final ApiService _apiService = ApiService();
+  late final ApiService _apiService = widget.apiService ?? ApiService();
   Laboratorio? _laboratorio;
   List<Ticket> _tickets = [];
   bool _isLoading = true;
@@ -211,13 +213,7 @@ class _LabMapScreenState extends State<LabMapScreen> {
                     margin: EdgeInsets.zero,
                     child: Padding(
                       padding: const EdgeInsets.all(16),
-                      child: Scrollbar(
-                        thumbVisibility: true,
-                        child: SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: _buildLayoutGrid(palette),
-                        ),
-                      ),
+                      child: _buildLayoutGrid(palette),
                     ),
                   ),
                   if (_tickets.isNotEmpty) ...[
