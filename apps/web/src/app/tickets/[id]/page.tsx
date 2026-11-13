@@ -1,7 +1,8 @@
 "use client";
 
 import { useParams, useRouter, usePathname } from "next/navigation";
-import { ArrowLeft, AlertCircle, Loader2 } from "lucide-react";
+import { ArrowLeft, AlertCircle } from "lucide-react";
+import { Skeleton, SkeletonList } from "@/components/ui/Skeleton";
 import { useEtiquetaBreadcrumb } from "@/app/components/BreadcrumbsContext";
 import TicketDetalleContenido from "@/components/tickets/TicketDetalleContenido";
 import { useTicketDetalle } from "@/components/tickets/useTicketDetalle";
@@ -28,9 +29,11 @@ export default function DetalleTicketPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-screen">
-        <Loader2 className="w-8 h-8 animate-spin text-[var(--brand-primary)] " />
-      </div>
+      <main className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6" aria-busy="true" aria-label="Cargando detalle…">
+        <div className="space-y-2"><Skeleton className="h-8 w-2/3"/><Skeleton className="h-4 w-1/3"/></div>
+        <div className="grid gap-5 md:grid-cols-[1fr_20rem]"><div className="space-y-4"><Skeleton className="h-64 w-full"/><Skeleton className="h-40 w-full"/></div><div className="space-y-3"><Skeleton className="h-6 w-2/3"/><SkeletonList rows={4}/></div></div>
+        <Skeleton className="h-56 w-full"/>
+      </main>
     );
   }
 

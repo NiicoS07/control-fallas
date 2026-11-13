@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense } from "react";
-import { Loader2 } from "lucide-react";
+import { Skeleton, SkeletonBoard } from "@/components/ui/Skeleton";
 import TableroPageContent from "./TableroPageContent";
 
 /**
@@ -15,9 +15,11 @@ export default function TableroPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex items-center justify-center py-16">
-          <Loader2 className="h-6 w-6 animate-spin text-gray-400 dark:text-gray-500" />
-        </div>
+        <main className="mx-auto max-w-7xl space-y-5 p-4 sm:p-6" aria-busy="true" aria-label="Cargando tablero…">
+          <div className="flex gap-3"><Skeleton className="h-10 w-32" /><Skeleton className="h-10 w-32" /></div>
+          <Skeleton className="h-12 w-full" />
+          <SkeletonBoard columns={5} cards={3} />
+        </main>
       }
     >
       <TableroPageContent />

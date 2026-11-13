@@ -189,7 +189,7 @@ export default function MantencionesProgramadas() {
         </p>
       )}
       {cargando ? (
-        <p>Cargando mantenciones…</p>
+        <div aria-busy="true" aria-label="Cargando…" className="grid gap-4 md:grid-cols-2">{[0,1,2,3].map((i) => <div key={i} className="min-w-0 space-y-4 overflow-hidden py-3"><div className="flex justify-between gap-4"><div className="min-w-0 flex-1 space-y-2"><div className="skeleton-shimmer h-5 w-2/3 rounded"/><div className="skeleton-shimmer h-4 w-1/2 rounded"/></div><div className="skeleton-shimmer h-6 w-20 rounded"/></div><div className="skeleton-shimmer h-2 w-full rounded-full"/><div className="flex justify-between"><div className="skeleton-shimmer h-4 w-1/3 rounded"/><div className="skeleton-shimmer h-4 w-1/4 rounded"/></div></div>)}</div>
       ) : !organizadas.visibles.length && !organizadas.cerradas.length ? (
         <p className="rounded-xl border p-6 text-gray-500">
           {estado === "abiertas"

@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { AlertCircle, Loader2 } from "lucide-react";
+import { AlertCircle } from "lucide-react";
+import { SkeletonBoard } from "@/components/ui/Skeleton";
 import { toast } from "sonner";
 import { apiFetch, apiJson } from "@/lib/api/client";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
@@ -295,9 +296,7 @@ export default function TableroReportes() {
       )}
 
       {cargando ? (
-        <div className="flex items-center justify-center py-16">
-          <Loader2 className="h-6 w-6 animate-spin text-gray-400 dark:text-gray-500" />
-        </div>
+        <SkeletonBoard columns={5} cards={3} />
       ) : (
         // Cinco columnas no caben a lo ancho en una pantalla chica: se
         // desplazan en horizontal antes que apretarse hasta ser ilegibles.

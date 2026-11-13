@@ -7,7 +7,6 @@ import {
   AlertCircle,
   CheckCircle,
   Clock,
-  Loader2,
   Search,
   Filter,
   Calendar
@@ -21,6 +20,7 @@ import {
 import { etiquetaEstado } from "@/lib/estados/presentacion";
 import { formatearFechaHoraOGuion } from "@/lib/fechas";
 import TomadoPor from "@/components/tickets/TomadoPor";
+import { SkeletonList } from "@/components/ui/Skeleton";
 
 interface Ticket {
   id: number;
@@ -260,9 +260,7 @@ export default function HistorialPage() {
 
       {/* Lista de tickets */}
       {loading ? (
-        <div className="flex items-center justify-center py-12">
-          <Loader2 className="w-8 h-8 animate-spin text-[var(--brand-primary)] " />
-        </div>
+        <SkeletonList rows={6} />
       ) : error ? (
         <div className="bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-900/40 rounded-lg p-6 text-center">
           <AlertCircle className="w-12 h-12 text-red-600 dark:text-red-300 mx-auto mb-4" />

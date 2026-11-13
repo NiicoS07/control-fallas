@@ -33,8 +33,8 @@ export function AdminCardsLoading({ label = "Cargando contenido" }: { label?: st
     <main className="mx-auto max-w-7xl space-y-5 p-4 sm:p-6" aria-busy="true" aria-label={label}>
       <SkeletonHeading />
       <div className="grid gap-4 sm:grid-cols-2">
-        <SkeletonCard className="h-28" />
-        <SkeletonCard className="h-28" />
+        <SkeletonCard className="h-28 overflow-hidden" />
+        <SkeletonCard className="h-28 overflow-hidden" />
       </div>
       <SkeletonTable rows={6} columns={4} />
     </main>

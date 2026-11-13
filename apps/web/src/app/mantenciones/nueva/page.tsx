@@ -200,8 +200,7 @@ export default function NuevaMantencionPage() {
 
       {cargando ? (
         <div className="flex items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white py-12 text-gray-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-gray-400">
-          <RefreshCcw className="h-5 w-5 animate-spin" />
-          Cargando catálogos...
+          <div className="w-full space-y-5" aria-busy="true" aria-label="Cargando…">{[0,1,2,3,4].map((i) => <div key={i} className="space-y-2"><div className="skeleton-shimmer h-4 w-32 rounded"/><div className="skeleton-shimmer h-11 w-full rounded-lg"/></div>)}</div>
         </div>
       ) : categorias.length === 0 || laboratorios.length === 0 ? (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">

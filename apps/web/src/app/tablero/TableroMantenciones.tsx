@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { AlertCircle, Loader2 } from "lucide-react";
+import { AlertCircle } from "lucide-react";
+import { SkeletonBoard } from "@/components/ui/Skeleton";
 import { toast } from "sonner";
 import { apiJson } from "@/lib/api/client";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
@@ -238,9 +239,7 @@ export default function TableroMantenciones() {
       )}
 
       {cargando ? (
-        <div className="flex items-center justify-center py-16">
-          <Loader2 className="h-6 w-6 animate-spin text-gray-400 dark:text-gray-500" />
-        </div>
+        <SkeletonBoard columns={4} cards={3} />
       ) : (
         <div className="flex gap-3 overflow-x-auto pb-2">
           {columnas.map((columna) => (

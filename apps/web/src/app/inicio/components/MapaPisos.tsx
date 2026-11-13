@@ -497,7 +497,7 @@ export default function MapaPisos() {
 
                 {loadingInfo ? (
                   <div className="flex items-center justify-center py-4">
-                    <div className="text-gray-500 dark:text-gray-300 text-sm">Cargando información...</div>
+                    <div className="space-y-3" aria-busy="true" aria-label="Cargando…">{[0,1,2].map((i) => <div key={i} className="flex items-center justify-between gap-6"><div className="skeleton-shimmer h-4 w-28 rounded"/><div className="skeleton-shimmer h-4 w-24 rounded"/></div>)}</div>
                   </div>
                 ) : selectedInfo ? (
                   <div className="space-y-3 mb-4">
