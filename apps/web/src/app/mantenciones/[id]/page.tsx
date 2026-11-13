@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEtiquetaBreadcrumb } from "@/app/components/BreadcrumbsContext";
+import { useSession } from "next-auth/react";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -20,6 +21,7 @@ import {
 } from "@/app/mantenciones/EditarMantencionDialog";
 import { apiFetch } from "@/lib/api/client";
 import { derivarUbicacionEquipo, type MiniPlanoEquipo } from "@/lib/miniplano";
+import { hrefDetalleEquipo } from "@/lib/equipo-enlace";
 import { claseLabel, formatFechaHora } from "@/lib/mantenciones";
 import { cargarOpcionesMantenciones } from "@/lib/mantenciones/cargas";
 
@@ -142,6 +144,8 @@ function OrigenRegistro({ registro }: { registro: DetalleMantencion }) {
 }
 
 function UbicacionMantencion({ registro }: { registro: DetalleMantencion }) {
+  const { data: session } = useSession();
+  const esAdmin = (session?.user as { rol?: string } | undefined)?.rol === "ADMIN";
   const laboratorio = registro.laboratorio;
   const equipo = registro.equipo;
   const equiposResaltados = useMemo(
@@ -192,7 +196,7 @@ function UbicacionMantencion({ registro }: { registro: DetalleMantencion }) {
             )}
             <div className="mt-3 flex flex-wrap gap-3 text-sm">
               <Link
-                href={`/equipos/detalle/${equipo.id}`}
+                href={hrefDetalleEquipo(equipo.id, esAdmin)!}
                 className="font-medium text-[var(--brand-primary)] hover:underline"
               >
                 Ver equipo
@@ -221,6 +225,7 @@ function UbicacionMantencion({ registro }: { registro: DetalleMantencion }) {
             tamano="grande"
             tonoResaltado="primario"
             etiquetaAccesible={`Plano de ${nombreLaboratorio} con ${equiposResaltados.length} equipos de esta mantención resaltados`}
+            hrefEquipo={(equipoId) => hrefDetalleEquipo(equipoId, esAdmin)}
           />
         </div>
       ) : (

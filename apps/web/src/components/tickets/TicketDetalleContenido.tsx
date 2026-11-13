@@ -31,6 +31,7 @@ import SolicitudCerrar from "./SolicitudCerrar";
 import SolicitudEquipos from "./SolicitudEquipos";
 import SolicitudReabrir from "./SolicitudReabrir";
 import TicketPlanoAfectados from "./TicketPlanoAfectados";
+import { hrefDetalleEquipo } from "@/lib/equipo-enlace";
 import type { Reapertura, TicketDetalle } from "./ticket-detalle-types";
 
 /**
@@ -347,7 +348,7 @@ export default function TicketDetalleContenido({
                               return (
                                 <Link
                                   key={itemId}
-                                  href={`/admin/equipos/detalle/${item.equipoId}`}
+                                  href={hrefDetalleEquipo(item.equipoId, usuario?.rol === "ADMIN")!}
                                   className="w-full block border border-gray-200 dark:border-zinc-700 rounded-lg p-2.5 hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"
                                 >
                                   <div className="flex items-start justify-between gap-2 mb-2">

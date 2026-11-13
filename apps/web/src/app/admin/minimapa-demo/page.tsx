@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
 import MiniPlano, { type MiniPlanoModo } from "@/components/laboratorios/MiniPlano";
 import { etiquetaCortaEquipo, parsearLayoutMiniPlano } from "@/lib/miniplano";
+import { hrefDetalleEquipo } from "@/lib/equipo-enlace";
 import { apiFetch } from "@/lib/api/client";
 import { SkeletonCard } from "@/components/ui/Skeleton";
 
@@ -170,6 +171,7 @@ export default function MiniPlanoDemoPage() {
             seleccion={seleccion}
             onSeleccionar={setSeleccion}
             tamano={tamano}
+            hrefEquipo={modo === "ver" ? (equipoId) => hrefDetalleEquipo(equipoId, true) : undefined}
           />
           <div aria-live="polite" className="flex flex-wrap items-center gap-3 text-sm text-zinc-600 dark:text-zinc-300">
             <span>{seleccion.length} {seleccion.length === 1 ? "equipo seleccionado" : "equipos seleccionados"}{seleccion.length ? `: ${etiquetasSeleccionadas.join(", ")}` : ""}</span>

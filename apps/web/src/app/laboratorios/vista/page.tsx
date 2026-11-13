@@ -3,8 +3,10 @@ import { etiquetaEstado } from "@/lib/estados/presentacion";
 import { apiFetch } from "@/lib/api/client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import Link from "next/link";
+import { useSession } from "next-auth/react";
 import {
   Monitor,
   User,
@@ -21,6 +23,8 @@ import { TipoIcon } from "@/components/ui/TipoIcon";
 import QRCode from "react-qr-code";
 import PlanoSkeleton from "@/components/laboratorios/PlanoSkeleton";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
+import { esClicNormal } from "@/lib/esClicNormal";
+import { hrefDetalleEquipo } from "@/lib/equipo-enlace";
 
 type SlotType = "ESTUDIANTE" | "DOCENTE" | "PROYECTOR" | "PASILLO" | "BLOQUEADO" | "VACIO";
 type EstadoOperativo = "ACTIVO" | "INACTIVO" | "DADO_BAJA";
@@ -66,6 +70,9 @@ interface Piso {
 }
 
 export default function VistaLaboratoriosPage() {
+  const router = useRouter();
+  const { data: session } = useSession();
+  const esAdmin = (session?.user as { rol?: string } | undefined)?.rol === "ADMIN";
   const [laboratorios, setLaboratorios] = useState<Laboratorio[]>([]);
   const [pisos, setPisos] = useState<Piso[]>([]);
   const [loading, setLoading] = useState(true);
@@ -242,8 +249,9 @@ export default function VistaLaboratoriosPage() {
       return (
         <div className="relative group">
           <Link
-            href={`/laboratorios/${lab.id}?equipo=${equipo.id}&marca=info`}
+            href={hrefDetalleEquipo(equipo.id, esAdmin)!}
             aria-label={`Equipo ${equipo.codigoQR || equipo.id}, fila ${slot.y + 1}, posición ${slot.x + 1}`}
+            onClick={(event) => { if (!esClicNormal(event) || event.detail === 0) return; event.preventDefault(); router.push(`/laboratorios/${lab.id}?equipo=${equipo.id}&marca=info`); }}
             className={`${baseClasses} border rounded-xl font-semibold hover:scale-[1.04] hover:z-10 relative transition-transform duration-150 ease-out cursor-pointer ${estadoStyle.slot}`}
           >
             <TipoIcon iconName={equipo.tipo.icono} className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6" />
@@ -294,8 +302,9 @@ export default function VistaLaboratoriosPage() {
     return (
       <div className="relative group">
       <Link
-        href={`/laboratorios/${lab.id}?equipo=${equipo.id}&marca=info`}
+        href={hrefDetalleEquipo(equipo.id, esAdmin)!}
         aria-label={`Equipo ${equipo.codigoQR || equipo.id}, fila ${slot.y + 1}, posición ${slot.x + 1}`}
+        onClick={(event) => { if (!esClicNormal(event) || event.detail === 0) return; event.preventDefault(); router.push(`/laboratorios/${lab.id}?equipo=${equipo.id}&marca=info`); }}
         className={`${baseClasses} border rounded-xl font-semibold hover:scale-[1.04] hover:z-10 relative transition-transform duration-150 ease-out cursor-pointer ${estadoStyle.slot}`}
       >
         <TipoIcon iconName={equipo.tipo.icono} className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6" />
@@ -650,7 +659,7 @@ export default function VistaLaboratoriosPage() {
                 <div className="bg-gray-50 dark:bg-zinc-800 px-6 py-4 flex flex-col gap-2">
                   <div className="flex gap-2">
                     <Link
-                      href={`/admin/equipos/detalle/${selectedEquipo.equipo.id}`}
+                      href={hrefDetalleEquipo(selectedEquipo.equipo.id, esAdmin)!}
                       className="flex-1 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-center rounded-lg transition font-medium"
                     >
                       Ver Historial

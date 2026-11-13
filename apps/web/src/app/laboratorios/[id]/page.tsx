@@ -34,6 +34,8 @@ import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import TicketDetalleModal from "@/components/tickets/TicketDetalleModal";
 import { formatearFechaHoraOGuion } from "@/lib/fechas";
 import { consumirMarcasEntrada, duracionMarcaActiva, duracionMarcaReducida, parsearLayoutMiniPlano, transicionarMarcaLlegada, type EstadoMarcaLlegada } from "@/lib/miniplano";
+import { esClicNormal } from "@/lib/esClicNormal";
+import { hrefDetalleEquipo } from "@/lib/equipo-enlace";
 
 type SlotType = "ESTUDIANTE" | "DOCENTE" | "PROYECTOR" | "PASILLO" | "BLOQUEADO" | "VACIO";
 type EstadoOperativo = "ACTIVO" | "INACTIVO" | "DADO_BAJA";
@@ -554,17 +556,18 @@ export default function LaboratorioViewPage() {
       const estadoStyle = getEstiloEquipo(equipo.estadoOperativo, equipo.estadoTecnico);
 
       return (
-        <button
+        <Link
+          href={hrefDetalleEquipo(equipo.id, esAdmin)!}
           id={`equipo-slot-${equipo.id}`}
           aria-label={`${equipo.codigoQR ?? `Equipo ${equipo.id}`}${equiposMarcados.includes(equipo.id) ? ", equipo marcado" : ""}`}
-          onClick={() => { if (equiposMarcados.includes(equipo.id)) dispatchMarcaLlegada({ tipo: "click" }); setSelectedEquipo({ equipo, slot }); }}
-          className={`${baseClasses} border rounded-xl font-semibold hover:scale-[1.04] hover:z-10 relative transition-transform duration-150 ease-out cursor-pointer ${estadoStyle.slot} ${claseMarcaEquipo(equipo.id)}`}
+          onClick={(event) => { if (!esClicNormal(event) || event.detail === 0) return; event.preventDefault(); if (equiposMarcados.includes(equipo.id)) dispatchMarcaLlegada({ tipo: "click" }); setSelectedEquipo({ equipo, slot }); }}
+          className={`${baseClasses} border rounded-xl font-semibold hover:scale-[1.04] hover:z-10 relative transition-transform duration-150 ease-out cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] ${estadoStyle.slot} ${claseMarcaEquipo(equipo.id)}`}
         >
           <TipoIcon iconName={equipo.tipo.icono} className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6" />
           {(equipo.estadoTecnico !== "OK" || equipo.estadoOperativo === "DADO_BAJA" || equipo.estadoOperativo === "INACTIVO") && (
             <AlertTriangle className="absolute -top-1 -right-1 w-3 h-3 sm:w-4 sm:h-4 text-red-600 bg-white rounded-full p-0.5" />
           )}
-        </button>
+        </Link>
       );
     }
 
@@ -591,11 +594,12 @@ export default function LaboratorioViewPage() {
     const estadoStyle = getEstiloEquipo(equipo.estadoOperativo, equipo.estadoTecnico);
 
     return (
-      <button
+      <Link
+        href={hrefDetalleEquipo(equipo.id, esAdmin)!}
         id={`equipo-slot-${equipo.id}`}
         aria-label={`${equipo.codigoQR ?? `Equipo ${equipo.id}`}${equiposMarcados.includes(equipo.id) ? ", equipo marcado" : ""}`}
-        onClick={() => { if (equiposMarcados.includes(equipo.id)) dispatchMarcaLlegada({ tipo: "click" }); setSelectedEquipo({ equipo, slot }); }}
-        className={`${baseClasses} border rounded-xl font-semibold hover:scale-[1.04] hover:z-10 relative transition-transform duration-150 ease-out cursor-pointer ${estadoStyle.slot} ${claseMarcaEquipo(equipo.id)}`}
+        onClick={(event) => { if (!esClicNormal(event) || event.detail === 0) return; event.preventDefault(); if (equiposMarcados.includes(equipo.id)) dispatchMarcaLlegada({ tipo: "click" }); setSelectedEquipo({ equipo, slot }); }}
+        className={`${baseClasses} border rounded-xl font-semibold hover:scale-[1.04] hover:z-10 relative transition-transform duration-150 ease-out cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] ${estadoStyle.slot} ${claseMarcaEquipo(equipo.id)}`}
       >
         <TipoIcon iconName={equipo.tipo.icono} className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6" />
         {equipo.rol === "DOCENTE" && (
@@ -604,7 +608,7 @@ export default function LaboratorioViewPage() {
         {(equipo.estadoTecnico !== "OK" || equipo.estadoOperativo === "DADO_BAJA" || equipo.estadoOperativo === "INACTIVO") && (
           <AlertTriangle className="absolute -top-1 -right-1 w-3 h-3 sm:w-4 sm:h-4 text-red-600 bg-white rounded-full p-0.5" />
         )}
-      </button>
+      </Link>
     );
   }
 
@@ -1040,7 +1044,7 @@ export default function LaboratorioViewPage() {
                 <div className="bg-gray-50 dark:bg-zinc-800 px-6 py-4 flex flex-col gap-2">
                   <div className="flex gap-2">
                     <Link
-                      href={`/admin/equipos/detalle/${selectedEquipo.equipo.id}`}
+                      href={hrefDetalleEquipo(selectedEquipo.equipo.id, esAdmin)!}
                       className="flex-1 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-center rounded-lg transition font-medium"
                     >
                       Ver Historial

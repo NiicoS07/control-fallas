@@ -3,10 +3,12 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
+import { useRouter } from "next/navigation";
 import { MapPin } from "lucide-react";
 import MiniPlano from "@/components/laboratorios/MiniPlano";
 import { apiFetch } from "@/lib/api/client";
 import { derivarUbicacionEquipo, resolverEstadoUbicacionEquipo, type MiniPlanoEquipo } from "@/lib/miniplano";
+import { hrefDetalleEquipo } from "@/lib/equipo-enlace";
 
 interface EspacioEquipo {
   id: number;
@@ -28,6 +30,7 @@ interface LaboratorioLayout extends EspacioEquipo {
 }
 
 export default function UbicacionEquipo({ equipo }: { equipo: EquipoUbicacion }) {
+  const router = useRouter();
   const { data: session } = useSession();
   const esAdmin = (session?.user as { rol?: string } | undefined)?.rol === "ADMIN";
   const [laboratorio, setLaboratorio] = useState<LaboratorioLayout | null>(null);
@@ -100,10 +103,8 @@ export default function UbicacionEquipo({ equipo }: { equipo: EquipoUbicacion })
                 marcaEstatica
                 tonoResaltado="primario"
                 etiquetaAccesible={`Plano de ${laboratorio.nombre} con ${equipo.codigoQR ?? "este equipo"} resaltado`}
-                enlacePlano={linkLaboratorio ? {
-                  href: linkLaboratorio,
-                  etiqueta: `Ver ${equipo.codigoQR ?? "equipo"} en el laboratorio ${laboratorio.nombre}`,
-                } : undefined}
+                hrefEquipo={(equipoId) => hrefDetalleEquipo(equipoId, esAdmin)}
+                onEquipoClick={() => { if (linkLaboratorio) router.push(linkLaboratorio); }}
               />
             </>
           ) : null}

@@ -90,13 +90,14 @@ interface EquipoCellProps {
   marcaPrimaria: boolean;
   activo: boolean;
   onSelect: (id: number) => void;
+  onLinkClick?: (id: number) => void;
   onMarkedInteraction: () => void;
   onArrow: (event: React.KeyboardEvent<HTMLElement>, row: number, column: number) => void;
   anilloPermanente?: boolean;
   hrefEquipo?: (id: number) => string | undefined;
 }
 
-function EquipoCell({ slot, row, column, selected, marked, medio, grande, staticCell, pulse, marcaPrimaria, activo, onSelect, onMarkedInteraction, onArrow, anilloPermanente, hrefEquipo }: EquipoCellProps) {
+function EquipoCell({ slot, row, column, selected, marked, medio, grande, staticCell, pulse, marcaPrimaria, activo, onSelect, onLinkClick, onMarkedInteraction, onArrow, anilloPermanente, hrefEquipo }: EquipoCellProps) {
   const id = slot.equipoId!;
   const fullLabel = getSlotLabel(slot);
   const label = `${fullLabel}${selected ? ", seleccionado" : ""}${marked ? ", equipo marcado" : ""}, fila ${row + 1}, posición ${column + 1}`;
@@ -133,9 +134,9 @@ function EquipoCell({ slot, row, column, selected, marked, medio, grande, static
   };
   return href ? (
     <Link {...common} href={href} onClick={(event) => {
-      if (!esClicNormal(event) || event.detail === 0) return;
+      if (!esClicNormal(event) || event.detail === 0 || !onLinkClick) return;
       event.preventDefault();
-      onSelect(id);
+      onLinkClick(id);
     }}>{contents}</Link>
   ) : (
     <button
@@ -253,6 +254,7 @@ export default function MiniPlano({
             anilloPermanente={anilloPermanente && equiposResaltados.includes(id)}
             activo={equipoActivoMiniPlano(slot.equipo)}
             onSelect={select}
+            onLinkClick={onEquipoClick ? (id) => onEquipoClick(id) : modo === "ver" ? undefined : select}
             onMarkedInteraction={() => setMarcaActiva(false)}
             onArrow={focusArrowTarget}
             hrefEquipo={hrefEquipo}
@@ -293,7 +295,7 @@ export default function MiniPlano({
         </div>
       )}
       <div className="mx-auto max-w-full">
-        {enlacePlano ? (
+        {enlacePlano && !hrefEquipo ? (
           <Link href={enlacePlano.href} aria-label={enlacePlano.etiqueta} className="mx-auto block max-w-full rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500">
             <div
               className="mx-auto grid max-w-full gap-1 rounded-xl border border-zinc-200 bg-zinc-50 p-2 dark:border-zinc-800 dark:bg-zinc-900"

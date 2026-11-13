@@ -23,6 +23,8 @@ import {
 } from "lucide-react";
 import { Pagination, usePagination } from "@/app/components/Pagination";
 import { TipoIcon } from "@/components/ui/TipoIcon";
+import { esClicNormal } from "@/lib/esClicNormal";
+import { hrefDetalleEquipo } from "@/lib/equipo-enlace";
 import QRCode from "react-qr-code";
 import { getRealtimeClient } from "@/lib/realtime";
 
@@ -1156,6 +1158,13 @@ export default function AsignarEquiposPage() {
                                     {(slot.equipo.estadoTecnico === "FALLA_REPORTADA" || slot.equipo.estadoTecnico === "EN_REPARACION" || slot.equipo.estadoOperativo === "INACTIVO" || slot.equipo.estadoOperativo === "DADO_BAJA") && (
                                       <AlertTriangle className="absolute top-0.5 right-0.5 w-3 h-3 sm:w-4 sm:h-4 text-red-600 bg-white rounded-full p-0.5" />
                                     )}
+                                    <Link
+                                      href={hrefDetalleEquipo(slot.equipo.id, true)!}
+                                      aria-label={`Abrir detalle de equipo ${slot.equipo.codigoQR ?? slot.equipo.id}`}
+                                      draggable={false}
+                                      onClick={(event) => { event.stopPropagation(); if (!esClicNormal(event) || event.detail === 0) return; event.preventDefault(); abrirModalEquipo(slot.equipo!); }}
+                                      className="absolute inset-0 z-[5] rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
+                                    />
                                     <button
                                       onClick={(e) => {
                                         e.stopPropagation();
@@ -1288,6 +1297,13 @@ export default function AsignarEquiposPage() {
                               {(slot.equipo.estadoTecnico === "FALLA_REPORTADA" || slot.equipo.estadoTecnico === "EN_REPARACION" || slot.equipo.estadoOperativo === "INACTIVO" || slot.equipo.estadoOperativo === "DADO_BAJA") && (
                                 <AlertTriangle className="absolute top-0.5 right-0.5 w-3 h-3 sm:w-4 sm:h-4 text-red-600 bg-white rounded-full p-0.5" />
                               )}
+                              <Link
+                                href={hrefDetalleEquipo(slot.equipo.id, true)!}
+                                aria-label={`Abrir detalle de equipo ${slot.equipo.codigoQR ?? slot.equipo.id}`}
+                                draggable={false}
+                                onClick={(event) => { event.stopPropagation(); if (!esClicNormal(event) || event.detail === 0) return; event.preventDefault(); abrirModalEquipo(slot.equipo!); }}
+                                className="absolute inset-0 z-[5] rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
+                              />
                               <button
                                 onClick={(e) => {
                                   e.stopPropagation();

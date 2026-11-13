@@ -2,10 +2,12 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useSession } from "next-auth/react";
 import { AlertTriangle, CheckCircle2, ExternalLink, Loader2, MinusCircle, Monitor } from "lucide-react";
 import { apiFetch } from "@/lib/api/client";
 import { publicarTicketMutado } from "@/lib/realtime/ticket-events";
 import { TipoIcon } from "@/components/ui/TipoIcon";
+import { hrefDetalleEquipo } from "@/lib/equipo-enlace";
 import {
   RESULTADO_LABEL,
   accionesDisponibles,
@@ -67,6 +69,8 @@ export default function SolicitudEquipos({
   puedeEjecutar: boolean;
   onCambiado: () => void;
 }) {
+  const { data: session } = useSession();
+  const esAdmin = (session?.user as { rol?: string } | undefined)?.rol === "ADMIN";
   return (
     <div className="bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-xl shadow-sm p-6 mb-6">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -87,6 +91,7 @@ export default function SolicitudEquipos({
             key={item.id}
             ticketId={ticketId}
             item={item}
+            hrefEquipo={hrefDetalleEquipo(item.equipoId, esAdmin)!}
             esMantencion={esMantencion}
             puedeEjecutar={puedeEjecutar}
             onCambiado={onCambiado}
@@ -101,11 +106,13 @@ function SolicitudEquipoItem({
   esMantencion = false,
   ticketId,
   item,
+  hrefEquipo,
   puedeEjecutar,
   onCambiado,
 }: {
   ticketId: number;
   item: ItemEquipo;
+  hrefEquipo: string;
   esMantencion?: boolean;
   puedeEjecutar: boolean;
   onCambiado: () => void;
@@ -202,7 +209,7 @@ function SolicitudEquipoItem({
             iconName={item.equipo?.tipo?.icono || "Monitor"}
             className="w-5 h-5 text-gray-500 dark:text-gray-400 flex-shrink-0"
           />
-          <Link href={`/equipos/detalle/${item.equipoId}`} className="min-w-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]">
+          <Link href={hrefEquipo} className="min-w-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]">
             <p className="text-sm font-medium text-gray-900 dark:text-white truncate">{nombreEquipo(item)}</p>
             {item.equipo?.codigoQR && (
               <p className="text-xs font-mono text-gray-500 dark:text-gray-400">{item.equipo.codigoQR}</p>

@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useSession } from "next-auth/react";
 import Link from "next/link";
 import MiniPlano from "@/components/laboratorios/MiniPlano";
 import PlanoSkeleton from "@/components/laboratorios/PlanoSkeleton";
 import { apiFetch } from "@/lib/api/client";
 import { idsEquiposAfectadosTicket, parsearLayoutMiniPlano, type MiniPlanoEquipo } from "@/lib/miniplano";
+import { hrefDetalleEquipo } from "@/lib/equipo-enlace";
 
 interface EquipoTicket {
   id: number;
@@ -37,6 +39,8 @@ export default function TicketPlanoAfectados({
   items: ItemTicket[];
   tipoTicket: string;
 }) {
+  const { data: session } = useSession();
+  const esAdmin = (session?.user as { rol?: string } | undefined)?.rol === "ADMIN";
   const [laboratorio, setLaboratorio] = useState<LaboratorioTicket | null>(null);
   const [falloCarga, setFalloCarga] = useState(false);
   const idsAfectados = useMemo(() => idsEquiposAfectadosTicket(items), [items]);
@@ -92,7 +96,7 @@ export default function TicketPlanoAfectados({
           tonoResaltado="primario"
           anilloPermanente
           etiquetaAccesible={`Plano de ${laboratorio.nombre} con ${idsAfectados.length} equipos afectados resaltados`}
-          hrefEquipo={(equipoId) => `/equipos/detalle/${equipoId}`}
+          hrefEquipo={(equipoId) => hrefDetalleEquipo(equipoId, esAdmin)}
           onEquipoClick={(equipoId) => document.getElementById(`ticket-equipo-${equipoId}`)?.scrollIntoView({ behavior: "smooth", block: "center" })}
         />
       )}
@@ -111,7 +115,7 @@ export default function TicketPlanoAfectados({
               const equipo = item.equipo;
               return (
                 <li key={item.equipoId} id={`ticket-equipo-${item.equipoId}`}>
-                  <Link href={`/equipos/detalle/${item.equipoId}`} className="block min-w-0 rounded-lg border border-gray-200 p-2 text-sm hover:bg-gray-50 dark:border-zinc-700 dark:hover:bg-zinc-700/50">
+                  <Link href={hrefDetalleEquipo(item.equipoId, esAdmin)!} className="block min-w-0 rounded-lg border border-gray-200 p-2 text-sm hover:bg-gray-50 dark:border-zinc-700 dark:hover:bg-zinc-700/50">
                     <span className="block truncate font-medium text-gray-900 dark:text-white">
                       {[equipo?.tipo?.nombre, equipo?.marca?.nombre, equipo?.modelo?.nombre].filter(Boolean).join(" ") || "Equipo"}
                     </span>

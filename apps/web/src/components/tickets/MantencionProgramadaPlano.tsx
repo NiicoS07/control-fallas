@@ -2,10 +2,12 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSession } from "next-auth/react";
 import MiniPlano from "@/components/laboratorios/MiniPlano";
 import { apiFetch } from "@/lib/api/client";
 import { idsEquiposAfectadosTicket, parsearLayoutMiniPlano, type MiniPlanoEquipo } from "@/lib/miniplano";
 import { idsEquiposEnPlanoMantencion } from "@/lib/mantenciones/detalle";
+import { hrefDetalleEquipo } from "@/lib/equipo-enlace";
 import type { TicketDetalle } from "./ticket-detalle-types";
 
 interface Laboratorio {
@@ -18,6 +20,8 @@ interface Laboratorio {
 
 /** Plano contextual de la mantención; si no existe plano mantiene el flujo de lista actual. */
 export default function MantencionProgramadaPlano({ ticket }: { ticket: TicketDetalle }) {
+  const { data: session } = useSession();
+  const esAdmin = (session?.user as { rol?: string } | undefined)?.rol === "ADMIN";
   const [laboratorio, setLaboratorio] = useState<Laboratorio | null>(null);
   const ids = useMemo(() => idsEquiposAfectadosTicket(ticket.itemsEquipo ?? []), [ticket.itemsEquipo]);
   useEffect(() => {
@@ -51,7 +55,7 @@ export default function MantencionProgramadaPlano({ ticket }: { ticket: TicketDe
         tamano="grande"
         etiquetaAccesible={`Plano de ${laboratorio.nombre} con equipos de la mantención resaltados`}
         onEquipoClick={(equipoId) => document.getElementById(`mantencion-equipo-${equipoId}`)?.scrollIntoView({ behavior: "smooth", block: "center" })}
-        hrefEquipo={(equipoId) => `/equipos/detalle/${equipoId}`}
+        hrefEquipo={(equipoId) => hrefDetalleEquipo(equipoId, esAdmin)}
       />
       <Link href={link} className="inline-flex text-sm font-medium text-[var(--brand-primary)] hover:underline">Ver en el laboratorio</Link>
     </section>
