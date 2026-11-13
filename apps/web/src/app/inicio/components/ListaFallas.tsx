@@ -9,9 +9,6 @@ import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import { apiFetch } from "@/lib/api/client";
 import Link from "next/link";
 import { esClicNormal } from "@/lib/esClicNormal";
-import MiniPlano from "@/components/laboratorios/MiniPlano";
-import { idsEquiposEnPlanoMantencion } from "@/lib/mantenciones/detalle";
-import { parsearLayoutMiniPlano, type MiniPlanoEquipo } from "@/lib/miniplano";
 import { colorEstado, etiquetaEstado, partitionTickets } from "@/lib/estados/presentacion";
 import {
   PRIORIDAD_LABEL,
@@ -34,7 +31,6 @@ interface Ticket {
   cantidadEquipos: number;
   createdAt: Date | string;
   reportadoPor: string;
-  planoMantencion?: { layoutJson: unknown; equipos: MiniPlanoEquipo[] } | null;
 }
 
 type TipoPlanificado = "SOLICITUD" | "MANTENCION";
@@ -121,8 +117,6 @@ function TicketItem({ ticket, onOpen }: { ticket: Ticket; onOpen: (id: number) =
   const titulo = ticket.titulo || (esGrupo
     ? `${etiquetaTipo(ticket.tipo)} en ${ticket.laboratorio}`
     : `${ticket.tipoFalla} - ${ticket.tipoEquipo}`);
-  const layout = parsearLayoutMiniPlano(ticket.planoMantencion?.layoutJson);
-  const equiposResaltados = idsEquiposEnPlanoMantencion(ticket.planoMantencion?.equipos.map(({ id }) => id) ?? [], layout.flat().filter(({ equipoId }) => equipoId != null));
 
   return (
     <li className="py-1">
@@ -157,20 +151,6 @@ function TicketItem({ ticket, onOpen }: { ticket: Ticket; onOpen: (id: number) =
           {haceCuanto(ticket.createdAt)}
         </div>
       </Link>
-      {tipoDeTicket(ticket) === "MANTENCION" && ticket.laboratorioId && equiposResaltados.length > 0 && layout.some((fila) => fila.length > 0) && (
-        <div className="mx-2 mb-2 rounded-lg border border-gray-200 bg-gray-50 p-2 dark:border-zinc-700 dark:bg-zinc-900">
-          <p className="mb-1 text-xs font-medium text-gray-600 dark:text-gray-300">Plano del laboratorio</p>
-          <MiniPlano
-            laboratorio={{ id: ticket.laboratorioId, nombre: ticket.laboratorio, layoutJson: ticket.planoMantencion?.layoutJson, equipos: ticket.planoMantencion?.equipos ?? [] }}
-            modo="ver"
-            equiposResaltados={equiposResaltados}
-            tamano="mini"
-            compacto
-            etiquetaAccesible={`Plano de ${ticket.laboratorio} con equipos de la mantención resaltados`}
-            enlacePlano={{ href: `/laboratorios/${ticket.laboratorioId}?equipos=${equiposResaltados.join(",")}&marca=info`, etiqueta: `Ver equipos de la mantención en ${ticket.laboratorio}` }}
-          />
-        </div>
-      )}
     </li>
   );
 }
