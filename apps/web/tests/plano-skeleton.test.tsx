@@ -4,19 +4,20 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import PlanoSkeleton from "../src/components/laboratorios/PlanoSkeleton";
 
-test("PlanoSkeleton reserva celdas accesibles y reduce movimiento", () => {
+test("PlanoSkeleton SSR entrega un bloque con dimensiones y shimmer", () => {
   const html = renderToStaticMarkup(<PlanoSkeleton columnas={4} filas={3} huecos={[1]} />);
   assert.match(html, /aria-busy="true"/);
   assert.match(html, /aria-label="Cargando plano"/);
-  assert.equal((html.match(/aspect-square/g) ?? []).length, 12);
-  assert.match(html, /motion-reduce:animate-none/);
-  assert.match(html, /border-zinc-200 bg-white/);
+  assert.match(html, /class="[^"]*skeleton-shimmer plano-skeleton/);
+  assert.match(html, /width:300px;height:228px/);
+  assert.doesNotMatch(html, /aspect-square|border-|shadow|grid/);
   assert.doesNotMatch(html, /lucide-projector|Projector/);
 });
 
-test("el modo mapa mantiene filas centradas y celdas responsivas", () => {
+test("el modo mapa incluye medidas SSR y breakpoints para dos filas", () => {
   const html = renderToStaticMarkup(<PlanoSkeleton columnas={5} filas={2} geometria="mapa-pisos" huecos={[1, 6]} />);
-  assert.equal((html.match(/h-11 w-11/g) ?? []).length, 10);
-  assert.equal((html.match(/flex justify-center gap-2 sm:gap-3/g) ?? []).length, 2);
-  assert.match(html, /md:h-\[4\.5rem\] md:w-\[4\.5rem\]/);
+  assert.match(html, /width:264px;height:113\.6px/);
+  assert.match(html, /--plan-width-sm:336px/);
+  assert.match(html, /--plan-height-md:168px/);
+  assert.doesNotMatch(html, /grid|border-|shadow-inner/);
 });

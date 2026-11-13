@@ -160,17 +160,17 @@ function EsqueletoTickets() {
     <ul role="status" aria-label="Cargando tickets" className="divide-y divide-gray-200 text-sm dark:divide-zinc-700">
       <li className="sr-only">Cargando tickets…</li>
       {[0, 1, 2].map((fila) => (
-        <li key={fila} className="block w-full rounded-md border-l-4 border-gray-200 px-2 py-2 dark:border-zinc-700">
+        <li key={fila} className="block w-full px-2 py-2">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0 flex-1 space-y-2">
-              <div className="h-4 w-3/4 rounded bg-zinc-200 motion-safe:animate-pulse motion-reduce:animate-none dark:bg-zinc-700" />
-              <div className="h-3 w-1/2 rounded bg-zinc-100 motion-safe:animate-pulse motion-reduce:animate-none dark:bg-zinc-800" />
-              <div className="h-3 w-2/3 rounded bg-zinc-100 motion-safe:animate-pulse motion-reduce:animate-none dark:bg-zinc-800" />
-              <div className="h-4 w-24 rounded-full bg-zinc-100 motion-safe:animate-pulse motion-reduce:animate-none dark:bg-zinc-800" />
+              <div className="skeleton-shimmer h-4 w-3/4 rounded" />
+              <div className="skeleton-shimmer h-3 w-1/2 rounded" />
+              <div className="skeleton-shimmer h-3 w-2/3 rounded" />
+              <div className="skeleton-shimmer h-4 w-24 rounded-full" />
             </div>
-            <div className="h-5 w-16 shrink-0 rounded-full bg-zinc-100 motion-safe:animate-pulse motion-reduce:animate-none dark:bg-zinc-800" />
+            <div className="skeleton-shimmer h-5 w-16 shrink-0 rounded-full" />
           </div>
-          <div className="mt-1 h-3 w-20 rounded bg-zinc-100 motion-safe:animate-pulse motion-reduce:animate-none dark:bg-zinc-800" />
+          <div className="skeleton-shimmer mt-1 h-3 w-20 rounded" />
         </li>
       ))}
     </ul>
@@ -318,14 +318,14 @@ export default function ListaFallas() {
       <div className="space-y-4">
         <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900">
           <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            {loading ? <div className="flex items-center gap-2" aria-hidden="true"><div className="h-5 w-14 rounded bg-zinc-200 motion-safe:animate-pulse motion-reduce:animate-none dark:bg-zinc-700" /><div className="h-5 w-20 rounded-full bg-zinc-100 motion-safe:animate-pulse motion-reduce:animate-none dark:bg-zinc-800" /></div> : <h3 className="flex items-center gap-2 text-base font-semibold text-gray-900 dark:text-gray-100">
+            {loading ? <div className="flex items-center gap-2" aria-hidden="true"><div className="skeleton-shimmer h-5 w-14 rounded" /><div className="skeleton-shimmer h-5 w-20 rounded-full" /></div> : <h3 className="flex items-center gap-2 text-base font-semibold text-gray-900 dark:text-gray-100">
               Fallas
               <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600 dark:bg-zinc-800 dark:text-gray-300">
                 {cantidadFallasAbiertas} abiertas
               </span>
             </h3>}
             <div className="flex flex-wrap items-center justify-end gap-2">
-              {loading && <div aria-hidden="true" className="h-9 w-40 rounded-lg bg-zinc-100 motion-safe:animate-pulse motion-reduce:animate-none dark:bg-zinc-800" />}
+              {loading && <div aria-hidden="true" className="skeleton-shimmer h-9 w-40 rounded-lg" />}
               <SwitchSegmentado
                 etiqueta="Filtrar por prioridad"
                 valor={filtroPrioridad}
@@ -356,7 +356,7 @@ export default function ListaFallas() {
 
         <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900">
           <header className="mb-3 flex flex-wrap items-center justify-between gap-3">
-            {loading ? <div aria-hidden="true" className="h-5 w-56 rounded bg-zinc-200 motion-safe:animate-pulse motion-reduce:animate-none dark:bg-zinc-700" /> : <h3 className="flex items-center gap-2 text-base font-semibold text-gray-900 dark:text-gray-100">
+            {loading ? <div aria-hidden="true" className="skeleton-shimmer h-5 w-56 rounded" /> : <h3 className="flex items-center gap-2 text-base font-semibold text-gray-900 dark:text-gray-100">
               Solicitudes y mantenciones
               {!tieneMantencionesVisibles && (
                 <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600 dark:bg-zinc-800 dark:text-gray-300">
@@ -364,7 +364,7 @@ export default function ListaFallas() {
                 </span>
               )}
             </h3>}
-            {loading && <div aria-hidden="true" className="h-8 w-36 rounded-lg bg-zinc-100 motion-safe:animate-pulse motion-reduce:animate-none dark:bg-zinc-800" />}
+            {loading && <div aria-hidden="true" className="skeleton-shimmer h-8 w-36 rounded-lg" />}
             {tieneMantencionesVisibles && (
               <SwitchSegmentado
                 etiqueta="Tipo de trabajo planificado"

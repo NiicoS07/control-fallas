@@ -409,8 +409,8 @@ export default function MapaPisos() {
         {[5, 6].map((columns, floor) => (
           <section key={floor} className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-xl shadow p-4 flex flex-col gap-3">
             <div className="flex items-center justify-between mb-2">
-              <div className="h-5 w-28 rounded bg-zinc-200 motion-safe:animate-pulse motion-reduce:animate-none dark:bg-zinc-700" />
-              <div className="h-7 w-24 rounded bg-gray-100 motion-safe:animate-pulse motion-reduce:animate-none dark:bg-zinc-700" />
+              <div className="skeleton-shimmer h-5 w-28 rounded" />
+              <div className="skeleton-shimmer h-7 w-24 rounded-full" />
             </div>
             <div className="w-full relative overflow-x-auto overflow-y-hidden">
               <PlanoSkeleton columnas={columns} filas={2} geometria="mapa-pisos" huecos={floor === 0 ? [1, 4, 8] : [0, 5, 9]} />

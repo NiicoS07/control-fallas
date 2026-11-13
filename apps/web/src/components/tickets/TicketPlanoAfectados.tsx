@@ -76,7 +76,7 @@ export default function TicketPlanoAfectados({
                 {laboratorio.nombre}{laboratorio.numero ? ` · ${laboratorio.numero}` : ""}
               </Link>
             ) : (
-              falloCarga ? <p className="font-medium text-gray-900 dark:text-white">Laboratorio</p> : <span aria-hidden="true" className="mt-1 block h-5 w-36 rounded bg-zinc-200 motion-safe:animate-pulse motion-reduce:animate-none dark:bg-zinc-700" />
+              falloCarga ? <p className="font-medium text-gray-900 dark:text-white">Laboratorio</p> : <span aria-hidden="true" className="skeleton-shimmer mt-1 block h-5 w-36 rounded" />
             )
           ) : <p className="font-medium text-gray-900 dark:text-white">Sin laboratorio asignado</p>}
         </div>

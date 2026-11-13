@@ -122,17 +122,17 @@ export default function VistaLaboratoriosPage() {
     return <div className="min-h-screen bg-slate-100" aria-busy="true" aria-label="Cargando laboratorios">
       <header className="container mx-auto px-4 py-6">
         <div className="mb-4 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div className="space-y-2"><div className="h-7 w-72 max-w-full rounded bg-zinc-200 motion-safe:animate-pulse motion-reduce:animate-none" /><div className="h-4 w-80 max-w-full rounded bg-zinc-100 motion-safe:animate-pulse motion-reduce:animate-none" /></div>
-          <div className="h-10 w-44 rounded-lg bg-zinc-200 motion-safe:animate-pulse motion-reduce:animate-none" />
+          <div className="space-y-2"><div className="skeleton-shimmer h-7 w-72 max-w-full rounded" /><div className="skeleton-shimmer h-4 w-80 max-w-full rounded" /></div>
+          <div className="skeleton-shimmer h-10 w-44 rounded-lg" />
         </div>
       </header>
       <main className="container mx-auto px-4 pb-10"><div className="space-y-6">
         {[0, 1].map((floor) => <section key={floor} className="space-y-4">
-          <div className="flex items-center justify-between"><div className="h-6 w-32 rounded bg-zinc-200 motion-safe:animate-pulse motion-reduce:animate-none" /><div className="h-7 w-24 rounded bg-zinc-100 motion-safe:animate-pulse motion-reduce:animate-none" /></div>
-          <div className="rounded-xl bg-white p-4 shadow dark:bg-zinc-900">
-            <div className="mb-3 flex items-center justify-between"><div className="h-5 w-36 rounded bg-zinc-200 motion-safe:animate-pulse motion-reduce:animate-none dark:bg-zinc-700" /><div className="h-7 w-16 rounded bg-gray-100 motion-safe:animate-pulse motion-reduce:animate-none dark:bg-zinc-800" /></div>
+          <div className="flex items-center justify-between"><div className="skeleton-shimmer h-6 w-32 rounded" /><div className="skeleton-shimmer h-7 w-24 rounded-full" /></div>
+          <div className="rounded-xl bg-white p-4 dark:bg-zinc-900">
+            <div className="mb-3 flex items-center justify-between"><div className="skeleton-shimmer h-5 w-36 rounded" /><div className="skeleton-shimmer h-7 w-16 rounded-full" /></div>
             <div className="w-full overflow-x-auto overflow-y-hidden"><PlanoSkeleton columnas={5} filas={2} geometria="mapa-pisos" huecos={floor === 0 ? [2, 8] : [0, 6]} /></div>
-            <div className="mt-3 flex items-center justify-between border-t pt-3"><div className="h-4 w-36 rounded bg-zinc-100 motion-safe:animate-pulse motion-reduce:animate-none dark:bg-zinc-800" /><div className="h-4 w-32 rounded bg-zinc-100 motion-safe:animate-pulse motion-reduce:animate-none dark:bg-zinc-800" /></div>
+            <div className="mt-3 flex items-center justify-between pt-3"><div className="skeleton-shimmer h-4 w-36 rounded" /><div className="skeleton-shimmer h-4 w-32 rounded" /></div>
           </div>
         </section>)}
       </div></main>
