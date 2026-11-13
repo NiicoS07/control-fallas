@@ -122,10 +122,45 @@ void main() {
     expect(find.text('No hay solicitudes abiertas'), findsOneWidget);
 
     await _pumpTab(tester, [_ticket(id: '1', tipo: 'SOLICITUD', estado: 'PENDIENTE')]);
-    await tester.tap(find.text('Pendiente'));
+    await tester.tap(find.byKey(const ValueKey('tickets-filter-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cerrado').last);
+    await tester.tap(find.text('Aplicar'));
     await tester.pumpAndSettle();
     expect(find.text('Ningún ticket coincide con los filtros'), findsOneWidget);
     expect(find.text('Limpiar filtros'), findsOneWidget);
+  });
+
+  testWidgets('filter sheet applies status, renders removable chip, and clears filters', (tester) async {
+    await _pumpTab(tester, [
+      _ticket(id: 'open', tipo: 'FALLA', estado: 'PENDIENTE'),
+      _ticket(id: 'closed', tipo: 'FALLA', estado: 'CERRADO'),
+    ]);
+
+    expect(find.byKey(const ValueKey('tickets-filter-button')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('tickets-filter-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('Estado'), findsOneWidget);
+    expect(find.text('Vista'), findsOneWidget);
+    expect(find.text('Alcance'), findsOneWidget);
+    await tester.tap(find.text('Cerrado').last);
+    await tester.tap(find.text('Aplicar'));
+    await tester.pumpAndSettle();
+    expect(find.byType(InputChip), findsOneWidget);
+    expect(find.text('Ticket closed'), findsOneWidget);
+
+    final chip = tester.widget<InputChip>(find.byType(InputChip).first);
+    chip.onDeleted!();
+    await tester.pumpAndSettle();
+    expect(find.byType(InputChip), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('tickets-filter-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pendiente').last);
+    await tester.tap(find.text('Limpiar'));
+    await tester.pumpAndSettle();
+    expect(find.byType(InputChip), findsNothing);
+    expect(find.text('Ticket open'), findsOneWidget);
   });
 
   testWidgets('closed section follows the empty-open state and expands/collapses', (tester) async {
@@ -184,11 +219,13 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Tab 2 de 4, Mis tickets'));
     await tester.pumpAndSettle();
     expect(find.text('Mis tickets'), findsWidgets);
-    await tester.tap(find.text('Mis tickets').first);
+    await tester.tap(find.byKey(const ValueKey('tickets-filter-button')));
     await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('Tickets del equipo'));
+    await tester.tap(find.textContaining('Del equipo ·'));
+    await tester.tap(find.text('Aplicar'));
     await tester.pumpAndSettle();
-    expect(find.text('Tickets del equipo'), findsOneWidget);
+    expect(find.text('Mis tickets'), findsWidgets);
+    expect(find.text('Del equipo'), findsOneWidget);
     expect(find.text('Ticket team'), findsOneWidget);
     expect(find.text('Tomó Otra persona'), findsOneWidget);
 
@@ -225,7 +262,7 @@ void main() {
       await tester.tap(find.bySemanticsLabel('Tab 2 de 4, Mis tickets'));
       await tester.pump(const Duration(milliseconds: 250));
       expect(tester.widget<Scaffold>(find.byType(Scaffold).first).backgroundColor, palette.background);
-      expect(find.bySemanticsLabel(RegExp('Cambiar vista, Mis tickets')), findsOneWidget);
+      expect(find.text('Mis tickets'), findsWidgets);
       await tester.tap(find.bySemanticsLabel('Tab 1 de 4, Disponibles'));
       await tester.pump(const Duration(milliseconds: 250));
       expect(tester.widget<Scaffold>(find.byType(Scaffold).first).backgroundColor, palette.background);
@@ -295,9 +332,10 @@ void main() {
     nav = tester.widget<FloatingNavigationBar>(find.byType(FloatingNavigationBar));
     expect(nav.items[1].badgeCount, 0);
 
-    await tester.tap(find.text('Mis tickets').first);
+    await tester.tap(find.byKey(const ValueKey('tickets-filter-button')));
     await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('Tickets del equipo'));
+    await tester.tap(find.textContaining('Del equipo ·'));
+    await tester.tap(find.text('Aplicar'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Solicitudes'));
     await tester.pumpAndSettle();

@@ -276,54 +276,15 @@ class _HomeScreenState extends State<HomeScreen> {
     await context.read<AuthProvider>().logout();
   }
 
-  Widget _ticketScopeTitle(TicketsProvider provider, String? userId, AppColorPalette palette) {
-    final myCount = TicketListPredicates.countOpen(
-      provider.tickets,
-      scope: TicketListScope.mine,
-      userId: userId,
-    );
-    final teamCount = TicketListPredicates.countOpen(
-      provider.tickets,
-      scope: TicketListScope.team,
-      userId: userId,
-    );
-    final teamNovelty = _novelties.count(1, 'team-fallas') +
-        _novelties.count(1, 'team-solicitudes');
-    final label = _teamScope ? 'Tickets del equipo' : 'Mis tickets';
-    return PopupMenuButton<_TicketScope>(
-        tooltip: 'Cambiar vista, $label',
-        position: PopupMenuPosition.under,
-        popUpAnimationStyle: AnimationStyle(
-          duration: Duration(milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 170),
-          reverseDuration: Duration(milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 150),
-        ),
-        onSelected: _changeTicketScope,
-        itemBuilder: (context) => [
-          PopupMenuItem(
-            value: _TicketScope.mine,
-            child: Semantics(selected: !_teamScope, label: 'Mis tickets, $myCount', child: Row(children: [Expanded(child: Text('Mis tickets ($myCount)', maxLines: 1, overflow: TextOverflow.ellipsis)), if (!_teamScope) const Icon(Icons.check, size: 18)])),
-          ),
-          PopupMenuItem(
-            value: _TicketScope.team,
-            child: Semantics(selected: _teamScope, label: 'Tickets del equipo, $teamCount', child: Row(children: [Expanded(child: Text('Tickets del equipo ($teamCount)', maxLines: 1, overflow: TextOverflow.ellipsis)), if (teamNovelty > 0) ...[const SizedBox(width: 6), Badge(label: Text(teamNovelty > 9 ? '9+' : '$teamNovelty'))], if (_teamScope) const Icon(Icons.check, size: 18)])),
-          ),
-        ],
-        child: Semantics(
-          button: true,
-          container: true,
-          label: 'Cambiar vista, $label',
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontSize: 28, fontWeight: FontWeight.w700, color: palette.foreground, letterSpacing: -0.7))),
-            const SizedBox(width: 4),
-            Icon(Icons.expand_more, size: 22, color: palette.foreground),
-            if (teamNovelty > 0 && !_teamScope) ...[
-              const SizedBox(width: 2),
-              Badge(smallSize: 8, child: const SizedBox(width: 4, height: 4)),
-            ],
-          ]),
-        ),
-      );
-  }
+  Widget _ticketsTitle(AppColorPalette palette) => Text(
+    'Mis tickets',
+    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+      fontSize: 28,
+      fontWeight: FontWeight.w700,
+      color: palette.foreground,
+      letterSpacing: -0.7,
+    ),
+  );
 
   List<Widget> _pageChildren(List<_HomeDestination> destinations) => destinations.map((destination) {
     switch (destination) {
@@ -334,6 +295,9 @@ class _HomeScreenState extends State<HomeScreen> {
           key: _mineKey,
           mode: _teamScope ? TicketListMode.teamTickets : TicketListMode.myTickets,
           novelties: _novelties,
+          onModeChanged: (mode) => _changeTicketScope(
+            mode == TicketListMode.teamTickets ? _TicketScope.team : _TicketScope.mine,
+          ),
         );
       case _HomeDestination.maintenance:
         return MantencionesProgramadasScreen(
@@ -369,7 +333,7 @@ class _HomeScreenState extends State<HomeScreen> {
         backgroundColor: palette.background,
         surfaceTintColor: Colors.transparent,
         title: current == _HomeDestination.tickets
-            ? _ticketScopeTitle(ticketsProvider, auth.user?.id, palette)
+            ? _ticketsTitle(palette)
             : Text(title ?? '', style: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold, color: palette.foreground, letterSpacing: -0.5)),
         actions: [
           Padding(

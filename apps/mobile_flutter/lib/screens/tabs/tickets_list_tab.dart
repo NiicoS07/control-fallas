@@ -30,17 +30,18 @@ enum TicketListMode {
 class TicketsListTab extends StatefulWidget {
   final TicketListMode mode;
   final TicketNoveltyStore? novelties;
+  final ValueChanged<TicketListMode>? onModeChanged;
 
-  const TicketsListTab({Key? key, required this.mode, this.novelties}) : super(key: key);
+  const TicketsListTab({Key? key, required this.mode, this.novelties, this.onModeChanged}) : super(key: key);
 
   // Constructor helper para mantener compatibilidad
-  const TicketsListTab.available({Key? key, this.novelties})
+  const TicketsListTab.available({Key? key, this.novelties, this.onModeChanged})
     : mode = TicketListMode.available,
       super(key: key);
-  const TicketsListTab.myTickets({Key? key, this.novelties})
+  const TicketsListTab.myTickets({Key? key, this.novelties, this.onModeChanged})
     : mode = TicketListMode.myTickets,
       super(key: key);
-  const TicketsListTab.teamTickets({Key? key, this.novelties})
+  const TicketsListTab.teamTickets({Key? key, this.novelties, this.onModeChanged})
     : mode = TicketListMode.teamTickets,
       super(key: key);
 
@@ -407,7 +408,7 @@ class TicketsListTabState extends State<TicketsListTab> {
             _buildTypeSelector(allTickets, currentUserId, palette),
             // Toolbar con filtros - solo mostrar en mis tickets y otros tickets, y solo cuando los filtros están cargados
             if (widget.mode != TicketListMode.available && _filtersLoaded)
-              _buildToolbar(palette),
+              _buildToolbar(palette, allTickets, currentUserId),
 
             // Lista de tickets
             Expanded(
@@ -507,155 +508,218 @@ class TicketsListTabState extends State<TicketsListTab> {
     );
   }
 
-  Widget _buildToolbar(AppColorPalette palette) {
+  Widget _buildToolbar(AppColorPalette palette, List<Ticket> tickets, String? userId) {
+    final activeFilterCount = (_selectedEstado == null ? 0 : 1) + (_isTeamScope ? 1 : 0);
+    final statusLabels = <String, String>{
+      'PENDIENTE': 'Pendiente',
+      'EN_REVISION': 'En revisión',
+      'RESUELTO': 'Resuelto',
+      'REPARADO': 'Reparado',
+      'CERRADO': 'Cerrado',
+      'CANCELADO': 'Cancelado',
+    };
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
       decoration: BoxDecoration(
         color: palette.background,
-        border: Border(bottom: BorderSide(color: palette.border, width: 1)),
       ),
       child: Column(
         children: [
-          // Barra de búsqueda
-          TextField(
-            controller: _searchController,
-            style: TextStyle(color: palette.foreground),
-            decoration: InputDecoration(
-              hintText: 'Buscar tickets...',
-              hintStyle: TextStyle(color: palette.mutedForeground),
-              prefixIcon: Icon(Icons.search, color: palette.mutedForeground),
-              suffixIcon: _searchQuery.isNotEmpty
-                  ? IconButton(
-                      icon: Icon(Icons.clear, color: palette.mutedForeground),
-                      onPressed: () {
-                        setState(() {
-                          _searchController.clear();
-                          _searchQuery = '';
-                        });
-                      },
-                    )
-                  : null,
-              filled: true,
-              fillColor: palette.secondary,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide.none,
-              ),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 12,
-              ),
-            ),
-            onChanged: (value) {
-              setState(() {
-                _searchQuery = value;
-              });
-            },
-          ),
-          const SizedBox(height: 12),
-          // Filtros y vista
           Row(
             children: [
-              // Filtro por estado
               Expanded(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      _buildFilterChip(
-                        label: 'Todos',
-                        isSelected: _selectedEstado == null,
-                        onTap: () {
-                          setState(() => _selectedEstado = null);
-                          _saveFilterEstado(null);
-                        },
-                        palette: palette,
-                        // No pasar statusColor para que use los colores del tema
-                      ),
-                      const SizedBox(width: 8),
-                      _buildFilterChip(
-                        label: 'Pendiente',
-                        isSelected: _selectedEstado == 'PENDIENTE',
-                        onTap: () {
-                          setState(() => _selectedEstado = 'PENDIENTE');
-                          _saveFilterEstado('PENDIENTE');
-                        },
-                        palette: palette,
-                        statusColor: Colors.amber.shade600,
-                      ),
-                      const SizedBox(width: 8),
-                      _buildFilterChip(
-                        label: 'En revisión',
-                        isSelected: _selectedEstado == 'EN_REVISION',
-                        onTap: () {
-                          setState(() => _selectedEstado = 'EN_REVISION');
-                          _saveFilterEstado('EN_REVISION');
-                        },
-                        palette: palette,
-                        statusColor: Colors.blue.shade600,
-                      ),
-                      const SizedBox(width: 8),
-                      _buildFilterChip(
-                        label: 'Resuelto',
-                        isSelected: _selectedEstado == 'RESUELTO',
-                        onTap: () {
-                          setState(() => _selectedEstado = 'RESUELTO');
-                          _saveFilterEstado('RESUELTO');
-                        },
-                        palette: palette,
-                        statusColor: Colors.green.shade600,
-                      ),
-                      const SizedBox(width: 8),
-                      _buildFilterChip(
-                        label: 'Cerrado',
-                        isSelected: _selectedEstado == 'CERRADO',
-                        onTap: () {
-                          setState(() => _selectedEstado = 'CERRADO');
-                          _saveFilterEstado('CERRADO');
-                        },
-                        palette: palette,
-                        statusColor: colorEstadoTicket('CERRADO', palette),
-                      ),
-                    ],
+                child: SizedBox(
+                  height: 48,
+                  child: TextField(
+                    controller: _searchController,
+                    style: TextStyle(color: palette.foreground),
+                    decoration: InputDecoration(
+                      hintText: 'Buscar tickets...',
+                      hintStyle: TextStyle(color: palette.mutedForeground),
+                      prefixIcon: Icon(Icons.search, color: palette.mutedForeground),
+                      suffixIcon: _searchQuery.isNotEmpty
+                          ? IconButton(
+                              tooltip: 'Limpiar búsqueda',
+                              icon: Icon(Icons.clear, color: palette.mutedForeground),
+                              onPressed: () {
+                                setState(() {
+                                  _searchController.clear();
+                                  _searchQuery = '';
+                                });
+                              },
+                            )
+                          : null,
+                      filled: true,
+                      fillColor: palette.secondary,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    ),
+                    onChanged: (value) => setState(() => _searchQuery = value),
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
-              // Toggle de vista
-              Container(
-                decoration: BoxDecoration(
-                  color: palette.secondary,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: palette.border),
-                ),
-                child: Row(
-                  children: [
-                    _buildViewModeButton(
-                      icon: Icons.grid_view,
-                      isSelected: _viewMode == TicketViewMode.cards,
-                      onTap: () {
-                        setState(() => _viewMode = TicketViewMode.cards);
-                        _saveViewMode(TicketViewMode.cards);
-                      },
-                      palette: palette,
+              const SizedBox(width: 10),
+              SizedBox(
+                width: 48,
+                height: 48,
+                child: Semantics(
+                  button: true,
+                  label: activeFilterCount > 0 ? 'Filtros, $activeFilterCount activos' : 'Filtros',
+                  child: OutlinedButton(
+                    key: const ValueKey('tickets-filter-button'),
+                    onPressed: () => _openFiltersSheet(palette, tickets, userId),
+                    style: OutlinedButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      backgroundColor: palette.secondary,
+                      foregroundColor: palette.foreground,
+                      side: BorderSide(color: palette.border),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                     ),
-                    _buildViewModeButton(
-                      icon: Icons.list,
-                      isSelected: _viewMode == TicketViewMode.list,
-                      onTap: () {
-                        setState(() => _viewMode = TicketViewMode.list);
-                        _saveViewMode(TicketViewMode.list);
-                      },
-                      palette: palette,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        const Icon(Icons.tune, size: 21),
+                        if (activeFilterCount > 0)
+                          Positioned(
+                            right: -8,
+                            top: -8,
+                            child: Container(
+                              constraints: const BoxConstraints(minWidth: 17, minHeight: 17),
+                              padding: const EdgeInsets.symmetric(horizontal: 4),
+                              decoration: BoxDecoration(color: palette.primary, shape: BoxShape.circle),
+                              alignment: Alignment.center,
+                              child: Text('$activeFilterCount', style: TextStyle(color: palette.primaryForeground, fontSize: 10, fontWeight: FontWeight.w700)),
+                            ),
+                          ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ],
           ),
+          if (_selectedEstado != null || _isTeamScope) ...[
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  if (_selectedEstado != null)
+                    _activeFilterChip(statusLabels[_selectedEstado] ?? humanizarEstado(_selectedEstado), palette, () {
+                      setState(() => _selectedEstado = null);
+                      _saveFilterEstado(null);
+                    }),
+                  if (_isTeamScope)
+                    _activeFilterChip('Del equipo', palette, () => widget.onModeChanged?.call(TicketListMode.myTickets)),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );
+  }
+
+  Widget _activeFilterChip(String label, AppColorPalette palette, VoidCallback onRemove) => InputChip(
+    label: Text(label),
+    deleteIcon: const Icon(Icons.close, size: 15),
+    onDeleted: onRemove,
+    visualDensity: VisualDensity.compact,
+    labelStyle: TextStyle(color: palette.foreground, fontSize: 12),
+    backgroundColor: palette.secondary,
+    side: BorderSide(color: palette.border),
+  );
+
+  Future<void> _openFiltersSheet(AppColorPalette palette, List<Ticket> tickets, String? userId) async {
+    var draftEstado = _selectedEstado;
+    var draftView = _viewMode;
+    var draftTeam = _isTeamScope;
+    final result = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: palette.background,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, updateSheet) {
+          Widget choice(String key, String label) {
+            final selected = draftEstado == key;
+            return _buildFilterChip(
+              label: label,
+              isSelected: selected,
+              onTap: () => updateSheet(() => draftEstado = key == 'TODOS' ? null : key),
+              palette: palette,
+              statusColor: key == 'TODOS' ? null : colorEstadoTicket(key, palette),
+            );
+          }
+
+          final mineCount = TicketListPredicates.countOpen(tickets, scope: TicketListScope.mine, userId: userId);
+          final teamCount = TicketListPredicates.countOpen(tickets, scope: TicketListScope.team, userId: userId);
+          return SafeArea(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(20, 8, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('Filtros', style: Theme.of(context).textTheme.titleLarge?.copyWith(color: palette.foreground, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 20),
+                  Text('Estado', style: Theme.of(context).textTheme.titleSmall?.copyWith(color: palette.mutedForeground, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 10),
+                  Wrap(spacing: 8, runSpacing: 8, children: [
+                    choice('TODOS', 'Todos'),
+                    choice('PENDIENTE', 'Pendiente'),
+                    choice('EN_REVISION', 'En revisión'),
+                    choice('RESUELTO', 'Resuelto'),
+                    choice('REPARADO', 'Reparado'),
+                    choice('CERRADO', 'Cerrado'),
+                    choice('CANCELADO', 'Cancelado'),
+                  ]),
+                  const SizedBox(height: 20),
+                  Text('Vista', style: Theme.of(context).textTheme.titleSmall?.copyWith(color: palette.mutedForeground, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 10),
+                  Wrap(spacing: 8, children: [
+                    _buildFilterChip(label: 'Tarjetas', isSelected: draftView == TicketViewMode.cards, onTap: () => updateSheet(() => draftView = TicketViewMode.cards), palette: palette),
+                    _buildFilterChip(label: 'Lista', isSelected: draftView == TicketViewMode.list, onTap: () => updateSheet(() => draftView = TicketViewMode.list), palette: palette),
+                  ]),
+                  const SizedBox(height: 20),
+                  Text('Alcance', style: Theme.of(context).textTheme.titleSmall?.copyWith(color: palette.mutedForeground, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 10),
+                  Wrap(spacing: 8, runSpacing: 8, children: [
+                    _buildFilterChip(label: 'Míos · $mineCount', isSelected: !draftTeam, onTap: () => updateSheet(() => draftTeam = false), palette: palette),
+                    _buildFilterChip(label: 'Del equipo · $teamCount', isSelected: draftTeam, onTap: () => updateSheet(() => draftTeam = true), palette: palette),
+                  ]),
+                  const SizedBox(height: 24),
+                  Row(children: [
+                    Expanded(child: OutlinedButton(onPressed: () => Navigator.pop(sheetContext, false), child: const Text('Limpiar'))),
+                    const SizedBox(width: 12),
+                    Expanded(child: FilledButton(onPressed: () => Navigator.pop(sheetContext, true), child: const Text('Aplicar'))),
+                  ]),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    if (!mounted || result == null) return;
+    if (result == false) {
+      setState(() {
+        _selectedEstado = null;
+      });
+      await _saveFilterEstado(null);
+      widget.onModeChanged?.call(TicketListMode.myTickets);
+      return;
+    }
+    setState(() {
+      _selectedEstado = draftEstado;
+      _viewMode = draftView;
+    });
+    await _saveFilterEstado(draftEstado);
+    await _saveViewMode(draftView);
+    widget.onModeChanged?.call(draftTeam ? TicketListMode.teamTickets : TicketListMode.myTickets);
   }
 
   Widget _buildFilterChip({
@@ -705,31 +769,6 @@ class TicketsListTabState extends State<TicketsListTab> {
             fontSize: 12,
             fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildViewModeButton({
-    required IconData icon,
-    required bool isSelected,
-    required VoidCallback onTap,
-    required AppColorPalette palette,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: isSelected ? palette.primary : Colors.transparent,
-          borderRadius: BorderRadius.circular(6),
-        ),
-        child: Icon(
-          icon,
-          size: 20,
-          color: isSelected
-              ? palette.primaryForeground
-              : palette.mutedForeground,
         ),
       ),
     );
