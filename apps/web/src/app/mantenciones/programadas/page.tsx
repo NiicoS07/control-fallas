@@ -7,6 +7,10 @@ import { apiJson } from "@/lib/api/client";
 import { useTenantId } from "@/hooks/useRealtimeLabs";
 import { getRealtimeClient, getRealtimeProviderName } from "@/lib/realtime";
 import { queryKeys } from "@/lib/realtime/query-keys";
+import {
+  distribuirMantencionesProgramadas,
+  ESTADO_FILTRO_PROGRAMADAS_DEFAULT,
+} from "@/lib/mantenciones/programadas-lista";
 
 type Fila = {
   id: number;
@@ -29,7 +33,7 @@ export default function MantencionesProgramadas() {
   const [cargando, setCargando] = useState(true);
   const [periodo, setPeriodo] = useState("");
   const [laboratorio, setLaboratorio] = useState("");
-  const [estado, setEstado] = useState("abiertas");
+  const [estado, setEstado] = useState(ESTADO_FILTRO_PROGRAMADAS_DEFAULT);
   const [soloMias, setSoloMias] = useState(false);
   const cargar = useCallback(async () => {
     const peticion = ++secuencia.current;
@@ -64,19 +68,51 @@ export default function MantencionesProgramadas() {
         .map((f) => [f.laboratorio!.id, f.laboratorio!]),
     ).values(),
   ];
-  const visibles = filas.filter(
+  const filtradas = filas.filter(
     (f) =>
       (!periodo || f.periodo.toLowerCase().includes(periodo.toLowerCase())) &&
       (!laboratorio || String(f.laboratorio?.id) === laboratorio) &&
-      (estado === "todos" ||
-        (estado === "abiertas"
-          ? !["CERRADO", "CANCELADO"].includes(f.estado)
-          : f.estado === estado)) &&
       (!soloMias ||
         f.asignaciones.some(
           (a) =>
             a.usuarioId === (session?.user as { id?: string } | undefined)?.id,
         )),
+  );
+  const organizadas = distribuirMantencionesProgramadas(filtradas, estado);
+  const renderTarjeta = (f: Fila) => (
+    <Link
+      href={`/mantenciones/programadas/${f.id}`}
+      key={f.id}
+      className="space-y-3 rounded-xl border border-gray-200 bg-white p-5 dark:border-zinc-700 dark:bg-zinc-800"
+    >
+      <div className="flex flex-wrap justify-between gap-2">
+        <span className="text-sm text-gray-500">
+          #{f.id} · {f.periodo}
+        </span>
+        <span className="rounded-full border px-2 py-0.5 text-xs">
+          {etiquetaEstado(f.estado)}
+        </span>
+      </div>
+      <h2 className="font-semibold">
+        {f.laboratorio?.nombre ?? f.titulo}
+      </h2>
+      <p className="line-clamp-2 text-sm">{f.descripcion}</p>
+      <progress
+        className="h-2 w-full accent-[var(--brand-primary)]"
+        value={f.progreso.resueltos}
+        max={f.progreso.total || 1}
+        aria-label="Equipos resueltos"
+      />
+      <p className="text-sm">
+        {f.progreso.listos} listos · {f.progreso.resueltos}/
+        {f.progreso.total} resueltos
+      </p>
+      <p className="text-sm text-gray-500">
+        {f.asignaciones.length
+          ? `La tomaron: ${f.asignaciones.map((a) => a.nombre).join(", ")}`
+          : "Sin soportes asignados"}
+      </p>
+    </Link>
   );
   return (
     <main className="mx-auto max-w-6xl space-y-5 p-4">
@@ -129,10 +165,10 @@ export default function MantencionesProgramadas() {
             value={estado}
             onChange={(e) => setEstado(e.target.value)}
           >
+            <option value="todos">Todos</option>
             <option value="abiertas">Abiertas</option>
             <option value="CERRADO">Cerradas</option>
             <option value="CANCELADO">Canceladas</option>
-            <option value="todos">Todos</option>
           </select>
         </label>
         <label className="flex items-center gap-2 text-sm">
@@ -154,47 +190,34 @@ export default function MantencionesProgramadas() {
       )}
       {cargando ? (
         <p>Cargando mantenciones…</p>
-      ) : !visibles.length ? (
+      ) : !organizadas.visibles.length && !organizadas.cerradas.length ? (
         <p className="rounded-xl border p-6 text-gray-500">
-          No hay mantenciones con estos filtros.
+          {estado === "abiertas"
+            ? "No hay mantenciones abiertas."
+            : "No hay mantenciones con estos filtros."}
         </p>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
-          {visibles.map((f) => (
-            <Link
-              href={`/mantenciones/programadas/${f.id}`}
-              key={f.id}
-              className="space-y-3 rounded-xl border border-gray-200 bg-white p-5 dark:border-zinc-700 dark:bg-zinc-800"
-            >
-              <div className="flex flex-wrap justify-between gap-2">
-                <span className="text-sm text-gray-500">
-                  #{f.id} · {f.periodo}
-                </span>
-                <span className="rounded-full border px-2 py-0.5 text-xs">
-                  {etiquetaEstado(f.estado)}
-                </span>
+        <div className="space-y-5">
+          {organizadas.visibles.length > 0 ? (
+            <div className="grid gap-4 md:grid-cols-2">
+              {organizadas.visibles.map(renderTarjeta)}
+            </div>
+          ) : organizadas.contraerCerradas ? (
+            <p className="py-2 text-sm text-gray-500 dark:text-gray-400">
+              No hay mantenciones abiertas.
+            </p>
+          ) : null}
+          {organizadas.contraerCerradas && organizadas.cerradas.length > 0 && (
+            <details className="border-t border-gray-200 pt-3 dark:border-zinc-700">
+              <summary className="group flex w-fit cursor-pointer list-none items-center gap-2 text-sm font-medium text-gray-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--brand-primary)] dark:text-gray-300">
+                <span aria-hidden="true" className="inline-block transition-transform group-open:rotate-90">›</span>
+                Cerradas · {organizadas.cerradas.length}
+              </summary>
+              <div className="mt-3 grid gap-4 md:grid-cols-2">
+                {organizadas.cerradas.map(renderTarjeta)}
               </div>
-              <h2 className="font-semibold">
-                {f.laboratorio?.nombre ?? f.titulo}
-              </h2>
-              <p className="line-clamp-2 text-sm">{f.descripcion}</p>
-              <progress
-                className="h-2 w-full accent-[var(--brand-primary)]"
-                value={f.progreso.resueltos}
-                max={f.progreso.total || 1}
-                aria-label="Equipos resueltos"
-              />
-              <p className="text-sm">
-                {f.progreso.listos} listos · {f.progreso.resueltos}/
-                {f.progreso.total} resueltos
-              </p>
-              <p className="text-sm text-gray-500">
-                {f.asignaciones.length
-                  ? `La tomaron: ${f.asignaciones.map((a) => a.nombre).join(", ")}`
-                  : "Sin soportes asignados"}
-              </p>
-            </Link>
-          ))}
+            </details>
+          )}
         </div>
       )}
     </main>
