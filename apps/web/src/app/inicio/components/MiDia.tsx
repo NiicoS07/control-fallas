@@ -1,36 +1,127 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
-import { useSession } from 'next-auth/react';
-import SwitchSegmentado from '@/components/ui/SwitchSegmentado';
-import { apiFetch } from '@/lib/api/client';
-import { useRealtimeSync } from '@/hooks/useRealtimeSync';
-import { colorEstado, etiquetaEstado } from '@/lib/estados/presentacion';
-import { contarIndicadores, mantencionesPendientes, preferenciaMiDia, saludoPorHora, ticketsParaTomar, type TicketMiDia } from '@/lib/inicio/mi-dia';
 
-type Col<T> = { columna: string; tarjetas: T[] };
-type Mant = { id:number; titulo:string; estado:string; periodo:string|null; laboratorio:string; progreso:{total:number;resueltos:number}; asignados:{usuarioId:string}[] };
-const abiertas = (t: TicketMiDia) => !['CERRADO','CANCELADO','REPARADO'].includes(t.estado);
-function hace(fecha:string) { const n=Math.max(0,Math.floor((Date.now()-new Date(fecha).getTime())/60000)); return n<1?'recién':n<60?`hace ${n} min`:n<1440?`hace ${Math.floor(n/60)} h`:`hace ${Math.floor(n/1440)} días`; }
+import { useCallback, useRef } from "react";
+import { useSession } from "next-auth/react";
+import SwitchSegmentado from "@/components/ui/SwitchSegmentado";
+import { ZONA_HORARIA_CHILE } from "@/lib/fechas";
+import { useMiDia } from "@/hooks/useMiDia";
+import type { TicketMiDia } from "@/lib/inicio/mi-dia";
+import DialogoTomarTicket from "./DialogoTomarTicket";
+import ListaMantencionesPendientes from "./ListaMantencionesPendientes";
+import { ListaMisTickets, ListaParaTomar } from "./MiDiaTicketListas";
+import MiDiaIndicadores from "./MiDiaIndicadores";
+import MiDiaSaludo from "./MiDiaSaludo";
 
-export default function MiDia({ mapa }: { mapa: React.ReactNode }) {
- const {data:session,status}=useSession(); const user=session?.user as {id?:string;name?:string|null;rol?:string}|undefined;
- const [vista,setVista]=useState<'mi-dia'|'mapa'>('mi-dia'); const [vistaLista,setVistaLista]=useState(false);
- const [reportes,setReportes]=useState<TicketMiDia[]>([]); const [mantenciones,setMantenciones]=useState<Mant[]>([]); const [equipos,setEquipos]=useState(0); const [busy,setBusy]=useState(true); const [ticket,setTicket]=useState<TicketMiDia|null>(null); const [mensaje,setMensaje]=useState(''); const [taking,setTaking]=useState(false);
- useEffect(()=>{ if(user?.id){setVista(preferenciaMiDia(user.id));setVistaLista(true);} },[user?.id]);
- const cargar=useCallback(async()=>{ if(!user?.id)return [] as TicketMiDia[]; setBusy(true); try { const [r,m,e]=await Promise.all([apiFetch('/api/tickets/tablero?vista=reportes',{cache:'no-store'}),apiFetch('/api/tickets/tablero?vista=mantenciones',{cache:'no-store'}),apiFetch('/api/equipos_api?estadoTecnico=FALLA_REPORTADA',{cache:'no-store'})]); if(!r.ok||!m.ok||!e.ok)throw new Error(); const [rd,md,ed]=await Promise.all([r.json(),m.json(),e.json()]); const cards=(rd.columnas as Col<TicketMiDia>[]).flatMap(c=>c.tarjetas); const abiertos=cards.filter(t=>!((t as any).tipo==='MANTENCION')&&abiertas(t)); setReportes(abiertos); const mc=(md.columnas as Col<Mant>[]).flatMap(c=>c.tarjetas.map(t=>({...t,columna:c.columna}))); setMantenciones(mantencionesPendientes(mc,user.id)); setEquipos(Array.isArray(ed)?ed.length:0); return abiertos; } catch { setMensaje('No se pudieron actualizar los indicadores.'); return [] as TicketMiDia[]; } finally {setBusy(false);} },[user?.id]);
- useEffect(()=>{void cargar();},[cargar]); useRealtimeSync('tickets-updated',()=>void cargar()); useRealtimeSync('equipos-updated',()=>void cargar());
- const elegibles=reportes.filter(t=>!t.asignadoA&&['PENDIENTE','EN_REVISION'].includes(t.estado)); const paraTomar=useMemo(()=>ticketsParaTomar(elegibles),[reportes]); const propios=reportes.filter(t=>t.asignadoA===user?.id); const nombre=user?.name?.trim()||'';
- const cambiar=(v:'mi-dia'|'mapa')=>{setVista(v);if(user?.id){try{localStorage.setItem(`inicio:vista:${user.id}`,v==='mapa'?'mapa':'mi-dia');}catch{}}};
- const tomar=async()=>{if(!ticket)return;setTaking(true);try{const res=await apiFetch(`/api/tickets/${ticket.id}/asignar`,{method:'PATCH'});if(!res.ok){const p=await res.json().catch(()=>({}));if(res.status===409){const actualizados=await cargar();const otro=actualizados.find(t=>t.id===ticket.id)?.asignadoANombre;setMensaje(otro?`Ya lo tomó ${otro}. La lista fue actualizada.`:`Ya lo tomó otra persona. La lista fue actualizada.`);setTicket(null);return;}throw new Error();}setTicket(null);setMensaje('Ticket asignado a ti.');await cargar();}catch{setMensaje('No se pudo tomar el ticket. Intenta nuevamente.');}finally{setTaking(false);}};
- if(status==='loading'||(user?.rol==='SOPORTE_TECNICO'&&!vistaLista)) return <div className="space-y-4 p-4" aria-label="Cargando inicio"><div className="skeleton-shimmer h-10 w-52 rounded-full"/><div className="skeleton-shimmer h-28 rounded-2xl"/></div>;
- if(user?.rol!=='SOPORTE_TECNICO')return <>{mapa}</>;
- return <div className="space-y-5 rounded-3xl bg-slate-100 p-4 text-gray-900 dark:bg-zinc-950 dark:text-gray-100 sm:p-6">
- <div className="flex flex-wrap items-center justify-between gap-3"><SwitchSegmentado opciones={[{valor:'mi-dia',etiqueta:'Mi día'},{valor:'mapa',etiqueta:'Mapa y tickets'}]} valor={vista} onChange={cambiar} etiqueta="Vista de inicio" tamano="compacto"/><span className="text-xs text-gray-500">{new Intl.DateTimeFormat('es-CL',{timeZone:'America/Santiago',weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(new Date())}</span></div>
- {vista==='mapa'?mapa:<><header><h1 className="text-2xl font-semibold">{saludoPorHora(Number(new Intl.DateTimeFormat('en-US',{timeZone:'America/Santiago',hour:'numeric',hourCycle:'h23'}).format(new Date())))}{nombre?`, ${nombre}`:''}</h1><p className="mt-1 text-sm text-gray-600 dark:text-gray-400">Tu resumen de trabajo</p></header>
- {mensaje&&<p role="status" className="text-sm text-gray-600 dark:text-gray-300">{mensaje}</p>}
- <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[['Para tomar',paraTomar.length],['Mis tickets abiertos',propios.length],['Mantenciones pendientes',mantenciones.length],['Equipos con falla activa',equipos]].map(([label,value],i)=><div key={label} className="rounded-xl border border-gray-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900"><p className="text-xs text-gray-500">{label}</p><p className={`mt-1 text-2xl font-semibold ${i===0&&paraTomar.some(t=>t.prioridad==='ALTA')?'text-red-600':''}`}>{busy?'—':value}</p></div>)}</div>
- <div className="grid gap-4 lg:grid-cols-3">{[['Para tomar',paraTomar],['Mis tickets',propios]].map(([title,items]:any)=><section key={title} className="rounded-xl border border-gray-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900"><h2 className="mb-3 font-semibold">{title}</h2>{busy?<div className="skeleton-shimmer h-16 rounded-lg"/>:items.length?<ul className="divide-y divide-gray-100 dark:divide-zinc-800">{items.slice(0,8).map((t:TicketMiDia)=><li key={t.id} className="flex items-center justify-between gap-2 py-3"><Link className="min-w-0 flex-1" href={`/tickets/${t.id}`}><span className="block truncate text-sm font-medium">{t.titulo||`Ticket #${t.id}`}</span><span className="block text-xs text-gray-500">{t.ubicacion} · {hace(t.fechaReporte)}{title==='Mis tickets'?` · ${etiquetaEstado(t.estado,t.tipo)}`:` · ${t.prioridad?.toLowerCase()}`}</span></Link>{title==='Para tomar'&&<button type="button" onClick={()=>setTicket(t)} className="rounded-lg bg-[var(--brand-primary)] px-3 py-1.5 text-xs font-medium text-white">Tomar</button>}</li>)}</ul>:<p className="text-sm text-gray-500">Sin tickets pendientes</p>}</section>)}
- <section className="rounded-xl border border-gray-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900"><h2 className="mb-3 font-semibold">Mantenciones</h2>{busy?<div className="skeleton-shimmer h-16 rounded-lg"/>:mantenciones.length?<ul className="divide-y divide-gray-100 dark:divide-zinc-800">{mantenciones.slice(0,8).map(m=><li key={m.id} className="py-3"><div className="flex justify-between gap-2"><span className="truncate text-sm font-medium">{m.titulo}</span><Link className="text-xs text-[var(--brand-primary)]" href={`/mantenciones/programadas/${m.id}`}>Abrir</Link></div><p className="mt-1 text-xs text-gray-500">{m.laboratorio} · {m.periodo||'Sin período'}</p><div className="mt-2 h-1.5 overflow-hidden rounded bg-gray-200 dark:bg-zinc-700"><div className="h-full bg-[var(--brand-primary)]" style={{width:`${m.progreso.total?Math.round(m.progreso.resueltos/m.progreso.total*100):0}%`}}/></div></li>)}</ul>:<p className="text-sm text-gray-500">Sin más pendientes</p>}</section></div></>}
- {ticket&&<div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" onKeyDown={e=>{if(e.key==='Escape')setTicket(null)}}><section role="dialog" aria-modal="true" aria-labelledby="confirmar-tomar" className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl dark:bg-zinc-900"><h2 id="confirmar-tomar" className="font-semibold">¿Tomar «{ticket.titulo||`Ticket #${ticket.id}`}»?</h2><p className="mt-2 text-sm text-gray-600 dark:text-gray-300">Quedará asignado a ti.</p><div className="mt-5 flex justify-end gap-2"><button autoFocus onClick={()=>setTicket(null)} className="rounded-lg px-3 py-2 text-sm">Cancelar</button><button disabled={taking} onClick={()=>void tomar()} className="rounded-lg bg-[var(--brand-primary)] px-3 py-2 text-sm text-white disabled:opacity-50">{taking?'Tomando…':'Tomar'}</button></div></section></div>}</div>;
+type UsuarioSession = { id?: string; name?: string | null; rol?: string };
+type Props = { mapa: React.ReactNode };
+
+export default function MiDia({ mapa }: Props) {
+  const { data: session, status } = useSession();
+  const usuario = session?.user as UsuarioSession | undefined;
+  if (status === "loading") {
+    return (
+      <div className="space-y-4 p-4" aria-label="Cargando inicio">
+        <div className="skeleton-shimmer h-10 w-52 rounded-full" />
+        <div className="skeleton-shimmer h-28 rounded-2xl" />
+      </div>
+    );
+  }
+  if (usuario?.rol !== "SOPORTE_TECNICO") return <>{mapa}</>;
+  return <MiDiaSoporte mapa={mapa} usuario={usuario} />;
+}
+
+function MiDiaSoporte({ mapa, usuario }: Props & { usuario: UsuarioSession }) {
+  const origenBotonRef = useRef<HTMLButtonElement | null>(null);
+  const miDia = useMiDia(usuario);
+
+  const abrirDialogo = (ticket: TicketMiDia, boton: HTMLButtonElement) => {
+    origenBotonRef.current = boton;
+    miDia.setTicketConfirmacion(ticket);
+  };
+  const cerrarDialogo = useCallback(
+    () => miDia.setTicketConfirmacion(null),
+    [miDia.setTicketConfirmacion],
+  );
+  const fecha = new Intl.DateTimeFormat("es-CL", {
+    timeZone: ZONA_HORARIA_CHILE,
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(new Date());
+
+  if (!miDia.preferenciaLista) {
+    return (
+      <div className="space-y-4 p-4" aria-label="Cargando inicio">
+        <div className="skeleton-shimmer h-10 w-52 rounded-full" />
+        <div className="skeleton-shimmer h-28 rounded-2xl" />
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-5 rounded-3xl bg-slate-100 p-4 text-gray-900 dark:bg-zinc-950 dark:text-gray-100 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SwitchSegmentado
+          opciones={[
+            { valor: "mi-dia", etiqueta: "Mi día" },
+            { valor: "mapa", etiqueta: "Mapa y tickets" },
+          ]}
+          valor={miDia.vista}
+          onChange={miDia.cambiarVista}
+          etiqueta="Vista de inicio"
+          tamano="compacto"
+        />
+        <span className="text-xs text-gray-500">{fecha}</span>
+      </div>
+      {miDia.vista === "mapa" ? (
+        mapa
+      ) : (
+        <>
+          <MiDiaSaludo nombre={usuario.name?.trim() || ""} />
+          {miDia.mensaje && (
+            <p
+              role="status"
+              className="text-sm text-gray-600 dark:text-gray-300"
+            >
+              {miDia.mensaje}
+            </p>
+          )}
+          <MiDiaIndicadores
+            paraTomar={miDia.paraTomar.length}
+            tieneAlta={miDia.paraTomar.some(
+              (ticket) => ticket.prioridad === "ALTA",
+            )}
+            propios={miDia.propios.length}
+            mantenciones={miDia.mantenciones.length}
+            equiposConFalla={miDia.equiposConFalla}
+            cargando={miDia.cargando}
+          />
+          <div className="grid gap-4 lg:grid-cols-3">
+            <ListaParaTomar
+              tickets={miDia.paraTomar}
+              cargando={miDia.cargando}
+              onTomar={abrirDialogo}
+            />
+            <ListaMisTickets
+              tickets={miDia.propios}
+              cargando={miDia.cargando}
+            />
+            <ListaMantencionesPendientes
+              mantenciones={miDia.mantenciones}
+              cargando={miDia.cargando}
+            />
+          </div>
+        </>
+      )}
+      {miDia.ticketConfirmacion && (
+        <DialogoTomarTicket
+          ticket={miDia.ticketConfirmacion}
+          tomando={miDia.tomando}
+          botonOrigen={origenBotonRef.current}
+          onCerrar={cerrarDialogo}
+          onConfirmar={() => void miDia.confirmarTomar()}
+        />
+      )}
+    </div>
+  );
 }
