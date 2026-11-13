@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Lock, Monitor, Projector, User } from "lucide-react";
 import {
+  alternarSeleccion,
   calcularTamanoCeldaMiniPlano,
   clasesEstadoCeldaMiniPlano,
   estadoCeldaMiniPlano,
@@ -9,8 +10,9 @@ import {
   parsearLayoutMiniPlano,
   type MiniPlanoSlot,
 } from "../lib/miniplano";
+import { statusLabel } from "../lib/statusPresentation";
 
-type Mode = "ver" | "marcar" | "uno";
+type Mode = "ver" | "marcar" | "uno" | "varios";
 type Props = {
   laboratorio: {
     id?: number;
@@ -28,6 +30,9 @@ type Props = {
   tonoResaltado?: "peligro" | "primario";
   onEquipoClick?: (id: number) => void;
   ticketTipo?: string | null;
+  bloqueado?: boolean;
+  incluirTodos?: boolean;
+  mostrarEstadoTecnico?: boolean;
 };
 
 const ARROW_MOVES: Record<string, [number, number]> = {
@@ -45,10 +50,14 @@ const SLOT_LABELS: Record<string, string> = {
   PROYECTOR: "Proyector",
 };
 
-function getSlotLabel(slot: MiniPlanoSlot): string {
+function getSlotLabel(slot: MiniPlanoSlot, includeStatus = false): string {
   if (slot.equipo) {
     const name = slot.equipo.nombre || slot.equipo.tipo?.nombre || "Equipo";
-    return slot.equipo.codigoQR ? `${name} · ${slot.equipo.codigoQR}` : name;
+    const code = slot.equipo.codigoQR ? ` · ${slot.equipo.codigoQR}` : "";
+    const status = includeStatus && slot.equipo.estadoTecnico
+      ? ` · Estado: ${statusLabel(slot.equipo.estadoTecnico)}`
+      : "";
+    return `${name}${code}${status}`;
   }
   return slot.label || SLOT_LABELS[slot.type] || slot.type;
 }
@@ -56,6 +65,9 @@ function getSlotLabel(slot: MiniPlanoSlot): string {
 function getSlotStyle(type: string): string {
   if (type === "PASILLO") {
     return "border-transparent bg-gradient-to-br from-gray-100/20 to-gray-200/40";
+  }
+  if (type === "VACIO") {
+    return "border-gray-200/50 bg-gradient-to-br from-gray-50/60 to-gray-100/50";
   }
   if (type === "BLOQUEADO") return "border-amber-200/70 bg-amber-50/60";
   if (type === "PROYECTOR") return "border-dashed border-violet-300 bg-violet-50";
@@ -84,6 +96,9 @@ export default function MiniPlano({
   tonoResaltado = "primario",
   onEquipoClick,
   ticketTipo,
+  bloqueado = false,
+  incluirTodos = false,
+  mostrarEstadoTecnico = false,
 }: Props) {
   const grid = useMemo(
     () => parsearLayoutMiniPlano(laboratorio.layoutJson),
@@ -100,8 +115,10 @@ export default function MiniPlano({
   const unplaced = (laboratorio.equipos || []).filter((item) => !locatedIds.has(item.id));
 
   const selectEquipment = (id: number) => {
+    if (bloqueado) return;
     if (modo === "ver") onEquipoClick?.(id);
     if (modo === "uno") onSeleccionar?.([id]);
+    if (modo === "varios") onSeleccionar?.(alternarSeleccion(seleccion, id));
   };
 
   const focusArrowTarget = (
@@ -158,7 +175,7 @@ export default function MiniPlano({
         {grid.flatMap((row, y) =>
           row.map((slot, x) => {
             const id = slot.equipoId;
-            const label = getSlotLabel(slot);
+            const label = getSlotLabel(slot, mostrarEstadoTecnico);
             if (!id) {
               return (
                 <div
@@ -175,7 +192,12 @@ export default function MiniPlano({
             const marked = modo === "marcar"
               ? marcaActiva && equipoMarcado === id
               : modo === "ver" && equiposResaltados.includes(id);
-            const selected = modo === "uno" && seleccion[0] === id;
+            const selected = incluirTodos || (
+              modo === "uno" ? seleccion[0] === id : modo === "varios" && seleccion.includes(id)
+            );
+            const unavailable = (modo === "uno" || modo === "varios")
+              && slot.equipo?.estadoOperativo === "DADO_BAJA";
+            const disabled = bloqueado || unavailable;
             const primary = tonoResaltado === "primario";
             const cellState = modo === "ver"
               ? estadoTicketCeldaMiniPlano(ticketTipo, marked, selected)
@@ -202,6 +224,7 @@ export default function MiniPlano({
                 onPointerEnter={isPulsing ? () => setMarcaActiva(false) : undefined}
                 onFocus={isPulsing ? () => setMarcaActiva(false) : undefined}
                 onKeyDown={(event) => focusArrowTarget(event, y, x)}
+                disabled={disabled}
                 className={`relative flex aspect-square min-w-0 items-center justify-center rounded-lg border text-gray-500 transition-colors duration-150 hover:border-gray-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 ${clasesEstadoCeldaMiniPlano(cellState)} ${pulseClass}`}
               >
                 <Monitor
@@ -246,7 +269,9 @@ export default function MiniPlano({
         <details className="text-xs text-gray-600">
           <summary className="w-fit cursor-pointer select-none">¿Qué significan las casillas?</summary>
           <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1.5">
-            {leyendaMiniPlano(tamano).map((item) => (
+            {leyendaMiniPlano(tamano)
+              .filter((item) => !(modo === "varios" && item.tipo === "falla"))
+              .map((item) => (
               <li key={item.tipo} className="inline-flex items-center gap-1.5">
                 {item.tipo === "equipo" && <Monitor aria-hidden="true" className="h-3.5 w-3.5" />}
                 {item.tipo === "proyector" && <Projector aria-hidden="true" className="h-3.5 w-3.5 text-violet-600" />}

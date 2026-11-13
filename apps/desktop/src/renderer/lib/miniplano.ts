@@ -53,6 +53,12 @@ export function alternarSeleccion(seleccion: number[], id: number): number[] {
 }
 
 export function seleccionarTodos(ids: number[]): number[] { return [...new Set(ids)]; }
+export function idsEquiposSeleccionablesMiniPlano(layout: unknown): number[] {
+  const grid = parsearLayoutMiniPlano(layout);
+  return [...new Set(grid.flat().flatMap((slot) => (
+    slot.equipoId && slot.equipo?.estadoOperativo !== "DADO_BAJA" ? [slot.equipoId] : []
+  )))];
+}
 export function invertirSeleccion(seleccion: number[], ids: number[]): number[] {
   const current = new Set(seleccion);
   return ids.filter((id) => !current.has(id));
@@ -116,13 +122,13 @@ export function clasesEstadoCeldaMiniPlano(estado: EstadoCeldaMiniPlano): string
   switch (estado) {
     case "seleccionado":
     case "informacion":
-      return "!border-blue-300 !bg-blue-50 !text-blue-700 dark:!border-blue-400/60 dark:!bg-blue-500/20 dark:!text-blue-200";
+      return "!border-blue-300 !bg-blue-50 !text-blue-700";
     case "falla":
-      return "!border-red-300 !bg-red-50 !text-red-700 dark:!border-red-400/60 dark:!bg-red-500/20 dark:!text-red-200";
+      return "!border-red-300 !bg-red-50 !text-red-700";
     case "activo":
-      return "!border-green-300 !bg-green-50 !text-green-700 dark:!border-green-400/60 dark:!bg-green-500/20 dark:!text-green-200";
+      return "!border-green-300 !bg-green-50 !text-green-700";
     default:
-      return "!border-zinc-200 !bg-white !text-zinc-400 dark:!border-zinc-700 dark:!bg-zinc-950 dark:!text-zinc-400";
+      return "!border-gray-200 !bg-white !text-gray-400";
   }
 }
 
@@ -192,7 +198,7 @@ export function calcularTamanoCeldaMiniPlano(
   if (tamano === "mini" || compacto) return compacto ? 25 : 30;
   const totalColumnas = Math.max(1, columnas);
   if (tamano === "grande") return Math.max(60, Math.min(68, (820 - (totalColumnas - 1) * 4 - 16) / totalColumnas));
-  return Math.max(48, Math.min(54, (620 - (totalColumnas - 1) * 4 - 16) / totalColumnas));
+  return Math.max(30, Math.min(44, (480 - (totalColumnas - 1) * 4 - 16) / totalColumnas));
 }
 
 export function validarAlcanceConEquipos(alcanceCompleto: boolean, ids: number[]): boolean {
