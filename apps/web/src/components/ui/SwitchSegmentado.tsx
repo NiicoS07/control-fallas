@@ -68,17 +68,17 @@ export default function SwitchSegmentado<T extends string>({
       role="radiogroup"
       aria-label={etiqueta}
       aria-disabled={disabled}
-      className={`relative isolate inline-grid rounded-xl border border-zinc-300 bg-zinc-100 p-1 dark:border-zinc-700 dark:bg-zinc-900 ${
-        compacto ? "h-9 w-auto" : "w-full"
+      className={`relative isolate inline-grid h-10 rounded-full border border-zinc-200 bg-zinc-100 p-1 dark:border-zinc-700 dark:bg-zinc-900 ${
+        compacto ? "w-auto" : "w-full"
       } ${className}`}
       style={{ gridTemplateColumns: `repeat(${opciones.length}, minmax(0, 1fr))` }}
     >
       <span
         aria-hidden="true"
-        className={`absolute inset-y-1 left-1 rounded-lg border shadow-sm ${
+        className={`absolute inset-y-1 left-1 rounded-full shadow-sm ${
           disabled
-            ? "border-zinc-300 bg-[color-mix(in_srgb,#1D3A6B_50%,#f4f4f5)] dark:border-zinc-600 dark:bg-[color-mix(in_srgb,#1D3A6B_50%,#18181b)]"
-            : "border-[var(--brand-primary)] transition-[transform,background-color] duration-200 motion-reduce:transition-none"
+            ? "bg-[color-mix(in_srgb,#1D3A6B_50%,#f4f4f5)] dark:bg-[color-mix(in_srgb,#1D3A6B_50%,#18181b)]"
+            : "transition-[transform,background-color] duration-200 motion-reduce:transition-none"
         }`}
         style={{
           width: `calc((100% - 8px) / ${opciones.length})`,
@@ -135,8 +135,8 @@ export default function SwitchSegmentado<T extends string>({
                   }
                 : undefined
             }
-            className={`relative z-10 inline-flex min-w-0 items-center justify-center gap-1.5 rounded-lg bg-transparent font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] disabled:cursor-not-allowed ${
-              compacto ? "px-2 py-1 text-xs" : "px-3 py-2 text-sm"
+            className={`relative z-10 inline-flex min-w-0 items-center justify-center gap-1.5 rounded-full bg-transparent py-1 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--brand-primary)] disabled:cursor-not-allowed ${
+              compacto ? "px-2 text-xs" : "px-3 text-sm"
             } ${
               activo
                 ? disabled
