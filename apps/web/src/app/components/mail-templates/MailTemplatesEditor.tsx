@@ -132,6 +132,7 @@ export default function MailTemplatesEditor({ tenantId }: { tenantId: string }) 
         etiqueta="Tipo de plantilla de correo"
         valor={activeType}
         onChange={selectType}
+        tamano="compacto"
         opciones={(Object.keys(MAIL_TEMPLATE_LABELS) as MailTemplateType[]).map((type) => ({
           valor: type,
           etiqueta: MAIL_TEMPLATE_LABELS[type],

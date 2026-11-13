@@ -28,6 +28,7 @@ export default function AdminPlantillasPage() {
         etiqueta="Tipo de plantilla"
         valor={tipo}
         onChange={setTipo}
+        tamano="compacto"
         opciones={REPORTES.map(({ tipo: valor, label }) => ({ valor, etiqueta: label }))}
       />
 
