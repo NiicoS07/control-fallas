@@ -80,8 +80,8 @@ void main() {
     expect(find.text('2 laboratorios disponibles'), findsOneWidget);
     expect(find.text('Laboratorio 401'), findsOneWidget);
     expect(find.text('Laboratorio 402'), findsOneWidget);
-    expect(find.text('2 equipos'), findsOneWidget);
-    expect(find.text('0 equipos'), findsOneWidget);
+    expect(find.text('Laboratorio 401'), findsOneWidget);
+    expect(find.text('Laboratorio 402'), findsOneWidget);
     expect(find.text('1'), findsOneWidget);
   });
 }

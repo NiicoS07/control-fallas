@@ -368,99 +368,134 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
               child: Text('Sin $plural registrados', style: TextStyle(color: palette.mutedForeground)),
             )
           else
-            ...labIds.map((id) => _buildLaboratorioRow(piso, id, label, palette, tickets)),
+            _buildLayoutGrid(piso, labIds.toSet(), label, palette, tickets),
         ],
       ),
     );
   }
 
-  Widget _buildLaboratorioRow(
+  Widget _buildLayoutGrid(
     Piso piso,
-    int labId,
+    Set<int> assignedIds,
     String label,
     AppColorPalette palette,
     List<Ticket> tickets,
   ) {
-    final casilla = piso.layoutJson.expand((row) => row).firstWhere(
-      (cell) => _getAssignedId(piso, cell) == labId,
+    final rows = piso.layoutJson
+        .map((row) => row.where((cell) {
+          final id = _getAssignedId(piso, cell);
+          return id != null && assignedIds.contains(id);
+        }).toList())
+        .where((row) => row.isNotEmpty);
+    return Column(
+      children: [
+        for (final row in rows)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              children: [
+                for (final cell in row)
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: _buildLabCell(piso, cell, label, palette, tickets),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+      ],
     );
-    final name = _getDisplayName(piso, casilla);
-    Laboratorio? laboratorio;
+  }
+
+  Widget _buildLabCell(
+    Piso piso,
+    Casilla cell,
+    String label,
+    AppColorPalette palette,
+    List<Ticket> tickets,
+  ) {
+    final id = _getAssignedId(piso, cell)!;
+    final name = _getDisplayName(piso, cell);
+    Laboratorio? lab;
     for (final item in piso.laboratorios ?? const <Laboratorio>[]) {
-      if (item.id == labId) {
-        laboratorio = item;
+      if (item.id == id) {
+        lab = item;
         break;
       }
     }
-    final equipmentCount = laboratorio?.layoutJson
-            .expand((row) => row)
-            .where((slot) => slot.equipo != null)
-            .length ??
-        0;
-    final openTickets = tickets.where((ticket) {
-      final sameSpace = piso.tipo == 'AULA'
-          ? ticket.aulaId == labId
-          : ticket.laboratorioId == labId;
-      return sameSpace &&
-          !ticket.mantencionProgramada &&
-          !estadosTicketTerminales.contains(ticket.estado);
-    }).toList();
-    final hasActiveFailure = openTickets.any((ticket) => ticket.tipo == 'FALLA');
-    final indicatorColor = hasActiveFailure ? palette.destructive : palette.mutedForeground;
-
-    return Card(
-      color: palette.card,
-      elevation: 0,
-      margin: const EdgeInsets.only(bottom: 8),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => _navigateToLab(labId, piso.tipo),
-        borderRadius: BorderRadius.circular(24),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      name.isEmpty ? '$label $labId' : name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: palette.foreground,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      '$equipmentCount equipo${equipmentCount == 1 ? '' : 's'}',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: palette.mutedForeground,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (openTickets.isNotEmpty) ...[
-                const SizedBox(width: 8),
-                Semantics(
-                  label: '${openTickets.length} tickets abiertos${hasActiveFailure ? ', incluye fallas' : ''}',
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(width: 7, height: 7, decoration: BoxDecoration(color: indicatorColor, shape: BoxShape.circle)),
-                      const SizedBox(width: 5),
-                      Text('${openTickets.length}', style: Theme.of(context).textTheme.labelMedium?.copyWith(color: indicatorColor, fontWeight: FontWeight.w600)),
-                    ],
+    final technicalStates = lab?.layoutJson.expand((row) => row)
+        .map((slot) => slot.equipo?.estadoTecnico)
+        .whereType<String>()
+        .toList() ?? const <String>[];
+    final isFailure = tickets.any((ticket) =>
+        !ticket.mantencionProgramada &&
+        ticket.tipo == 'FALLA' &&
+        !estadosTicketTerminales.contains(ticket.estado) &&
+        (piso.tipo == 'AULA' ? ticket.aulaId == id : ticket.laboratorioId == id));
+    final openTicketCount = tickets.where((ticket) =>
+        !ticket.mantencionProgramada &&
+        !estadosTicketTerminales.contains(ticket.estado) &&
+        (piso.tipo == 'AULA' ? ticket.aulaId == id : ticket.laboratorioId == id)).length;
+    final hasRepair = technicalStates.contains('EN_REPARACION');
+    final isRepaired = technicalStates.contains('REPARADO');
+    final stateColor = isFailure
+        ? palette.destructive
+        : hasRepair
+            ? const Color(0xFFF59E0B)
+            : isRepaired
+                ? const Color(0xFF22C55E)
+                : const Color(0xFF22C55E);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final fill = isFailure
+        ? palette.destructive.withValues(alpha: .12)
+        : isDark
+            ? palette.card
+            : const Color(0xFFF0FDF4);
+    final shortName = name.isEmpty ? '$label $id' : name;
+    return Semantics(
+      button: true,
+      label: '$shortName${isFailure ? ', con falla activa' : ', operativo'}${openTicketCount > 0 ? ', $openTicketCount tickets abiertos' : ''}',
+      child: Material(
+        color: fill,
+        borderRadius: BorderRadius.circular(22),
+        child: InkWell(
+          onTap: () => _navigateToLab(id, piso.tipo),
+          borderRadius: BorderRadius.circular(22),
+          child: Container(
+            height: 62,
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: stateColor.withValues(alpha: .25)),
+            ),
+            child: Stack(
+              children: [
+                Center(child: Text(
+                  shortName,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: isFailure ? palette.destructive : palette.foreground,
+                    fontWeight: FontWeight.w600,
                   ),
-                ),
+                )),
+                if (openTicketCount > 0)
+                  Positioned(
+                    top: 5,
+                    right: 7,
+                    child: Container(
+                      constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+                      alignment: Alignment.center,
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      decoration: BoxDecoration(color: isFailure ? palette.destructive : palette.mutedForeground, shape: BoxShape.circle),
+                      child: Text('$openTicketCount', style: TextStyle(fontSize: 9, color: palette.primaryForeground, fontWeight: FontWeight.w700)),
+                    ),
+                  ),
               ],
-              const SizedBox(width: 6),
-              Icon(Icons.chevron_right, color: palette.mutedForeground, size: 20),
-            ],
+            ),
           ),
         ),
       ),
