@@ -9,19 +9,20 @@ test("normaliza layout y deriva fila/posición desde base uno", () => {
   assert.equal(derivarUbicacionEquipo(layout, 99), null);
 });
 
-test("solo FALLA usa tono peligro y estado de marca consistente", () => {
+test("el tipo de ticket no altera el tono neutro de la marca", () => {
   assert.equal(tonoTicketMiniPlano("SOLICITUD"), "primario");
-  assert.equal(tonoTicketMiniPlano("FALLA"), "peligro");
+  assert.equal(tonoTicketMiniPlano("FALLA"), "primario");
   assert.equal(estadoCeldaMiniPlano({ marked: true, marcaPrimaria: true }), "informacion");
-  assert.equal(estadoCeldaMiniPlano({ marked: true }), "falla");
+  assert.equal(estadoCeldaMiniPlano({ marked: true }), "informacion");
 });
 
-test("resaltado de ticket reserva rojo para equipos afectados por FALLA", () => {
-  assert.equal(estadoTicketCeldaMiniPlano("FALLA", true), "falla");
+test("marcas de tickets de cualquier tipo usan el azul neutro", () => {
+  assert.equal(estadoTicketCeldaMiniPlano("FALLA", true), "informacion");
   const falla = clasesEstadoCeldaMiniPlano(estadoTicketCeldaMiniPlano("FALLA", true));
-  assert.match(falla, /red-50/);
-  assert.match(falla, /red-300/);
-  assert.match(falla, /red-700/);
+  assert.match(falla, /blue-50/);
+  assert.match(falla, /blue-300/);
+  assert.match(falla, /blue-700/);
+  assert.doesNotMatch(falla, /red-/);
   assert.equal(estadoTicketCeldaMiniPlano("SOLICITUD", true), "informacion");
   const solicitud = clasesEstadoCeldaMiniPlano(estadoTicketCeldaMiniPlano("SOLICITUD", true));
   assert.match(solicitud, /blue-50/);
@@ -46,7 +47,7 @@ test("calcula tamaños mini, medio y grande y navega el helper de tipo sin alter
   assert.ok(twelveColumnsSize >= 30);
   assert.ok(twelveColumnsSize * 12 + 11 * 4 + 16 <= 480);
   assert.ok(calcularTamanoCeldaMiniPlano("grande", 4) >= 60);
-  assert.equal(tonoTicketMiniPlano("falla"), "peligro");
+  assert.equal(tonoTicketMiniPlano("falla"), "primario");
   assert.deepEqual(alternarSeleccion([1], 2), [1, 2]);
   assert.deepEqual(alternarSeleccion([1, 2], 1), [2]);
 });

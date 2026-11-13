@@ -112,7 +112,7 @@ export function estadoCeldaMiniPlano(estado: {
   marcaPrimaria?: boolean;
   activo?: boolean;
 }): EstadoCeldaMiniPlano {
-  if (estado.marked) return estado.marcaPrimaria ? "informacion" : "falla";
+  if (estado.marked) return "informacion";
   if (estado.selected) return "seleccionado";
   if (estado.activo) return "activo";
   return "neutral";
@@ -122,9 +122,8 @@ export function clasesEstadoCeldaMiniPlano(estado: EstadoCeldaMiniPlano): string
   switch (estado) {
     case "seleccionado":
     case "informacion":
-      return "!border-blue-300 !bg-blue-50 !text-blue-700";
     case "falla":
-      return "!border-red-300 !bg-red-50 !text-red-700";
+      return "!border-blue-300 !bg-blue-50 !text-blue-700";
     case "activo":
       return "!border-green-300 !bg-green-50 !text-green-700";
     default:
@@ -137,12 +136,13 @@ export function equipoActivoMiniPlano(equipo: MiniPlanoEquipo | null | undefined
 }
 
 export function tonoTicketMiniPlano(tipo: string | null | undefined): TonoMiniPlano {
-  return tipo?.toUpperCase() === "FALLA" ? "peligro" : "primario";
+  void tipo;
+  return "primario";
 }
 
-/** A ticket's type is the only source of danger red in ticket location maps. */
+/** Retained for callers: ticket type never changes a marked cell's color. */
 export function estadoTicketCeldaMiniPlano(tipo: string | null | undefined, afectado: boolean, seleccionado = false): EstadoCeldaMiniPlano {
-  if (afectado) return tonoTicketMiniPlano(tipo) === "peligro" ? "falla" : "informacion";
+  if (afectado) return "informacion";
   return seleccionado ? "seleccionado" : "neutral";
 }
 
@@ -159,7 +159,6 @@ export function leyendaMiniPlano(tamano: "mini" | "medio" | "grande") {
     { tipo: "pasillo", etiqueta: "Pasillo (casilla tenue)" },
     { tipo: "vacio", etiqueta: "Vacío" },
     { tipo: "seleccion", etiqueta: "Selección / información" },
-    { tipo: "falla", etiqueta: "Falla" },
   ] as const;
 }
 

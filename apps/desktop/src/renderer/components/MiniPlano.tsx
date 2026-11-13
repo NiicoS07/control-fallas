@@ -4,8 +4,8 @@ import {
   alternarSeleccion,
   calcularTamanoCeldaMiniPlano,
   clasesEstadoCeldaMiniPlano,
+  equipoActivoMiniPlano,
   estadoCeldaMiniPlano,
-  estadoTicketCeldaMiniPlano,
   leyendaMiniPlano,
   parsearLayoutMiniPlano,
   type MiniPlanoSlot,
@@ -93,9 +93,7 @@ export default function MiniPlano({
   onSeleccionar,
   tamano = "medio",
   marcaEstatica = false,
-  tonoResaltado = "primario",
   onEquipoClick,
-  ticketTipo,
   bloqueado = false,
   incluirTodos = false,
   mostrarEstadoTecnico = false,
@@ -108,8 +106,17 @@ export default function MiniPlano({
   const cellSize = calcularTamanoCeldaMiniPlano(tamano, columns);
   const [marcaActiva, setMarcaActiva] = useState(true);
   const buttons = useRef(new Map<string, HTMLButtonElement>());
+  const markedIds = modo === "marcar" ? (equipoMarcado ? [equipoMarcado] : []) : equiposResaltados;
+  const markedKey = markedIds.join(",");
 
-  useEffect(() => setMarcaActiva(true), [modo, equipoMarcado]);
+  useEffect(() => {
+    setMarcaActiva(true);
+    const firstId = markedIds[0];
+    if (!firstId) return;
+    const location = grid.flatMap((row, y) => row.map((slot, x) => ({ slot, y, x })))
+      .find(({ slot }) => slot.equipoId === firstId);
+    if (location) buttons.current.get(`${location.y}-${location.x}`)?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" });
+  }, [modo, equipoMarcado, markedKey, grid]);
 
   const locatedIds = new Set(grid.flat().flatMap((slot) => (slot.equipoId ? [slot.equipoId] : [])));
   const unplaced = (laboratorio.equipos || []).filter((item) => !locatedIds.has(item.id));
@@ -198,15 +205,14 @@ export default function MiniPlano({
             const unavailable = (modo === "uno" || modo === "varios")
               && slot.equipo?.estadoOperativo === "DADO_BAJA";
             const disabled = bloqueado || unavailable;
-            const primary = tonoResaltado === "primario";
             const cellState = modo === "ver"
-              ? estadoTicketCeldaMiniPlano(ticketTipo, marked, selected)
-              : estadoCeldaMiniPlano({ selected, marked, marcaPrimaria: primary });
-            const isPulsing = marked && modo === "marcar" && !marcaEstatica;
+              ? estadoCeldaMiniPlano({ selected, activo: equipoActivoMiniPlano(slot.equipo) })
+              : estadoCeldaMiniPlano({ selected });
+            const isPulsing = marked && !marcaEstatica;
             const title = `${label} · Fila ${y + 1}, posición ${x + 1}`;
             const iconSize = tamano === "mini" ? 14 : tamano === "grande" ? 24 : 20;
-            const pulseClass = isPulsing
-              ? primary ? "miniplano-pulse-primary" : "miniplano-pulse-danger"
+            const markClass = marked
+              ? isPulsing ? "miniplano-pulse" : "miniplano-mark-static"
               : "";
 
             return (
@@ -225,7 +231,7 @@ export default function MiniPlano({
                 onFocus={isPulsing ? () => setMarcaActiva(false) : undefined}
                 onKeyDown={(event) => focusArrowTarget(event, y, x)}
                 disabled={disabled}
-                className={`relative flex aspect-square min-w-0 items-center justify-center rounded-lg border text-gray-500 transition-colors duration-150 hover:border-gray-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 ${clasesEstadoCeldaMiniPlano(cellState)} ${pulseClass}`}
+                className={`relative flex aspect-square min-w-0 items-center justify-center rounded-lg border text-gray-500 transition-colors duration-150 hover:border-gray-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 ${clasesEstadoCeldaMiniPlano(cellState)} ${markClass}`}
               >
                 <Monitor
                   aria-hidden="true"
@@ -270,7 +276,6 @@ export default function MiniPlano({
           <summary className="w-fit cursor-pointer select-none">¿Qué significan las casillas?</summary>
           <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1.5">
             {leyendaMiniPlano(tamano)
-              .filter((item) => !(modo === "varios" && item.tipo === "falla"))
               .map((item) => (
               <li key={item.tipo} className="inline-flex items-center gap-1.5">
                 {item.tipo === "equipo" && <Monitor aria-hidden="true" className="h-3.5 w-3.5" />}
@@ -279,7 +284,6 @@ export default function MiniPlano({
                 {item.tipo === "pasillo" && <span aria-hidden="true" className="h-3 w-3 rounded bg-gray-200/50" />}
                 {item.tipo === "vacio" && <span aria-hidden="true" className="h-3 w-3 rounded border border-dashed border-gray-400" />}
                 {item.tipo === "seleccion" && <span aria-hidden="true" className="h-3 w-3 rounded border border-blue-300 bg-blue-50" />}
-                {item.tipo === "falla" && <span aria-hidden="true" className="h-3 w-3 rounded border border-red-300 bg-red-50" />}
                 <span>{item.etiqueta}</span>
               </li>
             ))}
@@ -288,16 +292,15 @@ export default function MiniPlano({
       )}
 
       <style>{`
-        @keyframes miniplano-primary {
-          50% { outline: 3px solid rgb(59 130 246 / 20%); outline-offset: 2px; }
+        @keyframes miniplano-mark {
+          0%, 100% { box-shadow: 0 0 0 1.5px rgb(59 130 246 / 0%); }
+          50% { box-shadow: 0 0 0 1.5px rgb(59 130 246 / 45%); }
         }
-        @keyframes miniplano-danger {
-          50% { outline: 3px solid rgb(239 68 68 / 20%); outline-offset: 2px; }
-        }
-        .miniplano-pulse-primary { animation: miniplano-primary 900ms ease-in-out infinite; }
-        .miniplano-pulse-danger { animation: miniplano-danger 900ms ease-in-out infinite; }
+        .miniplano-pulse { animation: miniplano-mark 1.1s ease-in-out 2; }
+        .miniplano-mark-static { box-shadow: 0 0 0 1.5px rgb(59 130 246 / 60%); }
+        @keyframes miniplano-reduced { 0%, 99% { box-shadow: 0 0 0 1.5px rgb(59 130 246 / 40%); } 100% { box-shadow: 0 0 0 1.5px rgb(59 130 246 / 0%); } }
         @media (prefers-reduced-motion: reduce) {
-          .miniplano-pulse-primary, .miniplano-pulse-danger { animation: none; }
+          .miniplano-pulse { animation: miniplano-reduced 3s linear forwards; }
         }
       `}</style>
     </section>
