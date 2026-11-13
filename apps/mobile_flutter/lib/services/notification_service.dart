@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
 import '../screens/ticket_chat_screen.dart';
 import '../screens/ticket_detail_screen.dart';
+import '../screens/home_screen.dart';
 import '../models/ticket_model.dart';
 import '../theme/app_theme.dart';
 import 'api_service.dart';
@@ -253,6 +254,7 @@ class NotificationService {
       }
 
       final ticketObj = Ticket.fromJson(ticket);
+      HomeScreen.prepareTicketNavigation(ticketObj);
 
       // Determinar si el ticket está asignado al usuario actual
       final currentUser = await api.getCurrentUser();

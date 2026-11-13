@@ -13,6 +13,8 @@ import '../../utils/estado_presentacion.dart';
 import '../ticket_detail_screen.dart';
 import '../../widgets/animated_widgets.dart';
 import '../../widgets/tipo_reporte_badge.dart';
+import '../../widgets/animated_segmented_switch.dart';
+import '../../utils/ticket_novelty_store.dart';
 
 enum TicketViewMode { cards, list }
 
@@ -26,17 +28,18 @@ enum TicketListMode {
 
 class TicketsListTab extends StatefulWidget {
   final TicketListMode mode;
+  final TicketNoveltyStore? novelties;
 
-  const TicketsListTab({Key? key, required this.mode}) : super(key: key);
+  const TicketsListTab({Key? key, required this.mode, this.novelties}) : super(key: key);
 
   // Constructor helper para mantener compatibilidad
-  const TicketsListTab.available({Key? key})
+  const TicketsListTab.available({Key? key, this.novelties})
     : mode = TicketListMode.available,
       super(key: key);
-  const TicketsListTab.myTickets({Key? key})
+  const TicketsListTab.myTickets({Key? key, this.novelties})
     : mode = TicketListMode.myTickets,
       super(key: key);
-  const TicketsListTab.others({Key? key})
+  const TicketsListTab.others({Key? key, this.novelties})
     : mode = TicketListMode.othersTickets,
       super(key: key);
 
@@ -49,8 +52,27 @@ class TicketsListTabState extends State<TicketsListTab> {
   String? _selectedEstado;
   _TipoTicketFiltro _tipoTicketFiltro = _TipoTicketFiltro.fallas;
   final TextEditingController _searchController = TextEditingController();
+  final ScrollController _listScrollController = ScrollController();
+  int _lastRealtimeSequence = 0;
+  final Map<String, double> _highlightedIds = {};
   String _searchQuery = '';
   late bool _filtersLoaded;
+
+  bool isViewingSegment(String key) => _segmentKey(_tipoTicketFiltro) == key;
+
+  void selectTicket(Ticket ticket) {
+    final segment = _ticketSegment(ticket);
+    if (segment == null) return;
+    widget.novelties?.clear(widget.mode.index, _segmentKey(segment));
+    if (!mounted) return;
+    setState(() {
+      _tipoTicketFiltro = segment;
+      _highlightedIds[ticket.id] = 1;
+    });
+    Future<void>.delayed(const Duration(milliseconds: 1200), () {
+      if (mounted) setState(() => _highlightedIds.remove(ticket.id));
+    });
+  }
 
   @override
   void initState() {
@@ -67,6 +89,7 @@ class TicketsListTabState extends State<TicketsListTab> {
   @override
   void dispose() {
     _searchController.dispose();
+    _listScrollController.dispose();
     super.dispose();
   }
 
@@ -283,6 +306,13 @@ class TicketsListTabState extends State<TicketsListTab> {
         // Obtener tickets según el modo
         List<Ticket> allTickets;
         final currentUserId = authProvider.user?.id;
+        if (ticketsProvider.realtimeSequence != _lastRealtimeSequence) {
+          _lastRealtimeSequence = ticketsProvider.realtimeSequence;
+          final added = ticketsProvider.realtimeAddedTickets;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _handleRealtimeTickets(added, currentUserId);
+          });
+        }
 
         switch (widget.mode) {
           case TicketListMode.available:
@@ -429,24 +459,28 @@ class TicketsListTabState extends State<TicketsListTab> {
       };
       return coincide && !estadosTicketTerminales.contains(ticket.estado);
     }).length;
-    final opciones = <ButtonSegment<_TipoTicketFiltro>>[
-      ButtonSegment(
+    final opciones = <AnimatedSegment<_TipoTicketFiltro>>[
+      AnimatedSegment(
         value: _TipoTicketFiltro.fallas,
-        label: Text('Fallas (${abiertos(_TipoTicketFiltro.fallas)})'),
+        label: 'Fallas',
+        semanticsLabel: 'Fallas',
+        count: abiertos(_TipoTicketFiltro.fallas),
+        newCount: widget.novelties?.count(widget.mode.index, 'fallas') ?? 0,
       ),
-      ButtonSegment(
+      AnimatedSegment(
         value: _TipoTicketFiltro.solicitudes,
-        label: Semantics(
-          label: 'Solicitudes, ${abiertos(_TipoTicketFiltro.solicitudes)} abiertas',
-          child: Text('Solic. (${abiertos(_TipoTicketFiltro.solicitudes)})'),
-        ),
+        label: 'Solicitudes',
+        semanticsLabel: 'Solicitudes',
+        count: abiertos(_TipoTicketFiltro.solicitudes),
+        newCount: widget.novelties?.count(widget.mode.index, 'solicitudes') ?? 0,
       ),
       if (disponibles)
-        ButtonSegment(
+        AnimatedSegment(
           value: _TipoTicketFiltro.mantenciones,
-          label: Text(
-            'Mant. (${abiertos(_TipoTicketFiltro.mantenciones)})',
-          ),
+          label: 'Mant.',
+          semanticsLabel: 'Mantenciones',
+          count: abiertos(_TipoTicketFiltro.mantenciones),
+          newCount: widget.novelties?.count(widget.mode.index, 'mantenciones') ?? 0,
         ),
     ];
     if (!opciones.any((option) => option.value == _tipoTicketFiltro)) {
@@ -454,24 +488,16 @@ class TicketsListTabState extends State<TicketsListTab> {
     }
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-      child: SizedBox(
-        width: double.infinity,
-        child: SegmentedButton<_TipoTicketFiltro>(
-          segments: opciones,
-          selected: {_tipoTicketFiltro},
-          showSelectedIcon: false,
-          style: SegmentedButton.styleFrom(
-            foregroundColor: palette.mutedForeground,
-            selectedForegroundColor: palette.primaryForeground,
-            selectedBackgroundColor: palette.primary,
-            textStyle: const TextStyle(fontSize: 12),
-            visualDensity: VisualDensity.compact,
-          ),
-          onSelectionChanged: (selection) => setState(() {
-            _tipoTicketFiltro = selection.first;
+      child: AnimatedSegmentedSwitch<_TipoTicketFiltro>(
+        segments: opciones,
+        selected: _tipoTicketFiltro,
+        onChanged: (selection) {
+          widget.novelties?.clear(widget.mode.index, _segmentKey(selection));
+          setState(() {
+            _tipoTicketFiltro = selection;
             _closedExpanded = false;
-          }),
-        ),
+          });
+        },
       ),
     );
   }
@@ -703,59 +729,60 @@ class TicketsListTabState extends State<TicketsListTab> {
   Widget _buildEmptyState(AppColorPalette palette, TextTheme textTheme) {
     final hasActiveFilters = _selectedEstado != null || _searchQuery.isNotEmpty;
     final emptyLabel = switch (_tipoTicketFiltro) {
-            _TipoTicketFiltro.fallas => 'No hay fallas abiertas',
-            _TipoTicketFiltro.solicitudes => 'No hay solicitudes abiertas',
-            _TipoTicketFiltro.mantenciones => 'No hay mantenciones abiertas',
-          };
-    return Align(
-      alignment: Alignment.topLeft,
+      _TipoTicketFiltro.fallas => 'No hay fallas abiertas',
+      _TipoTicketFiltro.solicitudes => 'No hay solicitudes abiertas',
+      _TipoTicketFiltro.mantenciones => 'No hay mantenciones abiertas',
+    };
+    return Center(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: MediaQuery.sizeOf(context).width - 32,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                children: [
-                  Icon(
-                    hasActiveFilters
-                        ? Icons.filter_alt_off
-                        : Icons.inbox_outlined,
-                    size: 18,
-                    color: palette.mutedForeground,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      hasActiveFilters
-                          ? 'Ningún ticket coincide con los filtros'
-                          : emptyLabel,
-                      style: textTheme.bodyMedium?.copyWith(
-                        color: palette.mutedForeground,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                ],
+        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 72,
+              height: 72,
+              decoration: BoxDecoration(
+                color: palette.secondary,
+                shape: BoxShape.circle,
               ),
-              if (hasActiveFilters)
-                TextButton(
-                  onPressed: () {
-                    setState(() {
-                      _selectedEstado = null;
-                      _searchController.clear();
-                      _searchQuery = '';
-                    });
-                    _saveFilterEstado(null);
-                  },
-                  child: const Text('Limpiar filtros'),
-                ),
-            ],
-          ),
+              child: Icon(
+                hasActiveFilters ? Icons.filter_alt_off : Icons.inbox_outlined,
+                size: 38,
+                color: palette.mutedForeground,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              hasActiveFilters ? 'Ningún ticket coincide con los filtros' : emptyLabel,
+              textAlign: TextAlign.center,
+              style: textTheme.titleMedium?.copyWith(
+                color: palette.foreground,
+                fontSize: 19,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              hasActiveFilters
+                  ? 'Prueba con otros filtros o limpia la búsqueda.'
+                  : 'Cuando llegue un ticket aparecerá aquí.',
+              textAlign: TextAlign.center,
+              style: textTheme.bodyMedium?.copyWith(color: palette.mutedForeground),
+            ),
+            if (hasActiveFilters)
+              TextButton(
+                onPressed: () {
+                  setState(() {
+                    _selectedEstado = null;
+                    _searchController.clear();
+                    _searchQuery = '';
+                  });
+                  _saveFilterEstado(null);
+                },
+                child: const Text('Limpiar filtros'),
+              ),
+          ],
         ),
       ),
     );
@@ -772,7 +799,8 @@ class TicketsListTabState extends State<TicketsListTab> {
     final showClosedGroup = _selectedEstado == null && _searchQuery.isEmpty;
     final showOpenEmpty = showClosedGroup && open.isEmpty;
     return StaggeredListView(
-      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+      controller: _listScrollController,
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 100),
       itemCount: showClosedGroup
           ? open.length + (showOpenEmpty ? 1 : 0) + (closed.isEmpty ? 0 : 1)
           : tickets.length,
@@ -782,7 +810,7 @@ class TicketsListTabState extends State<TicketsListTab> {
           if (index < open.length) {
             return Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: _buildTicketCard(context, open[index], palette, textTheme),
+              child: _highlightTicket(open[index], _buildTicketCard(context, open[index], palette, textTheme), palette),
             );
           }
           if (showOpenEmpty && index == open.length) {
@@ -793,7 +821,7 @@ class TicketsListTabState extends State<TicketsListTab> {
         final ticket = tickets[index];
         return Padding(
           padding: const EdgeInsets.only(bottom: 12),
-          child: _buildTicketCard(context, ticket, palette, textTheme),
+          child: _highlightTicket(ticket, _buildTicketCard(context, ticket, palette, textTheme), palette),
         );
       },
     );
@@ -810,7 +838,8 @@ class TicketsListTabState extends State<TicketsListTab> {
     final showClosedGroup = _selectedEstado == null && _searchQuery.isEmpty;
     final showOpenEmpty = showClosedGroup && open.isEmpty;
     return StaggeredListView(
-      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+      controller: _listScrollController,
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 100),
       itemCount: showClosedGroup
           ? open.length + (showOpenEmpty ? 1 : 0) + (closed.isEmpty ? 0 : 1)
           : tickets.length,
@@ -820,7 +849,7 @@ class TicketsListTabState extends State<TicketsListTab> {
           if (index < open.length) {
             return Padding(
               padding: const EdgeInsets.only(bottom: 4),
-              child: _buildTicketListItem(context, open[index], palette, textTheme),
+              child: _highlightTicket(open[index], _buildTicketListItem(context, open[index], palette, textTheme), palette),
             );
           }
           if (showOpenEmpty && index == open.length) {
@@ -831,7 +860,7 @@ class TicketsListTabState extends State<TicketsListTab> {
         final ticket = tickets[index];
         return Padding(
           padding: const EdgeInsets.only(bottom: 4),
-          child: _buildTicketListItem(context, ticket, palette, textTheme),
+          child: _highlightTicket(ticket, _buildTicketListItem(context, ticket, palette, textTheme), palette),
         );
       },
     );
@@ -843,35 +872,113 @@ class TicketsListTabState extends State<TicketsListTab> {
     AppColorPalette palette,
     TextTheme textTheme,
     bool hasClosed,
-  ) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 12, 4, 12),
-    child: Row(
-      children: [
-        Icon(Icons.inbox_outlined, size: 18, color: palette.mutedForeground),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                switch (_tipoTicketFiltro) {
-                        _TipoTicketFiltro.fallas => 'No hay fallas abiertas',
-                        _TipoTicketFiltro.solicitudes => 'No hay solicitudes abiertas',
-                        _TipoTicketFiltro.mantenciones => 'No hay mantenciones abiertas',
-                      },
-                style: textTheme.bodyMedium?.copyWith(color: palette.mutedForeground),
-              ),
-              if (hasClosed)
-                Text(
-                  'Los tickets cerrados aparecen a continuación.',
-                  style: textTheme.bodySmall?.copyWith(color: palette.mutedForeground),
-                ),
-            ],
-          ),
+  ) => SizedBox(
+    height: hasClosed ? 240 : 360,
+    child: Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(color: palette.secondary, shape: BoxShape.circle),
+              child: Icon(Icons.inbox_outlined, size: 34, color: palette.mutedForeground),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              switch (_tipoTicketFiltro) {
+                _TipoTicketFiltro.fallas => 'No hay fallas abiertas',
+                _TipoTicketFiltro.solicitudes => 'No hay solicitudes abiertas',
+                _TipoTicketFiltro.mantenciones => 'No hay mantenciones abiertas',
+              },
+              textAlign: TextAlign.center,
+              style: textTheme.titleMedium?.copyWith(color: palette.foreground, fontSize: 19, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              hasClosed ? 'Cuando llegue un ticket aparecerá aquí.' : 'Cuando llegue un ticket aparecerá aquí.',
+              textAlign: TextAlign.center,
+              style: textTheme.bodyMedium?.copyWith(color: palette.mutedForeground),
+            ),
+          ],
         ),
-      ],
+      ),
     ),
   );
+
+  String _segmentKey(_TipoTicketFiltro tipo) => switch (tipo) {
+    _TipoTicketFiltro.fallas => 'fallas',
+    _TipoTicketFiltro.solicitudes => 'solicitudes',
+    _TipoTicketFiltro.mantenciones => 'mantenciones',
+  };
+
+  _TipoTicketFiltro? _ticketSegment(Ticket ticket) => switch (ticket.tipo) {
+    'SOLICITUD' => _TipoTicketFiltro.solicitudes,
+    'MANTENCION' => _TipoTicketFiltro.mantenciones,
+    _ => _TipoTicketFiltro.fallas,
+  };
+
+  void _handleRealtimeTickets(List<Ticket> added, String? userId) {
+    final candidates = added.where((ticket) {
+      if (ticket.mantencionProgramada || estadosTicketTerminales.contains(ticket.estado)) return false;
+      return switch (widget.mode) {
+        TicketListMode.available => ticket.estado == 'PENDIENTE' && ticket.asignado == null,
+        TicketListMode.myTickets => ticket.asignado?.id == userId,
+        TicketListMode.othersTickets => ticket.asignado != null && ticket.asignado!.id != userId,
+      };
+    }).toList();
+    if (candidates.isEmpty) return;
+
+    final segments = candidates.map(_ticketSegment).whereType<_TipoTicketFiltro>().toSet();
+    final safeToSwitch = _searchQuery.isEmpty &&
+        _selectedEstado == null &&
+        (!_listScrollController.hasClients ||
+            _listScrollController.offset <= MediaQuery.sizeOf(context).height);
+    setState(() {
+      for (final ticket in candidates) {
+        _highlightedIds[ticket.id] = 1;
+      }
+    });
+    if (segments.length == 1 && safeToSwitch && segments.single != _tipoTicketFiltro) {
+      setState(() {
+        _tipoTicketFiltro = segments.single;
+        _closedExpanded = false;
+      });
+      widget.novelties?.clear(widget.mode.index, _segmentKey(segments.single));
+    }
+    Future<void>.delayed(const Duration(milliseconds: 900), () {
+      if (!mounted) return;
+      setState(() {
+        for (final ticket in candidates) {
+          _highlightedIds[ticket.id] = 0;
+        }
+      });
+      Future<void>.delayed(const Duration(milliseconds: 300), () {
+        if (mounted) {
+          setState(() {
+            for (final ticket in candidates) {
+              _highlightedIds.remove(ticket.id);
+            }
+          });
+        }
+      });
+    });
+  }
+
+  Widget _highlightTicket(Ticket ticket, Widget child, AppColorPalette palette) {
+    if (!_highlightedIds.containsKey(ticket.id)) return child;
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOut,
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.10 * (_highlightedIds[ticket.id] ?? 0)),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: child,
+    );
+  }
 
   Widget _closedSection(
     BuildContext context,
@@ -962,6 +1069,9 @@ class TicketsListTabState extends State<TicketsListTab> {
       child: Material(
         type: MaterialType.transparency,
         child: Card(
+          color: _highlightedIds.containsKey(ticket.id)
+              ? Color.lerp(palette.card, Theme.of(context).colorScheme.primary, 0.10 * (_highlightedIds[ticket.id] ?? 0))
+              : palette.card,
           child: InkWell(
             borderRadius: BorderRadius.circular(16),
             onTap: () {

@@ -5,7 +5,7 @@ import '../services/notification_service.dart';
 import '../services/realtime_service.dart';
 
 class TicketsProvider with ChangeNotifier {
-  final ApiService _apiService = ApiService();
+  final ApiService _apiService;
   final NotificationService _notificationService = NotificationService();
 
   // Cache de tickets
@@ -15,6 +15,11 @@ class TicketsProvider with ChangeNotifier {
   DateTime? _lastFetch;
   int _cacheEpoch = 0;
   int _requestSequence = 0;
+  int _realtimeSequence = 0;
+  List<Ticket> _realtimeAddedTickets = const [];
+
+  int get realtimeSequence => _realtimeSequence;
+  List<Ticket> get realtimeAddedTickets => _realtimeAddedTickets;
 
   // Configuración de cache y polling
   final Duration _cacheDuration = const Duration(minutes: 2);
@@ -30,7 +35,7 @@ class TicketsProvider with ChangeNotifier {
   }
 
   // Constructor para iniciar polling si es necesario
-  TicketsProvider() {
+  TicketsProvider({ApiService? apiService}) : _apiService = apiService ?? ApiService() {
     _setupNotificationListener();
     RealtimeService.instance.registerInvalidator('tickets', (
       queryKeys,
@@ -40,7 +45,7 @@ class TicketsProvider with ChangeNotifier {
           queryKeys.any(
             (key) => key.contains(':tickets:') || key.contains(':ticket:'),
           )) {
-        await loadTickets(forceRefresh: true, silent: true);
+        await loadTickets(forceRefresh: true, silent: true, countRealtimeNew: true);
       }
     });
     RealtimeService.instance.registerCacheClearer('tickets', (isCurrent) async {
@@ -89,6 +94,7 @@ class TicketsProvider with ChangeNotifier {
   Future<void> loadTickets({
     bool forceRefresh = false,
     bool silent = false,
+    bool countRealtimeNew = false,
   }) async {
     final requestEpoch = _cacheEpoch;
     final requestSequence = ++_requestSequence;
@@ -109,6 +115,15 @@ class TicketsProvider with ChangeNotifier {
         return;
       }
       final newTickets = response.map((json) => Ticket.fromJson(json)).toList();
+      if (countRealtimeNew) {
+        final oldIds = _tickets.map((ticket) => ticket.id).toSet();
+        _realtimeAddedTickets = newTickets
+            .where((ticket) => !oldIds.contains(ticket.id))
+            .toList();
+        _realtimeSequence++;
+      } else {
+        _realtimeAddedTickets = const [];
+      }
 
       // Verificar si hubo cambios reales antes de notificar
       if (!_areTicketListsEqual(_tickets, newTickets)) {

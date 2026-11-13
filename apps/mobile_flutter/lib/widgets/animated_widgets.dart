@@ -47,6 +47,7 @@ class StaggeredListView extends StatelessWidget {
   final Duration staggerDelay;
   final ScrollPhysics? physics;
   final EdgeInsets? padding;
+  final ScrollController? controller;
 
   const StaggeredListView({
     Key? key,
@@ -56,6 +57,7 @@ class StaggeredListView extends StatelessWidget {
     this.staggerDelay = const Duration(milliseconds: 50),
     this.physics,
     this.padding,
+    this.controller,
   }) : super(key: key);
 
   @override
@@ -63,6 +65,7 @@ class StaggeredListView extends StatelessWidget {
     return ListView.builder(
       physics: physics,
       padding: padding,
+      controller: controller,
       itemCount: itemCount,
       itemBuilder: (context, index) {
         return AnimatedListItem(

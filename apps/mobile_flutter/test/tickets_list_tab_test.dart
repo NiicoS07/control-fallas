@@ -7,6 +7,7 @@ import 'package:mobile_flutter/models/user_model.dart' as auth_model;
 import 'package:mobile_flutter/providers/auth_provider.dart';
 import 'package:mobile_flutter/providers/tickets_provider.dart';
 import 'package:mobile_flutter/screens/tabs/tickets_list_tab.dart';
+import 'package:mobile_flutter/screens/home_screen.dart';
 import 'package:mobile_flutter/screens/mantenciones_programadas_screen.dart';
 import 'package:mobile_flutter/services/api_service.dart';
 import 'package:mobile_flutter/theme/app_theme.dart';
@@ -44,6 +45,20 @@ class _Tickets extends TicketsProvider {
   bool get hasCache => true;
   @override
   String? get error => null;
+  int sequence = 0;
+  List<Ticket> added = const [];
+  @override
+  int get realtimeSequence => sequence;
+  @override
+  List<Ticket> get realtimeAddedTickets => added;
+  void emitRealtime(List<Ticket> tickets) {
+    data.addAll(tickets);
+    added = tickets;
+    sequence++;
+    notifyListeners();
+  }
+  @override
+  Future<void> loadTickets({bool forceRefresh = false, bool silent = false, bool countRealtimeNew = false}) async {}
   @override
   Future<void> refreshTickets() async {}
 }
@@ -91,7 +106,7 @@ void main() {
   testWidgets('empty states name the selected type and active filters', (tester) async {
     await _pumpTab(tester, []);
 
-    await tester.tap(find.text('Solic. (0)'));
+    await tester.tap(find.text('Solicitudes'));
     await tester.pumpAndSettle();
     expect(find.text('No hay solicitudes abiertas'), findsOneWidget);
 
@@ -199,6 +214,34 @@ void main() {
     expect(find.text('Mantenciones programadas'), findsOneWidget);
   });
 
+  testWidgets('Home exposes the extended scheduled-maintenance shortcut on My Tickets', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<TicketsProvider>(create: (_) => _Tickets([
+          _ticket(id: 'plan', tipo: 'FALLA', estado: 'EN_REVISION', programada: true),
+        ])),
+        ChangeNotifierProvider<AuthProvider>(create: (_) => _Auth(auth_model.User(
+          id: _userId, email: '', nombre: 'Soporte', apellido: '', rol: 'SOPORTE_TECNICO',
+        ))),
+      ],
+      child: MaterialApp(theme: AppTheme.lightTheme, home: const HomeScreen()),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mis Tickets'));
+    await tester.pumpAndSettle();
+    expect(find.byType(FloatingActionButton), findsOneWidget);
+    expect(find.text('Mantenciones'), findsOneWidget);
+    expect(find.text('1'), findsWidgets);
+
+    HomeScreen.prepareTicketNavigation(
+      _ticket(id: 'push', tipo: 'SOLICITUD', estado: 'PENDIENTE'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Solicitudes, 0 abiertas, seleccionado'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 1250));
+  });
+
   testWidgets('Mant. segment filters ticket type MANTENCION, not the scheduled flag', (tester) async {
     await _pumpTab(tester, [
       _ticket(id: 'tipo', tipo: 'MANTENCION', estado: 'PENDIENTE'),
@@ -208,10 +251,49 @@ void main() {
     expect(find.text('Ticket programada'), findsNothing);
     expect(find.text('No hay fallas abiertas'), findsOneWidget);
 
-    await tester.tap(find.text('Mant. (1)'));
+    await tester.tap(find.text('Mant.'));
     await tester.pumpAndSettle();
     expect(find.text('Ticket tipo'), findsOneWidget);
     expect(find.text('Ticket programada'), findsNothing);
+  });
+
+  testWidgets('a single realtime type auto-selects its segment and highlights the new card', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final tickets = _Tickets([_ticket(id: 'falla', tipo: 'FALLA', estado: 'PENDIENTE')]);
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<TicketsProvider>.value(value: tickets),
+        ChangeNotifierProvider<AuthProvider>(create: (_) => _Auth(auth_model.User(id: _userId, email: '', nombre: 'Soporte', apellido: '', rol: 'SOPORTE_TECNICO'))),
+      ],
+      child: MaterialApp(theme: AppTheme.lightTheme, home: const Scaffold(body: TicketsListTab.myTickets())),
+    ));
+    await tester.pumpAndSettle();
+    tickets.emitRealtime([_ticket(id: 'solicitud-nueva', tipo: 'SOLICITUD', estado: 'PENDIENTE')]);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.bySemanticsLabel('Solicitudes, 1 abiertas, seleccionado'), findsOneWidget);
+    expect(find.text('Ticket solicitud-nueva'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 1600));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('search prevents realtime from taking over the selected segment', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final tickets = _Tickets([_ticket(id: 'falla', tipo: 'FALLA', estado: 'PENDIENTE')]);
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<TicketsProvider>.value(value: tickets),
+        ChangeNotifierProvider<AuthProvider>(create: (_) => _Auth(auth_model.User(id: _userId, email: '', nombre: 'Soporte', apellido: '', rol: 'SOPORTE_TECNICO'))),
+      ],
+      child: MaterialApp(theme: AppTheme.lightTheme, home: const Scaffold(body: TicketsListTab.myTickets())),
+    ));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'algo');
+    tickets.emitRealtime([_ticket(id: 'solicitud-nueva', tipo: 'SOLICITUD', estado: 'PENDIENTE')]);
+    await tester.pump();
+    expect(find.bySemanticsLabel('Fallas, 1 abiertas, seleccionado'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 1600));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('list and filters fit a 320 dp dark screen', (tester) async {
@@ -241,7 +323,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(find.text('Fallas (0)'), findsOneWidget);
-    expect(find.text('Solic. (0)'), findsOneWidget);
+    expect(find.text('Fallas'), findsOneWidget);
+    expect(find.text('Solicitudes'), findsOneWidget);
   });
 }
