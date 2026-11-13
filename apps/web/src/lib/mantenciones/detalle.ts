@@ -5,6 +5,15 @@ export interface RegistroMantencionRelacionado {
   fechaRealizacion: Date | string;
 }
 
+/** Limita el resaltado de una mantención a los equipos que realmente ocupan un puesto del plano. */
+export function idsEquiposEnPlanoMantencion(
+  equipoIds: ReadonlyArray<number>,
+  equiposEnPlano: ReadonlyArray<{ equipoId?: number | null; id?: number | null }>,
+): number[] {
+  const enPlano = new Set(equiposEnPlano.map((puesto) => puesto.equipoId ?? puesto.id).filter((id): id is number => Number.isInteger(id) && Number(id) > 0));
+  return [...new Set(equipoIds.filter((id) => Number.isInteger(id) && id > 0 && enPlano.has(id)))];
+}
+
 /** Toda una sala destaca sus equipos presentes; un registro por equipo destaca solo ese equipo. */
 export function idsEquiposResaltados(
   equipoId: number | null | undefined,

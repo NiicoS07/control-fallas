@@ -191,6 +191,7 @@ function SolicitudEquipoItem({
 
   return (
     <li
+      id={`mantencion-equipo-${item.equipoId}`}
       className={`rounded-lg border-l-4 border border-gray-200 dark:border-zinc-700 p-3 ${
         resultado ? BARRA_RESULTADO[resultado] : BARRA_RESULTADO.PENDIENTE
       }`}

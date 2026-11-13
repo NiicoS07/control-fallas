@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   idsEquiposResaltados,
+  idsEquiposEnPlanoMantencion,
   seleccionarMantencionesRelacionadas,
 } from "../src/lib/mantenciones/detalle";
 
@@ -10,6 +11,13 @@ describe("detalle de mantenciones", () => {
     const equipos = [{ id: 4 }, { id: 5 }, { id: 6 }, { id: 5 }];
     assert.deepEqual(idsEquiposResaltados(null, equipos), [4, 5, 6]);
     assert.deepEqual(idsEquiposResaltados(5, equipos), [5]);
+  });
+
+  it("mapea los equipos de una mantención a los puestos que existen en el plano", () => {
+    assert.deepEqual(
+      idsEquiposEnPlanoMantencion([8, 3, 8, 99, 0], [{ equipoId: 3 }, { equipoId: 8 }, { equipoId: null }]),
+      [8, 3],
+    );
   });
 
   it("elige hasta cinco mantenciones del mismo equipo o sala y excluye la actual", () => {

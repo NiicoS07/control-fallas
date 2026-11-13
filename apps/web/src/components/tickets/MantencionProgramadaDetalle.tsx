@@ -6,6 +6,7 @@ import { useSession } from "next-auth/react";
 import { apiJson } from "@/lib/api/client";
 import { publicarTicketMutado } from "@/lib/realtime/ticket-events";
 import SolicitudEquipos from "./SolicitudEquipos";
+import MantencionProgramadaPlano from "./MantencionProgramadaPlano";
 import ChatTicket from "./ChatTicket";
 import type { TicketDetalle } from "./ticket-detalle-types";
 
@@ -181,6 +182,7 @@ export default function MantencionProgramadaDetalle({
           </div>
         )}
       </header>
+      <MantencionProgramadaPlano ticket={ticket} />
       <SolicitudEquipos
         ticketId={ticket.id}
         items={items}
