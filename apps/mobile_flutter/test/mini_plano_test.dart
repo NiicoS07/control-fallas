@@ -4,6 +4,8 @@ import 'package:mobile_flutter/models/laboratorio_model.dart';
 import 'package:mobile_flutter/theme/app_theme.dart';
 import 'package:mobile_flutter/utils/mini_plano_helpers.dart';
 import 'package:mobile_flutter/widgets/mini_plano.dart';
+import 'package:mobile_flutter/widgets/map_skeleton.dart';
+import 'dart:async';
 
 void main() {
   final layout = parseLayoutJson([
@@ -91,5 +93,37 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('mini plano muestra skeleton mientras carga y luego el plano', (tester) async {
+    final completer = Completer<List<List<Slot>>>();
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.lightTheme,
+      home: Scaffold(
+        body: MiniPlanoUbicacionEquipo(
+          espacioId: 1,
+          equipoId: 12,
+          cargarLayout: () => completer.future,
+        ),
+      ),
+    ));
+    expect(find.byType(MapSkeleton), findsOneWidget);
+    completer.complete(layout);
+    await tester.pump();
+    expect(find.byType(MapSkeleton), findsNothing);
+    expect(find.text('Fila 1, posición 1'), findsOneWidget);
+  });
+
+  testWidgets('map skeleton deja su pulso estático con animaciones reducidas', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.lightTheme,
+      home: MediaQuery(
+        data: const MediaQueryData(disableAnimations: true),
+        child: const Scaffold(body: MapSkeleton()),
+      ),
+    ));
+    final firstOpacity = tester.widget<Opacity>(find.byType(Opacity)).opacity;
+    await tester.pump(const Duration(seconds: 2));
+    expect(tester.widget<Opacity>(find.byType(Opacity)).opacity, firstOpacity);
   });
 }

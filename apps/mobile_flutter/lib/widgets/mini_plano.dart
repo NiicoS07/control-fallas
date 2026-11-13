@@ -5,6 +5,7 @@ import '../theme/app_theme.dart';
 import '../utils/mini_plano_helpers.dart';
 import '../services/api_service.dart';
 import '../screens/lab_map_screen.dart';
+import 'map_skeleton.dart';
 
 enum MiniPlanoModo { ver, marcar, uno, varios }
 
@@ -250,11 +251,13 @@ class MiniPlanoUbicacionEquipo extends StatefulWidget {
   final int espacioId;
   final bool esAula;
   final int equipoId;
+  final Future<List<List<Slot>>> Function()? cargarLayout;
   const MiniPlanoUbicacionEquipo({
     super.key,
     required this.espacioId,
     required this.equipoId,
     this.esAula = false,
+    this.cargarLayout,
   });
 
   @override
@@ -274,13 +277,12 @@ class _MiniPlanoUbicacionEquipoState extends State<MiniPlanoUbicacionEquipo> {
 
   Future<void> _cargar() async {
     try {
-      final api = ApiService();
-      final json = widget.esAula
-          ? await api.getAulaById(widget.espacioId)
-          : await api.getLaboratorioById(widget.espacioId);
+      final layout = widget.cargarLayout == null
+          ? await _cargarDesdeApi()
+          : await widget.cargarLayout!();
       if (!mounted) return;
       setState(() {
-        _layout = parseLayoutJson(json['layoutJson']);
+        _layout = layout;
         _cargando = false;
       });
     } catch (_) {
@@ -288,13 +290,25 @@ class _MiniPlanoUbicacionEquipoState extends State<MiniPlanoUbicacionEquipo> {
     }
   }
 
+  Future<List<List<Slot>>> _cargarDesdeApi() async {
+    final api = ApiService();
+    final json = widget.esAula
+        ? await api.getAulaById(widget.espacioId)
+        : await api.getLaboratorioById(widget.espacioId);
+    return parseLayoutJson(json['layoutJson']);
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
     if (_cargando) {
       return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 12),
-        child: LinearProgressIndicator(),
+        padding: EdgeInsets.symmetric(vertical: 8),
+        child: MapSkeleton(
+          filas: 2,
+          columnas: 6,
+          densidad: 0.55,
+        ),
       );
     }
     if (_layout.isEmpty) {

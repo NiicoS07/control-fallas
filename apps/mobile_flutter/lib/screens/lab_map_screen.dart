@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_spinkit/flutter_spinkit.dart';
 import '../services/api_service.dart';
 import '../models/laboratorio_model.dart';
 import '../models/equipment_model.dart';
@@ -8,6 +7,7 @@ import '../theme/app_theme.dart';
 import '../utils/estado_helpers.dart';
 import '../utils/icon_mapper.dart';
 import '../widgets/lab_map_view.dart';
+import '../widgets/map_skeleton.dart';
 import 'equipment_detail_screen.dart';
 import 'ticket_detail_screen.dart';
 
@@ -128,8 +128,14 @@ class _LabMapScreenState extends State<LabMapScreen> {
         ],
       ),
       body: _isLoading
-          ? Center(
-              child: SpinKitFadingCircle(color: palette.primary, size: 50.0),
+          ? SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              child: const MapSkeleton(
+                filas: 5,
+                columnas: 9,
+                mostrarCabecera: true,
+                mostrarListaTickets: true,
+              ),
             )
           : _error != null
           ? Center(

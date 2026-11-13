@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:flutter_spinkit/flutter_spinkit.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../services/api_service.dart';
@@ -8,6 +7,7 @@ import '../../services/realtime_service.dart';
 import '../../models/laboratorio_model.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/animated_widgets.dart';
+import '../../widgets/map_skeleton.dart';
 import '../lab_map_screen.dart';
 
 class MapTab extends StatefulWidget {
@@ -295,18 +295,10 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
     final textTheme = Theme.of(context).textTheme;
 
     if (_isLoading) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SpinKitFadingCube(color: palette.primary, size: 50.0),
-            SizedBox(height: 20),
-            Text(
-              'Cargando mapa de laboratorios...',
-              style: TextStyle(color: palette.mutedForeground, fontSize: 14),
-            ),
-          ],
-        ),
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(8),
+        children: const [MapSkeleton(mostrarPisos: true, filas: 3, columnas: 6)],
       );
     }
 
