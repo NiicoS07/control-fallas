@@ -217,7 +217,7 @@ export default function MiniPlano({
         ? seleccion.includes(id)
         : modo === "uno"
           ? seleccion[0] === id
-          : modo === "ver" && equiposResaltados.includes(id));
+          : false);
       const marked = (modo === "marcar" && marcaActiva && equipoMarcado === id) || (modo === "ver" && equiposResaltados.includes(id));
       return (
         <div key={`${y}-${x}`} ref={(element) => {
@@ -315,18 +315,6 @@ export default function MiniPlano({
           </ul>
         </details>
       )}
-      <style jsx global>{`
-        @keyframes miniplano-pulse {
-          0%, 100% { outline: 1.5px solid rgb(59 130 246 / 15%); outline-offset: 1px; }
-          50% { outline: 1.5px solid rgb(59 130 246 / 45%); outline-offset: 1px; }
-        }
-        .miniplano-pulse { animation: miniplano-pulse 1.1s ease-in-out 2 both; }
-        .miniplano-ring, .miniplano-ring-permanent { outline: 1.5px solid rgb(59 130 246 / 60%); outline-offset: 1px; }
-        .miniplano-ring-permanent { outline-color: rgb(59 130 246 / 60%); }
-        @media (prefers-reduced-motion: reduce) {
-          .miniplano-pulse { animation: none; outline-color: rgb(59 130 246 / 40%); }
-        }
-      `}</style>
     </section>
   );
 }

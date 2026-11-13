@@ -2,6 +2,64 @@
 @tailwind components;
 @tailwind utilities;
 
+@keyframes miniplano-pulse {
+  0%, 100% {
+    outline: 2px solid rgb(59 130 246 / 40%);
+    outline-offset: 1px;
+    box-shadow: 0 0 0 4px rgb(59 130 246 / 0%);
+  }
+  50% {
+    outline: 2px solid rgb(59 130 246 / 85%);
+    outline-offset: 1px;
+    box-shadow: 0 0 0 4px rgb(59 130 246 / 18%);
+  }
+}
+
+@keyframes miniplano-pulse-dark {
+  0%, 100% {
+    outline: 2px solid rgb(96 165 250 / 40%);
+    outline-offset: 1px;
+    box-shadow: 0 0 0 4px rgb(96 165 250 / 0%);
+  }
+  50% {
+    outline: 2px solid rgb(96 165 250 / 90%);
+    outline-offset: 1px;
+    box-shadow: 0 0 0 4px rgb(96 165 250 / 20%);
+  }
+}
+
+.miniplano-ring,
+.miniplano-ring-permanent {
+  outline: 2px solid rgb(59 130 246 / 55%);
+  outline-offset: 1px;
+}
+
+.miniplano-pulse {
+  animation: miniplano-pulse 1.1s ease-in-out 2 both;
+}
+
+.dark .miniplano-ring,
+.dark .miniplano-ring-permanent {
+  outline-color: rgb(96 165 250 / 65%);
+}
+
+.dark .miniplano-pulse {
+  animation-name: miniplano-pulse-dark;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .miniplano-pulse {
+    animation: none;
+    outline: 2px solid rgb(59 130 246 / 40%);
+    outline-offset: 1px;
+    box-shadow: none;
+  }
+
+  .dark .miniplano-pulse {
+    outline-color: rgb(96 165 250 / 45%);
+  }
+}
+
 /* Control de Fallas — tokens de marca (public/brand/README.md). Dark mode usa
    la clase .dark, no [data-theme]. */
 :root {

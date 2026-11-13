@@ -153,6 +153,45 @@ export function duracionMarcaReducida(prefersReducedMotion: boolean): number {
   return prefersReducedMotion ? 3_000 : 2_200;
 }
 
+export function duracionMarcaActiva(prefersReducedMotion: boolean): number {
+  return prefersReducedMotion ? 3_000 : 6_000;
+}
+
+export interface EstadoMarcaLlegada {
+  ids: number[];
+  activa: boolean;
+  pulsando: boolean;
+}
+
+export type EventoMarcaLlegada =
+  | { tipo: "entrada"; ids: number[] }
+  | { tipo: "celda-lista" }
+  | { tipo: "pulso-finalizado" }
+  | { tipo: "hover" }
+  | { tipo: "escape" | "click" | "timeout" | "limpiar" };
+
+/** Flujo puro de la marca llegada: se activa solo al renderizar el objetivo. */
+export function transicionarMarcaLlegada(
+  estado: EstadoMarcaLlegada,
+  evento: EventoMarcaLlegada,
+): EstadoMarcaLlegada {
+  switch (evento.tipo) {
+    case "entrada":
+      return { ids: [...new Set(evento.ids)], activa: false, pulsando: false };
+    case "celda-lista":
+      return estado.ids.length ? { ...estado, activa: true, pulsando: true } : estado;
+    case "pulso-finalizado":
+      return estado.activa ? { ...estado, pulsando: false } : estado;
+    case "hover":
+      return estado;
+    case "escape":
+    case "click":
+    case "timeout":
+    case "limpiar":
+      return { ids: [], activa: false, pulsando: false };
+  }
+}
+
 export function leyendaMiniPlano(tamano: "mini" | "medio" | "grande") {
   if (tamano === "mini") return [];
   return [

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { agruparMarcasPorFila, alternarSeleccion, calcularTamanoCeldaMiniPlano, clasesEstadoCeldaMiniPlano, consumirMarcasEntrada, debeSerAlcanceCompleto, derivarUbicacionEquipo, duracionMarcaReducida, equipoActivoMiniPlano, estadoCeldaMiniPlano, etiquetaCortaEquipo, idsEquiposAfectadosTicket, invertirSeleccion, leyendaMiniPlano, parseEquipoQueryParam, parseMarcaQueryParam, parsearLayoutMiniPlano, resolverEstadoUbicacionEquipo, seleccionarTodos, tonoTicketMiniPlano, validarAlcanceConEquipos } from "../src/lib/miniplano";
+import { agruparMarcasPorFila, alternarSeleccion, calcularTamanoCeldaMiniPlano, clasesEstadoCeldaMiniPlano, consumirMarcasEntrada, debeSerAlcanceCompleto, derivarUbicacionEquipo, duracionMarcaActiva, duracionMarcaReducida, equipoActivoMiniPlano, estadoCeldaMiniPlano, etiquetaCortaEquipo, idsEquiposAfectadosTicket, invertirSeleccion, leyendaMiniPlano, parseEquipoQueryParam, parseMarcaQueryParam, parsearLayoutMiniPlano, resolverEstadoUbicacionEquipo, seleccionarTodos, tonoTicketMiniPlano, transicionarMarcaLlegada, validarAlcanceConEquipos } from "../src/lib/miniplano";
 import { contrastRatio, readableTextOn } from "@control-fallas/shared";
 import {
   coloresSwitchDeshabilitado,
@@ -103,6 +103,23 @@ test("consume equipo(s) de la URL y conserva filtros al reemplazarla", () => {
   assert.equal(replaced, "/laboratorios/1?filtro=pc#plano");
   assert.deepEqual(replacementState, { nextRouter: true });
 });
+test("flujo de llegada activa al aparecer la celda, hover conserva la marca y Escape la limpia", () => {
+  let replaced = "";
+  const entrada = consumirMarcasEntrada("https://example.test/laboratorios/279?equipos=592&marca=info", {
+    state: null,
+    replaceState: (_data, _unused, url) => { replaced = String(url); },
+  });
+  let estado = transicionarMarcaLlegada({ ids: [], activa: false, pulsando: false }, { tipo: "entrada", ids: entrada.ids });
+  assert.deepEqual(estado, { ids: [592], activa: false, pulsando: false });
+  assert.equal(replaced, "/laboratorios/279");
+
+  estado = transicionarMarcaLlegada(estado, { tipo: "celda-lista" });
+  assert.deepEqual(estado, { ids: [592], activa: true, pulsando: true });
+  assert.deepEqual(transicionarMarcaLlegada(estado, { tipo: "hover" }), estado);
+  estado = transicionarMarcaLlegada(estado, { tipo: "pulso-finalizado" });
+  assert.deepEqual(estado, { ids: [592], activa: true, pulsando: false });
+  assert.deepEqual(transicionarMarcaLlegada(estado, { tipo: "escape" }), { ids: [], activa: false, pulsando: false });
+});
 test("marca de llegada es azul única, acepta URLs antiguas y usa duración reducida", () => {
   assert.equal(parseMarcaQueryParam("falla"), "info");
   assert.equal(parseMarcaQueryParam(null), "info");
@@ -111,6 +128,8 @@ test("marca de llegada es azul única, acepta URLs antiguas y usa duración redu
   assert.equal(tonoTicketMiniPlano("MANTENCION"), "primario");
   assert.equal(duracionMarcaReducida(false), 2_200);
   assert.equal(duracionMarcaReducida(true), 3_000);
+  assert.equal(duracionMarcaActiva(false), 6_000);
+  assert.equal(duracionMarcaActiva(true), 3_000);
   assert.deepEqual(leyendaMiniPlano("mini"), []);
   assert.ok(leyendaMiniPlano("grande").some((item) => item.tipo === "proyector"));
   assert.deepEqual(leyendaMiniPlano("medio").map((item) => item.etiqueta), ["Equipo", "Proyector", "Puesto docente", "Pasillo (casilla tenue)", "Vacío", "Selección / equipo marcado"]);

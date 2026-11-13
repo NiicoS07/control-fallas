@@ -4,7 +4,7 @@ import { partitionTickets } from "@/lib/estados/presentacion";
 import { newUuid } from "@/lib/uuid";
 import { apiFetch } from "@/lib/api/client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { createPortal } from "react-dom";
 import Link from "next/link";
@@ -32,7 +32,7 @@ import { useSession } from "next-auth/react";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import TicketDetalleModal from "@/components/tickets/TicketDetalleModal";
 import { formatearFechaHoraOGuion } from "@/lib/fechas";
-import { agruparMarcasPorFila, consumirMarcasEntrada, duracionMarcaReducida, parsearLayoutMiniPlano } from "@/lib/miniplano";
+import { consumirMarcasEntrada, duracionMarcaActiva, duracionMarcaReducida, parsearLayoutMiniPlano, transicionarMarcaLlegada, type EstadoMarcaLlegada } from "@/lib/miniplano";
 
 type SlotType = "ESTUDIANTE" | "DOCENTE" | "PROYECTOR" | "PASILLO" | "BLOQUEADO" | "VACIO";
 type EstadoOperativo = "ACTIVO" | "INACTIVO" | "DADO_BAJA";
@@ -197,10 +197,12 @@ export default function LaboratorioViewPage() {
     equipo: Equipo;
     slot?: Slot;
   } | null>(null);
-  const [equiposMarcados, setEquiposMarcados] = useState<number[]>([]);
+  const [marcaLlegada, dispatchMarcaLlegada] = useReducer(transicionarMarcaLlegada, { ids: [], activa: false, pulsando: false } satisfies EstadoMarcaLlegada);
+  const equiposMarcados = marcaLlegada.ids;
   const marcasLlegadaRef = useRef<{ ids: number[]; marca: "falla" | "info" } | null>(null);
   const pulsoTimerRef = useRef<number | null>(null);
-  const [pulsoEntrada, setPulsoEntrada] = useState(false);
+  const retiroMarcaTimerRef = useRef<number | null>(null);
+  const pulsoEntrada = marcaLlegada.pulsando;
   const [equipoMarcadoNoEncontrado, setEquipoMarcadoNoEncontrado] = useState(false);
   const [tickets, setTickets] = useState<any[]>([]);
   const [loadingTickets, setLoadingTickets] = useState(true);
@@ -210,14 +212,6 @@ export default function LaboratorioViewPage() {
   const { data: session } = useSession();
   const esAdmin = (session?.user as { rol?: string } | undefined)?.rol === "ADMIN";
   const [pdfStatus, setPdfStatus] = useState<{ type: "success" | "error" | "info" | ""; message: string }>({ type: "", message: "" });
-
-  function activarPulsoMarcas(ids: number[]) {
-    if (pulsoTimerRef.current !== null) window.clearTimeout(pulsoTimerRef.current);
-    pulsoTimerRef.current = null;
-    setPulsoEntrada(true);
-    const reducido = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    pulsoTimerRef.current = window.setTimeout(() => setPulsoEntrada(false), duracionMarcaReducida(reducido));
-  }
 
   // Detectar ticket desde URL query params
   useEffect(() => {
@@ -241,14 +235,12 @@ export default function LaboratorioViewPage() {
     if (marcasLlegadaRef.current === null) {
       marcasLlegadaRef.current = consumirMarcasEntrada(window.location.href, window.history);
       if (!marcasLlegadaRef.current.ids.length) return;
-      setEquiposMarcados(marcasLlegadaRef.current.ids);
-      activarPulsoMarcas(marcasLlegadaRef.current.ids);
+      dispatchMarcaLlegada({ tipo: "entrada", ids: marcasLlegadaRef.current.ids });
     } else if (queryKey && (searchParams.has("equipo") || searchParams.has("equipos") || searchParams.has("marca"))) {
       const nuevas = consumirMarcasEntrada(window.location.href, window.history);
       if (nuevas.ids.length) {
         marcasLlegadaRef.current = nuevas;
-        setEquiposMarcados(nuevas.ids);
-        activarPulsoMarcas(nuevas.ids);
+        dispatchMarcaLlegada({ tipo: "entrada", ids: nuevas.ids });
       }
     }
     if (!laboratorio?.layoutJson || !equiposMarcados.length) return;
@@ -256,29 +248,39 @@ export default function LaboratorioViewPage() {
     const encontrados = equiposMarcados.filter((id) => grid.flat().some((slot) => slot.equipoId === id));
     setEquipoMarcadoNoEncontrado(encontrados.length !== equiposMarcados.length);
     if (!encontrados.length) return;
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      const target = document.getElementById(`equipo-slot-${encontrados[0]}`);
-      if (!target) return;
-      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      target.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center", inline: "center" });
-    }));
+    let secondFrame = 0;
+    const firstFrame = requestAnimationFrame(() => {
+      secondFrame = requestAnimationFrame(() => {
+        const target = document.getElementById(`equipo-slot-${encontrados[0]}`);
+        if (!target) return;
+        const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        target.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center", inline: "center" });
+        dispatchMarcaLlegada({ tipo: "celda-lista" });
+        if (pulsoTimerRef.current !== null) window.clearTimeout(pulsoTimerRef.current);
+        if (retiroMarcaTimerRef.current !== null) window.clearTimeout(retiroMarcaTimerRef.current);
+        pulsoTimerRef.current = window.setTimeout(() => dispatchMarcaLlegada({ tipo: "pulso-finalizado" }), duracionMarcaReducida(reduceMotion));
+        retiroMarcaTimerRef.current = window.setTimeout(() => {
+          dispatchMarcaLlegada({ tipo: "timeout" });
+          setEquipoMarcadoNoEncontrado(false);
+        }, duracionMarcaActiva(reduceMotion));
+      });
+    });
+    return () => {
+      cancelAnimationFrame(firstFrame);
+      if (secondFrame) cancelAnimationFrame(secondFrame);
+      if (pulsoTimerRef.current !== null) window.clearTimeout(pulsoTimerRef.current);
+      if (retiroMarcaTimerRef.current !== null) window.clearTimeout(retiroMarcaTimerRef.current);
+    };
   }, [laboratorio, queryKey, searchParams, equiposMarcados]);
 
-  function limpiarGrupoMarca(equipoId: number) {
-    const grupo = agruparMarcasPorFila(laboratorio?.layoutJson, equiposMarcados).find((items) => items.includes(equipoId)) ?? [];
-    const restantes = equiposMarcados.filter((id) => !grupo.includes(id));
-    setEquiposMarcados(restantes);
-    if (!restantes.length) setEquipoMarcadoNoEncontrado(false);
-  }
-
   function claseMarcaEquipo(equipoId: number) {
-    if (!equiposMarcados.includes(equipoId)) return "";
-    return `miniplano-destacado ${pulsoEntrada ? "miniplano-pulse" : "miniplano-ring"}`;
+    if (!marcaLlegada.activa || !equiposMarcados.includes(equipoId)) return "";
+    return pulsoEntrada ? "miniplano-pulse" : "miniplano-ring";
   }
 
   useEffect(() => {
     if (!equiposMarcados.length) return;
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") { setEquiposMarcados([]); setEquipoMarcadoNoEncontrado(false); } };
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") { dispatchMarcaLlegada({ tipo: "escape" }); setEquipoMarcadoNoEncontrado(false); } };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [equiposMarcados]);
@@ -539,10 +541,7 @@ export default function LaboratorioViewPage() {
         <button
           id={`equipo-slot-${equipo.id}`}
           aria-label={`${equipo.codigoQR ?? `Equipo ${equipo.id}`}${equiposMarcados.includes(equipo.id) ? ", equipo marcado" : ""}`}
-          onPointerEnter={() => { if (equiposMarcados.includes(equipo.id)) limpiarGrupoMarca(equipo.id); }}
-          onFocus={() => { if (equiposMarcados.includes(equipo.id)) limpiarGrupoMarca(equipo.id); }}
-          onTouchStart={() => { if (equiposMarcados.includes(equipo.id)) limpiarGrupoMarca(equipo.id); }}
-          onClick={() => setSelectedEquipo({ equipo, slot })}
+          onClick={() => { if (equiposMarcados.includes(equipo.id)) dispatchMarcaLlegada({ tipo: "click" }); setSelectedEquipo({ equipo, slot }); }}
           className={`${baseClasses} border rounded-xl font-semibold hover:scale-[1.04] hover:z-10 relative transition-transform duration-150 ease-out cursor-pointer ${estadoStyle.slot} ${claseMarcaEquipo(equipo.id)}`}
         >
           <TipoIcon iconName={equipo.tipo.icono} className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6" />
@@ -579,10 +578,7 @@ export default function LaboratorioViewPage() {
       <button
         id={`equipo-slot-${equipo.id}`}
         aria-label={`${equipo.codigoQR ?? `Equipo ${equipo.id}`}${equiposMarcados.includes(equipo.id) ? ", equipo marcado" : ""}`}
-        onPointerEnter={() => { if (equiposMarcados.includes(equipo.id)) limpiarGrupoMarca(equipo.id); }}
-        onFocus={() => { if (equiposMarcados.includes(equipo.id)) limpiarGrupoMarca(equipo.id); }}
-        onTouchStart={() => { if (equiposMarcados.includes(equipo.id)) limpiarGrupoMarca(equipo.id); }}
-        onClick={() => setSelectedEquipo({ equipo, slot })}
+        onClick={() => { if (equiposMarcados.includes(equipo.id)) dispatchMarcaLlegada({ tipo: "click" }); setSelectedEquipo({ equipo, slot }); }}
         className={`${baseClasses} border rounded-xl font-semibold hover:scale-[1.04] hover:z-10 relative transition-transform duration-150 ease-out cursor-pointer ${estadoStyle.slot} ${claseMarcaEquipo(equipo.id)}`}
       >
         <TipoIcon iconName={equipo.tipo.icono} className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6" />
@@ -644,8 +640,8 @@ export default function LaboratorioViewPage() {
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-lg font-semibold">Plano del laboratorio</h2>
                 <div className="flex items-center gap-3">
-                  {equiposMarcados.length > 0 ? (
-                    <button type="button" className="text-xs text-gray-600 underline dark:text-gray-300" onClick={() => { setEquiposMarcados([]); setEquipoMarcadoNoEncontrado(false); }}>Quitar marcas</button>
+                  {marcaLlegada.activa && equiposMarcados.length > 0 ? (
+                    <button type="button" className="text-xs text-gray-600 underline dark:text-gray-300" onClick={() => { dispatchMarcaLlegada({ tipo: "limpiar" }); setEquipoMarcadoNoEncontrado(false); }}>Quitar marcas</button>
                   ) : null}
                   {esAdmin && equiposSinQr.length > 0 && (
                     <button
@@ -1059,15 +1055,6 @@ export default function LaboratorioViewPage() {
 
       {/* Estilos personalizados para scrollbar */}
       <style jsx>{`
-        @keyframes miniplano-pulse {
-          0%, 100% { outline: 1.5px solid rgb(59 130 246 / 15%); outline-offset: 1px; }
-          50% { outline: 1.5px solid rgb(59 130 246 / 45%); outline-offset: 1px; }
-        }
-        .miniplano-ring { outline: 1.5px solid rgb(59 130 246 / 40%); outline-offset: 1px; }
-        .miniplano-pulse { animation: miniplano-pulse 1.1s ease-in-out 2 both; }
-        @media (prefers-reduced-motion: reduce) {
-          .miniplano-pulse { animation: none; outline: 1.5px solid rgb(59 130 246 / 40%); outline-offset: 1px; }
-        }
         .custom-scrollbar::-webkit-scrollbar {
           width: 6px;
         }
