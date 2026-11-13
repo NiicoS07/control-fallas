@@ -1,24 +1,28 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../services/api_service.dart';
 import '../../services/realtime_service.dart';
 import '../../models/laboratorio_model.dart';
+import '../../models/ticket_model.dart';
+import '../../providers/tickets_provider.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/estado_presentacion.dart';
 import '../../widgets/animated_widgets.dart';
 import '../../widgets/map_skeleton.dart';
 import '../lab_map_screen.dart';
 
 class MapTab extends StatefulWidget {
-  const MapTab({Key? key}) : super(key: key);
+  final ApiService? apiService;
+  const MapTab({Key? key, this.apiService}) : super(key: key);
 
   @override
   State<MapTab> createState() => _MapTabState();
 }
 
 class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
-  final ApiService _apiService = ApiService();
+  late final ApiService _apiService = widget.apiService ?? ApiService();
   List<Piso> _pisos = [];
   bool _isLoading = true;
   bool _isRefreshing = false;
@@ -186,97 +190,6 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
     return casilla.salaNombre ?? casilla.label ?? '';
   }
 
-  // Helper para obtener el estado del laboratorio/aula basado en equipos
-  String _getLabEstado(Piso piso, int labId) {
-    if (piso.laboratorios == null) return 'OK';
-
-    final lab = piso.laboratorios!.firstWhere(
-      (l) => l.id == labId,
-      orElse: () => Laboratorio(id: -1, nombre: '', layoutJson: []),
-    );
-
-    if (lab.id == -1) return 'OK';
-
-    // Extraer todos los equipos del laboratorio
-    final equipos = lab.layoutJson
-        .expand((row) => row)
-        .where((slot) => slot.equipo != null)
-        .map((slot) => slot.equipo!)
-        .toList();
-
-    if (equipos.isEmpty) return 'OK';
-
-    // Prioridad de estados (igual que en web):
-    // 1. Estados técnicos tienen prioridad
-    if (equipos.any((e) => e.estadoTecnico == 'FALLA_REPORTADA')) {
-      return 'FALLA_REPORTADA';
-    }
-    if (equipos.any((e) => e.estadoTecnico == 'EN_REPARACION')) {
-      return 'EN_REPARACION';
-    }
-    if (equipos.any((e) => e.estadoTecnico == 'REPARADO')) {
-      return 'REPARADO';
-    }
-
-    // 2. Estados operativos
-    if (equipos.any((e) => e.estadoOperativo == 'DADO_BAJA')) {
-      return 'DADO_BAJA';
-    }
-    if (equipos.any((e) => e.estadoOperativo == 'INACTIVO')) {
-      return 'INACTIVO';
-    }
-
-    return 'OK';
-  }
-
-  // Helper para obtener colores según estado (igual que web)
-  MapEstadoColors _getEstadoColors(String estado, AppColorPalette palette) {
-    switch (estado) {
-      case 'FALLA_REPORTADA':
-        return MapEstadoColors(
-          background: palette.destructive.withValues(alpha: 0.12),
-          border: palette.destructive.withValues(alpha: 0.38),
-          text: palette.destructive,
-          badgeBg: palette.destructive,
-        );
-      case 'EN_REPARACION':
-        return MapEstadoColors(
-          background: const Color(0xFFF59E0B).withValues(alpha: 0.12),
-          border: const Color(0xFFF59E0B).withValues(alpha: 0.38),
-          text: const Color(0xFFF59E0B),
-          badgeBg: const Color(0xFFF59E0B),
-        );
-      case 'REPARADO':
-        return MapEstadoColors(
-          background: const Color(0xFF22C55E).withValues(alpha: 0.12),
-          border: const Color(0xFF22C55E).withValues(alpha: 0.38),
-          text: const Color(0xFF22C55E),
-          badgeBg: const Color(0xFF22C55E),
-        );
-      case 'INACTIVO':
-        return MapEstadoColors(
-          background: palette.secondary,
-          border: palette.border,
-          text: palette.mutedForeground,
-          badgeBg: palette.mutedForeground,
-        );
-      case 'DADO_BAJA':
-        return MapEstadoColors(
-          background: palette.secondary,
-          border: palette.border,
-          text: palette.mutedForeground,
-          badgeBg: palette.mutedForeground,
-        );
-      default: // OK
-        return MapEstadoColors(
-          background: palette.card,
-          border: palette.border,
-          text: palette.foreground,
-          badgeBg: palette.mutedForeground,
-        );
-    }
-  }
-
   // Navegar al detalle del laboratorio/aula
   void _navigateToLab(int id, String tipo) {
     Navigator.of(context).push(
@@ -293,6 +206,7 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
     super.build(context); // Required for AutomaticKeepAliveClientMixin
     final palette = context.palette;
     final textTheme = Theme.of(context).textTheme;
+    final cachedTickets = context.watch<TicketsProvider?>()?.tickets ?? const <Ticket>[];
 
     if (_isLoading) {
       return ListView(
@@ -383,7 +297,7 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
             itemBuilder: (context, index) {
               return FadeInWidget(
                 delay: Duration(milliseconds: index * 30),
-                child: _buildPisoCard(_pisos[index], palette),
+                child: _buildPisoSection(_pisos[index], palette, cachedTickets),
               );
             },
           ),
@@ -406,243 +320,151 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
     );
   }
 
-  Widget _buildPisoCard(Piso piso, AppColorPalette palette) {
-    // Contar laboratorios/aulas
-    final count = piso.layoutJson
+  Widget _buildPisoSection(
+    Piso piso,
+    AppColorPalette palette,
+    List<Ticket> tickets,
+  ) {
+    final labIds = piso.layoutJson
         .expand((row) => row)
-        .where((c) => _getAssignedId(piso, c) != null)
-        .length;
-    final label = piso.tipo == 'LABORATORIO'
-        ? (count == 1 ? 'laboratorio' : 'laboratorios')
-        : (count == 1 ? 'aula' : 'aulas');
+        .map((cell) => _getAssignedId(piso, cell))
+        .whereType<int>()
+        .toSet()
+        .toList();
+    final label = piso.tipo == 'LABORATORIO' ? 'laboratorio' : 'aula';
+    final plural = piso.tipo == 'LABORATORIO' ? 'laboratorios' : 'aulas';
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 22),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+            child: Row(
+              children: [
+                Text(
+                  piso.nombre,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    color: palette.foreground,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    '${labIds.length} ${labIds.length == 1 ? label : plural} disponibles',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: palette.mutedForeground,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (labIds.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+              child: Text('Sin $plural registrados', style: TextStyle(color: palette.mutedForeground)),
+            )
+          else
+            ...labIds.map((id) => _buildLaboratorioRow(piso, id, label, palette, tickets)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLaboratorioRow(
+    Piso piso,
+    int labId,
+    String label,
+    AppColorPalette palette,
+    List<Ticket> tickets,
+  ) {
+    final casilla = piso.layoutJson.expand((row) => row).firstWhere(
+      (cell) => _getAssignedId(piso, cell) == labId,
+    );
+    final name = _getDisplayName(piso, casilla);
+    Laboratorio? laboratorio;
+    for (final item in piso.laboratorios ?? const <Laboratorio>[]) {
+      if (item.id == labId) {
+        laboratorio = item;
+        break;
+      }
+    }
+    final equipmentCount = laboratorio?.layoutJson
+            .expand((row) => row)
+            .where((slot) => slot.equipo != null)
+            .length ??
+        0;
+    final openTickets = tickets.where((ticket) {
+      final sameSpace = piso.tipo == 'AULA'
+          ? ticket.aulaId == labId
+          : ticket.laboratorioId == labId;
+      return sameSpace &&
+          !ticket.mantencionProgramada &&
+          !estadosTicketTerminales.contains(ticket.estado);
+    }).toList();
+    final hasActiveFailure = openTickets.any((ticket) => ticket.tipo == 'FALLA');
+    final indicatorColor = hasActiveFailure ? palette.destructive : palette.mutedForeground;
 
     return Card(
       color: palette.card,
       elevation: 0,
-      shape: RoundedRectangleBorder(
+      margin: const EdgeInsets.only(bottom: 8),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _navigateToLab(labId, piso.tipo),
         borderRadius: BorderRadius.circular(24),
-        side: BorderSide(color: palette.border),
-      ),
-      margin: const EdgeInsets.only(bottom: 16),
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        piso.nombre,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.inter(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w600,
-                          color: palette.foreground,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '$count $label disponibles',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: palette.mutedForeground,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Icon(
-                  Icons.layers_outlined,
-                  color: palette.mutedForeground,
-                  size: 20,
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            _buildLayoutGrid(piso, palette),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildLayoutGrid(Piso piso, AppColorPalette palette) {
-    if (piso.layoutJson.isEmpty) {
-      return Center(
         child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Text(
-            'Sin layout definido',
-            style: TextStyle(color: palette.mutedForeground),
-          ),
-        ),
-      );
-    }
-
-    final availableRows = piso.layoutJson
-        .map((row) => row.where((cell) => _getAssignedId(piso, cell) != null).toList())
-        .where((row) => row.isNotEmpty)
-        .toList();
-    if (availableRows.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Text('Sin laboratorios asignados', style: TextStyle(color: palette.mutedForeground)),
-      );
-    }
-
-    final availableWidth = MediaQuery.sizeOf(context).width - 80;
-    final cellSize = ((availableWidth - 24) / 3).clamp(56.0, 88.0);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: availableRows.map((row) => Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: row.map((cell) => _buildCell(piso, cell, palette, cellSize)).toList(),
-        ),
-      )).toList(),
-    );
-  }
-
-  Widget _buildCell(
-    Piso piso,
-    Casilla cell,
-    AppColorPalette palette,
-    double size,
-  ) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    if (cell.bloqueado) {
-      return Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: isDark ? Colors.grey.shade800 : Colors.grey.shade600,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: isDark ? Colors.grey.shade700 : Colors.grey.shade500,
-            width: 1,
-          ),
-        ),
-        child: Center(
-          child: Text(
-            cell.label ?? 'Bloqueado',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: size * 0.2,
-              color: Colors.white,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ),
-      );
-    }
-
-    final assignedId = _getAssignedId(piso, cell);
-
-    if (assignedId == null) return const SizedBox.shrink();
-
-    // Obtener el número del laboratorio
-    final lab = piso.laboratorios?.firstWhere(
-      (l) => l.id == assignedId,
-      orElse: () => Laboratorio(id: -1, nombre: '', layoutJson: []),
-    );
-
-    // Obtener el número para mostrar
-    String numero = '';
-    if (lab != null && lab.id != -1 && lab.numero != null) {
-      numero = lab.numero!;
-    } else {
-      final name = _getDisplayName(piso, cell);
-      final numMatch = RegExp(r'\d+').firstMatch(name);
-      if (numMatch != null) {
-        numero = numMatch.group(0)!;
-      }
-    }
-
-    // Obtener estado y colores (igual que web)
-    final estado = _getLabEstado(piso, assignedId);
-    final colors = _getEstadoColors(estado, palette);
-    final nombre = _getDisplayName(piso, cell);
-
-    return InkWell(
-      onTap: () => _navigateToLab(assignedId, piso.tipo),
-      borderRadius: BorderRadius.circular(8),
-      child: AnimatedContainer(
-        duration: Duration(milliseconds: 300),
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: colors.background,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: colors.border, width: 1.5),
-        ),
-        child: Stack(
-          children: [
-            // Texto en dos líneas: "Lab" + número
-            Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(
+            children: [
+              Expanded(
                 child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      nombre.isNotEmpty ? nombre : 'Laboratorio $numero',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: colors.text,
-                      ),
-                      maxLines: 2,
+                      name.isEmpty ? '$label $labId' : name,
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: palette.foreground,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      '$equipmentCount equipo${equipmentCount == 1 ? '' : 's'}',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: palette.mutedForeground,
+                      ),
                     ),
                   ],
                 ),
               ),
-            ),
-            // Badge de estado (si no es OK)
-            if (estado != 'OK')
-              Positioned(
-                top: 2,
-                right: 2,
-                child: Container(
-                  width: 6,
-                  height: 6,
-                  decoration: BoxDecoration(
-                    color: colors.badgeBg,
-                    shape: BoxShape.circle,
+              if (openTickets.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Semantics(
+                  label: '${openTickets.length} tickets abiertos${hasActiveFailure ? ', incluye fallas' : ''}',
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(width: 7, height: 7, decoration: BoxDecoration(color: indicatorColor, shape: BoxShape.circle)),
+                      const SizedBox(width: 5),
+                      Text('${openTickets.length}', style: Theme.of(context).textTheme.labelMedium?.copyWith(color: indicatorColor, fontWeight: FontWeight.w600)),
+                    ],
                   ),
                 ),
-              ),
-          ],
+              ],
+              const SizedBox(width: 6),
+              Icon(Icons.chevron_right, color: palette.mutedForeground, size: 20),
+            ],
+          ),
         ),
       ),
     );
   }
-}
 
-// Helper class para colores de estado
-class MapEstadoColors {
-  final Color background;
-  final Color border;
-  final Color text;
-  final Color badgeBg;
-
-  MapEstadoColors({
-    required this.background,
-    required this.border,
-    required this.text,
-    required this.badgeBg,
-  });
 }
