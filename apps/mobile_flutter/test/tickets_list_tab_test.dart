@@ -21,6 +21,8 @@ Ticket _ticket({
   required String estado,
   bool programada = false,
   String? assignedId,
+  bool unassigned = false,
+  bool participates = true,
 }) => Ticket.fromJson({
   'id': id,
   'titulo': 'Ticket $id',
@@ -28,10 +30,10 @@ Ticket _ticket({
   'tipo': tipo,
   'prioridad': 'MEDIA',
   'fechaReporte': '2026-10-01T12:00:00.000Z',
-  'asignadoA': assignedId ?? _userId,
-  'asignadoANombre': assignedId == null || assignedId == _userId ? 'Soporte' : 'Otra persona',
+  'asignadoA': unassigned ? null : assignedId ?? _userId,
+  'asignadoANombre': unassigned || assignedId == null || assignedId == _userId ? 'Soporte' : 'Otra persona',
   'mantencionProgramada': programada,
-  if (programada) 'asignaciones': [{'usuarioId': _userId, 'nombre': 'Soporte'}],
+  if (programada && participates) 'asignaciones': [{'usuarioId': _userId, 'nombre': 'Soporte'}],
 });
 
 class _Tickets extends TicketsProvider {
@@ -78,7 +80,11 @@ class _ProgramadasApi extends ApiService {
   Future<List<dynamic>> getMantencionesProgramadas() async => [];
 }
 
-Future<void> _pumpTab(WidgetTester tester, List<Ticket> tickets) async {
+Future<void> _pumpTab(
+  WidgetTester tester,
+  List<Ticket> tickets, {
+  TicketListMode mode = TicketListMode.myTickets,
+}) async {
   SharedPreferences.setMockInitialValues({});
   await tester.pumpWidget(
     MultiProvider(
@@ -97,7 +103,7 @@ Future<void> _pumpTab(WidgetTester tester, List<Ticket> tickets) async {
       child: MaterialApp(
         theme: AppTheme.lightTheme,
         darkTheme: AppTheme.darkTheme,
-        home: const Scaffold(body: TicketsListTab.myTickets()),
+        home: Scaffold(body: TicketsListTab(mode: mode)),
       ),
     ),
   );
@@ -318,6 +324,54 @@ void main() {
     expect(find.text('Mant.'), findsNothing);
   });
 
+  testWidgets('available counts and cards share scope and category predicates', (tester) async {
+    await _pumpTab(tester, [
+      _ticket(id: 'falla', tipo: 'FALLA', estado: 'PENDIENTE', unassigned: true),
+      _ticket(id: 'solicitud', tipo: 'SOLICITUD', estado: 'PENDIENTE', unassigned: true),
+      _ticket(id: 'mantencion-no-programada', tipo: 'MANTENCION', estado: 'PENDIENTE', unassigned: true),
+      _ticket(id: 'programada', tipo: 'FALLA', estado: 'PENDIENTE', programada: true, unassigned: true),
+    ], mode: TicketListMode.available);
+
+    expect(find.bySemanticsLabel('Fallas, 2 abiertas, seleccionado'), findsOneWidget);
+    expect(find.text('Ticket falla'), findsOneWidget);
+    expect(find.text('Ticket mantencion-no-programada'), findsOneWidget);
+    expect(find.text('Ticket programada'), findsNothing);
+
+    await tester.tap(find.text('Solicitudes'));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Solicitudes, 1 abiertas, seleccionado'), findsOneWidget);
+    expect(find.text('Ticket solicitud'), findsOneWidget);
+    expect(find.text('Ticket programada'), findsNothing);
+  });
+
+  testWidgets('programmed available maintenance is excluded from tickets and counted on Mantenciones', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final tickets = _Tickets([]);
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<TicketsProvider>.value(value: tickets),
+        ChangeNotifierProvider<AuthProvider>(create: (_) => _Auth(auth_model.User(
+          id: _userId, email: '', nombre: 'Soporte', apellido: 'Uno', rol: 'SOPORTE_TECNICO',
+        ))),
+      ],
+      child: MaterialApp(theme: AppTheme.lightTheme, home: HomeScreen(maintenanceApi: _ProgramadasApi())),
+    ));
+    await tester.pumpAndSettle();
+    tickets.emitRealtime([
+      _ticket(id: 'programada-disponible', tipo: 'FALLA', estado: 'PENDIENTE', programada: true, unassigned: true, participates: false),
+    ]);
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.bySemanticsLabel('Fallas, 0 abiertas, seleccionado'), findsOneWidget);
+    expect(find.text('No hay fallas abiertas'), findsOneWidget);
+    final navigationBar = tester.widget<NavigationBar>(find.byType(NavigationBar));
+    expect(
+      ((navigationBar.destinations[2] as NavigationDestination).icon as Badge).isLabelVisible,
+      isTrue,
+    );
+  });
+
   testWidgets('a single realtime type auto-selects its segment and highlights the new card', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final tickets = _Tickets([_ticket(id: 'falla', tipo: 'FALLA', estado: 'PENDIENTE')]);
@@ -352,7 +406,7 @@ void main() {
     await tester.enterText(find.byType(TextField), 'algo');
     tickets.emitRealtime([_ticket(id: 'solicitud-nueva', tipo: 'SOLICITUD', estado: 'PENDIENTE')]);
     await tester.pump();
-    expect(find.bySemanticsLabel('Fallas, 1 abiertas, seleccionado'), findsOneWidget);
+    expect(find.bySemanticsLabel('Fallas, 0 abiertas, seleccionado'), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 1600));
     expect(tester.takeException(), isNull);
   });

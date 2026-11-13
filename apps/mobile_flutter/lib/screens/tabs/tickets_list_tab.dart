@@ -15,6 +15,7 @@ import '../../widgets/animated_widgets.dart';
 import '../../widgets/tipo_reporte_badge.dart';
 import '../../widgets/animated_segmented_switch.dart';
 import '../../utils/ticket_novelty_store.dart';
+import '../../utils/ticket_list_predicates.dart';
 
 enum TicketViewMode { cards, list }
 
@@ -129,16 +130,28 @@ class TicketsListTabState extends State<TicketsListTab> {
     }
   }
 
-  List<Ticket> _filterTickets(List<Ticket> tickets) {
-    tickets = tickets.where((ticket) {
-      if (ticket.mantencionProgramada) return false;
-      switch (_tipoTicketFiltro) {
-        case _TipoTicketFiltro.fallas:
-          return ticket.tipo != 'SOLICITUD';
-        case _TipoTicketFiltro.solicitudes:
-          return ticket.tipo == 'SOLICITUD';
-      }
-    }).toList();
+  List<Ticket> _filterTickets(
+    List<Ticket> source, {
+    required String? userId,
+    _TipoTicketFiltro? tipo,
+  }) {
+    final category = switch (tipo ?? _tipoTicketFiltro) {
+      _TipoTicketFiltro.fallas => TicketListCategory.failures,
+      _TipoTicketFiltro.solicitudes => TicketListCategory.requests,
+    };
+    final scope = switch (widget.mode) {
+      TicketListMode.available => TicketListScope.available,
+      TicketListMode.myTickets => TicketListScope.mine,
+      TicketListMode.teamTickets => TicketListScope.team,
+    };
+    var tickets = source
+        .where((ticket) => TicketListPredicates.matchesScope(
+              ticket,
+              scope: scope,
+              userId: userId,
+            ))
+        .where((ticket) => TicketListPredicates.matchesCategory(ticket, category))
+        .toList();
     // Solo aplicar filtros en las vistas asignadas (propias y del equipo).
     if (widget.mode == TicketListMode.available) {
       return tickets;
@@ -307,8 +320,6 @@ class TicketsListTabState extends State<TicketsListTab> {
 
     return Consumer2<TicketsProvider, AuthProvider>(
       builder: (context, ticketsProvider, authProvider, child) {
-        // Obtener tickets según el modo
-        List<Ticket> allTickets;
         final currentUserId = authProvider.user?.id;
         if (ticketsProvider.realtimeSequence != _lastRealtimeSequence) {
           _lastRealtimeSequence = ticketsProvider.realtimeSequence;
@@ -318,32 +329,8 @@ class TicketsListTabState extends State<TicketsListTab> {
           });
         }
 
-        switch (widget.mode) {
-          case TicketListMode.available:
-            // Tickets disponibles (sin asignar)
-            allTickets = ticketsProvider.availableTickets;
-            break;
-          case TicketListMode.myTickets:
-            // Mis tickets asignados
-            allTickets = ticketsProvider.tickets
-                .where(
-                  (t) => !t.mantencionProgramada &&
-                      t.asignado?.id == currentUserId,
-                )
-                .toList();
-            break;
-          case TicketListMode.teamTickets:
-            // Tickets de otros usuarios (no míos)
-            allTickets = ticketsProvider.tickets
-                .where(
-                  (t) => !t.mantencionProgramada &&
-                      t.asignado != null && t.asignado!.id != currentUserId,
-                )
-                .toList();
-            break;
-        }
-
-        final tickets = _filterTickets(allTickets);
+        final allTickets = ticketsProvider.tickets;
+        final tickets = _filterTickets(allTickets, userId: currentUserId);
         final isLoading = ticketsProvider.isLoading;
         final error = ticketsProvider.error;
 
@@ -417,7 +404,7 @@ class TicketsListTabState extends State<TicketsListTab> {
 
         return Column(
           children: [
-            _buildTypeSelector(allTickets, palette),
+            _buildTypeSelector(allTickets, currentUserId, palette),
             // Toolbar con filtros - solo mostrar en mis tickets y otros tickets, y solo cuando los filtros están cargados
             if (widget.mode != TicketListMode.available && _filtersLoaded)
               _buildToolbar(palette),
@@ -468,14 +455,16 @@ class TicketsListTabState extends State<TicketsListTab> {
     );
   }
 
-  Widget _buildTypeSelector(List<Ticket> tickets, AppColorPalette palette) {
-    int abiertos(_TipoTicketFiltro tipo) => tickets.where((ticket) {
-      final coincide = switch (tipo) {
-        _TipoTicketFiltro.fallas => ticket.tipo != 'SOLICITUD',
-        _TipoTicketFiltro.solicitudes => ticket.tipo == 'SOLICITUD',
-      };
-      return coincide && !estadosTicketTerminales.contains(ticket.estado);
-    }).length;
+  Widget _buildTypeSelector(
+    List<Ticket> tickets,
+    String? userId,
+    AppColorPalette palette,
+  ) {
+    int abiertos(_TipoTicketFiltro tipo) => _filterTickets(
+      tickets,
+      userId: userId,
+      tipo: tipo,
+    ).where((ticket) => TicketListPredicates.isOpen(ticket)).length;
     final opciones = <AnimatedSegment<_TipoTicketFiltro>>[
       AnimatedSegment(
         value: _TipoTicketFiltro.fallas,

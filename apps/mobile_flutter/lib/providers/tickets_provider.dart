@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import '../models/ticket_model.dart';
 import '../services/api_service.dart';
 import '../services/notification_service.dart';
+import '../utils/ticket_list_predicates.dart';
 import '../services/realtime_service.dart';
 
 class TicketsProvider with ChangeNotifier {
@@ -71,9 +72,11 @@ class TicketsProvider with ChangeNotifier {
 
   // Getters filtrados
   List<Ticket> get availableTickets {
-    return _tickets
-        .where((t) => t.estado == 'PENDIENTE' && t.asignado == null)
-        .toList();
+    return TicketListPredicates.forScope(
+      _tickets,
+      scope: TicketListScope.available,
+      userId: null,
+    );
   }
 
   List<Ticket> get myTickets {

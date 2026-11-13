@@ -8,8 +8,8 @@ import '../providers/tickets_provider.dart';
 import '../screens/settings_screen.dart';
 import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
-import '../utils/estado_presentacion.dart';
 import '../utils/ticket_novelty_store.dart';
+import '../utils/ticket_list_predicates.dart';
 import 'mantenciones_programadas_screen.dart';
 import 'tabs/map_tab.dart';
 import 'tabs/profile_tab.dart';
@@ -85,33 +85,40 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) setState(() {});
   }
 
-  String _segmentFor(Ticket ticket) =>
-      ticket.tipo == 'SOLICITUD' ? 'solicitudes' : 'fallas';
-
-  void _recordRealtimeNovelties(TicketsProvider provider, String? userId, String? role) {
+  void _recordRealtimeNovelties(TicketsProvider provider, String? userId) {
     if (provider.realtimeSequence == _lastRealtimeSequence) return;
     _lastRealtimeSequence = provider.realtimeSequence;
     final additions = List.of(provider.realtimeAddedTickets);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       for (final ticket in additions) {
-        if (estadosTicketTerminales.contains(ticket.estado)) continue;
-        if (ticket.mantencionProgramada) {
+        if (!TicketListPredicates.isOpen(ticket)) continue;
+        if (TicketListPredicates.isScheduledMaintenance(ticket)) {
           final isVisible = _currentIndex ==
               _destinationsFor().indexOf(_HomeDestination.maintenance);
-          if (!isVisible && userId != null && ticket.participa(userId)) {
+          if (!isVisible) {
             _novelties.add(id: ticket.id, tab: 2, segment: 'programadas');
           }
           continue;
         }
-        if (ticket.asignado == null && ticket.estado != 'PENDIENTE') continue;
-        final isMine = ticket.asignado?.id == userId;
-        final isAvailable = ticket.asignado == null;
-        final segment = isAvailable
-            ? _segmentFor(ticket)
-            : isMine
-                ? _segmentFor(ticket)
-                : 'team-${_segmentFor(ticket)}';
+        final scope = ticket.asignado == null
+            ? TicketListScope.available
+            : ticket.asignado!.id == userId
+                ? TicketListScope.mine
+                : TicketListScope.team;
+        if (!TicketListPredicates.matchesScope(
+          ticket,
+          scope: scope,
+          userId: userId,
+        )) {
+          continue;
+        }
+        final isMine = scope == TicketListScope.mine;
+        final isAvailable = scope == TicketListScope.available;
+        final segment = TicketListPredicates.categorySegment(
+          ticket,
+          team: scope == TicketListScope.team,
+        );
         final tab = isAvailable ? 0 : 1;
         final visibleState = isAvailable
             ? _availableKey.currentState
@@ -120,7 +127,10 @@ class _HomeScreenState extends State<HomeScreen> {
             ? _currentIndex == 0
             : _currentIndex == 1 && _teamScope == !isMine;
         final isVisible = scopeVisible &&
-            visibleState?.isViewingSegment(_segmentFor(ticket)) == true;
+            visibleState?.isViewingSegment(
+                  TicketListPredicates.categorySegment(ticket),
+                ) ==
+                true;
         if (!isVisible) _novelties.add(id: ticket.id, tab: tab, segment: segment);
       }
     });
@@ -171,7 +181,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (index < 0) return;
     setState(() => _currentIndex = index);
     _pageController.jumpToPage(index);
-    final segment = _segmentFor(ticket);
+    final segment = TicketListPredicates.categorySegment(ticket);
     if (destination == _HomeDestination.available) {
       _novelties.clear(0, segment);
     } else if (destination == _HomeDestination.tickets) {
@@ -266,13 +276,16 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _ticketScopeTitle(TicketsProvider provider, String? userId) {
-    final myCount = provider.tickets.where((ticket) =>
-      !ticket.mantencionProgramada && ticket.asignado?.id == userId &&
-      !estadosTicketTerminales.contains(ticket.estado)).length;
-    final teamCount = provider.tickets.where((ticket) =>
-      !ticket.mantencionProgramada && ticket.asignado != null &&
-      ticket.asignado!.id != userId &&
-      !estadosTicketTerminales.contains(ticket.estado)).length;
+    final myCount = TicketListPredicates.countOpen(
+      provider.tickets,
+      scope: TicketListScope.mine,
+      userId: userId,
+    );
+    final teamCount = TicketListPredicates.countOpen(
+      provider.tickets,
+      scope: TicketListScope.team,
+      userId: userId,
+    );
     final teamNovelty = _novelties.count(1, 'team-fallas') +
         _novelties.count(1, 'team-solicitudes');
     final label = _teamScope ? 'Tickets del equipo' : 'Mis tickets';
@@ -333,7 +346,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final palette = context.palette;
     final auth = context.watch<AuthProvider>();
     final ticketsProvider = context.watch<TicketsProvider>();
-    _recordRealtimeNovelties(ticketsProvider, auth.user?.id, auth.user?.rol);
+    _recordRealtimeNovelties(ticketsProvider, auth.user?.id);
     final destinations = _destinationsFor();
     if (_currentIndex >= destinations.length) _currentIndex = destinations.length - 1;
     final current = destinations[_currentIndex];
