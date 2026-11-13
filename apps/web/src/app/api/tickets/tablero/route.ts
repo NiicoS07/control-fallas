@@ -162,7 +162,9 @@ async function tableroReportes(req: NextRequest, principal: AuthenticatedPrincip
     // Las mantenciones programadas tienen su propia vista (RF041 opción B):
     // acá solo quedan fallas, solicitudes y los MANTENCION históricos.
     mantencionProgramada: false,
-    ...(tipo ? { tipo } : {}),
+    // «Fallas» también trae los MANTENCION históricos no programados: el tablero
+    // separa Fallas de Solicitudes y las mantenciones programadas viven en su vista.
+    ...(tipo ? { tipo: tipo === 'FALLA' ? { in: ['FALLA' as const, 'MANTENCION' as const] } : tipo } : {}),
     ...(prioridad ? { prioridad } : {}),
     ...(espacio ?? {}),
     ...(desde || hasta ? { fechaReporte: { ...(desde ? { gte: desde } : {}), ...(hasta ? { lt: hasta } : {}) } } : {}),

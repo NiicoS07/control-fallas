@@ -1,7 +1,7 @@
 "use client";
 
 import { RefreshCw, X } from "lucide-react";
-import { PRIORIDAD_LABEL, TIPO_REPORTE_LABEL } from "@/components/ui/ClasificacionTicket";
+import { PRIORIDAD_LABEL } from "@/components/ui/ClasificacionTicket";
 import { hayFiltro, type FiltrosTablero } from "@/lib/tablero/filtros";
 import SwitchSegmentado from "@/components/ui/SwitchSegmentado";
 
@@ -39,14 +39,12 @@ export default function FiltrosTablero({
     <div className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-200/70 bg-gray-50/80 px-3 py-2.5 dark:border-zinc-700/50 dark:bg-zinc-900/50">
       <SwitchSegmentado
         etiqueta="Tipo de reporte"
-        valor={filtros.tipo || ""}
+        valor={filtros.tipo || "FALLA"}
         onChange={(tipo) => onCambiar({ tipo })}
         tamano="compacto"
         opciones={[
-          { valor: "", etiqueta: "Todos" },
-          { valor: "FALLA", etiqueta: TIPO_REPORTE_LABEL.FALLA },
-          { valor: "MANTENCION", etiqueta: TIPO_REPORTE_LABEL.MANTENCION },
-          { valor: "SOLICITUD", etiqueta: TIPO_REPORTE_LABEL.SOLICITUD },
+          { valor: "FALLA", etiqueta: "Fallas" },
+          { valor: "SOLICITUD", etiqueta: "Solicitudes" },
         ]}
       />
 

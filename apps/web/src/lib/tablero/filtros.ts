@@ -24,8 +24,14 @@ export type FiltrosTablero = {
   soloMios: boolean;
 };
 
+/**
+ * El tablero separa Fallas de Solicitudes (y Mantención histórica): siempre hay
+ * un tipo elegido, por omisión Fallas. Por eso el tipo no cuenta como "filtro".
+ */
+export const TIPO_PREDETERMINADO = 'FALLA';
+
 export const FILTROS_VACIOS: FiltrosTablero = {
-  tipo: '',
+  tipo: TIPO_PREDETERMINADO,
   prioridad: '',
   espacio: '',
   desde: '',
@@ -42,6 +48,10 @@ export const FILTRO_LABEL: Record<keyof FiltrosTablero, string> = {
   hasta: 'fecha hasta',
   soloMios: 'solo míos',
 };
+
+function normalizarTipo(tipo: string): string {
+  return !tipo || tipo === 'MANTENCION' ? TIPO_PREDETERMINADO : tipo;
+}
 
 /** `lab:12` o `aula:3`, la misma forma que valida la ruta del tablero. */
 export function esEspacio(valor: string): boolean {
@@ -89,7 +99,10 @@ export function normalizarFiltros(params: URLSearchParams): FiltrosLeidos {
   };
 
   const filtros: FiltrosTablero = {
-    tipo: tomar('tipo', esTipoReporte),
+    // Ya no hay una opción «Mantención» en el tablero de reportes (las programadas
+    // tienen su vista y las históricas se ven en Fallas): un enlace viejo
+    // `?tipo=MANTENCION` cae en Fallas.
+    tipo: normalizarTipo(tomar('tipo', esTipoReporte)),
     prioridad: tomar('prioridad', esPrioridad),
     espacio: tomar('espacio', esEspacio),
     desde: tomar('desde', esFecha),
@@ -110,7 +123,7 @@ export function normalizarFiltros(params: URLSearchParams): FiltrosLeidos {
 /** Lo contrario: los filtros de vuelta a query string, en orden estable. */
 export function aConsulta(filtros: FiltrosTablero): string {
   const params = new URLSearchParams();
-  if (filtros.tipo) params.set('tipo', filtros.tipo);
+  params.set('tipo', filtros.tipo || TIPO_PREDETERMINADO);
   if (filtros.prioridad) params.set('prioridad', filtros.prioridad);
   if (filtros.espacio) params.set('espacio', filtros.espacio);
   if (filtros.desde) params.set('desde', filtros.desde);
@@ -122,7 +135,6 @@ export function aConsulta(filtros: FiltrosTablero): string {
 /** Para contar en pantalla si hay algo filtrado. */
 export function hayFiltro(filtros: FiltrosTablero): boolean {
   return (
-    !!filtros.tipo ||
     !!filtros.prioridad ||
     !!filtros.espacio ||
     !!filtros.desde ||

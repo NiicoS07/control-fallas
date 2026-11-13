@@ -29,10 +29,10 @@ test('una URL vacia no filtra nada', () => {
 
 test('los valores validos pasan tal cual', () => {
   const { filtros, descartados } = leer(
-    'tipo=MANTENCION&prioridad=ALTA&espacio=lab:12&desde=2026-03-01&hasta=2026-03-31&soloMios=1',
+    'tipo=SOLICITUD&prioridad=ALTA&espacio=lab:12&desde=2026-03-01&hasta=2026-03-31&soloMios=1',
   );
   assert.deepEqual(filtros, {
-    tipo: 'MANTENCION',
+    tipo: 'SOLICITUD',
     prioridad: 'ALTA',
     espacio: 'lab:12',
     desde: '2026-03-01',
@@ -43,9 +43,16 @@ test('los valores validos pasan tal cual', () => {
   assert.equal(hayFiltro(filtros), true);
 });
 
+test('un enlace viejo con tipo=MANTENCION cae en Fallas, sin descartarse', () => {
+  const { filtros, descartados } = leer('tipo=MANTENCION');
+  assert.equal(filtros.tipo, 'FALLA');
+  assert.deepEqual(descartados, []);
+});
+
 test('un valor fuera del enum se descarta y se nombra', () => {
   const { filtros, descartados } = leer('tipo=INVENTADO&prioridad=URGENTE');
-  assert.equal(filtros.tipo, '');
+  // El tipo nunca queda vacío: vuelve al predeterminado (Fallas).
+  assert.equal(filtros.tipo, 'FALLA');
   assert.equal(filtros.prioridad, '');
   assert.deepEqual(descartados, ['tipo', 'prioridad']);
 });
@@ -54,7 +61,7 @@ test('un valor descartado no vuelve a la URL al cambiar otro filtro', () => {
   // El caso exacto del hallazgo: con el valor crudo, cambiar la prioridad
   // dejaba `?tipo=INVENTADO&prioridad=ALTA` y el error intacto.
   const { filtros } = leer('tipo=INVENTADO');
-  assert.equal(aConsulta({ ...filtros, prioridad: 'ALTA' }), 'prioridad=ALTA');
+  assert.equal(aConsulta({ ...filtros, prioridad: 'ALTA' }), 'tipo=FALLA&prioridad=ALTA');
 });
 
 test('una sala mal escrita se descarta', () => {
@@ -120,8 +127,8 @@ test('leer y volver a escribir no pierde ni cambia ningun filtro', () => {
 test('la sala viaja con el dos puntos escapado, y vuelve entera', () => {
   // `URLSearchParams` escapa el `:` como `%3A`. La URL queda menos bonita pero
   // es válida y `get()` la devuelve decodificada, así que el viaje es redondo.
-  assert.equal(aConsulta({ ...FILTROS_VACIOS, espacio: 'aula:7' }), 'espacio=aula%3A7');
-  assert.equal(leer('espacio=aula%3A7').filtros.espacio, 'aula:7');
+  assert.equal(aConsulta({ ...FILTROS_VACIOS, espacio: 'aula:7' }), 'tipo=FALLA&espacio=aula%3A7');
+  assert.equal(leer('tipo=FALLA&espacio=aula%3A7').filtros.espacio, 'aula:7');
 });
 
 test('el aviso de descartados se lee como una frase', () => {

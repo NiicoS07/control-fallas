@@ -340,6 +340,10 @@ test('excluye las mantenciones programadas: tienen su propia vista (RF041 opcion
     const porTipo = await tablero('?tipo=MANTENCION', e.supportToken);
     assert.deepEqual(ids(porTipo.payload.data!.columnas, 'PENDIENTE'), [mantencionHistorica.id]);
 
+    // «Fallas» (el predeterminado del tablero) también trae el histórico, nunca la programada.
+    const porFallas = await tablero('?tipo=FALLA', e.supportToken);
+    assert.deepEqual(ids(porFallas.payload.data!.columnas, 'PENDIENTE').sort((a, b) => a - b), [falla.id, mantencionHistorica.id].sort((a, b) => a - b));
+
     // La vista de mantenciones programadas es la que la muestra, excluyendo las otras dos.
     const vistaMantenciones = await tablero('?vista=mantenciones', e.supportToken);
     const idsMantenciones = (
