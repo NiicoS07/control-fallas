@@ -11,6 +11,7 @@ import { getRealtimeClient, getRealtimeProviderName } from "@/lib/realtime";
 import { queryKeys } from "@/lib/realtime/query-keys";
 import { useTenantId } from "@/hooks/useRealtimeLabs";
 import { SkeletonCard } from "@/components/ui/Skeleton";
+import PlanoSkeleton from "@/components/laboratorios/PlanoSkeleton";
 
 interface Piso {
   id: number;
@@ -301,7 +302,7 @@ export default function PisoLayoutGeneratorPage() {
       <main className="mx-auto max-w-7xl space-y-5 p-4 sm:p-6" aria-busy="true" aria-label="Cargando distribución del piso">
         <div className="h-8 w-72 animate-pulse rounded bg-slate-200 motion-reduce:animate-none dark:bg-zinc-700" />
         <SkeletonCard className="h-24" />
-        <SkeletonCard className="h-[30rem]" />
+        <div className="min-h-[30rem] rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900"><PlanoSkeleton columnas={7} filas={5} tamano="grande" huecos={[3, 8, 25]} /></div>
       </main>
     );
 

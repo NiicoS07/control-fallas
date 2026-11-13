@@ -28,7 +28,7 @@ import {
 } from "lucide-react";
 import { TipoIcon } from "@/components/ui/TipoIcon";
 import QRCode from "react-qr-code";
-import LoadingSpinner from "@/app/components/LoadingSpinner";
+import PlanoSkeleton from "@/components/laboratorios/PlanoSkeleton";
 import { useSession } from "next-auth/react";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import TicketDetalleModal from "@/components/tickets/TicketDetalleModal";
@@ -420,7 +420,15 @@ export default function LaboratorioViewPage() {
   }, [selectedEquipo, selectedTicket]);
 
   if (loading) {
-    return <LoadingSpinner message="Cargando laboratorio..." />;
+    return <main className="mx-auto max-w-7xl space-y-5 p-4 sm:p-6" aria-busy="true" aria-label="Cargando laboratorio">
+      <div className="h-8 w-64 max-w-full rounded bg-zinc-200 motion-safe:animate-pulse motion-reduce:animate-none dark:bg-zinc-700" />
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(260px,0.6fr)]">
+        <section className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900"><PlanoSkeleton columnas={7} filas={5} tamano="grande" huecos={[3, 10, 31]} /></section>
+        <section className="space-y-3 rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900" aria-hidden="true">
+          {[0, 1, 2, 3].map((row) => <div key={row} className="h-12 rounded-lg bg-zinc-100 motion-safe:animate-pulse motion-reduce:animate-none dark:bg-zinc-800" />)}
+        </section>
+      </div>
+    </main>;
   }
 
   if (!laboratorio) {

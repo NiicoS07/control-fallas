@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { TipoIcon } from "@/components/ui/TipoIcon";
 import QRCode from "react-qr-code";
-import LoadingSpinner from "@/app/components/LoadingSpinner";
+import PlanoSkeleton from "@/components/laboratorios/PlanoSkeleton";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 
 type SlotType = "ESTUDIANTE" | "DOCENTE" | "PROYECTOR" | "PASILLO" | "BLOQUEADO" | "VACIO";
@@ -119,7 +119,12 @@ export default function VistaLaboratoriosPage() {
   }, [selectedEquipo]);
 
   if (loading) {
-    return <LoadingSpinner message="Cargando laboratorios..." />;
+    return <main className="mx-auto max-w-7xl space-y-5 p-4 sm:p-6" aria-busy="true" aria-label="Cargando laboratorios">
+      {[0, 1].map((floor) => <section key={floor} className="space-y-3 rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900">
+        <div className="h-6 w-36 rounded bg-zinc-200 motion-safe:animate-pulse motion-reduce:animate-none dark:bg-zinc-700" />
+        <PlanoSkeleton columnas={6} filas={3} tamano="medio" huecos={floor === 0 ? [2, 11, 16] : [0, 5, 12]} />
+      </section>)}
+    </main>;
   }
 
   // Agrupar laboratorios por piso

@@ -14,6 +14,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { toast } from "sonner";
 import { SkeletonCard } from "@/components/ui/Skeleton";
+import PlanoSkeleton from "@/components/laboratorios/PlanoSkeleton";
 import {
   ArrowLeft,
   Save,
@@ -488,7 +489,7 @@ export default function LayoutLaboratorioPage() {
       <main className="mx-auto max-w-7xl space-y-5 p-4 sm:p-6" aria-busy="true" aria-label="Cargando distribución del laboratorio">
         <div className="h-8 w-72 animate-pulse rounded bg-slate-200 motion-reduce:animate-none dark:bg-zinc-700" />
         <SkeletonCard className="h-24" />
-        <SkeletonCard className="h-[30rem]" />
+        <div className="min-h-[30rem] rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900"><PlanoSkeleton columnas={8} filas={5} tamano="grande" huecos={[4, 11, 27]} /></div>
       </main>
     );
   }

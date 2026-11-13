@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import MiniPlano from "@/components/laboratorios/MiniPlano";
+import PlanoSkeleton from "@/components/laboratorios/PlanoSkeleton";
 import { apiFetch } from "@/lib/api/client";
 import { idsEquiposAfectadosTicket, parsearLayoutMiniPlano, type MiniPlanoEquipo } from "@/lib/miniplano";
 
@@ -75,7 +76,7 @@ export default function TicketPlanoAfectados({
                 {laboratorio.nombre}{laboratorio.numero ? ` · ${laboratorio.numero}` : ""}
               </Link>
             ) : (
-              <p className="font-medium text-gray-900 dark:text-white">{falloCarga ? "Laboratorio" : "Cargando laboratorio…"}</p>
+              {falloCarga ? <p className="font-medium text-gray-900 dark:text-white">Laboratorio</p> : <span aria-hidden="true" className="mt-1 block h-5 w-36 rounded bg-zinc-200 motion-safe:animate-pulse motion-reduce:animate-none dark:bg-zinc-700" />}
             )
           ) : <p className="font-medium text-gray-900 dark:text-white">Sin laboratorio asignado</p>}
         </div>
@@ -83,6 +84,7 @@ export default function TicketPlanoAfectados({
 
       <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(260px,0.6fr)] lg:items-start">
       <div className="min-w-0">
+      {!laboratorio && laboratorioId && !falloCarga && <PlanoSkeleton columnas={6} filas={4} tamano="grande" huecos={[2, 9, 19]} />}
       {laboratorio && hayPlano && idsAfectados.length > 0 && (
         <MiniPlano
           laboratorio={{ ...laboratorio, equipos: equiposMapa }}

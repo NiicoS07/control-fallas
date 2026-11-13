@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { esClicNormal } from "@/lib/esClicNormal";
-import LoadingSpinner from "@/app/components/LoadingSpinner";
+import PlanoSkeleton from "@/components/laboratorios/PlanoSkeleton";
 import { getRealtimeClient, getRealtimeProviderName } from "@/lib/realtime";
 import { queryKeys } from "@/lib/realtime/query-keys";
 import { useTenantId } from "@/hooks/useRealtimeLabs";
@@ -404,7 +404,19 @@ export default function MapaPisos() {
   }
 
   if (loading) {
-    return <LoadingSpinner message="Cargando pisos..." fullScreen={false} />;
+    return (
+      <div className="space-y-4" aria-busy="true" aria-label="Cargando pisos">
+        {[0, 1].map((floor) => (
+          <section key={floor} className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow dark:border-zinc-700 dark:bg-zinc-900">
+            <div className="flex items-center justify-between">
+              <div className="h-5 w-28 rounded bg-zinc-200 motion-safe:animate-pulse motion-reduce:animate-none dark:bg-zinc-700" />
+              <div className="h-7 w-24 rounded bg-zinc-100 motion-safe:animate-pulse motion-reduce:animate-none dark:bg-zinc-800" />
+            </div>
+            <PlanoSkeleton columnas={5} filas={2} tamano="medio" huecos={floor === 0 ? [1, 4, 8] : [0, 5, 9]} />
+          </section>
+        ))}
+      </div>
+    );
   }
 
   if (pisos.length === 0) {
