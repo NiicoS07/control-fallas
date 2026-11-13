@@ -27,6 +27,10 @@ export default function DetalleTicketPage() {
     reintentar,
   } = useTicketDetalle(esIdValido ? ticketIdNumerico : null);
 
+  // Los hooks van antes de cualquier return anticipado: si no, al pasar de cargando
+  // a cargado cambia la cantidad de hooks y React falla.
+  useEtiquetaBreadcrumb(ticket ? `${pathname?.startsWith("/mantenciones/programadas/") ? "Mantención" : "Ticket"} #${ticket.id}` : null);
+
   if (loading) {
     return (
       <main className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6" aria-busy="true" aria-label="Cargando detalle…">
@@ -36,8 +40,6 @@ export default function DetalleTicketPage() {
       </main>
     );
   }
-
-  useEtiquetaBreadcrumb(ticket ? `${pathname?.startsWith("/mantenciones/programadas/") ? "Mantención" : "Ticket"} #${ticket.id}` : null);
 
   if (error || !ticket) {
     return (
