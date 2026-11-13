@@ -32,6 +32,7 @@ import PlanoSkeleton from "@/components/laboratorios/PlanoSkeleton";
 import { useSession } from "next-auth/react";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import TicketDetalleModal from "@/components/tickets/TicketDetalleModal";
+import TomadoPor from "@/components/tickets/TomadoPor";
 import { formatearFechaHoraOGuion } from "@/lib/fechas";
 import { consumirMarcasEntrada, duracionMarcaActiva, duracionMarcaReducida, parsearLayoutMiniPlano, transicionarMarcaLlegada, type EstadoMarcaLlegada } from "@/lib/miniplano";
 import { esClicNormal } from "@/lib/esClicNormal";
@@ -839,6 +840,8 @@ export default function LaboratorioViewPage() {
                           </div>
                         )}
 
+                        {ticket.tipo !== "MANTENCION" && <div className="mt-2"><TomadoPor nombre={ticket.asignadoANombre} compacto /></div>}
+
                         <div className="mt-2 pt-2 border-t border-gray-200/50 dark:border-zinc-700/50">
                           <span className="text-xs text-gray-400 dark:text-gray-500">
                             {formatearFechaHoraOGuion(ticket.fechaReporte)}
@@ -861,6 +864,7 @@ export default function LaboratorioViewPage() {
                             className="flex w-full items-center justify-between gap-2 rounded-lg border border-gray-200 bg-gray-50 p-3 text-left dark:border-zinc-700 dark:bg-zinc-900"
                           >
                             <span className="truncate text-sm font-medium">{ticket.titulo}</span>
+                            {ticket.tipo !== "MANTENCION" && <TomadoPor nombre={ticket.asignadoANombre} compacto ocultarSinTomar />}
                             <span className={`shrink-0 rounded-full border px-2 py-1 text-xs ${colorEstado(ticket.estado)}`}>
                               {etiquetaEstado(ticket.estado, ticket.tipo)}
                             </span>

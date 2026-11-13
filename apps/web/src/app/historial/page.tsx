@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/ClasificacionTicket";
 import { etiquetaEstado } from "@/lib/estados/presentacion";
 import { formatearFechaHoraOGuion } from "@/lib/fechas";
+import TomadoPor from "@/components/tickets/TomadoPor";
 
 interface Ticket {
   id: number;
@@ -35,6 +36,7 @@ interface Ticket {
   cantidadEquipos: number;
   createdAt: string;
   reportadoPor: string;
+  asignadoANombre?: string | null;
 }
 
 export default function HistorialPage() {
@@ -75,7 +77,7 @@ export default function HistorialPage() {
         laboratorio?: { nombre: string; numero?: string | number | null } | null;
         aula?: { nombre: string; numero?: string | number | null } | null;
         laboratorioId: number | null; itemsEquipo: Array<{ equipo?: { tipo?: { nombre?: string | null } | null } | null; tipoFalla?: { nombre?: string | null } | null }>;
-        fechaReporte: string; reportadoPorNombre?: string | null;
+        fechaReporte: string; reportadoPorNombre?: string | null; asignadoANombre?: string | null;
       }) => {
         // Obtener ubicación con nombre completo
         let ubicacion = 'Sin ubicación';
@@ -103,6 +105,7 @@ export default function HistorialPage() {
           cantidadEquipos: ticket.itemsEquipo.length,
           createdAt: ticket.fechaReporte,
           reportadoPor: ticket.reportadoPorNombre || 'Desconocido',
+          asignadoANombre: ticket.asignadoANombre,
         };
       });
 
@@ -315,6 +318,7 @@ export default function HistorialPage() {
                         Reportado por: {ticket.reportadoPor}
                       </div>
                     </div>
+                    {ticket.tipo !== "MANTENCION" && <div className="mt-2"><TomadoPor nombre={ticket.asignadoANombre} compacto ocultarSinTomar={["REPARADO", "CERRADO", "CANCELADO"].includes(ticket.estado)} /></div>}
                   </div>
 
                   <span className={`px-3 py-1 rounded-full text-sm font-medium whitespace-nowrap ${getEstadoBadge(ticket.estado)}`}>
