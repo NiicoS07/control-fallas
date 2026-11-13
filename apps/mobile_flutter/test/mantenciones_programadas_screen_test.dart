@@ -176,6 +176,52 @@ void main() {
     expect(find.text('No hay mantenciones con estos filtros.'), findsOneWidget);
   });
 
+  testWidgets('filters remain usable at 320 dp in dark mode', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 760);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final api = _FakeApi(null);
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AuthProvider>(
+        create: (_) => _Auth(),
+        child: MaterialApp(
+          theme: AppTheme.darkTheme,
+          themeMode: ThemeMode.dark,
+          home: MantencionesProgramadasScreen(api: api),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Período'), findsOneWidget);
+    expect(find.text('Laboratorio'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('closed maintenances collapse by default and status filters reveal them', (tester) async {
+    final api = _FakeApi(() async => [
+      _row(id: 1, status: 'EN_REVISION'),
+      _row(id: 2, status: 'REPARADO'),
+      _row(id: 3, status: 'CANCELADO'),
+    ]);
+    await _pumpScreen(tester, api);
+    await tester.pumpAndSettle();
+    expect(find.text('Mantención preventiva 1'), findsOneWidget);
+    expect(find.text('Mantención preventiva 2'), findsNothing);
+    expect(find.text('Cerradas · 2'), findsOneWidget);
+
+    await tester.tap(find.text('Cerradas · 2'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mantención preventiva 2'), findsOneWidget);
+    expect(find.text('Mantención preventiva 3'), findsOneWidget);
+
+    await tester.tap(find.text('Completas'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mantención preventiva 2'), findsOneWidget);
+    expect(find.text('Mantención preventiva 3'), findsNothing);
+    expect(find.text('Cerradas · 1'), findsNothing);
+  });
+
   testWidgets('shows empty and retryable error states', (tester) async {
     final emptyApi = _FakeApi(() async => []);
     await _pumpScreen(tester, emptyApi);

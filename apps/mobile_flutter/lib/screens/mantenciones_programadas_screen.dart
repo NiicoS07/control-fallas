@@ -32,6 +32,8 @@ class _MantencionesProgramadasScreenState
   String? _periodo;
   int? _laboratorioId;
   bool _soloMias = false;
+  String _estadoFiltro = 'Todos';
+  bool _cerradasExpandidas = false;
   int _secuencia = 0;
 
   @override
@@ -81,7 +83,16 @@ class _MantencionesProgramadasScreenState
   }
 
   List<_Programada> _visibles(String? userId) => _mantenciones.where((row) {
-    return (_periodo == null || row.periodo == _periodo) &&
+    final estado = row.ticket.estado.toUpperCase();
+    final coincideEstado = switch (_estadoFiltro) {
+      'Sin tomar' => estado == 'PENDIENTE',
+      'En curso' => estado == 'EN_REVISION',
+      'Completas' => estado == 'REPARADO' || estado == 'CERRADO',
+      'Canceladas' => estado == 'CANCELADO',
+      _ => true,
+    };
+    return coincideEstado &&
+        (_periodo == null || row.periodo == _periodo) &&
         (_laboratorioId == null || row.laboratorioId == _laboratorioId) &&
         (!_soloMias || row.ticket.participa(userId));
   }).toList();
@@ -105,6 +116,13 @@ class _MantencionesProgramadasScreenState
       }
     }
     final visibles = _visibles(userId);
+    final soloCerradas = _estadoFiltro == 'Completas' || _estadoFiltro == 'Canceladas';
+    final abiertas = soloCerradas
+        ? <_Programada>[]
+        : visibles.where((row) => !{'REPARADO', 'CERRADO', 'CANCELADO'}.contains(row.ticket.estado)).toList();
+    final cerradas = soloCerradas
+        ? visibles
+        : visibles.where((row) => {'REPARADO', 'CERRADO', 'CANCELADO'}.contains(row.ticket.estado)).toList();
 
     return Scaffold(
       backgroundColor: palette.background,
@@ -119,25 +137,29 @@ class _MantencionesProgramadasScreenState
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
           children: [
             _buildFilters(periodos, laboratorios, palette),
-            const SizedBox(height: 12),
+            _buildStatusFilters(palette),
             if (_cargando && _mantenciones.isEmpty)
               const _MantencionesSkeleton()
             else if (_error != null && _mantenciones.isEmpty)
               _buildError(palette)
             else if (visibles.isEmpty)
               _buildEmpty(palette)
-            else
-              for (final row in visibles)
-                _ProgramadaCard(
-                  row: row,
-                  userId: userId,
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) =>
-                          MantencionDetailScreen(ticket: row.ticket),
-                    ),
-                  ),
+            else ...[
+              for (final row in abiertas) _programadaCard(row, userId),
+              if (cerradas.isNotEmpty && !soloCerradas) ...[
+                _closedHeader(cerradas.length, palette),
+                AnimatedSize(
+                  duration: Duration(milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 180),
+                  curve: Curves.easeInOut,
+                  alignment: Alignment.topCenter,
+                  child: _cerradasExpandidas
+                      ? Column(children: [for (final row in cerradas) _programadaCard(row, userId)])
+                      : const SizedBox(width: double.infinity),
                 ),
+              ],
+              if (soloCerradas)
+                for (final row in cerradas) _programadaCard(row, userId),
+            ],
             if (_error != null && _mantenciones.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
@@ -153,6 +175,62 @@ class _MantencionesProgramadasScreenState
     );
   }
 
+  Widget _programadaCard(_Programada row, String? userId) => _ProgramadaCard(
+    row: row,
+    userId: userId,
+    onTap: () => Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => MantencionDetailScreen(ticket: row.ticket)),
+    ),
+  );
+
+  Widget _closedHeader(int count, AppColorPalette palette) => Semantics(
+    button: true,
+    expanded: _cerradasExpandidas,
+    label: 'Cerradas · $count',
+    child: Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () => setState(() => _cerradasExpandidas = !_cerradasExpandidas),
+        child: Container(
+          height: 48,
+          margin: const EdgeInsets.only(top: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          decoration: BoxDecoration(border: Border(top: BorderSide(color: palette.border))),
+          child: Row(children: [
+            Text('Cerradas · $count', style: TextStyle(color: palette.mutedForeground)),
+            const Spacer(),
+            AnimatedRotation(
+              turns: _cerradasExpandidas ? 0.25 : 0,
+              duration: Duration(milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 180),
+              child: Icon(Icons.chevron_right, color: palette.mutedForeground),
+            ),
+          ]),
+        ),
+      ),
+    ),
+  );
+
+  Widget _buildStatusFilters(AppColorPalette palette) => SizedBox(
+    height: 48,
+    child: ListView(
+      scrollDirection: Axis.horizontal,
+      children: [
+        for (final label in ['Todos', 'Sin tomar', 'En curso', 'Completas', 'Canceladas'])
+          Padding(
+            padding: const EdgeInsets.only(right: 8, top: 6, bottom: 6),
+            child: ChoiceChip(
+              label: Text(label),
+              selected: _estadoFiltro == label,
+              onSelected: (_) => setState(() {
+                _estadoFiltro = label;
+                _cerradasExpandidas = label == 'Completas' || label == 'Canceladas';
+              }),
+            ),
+          ),
+      ],
+    ),
+  );
+
   Widget _buildFilters(
     List<String> periodos,
     Map<int, String> laboratorios,
@@ -165,42 +243,49 @@ class _MantencionesProgramadasScreenState
       side: BorderSide(color: palette.border),
     ),
     child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 4),
       child: Column(
         children: [
-          DropdownButtonFormField<String?>(
-            initialValue: _periodo,
-            decoration: const InputDecoration(labelText: 'Período'),
-            items: [
-              const DropdownMenuItem<String?>(
-                value: null,
-                child: Text('Todos'),
-              ),
-              ...periodos.map(
-                (periodo) => DropdownMenuItem<String?>(
-                  value: periodo,
-                  child: Text(periodo, overflow: TextOverflow.ellipsis),
+          Row(children: [
+            Expanded(
+              child: DropdownButtonFormField<String?>(
+                initialValue: _periodo,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'Período',
+                  floatingLabelBehavior: FloatingLabelBehavior.always,
+                  isDense: true,
+                  contentPadding: EdgeInsets.fromLTRB(10, 18, 8, 8),
                 ),
+                items: [
+                  const DropdownMenuItem<String?>(value: null, child: Text('Todos')),
+                  ...periodos.map((periodo) => DropdownMenuItem<String?>(value: periodo, child: Text(periodo, overflow: TextOverflow.ellipsis))),
+                ],
+                onChanged: (value) => setState(() => _periodo = value),
               ),
-            ],
-            onChanged: (value) => setState(() => _periodo = value),
-          ),
-          DropdownButtonFormField<int?>(
-            initialValue: _laboratorioId,
-            decoration: const InputDecoration(labelText: 'Laboratorio'),
-            items: [
-              const DropdownMenuItem<int?>(value: null, child: Text('Todos')),
-              ...laboratorios.entries.map(
-                (lab) => DropdownMenuItem<int?>(
-                  value: lab.key,
-                  child: Text(lab.value, overflow: TextOverflow.ellipsis),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: DropdownButtonFormField<int?>(
+                initialValue: _laboratorioId,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'Laboratorio',
+                  floatingLabelBehavior: FloatingLabelBehavior.always,
+                  isDense: true,
+                  contentPadding: EdgeInsets.fromLTRB(10, 18, 8, 8),
                 ),
+                items: [
+                  const DropdownMenuItem<int?>(value: null, child: Text('Todos')),
+                  ...laboratorios.entries.map((lab) => DropdownMenuItem<int?>(value: lab.key, child: Text(lab.value, overflow: TextOverflow.ellipsis))),
+                ],
+                onChanged: (value) => setState(() => _laboratorioId = value),
               ),
-            ],
-            onChanged: (value) => setState(() => _laboratorioId = value),
-          ),
+            ),
+          ]),
           SwitchListTile.adaptive(
             contentPadding: EdgeInsets.zero,
+            dense: true,
             title: const Text('Solo las que tomé'),
             value: _soloMias,
             onChanged: (value) => setState(() => _soloMias = value),
@@ -210,22 +295,27 @@ class _MantencionesProgramadasScreenState
     ),
   );
 
-  Widget _buildEmpty(AppColorPalette palette) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 12),
-    child: Column(
-      children: [
-        Icon(
-          Icons.event_busy_outlined,
-          color: palette.mutedForeground,
-          size: 24,
+  Widget _buildEmpty(AppColorPalette palette) => SizedBox(
+    height: 280,
+    child: Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 72,
+              height: 72,
+              decoration: BoxDecoration(color: palette.secondary, shape: BoxShape.circle),
+              child: Icon(Icons.event_busy_outlined, color: palette.mutedForeground, size: 40),
+            ),
+            const SizedBox(height: 14),
+            Text('No hay mantenciones con estos filtros.', textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontSize: 19, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 6),
+            Text('Ajusta los filtros para ver otras mantenciones.', textAlign: TextAlign.center, style: TextStyle(color: palette.mutedForeground)),
+          ],
         ),
-        const SizedBox(height: 8),
-        Text(
-          'No hay mantenciones con estos filtros.',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: palette.mutedForeground),
-        ),
-      ],
+      ),
     ),
   );
 
