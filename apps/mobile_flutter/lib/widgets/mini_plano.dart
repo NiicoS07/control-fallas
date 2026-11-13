@@ -218,7 +218,9 @@ class _MiniPlanoState extends State<MiniPlano>
                                         shape: BoxShape.circle,
                                       ),
                                     )
-                                  : Icon(
+                                  : id == null
+                                      ? const SizedBox.shrink()
+                                      : Icon(
                                       slot.type == SlotType.proyector
                                           ? Icons.videocam_outlined
                                           : Icons.computer,

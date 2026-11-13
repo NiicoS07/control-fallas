@@ -6,6 +6,7 @@ void main() {
   test('humaniza estados conocidos y desconocidos', () {
     expect(humanizarEstado('EN_REVISION'), 'En revisión');
     expect(humanizarEstado('REPARADO'), 'Reparado');
+    expect(humanizarEstado('DISPONIBLE'), 'Disponible');
     expect(humanizarEstadoTicket('REPARADO', tipo: 'SOLICITUD'), 'Completado');
     expect(humanizarEstadoTicket('REPARADO', tipo: 'FALLA'), 'Reparado');
     expect(humanizarEstadoTicket('REPARADO', tipo: 'MANTENCION'), 'Reparado');
@@ -34,5 +35,12 @@ void main() {
     expect(colorEstadoTicket('CERRADO', AppTheme.darkPalette).toARGB32(), 0xFFCBD5E1);
     expect(fondoEstadoTicket('CERRADO', AppTheme.darkPalette).toARGB32(), 0xFF1E293B);
     expect(colorEstadoTicket('CANCELADO', AppTheme.lightPalette).toARGB32(), 0xFFB43B43);
+  });
+
+  test('estado de equipo Disponible es verde y reparación mantiene acentos', () {
+    expect(colorEstadoEquipo('DISPONIBLE', AppTheme.lightPalette), AppTheme.lightPalette.chart2);
+    expect(colorEstadoEquipo('ACTIVO', AppTheme.darkPalette), AppTheme.darkPalette.chart2);
+    expect(colorEstadoEquipo('EN_REPARACION', AppTheme.darkPalette), AppTheme.darkPalette.chart4);
+    expect(colorEstadoEquipo('REPARADO', AppTheme.lightPalette).toARGB32(), 0xFF16805D);
   });
 }

@@ -63,6 +63,12 @@ void main() {
     expect(api.ticketsCalled, isTrue);
     expect(find.text('Laboratorio 401'), findsOneWidget);
     expect(find.byType(MiniPlano), findsOneWidget);
+    expect(find.byIcon(Icons.computer), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.computer));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Computador'), findsOneWidget);
+    Navigator.of(tester.element(find.text('Computador'))).pop();
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.scrollUntilVisible(
       find.text('Equipo sin señal'),
       260,

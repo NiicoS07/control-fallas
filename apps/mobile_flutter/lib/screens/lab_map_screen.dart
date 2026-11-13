@@ -259,6 +259,14 @@ class _LabMapScreenState extends State<LabMapScreen> {
             break;
           }
         }
+        if (equipment == null) {
+          for (final item in _laboratorio!.equipos) {
+            if (item.id == id) {
+              equipment = item;
+              break;
+            }
+          }
+        }
         if (equipment != null) _showEquipmentDetails(equipment);
       },
     );
@@ -272,14 +280,16 @@ class _LabMapScreenState extends State<LabMapScreen> {
       allSlots.addAll(row);
     }
 
-    final totalEquipment = allSlots.where((s) => s.equipo != null).length;
-    final activeEquipment = allSlots
-        .where(
-          (s) =>
-              s.equipo != null &&
-              s.equipo!.estadoTecnico != 'FALLA_REPORTADA' &&
-              s.equipo!.estadoOperativo == 'ACTIVO',
-        )
+    final equipment = _laboratorio!.equipos.isNotEmpty
+        ? _laboratorio!.equipos
+        : allSlots.map((slot) => slot.equipo).whereType<Equipment>().toList();
+    final totalEquipment = equipment.map((item) => item.id).toSet().length;
+    final activeEquipment = equipment
+        .where((item) =>
+            item.estadoTecnico != 'FALLA_REPORTADA' &&
+            item.estadoOperativo == 'ACTIVO')
+        .map((item) => item.id)
+        .toSet()
         .length;
 
     return '$activeEquipment/$totalEquipment equipos activos';
@@ -587,7 +597,7 @@ class _LabMapScreenState extends State<LabMapScreen> {
   Widget _buildLegend(AppColorPalette palette) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
     child: Wrap(spacing: 16, runSpacing: 8, children: [
-      _buildLegendItem(palette, 'Disponible', palette.mutedForeground),
+      _buildLegendItem(palette, 'Disponible', colorEstadoEquipo('DISPONIBLE', palette)),
       _buildLegendItem(palette, 'Falla', palette.destructive),
       _buildLegendItem(palette, 'En reparación', const Color(0xFFF59E0B)),
       _buildLegendItem(palette, 'Reparado', const Color(0xFF22C55E)),

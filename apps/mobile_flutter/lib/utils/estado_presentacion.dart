@@ -11,6 +11,7 @@ String humanizarEstado(String? value) {
     'CERRADO': 'Cerrado',
     'CANCELADO': 'Cancelado',
     'ACTIVO': 'Activo',
+    'DISPONIBLE': 'Disponible',
     'INACTIVO': 'Inactivo',
     'DADO_BAJA': 'Dado de baja',
     'OK': 'Ok',
@@ -99,4 +100,25 @@ Color fondoEstadoTicket(
   return palette.background.computeLuminance() < 0.5
       ? const Color(0xFF1E293B)
       : const Color(0xFFF1F5F9);
+}
+
+/// Color único para las etiquetas de estado de equipos y ubicaciones.
+Color colorEstadoEquipo(String estado, AppColorPalette palette) {
+  switch (estado.toUpperCase()) {
+    case 'OK':
+    case 'ACTIVO':
+    case 'DISPONIBLE':
+      return palette.chart2;
+    case 'FALLA_REPORTADA':
+    case 'DADO_BAJA':
+      return palette.destructive;
+    case 'EN_REPARACION':
+      return palette.chart4;
+    case 'REPARADO':
+      return const Color(0xFF16805D);
+    case 'INACTIVO':
+      return palette.mutedForeground;
+    default:
+      return palette.mutedForeground;
+  }
 }

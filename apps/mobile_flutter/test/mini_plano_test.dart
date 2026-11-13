@@ -51,6 +51,29 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('Equipo 12')), findsOneWidget);
   });
 
+  testWidgets('asiento sin equipo queda vacío y solo el equipo asignado se toca', (tester) async {
+    final layoutConAsientos = parseLayoutJson([
+      [
+        {'x': 0, 'y': 0, 'type': 'ESTUDIANTE'},
+        {'x': 1, 'y': 0, 'type': 'ESTUDIANTE', 'equipoId': 44},
+        {'x': 2, 'y': 0, 'type': 'ESTUDIANTE'},
+      ],
+    ]);
+    var tappedId = 0;
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.lightTheme,
+      home: Scaffold(
+        body: MiniPlano(
+          layout: layoutConAsientos,
+          onEquipoTap: (id) => tappedId = id,
+        ),
+      ),
+    ));
+    expect(find.byIcon(Icons.computer), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.computer));
+    expect(tappedId, 44);
+  });
+
   testWidgets('sin plano muestra aviso en lugar de una grilla vacía', (
     tester,
   ) async {

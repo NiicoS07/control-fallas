@@ -10,18 +10,7 @@ import 'estado_presentacion.dart';
 // ============================================
 
 Color getEstadoTecnicoColor(String estadoTecnico, AppColorPalette palette) {
-  switch (estadoTecnico) {
-    case 'OK':
-      return palette.chart2; // Green/Teal
-    case 'FALLA_REPORTADA':
-      return palette.destructive; // Red
-    case 'EN_REPARACION':
-      return palette.chart4; // Orange
-    case 'REPARADO':
-      return const Color(0xFF16805D); // Verde medio, distinguible de otros estados
-    default:
-      return palette.mutedForeground;
-  }
+  return colorEstadoEquipo(estadoTecnico, palette);
 }
 
 Color getEstadoTecnicoBackgroundColor(String estadoTecnico, AppColorPalette palette) {
@@ -56,16 +45,7 @@ String getEstadoTecnicoLabel(String estadoTecnico) {
 // ============================================
 
 Color getEstadoOperativoColor(String estadoOperativo, AppColorPalette palette) {
-  switch (estadoOperativo) {
-    case 'ACTIVO':
-      return palette.chart2; // Green/Teal
-    case 'INACTIVO':
-      return palette.mutedForeground;
-    case 'DADO_BAJA':
-      return palette.destructive;
-    default:
-      return palette.mutedForeground;
-  }
+  return colorEstadoEquipo(estadoOperativo, palette);
 }
 
 IconData getEstadoOperativoIcon(String estadoOperativo) {

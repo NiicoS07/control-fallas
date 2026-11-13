@@ -7,6 +7,7 @@ class Laboratorio {
   final int? pisoId;
   final Piso? piso;
   final List<List<Slot>> layoutJson;
+  final List<Equipment> equipos;
 
   Laboratorio({
     required this.id,
@@ -15,6 +16,7 @@ class Laboratorio {
     this.pisoId,
     this.piso,
     required this.layoutJson,
+    this.equipos = const [],
   });
 
   factory Laboratorio.fromJson(Map<String, dynamic> json) {
@@ -25,6 +27,11 @@ class Laboratorio {
       pisoId: json['pisoId'],
       piso: json['piso'] != null ? Piso.fromJson(json['piso']) : null,
       layoutJson: parseLayoutJson(json['layoutJson']),
+      equipos: (json['equipos'] as List?)
+              ?.whereType<Map>()
+              .map((item) => Equipment.fromJson(Map<String, dynamic>.from(item)))
+              .toList() ??
+          const [],
     );
   }
 }
