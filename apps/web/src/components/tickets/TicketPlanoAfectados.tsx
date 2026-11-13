@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import MiniPlano from "@/components/laboratorios/MiniPlano";
 import PlanoSkeleton from "@/components/laboratorios/PlanoSkeleton";
 import { apiFetch } from "@/lib/api/client";
@@ -38,7 +37,6 @@ export default function TicketPlanoAfectados({
   items: ItemTicket[];
   tipoTicket: string;
 }) {
-  const router = useRouter();
   const [laboratorio, setLaboratorio] = useState<LaboratorioTicket | null>(null);
   const [falloCarga, setFalloCarga] = useState(false);
   const idsAfectados = useMemo(() => idsEquiposAfectadosTicket(items), [items]);
@@ -94,7 +92,8 @@ export default function TicketPlanoAfectados({
           tonoResaltado="primario"
           anilloPermanente
           etiquetaAccesible={`Plano de ${laboratorio.nombre} con ${idsAfectados.length} equipos afectados resaltados`}
-          onEquipoClick={(equipoId) => router.push(`/equipos/detalle/${equipoId}`)}
+          hrefEquipo={(equipoId) => `/equipos/detalle/${equipoId}`}
+          onEquipoClick={(equipoId) => document.getElementById(`ticket-equipo-${equipoId}`)?.scrollIntoView({ behavior: "smooth", block: "center" })}
         />
       )}
       {laboratorio && !hayPlano && <p className="text-xs text-gray-500 dark:text-gray-400">Este laboratorio no tiene plano; consulta los equipos en la lista.</p>}
@@ -111,7 +110,7 @@ export default function TicketPlanoAfectados({
             {items.map((item) => {
               const equipo = item.equipo;
               return (
-                <li key={item.equipoId}>
+                <li key={item.equipoId} id={`ticket-equipo-${item.equipoId}`}>
                   <Link href={`/equipos/detalle/${item.equipoId}`} className="block min-w-0 rounded-lg border border-gray-200 p-2 text-sm hover:bg-gray-50 dark:border-zinc-700 dark:hover:bg-zinc-700/50">
                     <span className="block truncate font-medium text-gray-900 dark:text-white">
                       {[equipo?.tipo?.nombre, equipo?.marca?.nombre, equipo?.modelo?.nombre].filter(Boolean).join(" ") || "Equipo"}

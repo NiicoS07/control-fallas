@@ -2,6 +2,7 @@
 
 import { LockKeyhole, Monitor, Projector, UserRound } from "lucide-react";
 import Link from "next/link";
+import { esClicNormal } from "@/lib/esClicNormal";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   alternarSeleccion,
@@ -36,6 +37,8 @@ export interface MiniPlanoProps {
   enlacePlano?: { href: string; etiqueta: string };
   marcaEstatica?: boolean;
   onEquipoClick?: (id: number) => void;
+  /** Enlace opcional de navegación real por equipo; el clic normal conserva onEquipoClick. */
+  hrefEquipo?: (id: number) => string | undefined;
   tonoResaltado?: "peligro" | "primario";
   anilloPermanente?: boolean;
   incluirTodos?: boolean;
@@ -88,11 +91,12 @@ interface EquipoCellProps {
   activo: boolean;
   onSelect: (id: number) => void;
   onMarkedInteraction: () => void;
-  onArrow: (event: React.KeyboardEvent<HTMLButtonElement>, row: number, column: number) => void;
+  onArrow: (event: React.KeyboardEvent<HTMLElement>, row: number, column: number) => void;
   anilloPermanente?: boolean;
+  hrefEquipo?: (id: number) => string | undefined;
 }
 
-function EquipoCell({ slot, row, column, selected, marked, medio, grande, staticCell, pulse, marcaPrimaria, activo, onSelect, onMarkedInteraction, onArrow, anilloPermanente }: EquipoCellProps) {
+function EquipoCell({ slot, row, column, selected, marked, medio, grande, staticCell, pulse, marcaPrimaria, activo, onSelect, onMarkedInteraction, onArrow, anilloPermanente, hrefEquipo }: EquipoCellProps) {
   const id = slot.equipoId!;
   const fullLabel = getSlotLabel(slot);
   const label = `${fullLabel}${selected ? ", seleccionado" : ""}${marked ? ", equipo marcado" : ""}, fila ${row + 1}, posición ${column + 1}`;
@@ -108,30 +112,39 @@ function EquipoCell({ slot, row, column, selected, marked, medio, grande, static
     />
   );
 
-  if (staticCell) {
+  const href = hrefEquipo?.(id);
+  if (staticCell && !href) {
     return <div aria-hidden="true" title={fullLabel} className={className} style={{ width: "100%", minWidth: 0, aspectRatio: "1 / 1" }}>
       {content}
       {slot.type === "PROYECTOR" && <Projector aria-hidden="true" className="absolute left-0.5 top-0.5 h-3 w-3 text-violet-600 dark:text-violet-200" />}
       {slot.type === "DOCENTE" && slot.equipo?.rol === "DOCENTE" && <span aria-hidden="true" className="absolute right-1 top-1 h-2 w-2 rounded-full bg-blue-500" />}
     </div>;
   }
-  return (
+  const contents = <>{content}{slot.type === "PROYECTOR" && <Projector aria-hidden="true" className="absolute left-0.5 top-0.5 h-3 w-3 text-violet-600 dark:text-violet-200" />}{slot.type === "DOCENTE" && slot.equipo?.rol === "DOCENTE" && <span aria-hidden="true" className="absolute right-1 top-1 h-2 w-2 rounded-full bg-blue-500" />}</>;
+  const common = {
+    "aria-label": label,
+    title: fullLabel,
+    onPointerEnter: marked ? onMarkedInteraction : undefined,
+    onFocus: marked ? onMarkedInteraction : undefined,
+    onTouchStart: marked ? onMarkedInteraction : undefined,
+    onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => onArrow(event, row, column),
+    className,
+    style: { width: "100%", minWidth: 0, aspectRatio: "1 / 1" as const },
+  };
+  return href ? (
+    <Link {...common} href={href} onClick={(event) => {
+      if (!esClicNormal(event) || event.detail === 0) return;
+      event.preventDefault();
+      onSelect(id);
+    }}>{contents}</Link>
+  ) : (
     <button
       type="button"
-      aria-label={label}
+      {...common}
       aria-pressed={selected}
-      title={fullLabel}
       onClick={() => onSelect(id)}
-      onPointerEnter={marked ? onMarkedInteraction : undefined}
-      onFocus={marked ? onMarkedInteraction : undefined}
-      onTouchStart={marked ? onMarkedInteraction : undefined}
-      onKeyDown={(event) => onArrow(event, row, column)}
-      className={className}
-      style={{ width: "100%", minWidth: 0, aspectRatio: "1 / 1" }}
     >
-      {content}
-      {slot.type === "PROYECTOR" && <Projector aria-hidden="true" className="absolute left-0.5 top-0.5 h-3 w-3 text-violet-600 dark:text-violet-200" />}
-      {slot.type === "DOCENTE" && slot.equipo?.rol === "DOCENTE" && <span aria-hidden="true" className="absolute right-1 top-1 h-2 w-2 rounded-full bg-blue-500" />}
+      {contents}
     </button>
   );
 }
@@ -149,6 +162,7 @@ export default function MiniPlano({
   enlacePlano,
   marcaEstatica = false,
   onEquipoClick,
+  hrefEquipo,
   tonoResaltado = "primario",
   anilloPermanente = false,
   incluirTodos = false,
@@ -156,7 +170,7 @@ export default function MiniPlano({
   const grid = useMemo(() => parsearLayoutMiniPlano(laboratorio.layoutJson), [laboratorio.layoutJson]);
   const [marcaActiva, setMarcaActiva] = useState(true);
   useEffect(() => setMarcaActiva(true), [modo, equipoMarcado]);
-  const buttons = useRef(new Map<string, HTMLButtonElement>());
+  const buttons = useRef(new Map<string, HTMLElement>());
   const ids = [...new Set(grid.flat().flatMap((slot) => slot.equipoId ? [slot.equipoId] : []))];
   const located = new Set(ids);
   const unplaced = (laboratorio.equipos ?? []).filter((item) => !located.has(item.id));
@@ -174,7 +188,7 @@ export default function MiniPlano({
   };
 
   const focusArrowTarget = (
-    event: React.KeyboardEvent<HTMLButtonElement>,
+    event: React.KeyboardEvent<HTMLElement>,
     row: number,
     column: number,
   ) => {
@@ -221,8 +235,8 @@ export default function MiniPlano({
       const marked = (modo === "marcar" && marcaActiva && equipoMarcado === id) || (modo === "ver" && equiposResaltados.includes(id));
       return (
         <div key={`${y}-${x}`} ref={(element) => {
-          const button = element?.querySelector("button");
-          if (button) buttons.current.set(`${y}-${x}`, button);
+          const button = element?.querySelector("button, a");
+          if (button) buttons.current.set(`${y}-${x}`, button as HTMLElement);
           else buttons.current.delete(`${y}-${x}`);
         }}>
           <EquipoCell
@@ -241,6 +255,7 @@ export default function MiniPlano({
             onSelect={select}
             onMarkedInteraction={() => setMarcaActiva(false)}
             onArrow={focusArrowTarget}
+            hrefEquipo={hrefEquipo}
           />
         </div>
       );

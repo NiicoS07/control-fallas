@@ -51,6 +51,7 @@ export default function MantencionProgramadaPlano({ ticket }: { ticket: TicketDe
         tamano="grande"
         etiquetaAccesible={`Plano de ${laboratorio.nombre} con equipos de la mantención resaltados`}
         onEquipoClick={(equipoId) => document.getElementById(`mantencion-equipo-${equipoId}`)?.scrollIntoView({ behavior: "smooth", block: "center" })}
+        hrefEquipo={(equipoId) => `/equipos/detalle/${equipoId}`}
       />
       <Link href={link} className="inline-flex text-sm font-medium text-[var(--brand-primary)] hover:underline">Ver en el laboratorio</Link>
     </section>
