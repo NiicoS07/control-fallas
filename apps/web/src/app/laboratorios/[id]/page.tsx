@@ -791,7 +791,7 @@ export default function LaboratorioViewPage() {
                       PENDIENTE: { bg: "bg-yellow-50 dark:bg-yellow-500/10", border: "border-yellow-200 dark:border-yellow-500/30", text: "text-yellow-700 dark:text-yellow-300", icon: AlertCircle },
                       EN_REVISION: { bg: "bg-blue-50 dark:bg-blue-500/10", border: "border-blue-200 dark:border-blue-500/30", text: "text-blue-700 dark:text-blue-300", icon: Clock },
                       REPARADO: { bg: "bg-green-50 dark:bg-green-500/10", border: "border-green-200 dark:border-green-500/30", text: "text-green-700 dark:text-green-300", icon: CheckCircle },
-                      CERRADO: { bg: "bg-gray-50 dark:bg-zinc-800", border: "border-gray-200 dark:border-zinc-700", text: "text-gray-700 dark:text-zinc-200", icon: CheckCircle },
+                      CERRADO: { bg: "bg-slate-100 dark:bg-slate-800", border: "border-slate-200 dark:border-slate-700", text: "text-slate-600 dark:text-slate-300", icon: CheckCircle },
                       CANCELADO: { bg: "bg-red-50 dark:bg-red-500/10", border: "border-red-200 dark:border-red-500/30", text: "text-red-700 dark:text-red-300", icon: XCircle },
                     };
                     const config = estadoConfig[ticket.estado as keyof typeof estadoConfig] || estadoConfig.PENDIENTE;

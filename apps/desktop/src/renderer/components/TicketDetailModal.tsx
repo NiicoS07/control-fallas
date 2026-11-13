@@ -1059,7 +1059,7 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, credentialId, on
                 </div>
                 <div className="flex justify-between">
                   <span className="text-gray-600">Estado:</span>
-                  <span className={`font-semibold ${meta.badge.includes('green') ? 'text-green-700' : meta.badge.includes('yellow') ? 'text-yellow-700' : meta.badge.includes('blue') ? 'text-blue-700' : 'text-red-700'}`}>
+                  <span className={`font-semibold ${meta.badge.includes('green') ? 'text-green-700' : meta.badge.includes('yellow') ? 'text-yellow-700' : meta.badge.includes('blue') ? 'text-blue-700' : meta.badge.includes('slate') ? 'text-slate-600' : 'text-red-700'}`}>
                     {meta.label}
                   </span>
                 </div>

@@ -55,7 +55,7 @@ function getEstadoIcon(estado: string) {
     case "REPARADO":
       return <CheckCircle className="w-5 h-5 text-green-600 dark:text-green-400" />;
     case "CERRADO":
-      return <CheckCircle className="w-5 h-5 text-green-600 dark:text-green-400" />;
+      return <CheckCircle className="w-5 h-5 text-slate-600 dark:text-slate-300" />;
     case "CANCELADO":
       return <AlertTriangle className="w-5 h-5 text-red-600 dark:text-red-400" />;
     default:

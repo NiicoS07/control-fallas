@@ -149,7 +149,7 @@ export default function HistorialPage() {
       case 'REPARADO':
         return 'bg-green-100 text-green-800 dark:bg-green-500/20 dark:text-green-200';
       case 'CERRADO':
-        return 'bg-green-100 text-green-800 dark:bg-green-500/20 dark:text-green-200';
+        return 'border border-slate-200 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300';
       case 'CANCELADO':
         return 'bg-red-100 text-red-800 dark:bg-red-500/20 dark:text-red-200';
       default:

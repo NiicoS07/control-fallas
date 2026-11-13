@@ -16,6 +16,16 @@ test("presenta REPARADO como Completado solo para solicitudes", () => {
   assert.equal(etiquetaEstado("REPARADO"), "Reparado");
 });
 
+test("presenta CERRADO con una paleta pizarra legible", () => {
+  const color = colorEstado("CERRADO");
+  assert.match(color, /bg-slate-100/);
+  assert.match(color, /text-slate-600/);
+  assert.match(color, /border-slate-200/);
+  assert.match(color, /dark:bg-slate-800/);
+  assert.match(color, /dark:text-slate-300/);
+  assert.doesNotMatch(color, /violet|purple/);
+});
+
 test("particiona estados terminales sin alterar el orden", () => {
   const grupos = partitionTickets([{ estado: "CERRADO" }, { estado: "PENDIENTE" }, { estado: "REPARADO" }, { estado: "CANCELADO" }]);
   assert.deepEqual(grupos.open.map(t => t.estado), ["PENDIENTE"]);

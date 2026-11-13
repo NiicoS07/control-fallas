@@ -116,7 +116,7 @@ const ESTADOS_TICKET: Record<string, { label: string; color: string }> = {
   PENDIENTE: { label: "Pendiente", color: "bg-gray-100 text-gray-800" },
   EN_REVISION: { label: "En Revisión", color: "bg-blue-100 text-blue-800" },
   REPARADO: { label: "Reparado", color: "bg-green-100 text-green-800" },
-  CERRADO: { label: "Cerrado", color: "bg-gray-100 text-gray-600" },
+  CERRADO: { label: "Cerrado", color: "border border-slate-200 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300" },
   CANCELADO: { label: "Cancelado", color: "bg-red-100 text-red-800" },
 };
 

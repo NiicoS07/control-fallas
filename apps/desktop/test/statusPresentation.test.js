@@ -8,6 +8,15 @@ test("etiqueta estados y da color neutro a desconocidos", () => {
   assert.match(getStatusMeta("NUEVO_ESTADO").badge, /gray/);
 });
 
+test("presenta CERRADO con una paleta pizarra neutra", () => {
+  const cerrado = getStatusMeta("CERRADO");
+  assert.match(cerrado.badge, /bg-slate-100/);
+  assert.match(cerrado.badge, /text-slate-600/);
+  assert.match(cerrado.badge, /border-slate-200/);
+  assert.equal(cerrado.dot, "bg-slate-500");
+  assert.doesNotMatch(cerrado.badge, /violet|purple|dark:/);
+});
+
 test("particiona tickets terminales", () => {
   const grupos = partitionTickets([{ estado: "PENDIENTE" }, { estado: "CERRADO" }, { estado: "REPARADO" }]);
   assert.deepEqual(grupos.open.map(t => t.estado), ["PENDIENTE"]);
