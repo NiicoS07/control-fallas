@@ -15,7 +15,7 @@ export default function Breadcrumbs({ tenant = false }: { tenant?: boolean }) {
   if (dynamicLabel && items[items.length - 1]) items[items.length - 1].etiqueta = dynamicLabel;
   const compact = items.length > 3;
   const visible = compact ? [...items.slice(0, 1), ...items.slice(-2)] : items;
-  return <nav aria-label="Migas de pan" className={`sticky ${tenant ? "top-16 mt-16" : "top-0"} z-20 h-10 border-b border-gray-200/80 bg-white/95 text-gray-600 backdrop-blur dark:border-zinc-700/80 dark:bg-zinc-900/95 dark:text-gray-300`}>
+  return <nav aria-label="Migas de pan" className={`sticky ${tenant ? "top-16" : "top-0"} z-20 h-12 border-b border-gray-200/80 bg-white/95 text-gray-600 backdrop-blur dark:border-zinc-700/80 dark:bg-zinc-900/95 dark:text-gray-300`}>
     <div className="mx-auto flex h-full max-w-screen-xl items-center px-4 sm:px-6">
       <ol className="flex min-w-0 items-center gap-1.5 text-sm">
         <li className="shrink-0"><Link href="/inicio" aria-label="Inicio" title="Inicio" className="rounded px-1 py-1 hover:text-[var(--brand-accent)]"><Home aria-hidden="true" className="h-4 w-4" /></Link></li>

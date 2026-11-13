@@ -197,8 +197,8 @@ export default function Navbar() {
   return (
     <>
       {/* NAVBAR SUPERIOR */}
-      <nav className="bg-[var(--theme-navbar-bg)] fixed w-full z-30 top-0 start-0 border-b border-[var(--brand-accent)] shadow">
-        <div className="max-w-screen-xl flex flex-wrap items-center justify-between mx-auto p-4">
+      <nav className="bg-[var(--theme-navbar-bg)] fixed inset-x-0 top-0 z-30 h-16 border-b border-gray-200 shadow-none dark:border-zinc-700">
+        <div className="max-w-screen-xl h-full flex flex-wrap items-center justify-between mx-auto px-4">
           {/* BOTÓN MENU (solo móvil) */}
           <button
             data-drawer-target="mobile-menu"

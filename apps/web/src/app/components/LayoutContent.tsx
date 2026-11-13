@@ -24,12 +24,14 @@ export default function LayoutContent({ children }: { children: React.ReactNode 
     <BreadcrumbsProvider><ThemeProvider>
       {/* NAVBAR */}
       <Navbar />
+      {/* Reserva constante para la navbar fija; las migas ocupan su altura en flujo. */}
+      <div aria-hidden="true" className="h-16 shrink-0" />
 
       {/* BREADCRUMBS */}
       <Breadcrumbs tenant />
 
       {/* CONTENIDO: flex-grow empuja el footer hacia abajo */}
-      <main className="flex-1 w-full max-w-screen-xl mx-auto px-4 sm:px-6 py-6 pt-6 text-gray-900 dark:text-gray-100">
+      <main className="flex-1 w-full max-w-screen-xl mx-auto px-4 sm:px-6 py-6 pt-4 text-gray-900 dark:text-gray-100">
         {children}
       </main>
 
