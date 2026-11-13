@@ -5,8 +5,9 @@ import '../models/equipment_model.dart';
 import '../models/ticket_model.dart';
 import '../theme/app_theme.dart';
 import '../utils/estado_helpers.dart';
+import '../utils/estado_presentacion.dart';
 import '../utils/icon_mapper.dart';
-import '../widgets/lab_map_view.dart';
+import '../widgets/mini_plano.dart';
 import '../widgets/map_skeleton.dart';
 import 'equipment_detail_screen.dart';
 import 'ticket_detail_screen.dart';
@@ -41,6 +42,7 @@ class _LabMapScreenState extends State<LabMapScreen> {
   Laboratorio? _laboratorio;
   List<Ticket> _tickets = [];
   bool _isLoading = true;
+  bool _closedTicketsExpanded = false;
   String? _error;
   late final Set<int> _marcasActivas = {
     ...widget.highlightEquipoIds,
@@ -86,7 +88,6 @@ class _LabMapScreenState extends State<LabMapScreen> {
                 : t['laboratorioId'] == widget.laboratorioId,
           )
           .map((t) => Ticket.fromJson(t))
-          .take(3) // Máximo 3 tickets
           .toList();
 
       setState(() {
@@ -107,13 +108,23 @@ class _LabMapScreenState extends State<LabMapScreen> {
       appBar: AppBar(
         backgroundColor: palette.background,
         surfaceTintColor: Colors.transparent,
-        title: Text(
-          _laboratorio?.nombre ??
-              (widget.esAula ? 'Mapa del Aula' : 'Mapa del Laboratorio'),
-          style: textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.bold,
-            color: palette.foreground,
-          ),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              _laboratorio?.nombre ??
+                  (widget.esAula ? 'Mapa del Aula' : 'Mapa del Laboratorio'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+                color: palette.foreground,
+              ),
+            ),
+            if (!_isLoading && _laboratorio != null)
+              Text(_getEquipmentSummary(), style: textTheme.bodySmall?.copyWith(color: palette.mutedForeground)),
+          ],
         ),
         leading: IconButton(
           icon: Icon(Icons.arrow_back, color: palette.foreground),
@@ -179,114 +190,45 @@ class _LabMapScreenState extends State<LabMapScreen> {
                 ],
               ),
             )
-          : Column(
-              children: [
-                // Header Card
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
+          : RefreshIndicator(
+              onRefresh: () async {
+                await _loadLaboratorio();
+                await _loadTickets();
+              },
+              color: palette.primary,
+              backgroundColor: palette.background,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(16),
+                children: [
+                  Card(
                     color: palette.card,
-                    border: Border(
-                      bottom: BorderSide(color: palette.border, width: 1),
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(24),
+                      side: BorderSide(color: palette.border),
                     ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: palette.primary.withOpacity(0.1),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Icon(
-                              Icons.map_outlined,
-                              color: palette.primary,
-                              size: 24,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  widget.esAula
-                                      ? 'Layout del Aula'
-                                      : 'Layout del Laboratorio',
-                                  style: textTheme.titleMedium?.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                    color: palette.foreground,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Row(
-                                  children: [
-                                    Icon(
-                                      Icons.swipe,
-                                      size: 14,
-                                      color: palette.mutedForeground,
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      _getEquipmentSummary(),
-                                      style: textTheme.bodySmall?.copyWith(
-                                        color: palette.mutedForeground,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-
-                // Map Area with Scrollbars
-                Expanded(
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: palette.background,
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          palette.muted.withOpacity(0.03),
-                          palette.background,
-                        ],
-                      ),
-                    ),
-                    child: Scrollbar(
-                      thumbVisibility: true,
-                      trackVisibility: true,
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.vertical,
-                        child: Scrollbar(
-                          thumbVisibility: true,
-                          trackVisibility: true,
-                          child: SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            padding: const EdgeInsets.all(16.0),
-                            child: _buildLayoutGrid(palette),
-                          ),
+                    margin: EdgeInsets.zero,
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Scrollbar(
+                        thumbVisibility: true,
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: _buildLayoutGrid(palette),
                         ),
                       ),
                     ),
                   ),
-                ),
-
-                // Tickets del laboratorio
-                if (_tickets.isNotEmpty) _buildTicketsSection(palette),
-
-                // Legend
-                _buildLegend(palette),
-              ],
+                  if (_tickets.isNotEmpty) ...[
+                    const SizedBox(height: 18),
+                    _buildTicketsSection(palette),
+                  ],
+                  const SizedBox(height: 14),
+                  _buildLegend(palette),
+                  const SizedBox(height: 20),
+                ],
+              ),
             ),
     );
   }
@@ -301,24 +243,22 @@ class _LabMapScreenState extends State<LabMapScreen> {
       );
     }
 
-    // El plano lo dibuja LabMapView, compartido con el bloque "Dónde están"
-    // del detalle de un ticket.
-    return LabMapView(
+    return MiniPlano(
       layout: _laboratorio!.layoutJson,
-      seleccionado: widget.highlightEquipoId,
-      resaltados: {
-        for (final id in _marcasActivas)
-          id: widget.marcaFalla
-              ? const Color(0xFFFFE6E6)
-              : const Color(0xFFE7F0FF),
-      },
-      onTapCelda: (celda) {
-        final equipo = celda.equipo;
-        final id = celda.equipoId ?? equipo?.id;
-        if (id != null && _marcasActivas.contains(id)) {
-          setState(() => _marcasActivas.remove(id));
+      tamano: MiniPlanoTamano.grande,
+      modo: MiniPlanoModo.ver,
+      equiposResaltados: _marcasActivas.toList(),
+      tipoMarca: widget.marcaFalla ? 'FALLA' : 'INFO',
+      onEquipoTap: (id) {
+        if (_marcasActivas.contains(id)) setState(() => _marcasActivas.remove(id));
+        Equipment? equipment;
+        for (final slot in _laboratorio!.layoutJson.expand((row) => row)) {
+          if (slot.equipo?.id == id) {
+            equipment = slot.equipo;
+            break;
+          }
         }
-        if (equipo != null) _showEquipmentDetails(equipo);
+        if (equipment != null) _showEquipmentDetails(equipment);
       },
     );
   }
@@ -524,246 +464,107 @@ class _LabMapScreenState extends State<LabMapScreen> {
   }
 
   Widget _buildTicketsSection(AppColorPalette palette) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-      decoration: BoxDecoration(
-        color: palette.card,
-        border: Border(
-          top: BorderSide(color: palette.border, width: 1),
-          bottom: BorderSide(color: palette.border, width: 1),
+    final active = _tickets.where((ticket) => !estadosTicketTerminales.contains(ticket.estado)).toList();
+    final closed = _tickets.where((ticket) => estadosTicketTerminales.contains(ticket.estado)).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
+          child: Row(children: [
+            Icon(Icons.assignment_outlined, size: 18, color: palette.mutedForeground),
+            const SizedBox(width: 8),
+            Text('Tickets activos', style: Theme.of(context).textTheme.titleSmall?.copyWith(color: palette.foreground, fontWeight: FontWeight.w600)),
+            const Spacer(),
+            Text('${active.length}', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.mutedForeground)),
+          ]),
         ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                Icons.assignment_outlined,
-                size: 16,
-                color: palette.mutedForeground,
+        ...active.map((ticket) => _buildTicketItem(palette, ticket)),
+        if (closed.isNotEmpty) ...[
+          Semantics(
+            button: true,
+            expanded: _closedTicketsExpanded,
+            label: 'Cerrados · ${closed.length}',
+            child: InkWell(
+              onTap: () => setState(() => _closedTicketsExpanded = !_closedTicketsExpanded),
+              child: SizedBox(
+                height: 48,
+                child: Row(children: [
+                  Text('Cerrados · ${closed.length}', style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: palette.mutedForeground)),
+                  const Spacer(),
+                  AnimatedRotation(
+                    turns: _closedTicketsExpanded ? .25 : 0,
+                    duration: Duration(milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 180),
+                    child: Icon(Icons.chevron_right, color: palette.mutedForeground),
+                  ),
+                ]),
               ),
-              const SizedBox(width: 6),
-              Text(
-                'Tickets Activos',
-                style: TextStyle(
-                  color: palette.foreground,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const Spacer(),
-              Text(
-                '${_tickets.length}',
-                style: TextStyle(
-                  color: palette.mutedForeground,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
+            ),
           ),
-          const SizedBox(height: 12),
-          ..._tickets.map((ticket) => _buildTicketItem(palette, ticket)),
+          AnimatedSize(
+            duration: Duration(milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 180),
+            curve: Curves.easeInOut,
+            alignment: Alignment.topCenter,
+            child: _closedTicketsExpanded
+                ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: closed.map((ticket) => _buildTicketItem(palette, ticket)).toList())
+                : const SizedBox(width: double.infinity),
+          ),
         ],
-      ),
+      ],
     );
   }
 
   Widget _buildTicketItem(AppColorPalette palette, Ticket ticket) {
-    Color statusColor;
-    String statusLabel;
-
-    switch (ticket.estado) {
-      case 'PENDIENTE':
-        statusColor = const Color(0xFFD97706); // amber
-        statusLabel = 'Pendiente';
-        break;
-      case 'EN_PROCESO':
-        statusColor = const Color(0xFF2563EB); // blue
-        statusLabel = 'En Proceso';
-        break;
-      case 'RESUELTO':
-        statusColor = const Color(0xFF16A34A); // green
-        statusLabel = 'Resuelto';
-        break;
-      default:
-        statusColor = palette.mutedForeground;
-        statusLabel = ticket.getEstadoDisplay();
-    }
-
-    return InkWell(
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => TicketDetailScreen(ticket: ticket)),
-        );
-      },
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: palette.secondary.withOpacity(0.3),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: palette.border.withOpacity(0.5)),
-        ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-              decoration: BoxDecoration(
-                color: statusColor.withOpacity(0.2),
-                borderRadius: BorderRadius.circular(4),
-                border: Border.all(color: statusColor.withOpacity(0.5)),
-              ),
-              child: Text(
-                '#${ticket.id}',
-                style: TextStyle(
-                  color: statusColor,
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
+    final isOpen = !estadosTicketTerminales.contains(ticket.estado);
+    final statusColor = colorEstadoTicket(ticket.estado, palette, tipo: ticket.tipo);
+    final statusLabel = humanizarEstadoTicket(ticket.estado, tipo: ticket.tipo);
+    final meta = '#${ticket.id} · ${ticket.itemsEquipo.length} equipo${ticket.itemsEquipo.length == 1 ? '' : 's'}';
+    return Card(
+      color: palette.card,
+      elevation: 0,
+      margin: const EdgeInsets.only(bottom: 8),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: BorderSide(color: palette.border)),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => TicketDetailScreen(ticket: ticket))),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(ticket.titulo, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600, color: isOpen ? palette.foreground : palette.mutedForeground)),
+                const SizedBox(height: 3),
+                Text(meta, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.mutedForeground)),
+              ]),
             ),
             const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${ticket.itemsEquipo.length} equipo${ticket.itemsEquipo.length != 1 ? 's' : ''}',
-                    style: TextStyle(
-                      color: palette.foreground,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  if (ticket.asignado != null)
-                    Text(
-                      ticket.asignado!.nombre,
-                      style: TextStyle(
-                        color: palette.mutedForeground,
-                        fontSize: 10,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                ],
-              ),
-            ),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-              decoration: BoxDecoration(
-                color: statusColor.withOpacity(0.2),
-                borderRadius: BorderRadius.circular(4),
-              ),
-              child: Text(
-                statusLabel,
-                style: TextStyle(
-                  color: statusColor,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(color: fondoEstadoTicket(ticket.estado, palette, opacidad: .22), borderRadius: BorderRadius.circular(20)),
+              child: Text(statusLabel, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: statusColor, fontWeight: FontWeight.w600)),
             ),
-          ],
+          ]),
         ),
       ),
     );
   }
 
-  Widget _buildLegend(AppColorPalette palette) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: palette.card,
-        border: Border(top: BorderSide(color: palette.border, width: 1)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                Icons.info_outline,
-                size: 16,
-                color: palette.mutedForeground,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                'Estados de Equipos',
-                style: TextStyle(
-                  color: palette.foreground,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 16,
-            runSpacing: 8,
-            children: [
-              _buildLegendItem(
-                palette,
-                'Activo',
-                const Color(0xFF16A34A),
-                Icons.check_circle,
-              ),
-              _buildLegendItem(
-                palette,
-                'Falla',
-                const Color(0xFFDC2626),
-                Icons.error,
-              ),
-              _buildLegendItem(
-                palette,
-                'Reparación',
-                const Color(0xFFD97706),
-                Icons.build,
-              ),
-              _buildLegendItem(
-                palette,
-                'Reparado',
-                const Color(0xFF0D9488),
-                Icons.check_circle_outline,
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
+  Widget _buildLegend(AppColorPalette palette) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+    child: Wrap(spacing: 16, runSpacing: 8, children: [
+      _buildLegendItem(palette, 'Disponible', palette.mutedForeground),
+      _buildLegendItem(palette, 'Falla', palette.destructive),
+      _buildLegendItem(palette, 'En reparación', const Color(0xFFF59E0B)),
+      _buildLegendItem(palette, 'Reparado', const Color(0xFF22C55E)),
+    ]),
+  );
 
-  Widget _buildLegendItem(
-    AppColorPalette palette,
-    String label,
-    Color color,
-    IconData icon,
-  ) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withOpacity(0.3), width: 1),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14, color: color),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: TextStyle(
-              color: palette.foreground,
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget _buildLegendItem(AppColorPalette palette, String label, Color color) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+      const SizedBox(width: 6),
+      Text(label, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.mutedForeground)),
+    ],
+  );
 }
