@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { agruparMarcasPorFila, alternarSeleccion, calcularTamanoCeldaMiniPlano, clasesEstadoCeldaMiniPlano, consumirMarcasEntrada, debeSerAlcanceCompleto, derivarUbicacionEquipo, equipoActivoMiniPlano, estadoCeldaMiniPlano, etiquetaCortaEquipo, idsEquiposAfectadosTicket, invertirSeleccion, leyendaMiniPlano, parseEquipoQueryParam, parseMarcaQueryParam, parsearLayoutMiniPlano, resolverEstadoUbicacionEquipo, seleccionarTodos, tonoTicketMiniPlano, validarAlcanceConEquipos } from "../src/lib/miniplano";
+import { agruparMarcasPorFila, alternarSeleccion, calcularTamanoCeldaMiniPlano, clasesEstadoCeldaMiniPlano, consumirMarcasEntrada, debeSerAlcanceCompleto, derivarUbicacionEquipo, duracionMarcaReducida, equipoActivoMiniPlano, estadoCeldaMiniPlano, etiquetaCortaEquipo, idsEquiposAfectadosTicket, invertirSeleccion, leyendaMiniPlano, parseEquipoQueryParam, parseMarcaQueryParam, parsearLayoutMiniPlano, resolverEstadoUbicacionEquipo, seleccionarTodos, tonoTicketMiniPlano, validarAlcanceConEquipos } from "../src/lib/miniplano";
 import { contrastRatio, readableTextOn } from "@control-fallas/shared";
 import {
   coloresSwitchDeshabilitado,
@@ -99,19 +99,21 @@ test("consume equipo(s) de la URL y conserva filtros al reemplazarla", () => {
     state: { nextRouter: true },
     replaceState: (data, _unused, url) => { replacementState = data; replaced = String(url); },
   });
-  assert.deepEqual(ids, { ids: [1, 2, 3], marca: "falla" });
+  assert.deepEqual(ids, { ids: [1, 2, 3], marca: "info" });
   assert.equal(replaced, "/laboratorios/1?filtro=pc#plano");
   assert.deepEqual(replacementState, { nextRouter: true });
 });
-test("marca de llegada elige tonos suaves por intención/tipo de ticket y leyenda por tamaño", () => {
-  assert.equal(parseMarcaQueryParam("falla"), "falla");
+test("marca de llegada es azul única, acepta URLs antiguas y usa duración reducida", () => {
+  assert.equal(parseMarcaQueryParam("falla"), "info");
   assert.equal(parseMarcaQueryParam(null), "info");
-  assert.equal(tonoTicketMiniPlano("FALLA"), "peligro");
+  assert.equal(tonoTicketMiniPlano("FALLA"), "primario");
   assert.equal(tonoTicketMiniPlano("SOLICITUD"), "primario");
   assert.equal(tonoTicketMiniPlano("MANTENCION"), "primario");
+  assert.equal(duracionMarcaReducida(false), 2_200);
+  assert.equal(duracionMarcaReducida(true), 3_000);
   assert.deepEqual(leyendaMiniPlano("mini"), []);
   assert.ok(leyendaMiniPlano("grande").some((item) => item.tipo === "proyector"));
-  assert.ok(leyendaMiniPlano("medio").some((item) => item.tipo === "falla"));
+  assert.deepEqual(leyendaMiniPlano("medio").map((item) => item.etiqueta), ["Equipo", "Proyector", "Puesto docente", "Pasillo (casilla tenue)", "Vacío", "Selección / equipo marcado"]);
   for (const primary of ["#1D3A6B", "#A31427", "#F4C300", "#FFFFFF"]) {
     assert.ok(contrastRatio(readableTextOn(primary), primary) >= 4.5);
   }
@@ -125,7 +127,8 @@ test("las celdas seleccionadas resuelven el azul y prevalecen a los estilos neut
   assert.match(selectedClasses, /!bg-blue-50/);
   assert.match(selectedClasses, /!border-blue-300/);
   assert.match(selectedClasses, /!text-blue-700/);
-  assert.equal(estadoCeldaMiniPlano({ selected: true, marked: true, marcaPrimaria: false }), "falla");
+  assert.equal(estadoCeldaMiniPlano({ selected: true, marked: true, marcaPrimaria: false, activo: true }), "seleccionado");
+  assert.equal(estadoCeldaMiniPlano({ marked: true, activo: true }), "activo");
   assert.equal(estadoCeldaMiniPlano({ selected: false, activo: true }), "activo");
   assert.equal(estadoCeldaMiniPlano({}), "neutral");
 });

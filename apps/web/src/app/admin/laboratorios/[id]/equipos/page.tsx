@@ -1075,7 +1075,7 @@ export default function AsignarEquiposPage() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Grid */}
           <div className="lg:col-span-2 bg-white dark:bg-zinc-900 rounded-xl shadow-sm border border-gray-200 dark:border-zinc-700 p-4 sm:p-6">
-            <h2 className="text-lg font-semibold text-gray-800 mb-4">Layout del Laboratorio</h2>
+            <h2 className="text-lg font-semibold text-gray-800 mb-4">Plano del laboratorio</h2>
 
             <div className="overflow-x-auto xl:overflow-visible pb-4">
               <div className="inline-block min-w-full">

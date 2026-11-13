@@ -114,7 +114,7 @@ export function estadoCeldaMiniPlano(estado: {
   marcaPrimaria?: boolean;
   activo?: boolean;
 }): EstadoCeldaMiniPlano {
-  if (estado.marked) return estado.marcaPrimaria ? "informacion" : "falla";
+  // A mark is an annotation over the real equipment state, never a state itself.
   if (estado.selected) return "seleccionado";
   if (estado.activo) return "activo";
   return "neutral";
@@ -139,11 +139,18 @@ export function equipoActivoMiniPlano(equipo: MiniPlanoEquipo | null | undefined
 }
 
 export function tonoTicketMiniPlano(tipo: string | null | undefined): TonoMiniPlano {
-  return tipo === "FALLA" ? "peligro" : "primario";
+  void tipo;
+  return "primario";
 }
 
 export function parseMarcaQueryParam(value: string | null): "falla" | "info" {
-  return value === "falla" ? "falla" : "info";
+  // Keep accepting legacy URLs; both values now mean the same neutral blue mark.
+  void value;
+  return "info";
+}
+
+export function duracionMarcaReducida(prefersReducedMotion: boolean): number {
+  return prefersReducedMotion ? 3_000 : 2_200;
 }
 
 export function leyendaMiniPlano(tamano: "mini" | "medio" | "grande") {
@@ -154,8 +161,7 @@ export function leyendaMiniPlano(tamano: "mini" | "medio" | "grande") {
     { tipo: "docente", etiqueta: "Puesto docente" },
     { tipo: "pasillo", etiqueta: "Pasillo (casilla tenue)" },
     { tipo: "vacio", etiqueta: "Vacío" },
-    { tipo: "seleccion", etiqueta: "Selección / información" },
-    { tipo: "falla", etiqueta: "Falla" },
+    { tipo: "seleccion", etiqueta: "Selección / equipo marcado" },
   ] as const;
 }
 

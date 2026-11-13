@@ -32,7 +32,7 @@ import { useSession } from "next-auth/react";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import TicketDetalleModal from "@/components/tickets/TicketDetalleModal";
 import { formatearFechaHoraOGuion } from "@/lib/fechas";
-import { agruparMarcasPorFila, consumirMarcasEntrada, parsearLayoutMiniPlano, type TonoMiniPlano } from "@/lib/miniplano";
+import { agruparMarcasPorFila, consumirMarcasEntrada, duracionMarcaReducida, parsearLayoutMiniPlano } from "@/lib/miniplano";
 
 type SlotType = "ESTUDIANTE" | "DOCENTE" | "PROYECTOR" | "PASILLO" | "BLOQUEADO" | "VACIO";
 type EstadoOperativo = "ACTIVO" | "INACTIVO" | "DADO_BAJA";
@@ -199,7 +199,6 @@ export default function LaboratorioViewPage() {
   } | null>(null);
   const [equiposMarcados, setEquiposMarcados] = useState<number[]>([]);
   const marcasLlegadaRef = useRef<{ ids: number[]; marca: "falla" | "info" } | null>(null);
-  const [marcaIntencion, setMarcaIntencion] = useState<"falla" | "info">("info");
   const pulsoTimerRef = useRef<number | null>(null);
   const [pulsoEntrada, setPulsoEntrada] = useState(false);
   const [equipoMarcadoNoEncontrado, setEquipoMarcadoNoEncontrado] = useState(false);
@@ -212,14 +211,12 @@ export default function LaboratorioViewPage() {
   const esAdmin = (session?.user as { rol?: string } | undefined)?.rol === "ADMIN";
   const [pdfStatus, setPdfStatus] = useState<{ type: "success" | "error" | "info" | ""; message: string }>({ type: "", message: "" });
 
-  function activarPulsoMarcas(ids: number[], marca: "falla" | "info") {
+  function activarPulsoMarcas(ids: number[]) {
     if (pulsoTimerRef.current !== null) window.clearTimeout(pulsoTimerRef.current);
     pulsoTimerRef.current = null;
     setPulsoEntrada(true);
-    setMarcaIntencion(marca);
-    if (ids.length > 6) {
-      pulsoTimerRef.current = window.setTimeout(() => setPulsoEntrada(false), 4_000);
-    }
+    const reducido = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    pulsoTimerRef.current = window.setTimeout(() => setPulsoEntrada(false), duracionMarcaReducida(reducido));
   }
 
   // Detectar ticket desde URL query params
@@ -245,13 +242,13 @@ export default function LaboratorioViewPage() {
       marcasLlegadaRef.current = consumirMarcasEntrada(window.location.href, window.history);
       if (!marcasLlegadaRef.current.ids.length) return;
       setEquiposMarcados(marcasLlegadaRef.current.ids);
-      activarPulsoMarcas(marcasLlegadaRef.current.ids, marcasLlegadaRef.current.marca);
+      activarPulsoMarcas(marcasLlegadaRef.current.ids);
     } else if (queryKey && (searchParams.has("equipo") || searchParams.has("equipos") || searchParams.has("marca"))) {
       const nuevas = consumirMarcasEntrada(window.location.href, window.history);
       if (nuevas.ids.length) {
         marcasLlegadaRef.current = nuevas;
         setEquiposMarcados(nuevas.ids);
-        activarPulsoMarcas(nuevas.ids, nuevas.marca);
+        activarPulsoMarcas(nuevas.ids);
       }
     }
     if (!laboratorio?.layoutJson || !equiposMarcados.length) return;
@@ -276,12 +273,7 @@ export default function LaboratorioViewPage() {
 
   function claseMarcaEquipo(equipoId: number) {
     if (!equiposMarcados.includes(equipoId)) return "";
-    const tono: TonoMiniPlano = marcaIntencion === "falla" ? "peligro" : "primario";
-    const color = tono === "peligro"
-      ? "border-red-300 bg-red-50 text-red-700 dark:border-red-400/60 dark:bg-red-500/20 dark:text-red-200"
-      : "border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-400/60 dark:bg-blue-500/20 dark:text-blue-200";
-    const pulso = pulsoEntrada ? (tono === "peligro" ? "miniplano-pulse-danger" : "miniplano-pulse-primary") : "";
-    return `miniplano-destacado ${color} ${pulso}`;
+    return `miniplano-destacado ${pulsoEntrada ? "miniplano-pulse" : "miniplano-ring"}`;
   }
 
   useEffect(() => {
@@ -650,12 +642,10 @@ export default function LaboratorioViewPage() {
                 </p>
               )}
               <div className="flex items-center justify-between mb-4">
-                <h2 className="text-lg font-semibold">Layout del Laboratorio</h2>
+                <h2 className="text-lg font-semibold">Plano del laboratorio</h2>
                 <div className="flex items-center gap-3">
                   {equiposMarcados.length > 0 ? (
                     <button type="button" className="text-xs text-gray-600 underline dark:text-gray-300" onClick={() => { setEquiposMarcados([]); setEquipoMarcadoNoEncontrado(false); }}>Quitar marcas</button>
-                  ) : marcasLlegadaRef.current?.ids.length ? (
-                    <button type="button" className="text-xs text-gray-600 underline dark:text-gray-300" onClick={() => { const llegada = marcasLlegadaRef.current; if (llegada) { setEquiposMarcados(llegada.ids); activarPulsoMarcas(llegada.ids, llegada.marca); } }}>Mostrar marcas</button>
                   ) : null}
                   {esAdmin && equiposSinQr.length > 0 && (
                     <button
@@ -1069,16 +1059,14 @@ export default function LaboratorioViewPage() {
 
       {/* Estilos personalizados para scrollbar */}
       <style jsx>{`
-        @keyframes miniplano-pulse-danger {
-          50% { outline: 3px solid rgb(239 68 68 / 20%); outline-offset: 2px; }
+        @keyframes miniplano-pulse {
+          0%, 100% { outline: 1.5px solid rgb(59 130 246 / 15%); outline-offset: 1px; }
+          50% { outline: 1.5px solid rgb(59 130 246 / 45%); outline-offset: 1px; }
         }
-        @keyframes miniplano-pulse-primary {
-          50% { outline: 3px solid rgb(59 130 246 / 20%); outline-offset: 2px; }
-        }
-        .miniplano-pulse-danger { animation: miniplano-pulse-danger 900ms ease-in-out infinite; }
-        .miniplano-pulse-primary { animation: miniplano-pulse-primary 900ms ease-in-out infinite; }
+        .miniplano-ring { outline: 1.5px solid rgb(59 130 246 / 40%); outline-offset: 1px; }
+        .miniplano-pulse { animation: miniplano-pulse 1.1s ease-in-out 2 both; }
         @media (prefers-reduced-motion: reduce) {
-          .miniplano-pulse-danger, .miniplano-pulse-primary { animation: none; }
+          .miniplano-pulse { animation: none; outline: 1.5px solid rgb(59 130 246 / 40%); outline-offset: 1px; }
         }
         .custom-scrollbar::-webkit-scrollbar {
           width: 6px;

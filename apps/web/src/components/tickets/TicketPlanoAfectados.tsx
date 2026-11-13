@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import MiniPlano from "@/components/laboratorios/MiniPlano";
 import { apiFetch } from "@/lib/api/client";
-import { idsEquiposAfectadosTicket, parsearLayoutMiniPlano, tonoTicketMiniPlano, type MiniPlanoEquipo } from "@/lib/miniplano";
+import { idsEquiposAfectadosTicket, parsearLayoutMiniPlano, type MiniPlanoEquipo } from "@/lib/miniplano";
 
 interface EquipoTicket {
   id: number;
@@ -32,7 +32,6 @@ interface LaboratorioTicket {
 export default function TicketPlanoAfectados({
   laboratorioId,
   items,
-  tipoTicket,
 }: {
   laboratorioId: number | null;
   items: ItemTicket[];
@@ -59,9 +58,8 @@ export default function TicketPlanoAfectados({
     return () => { vigente = false; };
   }, [laboratorioId]);
 
-  const tono = tonoTicketMiniPlano(tipoTicket);
   const linkLaboratorio = laboratorioId
-    ? `/laboratorios/${laboratorioId}${idsAfectados.length ? `?equipos=${idsAfectados.join(",")}&marca=${tono === "peligro" ? "falla" : "info"}` : ""}`
+    ? `/laboratorios/${laboratorioId}${idsAfectados.length ? `?equipos=${idsAfectados.join(",")}&marca=info` : ""}`
     : undefined;
   const hayPlano = parsearLayoutMiniPlano(laboratorio?.layoutJson).some((row) => row.length > 0);
 
@@ -91,7 +89,8 @@ export default function TicketPlanoAfectados({
           modo="ver"
           equiposResaltados={idsAfectados}
           tamano="grande"
-          tonoResaltado={tono}
+          tonoResaltado="primario"
+          anilloPermanente
           etiquetaAccesible={`Plano de ${laboratorio.nombre} con ${idsAfectados.length} equipos afectados resaltados`}
           onEquipoClick={(equipoId) => router.push(`/equipos/detalle/${equipoId}`)}
         />

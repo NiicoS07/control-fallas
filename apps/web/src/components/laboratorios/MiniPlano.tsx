@@ -37,6 +37,7 @@ export interface MiniPlanoProps {
   marcaEstatica?: boolean;
   onEquipoClick?: (id: number) => void;
   tonoResaltado?: "peligro" | "primario";
+  anilloPermanente?: boolean;
   incluirTodos?: boolean;
 }
 
@@ -88,15 +89,16 @@ interface EquipoCellProps {
   onSelect: (id: number) => void;
   onMarkedInteraction: () => void;
   onArrow: (event: React.KeyboardEvent<HTMLButtonElement>, row: number, column: number) => void;
+  anilloPermanente?: boolean;
 }
 
-function EquipoCell({ slot, row, column, selected, marked, medio, grande, staticCell, pulse, marcaPrimaria, activo, onSelect, onMarkedInteraction, onArrow }: EquipoCellProps) {
+function EquipoCell({ slot, row, column, selected, marked, medio, grande, staticCell, pulse, marcaPrimaria, activo, onSelect, onMarkedInteraction, onArrow, anilloPermanente }: EquipoCellProps) {
   const id = slot.equipoId!;
   const fullLabel = getSlotLabel(slot);
   const label = `${fullLabel}${selected ? ", seleccionado" : ""}${marked ? ", equipo marcado" : ""}, fila ${row + 1}, posición ${column + 1}`;
 
   const estadoVisual = estadoCeldaMiniPlano({ selected, marked, marcaPrimaria, activo });
-  const className = `relative flex aspect-square min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg border border-zinc-200 bg-white text-zinc-500 transition-colors dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-400 ${clasesEstadoCeldaMiniPlano(estadoVisual)} ${marked ? (pulse ? (marcaPrimaria ? "miniplano-pulse-primary" : "miniplano-pulse-danger") : "") : ""} hover:border-zinc-300 dark:hover:border-zinc-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300/70`;
+  const className = `relative flex aspect-square min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg border border-zinc-200 bg-white text-zinc-500 transition-colors dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-400 ${clasesEstadoCeldaMiniPlano(estadoVisual)} ${marked ? (pulse ? "miniplano-pulse" : "miniplano-ring") : ""} ${anilloPermanente ? "miniplano-ring-permanent" : ""} hover:border-zinc-300 dark:hover:border-zinc-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300/70`;
   const content = (
     <Monitor
       aria-hidden="true"
@@ -148,6 +150,7 @@ export default function MiniPlano({
   marcaEstatica = false,
   onEquipoClick,
   tonoResaltado = "primario",
+  anilloPermanente = false,
   incluirTodos = false,
 }: MiniPlanoProps) {
   const grid = useMemo(() => parsearLayoutMiniPlano(laboratorio.layoutJson), [laboratorio.layoutJson]);
@@ -215,7 +218,7 @@ export default function MiniPlano({
         : modo === "uno"
           ? seleccion[0] === id
           : modo === "ver" && equiposResaltados.includes(id));
-      const marked = (modo === "marcar" && marcaActiva && equipoMarcado === id) || (modo === "ver" && tonoResaltado === "peligro" && equiposResaltados.includes(id));
+      const marked = (modo === "marcar" && marcaActiva && equipoMarcado === id) || (modo === "ver" && equiposResaltados.includes(id));
       return (
         <div key={`${y}-${x}`} ref={(element) => {
           const button = element?.querySelector("button");
@@ -233,6 +236,7 @@ export default function MiniPlano({
             staticCell={Boolean(enlacePlano)}
             pulse={!marcaEstatica && modo === "marcar"}
             marcaPrimaria={modo === "marcar" && tonoResaltado === "primario"}
+            anilloPermanente={anilloPermanente && equiposResaltados.includes(id)}
             activo={equipoActivoMiniPlano(slot.equipo)}
             onSelect={select}
             onMarkedInteraction={() => setMarcaActiva(false)}
@@ -305,7 +309,6 @@ export default function MiniPlano({
                 {item.tipo === "pasillo" && <span aria-hidden="true" className="h-3 w-3 rounded border border-transparent bg-zinc-200/50 dark:bg-zinc-700/40" />}
                 {item.tipo === "vacio" && <span aria-hidden="true" className="h-3 w-3 rounded border border-dashed border-zinc-400" />}
                 {item.tipo === "seleccion" && <span aria-hidden="true" className="h-3 w-3 rounded border border-blue-300 bg-blue-50 dark:border-blue-400/60 dark:bg-blue-500/20" />}
-                {item.tipo === "falla" && <span aria-hidden="true" className="h-3 w-3 rounded border border-red-300 bg-red-50 dark:border-red-400/60 dark:bg-red-500/20" />}
                 <span>{item.etiqueta}</span>
               </li>
             ))}
@@ -313,16 +316,15 @@ export default function MiniPlano({
         </details>
       )}
       <style jsx global>{`
-        @keyframes miniplano-pulse-danger {
-          50% { outline: 3px solid rgb(239 68 68 / 20%); outline-offset: 2px; }
+        @keyframes miniplano-pulse {
+          0%, 100% { outline: 1.5px solid rgb(59 130 246 / 15%); outline-offset: 1px; }
+          50% { outline: 1.5px solid rgb(59 130 246 / 45%); outline-offset: 1px; }
         }
-        @keyframes miniplano-pulse-primary {
-          50% { outline: 3px solid rgb(59 130 246 / 20%); outline-offset: 2px; }
-        }
-        .miniplano-pulse-danger { animation: miniplano-pulse-danger 900ms ease-in-out infinite; }
-        .miniplano-pulse-primary { animation: miniplano-pulse-primary 900ms ease-in-out infinite; }
+        .miniplano-pulse { animation: miniplano-pulse 1.1s ease-in-out 2 both; }
+        .miniplano-ring, .miniplano-ring-permanent { outline: 1.5px solid rgb(59 130 246 / 60%); outline-offset: 1px; }
+        .miniplano-ring-permanent { outline-color: rgb(59 130 246 / 60%); }
         @media (prefers-reduced-motion: reduce) {
-          .miniplano-pulse-danger, .miniplano-pulse-primary { animation: none; }
+          .miniplano-pulse { animation: none; outline-color: rgb(59 130 246 / 40%); }
         }
       `}</style>
     </section>
