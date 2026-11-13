@@ -41,8 +41,9 @@ class SessionClosureNotice {
     if (code?.contains('AUTH_EXPIRED') == true) return 'Sesión vencida';
     if (code == 'LOGOUT') return 'Revocada por el servidor (cierre de sesión)';
     if (code == 'AUTH_REVOKED') return 'La sesión ya no es válida';
-    if (code == 'AUTH_REQUIRED')
+    if (code == 'AUTH_REQUIRED') {
       return 'El servidor requiere autenticar la sesión';
+    }
     return 'Revocada por el servidor';
   }
 

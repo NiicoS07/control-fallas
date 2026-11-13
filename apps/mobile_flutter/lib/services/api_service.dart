@@ -501,7 +501,9 @@ class ApiService {
       // arranque reproduce el mismo comando y recupera la respuesta guardada.
       final renewKey = await _withSessionStorageLock(() async {
         if (!_sessionMutationIsCurrent(generation, origin) ||
-            await _storage.read(key: 'auth_token') != token) return null;
+            await _storage.read(key: 'auth_token') != token) {
+          return null;
+        }
         final pending = await _storage.read(key: 'auth_renew_idempotency');
         if (pending != null) {
           try {
@@ -514,10 +516,14 @@ class ApiService {
           }
         }
         if (!_sessionMutationIsCurrent(generation, origin) ||
-            await _storage.read(key: 'auth_token') != token) return null;
+            await _storage.read(key: 'auth_token') != token) {
+          return null;
+        }
         final created = _idempotencyKey();
-        await _storage.write(key: 'auth_renew_idempotency',
-            value: jsonEncode({'sessionToken': token, 'key': created}));
+        await _storage.write(
+          key: 'auth_renew_idempotency',
+          value: jsonEncode({'sessionToken': token, 'key': created}),
+        );
         return created;
       });
       if (renewKey == null) return SessionRenewResult.retryableFailure;
