@@ -8,6 +8,7 @@ import {
   MAIL_TEMPLATE_LABELS, MailTemplateFields, MailTemplateRow, MailTemplateType, MailTemplatesResponse,
 } from '@/app/platform/_lib/types';
 import { SkeletonCard, SkeletonForm } from '@/components/ui/Skeleton';
+import SwitchSegmentado from '@/components/ui/SwitchSegmentado';
 
 const EMPTY_FIELDS: MailTemplateFields = { subject: '', greeting: '', body: '', buttonText: '', footer: '' };
 
@@ -127,22 +128,15 @@ export default function MailTemplatesEditor({ tenantId }: { tenantId: string }) 
         </div>
       )}
 
-      <div className="flex gap-2">
-        {(Object.keys(MAIL_TEMPLATE_LABELS) as MailTemplateType[]).map((type) => (
-          <button
-            key={type}
-            type="button"
-            onClick={() => selectType(type)}
-            className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-              activeType === type
-                ? 'bg-[var(--cf-boton)] text-white'
-                : 'border border-[var(--cf-borde)] text-[var(--cf-gris-texto)] hover:text-[var(--cf-tinta)]'
-            }`}
-          >
-            {MAIL_TEMPLATE_LABELS[type]}
-          </button>
-        ))}
-      </div>
+      <SwitchSegmentado
+        etiqueta="Tipo de plantilla de correo"
+        valor={activeType}
+        onChange={selectType}
+        opciones={(Object.keys(MAIL_TEMPLATE_LABELS) as MailTemplateType[]).map((type) => ({
+          valor: type,
+          etiqueta: MAIL_TEMPLATE_LABELS[type],
+        }))}
+      />
 
       <div className="rounded-lg border border-[var(--cf-borde)] bg-[var(--cf-superficie)] p-4 text-sm text-[var(--cf-gris-texto)]">
         {currentRow
@@ -171,14 +165,14 @@ export default function MailTemplatesEditor({ tenantId }: { tenantId: string }) 
                 type="button"
                 onClick={handlePreview}
                 disabled={previewing}
-                className="rounded-md border border-[var(--cf-borde)] px-3 py-1.5 text-sm disabled:opacity-50"
+                className="btn-secondary rounded-md px-3 py-1.5 text-sm disabled:opacity-50"
               >
                 {previewing ? 'Generando…' : 'Vista previa'}
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="rounded-md bg-[var(--cf-boton)] px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
+                className="btn-primary rounded-md px-3 py-1.5 text-sm font-medium disabled:opacity-50"
               >
                 {saving ? 'Guardando…' : 'Guardar'}
               </button>

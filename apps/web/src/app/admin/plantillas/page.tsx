@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import ReportTemplateEditor from '@/components/reportTemplates/ReportTemplateEditor';
 import { reportTemplateClient } from '@/lib/reportTemplates/client';
 import type { TipoReportePlantilla } from '@/lib/reportTemplates/tipos';
+import SwitchSegmentado from '@/components/ui/SwitchSegmentado';
 
 const REPORTES: { tipo: TipoReportePlantilla; label: string }[] = [
   { tipo: 'TICKETS', label: 'Tickets' },
@@ -23,22 +24,12 @@ export default function AdminPlantillasPage() {
         </p>
       </header>
 
-      <div className="flex gap-1">
-        {REPORTES.map((reporte) => (
-          <button
-            key={reporte.tipo}
-            type="button"
-            onClick={() => setTipo(reporte.tipo)}
-            className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-              tipo === reporte.tipo
-                ? 'bg-[var(--brand-primary)] text-white'
-                : 'bg-gray-100 text-gray-600 hover:text-gray-900'
-            }`}
-          >
-            {reporte.label}
-          </button>
-        ))}
-      </div>
+      <SwitchSegmentado
+        etiqueta="Tipo de plantilla"
+        valor={tipo}
+        onChange={setTipo}
+        opciones={REPORTES.map(({ tipo: valor, label }) => ({ valor, etiqueta: label }))}
+      />
 
       <ReportTemplateEditor
         key={tipo}
