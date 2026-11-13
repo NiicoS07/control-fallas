@@ -37,12 +37,14 @@ void main() {
     expect(colorEstadoTicket('CANCELADO', AppTheme.lightPalette).toARGB32(), 0xFFB43B43);
   });
 
-  test('colores de equipos siguen el mapa web: verde, rojo, naranja y teal', () {
+  test('colores de equipos siguen la vista web del laboratorio', () {
     expect(colorEstadoEquipo('DISPONIBLE', AppTheme.lightPalette).toARGB32(), 0xFF15803D);
-    expect(colorEstadoEquipo('ACTIVO', AppTheme.darkPalette).toARGB32(), 0xFF86EFAC);
-    expect(colorEstadoEquipo('FALLA_REPORTADA', AppTheme.lightPalette).toARGB32(), 0xFFB91C1C);
-    expect(colorEstadoEquipo('EN_REPARACION', AppTheme.lightPalette).toARGB32(), 0xFFC2410C);
+    expect(colorEstadoEquipo('ACTIVO', AppTheme.darkPalette).toARGB32(), 0xFFBBF7D0);
+    expect(colorEstadoEquipo('FALLA_REPORTADA', AppTheme.lightPalette).toARGB32(), 0xFF991B1B);
+    expect(colorEstadoEquipo('EN_REPARACION', AppTheme.lightPalette).toARGB32(), 0xFF854D0E);
     expect(colorEstadoEquipo('REPARADO', AppTheme.lightPalette).toARGB32(), 0xFF115E59);
     expect(colorEstadoEquipo('REPARADO', AppTheme.darkPalette).toARGB32(), 0xFF99F6E4);
+    expect(colorEstadoEquipo('SIN_ESTADO', AppTheme.lightPalette), AppTheme.lightPalette.mutedForeground);
+    expect(colorEstadoEquipo('DADO_BAJA', AppTheme.darkPalette), AppTheme.darkPalette.mutedForeground);
   });
 }

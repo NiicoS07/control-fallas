@@ -109,35 +109,66 @@ Color colorEstadoEquipo(String estado, AppColorPalette palette) {
     case 'ACTIVO':
     case 'DISPONIBLE':
       return _esOscuro(palette)
-          ? const Color(0xFF86EFAC)
+          ? const Color(0xFFBBF7D0)
           : const Color(0xFF15803D);
     case 'FALLA_REPORTADA':
-    case 'DADO_BAJA':
       return _esOscuro(palette)
-          ? const Color(0xFFFCA5A5)
-          : const Color(0xFFB91C1C);
+          ? const Color(0xFFFECACA)
+          : const Color(0xFF991B1B);
     case 'EN_REPARACION':
       return _esOscuro(palette)
-          ? const Color(0xFFFDBA74)
-          : const Color(0xFFC2410C);
+          ? const Color(0xFFFEF08A)
+          : const Color(0xFF854D0E);
     case 'REPARADO':
       return _esOscuro(palette)
           ? const Color(0xFF99F6E4)
           : const Color(0xFF115E59);
     case 'INACTIVO':
+      return _esOscuro(palette)
+          ? const Color(0xFFBFDBFE)
+          : const Color(0xFF1D4ED8);
+    case 'DADO_BAJA':
       return palette.mutedForeground;
     default:
       return palette.mutedForeground;
   }
 }
 
-Color fondoEstadoEquipo(String estado, AppColorPalette palette) =>
-    colorEstadoEquipo(estado, palette).withValues(
-      alpha: _esOscuro(palette) ? .2 : .1,
-    );
+Color fondoEstadoEquipo(String estado, AppColorPalette palette) {
+  final lower = estado.toUpperCase();
+  final color = switch (lower) {
+    'OK' || 'ACTIVO' || 'DISPONIBLE' => const Color(0xFF22C55E),
+    'FALLA_REPORTADA' => const Color(0xFFEF4444),
+    'EN_REPARACION' => const Color(0xFFEAB308),
+    'REPARADO' => const Color(0xFF14B8A6),
+    'INACTIVO' => const Color(0xFF3B82F6),
+    _ => palette.secondary,
+  };
+  return color.withValues(alpha: _esOscuro(palette) ? .2 : .16);
+}
 
-Color bordeEstadoEquipo(String estado, AppColorPalette palette) =>
-    colorEstadoEquipo(estado, palette).withValues(alpha: .42);
+Color bordeEstadoEquipo(String estado, AppColorPalette palette) {
+  final lower = estado.toUpperCase();
+  if (_esOscuro(palette)) {
+    final color = switch (lower) {
+      'OK' || 'ACTIVO' || 'DISPONIBLE' => const Color(0xFF4ADE80),
+      'FALLA_REPORTADA' => const Color(0xFFF87171),
+      'EN_REPARACION' => const Color(0xFFFACC15),
+      'REPARADO' => const Color(0xFF2DD4BF),
+      'INACTIVO' => const Color(0xFF60A5FA),
+      _ => palette.border,
+    };
+    return color.withValues(alpha: .6);
+  }
+  return switch (lower) {
+    'OK' || 'ACTIVO' || 'DISPONIBLE' => const Color(0xFF86EFAC),
+    'FALLA_REPORTADA' => const Color(0xFFFCA5A5),
+    'EN_REPARACION' => const Color(0xFFFDE047),
+    'REPARADO' => const Color(0xFF5EEAD4),
+    'INACTIVO' => const Color(0xFF93C5FD),
+    _ => palette.border,
+  };
+}
 
 bool _esOscuro(AppColorPalette palette) =>
     palette.background.computeLuminance() < .5;

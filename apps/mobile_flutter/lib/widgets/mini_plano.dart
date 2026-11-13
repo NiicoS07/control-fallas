@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/laboratorio_model.dart';
 import '../theme/app_theme.dart';
 import '../utils/mini_plano_helpers.dart';
+import '../utils/estado_presentacion.dart';
 import '../services/api_service.dart';
 import '../screens/lab_map_screen.dart';
 import 'map_skeleton.dart';
@@ -136,6 +137,30 @@ class _MiniPlanoState extends State<MiniPlano>
                       (widget.modo == MiniPlanoModo.ver &&
                           widget.equiposResaltados.contains(id)));
               final passage = slot.type == SlotType.pasillo;
+              final equipment = slot.equipo;
+              final equipmentStatus = equipment == null
+                  ? null
+                  : equipment.estadoOperativo == 'DADO_BAJA'
+                      ? 'DADO_BAJA'
+                      : equipment.estadoTecnico == 'OK' &&
+                              equipment.estadoOperativo != 'ACTIVO'
+                          ? 'INACTIVO'
+                          : equipment.estadoTecnico;
+              const knownStatuses = {
+                'OK',
+                'ACTIVO',
+                'DISPONIBLE',
+                'FALLA_REPORTADA',
+                'EN_REPARACION',
+                'REPARADO',
+                'INACTIVO',
+                'DADO_BAJA',
+              };
+              final hasEquipmentStatus =
+                  equipmentStatus != null && knownStatuses.contains(equipmentStatus);
+              final equipmentColor = hasEquipmentStatus
+                  ? colorEstadoEquipo(equipmentStatus, palette)
+                  : palette.mutedForeground;
             final dark = Theme.of(context).brightness == Brightness.dark;
             final color = passage
                 ? palette.secondary.withValues(alpha: .45)
@@ -144,17 +169,21 @@ class _MiniPlanoState extends State<MiniPlano>
                 ? dark ? const Color(0xFF4B2025) : const Color(0xFFFFE6E6)
                   : selected
                 ? dark ? const Color(0xFF16385B) : const Color(0xFFE7F0FF)
-                  : color;
+                  : hasEquipmentStatus
+                      ? fondoEstadoEquipo(equipmentStatus, palette)
+                      : color;
               final border = isMarked
                   ? const Color(0xFFD96B70)
                   : selected
                   ? const Color(0xFF7AA7E8)
-                  : palette.border;
+                  : hasEquipmentStatus
+                      ? bordeEstadoEquipo(equipmentStatus, palette)
+                      : palette.border;
               final iconColor = isMarked
                   ? const Color(0xFFB43B43)
                   : selected
                   ? const Color(0xFF2563A6)
-                  : palette.mutedForeground;
+                  : equipmentColor;
               final name =
                   slot.equipo?.tipo ??
                   slot.label ??

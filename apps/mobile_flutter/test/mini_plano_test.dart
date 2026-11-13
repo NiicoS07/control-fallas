@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_flutter/models/laboratorio_model.dart';
 import 'package:mobile_flutter/theme/app_theme.dart';
 import 'package:mobile_flutter/utils/mini_plano_helpers.dart';
+import 'package:mobile_flutter/utils/estado_presentacion.dart';
 import 'package:mobile_flutter/widgets/mini_plano.dart';
 import 'package:mobile_flutter/widgets/map_skeleton.dart';
 import 'dart:async';
@@ -115,6 +116,61 @@ void main() {
         (widget) => widget is Material && widget.color == const Color(0xFFE7F0FF),
       ),
       findsOneWidget,
+    );
+  });
+
+  testWidgets('las celdas asignadas reflejan estado; sin estado quedan neutras', (tester) async {
+    final statuses = ['OK', 'EN_REPARACION', 'REPARADO', 'FALLA_REPORTADA'];
+    final cells = <Map<String, dynamic>>[];
+    for (var index = 0; index < statuses.length; index++) {
+      cells.add({
+        'x': index,
+        'y': 0,
+        'type': 'ESTUDIANTE',
+        'equipo': {
+          'id': index + 1,
+          'tipo': 'Computador',
+          'estadoOperativo': 'ACTIVO',
+          'estadoTecnico': statuses[index],
+        },
+      });
+    }
+    cells.add({'x': 4, 'y': 0, 'type': 'ESTUDIANTE', 'equipoId': 5});
+    final statusLayout = parseLayoutJson([cells]);
+    final palette = AppTheme.lightPalette;
+
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.lightTheme,
+      home: Scaffold(body: MiniPlano(layout: statusLayout)),
+    ));
+
+    for (final status in statuses) {
+      expect(
+        find.byWidgetPredicate((widget) =>
+            widget is Material &&
+            widget.color == fondoEstadoEquipo(status, palette)),
+        findsOneWidget,
+        reason: '$status debe tintar su celda con su color de estado',
+      );
+      expect(
+        find.byWidgetPredicate((widget) =>
+            widget is Icon &&
+            widget.color == colorEstadoEquipo(status, palette)),
+        findsOneWidget,
+        reason: 'el icono $status debe usar el color de estado',
+      );
+    }
+    expect(
+      find.byWidgetPredicate((widget) =>
+          widget is Material && widget.color == palette.card),
+      findsOneWidget,
+      reason: 'una celda sin datos de estado debe conservar el neutro',
+    );
+    expect(
+      find.byWidgetPredicate((widget) =>
+          widget is Icon && widget.color == palette.mutedForeground),
+      findsOneWidget,
+      reason: 'un equipo sin datos de estado debe tener icono neutro',
     );
   });
 
