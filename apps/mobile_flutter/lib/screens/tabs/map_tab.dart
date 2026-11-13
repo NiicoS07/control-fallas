@@ -489,16 +489,7 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
                         ? 'INACTIVO'
                         : 'ACTIVO';
     final stateColor = colorEstadoEquipo(status, palette);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final fill = isFailureState
-        ? palette.destructive.withValues(alpha: .12)
-        : status == 'EN_REPARACION'
-            ? const Color(0xFFF59E0B).withValues(alpha: .14)
-            : status == 'REPARADO'
-                ? const Color(0xFF16805D).withValues(alpha: .14)
-                : status == 'INACTIVO' || status == 'DADO_BAJA'
-                    ? palette.secondary
-                    : (isDark ? const Color(0xFF14251C) : const Color(0xFFF0FDF4));
+    final fill = fondoEstadoEquipo(status, palette);
     final shortName = name.isEmpty ? '$label $id' : name;
     final number = RegExp(r'\d+').firstMatch(shortName)?.group(0);
     return Semantics(
@@ -516,17 +507,23 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
             padding: const EdgeInsets.symmetric(horizontal: 6),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: stateColor.withValues(alpha: .25)),
+              border: Border.all(color: bordeEstadoEquipo(status, palette)),
             ),
             child: Stack(
               children: [
                 Center(child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(fontSize: 10, color: stateColor)),
-                    Text(number ?? shortName, maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelMedium?.copyWith(fontSize: 12, color: stateColor, fontWeight: FontWeight.w700)),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(label == 'Laboratorio' ? 'Lab' : label,
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(fontSize: size < 42 ? 9 : 10, color: stateColor)),
+                    ),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(number ?? shortName,
+                        style: Theme.of(context).textTheme.labelMedium?.copyWith(fontSize: size < 42 ? 11 : 12, color: stateColor, fontWeight: FontWeight.w700)),
+                    ),
                   ],
                 )),
                 if (openTicketCount > 0)

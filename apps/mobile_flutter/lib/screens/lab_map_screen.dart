@@ -4,6 +4,7 @@ import '../models/laboratorio_model.dart';
 import '../models/equipment_model.dart';
 import '../models/ticket_model.dart';
 import '../theme/app_theme.dart';
+import '../theme/app_spacing.dart';
 import '../utils/estado_helpers.dart';
 import '../utils/estado_presentacion.dart';
 import '../utils/icon_mapper.dart';
@@ -497,7 +498,7 @@ class _LabMapScreenState extends State<LabMapScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.only(bottom: AppSpacing.section),
           child: AnimatedSegmentedSwitch<_LabTicketCategory>(
             selected: _ticketCategory,
             onChanged: (category) => setState(() {
@@ -514,6 +515,8 @@ class _LabMapScreenState extends State<LabMapScreen> {
             countBackgroundColor: palette.secondary,
           ),
         ),
+        if (closed.isNotEmpty)
+          const SizedBox(height: AppSpacing.section),
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
           child: Row(children: [
@@ -598,9 +601,9 @@ class _LabMapScreenState extends State<LabMapScreen> {
     padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
     child: Wrap(spacing: 16, runSpacing: 8, children: [
       _buildLegendItem(palette, 'Disponible', colorEstadoEquipo('DISPONIBLE', palette)),
-      _buildLegendItem(palette, 'Falla', palette.destructive),
-      _buildLegendItem(palette, 'En reparación', const Color(0xFFF59E0B)),
-      _buildLegendItem(palette, 'Reparado', const Color(0xFF22C55E)),
+      _buildLegendItem(palette, 'Falla', colorEstadoEquipo('FALLA_REPORTADA', palette)),
+      _buildLegendItem(palette, 'En reparación', colorEstadoEquipo('EN_REPARACION', palette)),
+      _buildLegendItem(palette, 'Reparado', colorEstadoEquipo('REPARADO', palette)),
     ]),
   );
 

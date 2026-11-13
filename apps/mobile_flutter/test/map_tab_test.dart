@@ -86,9 +86,11 @@ void main() {
     expect(find.text('Piso 4 - Laboratorio'), findsOneWidget);
     expect(find.text('2 laboratorios'), findsOneWidget);
     expect(find.text('Selecciona un laboratorio o casilla para ver su información.'), findsOneWidget);
-    expect(find.text('Laboratorio'), findsNWidgets(2));
+    expect(find.text('Lab'), findsNWidgets(2));
     expect(find.text('401'), findsOneWidget);
     expect(find.text('402'), findsOneWidget);
+    final availableLabel = tester.widget<Text>(find.text('Lab').last);
+    expect(availableLabel.style?.color?.toARGB32(), 0xFF15803D);
     expect(find.text('1'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('Laboratorio 402.*1 equipos')), findsOneWidget);
   });

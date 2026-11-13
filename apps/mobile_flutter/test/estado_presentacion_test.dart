@@ -37,10 +37,12 @@ void main() {
     expect(colorEstadoTicket('CANCELADO', AppTheme.lightPalette).toARGB32(), 0xFFB43B43);
   });
 
-  test('estado de equipo Disponible es verde y reparación mantiene acentos', () {
-    expect(colorEstadoEquipo('DISPONIBLE', AppTheme.lightPalette), AppTheme.lightPalette.chart2);
-    expect(colorEstadoEquipo('ACTIVO', AppTheme.darkPalette), AppTheme.darkPalette.chart2);
-    expect(colorEstadoEquipo('EN_REPARACION', AppTheme.darkPalette), AppTheme.darkPalette.chart4);
-    expect(colorEstadoEquipo('REPARADO', AppTheme.lightPalette).toARGB32(), 0xFF16805D);
+  test('colores de equipos siguen el mapa web: verde, rojo, naranja y teal', () {
+    expect(colorEstadoEquipo('DISPONIBLE', AppTheme.lightPalette).toARGB32(), 0xFF15803D);
+    expect(colorEstadoEquipo('ACTIVO', AppTheme.darkPalette).toARGB32(), 0xFF86EFAC);
+    expect(colorEstadoEquipo('FALLA_REPORTADA', AppTheme.lightPalette).toARGB32(), 0xFFB91C1C);
+    expect(colorEstadoEquipo('EN_REPARACION', AppTheme.lightPalette).toARGB32(), 0xFFC2410C);
+    expect(colorEstadoEquipo('REPARADO', AppTheme.lightPalette).toARGB32(), 0xFF115E59);
+    expect(colorEstadoEquipo('REPARADO', AppTheme.darkPalette).toARGB32(), 0xFF99F6E4);
   });
 }

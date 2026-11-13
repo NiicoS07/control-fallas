@@ -108,17 +108,36 @@ Color colorEstadoEquipo(String estado, AppColorPalette palette) {
     case 'OK':
     case 'ACTIVO':
     case 'DISPONIBLE':
-      return palette.chart2;
+      return _esOscuro(palette)
+          ? const Color(0xFF86EFAC)
+          : const Color(0xFF15803D);
     case 'FALLA_REPORTADA':
     case 'DADO_BAJA':
-      return palette.destructive;
+      return _esOscuro(palette)
+          ? const Color(0xFFFCA5A5)
+          : const Color(0xFFB91C1C);
     case 'EN_REPARACION':
-      return palette.chart4;
+      return _esOscuro(palette)
+          ? const Color(0xFFFDBA74)
+          : const Color(0xFFC2410C);
     case 'REPARADO':
-      return const Color(0xFF16805D);
+      return _esOscuro(palette)
+          ? const Color(0xFF99F6E4)
+          : const Color(0xFF115E59);
     case 'INACTIVO':
       return palette.mutedForeground;
     default:
       return palette.mutedForeground;
   }
 }
+
+Color fondoEstadoEquipo(String estado, AppColorPalette palette) =>
+    colorEstadoEquipo(estado, palette).withValues(
+      alpha: _esOscuro(palette) ? .2 : .1,
+    );
+
+Color bordeEstadoEquipo(String estado, AppColorPalette palette) =>
+    colorEstadoEquipo(estado, palette).withValues(alpha: .42);
+
+bool _esOscuro(AppColorPalette palette) =>
+    palette.background.computeLuminance() < .5;
