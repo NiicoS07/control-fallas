@@ -348,7 +348,7 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
       color: palette.card,
       elevation: 0,
       margin: const EdgeInsets.only(bottom: 16),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -431,10 +431,14 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
             );
           }
           if (cell == null || id == null) {
+            final dark = Theme.of(context).brightness == Brightness.dark;
             return DecoratedBox(
               decoration: BoxDecoration(
-                color: palette.secondary.withValues(alpha: Theme.of(context).brightness == Brightness.dark ? .12 : .18),
-                borderRadius: BorderRadius.circular(18),
+                color: palette.secondary.withValues(alpha: dark ? .08 : .1),
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(
+                  color: palette.border.withValues(alpha: dark ? .2 : .28),
+                ),
               ),
             );
           }
@@ -497,16 +501,16 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
       label: '$shortName${isFailureState ? ', con falla activa' : ', ${humanizarEstado(status)}'}, ${equipment.length} equipos${openTicketCount > 0 ? ', $openTicketCount tickets abiertos' : ''}',
       child: Material(
         color: fill,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(8),
         child: InkWell(
           onTap: () => _navigateToLab(id, piso.tipo),
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(8),
           child: Container(
             height: size,
             alignment: Alignment.center,
             padding: const EdgeInsets.symmetric(horizontal: 6),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(22),
+              borderRadius: BorderRadius.circular(8),
               border: Border.all(color: bordeEstadoEquipo(status, palette)),
             ),
             child: Stack(

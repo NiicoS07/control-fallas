@@ -47,6 +47,11 @@ void main() {
         ),
       ),
     );
+    final cell = tester.widget<Material>(find.ancestor(
+      of: find.byIcon(Icons.computer).first,
+      matching: find.byType(Material),
+    ).first);
+    expect(cell.borderRadius, BorderRadius.circular(8));
     await tester.tap(find.byIcon(Icons.computer).first);
     expect(seleccion, [12]);
     expect(find.bySemanticsLabel(RegExp('Equipo 12')), findsOneWidget);

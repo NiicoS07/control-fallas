@@ -161,7 +161,7 @@ class _MiniPlanoState extends State<MiniPlano>
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final gap = widget.tamano == MiniPlanoTamano.mini ? 3.0 : 5.0;
+        final gap = widget.tamano == MiniPlanoTamano.mini ? 3.0 : 4.0;
         final requestedWidth = (maxX + 1) * target + maxX * gap;
         final cellSize =
             constraints.maxWidth.isFinite &&
@@ -250,14 +250,14 @@ class _MiniPlanoState extends State<MiniPlano>
                       ? sin(_pulso.value * 2 * pi).abs()
                       : 0.0;
                   final width = isMarked
-                      ? 1.5
+                      ? (selected ? 1.8 : 1.5)
                       : 1.0;
                   final ringColor = isMarked || selected
                       ? const Color(0xFF7AA7E8).withValues(
                           alpha: isMarked && !widget.marcaEstatica && !reduced
                               ? .15 + pulse * .3
                               : widget.marcaEstatica
-                                  ? .6
+                                  ? (selected ? .72 : .6)
                                   : reduced
                                       ? .4
                                       : 1,
@@ -272,7 +272,7 @@ class _MiniPlanoState extends State<MiniPlano>
                         : '$name ${slot.equipo?.numeroSerie ?? 'Equipo $id'}${selected || isMarked ? ', marcado' : ''}',
                     child: Material(
                       color: fill,
-                      borderRadius: BorderRadius.circular(7),
+                      borderRadius: BorderRadius.circular(8),
                       child: InkWell(
                         onTap: id == null
                             ? null
@@ -302,13 +302,13 @@ class _MiniPlanoState extends State<MiniPlano>
                                   widget.onSeleccionar?.call(next);
                                 }
                               },
-                        borderRadius: BorderRadius.circular(7),
+                        borderRadius: BorderRadius.circular(8),
                         child: AnimatedContainer(
                           duration: const Duration(milliseconds: 170),
                           width: cellSize,
                           height: cellSize,
                           decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(7),
+                            borderRadius: BorderRadius.circular(8),
                             border: Border.all(color: ringColor, width: width),
                           ),
                         child: Center(

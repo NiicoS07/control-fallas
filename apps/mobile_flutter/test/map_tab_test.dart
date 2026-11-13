@@ -7,6 +7,7 @@ import 'package:mobile_flutter/providers/tickets_provider.dart';
 import 'package:mobile_flutter/screens/tabs/map_tab.dart';
 import 'package:mobile_flutter/services/api_service.dart';
 import 'package:mobile_flutter/theme/app_theme.dart';
+import 'package:mobile_flutter/utils/estado_presentacion.dart';
 
 class _MapApi extends ApiService {
   @override
@@ -91,6 +92,14 @@ void main() {
     expect(find.text('402'), findsOneWidget);
     final availableLabel = tester.widget<Text>(find.text('Lab').last);
     expect(availableLabel.style?.color?.toARGB32(), 0xFF15803D);
+    final floorCard = tester.widgetList<Card>(find.byType(Card)).last;
+    final floorShape = floorCard.shape! as RoundedRectangleBorder;
+    expect(floorShape.borderRadius.resolve(TextDirection.ltr).topLeft.x, 16);
+    final availableCell = tester.widget<Material>(find.byWidgetPredicate(
+      (widget) => widget is Material &&
+          widget.color == fondoEstadoEquipo('ACTIVO', AppTheme.lightPalette),
+    ));
+    expect(availableCell.borderRadius, BorderRadius.circular(8));
     expect(find.text('1'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('Laboratorio 402.*1 equipos')), findsOneWidget);
   });
