@@ -924,7 +924,7 @@ class TicketsListTabState extends State<TicketsListTab> {
     TextTheme textTheme,
     bool hasClosed,
   ) => SizedBox(
-    height: hasClosed ? 240 : 360,
+    height: hasClosed ? 132 : 360,
     child: Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -1084,6 +1084,7 @@ class TicketsListTabState extends State<TicketsListTab> {
           alignment: Alignment.topCenter,
           child: _closedExpanded
               ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: closed.map((ticket) => Padding(
                     padding: EdgeInsets.only(bottom: compact ? 4 : 8),
                     child: compact
@@ -1347,7 +1348,9 @@ class TicketsListTabState extends State<TicketsListTab> {
                 Text(
                   ticket.titulo,
                   style: textTheme.titleMedium?.copyWith(
-                    color: palette.foreground,
+                    color: estadosTicketTerminales.contains(ticket.estado)
+                        ? palette.mutedForeground
+                        : palette.foreground,
                     fontSize: 18,
                     fontWeight: FontWeight.w600,
                     letterSpacing: -0.2,
