@@ -8,6 +8,7 @@ import '../providers/auth_provider.dart';
 import '../services/api_service.dart';
 import '../services/realtime_service.dart';
 import '../theme/app_theme.dart';
+import '../theme/app_spacing.dart';
 import '../utils/estado_presentacion.dart';
 import '../utils/ticket_novelty_store.dart';
 import '../widgets/active_filter_chip.dart';
@@ -153,9 +154,10 @@ class _MantencionesProgramadasScreenState
               activeFilterCount: _activeFilterCount,
               onFiltersTap: () => _openFiltersSheet(palette),
             ),
+            const SizedBox(height: AppSpacing.section),
             if (_hasActiveFilters)
               Padding(
-                padding: const EdgeInsets.only(top: 8, bottom: 4),
+                padding: const EdgeInsets.only(bottom: AppSpacing.section),
                 child: Wrap(
                   spacing: 7,
                   runSpacing: 4,
@@ -183,6 +185,7 @@ class _MantencionesProgramadasScreenState
             else ...[
               for (final row in abiertas) _programadaCard(row, userId),
               if (cerradas.isNotEmpty && !soloCerradas) ...[
+                if (abiertas.isNotEmpty) const SizedBox(height: AppSpacing.section),
                 _closedHeader(cerradas.length, palette),
                 AnimatedSize(
                   duration: Duration(milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 180),

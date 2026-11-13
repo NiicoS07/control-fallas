@@ -7,6 +7,7 @@ import '../../providers/tickets_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../models/ticket_model.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/app_spacing.dart';
 import '../../services/api_service.dart';
 import '../../utils/message_helper.dart';
 import '../../utils/estado_presentacion.dart';
@@ -522,7 +523,7 @@ class TicketsListTabState extends State<TicketsListTab> {
       'CANCELADO': 'Cancelado',
     };
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       decoration: BoxDecoration(
         color: palette.background,
       ),
@@ -537,8 +538,8 @@ class TicketsListTabState extends State<TicketsListTab> {
             onQueryChanged: (value) => setState(() => _searchQuery = value),
             onFiltersTap: () => _openFiltersSheet(palette, tickets, userId),
           ),
+          const SizedBox(height: AppSpacing.section),
           if (_selectedEstado != null || _isTeamScope) ...[
-            const SizedBox(height: 8),
             Align(
               alignment: Alignment.centerLeft,
               child: Wrap(
@@ -555,6 +556,7 @@ class TicketsListTabState extends State<TicketsListTab> {
                 ],
               ),
             ),
+            const SizedBox(height: AppSpacing.section),
           ],
         ],
       ),
@@ -968,6 +970,7 @@ class TicketsListTabState extends State<TicketsListTab> {
     final duration = Duration(milliseconds: reduceMotion ? 0 : 180);
     return Column(
       children: [
+        const SizedBox(height: AppSpacing.section),
         Semantics(
           button: true,
           expanded: _closedExpanded,
