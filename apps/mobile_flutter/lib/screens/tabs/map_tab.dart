@@ -230,49 +230,49 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
   }
 
   // Helper para obtener colores según estado (igual que web)
-  MapEstadoColors _getEstadoColors(String estado) {
+  MapEstadoColors _getEstadoColors(String estado, AppColorPalette palette) {
     switch (estado) {
       case 'FALLA_REPORTADA':
         return MapEstadoColors(
-          background: Colors.red.shade50,
-          border: Colors.red.shade300,
-          text: Colors.red.shade900,
-          badgeBg: Colors.red.shade600,
+          background: palette.destructive.withValues(alpha: 0.12),
+          border: palette.destructive.withValues(alpha: 0.38),
+          text: palette.destructive,
+          badgeBg: palette.destructive,
         );
       case 'EN_REPARACION':
         return MapEstadoColors(
-          background: Colors.amber.shade50,
-          border: Colors.amber.shade300,
-          text: Colors.amber.shade900,
-          badgeBg: Colors.amber.shade600,
+          background: const Color(0xFFF59E0B).withValues(alpha: 0.12),
+          border: const Color(0xFFF59E0B).withValues(alpha: 0.38),
+          text: const Color(0xFFF59E0B),
+          badgeBg: const Color(0xFFF59E0B),
         );
       case 'REPARADO':
         return MapEstadoColors(
-          background: Colors.teal.shade50,
-          border: Colors.teal.shade300,
-          text: Colors.teal.shade900,
-          badgeBg: Colors.teal.shade600,
+          background: const Color(0xFF22C55E).withValues(alpha: 0.12),
+          border: const Color(0xFF22C55E).withValues(alpha: 0.38),
+          text: const Color(0xFF22C55E),
+          badgeBg: const Color(0xFF22C55E),
         );
       case 'INACTIVO':
         return MapEstadoColors(
-          background: Colors.blue.shade50,
-          border: Colors.blue.shade300,
-          text: Colors.blue.shade900,
-          badgeBg: Colors.blue.shade600,
+          background: palette.secondary,
+          border: palette.border,
+          text: palette.mutedForeground,
+          badgeBg: palette.mutedForeground,
         );
       case 'DADO_BAJA':
         return MapEstadoColors(
-          background: Colors.grey.shade600,
-          border: Colors.grey.shade700,
-          text: Colors.white,
-          badgeBg: Colors.grey.shade800,
+          background: palette.secondary,
+          border: palette.border,
+          text: palette.mutedForeground,
+          badgeBg: palette.mutedForeground,
         );
       default: // OK
         return MapEstadoColors(
-          background: Colors.green.shade50,
-          border: Colors.green.shade300,
-          text: Colors.green.shade900,
-          badgeBg: Colors.green.shade600,
+          background: palette.card,
+          border: palette.border,
+          text: palette.foreground,
+          badgeBg: palette.mutedForeground,
         );
     }
   }
@@ -417,7 +417,13 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
         : (count == 1 ? 'aula' : 'aulas');
 
     return Card(
-      margin: const EdgeInsets.only(bottom: 24),
+      color: palette.card,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: BorderSide(color: palette.border),
+      ),
+      margin: const EdgeInsets.only(bottom: 16),
       child: Padding(
         padding: const EdgeInsets.all(20),
         child: Column(
@@ -436,7 +442,7 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
                         overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.inter(
                           fontSize: 18,
-                          fontWeight: FontWeight.bold,
+                          fontWeight: FontWeight.w600,
                           color: palette.foreground,
                         ),
                       ),
@@ -454,31 +460,15 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
                   ),
                 ),
                 const SizedBox(width: 12),
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: palette.secondary,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Icon(
-                    Icons.layers_outlined,
-                    color: palette.foreground,
-                    size: 20,
-                  ),
+                Icon(
+                  Icons.layers_outlined,
+                  color: palette.mutedForeground,
+                  size: 20,
                 ),
               ],
             ),
             const SizedBox(height: 20),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: palette.secondary.withOpacity(0.5),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: palette.border.withOpacity(0.5)),
-              ),
-              child: _buildLayoutGrid(piso, palette),
-            ),
+            _buildLayoutGrid(piso, palette),
           ],
         ),
       ),
@@ -498,39 +488,29 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
       );
     }
 
-    // Encontrar dimensiones
-    int maxX = 0;
-    int maxY = 0;
-    for (var row in piso.layoutJson) {
-      for (var cell in row) {
-        if ((cell.x ?? 0) > maxX) maxX = cell.x ?? 0;
-        if ((cell.y ?? 0) > maxY) maxY = cell.y ?? 0;
-      }
+    final availableRows = piso.layoutJson
+        .map((row) => row.where((cell) => _getAssignedId(piso, cell) != null).toList())
+        .where((row) => row.isNotEmpty)
+        .toList();
+    if (availableRows.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text('Sin laboratorios asignados', style: TextStyle(color: palette.mutedForeground)),
+      );
     }
 
-    // Tamaño de celda más grande (como web)
-    final screenWidth = MediaQuery.of(context).size.width - 80;
-    final columns = maxX + 1;
-
-    double cellSize = (screenWidth / columns) - 8;
-    if (cellSize > 72) cellSize = 72; // Más grande que antes (era 50)
-    if (cellSize < 50) cellSize = 50; // Mínimo más grande (era 30)
-
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: piso.layoutJson.map((row) {
-          return Row(
-            children: row.map((cell) {
-              return Padding(
-                padding: const EdgeInsets.all(4), // Más espaciado (era 2)
-                child: _buildCell(piso, cell, palette, cellSize),
-              );
-            }).toList(),
-          );
-        }).toList(),
-      ),
+    final availableWidth = MediaQuery.sizeOf(context).width - 80;
+    final cellSize = ((availableWidth - 24) / 3).clamp(56.0, 88.0);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: availableRows.map((row) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: row.map((cell) => _buildCell(piso, cell, palette, cellSize)).toList(),
+        ),
+      )).toList(),
     );
   }
 
@@ -570,21 +550,7 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
 
     final assignedId = _getAssignedId(piso, cell);
 
-    // Celda vacía (mostrar como en web)
-    if (assignedId == null) {
-      return Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: Colors.transparent,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: isDark ? Colors.grey.shade800 : Colors.grey.shade300,
-            width: 1,
-          ),
-        ),
-      );
-    }
+    if (assignedId == null) return const SizedBox.shrink();
 
     // Obtener el número del laboratorio
     final lab = piso.laboratorios?.firstWhere(
@@ -606,7 +572,8 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
 
     // Obtener estado y colores (igual que web)
     final estado = _getLabEstado(piso, assignedId);
-    final colors = _getEstadoColors(estado);
+    final colors = _getEstadoColors(estado, palette);
+    final nombre = _getDisplayName(piso, cell);
 
     return InkWell(
       onTap: () => _navigateToLab(assignedId, piso.tipo),
@@ -630,27 +597,15 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
-                      'Lab',
+                      nombre.isNotEmpty ? nombre : 'Laboratorio $numero',
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontSize: size * 0.18,
+                        fontSize: 12,
                         fontWeight: FontWeight.w600,
                         color: colors.text,
-                        height: 1.0,
                       ),
-                      maxLines: 1,
-                    ),
-                    SizedBox(height: 2),
-                    Text(
-                      numero,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: size * 0.19,
-                        fontWeight: FontWeight.bold,
-                        color: colors.text,
-                        height: 1.0,
-                      ),
-                      maxLines: 1,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ),
