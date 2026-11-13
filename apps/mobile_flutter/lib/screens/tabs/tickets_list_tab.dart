@@ -607,7 +607,7 @@ class TicketsListTabState extends State<TicketsListTab> {
                           _saveFilterEstado('CERRADO');
                         },
                         palette: palette,
-                        statusColor: Colors.grey.shade600,
+                        statusColor: colorEstadoTicket('CERRADO', palette),
                       ),
                     ],
                   ),
@@ -670,6 +670,10 @@ class TicketsListTabState extends State<TicketsListTab> {
       bgColor = isSelected ? palette.primary : palette.secondary;
       borderColor = isSelected ? palette.primary : palette.border;
       textColor = isSelected ? palette.primaryForeground : palette.foreground;
+    } else if (label == 'Cerrado') {
+      bgColor = fondoEstadoTicket('CERRADO', palette);
+      borderColor = colorEstadoTicket('CERRADO', palette).withValues(alpha: isSelected ? 0.55 : 0.3);
+      textColor = colorEstadoTicket('CERRADO', palette);
     } else {
       // Botones de estado - usar colores específicos
       bgColor = isSelected ? statusColor : statusColor.withOpacity(0.15);

@@ -272,7 +272,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
       case 'CERRADO':
         return colorEstadoTicket(estado, palette);
       case 'CANCELADO':
-        return Colors.grey.shade500; // Gris claro - cancelado
+        return colorEstadoTicket(estado, palette);
       default:
         return palette.mutedForeground;
     }
