@@ -150,6 +150,10 @@ class AppColorPalette extends ThemeExtension<AppColorPalette> {
 }
 
 class AppTheme {
+  static const floatingNavigationSurface = Color(0xC7303036);
+  static const floatingNavigationBorder = Color(0x14FFFFFF);
+  static const floatingNavigationInactive = Color(0xFFB4B4BD);
+
   // Zinc / Slate inspired palette
   static const lightPalette = AppColorPalette(
     background: Color(0xFFFFFFFF),
@@ -205,15 +209,52 @@ class AppTheme {
     chart5: Color(0xFFE84D73), // 340 75% 55% (igual que web)
   );
 
+  /// Tokens del kit D1, aplicados únicamente a la vista Mis tickets.
+  static const ticketsDarkPalette = AppColorPalette(
+    background: Color(0xFF0D0D0F),
+    foreground: Color(0xFFF4F4F5),
+    card: Color(0xFF18181C),
+    cardForeground: Color(0xFFF4F4F5),
+    popover: Color(0xFF18181C),
+    popoverForeground: Color(0xFFF4F4F5),
+    primary: Color(0xFFF4F4F5),
+    primaryForeground: Color(0xFF0D0D0F),
+    secondary: Color(0xFF222227),
+    secondaryForeground: Color(0xFFF4F4F5),
+    muted: Color(0xFF222227),
+    mutedForeground: Color(0xFF9A9AA4),
+    accent: Color(0xFF222227),
+    accentForeground: Color(0xFFF4F4F5),
+    destructive: Color(0xFFD0161B),
+    destructiveForeground: Color(0xFFFFFFFF),
+    border: Color(0xFF26262B),
+    input: Color(0xFF222227),
+    ring: Color(0xFFD0161B),
+    chart1: Color(0xFFD0161B),
+    chart2: Color(0xFFD0161B),
+    chart3: Color(0xFF60A5FA),
+    chart4: Color(0xFFFBBF24),
+    chart5: Color(0xFF34D399),
+  );
+
   static ThemeData get lightTheme => getTheme(false, 48.0);
   static ThemeData get darkTheme => getTheme(true, 48.0);
+  static ThemeData get ticketsDarkTheme =>
+      _getThemeWithPalette(true, 48.0, ticketsDarkPalette);
 
   static ThemeData getLightTheme(double minButtonHeight) => getTheme(false, minButtonHeight);
   static ThemeData getDarkTheme(double minButtonHeight) => getTheme(true, minButtonHeight);
 
   static ThemeData getTheme(bool isDark, double minButtonHeight) {
     final palette = isDark ? darkPalette : lightPalette;
+    return _getThemeWithPalette(isDark, minButtonHeight, palette);
+  }
 
+  static ThemeData _getThemeWithPalette(
+    bool isDark,
+    double minButtonHeight,
+    AppColorPalette palette,
+  ) {
     return ThemeData(
       useMaterial3: true,
       brightness: isDark ? Brightness.dark : Brightness.light,

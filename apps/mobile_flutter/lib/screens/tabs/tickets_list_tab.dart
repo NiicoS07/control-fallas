@@ -460,6 +460,7 @@ class TicketsListTabState extends State<TicketsListTab> {
     String? userId,
     AppColorPalette palette,
   ) {
+    final d1Style = widget.mode != TicketListMode.available;
     int abiertos(_TipoTicketFiltro tipo) => _filterTickets(
       tickets,
       userId: userId,
@@ -485,10 +486,16 @@ class TicketsListTabState extends State<TicketsListTab> {
       _tipoTicketFiltro = _TipoTicketFiltro.fallas;
     }
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      padding: EdgeInsets.fromLTRB(d1Style ? 16 : 12, d1Style ? 14 : 8, d1Style ? 16 : 12, 4),
       child: AnimatedSegmentedSwitch<_TipoTicketFiltro>(
         segments: opciones,
         selected: _tipoTicketFiltro,
+        trackColor: d1Style ? palette.card : null,
+        activeColor: d1Style ? palette.foreground : null,
+        activeTextColor: d1Style ? palette.background : null,
+        inactiveTextColor: d1Style ? palette.mutedForeground : null,
+        countColor: d1Style ? palette.mutedForeground : null,
+        countBackgroundColor: d1Style ? palette.secondary : null,
         onChanged: (selection) {
           widget.novelties?.clear(_noveltyTab, _isTeamScope ? 'team-${_segmentKey(selection)}' : _segmentKey(selection));
           setState(() {
@@ -799,9 +806,10 @@ class TicketsListTabState extends State<TicketsListTab> {
     final open = groups.abiertos;
     final showClosedGroup = _selectedEstado == null && _searchQuery.isEmpty;
     final showOpenEmpty = showClosedGroup && open.isEmpty;
+    final d1Style = widget.mode != TicketListMode.available;
     return StaggeredListView(
       controller: _listScrollController,
-      padding: const EdgeInsets.fromLTRB(12, 0, 12, 100),
+      padding: EdgeInsets.fromLTRB(d1Style ? 16 : 12, 0, d1Style ? 16 : 12, d1Style ? 124 : 100),
       physics: const AlwaysScrollableScrollPhysics(),
       itemCount: showClosedGroup
           ? open.length + (showOpenEmpty ? 1 : 0) + (closed.isEmpty ? 0 : 1)
@@ -811,7 +819,7 @@ class TicketsListTabState extends State<TicketsListTab> {
         if (showClosedGroup) {
           if (index < open.length) {
             return Padding(
-              padding: const EdgeInsets.only(bottom: 8),
+              padding: EdgeInsets.only(bottom: d1Style ? 10 : 8),
               child: _highlightTicket(open[index], _buildTicketCard(context, open[index], palette, textTheme), palette),
             );
           }
@@ -839,9 +847,10 @@ class TicketsListTabState extends State<TicketsListTab> {
     final open = groups.abiertos;
     final showClosedGroup = _selectedEstado == null && _searchQuery.isEmpty;
     final showOpenEmpty = showClosedGroup && open.isEmpty;
+    final d1Style = widget.mode != TicketListMode.available;
     return StaggeredListView(
       controller: _listScrollController,
-      padding: const EdgeInsets.fromLTRB(12, 0, 12, 100),
+      padding: EdgeInsets.fromLTRB(d1Style ? 16 : 12, 0, d1Style ? 16 : 12, d1Style ? 124 : 100),
       physics: const AlwaysScrollableScrollPhysics(),
       itemCount: showClosedGroup
           ? open.length + (showOpenEmpty ? 1 : 0) + (closed.isEmpty ? 0 : 1)
@@ -1055,6 +1064,9 @@ class TicketsListTabState extends State<TicketsListTab> {
     AppColorPalette palette,
     TextTheme textTheme,
   ) {
+    if (widget.mode != TicketListMode.available) {
+      return _buildD1TicketCard(context, ticket, palette, textTheme);
+    }
     return Hero(
       tag: 'ticket-${ticket.id}',
       flightShuttleBuilder:
@@ -1239,6 +1251,101 @@ class TicketsListTabState extends State<TicketsListTab> {
                   ),
                 ],
               ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildD1TicketCard(
+    BuildContext context,
+    Ticket ticket,
+    AppColorPalette palette,
+    TextTheme textTheme,
+  ) {
+    final statusColor = colorEstadoTicket(ticket.estado, palette);
+    final meta = <String>[
+      if (ticket.itemsEquipo.isNotEmpty)
+        '${ticket.itemsEquipo.length} equipo${ticket.itemsEquipo.length == 1 ? '' : 's'}',
+      'prioridad ${ticket.getPrioridadDisplay().toLowerCase()}',
+      '${ticket.fechaCreacion.day}/${ticket.fechaCreacion.month} · ${ticket.fechaCreacion.hour}:${ticket.fechaCreacion.minute.toString().padLeft(2, '0')}',
+    ].join(' · ');
+    return Hero(
+      tag: 'ticket-${ticket.id}',
+      flightShuttleBuilder: (
+        flightContext,
+        animation,
+        flightDirection,
+        fromHeroContext,
+        toHeroContext,
+      ) => Material(
+        type: MaterialType.transparency,
+        child: SingleChildScrollView(
+          physics: const NeverScrollableScrollPhysics(),
+          child: toHeroContext.widget,
+        ),
+      ),
+      child: Card(
+        color: _highlightedIds.containsKey(ticket.id)
+            ? Color.lerp(palette.card, palette.secondary, 0.8 * (_highlightedIds[ticket.id] ?? 0))
+            : palette.card,
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: BorderSide(color: palette.border),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(24),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => TicketDetailScreen(ticket: ticket)),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  ticket.titulo,
+                  style: textTheme.titleMedium?.copyWith(
+                    color: palette.foreground,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: -0.2,
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  meta,
+                  style: textTheme.bodySmall?.copyWith(
+                    color: palette.mutedForeground,
+                    fontSize: 13.5,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                if (widget.mode == TicketListMode.teamTickets && ticket.asignado != null) ...[
+                  const SizedBox(height: 5),
+                  Text(
+                    'Tomó ${ticket.asignado!.nombre}',
+                    style: textTheme.bodySmall?.copyWith(color: palette.mutedForeground),
+                  ),
+                ],
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: fondoEstadoTicket(ticket.estado, palette, opacidad: 0.22),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    ticket.getEstadoDisplay(),
+                    style: TextStyle(color: statusColor, fontSize: 12.5, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
             ),
           ),
         ),

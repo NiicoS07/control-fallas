@@ -21,18 +21,30 @@ class AnimatedSegmentedSwitch<T> extends StatelessWidget {
   final List<AnimatedSegment<T>> segments;
   final T selected;
   final ValueChanged<T> onChanged;
+  final Color? trackColor;
+  final Color? activeColor;
+  final Color? activeTextColor;
+  final Color? inactiveTextColor;
+  final Color? countColor;
+  final Color? countBackgroundColor;
 
   const AnimatedSegmentedSwitch({
     super.key,
     required this.segments,
     required this.selected,
     required this.onChanged,
+    this.trackColor,
+    this.activeColor,
+    this.activeTextColor,
+    this.inactiveTextColor,
+    this.countColor,
+    this.countBackgroundColor,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final primary = theme.colorScheme.primary;
+    final primary = activeColor ?? theme.colorScheme.primary;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final duration = Duration(milliseconds: reduceMotion ? 0 : 200);
     final index = segments.indexWhere((segment) => segment.value == selected);
@@ -47,7 +59,7 @@ class AnimatedSegmentedSwitch<T> extends StatelessWidget {
             height: 44,
             padding: const EdgeInsets.all(3),
             decoration: BoxDecoration(
-              color: theme.colorScheme.surfaceContainerHighest,
+              color: trackColor ?? theme.colorScheme.surfaceContainerHighest,
               borderRadius: BorderRadius.circular(24),
             ),
             child: Stack(
@@ -74,6 +86,10 @@ class AnimatedSegmentedSwitch<T> extends StatelessWidget {
                           segment: segments[i],
                           selected: i == safeIndex,
                           duration: duration,
+                          activeTextColor: activeTextColor,
+                          inactiveTextColor: inactiveTextColor,
+                          countColor: countColor,
+                          countBackgroundColor: countBackgroundColor,
                           onTap: () {
                             if (segments[i].value == selected) return;
                             HapticFeedback.selectionClick();
@@ -96,20 +112,28 @@ class _SegmentOption<T> extends StatelessWidget {
   final AnimatedSegment<T> segment;
   final bool selected;
   final Duration duration;
+  final Color? activeTextColor;
+  final Color? inactiveTextColor;
+  final Color? countColor;
+  final Color? countBackgroundColor;
   final VoidCallback onTap;
 
   const _SegmentOption({
     required this.segment,
     required this.selected,
     required this.duration,
+    this.activeTextColor,
+    this.inactiveTextColor,
+    this.countColor,
+    this.countBackgroundColor,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final activeColor = theme.colorScheme.onPrimary;
-    final idleColor = theme.colorScheme.onSurfaceVariant;
+    final activeColor = activeTextColor ?? theme.colorScheme.onPrimary;
+    final idleColor = inactiveTextColor ?? theme.colorScheme.onSurfaceVariant;
     return Semantics(
       button: true,
       selected: selected,
@@ -159,15 +183,16 @@ class _SegmentOption<T> extends StatelessWidget {
                             ),
                             decoration: BoxDecoration(
                               color: selected
-                                  ? activeColor.withValues(alpha: 0.18)
-                                  : theme.colorScheme.surface,
+                                  ? (countBackgroundColor ?? activeColor.withValues(alpha: 0.18))
+                                  : (countBackgroundColor ?? theme.colorScheme.surface),
                               borderRadius: BorderRadius.circular(20),
                             ),
                             child: Text(
                               '${segment.count}',
                               style: TextStyle(
                                 fontSize: 10,
-                                color: selected ? activeColor : idleColor,
+                                color: countColor ?? (selected ? activeColor : idleColor),
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                           ),

@@ -63,33 +63,38 @@ Color colorEstadoTicket(
   AppColorPalette palette, {
   String tipo = 'FALLA',
 }) {
+  final isDark = palette.background.computeLuminance() < 0.5;
   switch (estado.toUpperCase()) {
     case 'PENDIENTE':
-      return const Color(0xFFB7791F);
+      return isDark ? const Color(0xFFFBBF24) : const Color(0xFFB7791F);
     case 'EN_REVISION':
-      return const Color(0xFF2563A6);
+      return isDark ? const Color(0xFF60A5FA) : const Color(0xFF2563A6);
     case 'REPARADO':
-      return const Color(0xFF16805D);
+      return isDark ? const Color(0xFF34D399) : const Color(0xFF16805D);
     case 'CERRADO':
-      return palette.background.computeLuminance() < 0.5
+      return isDark
           ? const Color(0xFFCBD5E1)
           : const Color(0xFF475569);
     case 'CANCELADO':
-      return const Color(0xFFB43B43);
+      return isDark ? const Color(0xFFF87171) : const Color(0xFFB43B43);
     case 'APLICADO':
-      return const Color(0xFF16805D);
+      return isDark ? const Color(0xFF34D399) : const Color(0xFF16805D);
     case 'CON_FALLA':
-      return const Color(0xFFB43B43);
+      return isDark ? const Color(0xFFF87171) : const Color(0xFFB43B43);
     case 'OMITIDO':
-      return const Color(0xFF946200);
+      return isDark ? const Color(0xFFFBBF24) : const Color(0xFF946200);
     default:
       return palette.mutedForeground;
   }
 }
 
-Color fondoEstadoTicket(String estado, AppColorPalette palette) {
+Color fondoEstadoTicket(
+  String estado,
+  AppColorPalette palette, {
+  double opacidad = 0.12,
+}) {
   if (estado.toUpperCase() != 'CERRADO') {
-    return colorEstadoTicket(estado, palette).withValues(alpha: 0.12);
+    return colorEstadoTicket(estado, palette).withValues(alpha: opacidad);
   }
   return palette.background.computeLuminance() < 0.5
       ? const Color(0xFF1E293B)
