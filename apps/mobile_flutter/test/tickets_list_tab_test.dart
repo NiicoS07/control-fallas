@@ -289,7 +289,10 @@ void main() {
       child: MaterialApp(theme: AppTheme.lightTheme, home: HomeScreen(maintenanceApi: _ProgramadasApi())),
     ));
     await tester.pumpAndSettle();
-    expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).destinations, hasLength(4));
+    final navigationBar = tester.widget<NavigationBar>(find.byType(NavigationBar));
+    expect(navigationBar.destinations, hasLength(4));
+    expect(navigationBar.labelBehavior, NavigationDestinationLabelBehavior.onlyShowSelected);
+    expect(navigationBar.indicatorColor, AppTheme.lightPalette.chart2.withValues(alpha: 0.22));
     expect(find.text('Mantenciones'), findsWidgets);
     expect(find.text('Mapa'), findsOneWidget);
   });
