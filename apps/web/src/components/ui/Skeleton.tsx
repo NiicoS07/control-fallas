@@ -48,6 +48,15 @@ export function SkeletonList({ rows = 5, className }: { rows?: number; className
   </div>;
 }
 
+export function SkeletonBoard({ columns = 4, cards = 3 }: { columns?: number; cards?: number }) {
+  return <div aria-label="Cargando tablero…" aria-busy="true" className="flex gap-3 overflow-hidden pb-2">
+    {Array.from({ length: columns }, (_, i) => <div key={i} className="min-w-[15rem] flex-1 space-y-3 overflow-hidden">
+      <div className="flex h-8 items-center justify-between"><Skeleton className="h-5 w-2/3"/><Skeleton className="h-5 w-8"/></div>
+      {Array.from({ length: cards }, (_, j) => <div key={j} className="space-y-3 overflow-hidden py-3"><Skeleton className="h-4 w-4/5"/><Skeleton className="h-3 w-full"/><Skeleton className="h-3 w-2/3"/><div className="flex gap-2"><Skeleton className="h-5 w-14"/><Skeleton className="h-5 w-16"/></div></div>)}
+    </div>)}
+  </div>;
+}
+
 export function SkeletonTable({ rows = 5, columns = 4 }: { rows?: number; columns?: number }) {
   return (
     <div aria-label="Cargando…" aria-busy="true" className="overflow-hidden">
