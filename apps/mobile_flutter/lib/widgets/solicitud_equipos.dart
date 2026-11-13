@@ -374,8 +374,10 @@ class _SolicitudEquipoItemState extends State<_SolicitudEquipoItem> {
           color: palette.card,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: widget.seleccionado ? palette.primary : palette.border,
-            width: widget.seleccionado ? 2 : 1,
+            color: widget.seleccionado
+                ? const Color(0x997AA7E8)
+                : palette.border,
+            width: widget.seleccionado ? 1.5 : 1,
           ),
         ),
         child: IntrinsicHeight(
@@ -448,13 +450,13 @@ class _SolicitudEquipoItemState extends State<_SolicitudEquipoItem> {
                                 vertical: 4,
                               ),
                               decoration: BoxDecoration(
-                                color: color,
-                                borderRadius: BorderRadius.circular(6),
+                                color: color.withValues(alpha: .14),
+                                borderRadius: BorderRadius.circular(20),
                               ),
                               child: Text(
                                 widget.esMantencion && resultado == 'APLICADO' ? 'Listo' : reglas.resultadoLabel(resultado),
-                                style: const TextStyle(
-                                  color: Colors.white,
+                                style: TextStyle(
+                                  color: color,
                                   fontSize: 10,
                                   fontWeight: FontWeight.bold,
                                 ),

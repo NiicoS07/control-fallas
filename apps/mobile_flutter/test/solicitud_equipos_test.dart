@@ -145,5 +145,29 @@ void main() {
       final segundo = tester.getTopLeft(find.text('EQP-PRIMERO')).dy;
       expect(primero, lessThan(segundo));
     });
+
+    testWidgets('selección usa borde azul tenue y chip de estado suave',
+        (tester) async {
+      await tester.pumpWidget(_lista(seleccionado: 10));
+
+      final row = find.ancestor(
+        of: find.text('EQP-1'),
+        matching: find.byType(ClipRRect),
+      ).first;
+      final rowContainer = tester.widget<Container>(
+        find.descendant(of: row, matching: find.byType(Container)).first,
+      );
+      final border = (rowContainer.decoration! as BoxDecoration).border! as Border;
+      expect(border.top.color.toARGB32(), 0x997AA7E8);
+      expect(border.top.width, 1.5);
+
+      final chip = tester.widget<Container>(find.ancestor(
+        of: find.text('Pendiente').first,
+        matching: find.byType(Container),
+      ).first);
+      final chipDecoration = chip.decoration! as BoxDecoration;
+      expect(chipDecoration.borderRadius, BorderRadius.circular(20));
+      expect(chipDecoration.color?.a, lessThan(.2));
+    });
   });
 }

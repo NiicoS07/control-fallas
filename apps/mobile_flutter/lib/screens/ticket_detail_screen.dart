@@ -196,7 +196,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
     final enReparados =
         item != null && grupoFalla(item.estado) == GrupoFalla.reparado;
     setState(() {
-      _equipoSeleccionado = _equipoSeleccionado == equipoId ? null : equipoId;
+      _equipoSeleccionado = equipoId;
       _resaltarFaltantes = false;
       if (_equipoSeleccionado != null && enReparados) _reparadosAbiertos = true;
     });
@@ -2039,10 +2039,10 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
         color: palette.card,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: seleccionado ? palette.primary : palette.border,
-          width: seleccionado ? 2 : 1,
+          color: seleccionado ? const Color(0x997AA7E8) : palette.border,
+          width: seleccionado ? 1.5 : 1,
         ),
       ),
       child: Column(
@@ -2052,149 +2052,66 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
           // lo mismo que tocar su puesto en el plano.
           InkWell(
             onTap: () => _seleccionarEquipo(item.equipoId, desplazar: false),
-            borderRadius: const BorderRadius.only(
-              topLeft: Radius.circular(11),
-              topRight: Radius.circular(11),
-            ),
-            child: Container(
+            borderRadius: BorderRadius.circular(15),
+            child: Padding(
               padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    statusColor.withOpacity(0.15),
-                    statusColor.withOpacity(0.05),
-                  ],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: const BorderRadius.only(
-                  topLeft: Radius.circular(11),
-                  topRight: Radius.circular(11),
-                ),
-              ),
-              child: Column(
+              child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      // Badge de número con icono
-                      Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: statusColor,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Center(
-                          child: Icon(
-                            Icons.computer,
-                            color: Colors.white,
-                            size: 20,
-                          ),
-                        ),
-                      ),
-                      SizedBox(width: 10),
-                      // Info del equipo
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              item.equipo?.tipo ?? 'Equipo #${item.equipoId}',
-                              style: TextStyle(
-                                color: palette.foreground,
-                                fontSize: 14,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            if (item.equipo?.marca != null ||
-                                item.equipo?.modelo != null)
-                              Text(
-                                [
-                                  item.equipo?.marca,
-                                  item.equipo?.modelo,
-                                ].where((e) => e != null).join(' • '),
-                                style: TextStyle(
-                                  color: palette.mutedForeground,
-                                  fontSize: 11,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                      SizedBox(width: 12),
-                      // Badge de estado más pequeño
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: statusColor,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          item.getEstadoDisplay(),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.equipo?.tipo ?? 'Equipo #${item.equipoId}',
                           style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
+                            color: palette.foreground,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                  // Dónde está y su código: debajo y a todo el ancho de la
-                  // tarjeta, no apretados contra el badge de estado. En una
-                  // pantalla angosta (320 dp) ahí se cortaban con elipsis
-                  // justo donde está el dato que el técnico necesita leer.
-                  if (posicion != null || item.equipo?.codigoQR != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Row(
-                        children: [
-                          if (posicion != null) ...[
-                            Icon(
-                              Icons.place_outlined,
-                              size: 13,
-                              color: palette.mutedForeground,
-                            ),
-                            const SizedBox(width: 3),
-                            Flexible(
-                              child: Text(
-                                posicion.descripcion,
-                                style: TextStyle(
-                                  color: palette.mutedForeground,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w500,
+                        if (posicion != null || item.equipo?.codigoQR != null) ...[
+                          const SizedBox(height: 4),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 2,
+                            children: [
+                              if (posicion != null)
+                                Text(
+                                  posicion.descripcion,
+                                  style: TextStyle(color: palette.mutedForeground, fontSize: 11),
                                 ),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                          if (posicion != null && item.equipo?.codigoQR != null)
-                            Text(
-                              '  ·  ',
-                              style: TextStyle(
-                                color: palette.mutedForeground,
-                                fontSize: 11,
-                              ),
-                            ),
-                          if (item.equipo?.codigoQR != null)
-                            Flexible(
-                              child: Text(
-                                item.equipo!.codigoQR!,
-                                style: TextStyle(
-                                  color: palette.mutedForeground,
-                                  fontSize: 10,
-                                  fontFamily: 'monospace',
+                              if (item.equipo?.codigoQR != null)
+                                Text(
+                                  item.equipo!.codigoQR!,
+                                  style: TextStyle(
+                                    color: palette.mutedForeground,
+                                    fontSize: 11,
+                                    fontFamily: 'monospace',
+                                  ),
                                 ),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
+                            ],
+                          ),
                         ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: statusColor.withValues(alpha: .14),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      item.getEstadoDisplay(),
+                      style: TextStyle(
+                        color: statusColor,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
+                  ),
                 ],
               ),
             ),
@@ -2208,55 +2125,28 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
               children: [
                 // Descripción de la falla
                 if (item.descripcionFalla != null &&
-                    item.descripcionFalla!.isNotEmpty)
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: Colors.red.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: Colors.red.withOpacity(0.3),
-                        width: 1,
-                      ),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(
-                          Icons.warning_rounded,
-                          color: Colors.red,
-                          size: 20,
-                        ),
-                        SizedBox(width: 8),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (item.tipoFalla != null)
-                                Text(
-                                  item.tipoFalla!.nombre,
-                                  style: TextStyle(
-                                    color: Colors.red,
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              SizedBox(height: 4),
-                              Text(
-                                item.descripcionFalla!,
-                                style: TextStyle(
-                                  color: Colors.red[200],
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ],
+                    item.descripcionFalla!.isNotEmpty) ...[
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (item.tipoFalla != null)
+                        Text(
+                          item.tipoFalla!.nombre,
+                          style: TextStyle(
+                            color: palette.mutedForeground,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                      ],
-                    ),
+                      if (item.tipoFalla != null) const SizedBox(height: 2),
+                      Text(
+                        item.descripcionFalla!,
+                        style: TextStyle(color: palette.mutedForeground, fontSize: 13),
+                      ),
+                    ],
                   ),
-
-                SizedBox(height: 10),
+                  const SizedBox(height: 10),
+                ],
 
                 // Acciones según el estado del item (solo para propietario)
                 if (_isOwner && item.estado == 'PENDIENTE') ...[
@@ -2370,44 +2260,6 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
                   ),
                 ] else if (item.estado == 'REPARADO' ||
                     item.estado == 'CERRADO') ...[
-                  // Mostrar check verde y notas si existen
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.green.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: Colors.green.withOpacity(0.3),
-                        width: 1,
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(Icons.check_circle, color: Colors.green, size: 24),
-                        SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            item.estado == 'CERRADO'
-                                ? 'Equipo Cerrado'
-                                : 'Equipo Reparado',
-                            style: TextStyle(
-                              color: Colors.green,
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                        if (item.fechaResolucion != null)
-                          Text(
-                            '${item.fechaResolucion!.day}/${item.fechaResolucion!.month}',
-                            style: TextStyle(
-                              color: Colors.green[300],
-                              fontSize: 12,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
                   if (item.notasTecnico != null &&
                       item.notasTecnico!.isNotEmpty) ...[
                     SizedBox(height: 8),
@@ -2440,38 +2292,6 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
                       ),
                     ),
                   ],
-                ] else ...[
-                  // Estado desconocido - mostrar info de debug
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.orange.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: Colors.orange.withOpacity(0.3),
-                        width: 1,
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.help_outline,
-                          color: Colors.orange,
-                          size: 20,
-                        ),
-                        SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'Estado: ${humanizarEstado(item.estado)}',
-                            style: TextStyle(
-                              color: Colors.orange,
-                              fontSize: 14,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
                 ],
               ],
             ),

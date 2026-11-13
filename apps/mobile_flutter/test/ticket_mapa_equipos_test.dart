@@ -67,7 +67,7 @@ void main() {
         onSeleccionar: (_) {},
       )));
 
-      expect(find.text('Ubicación y equipos afectados'), findsOneWidget);
+      expect(find.text('Plano del laboratorio'), findsOneWidget);
       expect(find.text('Este ticket no tiene un laboratorio o aula asociado.'), findsOneWidget);
     });
 
@@ -81,7 +81,7 @@ void main() {
         onSeleccionar: (_) {},
       )));
 
-      expect(find.text('Ubicación y equipos afectados'), findsOneWidget);
+      expect(find.text('Plano del laboratorio'), findsOneWidget);
       expect(find.text('Cargando el plano...'), findsOneWidget);
       expect(find.byType(LabMapView), findsNothing);
     });
@@ -96,7 +96,7 @@ void main() {
         onSeleccionar: (_) {},
       )));
 
-      expect(find.text('Ubicación y equipos afectados'), findsOneWidget);
+      expect(find.text('Plano del laboratorio'), findsOneWidget);
       expect(find.text('Este laboratorio o aula no tiene plano disponible.'), findsOneWidget);
     });
 
@@ -109,7 +109,7 @@ void main() {
         onSeleccionar: (_) {},
       )));
 
-      expect(find.text('Ubicación y equipos afectados'), findsOneWidget);
+      expect(find.text('Plano del laboratorio'), findsOneWidget);
       expect(find.text('Este laboratorio o aula no tiene plano disponible.'), findsOneWidget);
     });
 
@@ -198,7 +198,7 @@ void main() {
       expect(tocados, [10]);
     });
 
-    testWidgets('el equipo seleccionado muestra su ficha: nombre, puesto y código',
+    testWidgets('el plano no repite la ficha ni los datos de la lista de equipos',
         (tester) async {
       await tester.pumpWidget(_app(TicketMapaEquipos(
         plano: _plano(),
@@ -208,13 +208,14 @@ void main() {
         onSeleccionar: (_) {},
       )));
 
-      expect(find.text('Proyector'), findsOneWidget);
-      expect(find.text('Mesa 7'), findsOneWidget);
-      expect(find.text('EQP-C'), findsOneWidget);
-      expect(find.text('En Reparación'), findsOneWidget);
+      expect(find.text('Plano del laboratorio'), findsOneWidget);
+      expect(find.byType(MiniPlano), findsOneWidget);
+      expect(find.text('Proyector'), findsNothing);
+      expect(find.text('EQP-C'), findsNothing);
+      expect(find.text('En Reparación'), findsNothing);
     });
 
-    testWidgets('sin selección se ve la leyenda de los estados del ticket',
+    testWidgets('sin selección el plano no agrega ficha, código ni leyenda',
         (tester) async {
       await tester.pumpWidget(_app(TicketMapaEquipos(
         plano: _plano(),
@@ -223,9 +224,8 @@ void main() {
         onSeleccionar: (_) {},
       )));
 
-      expect(find.text('Pendiente'), findsOneWidget);
-      expect(find.text('En Reparación'), findsOneWidget);
-      // La ficha del seleccionado no está: no hay código a la vista.
+      expect(find.text('Pendiente'), findsNothing);
+      expect(find.text('En Reparación'), findsNothing);
       expect(find.text('EQP-C'), findsNothing);
     });
   });
