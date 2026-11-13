@@ -7,10 +7,14 @@ import '../theme/app_theme.dart';
 import '../utils/estado_helpers.dart';
 import '../utils/estado_presentacion.dart';
 import '../utils/icon_mapper.dart';
+import '../utils/ticket_list_predicates.dart';
 import '../widgets/mini_plano.dart';
 import '../widgets/map_skeleton.dart';
+import '../widgets/animated_segmented_switch.dart';
 import 'equipment_detail_screen.dart';
 import 'ticket_detail_screen.dart';
+
+enum _LabTicketCategory { failures, requests, maintenance }
 
 class LabMapScreen extends StatefulWidget {
   final ApiService? apiService;
@@ -45,6 +49,7 @@ class _LabMapScreenState extends State<LabMapScreen> {
   List<Ticket> _tickets = [];
   bool _isLoading = true;
   bool _closedTicketsExpanded = false;
+  _LabTicketCategory _ticketCategory = _LabTicketCategory.failures;
   String? _error;
   late final Set<int> _marcasActivas = {
     ...widget.highlightEquipoIds,
@@ -460,11 +465,45 @@ class _LabMapScreenState extends State<LabMapScreen> {
   }
 
   Widget _buildTicketsSection(AppColorPalette palette) {
-    final active = _tickets.where((ticket) => !estadosTicketTerminales.contains(ticket.estado)).toList();
-    final closed = _tickets.where((ticket) => estadosTicketTerminales.contains(ticket.estado)).toList();
+    final categorized = _tickets.where((ticket) {
+      return switch (_ticketCategory) {
+        _LabTicketCategory.failures => TicketListPredicates.matchesCategory(ticket, TicketListCategory.failures),
+        _LabTicketCategory.requests => TicketListPredicates.matchesCategory(ticket, TicketListCategory.requests),
+        _LabTicketCategory.maintenance => ticket.mantencionProgramada,
+      };
+    }).toList();
+    final active = categorized.where(TicketListPredicates.isOpen).toList();
+    final closed = categorized.where((ticket) => !TicketListPredicates.isOpen(ticket)).toList();
+    final failureCount = _tickets
+        .where((ticket) => TicketListPredicates.matchesCategory(ticket, TicketListCategory.failures) && TicketListPredicates.isOpen(ticket))
+        .length;
+    final requestCount = _tickets
+        .where((ticket) => TicketListPredicates.matchesCategory(ticket, TicketListCategory.requests) && TicketListPredicates.isOpen(ticket))
+        .length;
+    final maintenanceCount = _tickets
+        .where((ticket) => ticket.mantencionProgramada && TicketListPredicates.isOpen(ticket))
+        .length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: AnimatedSegmentedSwitch<_LabTicketCategory>(
+            selected: _ticketCategory,
+            onChanged: (category) => setState(() {
+              _ticketCategory = category;
+              _closedTicketsExpanded = false;
+            }),
+            segments: [
+              AnimatedSegment(value: _LabTicketCategory.failures, label: 'Fallas', semanticsLabel: 'Fallas', count: failureCount),
+              AnimatedSegment(value: _LabTicketCategory.requests, label: 'Solicitudes', semanticsLabel: 'Solicitudes', count: requestCount),
+              AnimatedSegment(value: _LabTicketCategory.maintenance, label: 'Mantenciones', semanticsLabel: 'Mantenciones', count: maintenanceCount),
+            ],
+            activeColor: palette.primary,
+            countColor: palette.mutedForeground,
+            countBackgroundColor: palette.secondary,
+          ),
+        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
           child: Row(children: [
