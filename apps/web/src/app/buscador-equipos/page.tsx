@@ -1,5 +1,6 @@
 "use client";
 import { apiFetch } from "@/lib/api/client";
+import { etiquetaAccionEquipo } from "@/lib/estados/presentacion";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -272,7 +273,7 @@ export default function BuscadorEquiposPage() {
                       <p className="text-xs text-gray-500 dark:text-gray-400 font-medium mb-1">Última Actividad</p>
                       {equipo.estadisticas.ultimaAccion && (
                         <p className="text-sm text-gray-900 dark:text-white font-medium">
-                          {equipo.estadisticas.ultimaAccion}
+                          {etiquetaAccionEquipo(equipo.estadisticas.ultimaAccion)}
                         </p>
                       )}
                       <p className="text-xs text-gray-500 dark:text-gray-400 flex items-center gap-1 mt-1">
@@ -391,7 +392,7 @@ export default function BuscadorEquiposPage() {
                         <div className="text-sm">
                           {equipo.estadisticas.ultimaAccion && (
                             <div className="text-gray-900 dark:text-white font-medium">
-                              {equipo.estadisticas.ultimaAccion}
+                              {etiquetaAccionEquipo(equipo.estadisticas.ultimaAccion)}
                             </div>
                           )}
                           <div className="text-xs text-gray-500 dark:text-gray-400 flex items-center gap-1 mt-1">

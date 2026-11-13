@@ -1,5 +1,5 @@
 "use client";
-import { etiquetaEstado } from "@/lib/estados/presentacion";
+import { etiquetaAccionEquipo, etiquetaEstado } from "@/lib/estados/presentacion";
 
 import { useMemo } from "react";
 import Link from "next/link";
@@ -59,11 +59,11 @@ function Transicion({
     <div className="mb-2">
       <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">{titulo}</p>
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        {anterior && <span className={ESTADO_BADGE}>{anterior}</span>}
+        {anterior && <span className={ESTADO_BADGE}>{etiquetaEstado(anterior)}</span>}
         {anterior && nuevo && <span className="text-gray-400">→</span>}
         {nuevo && (
           <span className={`px-2 py-1 rounded text-xs sm:text-sm ${colorNuevo || "bg-gray-100 text-gray-700"}`}>
-            {nuevo}
+            {etiquetaEstado(nuevo)}
           </span>
         )}
       </div>
@@ -86,7 +86,7 @@ function EventoHistorial({
     <div className="bg-gray-50 dark:bg-zinc-700/50 rounded-lg p-4 border border-gray-200 dark:border-zinc-700 break-words overflow-hidden">
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 sm:gap-4 mb-2">
         <div className="min-w-0 flex-1">
-          <h3 className="font-medium text-gray-900 dark:text-white break-words">{item.accion}</h3>
+          <h3 className="font-medium text-gray-900 dark:text-white break-words">{etiquetaAccionEquipo(item.accion)}</h3>
           {item.responsable && (
             <p className="text-sm text-gray-600 dark:text-gray-400 break-words">Por: {item.responsable}</p>
           )}

@@ -1,6 +1,6 @@
 "use client";
 import { useEtiquetaBreadcrumb } from "@/app/components/BreadcrumbsContext";
-import { colorEstado, etiquetaEstado } from "@/lib/estados/presentacion";
+import { colorEstado, etiquetaAccionEquipo, etiquetaEstado } from "@/lib/estados/presentacion";
 import { partitionTickets } from "@/lib/estados/presentacion";
 import { newUuid } from "@/lib/uuid";
 import { apiFetch } from "@/lib/api/client";
@@ -162,7 +162,7 @@ function EquipoHistorial({ equipoId }: { equipoId: number }) {
                 <span className="text-sm">{config.icon}</span>
                 <div className="flex-1 min-w-0">
                   <p className={`font-medium ${config.color}`}>
-                    {entry.accion.replace(/_/g, " ")}
+                    {etiquetaAccionEquipo(entry.accion)}
                   </p>
                   {entry.detalle && (
                     <p className="text-gray-600 dark:text-gray-400 mt-0.5 break-words">
@@ -171,7 +171,7 @@ function EquipoHistorial({ equipoId }: { equipoId: number }) {
                   )}
                   {(entry.estadoTecnicoAnterior && entry.estadoTecnicoNuevo) && (
                     <p className="text-gray-500 dark:text-gray-500 mt-0.5">
-                      {entry.estadoTecnicoAnterior} → {entry.estadoTecnicoNuevo}
+                      {etiquetaEstado(entry.estadoTecnicoAnterior)} → {etiquetaEstado(entry.estadoTecnicoNuevo)}
                     </p>
                   )}
                   <p className="text-gray-400 dark:text-gray-500 mt-1">
