@@ -1,12 +1,14 @@
 "use client";
 
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, usePathname } from "next/navigation";
 import { ArrowLeft, AlertCircle, Loader2 } from "lucide-react";
+import { useEtiquetaBreadcrumb } from "@/app/components/BreadcrumbsContext";
 import TicketDetalleContenido from "@/components/tickets/TicketDetalleContenido";
 import { useTicketDetalle } from "@/components/tickets/useTicketDetalle";
 
 export default function DetalleTicketPage() {
   const params = useParams();
+  const pathname = usePathname();
   const router = useRouter();
 
   const ticketIdNumerico = Number(Array.isArray(params.id) ? params.id[0] : params.id);
@@ -32,6 +34,8 @@ export default function DetalleTicketPage() {
     );
   }
 
+  useEtiquetaBreadcrumb(ticket ? `${pathname?.startsWith("/mantenciones/programadas/") ? "Mantención" : "Ticket"} #${ticket.id}` : null);
+
   if (error || !ticket) {
     return (
       <div className="max-w-4xl mx-auto">
@@ -53,14 +57,6 @@ export default function DetalleTicketPage() {
 
   return (
     <div className="max-w-4xl mx-auto">
-      <button
-        onClick={() => router.back()}
-        className="inline-flex items-center gap-2 text-gray-600 dark:text-gray-400 hover:text-[var(--brand-accent)] dark:hover:text-[var(--brand-accent)] transition mb-4"
-      >
-        <ArrowLeft className="w-4 h-4" />
-        Volver
-      </button>
-
       <TicketDetalleContenido
         ticket={ticket}
         accesoPerdido={accesoPerdido}

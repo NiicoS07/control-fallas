@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useEtiquetaBreadcrumb } from "@/app/components/BreadcrumbsContext";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -297,6 +298,7 @@ export default function DetalleMantencionPage() {
   const [opcionesCargando, setOpcionesCargando] = useState(false);
   const [confirmarBorrado, setConfirmarBorrado] = useState(false);
   const [borrando, setBorrando] = useState(false);
+  useEtiquetaBreadcrumb(registro ? `Mantención #${id}` : null);
 
   const cargarDetalle = useCallback(async () => {
     setEstadoCarga("cargando");
@@ -375,13 +377,7 @@ export default function DetalleMantencionPage() {
           : "No se pudo cargar el registro. Comprueba tu conexión e inténtalo otra vez.";
     return (
       <main className="mx-auto max-w-3xl space-y-5 p-4 sm:p-6">
-        <Link
-          href="/mantenciones"
-          className="inline-flex items-center gap-2 text-sm text-gray-600 hover:underline dark:text-gray-300"
-        >
-          <ArrowLeft aria-hidden="true" className="h-4 w-4" />
-          Volver a mantenciones
-        </Link>
+
         <section role="alert" className={cardClass}>
           <h1 className="text-xl font-semibold">
             {estadoCarga === "sin-permiso"
@@ -408,13 +404,7 @@ export default function DetalleMantencionPage() {
   return (
     <main className="mx-auto max-w-7xl space-y-5 p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link
-          href="/mantenciones"
-          className="inline-flex items-center gap-2 text-sm text-gray-600 hover:underline dark:text-gray-300"
-        >
-          <ArrowLeft aria-hidden="true" className="h-4 w-4" />
-          Volver a mantenciones
-        </Link>
+
         {registro.puedeEditar && (
           <div className="flex gap-2">
             <button

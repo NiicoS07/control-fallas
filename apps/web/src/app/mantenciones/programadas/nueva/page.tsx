@@ -165,9 +165,7 @@ export default function NuevaProgramada() {
     );
   return (
     <main className="mx-auto max-w-3xl space-y-5 p-4">
-      <Link href="/mantenciones/programadas" className="text-sm underline">
-        Volver a mantenciones programadas
-      </Link>
+
       <h1 className="text-2xl font-bold">
         {origenId
           ? `Convertir solicitud #${origenId} en mantención`

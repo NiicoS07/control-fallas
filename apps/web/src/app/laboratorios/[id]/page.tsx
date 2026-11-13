@@ -1,4 +1,5 @@
 "use client";
+import { useEtiquetaBreadcrumb } from "@/app/components/BreadcrumbsContext";
 import { colorEstado, etiquetaEstado } from "@/lib/estados/presentacion";
 import { partitionTickets } from "@/lib/estados/presentacion";
 import { newUuid } from "@/lib/uuid";
@@ -192,6 +193,7 @@ export default function LaboratorioViewPage() {
   const queryKey = searchParams.toString();
 
   const [laboratorio, setLaboratorio] = useState<Laboratorio | null>(null);
+  useEtiquetaBreadcrumb(laboratorio ? `Laboratorio ${laboratorio.numero ?? laboratorio.nombre}` : null);
   const [loading, setLoading] = useState(true);
   const [selectedEquipo, setSelectedEquipo] = useState<{
     equipo: Equipo;
@@ -426,12 +428,7 @@ export default function LaboratorioViewPage() {
       <div className="min-h-screen bg-slate-100 flex items-center justify-center">
         <div className="text-center">
           <p className="text-gray-500 mb-4">Laboratorio no encontrado</p>
-          <Link
-            href="/inicio"
-            className="px-4 py-2 bg-[var(--theme-button-primary-bg)] hover:bg-[var(--theme-button-primary-hover-bg)] text-[var(--theme-button-primary-text)] rounded-lg"
-          >
-            Volver al inicio
-          </Link>
+
         </div>
       </div>
     );

@@ -184,13 +184,7 @@ export default function NuevaMantencionPage() {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <Link
-        href="/mantenciones"
-        className="mb-4 inline-flex items-center gap-1.5 text-sm text-gray-600 transition hover:text-[var(--brand-primary)] dark:text-gray-400"
-      >
-        <ArrowLeft className="h-4 w-4" />
-        Volver al panel de mantenciones
-      </Link>
+
 
       <div className="mb-6 flex items-center gap-3">
         <div className="rounded-xl bg-[var(--brand-primary)]/10 p-2.5">

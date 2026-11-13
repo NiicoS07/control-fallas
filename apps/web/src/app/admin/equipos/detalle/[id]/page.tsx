@@ -1,4 +1,5 @@
 "use client";
+import { useEtiquetaBreadcrumb } from "@/app/components/BreadcrumbsContext";
 import { etiquetaEstado } from "@/lib/estados/presentacion";
 import { apiFetch } from "@/lib/api/client";
 
@@ -121,6 +122,7 @@ const ESTADOS_TICKET: Record<string, { label: string; color: string }> = {
 };
 
 export default function EquipoDetallePage() {
+  useEtiquetaBreadcrumb(null);
   const params = useParams();
   const router = useRouter();
   const equipoId = params.id as string;
