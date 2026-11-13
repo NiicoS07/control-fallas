@@ -190,6 +190,7 @@ class TicketMapaEquipos extends StatelessWidget {
                 seleccion: seleccionado == null ? const [] : [seleccionado!],
                 modo: MiniPlanoModo.ver,
                 tipoMarca: esFalla ? 'FALLA' : 'SOLICITUD',
+                marcaEstatica: true,
                 tamano: MiniPlanoTamano.medio,
                 onEquipoTap: onSeleccionar,
               ),

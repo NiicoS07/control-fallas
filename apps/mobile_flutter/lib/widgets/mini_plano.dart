@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math' show pi, sin;
+
 import 'package:flutter/material.dart';
 
 import '../models/laboratorio_model.dart';
@@ -45,16 +48,25 @@ class MiniPlano extends StatefulWidget {
 
 class _MiniPlanoState extends State<MiniPlano>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _pulso = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1700),
-  )..repeat(reverse: true);
+  late final AnimationController _pulso;
+  final Set<int> _marcasVisibles = {};
+  final Set<int> _marcasTemporales = {};
+  final Map<int, GlobalKey> _clavesEquipos = {};
+  Timer? _temporizadorMarca;
   int? _marcaActiva;
 
   @override
   void initState() {
     super.initState();
+    _pulso = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2200),
+    )..addStatusListener(_onPulseStatus);
     _marcaActiva = widget.equipoMarcado;
+    _sincronizarMarcas(widget.equiposResaltados.toSet());
+    if (widget.equipoMarcado != null) {
+      _sincronizarMarcas({..._marcasVisibles, widget.equipoMarcado!});
+    }
   }
 
   @override
@@ -63,12 +75,65 @@ class _MiniPlanoState extends State<MiniPlano>
     if (oldWidget.equipoMarcado != widget.equipoMarcado) {
       _marcaActiva = widget.equipoMarcado;
     }
+    if (oldWidget.equiposResaltados != widget.equiposResaltados ||
+        oldWidget.equipoMarcado != widget.equipoMarcado) {
+      final next = widget.equiposResaltados.toSet();
+      if (widget.equipoMarcado != null) next.add(widget.equipoMarcado!);
+      _sincronizarMarcas(next);
+    }
   }
 
   @override
   void dispose() {
+    _temporizadorMarca?.cancel();
     _pulso.dispose();
     super.dispose();
+  }
+
+  void _sincronizarMarcas(Set<int> next) {
+    final nuevas = next.difference(_marcasVisibles);
+    _marcasVisibles
+      ..retainAll(next)
+      ..addAll(next);
+    if (widget.marcaEstatica || nuevas.isEmpty) return;
+
+    _marcasTemporales.addAll(nuevas);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _scrollAlEquipo(nuevas.first);
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _temporizadorMarca?.cancel();
+        _temporizadorMarca = Timer(const Duration(seconds: 3), _terminarMarcas);
+      } else {
+        _pulso
+          ..reset()
+          ..forward();
+      }
+    });
+  }
+
+  void _scrollAlEquipo(int id) {
+    final target = _clavesEquipos[id]?.currentContext;
+    if (target != null) {
+      Scrollable.ensureVisible(
+        target,
+        alignment: 0.5,
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  void _onPulseStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed) _terminarMarcas();
+  }
+
+  void _terminarMarcas() {
+    if (!mounted || _marcasTemporales.isEmpty) return;
+    setState(() {
+      _marcasVisibles.removeAll(_marcasTemporales);
+      _marcasTemporales.clear();
+    });
   }
 
   @override
@@ -124,18 +189,10 @@ class _MiniPlanoState extends State<MiniPlano>
               final slot = byPosition['$x,$y'];
               if (slot == null) return const SizedBox.shrink();
               final id = slot.equipoId ?? slot.equipo?.id;
-              final isMarked =
-                  id != null &&
-                  ((widget.modo == MiniPlanoModo.marcar &&
-                          _marcaActiva == id) ||
-                      (widget.modo == MiniPlanoModo.ver &&
-                          widget.equiposResaltados.contains(id) &&
-                          esFallaMiniPlano(widget.tipoMarca)));
-              final selected =
-                  id != null &&
-                  (widget.seleccion.contains(id) ||
-                      (widget.modo == MiniPlanoModo.ver &&
-                          widget.equiposResaltados.contains(id)));
+              final isMarked = id != null &&
+                  (_marcasVisibles.contains(id) ||
+                      (widget.modo == MiniPlanoModo.marcar && _marcaActiva == id));
+              final selected = id != null && widget.seleccion.contains(id);
               final passage = slot.type == SlotType.pasillo;
               final equipment = slot.equipo;
               final equipmentStatus = equipment == null
@@ -165,37 +222,50 @@ class _MiniPlanoState extends State<MiniPlano>
             final color = passage
                 ? palette.secondary.withValues(alpha: .45)
                 : palette.card;
-              final fill = isMarked
-                ? dark ? const Color(0xFF4B2025) : const Color(0xFFFFE6E6)
-                  : selected
+              final fill = selected && !widget.marcaEstatica
                 ? dark ? const Color(0xFF16385B) : const Color(0xFFE7F0FF)
                   : hasEquipmentStatus
                       ? fondoEstadoEquipo(equipmentStatus, palette)
                       : color;
-              final border = isMarked
-                  ? const Color(0xFFD96B70)
-                  : selected
+              final border = isMarked || selected
                   ? const Color(0xFF7AA7E8)
                   : hasEquipmentStatus
                       ? bordeEstadoEquipo(equipmentStatus, palette)
                       : palette.border;
-              final iconColor = isMarked
-                  ? const Color(0xFFB43B43)
-                  : selected
+              final iconColor = selected && !widget.marcaEstatica
                   ? const Color(0xFF2563A6)
                   : equipmentColor;
               final name =
                   slot.equipo?.tipo ??
                   slot.label ??
                   (passage ? 'Pasillo' : 'Equipo');
+              final cellKey = id == null
+                  ? null
+                  : _clavesEquipos.putIfAbsent(id, GlobalKey.new);
               return AnimatedBuilder(
                 animation: _pulso,
                 builder: (context, child) {
                   final reduced = MediaQuery.disableAnimationsOf(context);
-                  final width = isMarked && !widget.marcaEstatica && !reduced
-                      ? 1.2 + _pulso.value * .8
+                  final pulse = isMarked && _marcasTemporales.contains(id)
+                      ? sin(_pulso.value * 2 * pi).abs()
+                      : 0.0;
+                  final width = isMarked
+                      ? 1.5
                       : 1.0;
-                  return Semantics(
+                  final ringColor = isMarked || selected
+                      ? const Color(0xFF7AA7E8).withValues(
+                          alpha: isMarked && !widget.marcaEstatica && !reduced
+                              ? .15 + pulse * .3
+                              : widget.marcaEstatica
+                                  ? .6
+                                  : reduced
+                                      ? .4
+                                      : 1,
+                        )
+                      : border;
+                  return KeyedSubtree(
+                    key: cellKey,
+                    child: Semantics(
                     button: id != null && widget.modo != MiniPlanoModo.ver,
                     label: id == null
                         ? name
@@ -209,6 +279,12 @@ class _MiniPlanoState extends State<MiniPlano>
                             : () {
                                 if (widget.modo == MiniPlanoModo.marcar) {
                                   setState(() => _marcaActiva = null);
+                                }
+                                if (isMarked && !widget.marcaEstatica) {
+                                  setState(() {
+                                    _marcasVisibles.remove(id);
+                                    _marcasTemporales.remove(id);
+                                  });
                                 }
                                 widget.onEquipoTap?.call(id);
                                 if (widget.modo == MiniPlanoModo.uno ||
@@ -233,7 +309,7 @@ class _MiniPlanoState extends State<MiniPlano>
                           height: cellSize,
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(7),
-                            border: Border.all(color: border, width: width),
+                            border: Border.all(color: ringColor, width: width),
                           ),
                         child: Center(
                           child: passage
@@ -265,6 +341,7 @@ class _MiniPlanoState extends State<MiniPlano>
                         ),
                         ),
                       ),
+                    ),
                     ),
                   );
                 },

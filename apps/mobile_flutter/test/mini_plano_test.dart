@@ -25,7 +25,7 @@ void main() {
     expect(derivarPosicionMiniPlano(layout, 404), isNull);
   });
 
-  test('solo las fallas marcan rojo; solicitudes quedan azules', () {
+  test('clasifica tipos de ticket para compatibilidad con callers antiguos', () {
     expect(esFallaMiniPlano('FALLA'), isTrue);
     expect(esFallaMiniPlano('SOLICITUD'), isFalse);
     expect(esFallaMiniPlano('MANTENCION'), isFalse);
@@ -90,33 +90,150 @@ void main() {
     );
   });
 
-  testWidgets('tipo FALLA usa rojo y SOLICITUD usa azul', (tester) async {
-    Future<void> mostrar(String tipo) => tester.pumpWidget(MaterialApp(
-          theme: AppTheme.lightTheme,
-          home: Scaffold(
-            body: MiniPlano(
-              layout: layout,
-              equiposResaltados: const [12],
-              tipoMarca: tipo,
-            ),
+  testWidgets('marca FALLA y SOLICITUD con el mismo anillo azul fijo', (tester) async {
+    final statusLayout = parseLayoutJson([
+      [
+        {
+          'x': 0,
+          'y': 0,
+          'type': 'ESTUDIANTE',
+          'equipo': {
+            'id': 12,
+            'tipo': 'Computador',
+            'estadoOperativo': 'ACTIVO',
+            'estadoTecnico': 'OK',
+          },
+        },
+      ],
+    ]);
+    for (final tipo in ['FALLA', 'SOLICITUD']) {
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: Scaffold(
+          body: MiniPlano(
+            layout: statusLayout,
+            equiposResaltados: const [12],
+            tipoMarca: tipo,
+            marcaEstatica: true,
           ),
-        ));
+        ),
+      ));
+      final icon = find.byIcon(Icons.computer);
+      expect(
+        find.ancestor(of: icon, matching: find.byWidgetPredicate(
+          (widget) => widget is Material &&
+              widget.color == fondoEstadoEquipo('OK', AppTheme.lightPalette),
+        )),
+        findsOneWidget,
+        reason: 'la marca de ticket no debe tapar el color de estado',
+      );
+      final cell = tester.widget<AnimatedContainer>(
+        find.ancestor(of: icon, matching: find.byType(AnimatedContainer)).first,
+      );
+      final border = (cell.decoration! as BoxDecoration).border! as Border;
+      expect(border.top.color.toARGB32(), 0x997AA7E8);
+      expect(border.top.width, 1.5);
+    }
+  });
 
-    await mostrar('FALLA');
-    expect(
-      find.byWidgetPredicate(
-        (widget) => widget is Material && widget.color == const Color(0xFFFFE6E6),
+  testWidgets('marca temporal pulsa dos veces y vuelve al color de estado', (tester) async {
+    final statusLayout = parseLayoutJson([
+      [
+        {
+          'x': 0,
+          'y': 0,
+          'type': 'ESTUDIANTE',
+          'equipo': {
+            'id': 12,
+            'tipo': 'Computador',
+            'estadoOperativo': 'ACTIVO',
+            'estadoTecnico': 'OK',
+          },
+        },
+      ],
+    ]);
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.lightTheme,
+      home: Scaffold(
+        body: MiniPlano(layout: statusLayout, equiposResaltados: const [12]),
       ),
+    ));
+    await tester.pump();
+    var cell = tester.widget<AnimatedContainer>(
+      find.ancestor(
+        of: find.byIcon(Icons.computer),
+        matching: find.byType(AnimatedContainer),
+      ).first,
+    );
+    expect(
+      ((cell.decoration! as BoxDecoration).border! as Border).top.color.a,
+      lessThan(.7),
+    );
+    await tester.pump(const Duration(milliseconds: 2200));
+    await tester.pump(const Duration(milliseconds: 200));
+    cell = tester.widget<AnimatedContainer>(
+      find.ancestor(
+        of: find.byIcon(Icons.computer),
+        matching: find.byType(AnimatedContainer),
+      ).first,
+    );
+    final border = (cell.decoration! as BoxDecoration).border! as Border;
+    expect(border.top.color, bordeEstadoEquipo('OK', AppTheme.lightPalette));
+    expect(border.top.width, 1);
+    expect(
+      find.byWidgetPredicate((widget) => widget is Material &&
+          widget.color == fondoEstadoEquipo('OK', AppTheme.lightPalette)),
       findsOneWidget,
     );
+  });
 
-    await mostrar('SOLICITUD');
-    expect(
-      find.byWidgetPredicate(
-        (widget) => widget is Material && widget.color == const Color(0xFFE7F0FF),
+  testWidgets('reducir animaciones deja el anillo tenue y lo apaga a los 3 s', (tester) async {
+    final statusLayout = parseLayoutJson([
+      [
+        {
+          'x': 0,
+          'y': 0,
+          'type': 'ESTUDIANTE',
+          'equipo': {
+            'id': 12,
+            'tipo': 'Computador',
+            'estadoOperativo': 'ACTIVO',
+            'estadoTecnico': 'OK',
+          },
+        },
+      ],
+    ]);
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.lightTheme,
+      home: MediaQuery(
+        data: const MediaQueryData(disableAnimations: true),
+        child: Scaffold(
+          body: MiniPlano(layout: statusLayout, equiposResaltados: const [12]),
+        ),
       ),
-      findsOneWidget,
+    ));
+    await tester.pump();
+    var cell = tester.widget<AnimatedContainer>(
+      find.ancestor(
+        of: find.byIcon(Icons.computer),
+        matching: find.byType(AnimatedContainer),
+      ).first,
     );
+    var border = (cell.decoration! as BoxDecoration).border! as Border;
+    expect(border.top.color.a, lessThan(.7));
+    expect(border.top.width, 1.5);
+
+    await tester.pump(const Duration(milliseconds: 3000));
+    await tester.pump(const Duration(milliseconds: 200));
+    cell = tester.widget<AnimatedContainer>(
+      find.ancestor(
+        of: find.byIcon(Icons.computer),
+        matching: find.byType(AnimatedContainer),
+      ).first,
+    );
+    border = (cell.decoration! as BoxDecoration).border! as Border;
+    expect(border.top.color, bordeEstadoEquipo('OK', AppTheme.lightPalette));
+    expect(border.top.width, 1);
   });
 
   testWidgets('las celdas asignadas reflejan estado; sin estado quedan neutras', (tester) async {
