@@ -33,6 +33,16 @@ export async function GET(req: NextRequest) {
       laboratorioId: ticket.itemsEquipo[0]?.equipo.laboratorioId,
       tipoEquipo: ticket.itemsEquipo[0]?.equipo.tipo.nombre ?? 'Desconocido',
       tipoFalla: ticket.itemsEquipo[0]?.tipoFalla?.nombre ?? 'No especificado',
+      planoMantencion: ticket.tipo === 'MANTENCION' ? {
+        layoutJson: ticket.itemsEquipo[0]?.equipo.laboratorio?.layoutJson ?? null,
+        equipos: ticket.itemsEquipo.map(({ equipo }) => ({
+          id: equipo.id,
+          codigoQR: equipo.codigoQR,
+          tipo: { nombre: equipo.tipo?.nombre ?? null },
+          estadoOperativo: equipo.estadoOperativo,
+          estadoTecnico: equipo.estadoTecnico,
+        })),
+      } : null,
       cantidadEquipos: ticket.itemsEquipo.length, createdAt: ticket.createdAt,
       reportadoPor: ticket.reportadoPorNombre ?? 'Desconocido',
     })), { headers: { 'cache-control': 'no-store' } });
