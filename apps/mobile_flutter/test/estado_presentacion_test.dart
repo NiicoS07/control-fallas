@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_flutter/utils/estado_presentacion.dart';
+import 'package:mobile_flutter/theme/app_theme.dart';
 
 void main() {
   test('humaniza estados conocidos y desconocidos', () {
@@ -25,5 +26,13 @@ void main() {
       'REPARADO',
       'CANCELADO',
     ]);
+  });
+
+  test('Cerrado usa colores neutrales legibles en ambos temas', () {
+    expect(colorEstadoTicket('CERRADO', AppTheme.lightPalette).value, 0xFF475569);
+    expect(fondoEstadoTicket('CERRADO', AppTheme.lightPalette).value, 0xFFF1F5F9);
+    expect(colorEstadoTicket('CERRADO', AppTheme.darkPalette).value, 0xFFCBD5E1);
+    expect(fondoEstadoTicket('CERRADO', AppTheme.darkPalette).value, 0xFF1E293B);
+    expect(colorEstadoTicket('CANCELADO', AppTheme.lightPalette).value, 0xFFB43B43);
   });
 }

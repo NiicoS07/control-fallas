@@ -270,7 +270,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
       case 'RESUELTO':
         return Colors.green.shade600; // Verde - resuelto
       case 'CERRADO':
-        return Colors.grey.shade600; // Gris - cerrado
+        return colorEstadoTicket(estado, palette);
       case 'CANCELADO':
         return Colors.grey.shade500; // Gris claro - cancelado
       default:
@@ -1086,16 +1086,13 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
                                       vertical: 5,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: _getStatusColor(
-                                        palette,
-                                        _ticket.estado,
-                                      ),
+                                      color: fondoEstadoTicket(_ticket.estado, palette),
                                       borderRadius: BorderRadius.circular(8),
                                     ),
                                     child: Text(
                                       _ticket.getEstadoDisplay(),
                                       style: TextStyle(
-                                        color: Colors.white,
+                                        color: _getStatusColor(palette, _ticket.estado),
                                         fontSize: 11,
                                         fontWeight: FontWeight.bold,
                                       ),

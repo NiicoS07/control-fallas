@@ -1319,13 +1319,13 @@ class TicketsListTabState extends State<TicketsListTab> {
                                 vertical: 4,
                               ),
                               decoration: BoxDecoration(
-                                color: statusColor,
+                                color: fondoEstadoTicket(ticket.estado, palette),
                                 borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
                                 ticket.getEstadoDisplay(),
                                 style: TextStyle(
-                                  color: Colors.white,
+                                  color: statusColor,
                                   fontSize: 10,
                                   fontWeight: FontWeight.w700,
                                 ),
@@ -1399,7 +1399,7 @@ class TicketsListTabState extends State<TicketsListTab> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: color,
+        color: fondoEstadoTicket(status, palette),
         borderRadius: BorderRadius.circular(6),
       ),
       child: Row(
@@ -1409,7 +1409,7 @@ class TicketsListTabState extends State<TicketsListTab> {
             width: 6,
             height: 6,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: color,
               shape: BoxShape.circle,
             ),
           ),
@@ -1420,7 +1420,7 @@ class TicketsListTabState extends State<TicketsListTab> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                color: Colors.white,
+                color: color,
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
               ),

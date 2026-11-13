@@ -443,7 +443,7 @@ class _ProgramadaCard extends StatelessWidget {
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: status.withValues(alpha: 0.12),
+                      color: fondoEstadoTicket(row.ticket.estado, palette),
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(

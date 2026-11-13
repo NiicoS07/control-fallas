@@ -71,7 +71,9 @@ Color colorEstadoTicket(
     case 'REPARADO':
       return const Color(0xFF16805D);
     case 'CERRADO':
-      return const Color(0xFF7653A6);
+      return palette.background.computeLuminance() < 0.5
+          ? const Color(0xFFCBD5E1)
+          : const Color(0xFF475569);
     case 'CANCELADO':
       return const Color(0xFFB43B43);
     case 'APLICADO':
@@ -83,4 +85,13 @@ Color colorEstadoTicket(
     default:
       return palette.mutedForeground;
   }
+}
+
+Color fondoEstadoTicket(String estado, AppColorPalette palette) {
+  if (estado.toUpperCase() != 'CERRADO') {
+    return colorEstadoTicket(estado, palette).withValues(alpha: 0.12);
+  }
+  return palette.background.computeLuminance() < 0.5
+      ? const Color(0xFF1E293B)
+      : const Color(0xFFF1F5F9);
 }
