@@ -1,6 +1,6 @@
 "use client";
 
-import { Lock, Monitor, User } from "lucide-react";
+import { Monitor } from "lucide-react";
 import Link from "next/link";
 import { esClicNormal } from "@/lib/esClicNormal";
 import {
@@ -10,6 +10,7 @@ import {
   type PrioridadTicket,
 } from "@/components/ui/ClasificacionTicket";
 import { ESTADOS_TERMINALES, type TarjetaTablero } from "@/lib/tablero/columnas";
+import TomadoPor from "@/components/tickets/TomadoPor";
 
 /**
  * Una tarjeta del tablero (RF041), de solo lectura: el clic (o Enter) abre el
@@ -96,15 +97,7 @@ export default function TarjetaTicket({
             {tarjeta.cantidadEquipos} {tarjeta.cantidadEquipos === 1 ? "equipo" : "equipos"}
           </dd>
         </div>
-        <div className="flex min-w-0 items-center gap-1">
-          <dt className="sr-only">Asignado a</dt>
-          {puedeAbrir ? (
-            <User className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          ) : (
-            <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          )}
-          <dd className="truncate">{tarjeta.asignadoANombre || "Sin asignar"}</dd>
-        </div>
+        {tarjeta.tipo !== "MANTENCION" && <div className="flex min-w-0 items-center gap-1"><dt className="sr-only">Tomado por</dt><dd className="truncate"><TomadoPor nombre={tarjeta.asignadoANombre} compacto ocultarSinTomar={ESTADOS_TERMINALES.includes(tarjeta.estado)} /></dd></div>}
         <div className="flex items-center gap-1">
           <dt className="sr-only">Antigüedad</dt>
           <dd>{antiguedad(tarjeta.fechaReporte)}</dd>

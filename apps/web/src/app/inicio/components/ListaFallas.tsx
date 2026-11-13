@@ -5,6 +5,7 @@ import { ChevronDown, RefreshCw } from "lucide-react";
 import { Pagination, usePagination } from "@/app/components/Pagination";
 import SwitchSegmentado from "@/components/ui/SwitchSegmentado";
 import TicketDetalleModal from "@/components/tickets/TicketDetalleModal";
+import TomadoPor from "@/components/tickets/TomadoPor";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import { apiFetch } from "@/lib/api/client";
 import Link from "next/link";
@@ -31,6 +32,7 @@ interface Ticket {
   cantidadEquipos: number;
   createdAt: Date | string;
   reportadoPor: string;
+  asignadoANombre?: string | null;
 }
 
 type TipoPlanificado = "SOLICITUD" | "MANTENCION";
@@ -142,6 +144,7 @@ function TicketItem({ ticket, onOpen }: { ticket: Ticket; onOpen: (id: number) =
               <p className="truncate text-xs text-gray-400 dark:text-gray-500">{ticket.tipoFalla}</p>
             )}
             <Clasificacion tipo={ticket.tipo} prioridad={ticket.prioridad} terminado={terminado} />
+            {ticket.tipo !== "MANTENCION" && <div className="mt-1"><TomadoPor nombre={ticket.asignadoANombre} compacto ocultarSinTomar={terminado} /></div>}
           </div>
           <span className={`whitespace-nowrap rounded-full px-1.5 py-0.5 text-xs ${colorEstado(ticket.estado)}`}>
             {ticket.estado === "CERRADO" ? "✓ " : ""}{etiquetaEstado(ticket.estado, ticket.tipo)}

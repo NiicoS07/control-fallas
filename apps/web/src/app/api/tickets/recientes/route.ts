@@ -29,6 +29,7 @@ export async function GET(req: NextRequest) {
     return jsonSuccess(tickets.map((ticket) => ({
       id: ticket.id, titulo: ticket.titulo, descripcion: ticket.descripcion, estado: ticket.estado,
       tipo: ticket.tipo, prioridad: ticket.prioridad,
+      asignadoANombre: ticket.asignadoANombre,
       laboratorio: ticket.itemsEquipo[0]?.equipo.laboratorio?.nombre ?? 'Sin asignar',
       laboratorioId: ticket.itemsEquipo[0]?.equipo.laboratorioId,
       tipoEquipo: ticket.itemsEquipo[0]?.equipo.tipo.nombre ?? 'Desconocido',

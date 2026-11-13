@@ -31,6 +31,7 @@ import SolicitudCerrar from "./SolicitudCerrar";
 import SolicitudEquipos from "./SolicitudEquipos";
 import SolicitudReabrir from "./SolicitudReabrir";
 import TicketPlanoAfectados from "./TicketPlanoAfectados";
+import TomadoPor from "./TomadoPor";
 import { hrefDetalleEquipo } from "@/lib/equipo-enlace";
 import type { Reapertura, TicketDetalle } from "./ticket-detalle-types";
 
@@ -172,6 +173,7 @@ export default function TicketDetalleContenido({
         <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Detalles del Ticket</h2>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {ticket.tipo !== "MANTENCION" && <div className="flex items-start gap-3"><User className="w-5 h-5 text-gray-400 mt-0.5" /><div><p className="text-sm font-medium text-gray-500 dark:text-gray-400">Tomado por</p><TomadoPor nombre={ticket.asignadoANombre} /></div></div>}
           <div className="flex items-start gap-3">
             <Monitor className="w-5 h-5 text-gray-400 mt-0.5" />
             <div>

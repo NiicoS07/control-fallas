@@ -84,6 +84,7 @@ export interface TicketDetalle {
   puedeComentar?: boolean;
   /** ID de Usuario del soporte asignado (`SOPORTE_TECNICO`); `null` sin asignar. */
   asignadoA?: string | null;
+  asignadoANombre?: string | null;
   itemsEquipo?: ItemEquipo[];
   comentarios?: Comentario[];
   reaperturas?: Reapertura[];
