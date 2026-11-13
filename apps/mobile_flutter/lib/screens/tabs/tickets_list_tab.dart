@@ -18,6 +18,7 @@ import '../../utils/ticket_novelty_store.dart';
 import '../../utils/ticket_list_predicates.dart';
 import '../../widgets/active_filter_chip.dart';
 import '../../widgets/filter_sheet_content.dart';
+import '../../widgets/search_filter_row.dart';
 
 enum TicketViewMode { cards, list }
 
@@ -527,78 +528,14 @@ class TicketsListTabState extends State<TicketsListTab> {
       ),
       child: Column(
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: SizedBox(
-                  height: 48,
-                  child: TextField(
-                    controller: _searchController,
-                    style: TextStyle(color: palette.foreground),
-                    decoration: InputDecoration(
-                      hintText: 'Buscar tickets...',
-                      hintStyle: TextStyle(color: palette.mutedForeground),
-                      prefixIcon: Icon(Icons.search, color: palette.mutedForeground),
-                      suffixIcon: _searchQuery.isNotEmpty
-                          ? IconButton(
-                              tooltip: 'Limpiar búsqueda',
-                              icon: Icon(Icons.clear, color: palette.mutedForeground),
-                              onPressed: () {
-                                setState(() {
-                                  _searchController.clear();
-                                  _searchQuery = '';
-                                });
-                              },
-                            )
-                          : null,
-                      filled: true,
-                      fillColor: palette.secondary,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    ),
-                    onChanged: (value) => setState(() => _searchQuery = value),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              SizedBox(
-                width: 48,
-                height: 48,
-                child: Semantics(
-                  button: true,
-                  label: activeFilterCount > 0 ? 'Filtros, $activeFilterCount activos' : 'Filtros',
-                  child: OutlinedButton(
-                    key: const ValueKey('tickets-filter-button'),
-                    onPressed: () => _openFiltersSheet(palette, tickets, userId),
-                    style: OutlinedButton.styleFrom(
-                      padding: EdgeInsets.zero,
-                      backgroundColor: palette.secondary,
-                      foregroundColor: palette.foreground,
-                      side: BorderSide(color: palette.border),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                    ),
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        const Icon(Icons.tune, size: 21),
-                        if (activeFilterCount > 0)
-                          Positioned(
-                            right: -8,
-                            top: -8,
-                            child: Container(
-                              constraints: const BoxConstraints(minWidth: 17, minHeight: 17),
-                              padding: const EdgeInsets.symmetric(horizontal: 4),
-                              decoration: BoxDecoration(color: palette.primary, shape: BoxShape.circle),
-                              alignment: Alignment.center,
-                              child: Text('$activeFilterCount', style: TextStyle(color: palette.primaryForeground, fontSize: 10, fontWeight: FontWeight.w700)),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
+          SearchFilterRow(
+            controller: _searchController,
+            hintText: 'Buscar tickets...',
+            query: _searchQuery,
+            activeFilterCount: activeFilterCount,
+            filterButtonKey: const ValueKey('tickets-filter-button'),
+            onQueryChanged: (value) => setState(() => _searchQuery = value),
+            onFiltersTap: () => _openFiltersSheet(palette, tickets, userId),
           ),
           if (_selectedEstado != null || _isTeamScope) ...[
             const SizedBox(height: 8),

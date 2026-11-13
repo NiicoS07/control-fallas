@@ -132,6 +132,23 @@ void main() {
     expect(observer.pushes, oldPushes + 1);
   });
 
+  testWidgets('search matches maintenance title, laboratory and period', (tester) async {
+    final api = _FakeApi(() async => [
+      _row(id: 10, period: '2027-1', labName: 'Laboratorio Norte'),
+      _row(id: 11, period: '2027-2', labName: 'Laboratorio Sur'),
+    ]);
+    await _pumpScreen(tester, api);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Norte');
+    await tester.pumpAndSettle();
+    expect(find.text('Mantención preventiva 10'), findsOneWidget);
+    expect(find.text('Mantención preventiva 11'), findsNothing);
+    await tester.enterText(find.byType(TextField), '2027-2');
+    await tester.pumpAndSettle();
+    expect(find.text('Mantención preventiva 10'), findsNothing);
+    expect(find.text('Mantención preventiva 11'), findsOneWidget);
+  });
+
   testWidgets('filters by period, laboratory and participation', (
     tester,
   ) async {
@@ -152,7 +169,7 @@ void main() {
     expect(find.text('Mantención preventiva 10'), findsOneWidget);
     expect(find.text('Mantención preventiva 11'), findsOneWidget);
 
-    await tester.tap(find.text('Filtros'));
+    await tester.tap(find.byIcon(Icons.tune));
     await tester.pumpAndSettle();
     await tester.pumpAndSettle();
     await tester.tap(find.text('2027-2').last);
@@ -161,7 +178,7 @@ void main() {
     expect(find.text('Mantención preventiva 10'), findsNothing);
     expect(find.text('Mantención preventiva 11'), findsOneWidget);
 
-    await tester.tap(find.text('Filtros').first);
+    await tester.tap(find.byIcon(Icons.tune));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Laboratorio B').last);
     await tester.tap(find.text('Solo las que tomé'));
@@ -177,7 +194,7 @@ void main() {
     ]);
     await _pumpScreen(tester, api);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Filtros'));
+    await tester.tap(find.byIcon(Icons.tune));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Completas').last);
     await tester.tap(find.text('Aplicar'));
@@ -209,8 +226,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Filtros'), findsOneWidget);
-    await tester.tap(find.text('Filtros'));
+    expect(find.byIcon(Icons.tune), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.tune));
     await tester.pumpAndSettle();
     expect(find.text('Período'), findsOneWidget);
     expect(find.text('Laboratorio'), findsOneWidget);
@@ -234,7 +251,7 @@ void main() {
     expect(find.text('Mantención preventiva 2'), findsOneWidget);
     expect(find.text('Mantención preventiva 3'), findsOneWidget);
 
-    await tester.tap(find.text('Filtros'));
+    await tester.tap(find.byIcon(Icons.tune));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Completas').last);
     await tester.tap(find.text('Aplicar'));

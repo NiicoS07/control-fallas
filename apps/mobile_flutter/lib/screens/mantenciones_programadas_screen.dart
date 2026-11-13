@@ -12,6 +12,7 @@ import '../utils/estado_presentacion.dart';
 import '../utils/ticket_novelty_store.dart';
 import '../widgets/active_filter_chip.dart';
 import '../widgets/filter_sheet_content.dart';
+import '../widgets/search_filter_row.dart';
 import 'mantencion_detail_screen.dart';
 
 class MantencionesProgramadasScreen extends StatefulWidget {
@@ -31,6 +32,8 @@ class _MantencionesProgramadasScreenState
   late final ApiService _api = widget.api ?? ApiService();
   final String _realtimeKey =
       'mantenciones-programadas-screen-${DateTime.now().microsecondsSinceEpoch}';
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
   List<_Programada> _mantenciones = [];
   bool _cargando = true;
   String? _error;
@@ -59,6 +62,7 @@ class _MantencionesProgramadasScreenState
   @override
   void dispose() {
     _secuencia++;
+    _searchController.dispose();
     RealtimeService.instance.unregisterInvalidator(_realtimeKey);
     RealtimeService.instance.unregisterScope(_realtimeKey);
     super.dispose();
@@ -96,7 +100,12 @@ class _MantencionesProgramadasScreenState
       'Canceladas' => estado == 'CANCELADO',
       _ => true,
     };
-    return coincideEstado &&
+    final query = _searchQuery.trim().toLowerCase();
+    final coincideBusqueda = query.isEmpty ||
+        row.ticket.titulo.toLowerCase().contains(query) ||
+        (row.laboratorioNombre ?? '').toLowerCase().contains(query) ||
+        (row.periodo ?? '').toLowerCase().contains(query);
+    return coincideBusqueda && coincideEstado &&
         (_periodo == null || row.periodo == _periodo) &&
         (_laboratorioId == null || row.laboratorioId == _laboratorioId) &&
         (!_soloMias || row.ticket.participa(userId));
@@ -136,7 +145,14 @@ class _MantencionesProgramadasScreenState
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
           children: [
-            _buildFilterBar(palette),
+            SearchFilterRow(
+              controller: _searchController,
+              hintText: 'Buscar mantenciones...',
+              query: _searchQuery,
+              onQueryChanged: (value) => setState(() => _searchQuery = value),
+              activeFilterCount: _activeFilterCount,
+              onFiltersTap: () => _openFiltersSheet(palette),
+            ),
             if (_hasActiveFilters)
               Padding(
                 padding: const EdgeInsets.only(top: 8, bottom: 4),
@@ -234,26 +250,11 @@ class _MantencionesProgramadasScreenState
   bool get _hasActiveFilters =>
       _periodo != null || _laboratorioId != null || _soloMias || _estadoFiltro != 'Todos';
 
-  Widget _buildFilterBar(AppColorPalette palette) => Align(
-    alignment: Alignment.centerRight,
-    child: OutlinedButton.icon(
-      onPressed: () => _openFiltersSheet(palette),
-      icon: const Icon(Icons.tune, size: 18),
-      label: Row(mainAxisSize: MainAxisSize.min, children: [
-        const Text('Filtros'),
-        if (_hasActiveFilters) ...[
-          const SizedBox(width: 7),
-          Container(
-            width: 18,
-            height: 18,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(color: palette.primary, shape: BoxShape.circle),
-            child: Text('${(_periodo == null ? 0 : 1) + (_laboratorioId == null ? 0 : 1) + (_soloMias ? 1 : 0) + (_estadoFiltro == 'Todos' ? 0 : 1)}', style: TextStyle(fontSize: 10, color: palette.primaryForeground, fontWeight: FontWeight.w700)),
-          ),
-        ],
-      ]),
-    ),
-  );
+  int get _activeFilterCount =>
+      (_periodo == null ? 0 : 1) +
+      (_laboratorioId == null ? 0 : 1) +
+      (_soloMias ? 1 : 0) +
+      (_estadoFiltro == 'Todos' ? 0 : 1);
 
   Future<void> _openFiltersSheet(AppColorPalette palette) async {
     var periodo = _periodo;
