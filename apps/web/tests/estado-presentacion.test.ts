@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { colorEstado, etiquetaEstado } from "../src/lib/estados/presentacion";
+import { colorEstado, etiquetaAccionEquipo, etiquetaEstado } from "../src/lib/estados/presentacion";
 import { partitionTickets } from "../src/lib/estados/presentacion";
 
 test("muestra etiquetas claras y degrada estados desconocidos", () => {
@@ -30,4 +30,22 @@ test("particiona estados terminales sin alterar el orden", () => {
   const grupos = partitionTickets([{ estado: "CERRADO" }, { estado: "PENDIENTE" }, { estado: "REPARADO" }, { estado: "CANCELADO" }]);
   assert.deepEqual(grupos.open.map(t => t.estado), ["PENDIENTE"]);
   assert.deepEqual(grupos.closed.map(t => t.estado), ["CERRADO", "REPARADO", "CANCELADO"]);
+});
+
+test("OK y ACTIVO van en verde (no en el teal de Reparado)", () => {
+  for (const estado of ["OK", "ACTIVO"]) {
+    const color = colorEstado(estado);
+    assert.match(color, /bg-green-100/);
+    assert.match(color, /text-green-800/);
+    assert.doesNotMatch(color, /teal|cyan/);
+  }
+});
+
+test("las acciones del historial de un equipo se muestran legibles", () => {
+  assert.equal(etiquetaAccionEquipo("CAMBIO_ESTADO_TECNICO"), "Cambio de estado técnico");
+  assert.equal(etiquetaAccionEquipo("CAMBIO_ESTADO_OPERATIVO"), "Cambio de estado operativo");
+  assert.equal(etiquetaAccionEquipo("CREADO"), "Creado");
+  assert.equal(etiquetaAccionEquipo("ASIGNADO"), "Asignado");
+  // Una acción desconocida se humaniza en vez de mostrar el código.
+  assert.equal(etiquetaAccionEquipo("RETIRO_DE_SALA"), "Retiro de sala");
 });
