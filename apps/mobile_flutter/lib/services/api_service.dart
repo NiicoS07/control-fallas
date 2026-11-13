@@ -231,7 +231,10 @@ class ApiService {
 
   Future<void> _deleteNativeSession() async {
     try { await _storage.delete(key: 'auth_token'); }
-    finally { await _storage.delete(key: 'user_info'); }
+    finally {
+      await _storage.delete(key: 'user_info');
+      await _storage.delete(key: 'auth_renew_idempotency');
+    }
   }
 
   // Reads never expose a native write belonging to an invalidated operation.
@@ -261,6 +264,7 @@ class ApiService {
         return;
       }
       _sessionCleared = false;
+      await _storage.delete(key: 'auth_renew_idempotency');
     });
   }
 
@@ -287,6 +291,7 @@ class ApiService {
           return false;
         }
         _sessionCleared = false;
+        await _storage.delete(key: 'auth_renew_idempotency');
         _lastSessionRejectionCode = null;
         _lastSessionRejectionIdentity = null;
         return true;
@@ -491,13 +496,38 @@ class ApiService {
     try {
       final token = await getToken();
       if (token == null) return SessionRenewResult.retryableFailure;
+      // Conservar la clave en Keychain/Keystore hasta confirmar el par nuevo.
+      // Si iOS suspende la app tras el commit del servidor, el siguiente
+      // arranque reproduce el mismo comando y recupera la respuesta guardada.
+      final renewKey = await _withSessionStorageLock(() async {
+        if (!_sessionMutationIsCurrent(generation, origin) ||
+            await _storage.read(key: 'auth_token') != token) return null;
+        final pending = await _storage.read(key: 'auth_renew_idempotency');
+        if (pending != null) {
+          try {
+            final decoded = jsonDecode(pending) as Map<String, dynamic>;
+            if (decoded['sessionToken'] == token && decoded['key'] is String) {
+              return decoded['key'] as String;
+            }
+          } catch (_) {
+            // Un registro incompleto no debe contaminar un nuevo intento.
+          }
+        }
+        if (!_sessionMutationIsCurrent(generation, origin) ||
+            await _storage.read(key: 'auth_token') != token) return null;
+        final created = _idempotencyKey();
+        await _storage.write(key: 'auth_renew_idempotency',
+            value: jsonEncode({'sessionToken': token, 'key': created}));
+        return created;
+      });
+      if (renewKey == null) return SessionRenewResult.retryableFailure;
       final info = await getUserInfo();
       final response = await _sessionRequest('POST',
         Uri.parse('$origin/api/auth/renew'),
         headers: {
           'Content-Type': 'application/json',
           'Authorization': 'Bearer $token',
-          'Idempotency-Key': _idempotencyKey(),
+          'Idempotency-Key': renewKey,
         },
         body: '{}',
       );
@@ -509,7 +539,13 @@ class ApiService {
       if (response.statusCode == 401 || response.statusCode == 403) {
         _lastSessionRejectionCode = _sessionErrorCode(response.body);
         _lastSessionRejectionIdentity = AuthSessionIdentity(generation, origin, token);
-        return SessionRenewResult.revoked;
+        const definitive = {
+          'AUTH_EXPIRED', 'AUTH_REVOKED', 'PRINCIPAL_INACTIVE',
+          'TENANT_SUSPENDED', 'PASSWORD_CHANGED', 'ACCOUNT_DELETED',
+        };
+        return definitive.contains(_lastSessionRejectionCode)
+            ? SessionRenewResult.revoked
+            : SessionRenewResult.retryableFailure;
       }
       if (response.statusCode != 200) return SessionRenewResult.retryableFailure;
       final decoded = jsonDecode(response.body) as Map<String, dynamic>;

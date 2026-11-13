@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:flutter_secure_storage/test/test_flutter_secure_storage_platform.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +14,9 @@ void main() {
   late Completer<void> received;
   late Completer<void> release;
   var requests = 0, status = 200;
+  var errorCode = 'PRINCIPAL_INACTIVE';
+  var dropFirstResponse = false;
+  final renewKeys = <String>[];
   setUp(() async {
     HttpOverrides.global = null;
     FlutterSecureStoragePlatform.instance = TestFlutterSecureStoragePlatform(
@@ -22,6 +26,9 @@ void main() {
     await ApiService().saveUserInfo({'id': 'u1'});
     requests = 0;
     status = 200;
+    errorCode = 'PRINCIPAL_INACTIVE';
+    dropFirstResponse = false;
+    renewKeys.clear();
     received = Completer<void>();
     release = Completer<void>();
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -30,15 +37,21 @@ void main() {
     server.listen((request) async {
       requests++;
       expect(request.headers.value('authorization'), 'Bearer S1');
+      renewKeys.add(request.headers.value('idempotency-key')!);
       if (!received.isCompleted) received.complete();
       await release.future;
+      if (dropFirstResponse && requests == 1) {
+        final socket = await request.response.detachSocket();
+        socket.destroy();
+        return;
+      }
       request.response.statusCode = status;
       request.response.write(
         jsonEncode({
           'data': {
             'session': {'accessToken': 'S2', 'sessionId': 'S2'},
           },
-          'error': {'code': 'PRINCIPAL_INACTIVE'},
+          'error': {'code': errorCode},
         }),
       );
       await request.response.close();
@@ -105,6 +118,36 @@ void main() {
       await ApiService().renewSession(),
       SessionRenewResult.retryableFailure,
     );
+    expect(await ApiService().getToken(), 'S1');
+  });
+
+  test(
+    'lost 200 is recovered with the same durable key on the next attempt',
+    () async {
+      dropFirstResponse = true;
+      final first = ApiService().renewSession();
+      await received.future;
+      release.complete();
+      expect(await first, SessionRenewResult.retryableFailure);
+      expect(await ApiService().getToken(), 'S1');
+
+      received = Completer<void>();
+      release = Completer<void>();
+      final retry = ApiService().renewSession();
+      await received.future;
+      release.complete();
+      expect(await retry, SessionRenewResult.renewed);
+      expect(requests, 2);
+      expect(renewKeys, hasLength(2));
+      expect(renewKeys.first, renewKeys.last);
+      expect(await ApiService().getToken(), 'S2');
+    },
+  );
+  test('401 without a definitive session code is retryable and preserves S1', () async {
+    status = 401;
+    errorCode = 'TEMPORARY_AUTH_GATEWAY_FAILURE';
+    release.complete();
+    expect(await ApiService().renewSession(), SessionRenewResult.retryableFailure);
     expect(await ApiService().getToken(), 'S1');
   });
 }

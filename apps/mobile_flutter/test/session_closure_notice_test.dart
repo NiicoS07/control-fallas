@@ -32,6 +32,8 @@ void main() {
         SessionClosureNotice.reasonFor('untrusted bearer private-token'),
         'Revocada por el servidor',
       );
+      expect(SessionClosureNotice.reasonFor('AUTH_REVOKED'), 'La sesión ya no es válida');
+      expect(SessionClosureNotice.reasonFor('AUTH_REQUIRED'), 'El servidor requiere autenticar la sesión');
       await SessionClosureNotice.clear();
       expect(await SessionClosureNotice.load(), isNull);
     },

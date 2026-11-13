@@ -40,6 +40,9 @@ class SessionClosureNotice {
     if (code == 'SESSION_STORAGE_FAILED') return 'No se pudo guardar la sesión';
     if (code?.contains('AUTH_EXPIRED') == true) return 'Sesión vencida';
     if (code == 'LOGOUT') return 'Revocada por el servidor (cierre de sesión)';
+    if (code == 'AUTH_REVOKED') return 'La sesión ya no es válida';
+    if (code == 'AUTH_REQUIRED')
+      return 'El servidor requiere autenticar la sesión';
     return 'Revocada por el servidor';
   }
 
