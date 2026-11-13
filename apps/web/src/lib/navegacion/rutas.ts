@@ -63,7 +63,7 @@ export const rutasBreadcrumb: RutaBreadcrumb[] = [
   { patron: '/platform', etiqueta: 'Plataforma', padre: '/', navegable: true },
   { patron: '/platform/activity', etiqueta: 'Actividad', padre: '/platform', navegable: true },
   { patron: '/platform/instituciones', etiqueta: 'Instituciones', padre: '/platform', navegable: false },
-  { patron: '/platform/instituciones/nueva', etiqueta: 'Nueva institución', padre: '/platform', navegable: true },
+  { patron: '/platform/instituciones/nueva', etiqueta: 'Nueva institución', padre: '/platform/instituciones', navegable: true },
   { patron: '/platform/instituciones/[id]', etiqueta: 'Detalle', padre: '/platform/instituciones', navegable: false },
   { patron: '/platform/instituciones/[id]/actividad', etiqueta: 'Actividad', padre: '/platform/instituciones/[id]', navegable: true },
   { patron: '/platform/instituciones/[id]/administradores', etiqueta: 'Administradores', padre: '/platform/instituciones/[id]', navegable: true },
