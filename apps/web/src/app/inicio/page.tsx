@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import MiDia from "./components/MiDia";
 import MapaPisos from "./components/MapaPisos";
 import ListaFallas from "./components/ListaFallas";
 
@@ -8,7 +9,7 @@ export default function InicioPage() {
   const [showDrawer, setShowDrawer] = useState(false);
 
   return (
-    <div className="rounded-3xl min-h-screen bg-slate-100 dark:bg-zinc-950 text-gray-900 dark:text-gray-100">
+    <MiDia mapa={<div className="rounded-3xl min-h-screen bg-slate-100 dark:bg-zinc-950 text-gray-900 dark:text-gray-100">
       {/* HEADER */}
       <header className="container mx-auto px-4 py-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
@@ -83,6 +84,6 @@ export default function InicioPage() {
           ></div>
         </div>
       )}
-    </div>
+    </div>} />
   );
 }
