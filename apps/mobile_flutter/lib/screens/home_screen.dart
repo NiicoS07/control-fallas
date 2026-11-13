@@ -368,16 +368,8 @@ class _HomeScreenState extends State<HomeScreen> {
             : Text(title ?? '', style: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold, color: palette.foreground, letterSpacing: -0.5)),
         actions: [
           Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: IconButton(
-              tooltip: 'Perfil, ${auth.user?.fullName ?? 'Usuario'}',
-              onPressed: _openAvatarMenu,
-              icon: _UserAvatar(
-                userName: auth.user?.nombre ?? 'U',
-                surname: auth.user?.apellido ?? '',
-                size: 38,
-              ),
-            ),
+            padding: const EdgeInsets.only(right: 8),
+            child: _AccountButton(onPressed: _openAvatarMenu),
           ),
         ],
       ),
@@ -394,12 +386,12 @@ class _HomeScreenState extends State<HomeScreen> {
         decoration: BoxDecoration(border: Border(top: BorderSide(color: palette.border, width: 1))),
         child: NavigationBar(
           backgroundColor: palette.background,
-          indicatorColor: palette.secondary,
+          indicatorColor: palette.chart2.withValues(alpha: 0.22),
           surfaceTintColor: Colors.transparent,
           selectedIndex: _currentIndex,
           onDestinationSelected: _onItemTapped,
           height: 65,
-          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+          labelBehavior: NavigationDestinationLabelBehavior.onlyShowSelected,
           destinations: [
             NavigationDestination(icon: _navIcon(Icons.assignment_outlined, _noveltyCount(0, const ['fallas', 'solicitudes']), palette), selectedIcon: Icon(Icons.assignment, color: palette.foreground), label: 'Disponibles'),
             NavigationDestination(icon: _navIcon(Icons.history_outlined, _noveltyCount(1, const ['fallas', 'solicitudes']), palette), selectedIcon: Icon(Icons.history, color: palette.foreground), label: 'Mis tickets'),
@@ -436,23 +428,28 @@ class _AvatarMenuItem extends StatelessWidget {
   }
 }
 
-class _UserAvatar extends StatelessWidget {
-  final String userName;
-  final String surname;
-  final double size;
+class _AccountButton extends StatelessWidget {
+  final VoidCallback onPressed;
+  final int? badgeCount;
 
-  const _UserAvatar({required this.userName, required this.surname, required this.size});
+  const _AccountButton({required this.onPressed, this.badgeCount});
 
   @override
   Widget build(BuildContext context) {
-    final words = [userName.trim(), surname.trim()].where((value) => value.isNotEmpty).toList();
-    final initials = words.map((value) => value.substring(0, 1).toUpperCase()).join();
-    final scheme = Theme.of(context).colorScheme;
-    return CircleAvatar(
-      radius: size / 2,
-      backgroundColor: scheme.primary,
-      foregroundColor: scheme.onPrimary,
-      child: Text(initials.isEmpty ? 'U' : initials, style: TextStyle(fontSize: size * 0.34, fontWeight: FontWeight.w700)),
+    final palette = context.palette;
+    return Semantics(
+      button: true,
+      label: 'Cuenta y ajustes',
+      child: IconButton(
+        tooltip: 'Cuenta',
+        onPressed: onPressed,
+        constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+        icon: Badge(
+          isLabelVisible: badgeCount != null && badgeCount! > 0,
+          label: Text(badgeCount != null && badgeCount! > 9 ? '9+' : '${badgeCount ?? ''}'),
+          child: Icon(Icons.account_circle_outlined, size: 28, color: palette.mutedForeground),
+        ),
+      ),
     );
   }
 }

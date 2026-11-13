@@ -248,8 +248,10 @@ void main() {
       child: MaterialApp(theme: AppTheme.lightTheme, home: HomeScreen(maintenanceApi: _ProgramadasApi())),
     ));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('Perfil, Soporte Uno'), findsOneWidget);
-    await tester.tap(find.byTooltip('Perfil, Soporte Uno'));
+    expect(find.byTooltip('Cuenta'), findsOneWidget);
+    expect(find.bySemanticsLabel('Cuenta y ajustes'), findsOneWidget);
+    expect(find.byIcon(Icons.account_circle_outlined), findsOneWidget);
+    await tester.tap(find.byTooltip('Cuenta'));
     await tester.pumpAndSettle();
     expect(find.text('Soporte Uno'), findsOneWidget);
     expect(find.text('support@example.test'), findsOneWidget);
@@ -261,14 +263,14 @@ void main() {
     expect(find.text('Mi perfil'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Perfil, Soporte Uno'));
+    await tester.tap(find.byTooltip('Cuenta'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Ajustes y servidor'));
     await tester.pumpAndSettle();
     expect(find.text('Configuración'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Perfil, Soporte Uno'));
+    await tester.tap(find.byTooltip('Cuenta'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cerrar sesión'));
     await tester.pumpAndSettle();
