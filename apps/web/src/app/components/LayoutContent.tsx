@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import Navbar from "./navbar";
 import Breadcrumbs from "./Breadcrumbs";
+import { BreadcrumbsProvider } from "./BreadcrumbsContext";
 import { BrandedLogo } from "@/components/branding/BrandedLogo";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { useBranding } from "@/contexts/BrandingContext";
@@ -20,15 +21,15 @@ export default function LayoutContent({ children }: { children: React.ReactNode 
 
   // Para las demás páginas, mostrar layout completo
   return (
-    <ThemeProvider>
+    <BreadcrumbsProvider><ThemeProvider>
       {/* NAVBAR */}
       <Navbar />
 
       {/* BREADCRUMBS */}
-      <Breadcrumbs />
+      <Breadcrumbs tenant />
 
       {/* CONTENIDO: flex-grow empuja el footer hacia abajo */}
-      <main className="flex-1 w-full max-w-screen-xl mx-auto px-4 sm:px-6 py-6 pt-28 text-gray-900 dark:text-gray-100">
+      <main className="flex-1 w-full max-w-screen-xl mx-auto px-4 sm:px-6 py-6 pt-6 text-gray-900 dark:text-gray-100">
         {children}
       </main>
 
@@ -80,6 +81,6 @@ export default function LayoutContent({ children }: { children: React.ReactNode 
           </div>
         </div>
       </footer>
-    </ThemeProvider>
+    </ThemeProvider></BreadcrumbsProvider>
   );
 }

@@ -3,6 +3,8 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useSession, signOut } from "next-auth/react";
+import Breadcrumbs from "@/app/components/Breadcrumbs";
+import { BreadcrumbsProvider } from "@/app/components/BreadcrumbsContext";
 
 // Platform (superadmin) chrome: always the fixed Control de Fallas brand via
 // the --cf-* tokens (light/dark follow the .dark class), never tenant branding.
@@ -10,7 +12,7 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
   const { data: session } = useSession();
 
   return (
-    <div className="min-h-screen bg-[var(--cf-fondo)] text-[var(--cf-tinta)] [&_input]:bg-[var(--cf-superficie)] [&_input]:text-[var(--cf-tinta)] [&_select]:bg-[var(--cf-superficie)] [&_select]:text-[var(--cf-tinta)] [&_textarea]:bg-[var(--cf-superficie)] [&_textarea]:text-[var(--cf-tinta)]">
+    <BreadcrumbsProvider><div className="min-h-screen bg-[var(--cf-fondo)] text-[var(--cf-tinta)] [&_input]:bg-[var(--cf-superficie)] [&_input]:text-[var(--cf-tinta)] [&_select]:bg-[var(--cf-superficie)] [&_select]:text-[var(--cf-tinta)] [&_textarea]:bg-[var(--cf-superficie)] [&_textarea]:text-[var(--cf-tinta)]">
       <header className="border-b border-[var(--cf-borde)] bg-[var(--cf-superficie)]">
         <div className="mx-auto flex max-w-screen-xl items-center justify-between px-4 py-3 sm:px-6">
           <Link href="/platform" className="flex items-center gap-3" aria-label="Control de Fallas — Plataforma">
@@ -48,7 +50,8 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
           </div>
         </div>
       </header>
+      <Breadcrumbs />
       <main className="mx-auto max-w-screen-xl px-4 py-6 sm:px-6">{children}</main>
-    </div>
+    </div></BreadcrumbsProvider>
   );
 }
