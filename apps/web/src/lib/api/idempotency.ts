@@ -150,6 +150,8 @@ export type IdempotentCommandInput = {
   execute: (tx: Prisma.TransactionClient, context: CommandContext) => Promise<StoredHttpOutcome>;
   /** Ver el comentario de `RetryPolicy` mas arriba. Omitido = politica por defecto. */
   retryPolicy?: RetryPolicy;
+  /** Solo permite devolver un outcome ya completado; no reclama ni ejecuta el comando. */
+  replayOnly?: boolean;
 };
 
 export async function cleanupExpiredIdempotencyRecords(batchSize = 500): Promise<number> {
@@ -268,6 +270,9 @@ export async function withIdempotency(input: IdempotentCommandInput) {
         new ApiError(409, 'IDEMPOTENCY_KEY_REUSED', 'La clave ya fue usada con otro request'),
       );
     }
+    if (input.replayOnly && classification !== 'REPLAY') {
+      return idempotencyError(new ApiError(409, 'IDEMPOTENCY_REPLAY_UNAVAILABLE', 'No existe una respuesta confirmada para este reintento'));
+    }
     if (classification === 'IN_FLIGHT') {
       if (existing.leaseExpiresAt > new Date()) {
         const retrySeconds = Math.max(1, Math.ceil((existing.leaseExpiresAt.getTime() - Date.now()) / 1000));
@@ -304,6 +309,11 @@ export async function withIdempotency(input: IdempotentCommandInput) {
     } else {
       return responseFromOutcome(persistedOutcome(existing));
     }
+  }
+
+  if (input.replayOnly) {
+    await prisma.idempotencyRecord.delete({ where: { id: claimed.id } }).catch(() => {});
+    return idempotencyError(new ApiError(409, 'IDEMPOTENCY_REPLAY_UNAVAILABLE', 'No existe una respuesta confirmada para este reintento'));
   }
 
   const context: CommandContext = {

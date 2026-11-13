@@ -95,12 +95,12 @@ async function issueUserTokenWithAge(input: {
   return { accessToken, sessionId };
 }
 
-const renewRequest = (accessToken: string, ip?: string) => new NextRequest('http://localhost/api/auth/renew', {
+const renewRequest = (accessToken: string, ip?: string, idempotencyKey = randomUUID()) => new NextRequest('http://localhost/api/auth/renew', {
   method: 'POST',
   headers: {
     authorization: `Bearer ${accessToken}`,
     'content-type': 'application/json',
-    'idempotency-key': randomUUID(),
+    'idempotency-key': idempotencyKey,
     ...(ip ? { 'x-forwarded-for': ip } : {}),
   },
   body: '{}',
@@ -139,7 +139,8 @@ test('renew de CREDENCIAL DE SALA: ventana de gracia, revocacion, authEpoch, ten
       credentialId: credential.id, tenantId: tenant.id, tenantAccessEpoch: tenant.accessEpoch,
       authEpoch: credential.authEpoch, username: credential.username, maxAgeSeconds: oneDayAgo,
     });
-    const withinGraceResponse = await renewRoute(renewRequest(withinGrace.accessToken));
+    const renewKey = randomUUID();
+    const withinGraceResponse = await renewRoute(renewRequest(withinGrace.accessToken, undefined, renewKey));
     assert.equal(withinGraceResponse.status, 200);
     const withinGraceBody = await withinGraceResponse.json();
     assert.ok(withinGraceBody.data.session.accessToken);
@@ -167,12 +168,15 @@ test('renew de CREDENCIAL DE SALA: ventana de gracia, revocacion, authEpoch, ten
     const tamperedResponse = await renewRoute(renewRequest(parts.join('.')));
     assert.equal(tamperedResponse.status, 401);
 
-    // 4) Sesion revocada: el renew valido (1) dejo una SessionRevocation para
-    // el sessionId original (reason RENEW); reintentar con el MISMO token
-    // vencido original debe rechazarse por revocacion, no solo por expirar.
-    const revokedAgain = await renewRoute(renewRequest(withinGrace.accessToken));
-    assert.equal(revokedAgain.status, 401);
-    assert.equal((await revokedAgain.json()).error.code, 'AUTH_REVOKED');
+    // 4) Si el 200 se pierde, la misma clave recupera el outcome ya guardado
+    // aunque S1 esté revocado por ese RENEW. Una clave distinta jamás vuelve
+    // a ejecutar el comando con la sesión vieja.
+    const replay = await renewRoute(renewRequest(withinGrace.accessToken, undefined, renewKey));
+    assert.equal(replay.status, 200);
+    assert.equal((await replay.json()).data.session.sessionId, withinGraceBody.data.session.sessionId);
+    const differentKey = await renewRoute(renewRequest(withinGrace.accessToken));
+    assert.equal(differentKey.status, 409);
+    assert.equal((await differentKey.json()).error.code, 'IDEMPOTENCY_REPLAY_UNAVAILABLE');
 
     // 5) authEpoch obsoleto: token vencido dentro de la ventana pero con un
     // authEpoch que ya no coincide con el de la credencial (p.ej. quedo de
@@ -337,12 +341,11 @@ test('renew de USER (admin/soporte): ventana de gracia de 14 dias, borde exacto,
     const tamperedResponse = await renewRoute(renewRequest(parts.join('.')));
     assert.equal(tamperedResponse.status, 401);
 
-    // 5) Sesion revocada: el renew valido (1) dejo una SessionRevocation
-    // para el sessionId original; reintentar con el MISMO token vencido
-    // debe rechazarse por revocacion, no solo por expirar.
+    // 5) Una clave diferente nunca puede usar la ventana de recuperación para
+    // emitir otra sesión; solo se permite reproducir el outcome original.
     const revokedAgain = await renewRoute(renewRequest(withinGrace.accessToken));
-    assert.equal(revokedAgain.status, 401);
-    assert.equal((await revokedAgain.json()).error.code, 'AUTH_REVOKED');
+    assert.equal(revokedAgain.status, 409);
+    assert.equal((await revokedAgain.json()).error.code, 'IDEMPOTENCY_REPLAY_UNAVAILABLE');
 
     // 6) authEpoch obsoleto (p.ej. cambio de contrasena): un token vencido
     // dentro de la ventana con un authEpoch que ya no coincide se rechaza.
@@ -774,8 +777,10 @@ test('real renew route rotates S1 to S2 while a real worker/socket drops S1 with
     assert.equal(ack.accepted, true, 'S2 socket must remain usable');
     const row = await prisma.sessionRevocation.findUniqueOrThrow({ where: { sessionId: s1.sessionId } });
     assert.equal(row.reason, 'RENEW');
-    // The old token remains revoked at the API despite the absent socket event.
-    assert.equal((await renewRoute(renewRequest(s1.accessToken))).status, 401);
+    // A different key cannot replay the outcome or mint another session.
+    const staleRenew = await renewRoute(renewRequest(s1.accessToken));
+    assert.equal(staleRenew.status, 409);
+    assert.equal((await staleRenew.json()).error.code, 'IDEMPOTENCY_REPLAY_UNAVAILABLE');
   } finally {
     for (const socket of sockets) socket.close();
     if (worker.exitCode === null) { const exited = once(worker, 'exit'); worker.kill('SIGTERM'); await exited; }

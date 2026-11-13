@@ -11,6 +11,7 @@ import {
   authenticateRequest,
   issueAccessSession,
   principalKind,
+  RENEW_REPLAY_WINDOW_MS,
 } from '@/lib/auth/session';
 
 // Tope generoso: el peor caso legitimo del escritorio (los
@@ -39,7 +40,16 @@ export async function POST(request: NextRequest) {
     // CREDENCIAL DE SALA, 14 para USER — DESKTOP_RENEW_GRACE_SECONDS /
     // USER_RENEW_GRACE_SECONDS en session.ts): el resto de las rutas sigue
     // rechazando un token vencido sin excepción.
-    const principal = await authenticateRequest(request, { bearerOnly: true, allowDesktopRenewGrace: true });
+    const principal = await authenticateRequest(request, { bearerOnly: true, allowDesktopRenewGrace: true, allowRenewReplay: true });
+    const priorRenewal = await prisma.sessionRevocation.findUnique({
+      where: { sessionId: principal.sessionId },
+      select: { reason: true, principalKind: true, principalId: true, authEpoch: true, createdAt: true },
+    });
+    const replayOnly = priorRenewal?.reason === RevocationReason.RENEW
+      && priorRenewal.principalId === principal.id
+      && priorRenewal.principalKind === principalKind(principal)
+      && priorRenewal.authEpoch === principal.authEpoch
+      && Date.now() - priorRenewal.createdAt.getTime() <= RENEW_REPLAY_WINDOW_MS;
     // Punto 5 del alcance: que no se pueda inflar SessionRevocation/AuditLog
     // de forma abusiva renovando en loop. Por principal, no por sessionId
     // (cada renovación emite un sessionId nuevo, así que contar por
@@ -70,6 +80,7 @@ export async function POST(request: NextRequest) {
       principalKind: principalKind(principal),
       principalId: principal.id,
       body,
+      replayOnly,
       execute: async (tx, context) => {
         if (Object.keys(body).length > 0) {
           throw new ApiError(400, 'BAD_REQUEST', 'El body de auth.renew debe ser {}');

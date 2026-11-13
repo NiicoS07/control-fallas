@@ -82,6 +82,8 @@ export const DESKTOP_RENEW_GRACE_SECONDS = 30 * 24 * 60 * 60;
  * queda como mejora futura, no implementada en este alcance.
  */
 export const USER_RENEW_GRACE_SECONDS = 14 * 24 * 60 * 60;
+/** Tiempo para recuperar el outcome de auth.renew tras perder el HTTP 200. */
+export const RENEW_REPLAY_WINDOW_MS = 30 * 60 * 1000;
 
 export function assertSessionFresh(input: {
   sessionId: string;
@@ -208,7 +210,7 @@ async function decodeWithClockTolerance(
 
 export async function authenticateRequest(
   request: NextRequest,
-  options: { bearerOnly?: boolean; allowDesktopRenewGrace?: boolean } = {},
+  options: { bearerOnly?: boolean; allowDesktopRenewGrace?: boolean; allowRenewReplay?: boolean } = {},
 ): Promise<AuthenticatedPrincipal> {
   if (options.bearerOnly && !request.headers.get('authorization')?.startsWith('Bearer ')) {
     throw new ApiError(401, 'AUTH_REQUIRED', 'Bearer token requerido');
@@ -260,13 +262,20 @@ export async function authenticateRequest(
     throw new ApiError(401, 'AUTH_EXPIRED', 'La sesion expiro');
   }
 
-  // Critical ordering invariant: revocation is checked here, before any caller
-  // can enter withIdempotency or inspect a stored command outcome.
+  // Revocation is checked before any command can inspect an idempotent outcome.
+  // The sole exception is auth.renew replay: same principal/authEpoch, a
+  // RENEW revocation and a short time window. That route then requires an
+  // already-completed idempotency record and cannot execute a new renewal.
   const revoked = await prisma.sessionRevocation.findUnique({
     where: { sessionId },
-    select: { controlId: true },
+    select: { controlId: true, reason: true, principalKind: true, principalId: true, authEpoch: true, createdAt: true },
   });
-  if (revoked) throw new ApiError(401, 'AUTH_REVOKED', 'La sesion fue revocada');
+  const renewReplay = options.allowRenewReplay && revoked?.reason === 'RENEW'
+    && revoked.principalId === id
+    && revoked.principalKind === (principalKind === 'DESKTOP_CREDENTIAL' ? PrincipalKind.DESKTOP_CREDENTIAL : PrincipalKind.USER)
+    && revoked.authEpoch === tokenEpoch
+    && Date.now() - revoked.createdAt.getTime() <= RENEW_REPLAY_WINDOW_MS;
+  if (revoked && !renewReplay) throw new ApiError(401, 'AUTH_REVOKED', 'La sesion fue revocada');
 
   if (principalKind === PrincipalKind.DESKTOP_CREDENTIAL || principalKind === 'DESKTOP_CREDENTIAL') {
     const credential = await prisma.credencialDocente.findUnique({

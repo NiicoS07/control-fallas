@@ -30,6 +30,7 @@ export type ErrorCode =
   | 'INVALID_IDEMPOTENCY_KEY'
   | 'IDEMPOTENCY_KEY_REUSED'
   | 'IDEMPOTENCY_IN_FLIGHT'
+  | 'IDEMPOTENCY_REPLAY_UNAVAILABLE'
   // Postgres abortó la transacción Serializable por contención (deadlock o
   // conflicto de escritura) y los reintentos acotados de withIdempotency se
   // agotaron. Nunca un 500: el cliente puede reintentar, con la misma clave
