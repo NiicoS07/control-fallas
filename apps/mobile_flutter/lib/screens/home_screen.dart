@@ -224,7 +224,7 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               Row(
                 children: [
-                  _UserAvatar(userName: user.nombre, surname: user.apellido, size: 48),
+                  Icon(Icons.account_circle_outlined, size: 44, color: context.palette.mutedForeground),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(
@@ -369,7 +369,7 @@ class _HomeScreenState extends State<HomeScreen> {
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 8),
-            child: _AccountButton(onPressed: _openAvatarMenu),
+            child: _AccountButton(onPressed: _openAvatarMenu, badgeCount: null),
           ),
         ],
       ),

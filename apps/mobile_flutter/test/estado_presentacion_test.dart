@@ -29,10 +29,10 @@ void main() {
   });
 
   test('Cerrado usa colores neutrales legibles en ambos temas', () {
-    expect(colorEstadoTicket('CERRADO', AppTheme.lightPalette).value, 0xFF475569);
-    expect(fondoEstadoTicket('CERRADO', AppTheme.lightPalette).value, 0xFFF1F5F9);
-    expect(colorEstadoTicket('CERRADO', AppTheme.darkPalette).value, 0xFFCBD5E1);
-    expect(fondoEstadoTicket('CERRADO', AppTheme.darkPalette).value, 0xFF1E293B);
-    expect(colorEstadoTicket('CANCELADO', AppTheme.lightPalette).value, 0xFFB43B43);
+    expect(colorEstadoTicket('CERRADO', AppTheme.lightPalette).toARGB32(), 0xFF475569);
+    expect(fondoEstadoTicket('CERRADO', AppTheme.lightPalette).toARGB32(), 0xFFF1F5F9);
+    expect(colorEstadoTicket('CERRADO', AppTheme.darkPalette).toARGB32(), 0xFFCBD5E1);
+    expect(fondoEstadoTicket('CERRADO', AppTheme.darkPalette).toARGB32(), 0xFF1E293B);
+    expect(colorEstadoTicket('CANCELADO', AppTheme.lightPalette).toARGB32(), 0xFFB43B43);
   });
 }
