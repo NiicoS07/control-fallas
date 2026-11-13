@@ -55,12 +55,12 @@ export default function TarjetaMantencionCard({
                 event.preventDefault();
                 onAbrir(tarjeta.id);
               }}
-              className="truncate text-sm font-medium text-gray-900 hover:underline before:absolute before:inset-0 focus-visible:outline-none focus-visible:before:ring-2 focus-visible:before:ring-[var(--brand-primary)] dark:text-gray-100"
+              className="block break-words text-sm font-medium text-gray-900 [overflow-wrap:anywhere] line-clamp-2 hover:underline before:absolute before:inset-0 focus-visible:outline-none focus-visible:before:ring-2 focus-visible:before:ring-[var(--brand-primary)] dark:text-gray-100"
             >
               {tarjeta.titulo}
             </Link>
           ) : (
-            <p className="truncate text-sm font-medium text-gray-900 dark:text-gray-100">{tarjeta.titulo}</p>
+            <p className="break-words text-sm font-medium text-gray-900 [overflow-wrap:anywhere] line-clamp-2 dark:text-gray-100">{tarjeta.titulo}</p>
           )}
           {tarjeta.descripcion && (
             <p className="line-clamp-2 text-xs text-gray-500 dark:text-gray-400">{tarjeta.descripcion}</p>

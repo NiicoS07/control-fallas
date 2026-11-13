@@ -27,8 +27,11 @@ export default function TableroPageContent() {
     [router],
   );
 
+  // El contenido general mide a lo más max-w-screen-xl; las cinco columnas del
+  // tablero aprovechan mejor una pantalla ancha, así que acá se sale de ese
+  // contenedor (centrado) y las columnas crecen en vez de cortarse.
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 xl:relative xl:left-1/2 xl:w-[min(96vw,1760px)] xl:-translate-x-1/2">
       <SelectorVista vista={vista} onCambiar={cambiarVista} />
       {vista === "mantenciones" ? <TableroMantenciones /> : <TableroReportes />}
     </div>
