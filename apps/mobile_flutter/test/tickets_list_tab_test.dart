@@ -12,8 +12,11 @@ import 'package:mobile_flutter/screens/tabs/tickets_list_tab.dart';
 import 'package:mobile_flutter/screens/home_screen.dart';
 import 'package:mobile_flutter/services/api_service.dart';
 import 'package:mobile_flutter/theme/app_theme.dart';
+import 'package:mobile_flutter/widgets/floating_navigation_bar.dart';
 
 const _userId = 'soporte-1';
+
+void _ignoreTabSelection(int _) {}
 
 Ticket _ticket({
   required String id,
@@ -169,16 +172,16 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(find.text('Disponibles'), findsWidgets);
-    expect(find.text('Mis tickets'), findsWidgets);
-    expect(find.text('Mantenciones'), findsOneWidget);
-    expect(find.text('Mapa'), findsOneWidget);
+    expect(find.bySemanticsLabel('Tab 1 de 4, Disponibles, seleccionado'), findsOneWidget);
+    expect(find.bySemanticsLabel('Tab 2 de 4, Mis tickets'), findsOneWidget);
+    expect(find.bySemanticsLabel('Tab 3 de 4, Mantenciones'), findsOneWidget);
+    expect(find.bySemanticsLabel('Tab 4 de 4, Mapa'), findsOneWidget);
     expect(find.text('Otros'), findsNothing);
     expect(find.text('Perfil'), findsNothing);
     expect(find.byType(FloatingActionButton), findsNothing);
     expect(find.byTooltip('Recargar'), findsNothing);
 
-    await tester.tap(find.byType(NavigationDestination).at(1));
+    await tester.tap(find.bySemanticsLabel('Tab 2 de 4, Mis tickets'));
     await tester.pumpAndSettle();
     expect(find.text('Mis tickets'), findsWidgets);
     await tester.tap(find.text('Mis tickets').first);
@@ -195,6 +198,29 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('Solicitudes, 0 abiertas, seleccionado'), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 1250));
+  });
+
+  testWidgets('D1 tokens apply to Mis tickets while other tabs keep app theme', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<TicketsProvider>(create: (_) => _Tickets([
+          _ticket(id: 'd1', tipo: 'FALLA', estado: 'PENDIENTE'),
+        ])),
+        ChangeNotifierProvider<AuthProvider>(create: (_) => _Auth(auth_model.User(
+          id: _userId, email: '', nombre: 'Soporte', apellido: '', rol: 'SOPORTE_TECNICO',
+        ))),
+      ],
+      child: MaterialApp(theme: AppTheme.lightTheme, home: HomeScreen(maintenanceApi: _ProgramadasApi())),
+    ));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Scaffold>(find.byType(Scaffold).first).backgroundColor, AppTheme.lightPalette.background);
+    await tester.tap(find.bySemanticsLabel('Tab 2 de 4, Mis tickets'));
+    await tester.pumpAndSettle();
+    final card = tester.widget<Card>(find.ancestor(of: find.text('Ticket d1'), matching: find.byType(Card)).first);
+    expect(card.color, AppTheme.ticketsDarkPalette.card);
+    expect((card.shape as RoundedRectangleBorder).borderRadius, BorderRadius.circular(24));
+    expect(tester.widget<Scaffold>(find.byType(Scaffold).first).backgroundColor, AppTheme.ticketsDarkPalette.background);
   });
 
   testWidgets('novelty badges appear on an unseen scope and clear when entered', (tester) async {
@@ -217,12 +243,12 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    var nav = tester.widget<NavigationBar>(find.byType(NavigationBar));
-    expect(((nav.destinations[1] as NavigationDestination).icon as Badge).isLabelVisible, isTrue);
-    await tester.tap(find.byType(NavigationDestination).at(1));
+    var nav = tester.widget<FloatingNavigationBar>(find.byType(FloatingNavigationBar));
+    expect(nav.items[1].badgeCount, 1);
+    await tester.tap(find.bySemanticsLabel('Tab 2 de 4, Mis tickets, 1 novedades'));
     await tester.pumpAndSettle();
-    nav = tester.widget<NavigationBar>(find.byType(NavigationBar));
-    expect(((nav.destinations[1] as NavigationDestination).icon as Badge).isLabelVisible, isFalse);
+    nav = tester.widget<FloatingNavigationBar>(find.byType(FloatingNavigationBar));
+    expect(nav.items[1].badgeCount, 0);
 
     await tester.tap(find.text('Mis tickets').first);
     await tester.pumpAndSettle();
@@ -289,12 +315,35 @@ void main() {
       child: MaterialApp(theme: AppTheme.lightTheme, home: HomeScreen(maintenanceApi: _ProgramadasApi())),
     ));
     await tester.pumpAndSettle();
-    final navigationBar = tester.widget<NavigationBar>(find.byType(NavigationBar));
-    expect(navigationBar.destinations, hasLength(4));
-    expect(navigationBar.labelBehavior, NavigationDestinationLabelBehavior.onlyShowSelected);
-    expect(navigationBar.indicatorColor, AppTheme.lightPalette.chart2.withValues(alpha: 0.22));
-    expect(find.text('Mantenciones'), findsWidgets);
-    expect(find.text('Mapa'), findsOneWidget);
+    final navigationBar = tester.widget<FloatingNavigationBar>(find.byType(FloatingNavigationBar));
+    expect(navigationBar.items, hasLength(4));
+    expect(find.bySemanticsLabel('Tab 3 de 4, Mantenciones'), findsOneWidget);
+    expect(find.bySemanticsLabel('Tab 4 de 4, Mapa'), findsOneWidget);
+  });
+
+  testWidgets('floating navigation fits 320 dp and keeps tab semantics', (tester) async {
+    tester.view.physicalSize = const Size(320, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: const SizedBox.expand(),
+        bottomNavigationBar: const FloatingNavigationBar(
+          selectedIndex: 1,
+          onSelected: _ignoreTabSelection,
+          items: [
+            FloatingNavigationItem(icon: Icons.assignment_outlined, selectedIcon: Icons.assignment, label: 'Disponibles'),
+            FloatingNavigationItem(icon: Icons.history_outlined, selectedIcon: Icons.history, label: 'Mis tickets', badgeCount: 3),
+            FloatingNavigationItem(icon: Icons.event_note_outlined, selectedIcon: Icons.event_note, label: 'Mantenciones'),
+            FloatingNavigationItem(icon: Icons.map_outlined, selectedIcon: Icons.map, label: 'Mapa'),
+          ],
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.bySemanticsLabel('Tab 2 de 4, Mis tickets, 3 novedades, seleccionado'), findsOneWidget);
   });
 
   testWidgets('Disponibles permite deslizar para actualizar cuando está vacío', (tester) async {
@@ -370,11 +419,8 @@ void main() {
 
     expect(find.bySemanticsLabel('Fallas, 0 abiertas, seleccionado'), findsOneWidget);
     expect(find.text('No hay fallas abiertas'), findsOneWidget);
-    final navigationBar = tester.widget<NavigationBar>(find.byType(NavigationBar));
-    expect(
-      ((navigationBar.destinations[2] as NavigationDestination).icon as Badge).isLabelVisible,
-      isTrue,
-    );
+    final navigationBar = tester.widget<FloatingNavigationBar>(find.byType(FloatingNavigationBar));
+    expect(navigationBar.items[2].badgeCount, 1);
   });
 
   testWidgets('a single realtime type auto-selects its segment and highlights the new card', (tester) async {

@@ -14,6 +14,7 @@ import 'mantenciones_programadas_screen.dart';
 import 'tabs/map_tab.dart';
 import 'tabs/profile_tab.dart';
 import 'tabs/tickets_list_tab.dart';
+import '../widgets/floating_navigation_bar.dart';
 
 class HomeScreen extends StatefulWidget {
   final ApiService? maintenanceApi;
@@ -275,7 +276,7 @@ class _HomeScreenState extends State<HomeScreen> {
     await context.read<AuthProvider>().logout();
   }
 
-  Widget _ticketScopeTitle(TicketsProvider provider, String? userId) {
+  Widget _ticketScopeTitle(TicketsProvider provider, String? userId, AppColorPalette palette) {
     final myCount = TicketListPredicates.countOpen(
       provider.tickets,
       scope: TicketListScope.mine,
@@ -312,9 +313,9 @@ class _HomeScreenState extends State<HomeScreen> {
           container: true,
           label: 'Cambiar vista, $label',
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)),
+            Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontSize: 28, fontWeight: FontWeight.w700, color: palette.foreground, letterSpacing: -0.7))),
             const SizedBox(width: 4),
-            const Icon(Icons.expand_more, size: 20),
+            Icon(Icons.expand_more, size: 22, color: palette.foreground),
             if (teamNovelty > 0 && !_teamScope) ...[
               const SizedBox(width: 2),
               Badge(smallSize: 8, child: const SizedBox(width: 4, height: 4)),
@@ -329,7 +330,14 @@ class _HomeScreenState extends State<HomeScreen> {
       case _HomeDestination.available:
         return TicketsListTab(key: _availableKey, mode: TicketListMode.available, novelties: _novelties);
       case _HomeDestination.tickets:
-        return TicketsListTab(key: _mineKey, mode: _teamScope ? TicketListMode.teamTickets : TicketListMode.myTickets, novelties: _novelties);
+        return Theme(
+          data: AppTheme.ticketsDarkTheme,
+          child: TicketsListTab(
+            key: _mineKey,
+            mode: _teamScope ? TicketListMode.teamTickets : TicketListMode.myTickets,
+            novelties: _novelties,
+          ),
+        );
       case _HomeDestination.maintenance:
         return MantencionesProgramadasScreen(
           embedded: true,
@@ -343,13 +351,15 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
     final auth = context.watch<AuthProvider>();
     final ticketsProvider = context.watch<TicketsProvider>();
     _recordRealtimeNovelties(ticketsProvider, auth.user?.id);
     final destinations = _destinationsFor();
     if (_currentIndex >= destinations.length) _currentIndex = destinations.length - 1;
     final current = destinations[_currentIndex];
+    final palette = current == _HomeDestination.tickets
+        ? AppTheme.ticketsDarkPalette
+        : context.palette;
     final textTheme = Theme.of(context).textTheme;
     final title = switch (current) {
       _HomeDestination.available => 'Disponibles',
@@ -364,12 +374,12 @@ class _HomeScreenState extends State<HomeScreen> {
         backgroundColor: palette.background,
         surfaceTintColor: Colors.transparent,
         title: current == _HomeDestination.tickets
-            ? _ticketScopeTitle(ticketsProvider, auth.user?.id)
+            ? _ticketScopeTitle(ticketsProvider, auth.user?.id, palette)
             : Text(title ?? '', style: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold, color: palette.foreground, letterSpacing: -0.5)),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 8),
-            child: _AccountButton(onPressed: _openAvatarMenu, badgeCount: null),
+            child: _AccountButton(onPressed: _openAvatarMenu, badgeCount: null, iconColor: palette.mutedForeground),
           ),
         ],
       ),
@@ -382,34 +392,21 @@ class _HomeScreenState extends State<HomeScreen> {
         physics: const NeverScrollableScrollPhysics(),
         children: _pageChildren(destinations),
       ),
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(border: Border(top: BorderSide(color: palette.border, width: 1))),
-        child: NavigationBar(
-          backgroundColor: palette.background,
-          indicatorColor: palette.chart2.withValues(alpha: 0.22),
-          surfaceTintColor: Colors.transparent,
-          selectedIndex: _currentIndex,
-          onDestinationSelected: _onItemTapped,
-          height: 65,
-          labelBehavior: NavigationDestinationLabelBehavior.onlyShowSelected,
-          destinations: [
-            NavigationDestination(icon: _navIcon(Icons.assignment_outlined, _noveltyCount(0, const ['fallas', 'solicitudes']), palette), selectedIcon: Icon(Icons.assignment, color: palette.foreground), label: 'Disponibles'),
-            NavigationDestination(icon: _navIcon(Icons.history_outlined, _noveltyCount(1, const ['fallas', 'solicitudes']), palette), selectedIcon: Icon(Icons.history, color: palette.foreground), label: 'Mis tickets'),
-            NavigationDestination(icon: _navIcon(Icons.event_note_outlined, _novelties.count(2, 'programadas'), palette), selectedIcon: Icon(Icons.event_note, color: palette.foreground), label: 'Mantenciones'),
-            NavigationDestination(icon: Icon(Icons.map_outlined, color: palette.mutedForeground), selectedIcon: Icon(Icons.map, color: palette.foreground), label: 'Mapa'),
-          ],
-        ),
+      bottomNavigationBar: FloatingNavigationBar(
+        selectedIndex: _currentIndex,
+        onSelected: _onItemTapped,
+        items: [
+          FloatingNavigationItem(icon: Icons.assignment_outlined, selectedIcon: Icons.assignment, label: 'Disponibles', badgeCount: _noveltyCount(0, const ['fallas', 'solicitudes'])),
+          FloatingNavigationItem(icon: Icons.history_outlined, selectedIcon: Icons.history, label: 'Mis tickets', badgeCount: _noveltyCount(1, const ['fallas', 'solicitudes'])),
+          FloatingNavigationItem(icon: Icons.event_note_outlined, selectedIcon: Icons.event_note, label: 'Mantenciones', badgeCount: _novelties.count(2, 'programadas')),
+          const FloatingNavigationItem(icon: Icons.map_outlined, selectedIcon: Icons.map, label: 'Mapa'),
+        ],
       ),
     );
   }
 
   int _noveltyCount(int tab, List<String> keys) => keys.fold(0, (sum, key) => sum + _novelties.count(tab, key));
 
-  Widget _navIcon(IconData icon, int count, AppColorPalette palette) => Badge(
-    isLabelVisible: count > 0,
-    label: Text(count > 9 ? '9+' : '$count'),
-    child: Icon(icon, color: palette.mutedForeground),
-  );
 }
 
 class _AvatarMenuItem extends StatelessWidget {
@@ -431,8 +428,9 @@ class _AvatarMenuItem extends StatelessWidget {
 class _AccountButton extends StatelessWidget {
   final VoidCallback onPressed;
   final int? badgeCount;
+  final Color? iconColor;
 
-  const _AccountButton({required this.onPressed, this.badgeCount});
+  const _AccountButton({required this.onPressed, this.badgeCount, this.iconColor});
 
   @override
   Widget build(BuildContext context) {
@@ -447,7 +445,7 @@ class _AccountButton extends StatelessWidget {
         icon: Badge(
           isLabelVisible: badgeCount != null && badgeCount! > 0,
           label: Text(badgeCount != null && badgeCount! > 9 ? '9+' : '${badgeCount ?? ''}'),
-          child: Icon(Icons.account_circle_outlined, size: 28, color: palette.mutedForeground),
+          child: Icon(Icons.account_circle_outlined, size: 28, color: iconColor ?? palette.mutedForeground),
         ),
       ),
     );
