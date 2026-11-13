@@ -7,6 +7,7 @@ import '../services/api_service.dart';
 import '../services/espacio_plano_service.dart';
 import '../services/realtime_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/estado_presentacion.dart';
 import '../tickets/orden_equipos.dart';
 import '../tickets/plano_equipos.dart';
 import '../tickets/solicitud_ejecucion.dart' as reglas;
@@ -251,69 +252,134 @@ class MantencionCabecera extends StatelessWidget {
     final resueltos = ticket.itemsEquipo
         .where((i) => i.resultado == 'APLICADO' || i.resultado == 'OMITIDO')
         .length;
+    final description = ticket.descripcion?.trim();
+    final showDescription = description != null &&
+        description.length > 1 &&
+        description.toLowerCase() != 'n/a' &&
+        description.toLowerCase() != ticket.titulo.trim().toLowerCase();
+    final statusColor = colorEstadoTicket(ticket.estado, palette, tipo: 'MANTENCION');
     return Card(
+      color: palette.card,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: BorderSide(color: palette.border),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(ticket.titulo, style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 8),
             Text(
-              'Período: ${ticket.periodo ?? '—'} · ${ticket.getEstadoDisplay()}',
+              ticket.titulo,
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                color: palette.foreground,
+                fontSize: 21,
+                fontWeight: FontWeight.w600,
+                letterSpacing: -0.3,
+              ),
             ),
-            if (ticket.categoriaMantencion != null)
-              Text(ticket.categoriaMantencion!.nombre),
-            const SizedBox(height: 12),
-            Text(ticket.descripcion ?? ''),
-            const SizedBox(height: 12),
-            LinearProgressIndicator(
-              value: ticket.itemsEquipo.isEmpty
-                  ? 0
-                  : resueltos / ticket.itemsEquipo.length,
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                _MantencionPill(
+                  label: ticket.periodo ?? 'Sin período',
+                  color: palette.mutedForeground,
+                  background: palette.secondary,
+                ),
+                _MantencionPill(
+                  label: humanizarEstadoTicket(ticket.estado, tipo: 'MANTENCION'),
+                  color: statusColor,
+                  background: fondoEstadoTicket(ticket.estado, palette, opacidad: .22),
+                ),
+                if (ticket.categoriaMantencion != null)
+                  _MantencionPill(
+                    label: ticket.categoriaMantencion!.nombre,
+                    color: palette.mutedForeground,
+                    background: palette.secondary,
+                  ),
+              ],
             ),
-            const SizedBox(height: 6),
-            Text(
-              '$listos listos · $resueltos/${ticket.itemsEquipo.length} resueltos',
+            if (showDescription) ...[
+              const SizedBox(height: 10),
+              Text(description!, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: palette.mutedForeground, height: 1.35)),
+            ],
+            const SizedBox(height: 18),
+            Row(
+              children: [
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: LinearProgressIndicator(
+                      minHeight: 6,
+                      value: ticket.itemsEquipo.isEmpty ? 0 : resueltos / ticket.itemsEquipo.length,
+                      backgroundColor: palette.secondary,
+                      color: palette.primary,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Text('$resueltos/${ticket.itemsEquipo.length} resueltos', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.mutedForeground, fontWeight: FontWeight.w600)),
+              ],
             ),
-            const SizedBox(height: 8),
-            Text(
-              ticket.asignaciones.isEmpty
-                  ? 'Sin soportes asignados'
-                  : 'La tomaron: ${ticket.asignaciones.map((a) => a.nombre).join(', ')}',
+            if (listos != resueltos) ...[
+              const SizedBox(height: 4),
+              Text('$listos listos', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.mutedForeground)),
+            ],
+            const SizedBox(height: 14),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(color: palette.secondary, borderRadius: BorderRadius.circular(16)),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.groups_outlined, size: 18, color: palette.mutedForeground),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      ticket.asignaciones.isEmpty
+                          ? 'Sin soportes asignados'
+                          : 'La tomaron: ${ticket.asignaciones.map((a) => a.nombre).join(', ')}',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.foreground),
+                    ),
+                  ),
+                ],
+              ),
             ),
             if (ticket.solicitudOrigenId != null)
-              Text('Desde solicitud #${ticket.solicitudOrigenId}'),
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text('Desde solicitud #${ticket.solicitudOrigenId}', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.mutedForeground)),
+              ),
             if (ticket.abierta) ...[
               const SizedBox(height: 12),
-              Text(
-                rol == 'ADMIN'
-                    ? 'La ejecución se registra por soporte desde la app móvil.'
-                    : participa
-                    ? 'Marca Listo en cada equipo al terminar. Se cerrará al resolverlos todos.'
-                    : 'Toma esta mantención para marcar equipos. Pueden trabajar varios soportes a la vez.',
-                style: TextStyle(color: palette.mutedForeground),
-              ),
+              if (rol == 'ADMIN' || participa)
+                Text(
+                  rol == 'ADMIN'
+                      ? 'La ejecución se registra por soporte desde la app móvil.'
+                      : 'Marca Listo en cada equipo al terminar. Se cerrará al resolverlos todos.',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.mutedForeground),
+                ),
               if (rol == 'SOPORTE_TECNICO')
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      ElevatedButton.icon(
-                        onPressed: ocupado
-                            ? null
-                            : () => onParticipar(!participa),
-                        style: ElevatedButton.styleFrom(
-                          minimumSize: context.botonEnFila,
-                        ),
-                        icon: Icon(participa ? Icons.logout : Icons.add_task),
-                        label: Text(
-                          participa ? 'Dejar mantención' : 'Tomar mantención',
-                        ),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: ocupado ? null : () => onParticipar(!participa),
+                      icon: Icon(participa ? Icons.logout : Icons.add_task),
+                      label: Text(participa ? 'Dejar mantención' : 'Tomar mantención'),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(48),
+                        backgroundColor: palette.primary,
+                        foregroundColor: palette.primaryForeground,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                       ),
-                    ],
+                    ),
                   ),
                 ),
             ] else ...[
@@ -331,4 +397,18 @@ class MantencionCabecera extends StatelessWidget {
       ),
     );
   }
+}
+
+class _MantencionPill extends StatelessWidget {
+  final String label;
+  final Color color;
+  final Color background;
+  const _MantencionPill({required this.label, required this.color, required this.background});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+    decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(20)),
+    child: Text(label, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: color, fontWeight: FontWeight.w600)),
+  );
 }

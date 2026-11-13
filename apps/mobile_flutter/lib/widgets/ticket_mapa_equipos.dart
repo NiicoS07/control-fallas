@@ -86,8 +86,9 @@ class TicketMapaEquipos extends StatelessWidget {
 
     return Card(
       color: palette.card,
+      elevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(24),
         side: BorderSide(color: palette.border, width: 1),
       ),
       child: Padding(
