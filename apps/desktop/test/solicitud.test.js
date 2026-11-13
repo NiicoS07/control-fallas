@@ -1,7 +1,8 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const { solicitudFormEsValido, construirBodySolicitud } = require('../src/renderer/lib/solicitudForm.ts');
+const { solicitudFormEsValido, construirBodySolicitud, seleccionCubreLaboratorio } = require('../src/renderer/lib/solicitudForm.ts');
+const { idsEquiposSeleccionablesMiniPlano } = require('../src/renderer/lib/miniplano.ts');
 const { describirErrorCrearSolicitud } = require('../src/renderer/lib/solicitudErrors.ts');
 
 function estado(overrides = {}) {
@@ -42,6 +43,19 @@ test('construirBodySolicitud: no manda alcanceEspacioCompleto cuando es false, n
   const soloEquipos = construirBodySolicitud(estado({ alcanceEspacioCompleto: false, equiposSeleccionados: [3, 5] }));
   assert.equal('alcanceEspacioCompleto' in soloEquipos, false);
   assert.deepEqual(soloEquipos.equipos, [{ equipoId: 3 }, { equipoId: 5 }]);
+});
+
+test('MiniPlano de solicitud: solo incluye equipos seleccionables y detecta selección de todo el laboratorio', () => {
+  const layout = [[
+    { type: 'ESTUDIANTE', equipoId: 1, equipo: { id: 1, estadoOperativo: 'ACTIVO' } },
+    { type: 'ESTUDIANTE', equipoId: 2, equipo: { id: 2, estadoOperativo: 'DADO_BAJA' } },
+    { type: 'ESTUDIANTE', equipoId: 3, equipo: { id: 3, estadoOperativo: 'ACTIVO' } },
+  ]];
+  const available = idsEquiposSeleccionablesMiniPlano(layout);
+  assert.deepEqual(available, [1, 3]);
+  assert.equal(seleccionCubreLaboratorio([1], available), false);
+  assert.equal(seleccionCubreLaboratorio([1, 3], available), true);
+  assert.equal(seleccionCubreLaboratorio([], []), false);
 });
 
 test('describirErrorCrearSolicitud: prefiere el mensaje del servidor (apiMessage) sobre el codigo crudo', () => {

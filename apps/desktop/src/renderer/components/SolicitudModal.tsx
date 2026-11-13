@@ -1,25 +1,16 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { X, AlertCircle, Send, ClipboardList } from 'lucide-react';
 import { invoke } from '../lib/ipc';
-import LabMapView from './LabMapView';
+import MiniPlano from './MiniPlano';
+import { idsEquiposSeleccionablesMiniPlano } from '../lib/miniplano';
 import { describirErrorCrearSolicitud, type ErrorCrearSolicitud } from '../lib/solicitudErrors';
-import { solicitudFormEsValido, construirBodySolicitud, type SolicitudFormState } from '../lib/solicitudForm';
-
-// `any` a propósito: LabMapView declara su propio tipo local `Slot` (no
-// exportado), igual que ReporteFallaModal y MainScreen al pasarle
-// `layoutJson`. Lo único que se lee acá es `equipo.id`/`estadoOperativo`.
-interface Slot {
-  equipoId?: number;
-  equipo?: {
-    id: number;
-    estadoOperativo: 'ACTIVO' | 'INACTIVO' | 'DADO_BAJA';
-  };
-}
+import { seleccionCubreLaboratorio, solicitudFormEsValido, construirBodySolicitud, type SolicitudFormState } from '../lib/solicitudForm';
 
 interface Laboratorio {
   id: number;
   nombre: string;
-  layoutJson?: any[][];
+  layoutJson?: unknown;
+  equipos?: Array<{ id: number; codigoQR?: string | null; nombre?: string | null }>;
 }
 
 interface SolicitudModalProps {
@@ -35,6 +26,13 @@ function SolicitudModal({ laboratorio, onClose, onSuccess }: SolicitudModalProps
   const [equiposSeleccionados, setEquiposSeleccionados] = useState<number[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<ErrorCrearSolicitud | null>(null);
+  const equiposDisponibles = useMemo(
+    () => idsEquiposSeleccionablesMiniPlano(laboratorio?.layoutJson),
+    [laboratorio?.layoutJson],
+  );
+  const equiposContabilizados = alcanceEspacioCompleto
+    ? laboratorio?.equipos?.length ?? equiposDisponibles.length
+    : equiposSeleccionados.length;
 
   const formState: SolicitudFormState = { titulo, descripcionGeneral, alcanceEspacioCompleto, equiposSeleccionados };
   const esValido = solicitudFormEsValido(formState);
@@ -44,10 +42,14 @@ function SolicitudModal({ laboratorio, onClose, onSuccess }: SolicitudModalProps
   // equipo (ver ticket "solicitud-modelo-api", decision 3), asi que un equipo
   // con falla o en reparacion se puede elegir igual. Solo se excluye uno dado
   // de baja, que ya no es un destino valido para nada.
-  function toggleEquipo(slot: Slot) {
-    if (!slot.equipo || slot.equipo.estadoOperativo === 'DADO_BAJA') return;
-    const id = slot.equipo.id;
-    setEquiposSeleccionados((prev) => (prev.includes(id) ? prev.filter((existing) => existing !== id) : [...prev, id]));
+  function actualizarEquiposSeleccionados(ids: number[]) {
+    setEquiposSeleccionados(ids);
+    setAlcanceEspacioCompleto(seleccionCubreLaboratorio(ids, equiposDisponibles));
+  }
+
+  function limpiarEquiposSeleccionados() {
+    setEquiposSeleccionados([]);
+    setAlcanceEspacioCompleto(false);
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -136,18 +138,33 @@ function SolicitudModal({ laboratorio, onClose, onSuccess }: SolicitudModalProps
             <div>
               <div className="flex items-center justify-between mb-2">
                 <p className="text-sm font-medium text-gray-700">Equipos concretos (opcional)</p>
-                {equiposSeleccionados.length > 0 && (
+                <div className="flex items-center gap-2">
                   <span className="text-xs px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 font-semibold">
-                    {equiposSeleccionados.length} seleccionado{equiposSeleccionados.length !== 1 ? 's' : ''}
+                    {equiposContabilizados} equipo{equiposContabilizados !== 1 ? 's' : ''} seleccionado{equiposContabilizados !== 1 ? 's' : ''}
                   </span>
-                )}
+                  {(equiposSeleccionados.length > 0 || alcanceEspacioCompleto) && (
+                    <button type="button" onClick={limpiarEquiposSeleccionados} disabled={submitting} className="text-xs font-semibold text-blue-700 hover:text-blue-900 disabled:opacity-50">
+                      Limpiar
+                    </button>
+                  )}
+                </div>
               </div>
               {laboratorio?.layoutJson ? (
-                <div className="rounded-xl border border-gray-200 bg-white h-64 overflow-hidden">
-                  <LabMapView
-                    layout={laboratorio.layoutJson}
-                    onSlotClick={toggleEquipo}
-                    selectedEquipoIds={equiposSeleccionados}
+                <div className="rounded-xl border border-gray-200 bg-white p-2 sm:p-3">
+                  <MiniPlano
+                    laboratorio={{
+                      id: laboratorio.id,
+                      nombre: laboratorio.nombre,
+                      layoutJson: laboratorio.layoutJson,
+                      equipos: laboratorio.equipos || [],
+                    }}
+                    modo="varios"
+                    tamano="medio"
+                    seleccion={equiposSeleccionados}
+                    onSeleccionar={actualizarEquiposSeleccionados}
+                    bloqueado={alcanceEspacioCompleto || submitting}
+                    incluirTodos={alcanceEspacioCompleto}
+                    mostrarEstadoTecnico
                   />
                 </div>
               ) : (

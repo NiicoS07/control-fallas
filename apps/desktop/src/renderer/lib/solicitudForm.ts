@@ -15,6 +15,11 @@ export function solicitudFormEsValido(state: SolicitudFormState): boolean {
   return state.alcanceEspacioCompleto || state.equiposSeleccionados.length > 0;
 }
 
+/** Selecting every available equipo is equivalent to applying the request to the whole lab. */
+export function seleccionCubreLaboratorio(seleccion: number[], idsDisponibles: number[]): boolean {
+  return idsDisponibles.length > 0 && idsDisponibles.every((id) => seleccion.includes(id));
+}
+
 export interface SolicitudBody {
   tipo: 'SOLICITUD';
   titulo: string;
