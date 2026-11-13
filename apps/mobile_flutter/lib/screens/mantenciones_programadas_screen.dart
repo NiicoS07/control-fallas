@@ -10,6 +10,8 @@ import '../services/realtime_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/estado_presentacion.dart';
 import '../utils/ticket_novelty_store.dart';
+import '../widgets/active_filter_chip.dart';
+import '../widgets/filter_sheet_content.dart';
 import 'mantencion_detail_screen.dart';
 
 class MantencionesProgramadasScreen extends StatefulWidget {
@@ -104,14 +106,6 @@ class _MantencionesProgramadasScreenState
   Widget build(BuildContext context) {
     final palette = context.palette;
     final userId = context.watch<AuthProvider>().user?.id;
-    final periodos =
-        _mantenciones
-            .map((row) => row.periodo)
-            .whereType<String>()
-            .where((periodo) => periodo.isNotEmpty)
-            .toSet()
-            .toList()
-          ..sort();
     final laboratorios = <int, String>{};
     for (final row in _mantenciones) {
       if (row.laboratorioId != null && row.laboratorioNombre != null) {
@@ -142,8 +136,28 @@ class _MantencionesProgramadasScreenState
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
           children: [
-            _buildFilters(periodos, laboratorios, palette),
-            _buildStatusFilters(palette),
+            _buildFilterBar(palette),
+            if (_hasActiveFilters)
+              Padding(
+                padding: const EdgeInsets.only(top: 8, bottom: 4),
+                child: Wrap(
+                  spacing: 7,
+                  runSpacing: 4,
+                  children: [
+                    if (_periodo != null)
+                      ActiveFilterChip(label: _periodo!, onRemove: () => setState(() => _periodo = null)),
+                    if (_laboratorioId != null)
+                      ActiveFilterChip(label: laboratorios[_laboratorioId] ?? 'Laboratorio', onRemove: () => setState(() => _laboratorioId = null)),
+                    if (_soloMias)
+                      ActiveFilterChip(label: 'Solo las que tomé', onRemove: () => setState(() => _soloMias = false)),
+                    if (_estadoFiltro != 'Todos')
+                      ActiveFilterChip(label: _estadoFiltro, onRemove: () => setState(() {
+                        _estadoFiltro = 'Todos';
+                        _cerradasExpandidas = false;
+                      })),
+                  ],
+                ),
+              ),
             if (_cargando && _mantenciones.isEmpty)
               const _MantencionesSkeleton()
             else if (_error != null && _mantenciones.isEmpty)
@@ -217,90 +231,101 @@ class _MantencionesProgramadasScreenState
     ),
   );
 
-  Widget _buildStatusFilters(AppColorPalette palette) => SizedBox(
-    height: 48,
-    child: ListView(
-      scrollDirection: Axis.horizontal,
-      children: [
-        for (final label in ['Todos', 'Sin tomar', 'En curso', 'Completas', 'Canceladas'])
-          Padding(
-            padding: const EdgeInsets.only(right: 8, top: 6, bottom: 6),
-            child: ChoiceChip(
-              label: Text(label),
-              selected: _estadoFiltro == label,
-              onSelected: (_) => setState(() {
-                _estadoFiltro = label;
-                _cerradasExpandidas = label == 'Completas' || label == 'Canceladas';
-              }),
-            ),
+  bool get _hasActiveFilters =>
+      _periodo != null || _laboratorioId != null || _soloMias || _estadoFiltro != 'Todos';
+
+  Widget _buildFilterBar(AppColorPalette palette) => Align(
+    alignment: Alignment.centerRight,
+    child: OutlinedButton.icon(
+      onPressed: () => _openFiltersSheet(palette),
+      icon: const Icon(Icons.tune, size: 18),
+      label: Row(mainAxisSize: MainAxisSize.min, children: [
+        const Text('Filtros'),
+        if (_hasActiveFilters) ...[
+          const SizedBox(width: 7),
+          Container(
+            width: 18,
+            height: 18,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: palette.primary, shape: BoxShape.circle),
+            child: Text('${(_periodo == null ? 0 : 1) + (_laboratorioId == null ? 0 : 1) + (_soloMias ? 1 : 0) + (_estadoFiltro == 'Todos' ? 0 : 1)}', style: TextStyle(fontSize: 10, color: palette.primaryForeground, fontWeight: FontWeight.w700)),
           ),
-      ],
+        ],
+      ]),
     ),
   );
 
-  Widget _buildFilters(
-    List<String> periodos,
-    Map<int, String> laboratorios,
-    AppColorPalette palette,
-  ) => Card(
-    color: palette.card,
-    elevation: 0,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(16),
-      side: BorderSide(color: palette.border),
-    ),
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(10, 8, 10, 4),
-      child: Column(
-        children: [
-          Row(children: [
-            Expanded(
-              child: DropdownButtonFormField<String?>(
-                initialValue: _periodo,
-                isExpanded: true,
-                decoration: const InputDecoration(
-                  labelText: 'Período',
-                  floatingLabelBehavior: FloatingLabelBehavior.always,
-                  isDense: true,
-                  contentPadding: EdgeInsets.fromLTRB(10, 18, 8, 8),
-                ),
-                items: [
-                  const DropdownMenuItem<String?>(value: null, child: Text('Todos')),
-                  ...periodos.map((periodo) => DropdownMenuItem<String?>(value: periodo, child: Text(periodo, overflow: TextOverflow.ellipsis))),
-                ],
-                onChanged: (value) => setState(() => _periodo = value),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: DropdownButtonFormField<int?>(
-                initialValue: _laboratorioId,
-                isExpanded: true,
-                decoration: const InputDecoration(
-                  labelText: 'Laboratorio',
-                  floatingLabelBehavior: FloatingLabelBehavior.always,
-                  isDense: true,
-                  contentPadding: EdgeInsets.fromLTRB(10, 18, 8, 8),
-                ),
-                items: [
-                  const DropdownMenuItem<int?>(value: null, child: Text('Todos')),
-                  ...laboratorios.entries.map((lab) => DropdownMenuItem<int?>(value: lab.key, child: Text(lab.value, overflow: TextOverflow.ellipsis))),
-                ],
-                onChanged: (value) => setState(() => _laboratorioId = value),
-              ),
-            ),
+  Future<void> _openFiltersSheet(AppColorPalette palette) async {
+    var periodo = _periodo;
+    var laboratorioId = _laboratorioId;
+    var soloMias = _soloMias;
+    var estado = _estadoFiltro;
+    final periodos = _mantenciones.map((row) => row.periodo).whereType<String>().where((value) => value.isNotEmpty).toSet().toList()..sort();
+    final laboratorios = <int, String>{};
+    for (final row in _mantenciones) {
+      if (row.laboratorioId != null && row.laboratorioNombre != null) laboratorios[row.laboratorioId!] = row.laboratorioNombre!;
+    }
+    final aplicar = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: palette.background,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (sheetContext) => StatefulBuilder(builder: (context, updateSheet) {
+        Widget section(String title, Widget child) => Padding(
+          padding: const EdgeInsets.only(bottom: 18),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title, style: Theme.of(context).textTheme.titleSmall?.copyWith(color: palette.mutedForeground, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 9),
+            child,
           ]),
-          SwitchListTile.adaptive(
-            contentPadding: EdgeInsets.zero,
-            dense: true,
-            title: const Text('Solo las que tomé'),
-            value: _soloMias,
-            onChanged: (value) => setState(() => _soloMias = value),
-          ),
-        ],
-      ),
-    ),
-  );
+        );
+        Widget selectChip(String label, bool selected, VoidCallback onTap) => ChoiceChip(
+          label: Text(label), selected: selected, onSelected: (_) => updateSheet(onTap),
+          backgroundColor: palette.card, selectedColor: palette.primary.withValues(alpha: .18),
+          side: BorderSide(color: selected ? palette.primary : palette.border),
+        );
+        return FilterSheetContent(
+          title: 'Filtros',
+          onClear: () => Navigator.pop(sheetContext, false),
+          onApply: () => Navigator.pop(sheetContext, true),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              section('Período', Wrap(spacing: 8, runSpacing: 6, children: [
+                selectChip('Todos', periodo == null, () => periodo = null),
+                for (final value in periodos) selectChip(value, periodo == value, () => periodo = value),
+              ])),
+              section('Laboratorio', Wrap(spacing: 8, runSpacing: 6, children: [
+                selectChip('Todos', laboratorioId == null, () => laboratorioId = null),
+                for (final entry in laboratorios.entries) selectChip(entry.value, laboratorioId == entry.key, () => laboratorioId = entry.key),
+              ])),
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero, title: const Text('Solo las que tomé'),
+                value: soloMias, onChanged: (value) => updateSheet(() => soloMias = value),
+              ),
+              section('Estado', Wrap(spacing: 8, runSpacing: 6, children: [
+                for (final value in ['Todos', 'Sin tomar', 'En curso', 'Completas', 'Canceladas'])
+                  selectChip(value, estado == value, () => estado = value),
+              ])),
+          ]),
+        );
+      }),
+    );
+    if (!mounted || aplicar == null) return;
+    setState(() {
+      if (aplicar) {
+        _periodo = periodo;
+        _laboratorioId = laboratorioId;
+        _soloMias = soloMias;
+        _estadoFiltro = estado;
+      } else {
+        _periodo = null;
+        _laboratorioId = null;
+        _soloMias = false;
+        _estadoFiltro = 'Todos';
+      }
+      _cerradasExpandidas = _estadoFiltro == 'Completas' || _estadoFiltro == 'Canceladas';
+    });
+  }
 
   Widget _buildEmpty(AppColorPalette palette) => SizedBox(
     height: 280,

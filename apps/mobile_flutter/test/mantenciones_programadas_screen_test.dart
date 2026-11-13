@@ -103,7 +103,7 @@ void main() {
     final pending = Completer<List<dynamic>>();
     final api = _FakeApi(() => pending.future);
     await _pumpScreen(tester, api);
-    expect(find.byType(Card), findsNWidgets(4));
+    expect(find.byType(Card), findsNWidgets(3));
     pending.complete([_row()]);
     await tester.pumpAndSettle();
     expect(find.text('3 de 20 equipos listos · 6 resueltos'), findsOneWidget);
@@ -152,28 +152,44 @@ void main() {
     expect(find.text('Mantención preventiva 10'), findsOneWidget);
     expect(find.text('Mantención preventiva 11'), findsOneWidget);
 
-    await tester.tap(
-      find.byWidgetPredicate(
-        (widget) => widget is DropdownButtonFormField<String?>,
-      ),
-    );
+    await tester.tap(find.text('Filtros'));
+    await tester.pumpAndSettle();
     await tester.pumpAndSettle();
     await tester.tap(find.text('2027-2').last);
+    await tester.tap(find.text('Aplicar'));
     await tester.pumpAndSettle();
     expect(find.text('Mantención preventiva 10'), findsNothing);
     expect(find.text('Mantención preventiva 11'), findsOneWidget);
 
-    await tester.tap(
-      find.byWidgetPredicate(
-        (widget) => widget is DropdownButtonFormField<int?>,
-      ),
-    );
+    await tester.tap(find.text('Filtros').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Laboratorio B').last);
-    await tester.pumpAndSettle();
     await tester.tap(find.text('Solo las que tomé'));
+    await tester.tap(find.text('Aplicar'));
     await tester.pumpAndSettle();
     expect(find.text('No hay mantenciones con estos filtros.'), findsOneWidget);
+  });
+
+  testWidgets('filter sheet applies a status and active chips remove it', (tester) async {
+    final api = _FakeApi(() async => [
+      _row(id: 1, status: 'EN_REVISION'),
+      _row(id: 2, status: 'REPARADO'),
+    ]);
+    await _pumpScreen(tester, api);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Filtros'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Completas').last);
+    await tester.tap(find.text('Aplicar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mantención preventiva 1'), findsNothing);
+    expect(find.text('Mantención preventiva 2'), findsOneWidget);
+    expect(find.byType(InputChip), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.close).last);
+    await tester.pumpAndSettle();
+    expect(find.text('Cerradas · 1'), findsOneWidget);
+    expect(find.text('Mantención preventiva 1'), findsOneWidget);
+    expect(find.text('Mantención preventiva 2'), findsNothing);
   });
 
   testWidgets('filters remain usable at 320 dp in dark mode', (tester) async {
@@ -192,6 +208,9 @@ void main() {
         ),
       ),
     );
+    await tester.pumpAndSettle();
+    expect(find.text('Filtros'), findsOneWidget);
+    await tester.tap(find.text('Filtros'));
     await tester.pumpAndSettle();
     expect(find.text('Período'), findsOneWidget);
     expect(find.text('Laboratorio'), findsOneWidget);
@@ -215,7 +234,10 @@ void main() {
     expect(find.text('Mantención preventiva 2'), findsOneWidget);
     expect(find.text('Mantención preventiva 3'), findsOneWidget);
 
-    await tester.tap(find.text('Completas'));
+    await tester.tap(find.text('Filtros'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Completas').last);
+    await tester.tap(find.text('Aplicar'));
     await tester.pumpAndSettle();
     expect(find.text('Mantención preventiva 2'), findsOneWidget);
     expect(find.text('Mantención preventiva 3'), findsNothing);

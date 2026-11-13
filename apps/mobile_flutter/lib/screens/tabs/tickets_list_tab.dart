@@ -16,6 +16,8 @@ import '../../widgets/tipo_reporte_badge.dart';
 import '../../widgets/animated_segmented_switch.dart';
 import '../../utils/ticket_novelty_store.dart';
 import '../../utils/ticket_list_predicates.dart';
+import '../../widgets/active_filter_chip.dart';
+import '../../widgets/filter_sheet_content.dart';
 
 enum TicketViewMode { cards, list }
 
@@ -607,12 +609,12 @@ class TicketsListTabState extends State<TicketsListTab> {
                 runSpacing: 4,
                 children: [
                   if (_selectedEstado != null)
-                    _activeFilterChip(statusLabels[_selectedEstado] ?? humanizarEstado(_selectedEstado), palette, () {
+                    ActiveFilterChip(label: statusLabels[_selectedEstado] ?? humanizarEstado(_selectedEstado), onRemove: () {
                       setState(() => _selectedEstado = null);
                       _saveFilterEstado(null);
                     }),
                   if (_isTeamScope)
-                    _activeFilterChip('Del equipo', palette, () => widget.onModeChanged?.call(TicketListMode.myTickets)),
+                    ActiveFilterChip(label: 'Del equipo', onRemove: () => widget.onModeChanged?.call(TicketListMode.myTickets)),
                 ],
               ),
             ),
@@ -621,16 +623,6 @@ class TicketsListTabState extends State<TicketsListTab> {
       ),
     );
   }
-
-  Widget _activeFilterChip(String label, AppColorPalette palette, VoidCallback onRemove) => InputChip(
-    label: Text(label),
-    deleteIcon: const Icon(Icons.close, size: 15),
-    onDeleted: onRemove,
-    visualDensity: VisualDensity.compact,
-    labelStyle: TextStyle(color: palette.foreground, fontSize: 12),
-    backgroundColor: palette.secondary,
-    side: BorderSide(color: palette.border),
-  );
 
   Future<void> _openFiltersSheet(AppColorPalette palette, List<Ticket> tickets, String? userId) async {
     var draftEstado = _selectedEstado;
@@ -657,15 +649,14 @@ class TicketsListTabState extends State<TicketsListTab> {
 
           final mineCount = TicketListPredicates.countOpen(tickets, scope: TicketListScope.mine, userId: userId);
           final teamCount = TicketListPredicates.countOpen(tickets, scope: TicketListScope.team, userId: userId);
-          return SafeArea(
-            child: SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(20, 8, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
-              child: Column(
+          return FilterSheetContent(
+            title: 'Filtros',
+            onClear: () => Navigator.pop(sheetContext, false),
+            onApply: () => Navigator.pop(sheetContext, true),
+            child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text('Filtros', style: Theme.of(context).textTheme.titleLarge?.copyWith(color: palette.foreground, fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 20),
                   Text('Estado', style: Theme.of(context).textTheme.titleSmall?.copyWith(color: palette.mutedForeground, fontWeight: FontWeight.w600)),
                   const SizedBox(height: 10),
                   Wrap(spacing: 8, runSpacing: 8, children: [
@@ -692,14 +683,8 @@ class TicketsListTabState extends State<TicketsListTab> {
                     _buildFilterChip(label: 'Del equipo · $teamCount', isSelected: draftTeam, onTap: () => updateSheet(() => draftTeam = true), palette: palette),
                   ]),
                   const SizedBox(height: 24),
-                  Row(children: [
-                    Expanded(child: OutlinedButton(onPressed: () => Navigator.pop(sheetContext, false), child: const Text('Limpiar'))),
-                    const SizedBox(width: 12),
-                    Expanded(child: FilledButton(onPressed: () => Navigator.pop(sheetContext, true), child: const Text('Aplicar'))),
-                  ]),
                 ],
               ),
-            ),
           );
         },
       ),
