@@ -32,6 +32,9 @@ class FloatingNavigationBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final palette = Theme.of(context).extension<AppColorPalette>() ??
+        (dark ? AppTheme.darkPalette : AppTheme.lightPalette);
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final duration = Duration(milliseconds: reduceMotion ? 0 : 180);
     final itemCount = items.length;
@@ -50,9 +53,15 @@ class FloatingNavigationBar extends StatelessWidget {
                 child: Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: AppTheme.floatingNavigationSurface,
+                    color: dark
+                        ? AppTheme.floatingNavigationDarkSurface
+                        : AppTheme.floatingNavigationLightSurface,
                     borderRadius: BorderRadius.circular(30),
-                    border: Border.all(color: AppTheme.floatingNavigationBorder),
+                    border: Border.all(
+                      color: dark
+                          ? AppTheme.floatingNavigationDarkBorder
+                          : AppTheme.floatingNavigationLightBorder,
+                    ),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -66,6 +75,12 @@ class FloatingNavigationBar extends StatelessWidget {
                           selected: index == selectedIndex,
                           width: unitWidth * (index == selectedIndex ? 2.2 : 1),
                           duration: duration,
+                          selectedBackground: palette.primary,
+                          selectedForeground: palette.primaryForeground,
+                          inactiveForeground: dark
+                              ? AppTheme.floatingNavigationDarkInactive
+                              : AppTheme.floatingNavigationLightInactive,
+                          badgeColor: palette.destructive,
                           onTap: () => onSelected(index),
                         ),
                       ],
@@ -88,6 +103,10 @@ class _NavigationItemButton extends StatelessWidget {
   final bool selected;
   final double width;
   final Duration duration;
+  final Color selectedBackground;
+  final Color selectedForeground;
+  final Color inactiveForeground;
+  final Color badgeColor;
   final VoidCallback onTap;
 
   const _NavigationItemButton({
@@ -97,14 +116,16 @@ class _NavigationItemButton extends StatelessWidget {
     required this.selected,
     required this.width,
     required this.duration,
+    required this.selectedBackground,
+    required this.selectedForeground,
+    required this.inactiveForeground,
+    required this.badgeColor,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final foreground = selected
-        ? AppTheme.ticketsDarkPalette.primaryForeground
-        : AppTheme.floatingNavigationInactive;
+    final foreground = selected ? selectedForeground : inactiveForeground;
     final novelty = item.badgeCount > 0
         ? '${item.badgeCount > 9 ? '9+' : item.badgeCount} novedades'
         : '';
@@ -119,7 +140,7 @@ class _NavigationItemButton extends StatelessWidget {
           width: width,
           height: 48,
           decoration: BoxDecoration(
-            color: selected ? AppTheme.ticketsDarkPalette.foreground : Colors.transparent,
+            color: selected ? selectedBackground : Colors.transparent,
             borderRadius: BorderRadius.circular(24),
           ),
           child: Material(
@@ -155,7 +176,7 @@ class _NavigationItemButton extends StatelessWidget {
                       child: Container(
                         constraints: const BoxConstraints(minWidth: 8, minHeight: 8),
                         padding: item.badgeCount > 0 ? const EdgeInsets.symmetric(horizontal: 4, vertical: 1) : EdgeInsets.zero,
-                        decoration: const BoxDecoration(color: Color(0xFFD0161B), shape: BoxShape.circle),
+                        decoration: BoxDecoration(color: badgeColor, shape: BoxShape.circle),
                         child: item.badgeCount > 0
                             ? Text(item.badgeCount > 9 ? '9+' : '${item.badgeCount}', style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w700))
                             : null,

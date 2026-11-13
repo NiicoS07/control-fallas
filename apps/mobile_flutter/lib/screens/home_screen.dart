@@ -330,13 +330,10 @@ class _HomeScreenState extends State<HomeScreen> {
       case _HomeDestination.available:
         return TicketsListTab(key: _availableKey, mode: TicketListMode.available, novelties: _novelties);
       case _HomeDestination.tickets:
-        return Theme(
-          data: AppTheme.ticketsDarkTheme,
-          child: TicketsListTab(
-            key: _mineKey,
-            mode: _teamScope ? TicketListMode.teamTickets : TicketListMode.myTickets,
-            novelties: _novelties,
-          ),
+        return TicketsListTab(
+          key: _mineKey,
+          mode: _teamScope ? TicketListMode.teamTickets : TicketListMode.myTickets,
+          novelties: _novelties,
         );
       case _HomeDestination.maintenance:
         return MantencionesProgramadasScreen(
@@ -357,9 +354,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final destinations = _destinationsFor();
     if (_currentIndex >= destinations.length) _currentIndex = destinations.length - 1;
     final current = destinations[_currentIndex];
-    final palette = current == _HomeDestination.tickets
-        ? AppTheme.ticketsDarkPalette
-        : context.palette;
+    final palette = context.palette;
     final textTheme = Theme.of(context).textTheme;
     final title = switch (current) {
       _HomeDestination.available => 'Disponibles',

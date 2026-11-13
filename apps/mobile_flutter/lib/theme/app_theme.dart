@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 @immutable
@@ -150,67 +151,43 @@ class AppColorPalette extends ThemeExtension<AppColorPalette> {
 }
 
 class AppTheme {
-  static const floatingNavigationSurface = Color(0xC7303036);
-  static const floatingNavigationBorder = Color(0x14FFFFFF);
-  static const floatingNavigationInactive = Color(0xFFB4B4BD);
+  static const floatingNavigationDarkSurface = Color(0xC7303036);
+  static const floatingNavigationDarkBorder = Color(0x14FFFFFF);
+  static const floatingNavigationDarkInactive = Color(0xFFB4B4BD);
+  static const floatingNavigationLightSurface = Color(0xEFFFFFFF);
+  static const floatingNavigationLightBorder = Color(0x14000000);
+  static const floatingNavigationLightInactive = Color(0xFF6B7280);
 
-  // Zinc / Slate inspired palette
+  // D1 light palette: mantiene la jerarquía y el acento con superficies claras.
   static const lightPalette = AppColorPalette(
-    background: Color(0xFFFFFFFF),
-    foreground: Color(0xFF09090B), // Zinc 950
+    background: Color(0xFFF4F5F7),
+    foreground: Color(0xFF14161A),
     card: Color(0xFFFFFFFF),
-    cardForeground: Color(0xFF09090B),
+    cardForeground: Color(0xFF14161A),
     popover: Color(0xFFFFFFFF),
-    popoverForeground: Color(0xFF09090B),
-    primary: Color(0xFF18181B), // Zinc 900
-    primaryForeground: Color(0xFFFAFAFA), // Zinc 50
-    secondary: Color(0xFFF4F4F5), // Zinc 100
-    secondaryForeground: Color(0xFF18181B),
-    muted: Color(0xFFF4F4F5), // Zinc 100
-    mutedForeground: Color(0xFF71717A), // Zinc 500
-    accent: Color(0xFFF4F4F5), // Zinc 100
-    accentForeground: Color(0xFF18181B),
-    destructive: Color(0xFFEF4444), // Red 500
-    destructiveForeground: Color(0xFFFAFAFA),
-    border: Color(0xFFE4E4E7), // Zinc 200
-    input: Color(0xFFE4E4E7),
-    ring: Color(0xFF18181B),
-    chart1: Color(0xFFE76E50),
-    chart2: Color(0xFF2A9D8F),
-    chart3: Color(0xFF264653),
-    chart4: Color(0xFFF4A261),
-    chart5: Color(0xFFE9C46A),
+    popoverForeground: Color(0xFF14161A),
+    primary: Color(0xFF14161A),
+    primaryForeground: Color(0xFFFFFFFF),
+    secondary: Color(0xFFE9EAEE),
+    secondaryForeground: Color(0xFF14161A),
+    muted: Color(0xFFE9EAEE),
+    mutedForeground: Color(0xFF6B7280),
+    accent: Color(0xFFE9EAEE),
+    accentForeground: Color(0xFF14161A),
+    destructive: Color(0xFFD0161B),
+    destructiveForeground: Color(0xFFFFFFFF),
+    border: Color(0xFFE8E9ED),
+    input: Color(0xFFE8E9ED),
+    ring: Color(0xFFD0161B),
+    chart1: Color(0xFFD0161B),
+    chart2: Color(0xFF2563A6),
+    chart3: Color(0xFFB7791F),
+    chart4: Color(0xFF16805D),
+    chart5: Color(0xFF6B7280),
   );
 
+  // D1 dark palette: tokens compartidos por todas las pestañas.
   static const darkPalette = AppColorPalette(
-    background: Color(0xFF18181B), // #18181B zinc-900 (igual que web)
-    foreground: Color(0xFFFAFAFA), // #FAFAFA (igual que web)
-    card: Color(0xFF18181B), // #18181B zinc-900 (igual que web)
-    cardForeground: Color(0xFFFAFAFA),
-    popover: Color(0xFF18181B), // #18181B zinc-900 (igual que web)
-    popoverForeground: Color(0xFFFAFAFA),
-    primary: Color(0xFFFAFAFA), // #FAFAFA (igual que web)
-    primaryForeground: Color(0xFF161616), // #161616 (igual que web)
-    secondary: Color(0xFF262626), // #262626 (igual que web)
-    secondaryForeground: Color(0xFFFAFAFA),
-    muted: Color(0xFF262626), // #262626 (igual que web)
-    mutedForeground: Color(0xFFA3A3A3), // #A3A3A3 (igual que web)
-    accent: Color(0xFF262626), // #262626 (igual que web)
-    accentForeground: Color(0xFFFAFAFA),
-    destructive: Color(0xFFC42C3D), // #C42C3D (igual que web)
-    destructiveForeground: Color(0xFFFAFAFA),
-    border: Color(0xFF262626), // #262626 (igual que web)
-    input: Color(0xFF1B1B1F), // #1B1B1F (igual que web)
-    ring: Color(0xFFD4D4D4), // #D4D4D4 (igual que web)
-    chart1: Color(0xFF2662D9), // 220 70% 50% (igual que web)
-    chart2: Color(0xFF2EB886), // 160 60% 45% (igual que web)
-    chart3: Color(0xFFE88C30), // 30 80% 55% (igual que web)
-    chart4: Color(0xFFAD5AC7), // 280 65% 60% (igual que web)
-    chart5: Color(0xFFE84D73), // 340 75% 55% (igual que web)
-  );
-
-  /// Tokens del kit D1, aplicados únicamente a la vista Mis tickets.
-  static const ticketsDarkPalette = AppColorPalette(
     background: Color(0xFF0D0D0F),
     foreground: Color(0xFFF4F4F5),
     card: Color(0xFF18181C),
@@ -231,16 +208,14 @@ class AppTheme {
     input: Color(0xFF222227),
     ring: Color(0xFFD0161B),
     chart1: Color(0xFFD0161B),
-    chart2: Color(0xFFD0161B),
-    chart3: Color(0xFF60A5FA),
-    chart4: Color(0xFFFBBF24),
-    chart5: Color(0xFF34D399),
+    chart2: Color(0xFF60A5FA),
+    chart3: Color(0xFFFBBF24),
+    chart4: Color(0xFF34D399),
+    chart5: Color(0xFF9A9AA4),
   );
 
   static ThemeData get lightTheme => getTheme(false, 48.0);
   static ThemeData get darkTheme => getTheme(true, 48.0);
-  static ThemeData get ticketsDarkTheme =>
-      _getThemeWithPalette(true, 48.0, ticketsDarkPalette);
 
   static ThemeData getLightTheme(double minButtonHeight) => getTheme(false, minButtonHeight);
   static ThemeData getDarkTheme(double minButtonHeight) => getTheme(true, minButtonHeight);
@@ -270,6 +245,7 @@ class AppTheme {
         onBackground: palette.foreground,
         surface: palette.card,
         onSurface: palette.cardForeground,
+        surfaceContainerHighest: palette.secondary,
         outline: palette.border,
       ),
       scaffoldBackgroundColor: palette.background,
@@ -285,6 +261,17 @@ class AppTheme {
       appBarTheme: AppBarTheme(
         backgroundColor: palette.background,
         foregroundColor: palette.foreground,
+        systemOverlayStyle: SystemUiOverlayStyle(
+          statusBarColor: palette.background,
+          statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+          statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+          systemNavigationBarColor: palette.background,
+          systemNavigationBarIconBrightness: isDark
+              ? Brightness.light
+              : Brightness.dark,
+          systemNavigationBarDividerColor: palette.border,
+          systemNavigationBarContrastEnforced: false,
+        ),
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,

@@ -200,27 +200,72 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1250));
   });
 
-  testWidgets('D1 tokens apply to Mis tickets while other tabs keep app theme', (tester) async {
+  testWidgets('el tema elegido se conserva al cambiar entre pestañas en claro y oscuro', (tester) async {
     SharedPreferences.setMockInitialValues({});
-    await tester.pumpWidget(MultiProvider(
-      providers: [
-        ChangeNotifierProvider<TicketsProvider>(create: (_) => _Tickets([
-          _ticket(id: 'd1', tipo: 'FALLA', estado: 'PENDIENTE'),
-        ])),
-        ChangeNotifierProvider<AuthProvider>(create: (_) => _Auth(auth_model.User(
-          id: _userId, email: '', nombre: 'Soporte', apellido: '', rol: 'SOPORTE_TECNICO',
-        ))),
-      ],
-      child: MaterialApp(theme: AppTheme.lightTheme, home: HomeScreen(maintenanceApi: _ProgramadasApi())),
-    ));
-    await tester.pumpAndSettle();
-    expect(tester.widget<Scaffold>(find.byType(Scaffold).first).backgroundColor, AppTheme.lightPalette.background);
-    await tester.tap(find.bySemanticsLabel('Tab 2 de 4, Mis tickets'));
-    await tester.pumpAndSettle();
-    final card = tester.widget<Card>(find.ancestor(of: find.text('Ticket d1'), matching: find.byType(Card)).first);
-    expect(card.color, AppTheme.ticketsDarkPalette.card);
-    expect((card.shape as RoundedRectangleBorder).borderRadius, BorderRadius.circular(24));
-    expect(tester.widget<Scaffold>(find.byType(Scaffold).first).backgroundColor, AppTheme.ticketsDarkPalette.background);
+    for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+      await tester.pumpWidget(MultiProvider(
+        providers: [
+          ChangeNotifierProvider<TicketsProvider>(create: (_) => _Tickets([
+            _ticket(id: 'd1', tipo: 'FALLA', estado: 'PENDIENTE'),
+          ])),
+          ChangeNotifierProvider<AuthProvider>(create: (_) => _Auth(auth_model.User(
+            id: _userId, email: '', nombre: 'Soporte', apellido: '', rol: 'SOPORTE_TECNICO',
+          ))),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          darkTheme: AppTheme.darkTheme,
+          themeMode: mode,
+          home: HomeScreen(maintenanceApi: _ProgramadasApi()),
+        ),
+      ));
+      await tester.pump(const Duration(milliseconds: 250));
+      final palette = mode == ThemeMode.dark ? AppTheme.darkPalette : AppTheme.lightPalette;
+      expect(tester.widget<Scaffold>(find.byType(Scaffold).first).backgroundColor, palette.background);
+      await tester.tap(find.bySemanticsLabel('Tab 2 de 4, Mis tickets'));
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(tester.widget<Scaffold>(find.byType(Scaffold).first).backgroundColor, palette.background);
+      expect(find.bySemanticsLabel(RegExp('Cambiar vista, Mis tickets')), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('Tab 1 de 4, Disponibles'));
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(tester.widget<Scaffold>(find.byType(Scaffold).first).backgroundColor, palette.background);
+      await tester.tap(find.bySemanticsLabel('Tab 3 de 4, Mantenciones'));
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(tester.widget<Scaffold>(find.byType(Scaffold).first).backgroundColor, palette.background);
+      await tester.tap(find.bySemanticsLabel('Tab 4 de 4, Mapa'));
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(tester.takeException(), isNull);
+      expect(tester.widget<Scaffold>(find.byType(Scaffold).first).backgroundColor, palette.background);
+    }
+    expect(AppTheme.lightTheme.appBarTheme.systemOverlayStyle?.statusBarIconBrightness, Brightness.dark);
+    expect(AppTheme.darkTheme.appBarTheme.systemOverlayStyle?.statusBarIconBrightness, Brightness.light);
+  });
+
+  testWidgets('tarjetas D1 usan las superficies del modo claro y oscuro', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+      await tester.pumpWidget(MultiProvider(
+        providers: [
+          ChangeNotifierProvider<TicketsProvider>(create: (_) => _Tickets([
+            _ticket(id: 'd1', tipo: 'FALLA', estado: 'PENDIENTE'),
+          ])),
+          ChangeNotifierProvider<AuthProvider>(create: (_) => _Auth(auth_model.User(
+            id: _userId, email: '', nombre: 'Soporte', apellido: '', rol: 'SOPORTE_TECNICO',
+          ))),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          darkTheme: AppTheme.darkTheme,
+          themeMode: mode,
+          home: const Scaffold(body: TicketsListTab.myTickets()),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      final palette = mode == ThemeMode.dark ? AppTheme.darkPalette : AppTheme.lightPalette;
+      final card = tester.widget<Card>(find.ancestor(of: find.text('Ticket d1'), matching: find.byType(Card)).first);
+      expect(card.color, palette.card);
+      expect((card.shape as RoundedRectangleBorder).borderRadius, BorderRadius.circular(24));
+    }
   });
 
   testWidgets('novelty badges appear on an unseen scope and clear when entered', (tester) async {
