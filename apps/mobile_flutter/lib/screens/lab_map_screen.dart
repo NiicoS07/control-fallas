@@ -600,10 +600,10 @@ class _LabMapScreenState extends State<LabMapScreen> {
   Widget _buildLegend(AppColorPalette palette) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
     child: Wrap(spacing: 16, runSpacing: 8, children: [
-      _buildLegendItem(palette, 'OK', colorEstadoEquipo('OK', palette)),
-      _buildLegendItem(palette, 'Falla reportada', colorEstadoEquipo('FALLA_REPORTADA', palette)),
-      _buildLegendItem(palette, 'Reparación', colorEstadoEquipo('EN_REPARACION', palette)),
-      _buildLegendItem(palette, 'Reparado', colorEstadoEquipo('REPARADO', palette)),
+      _buildLegendItem(palette, 'Activo', colorIndicadorEstadoEquipo('ACTIVO', palette)),
+      _buildLegendItem(palette, 'Falla', colorIndicadorEstadoEquipo('FALLA_REPORTADA', palette)),
+      _buildLegendItem(palette, 'Reparación', colorIndicadorEstadoEquipo('EN_REPARACION', palette)),
+      _buildLegendItem(palette, 'Reparado', colorIndicadorEstadoEquipo('REPARADO', palette)),
     ]),
   );
 

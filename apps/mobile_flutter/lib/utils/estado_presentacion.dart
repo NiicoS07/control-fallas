@@ -134,6 +134,25 @@ Color colorEstadoEquipo(String estado, AppColorPalette palette) {
   }
 }
 
+Color colorIndicadorEstadoEquipo(String estado, AppColorPalette palette) {
+  switch (estado.toUpperCase()) {
+    case 'OK':
+    case 'ACTIVO':
+    case 'DISPONIBLE':
+      return const Color(0xFF22C55E);
+    case 'FALLA_REPORTADA':
+      return const Color(0xFFEF4444);
+    case 'EN_REPARACION':
+      return const Color(0xFFEAB308);
+    case 'REPARADO':
+      return const Color(0xFF14B8A6);
+    case 'INACTIVO':
+      return const Color(0xFF3B82F6);
+    default:
+      return palette.mutedForeground;
+  }
+}
+
 Color fondoEstadoEquipo(String estado, AppColorPalette palette) {
   final lower = estado.toUpperCase();
   final color = switch (lower) {
