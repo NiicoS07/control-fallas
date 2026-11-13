@@ -8,7 +8,7 @@ import { createPortal } from "react-dom";
 import { Settings2, Trash2, RefreshCcw, Package, Hash, Tag, Cpu, Activity, GraduationCap, Edit2, TrendingUp, QrCode, X, Info, Zap, CheckCircle2, AlertCircle } from "lucide-react";
 import { Pagination, usePagination } from "@/app/components/Pagination";
 import { EstadoVacio } from "@/components/ui/EstadoVacio";
-import { SkeletonTable } from "@/components/ui/Skeleton";
+import { Skeleton, SkeletonTable } from "@/components/ui/Skeleton";
 
 /* ---------- rutas ---------- */
 const RUTA_GESTION_CATALOGO = "/admin/equipos/catalogo";
@@ -728,11 +728,19 @@ export default function GestionEquiposPage() {
               className={`${btnSecondary} disabled:opacity-50 disabled:cursor-not-allowed`}
               disabled={loadingList}
             >
-              <RefreshCcw className={`w-4 h-4 ${loadingList ? "animate-spin" : ""}`} />
+              <RefreshCcw className="w-4 h-4" />
               <span className="hidden sm:inline">{loadingList ? "Actualizando..." : "Actualizar"}</span>
             </button>
           </div>
 
+          {loadingList && !initialLoadDone ? (
+            <div aria-busy="true" aria-label="Cargando filtros y equipos" className="space-y-4">
+              <Skeleton className="mb-4 h-10 w-full rounded-lg" />
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {Array.from({ length: 4 }, (_, i) => <Skeleton className="h-10 w-full rounded-lg" key={i} />)}
+              </div>
+            </div>
+          ) : <>
           {/* Búsqueda */}
           <div className="mb-4">
             <input
@@ -807,6 +815,7 @@ export default function GestionEquiposPage() {
               Limpiar filtros
             </button>
           )}
+          </>}
         </div>
 
         {/* Tabla */}

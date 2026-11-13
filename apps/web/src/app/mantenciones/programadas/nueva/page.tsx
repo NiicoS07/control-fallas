@@ -6,6 +6,7 @@ import { useSession } from "next-auth/react";
 import { apiJson } from "@/lib/api/client";
 import { publicarTicketMutado } from "@/lib/realtime/ticket-events";
 import MiniPlano from "@/components/laboratorios/MiniPlano";
+import { SkeletonForm } from "@/components/ui/Skeleton";
 import SwitchSegmentado from "@/components/ui/SwitchSegmentado";
 import { debeSerAlcanceCompleto, derivarUbicacionEquipo, etiquetaCortaEquipo, parsearLayoutMiniPlano, validarAlcanceConEquipos } from "@/lib/miniplano";
 import { debeDeshabilitarAlcanceProgramado } from "@/lib/switch-segmentado";
@@ -156,7 +157,7 @@ export default function NuevaProgramada() {
       setGuardando(false);
     }
   }
-  if (status === "loading" || cargando) return <p className="p-6">Cargando…</p>;
+  if (status === "loading" || cargando) return <main className="mx-auto max-w-3xl space-y-5 p-4" aria-busy="true" aria-label="Cargando…"><SkeletonForm fields={6} /></main>;
   if ((session?.user as { rol?: string } | undefined)?.rol !== "ADMIN")
     return (
       <p className="p-6">

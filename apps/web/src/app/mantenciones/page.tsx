@@ -28,6 +28,7 @@ import {
 import { toast } from "sonner";
 import { apiFetch } from "@/lib/api/client";
 import { Pagination } from "@/app/components/Pagination";
+import { SkeletonList } from "@/components/ui/Skeleton";
 import { useTenantId } from "@/hooks/useRealtimeLabs";
 import { getRealtimeClient, getRealtimeProviderName } from "@/lib/realtime";
 import { queryKeys } from "@/lib/realtime/query-keys";
@@ -520,10 +521,7 @@ export default function PanelMantencionesPage() {
             </div>
 
             {cargando ? (
-              <div className="flex items-center justify-center gap-2 py-10 text-gray-500 dark:text-gray-400">
-                <RefreshCcw className="h-5 w-5 animate-spin" />
-                Cargando...
-              </div>
+              <SkeletonList rows={5} />
             ) : registros.length === 0 ? (
               <p className="py-10 text-center text-sm text-gray-500 dark:text-gray-400">
                 No hay mantenciones que cumplan los filtros.
