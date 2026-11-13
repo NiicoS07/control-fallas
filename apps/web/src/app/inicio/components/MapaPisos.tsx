@@ -405,14 +405,16 @@ export default function MapaPisos() {
 
   if (loading) {
     return (
-      <div className="space-y-4" aria-busy="true" aria-label="Cargando pisos">
-        {[0, 1].map((floor) => (
-          <section key={floor} className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow dark:border-zinc-700 dark:bg-zinc-900">
-            <div className="flex items-center justify-between">
+      <div className="space-y-6" aria-busy="true" aria-label="Cargando pisos">
+        {[5, 6].map((columns, floor) => (
+          <section key={floor} className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-xl shadow p-4 flex flex-col gap-3">
+            <div className="flex items-center justify-between mb-2">
               <div className="h-5 w-28 rounded bg-zinc-200 motion-safe:animate-pulse motion-reduce:animate-none dark:bg-zinc-700" />
-              <div className="h-7 w-24 rounded bg-zinc-100 motion-safe:animate-pulse motion-reduce:animate-none dark:bg-zinc-800" />
+              <div className="h-7 w-24 rounded bg-gray-100 motion-safe:animate-pulse motion-reduce:animate-none dark:bg-zinc-700" />
             </div>
-            <PlanoSkeleton columnas={5} filas={2} tamano="medio" huecos={floor === 0 ? [1, 4, 8] : [0, 5, 9]} />
+            <div className="w-full relative overflow-x-auto overflow-y-hidden">
+              <PlanoSkeleton columnas={columns} filas={2} geometria="mapa-pisos" huecos={floor === 0 ? [1, 4, 8] : [0, 5, 9]} />
+            </div>
           </section>
         ))}
       </div>

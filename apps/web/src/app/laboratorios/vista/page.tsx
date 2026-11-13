@@ -119,12 +119,24 @@ export default function VistaLaboratoriosPage() {
   }, [selectedEquipo]);
 
   if (loading) {
-    return <main className="mx-auto max-w-7xl space-y-5 p-4 sm:p-6" aria-busy="true" aria-label="Cargando laboratorios">
-      {[0, 1].map((floor) => <section key={floor} className="space-y-3 rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900">
-        <div className="h-6 w-36 rounded bg-zinc-200 motion-safe:animate-pulse motion-reduce:animate-none dark:bg-zinc-700" />
-        <PlanoSkeleton columnas={6} filas={3} tamano="medio" huecos={floor === 0 ? [2, 11, 16] : [0, 5, 12]} />
-      </section>)}
-    </main>;
+    return <div className="min-h-screen bg-slate-100" aria-busy="true" aria-label="Cargando laboratorios">
+      <header className="container mx-auto px-4 py-6">
+        <div className="mb-4 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <div className="space-y-2"><div className="h-7 w-72 max-w-full rounded bg-zinc-200 motion-safe:animate-pulse motion-reduce:animate-none" /><div className="h-4 w-80 max-w-full rounded bg-zinc-100 motion-safe:animate-pulse motion-reduce:animate-none" /></div>
+          <div className="h-10 w-44 rounded-lg bg-zinc-200 motion-safe:animate-pulse motion-reduce:animate-none" />
+        </div>
+      </header>
+      <main className="container mx-auto px-4 pb-10"><div className="space-y-6">
+        {[0, 1].map((floor) => <section key={floor} className="space-y-4">
+          <div className="flex items-center justify-between"><div className="h-6 w-32 rounded bg-zinc-200 motion-safe:animate-pulse motion-reduce:animate-none" /><div className="h-7 w-24 rounded bg-zinc-100 motion-safe:animate-pulse motion-reduce:animate-none" /></div>
+          <div className="rounded-xl bg-white p-4 shadow dark:bg-zinc-900">
+            <div className="mb-3 flex items-center justify-between"><div className="h-5 w-36 rounded bg-zinc-200 motion-safe:animate-pulse motion-reduce:animate-none dark:bg-zinc-700" /><div className="h-7 w-16 rounded bg-gray-100 motion-safe:animate-pulse motion-reduce:animate-none dark:bg-zinc-800" /></div>
+            <div className="w-full overflow-x-auto overflow-y-hidden"><PlanoSkeleton columnas={5} filas={2} geometria="mapa-pisos" huecos={floor === 0 ? [2, 8] : [0, 6]} /></div>
+            <div className="mt-3 flex items-center justify-between border-t pt-3"><div className="h-4 w-36 rounded bg-zinc-100 motion-safe:animate-pulse motion-reduce:animate-none dark:bg-zinc-800" /><div className="h-4 w-32 rounded bg-zinc-100 motion-safe:animate-pulse motion-reduce:animate-none dark:bg-zinc-800" /></div>
+          </div>
+        </section>)}
+      </div></main>
+    </div>;
   }
 
   // Agrupar laboratorios por piso

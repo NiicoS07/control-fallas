@@ -84,7 +84,7 @@ export default function TicketPlanoAfectados({
 
       <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(260px,0.6fr)] lg:items-start">
       <div className="min-w-0">
-      {!laboratorio && laboratorioId && !falloCarga && <PlanoSkeleton columnas={6} filas={4} tamano="grande" huecos={[2, 9, 19]} />}
+      {!laboratorio && laboratorioId && !falloCarga && <PlanoSkeleton columnas={5} filas={2} tamano="grande" huecos={[3, 8]} />}
       {laboratorio && hayPlano && idsAfectados.length > 0 && (
         <MiniPlano
           laboratorio={{ ...laboratorio, equipos: equiposMapa }}

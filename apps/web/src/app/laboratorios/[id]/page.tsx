@@ -420,15 +420,26 @@ export default function LaboratorioViewPage() {
   }, [selectedEquipo, selectedTicket]);
 
   if (loading) {
-    return <main className="mx-auto max-w-7xl space-y-5 p-4 sm:p-6" aria-busy="true" aria-label="Cargando laboratorio">
-      <div className="h-8 w-64 max-w-full rounded bg-zinc-200 motion-safe:animate-pulse motion-reduce:animate-none dark:bg-zinc-700" />
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(260px,0.6fr)]">
-        <section className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900"><PlanoSkeleton columnas={7} filas={5} tamano="grande" huecos={[3, 10, 31]} /></section>
-        <section className="space-y-3 rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900" aria-hidden="true">
-          {[0, 1, 2, 3].map((row) => <div key={row} className="h-12 rounded-lg bg-zinc-100 motion-safe:animate-pulse motion-reduce:animate-none dark:bg-zinc-800" />)}
-        </section>
-      </div>
-    </main>;
+    return <div className="min-h-screen bg-slate-100" aria-busy="true" aria-label="Cargando laboratorio">
+      <header className="border-b bg-white shadow-sm"><div className="container mx-auto px-4 py-4"><div className="mb-2 flex items-center gap-4">
+        <div aria-hidden="true" className="h-10 w-10 rounded-lg bg-zinc-100 motion-safe:animate-pulse motion-reduce:animate-none" />
+        <div className="space-y-2"><div className="h-7 w-64 max-w-full rounded bg-zinc-200 motion-safe:animate-pulse motion-reduce:animate-none" /><div className="h-4 w-32 rounded bg-zinc-100 motion-safe:animate-pulse motion-reduce:animate-none" /></div>
+      </div></div></header>
+      <main className="container mx-auto px-4 py-6"><div className="grid grid-cols-1 gap-6 md:grid-cols-1 lg:grid-cols-3">
+        <div className="lg:col-span-2"><div className="rounded-xl bg-white p-4 shadow md:p-6">
+          <div className="mb-4 flex items-center justify-between"><div className="h-6 w-52 rounded bg-zinc-200 motion-safe:animate-pulse motion-reduce:animate-none" /><div className="h-9 w-40 rounded-lg bg-zinc-100 motion-safe:animate-pulse motion-reduce:animate-none" /></div>
+          <div className="mb-4 w-full overflow-x-auto overflow-y-hidden md:overflow-x-visible"><PlanoSkeleton columnas={5} filas={2} geometria="laboratorio" huecos={[3, 8]} /></div>
+          <div className="flex items-center justify-between border-t pt-4"><div className="h-4 w-40 rounded bg-zinc-100 motion-safe:animate-pulse motion-reduce:animate-none" /><div className="h-4 w-48 rounded bg-zinc-100 motion-safe:animate-pulse motion-reduce:animate-none" /></div>
+        </div></div>
+        <div className="lg:col-span-1"><div className="rounded-xl bg-white p-4 shadow md:p-6">
+          <div className="mb-4 flex items-center justify-between"><div className="h-6 w-44 rounded bg-zinc-200 motion-safe:animate-pulse motion-reduce:animate-none" /><div className="h-5 w-7 rounded-full bg-zinc-100 motion-safe:animate-pulse motion-reduce:animate-none" /></div>
+          <div className="space-y-3" aria-hidden="true">{[0, 1, 2].map((row) => <div key={row} className="space-y-2 rounded-lg border border-zinc-200 p-3 dark:border-zinc-700">
+            <div className="flex items-center justify-between"><div className="h-4 w-2/3 rounded bg-zinc-200 motion-safe:animate-pulse motion-reduce:animate-none dark:bg-zinc-700" /><div className="h-4 w-4 rounded-full bg-zinc-100 motion-safe:animate-pulse motion-reduce:animate-none dark:bg-zinc-800" /></div>
+            <div className="h-3 w-full rounded bg-zinc-100 motion-safe:animate-pulse motion-reduce:animate-none dark:bg-zinc-800" /><div className="h-3 w-4/5 rounded bg-zinc-100 motion-safe:animate-pulse motion-reduce:animate-none dark:bg-zinc-800" />
+          </div>)}</div>
+        </div></div>
+      </div></main>
+    </div>;
   }
 
   if (!laboratorio) {
