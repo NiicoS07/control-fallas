@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../services/api_service.dart';
 import '../../services/realtime_service.dart';
 import '../../models/laboratorio_model.dart';
+import '../../models/equipment_model.dart';
 import '../../models/ticket_model.dart';
 import '../../providers/tickets_provider.dart';
 import '../../theme/app_theme.dart';
@@ -292,12 +293,21 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
         children: [
           ListView.builder(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(16),
-            itemCount: _pisos.length,
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 132),
+            itemCount: _pisos.length + 1,
             itemBuilder: (context, index) {
+              if (index == 0) {
+                return Padding(
+                  padding: const EdgeInsets.only(left: 4, right: 4, bottom: 16),
+                  child: Text(
+                    'Selecciona un laboratorio o casilla para ver su información.',
+                    style: textTheme.bodyMedium?.copyWith(color: palette.mutedForeground),
+                  ),
+                );
+              }
               return FadeInWidget(
-                delay: Duration(milliseconds: index * 30),
-                child: _buildPisoSection(_pisos[index], palette, cachedTickets),
+                delay: Duration(milliseconds: (index - 1) * 30),
+                child: _buildPisoSection(_pisos[index - 1], palette, cachedTickets),
               );
             },
           ),
@@ -331,81 +341,107 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
         .whereType<int>()
         .toSet()
         .toList();
-    final label = piso.tipo == 'LABORATORIO' ? 'laboratorio' : 'aula';
+    final label = piso.tipo == 'LABORATORIO' ? 'Laboratorio' : 'Aula';
     final plural = piso.tipo == 'LABORATORIO' ? 'laboratorios' : 'aulas';
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 22),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
-            child: Row(
-              children: [
-                Text(
-                  piso.nombre,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    color: palette.foreground,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    '${labIds.length} ${labIds.length == 1 ? label : plural} disponibles',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: palette.mutedForeground,
-                    ),
-                  ),
-                ),
-              ],
+    return Card(
+      color: palette.card,
+      elevation: 0,
+      margin: const EdgeInsets.only(bottom: 16),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(
+              child: Text(
+                piso.nombre.toLowerCase().contains('laboratorio') || piso.nombre.toLowerCase().contains('aula')
+                    ? piso.nombre
+                    : '${piso.nombre} - ${piso.tipo == 'LABORATORIO' ? 'Laboratorio' : 'Aula'}',
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(color: palette.foreground, fontWeight: FontWeight.w600)),
             ),
-          ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(color: palette.secondary, borderRadius: BorderRadius.circular(20)),
+              child: Text('${labIds.length} ${labIds.length == 1 ? 'laboratorio' : plural}',
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(color: palette.mutedForeground, fontWeight: FontWeight.w600)),
+            ),
+          ]),
+          const SizedBox(height: 16),
           if (labIds.isEmpty)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+              padding: const EdgeInsets.symmetric(vertical: 10),
               child: Text('Sin $plural registrados', style: TextStyle(color: palette.mutedForeground)),
             )
           else
-            _buildLayoutGrid(piso, labIds.toSet(), label, palette, tickets),
-        ],
+            _buildLayoutGrid(piso, label, palette, tickets),
+        ]),
       ),
     );
   }
 
   Widget _buildLayoutGrid(
     Piso piso,
-    Set<int> assignedIds,
     String label,
     AppColorPalette palette,
     List<Ticket> tickets,
   ) {
-    final rows = piso.layoutJson
-        .map((row) => row.where((cell) {
-          final id = _getAssignedId(piso, cell);
-          return id != null && assignedIds.contains(id);
-        }).toList())
-        .where((row) => row.isNotEmpty);
-    return Column(
-      children: [
-        for (final row in rows)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Row(
-              children: [
-                for (final cell in row)
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: _buildLabCell(piso, cell, label, palette, tickets),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-      ],
-    );
+    final cells = <String, Casilla>{};
+    var columns = 0;
+    var rows = 0;
+    for (var y = 0; y < piso.layoutJson.length; y++) {
+      final row = piso.layoutJson[y];
+      rows = rows > y + 1 ? rows : y + 1;
+      columns = columns > row.length ? columns : row.length;
+      for (var x = 0; x < row.length; x++) {
+        final cell = row[x];
+        final cellX = cell.x ?? x;
+        final cellY = cell.y ?? y;
+        cells['$cellX,$cellY'] = cell;
+        columns = columns > cellX + 1 ? columns : cellX + 1;
+        rows = rows > cellY + 1 ? rows : cellY + 1;
+      }
+    }
+    if (columns == 0 || rows == 0) return const SizedBox.shrink();
+    return LayoutBuilder(builder: (context, constraints) {
+      final spacing = 8.0;
+      final cellSize = ((constraints.maxWidth - spacing * (columns - 1)) / columns).clamp(20.0, 78.0);
+      return GridView.builder(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        itemCount: rows * columns,
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: columns,
+          crossAxisSpacing: spacing,
+          mainAxisSpacing: spacing,
+          childAspectRatio: 1,
+        ),
+        itemBuilder: (context, index) {
+          final x = index % columns;
+          final y = index ~/ columns;
+          final cell = cells['$x,$y'];
+          final id = cell == null ? null : _getAssignedId(piso, cell);
+          if (cell?.bloqueado == true) {
+            return DecoratedBox(
+              decoration: BoxDecoration(color: palette.secondary, borderRadius: BorderRadius.circular(10)),
+              child: Center(
+                child: Text(cell!.label ?? 'Bloqueado', textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(color: palette.mutedForeground)),
+              ),
+            );
+          }
+          if (cell == null || id == null) {
+            return DecoratedBox(
+              decoration: BoxDecoration(
+                color: palette.secondary.withValues(alpha: Theme.of(context).brightness == Brightness.dark ? .12 : .18),
+                borderRadius: BorderRadius.circular(18),
+              ),
+            );
+          }
+          return _buildLabCell(piso, cell, label, palette, tickets, cellSize);
+        },
+      );
+    });
   }
 
   Widget _buildLabCell(
@@ -414,6 +450,7 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
     String label,
     AppColorPalette palette,
     List<Ticket> tickets,
+    double size,
   ) {
     final id = _getAssignedId(piso, cell)!;
     final name = _getDisplayName(piso, cell);
@@ -424,10 +461,11 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
         break;
       }
     }
-    final technicalStates = lab?.layoutJson.expand((row) => row)
-        .map((slot) => slot.equipo?.estadoTecnico)
-        .whereType<String>()
-        .toList() ?? const <String>[];
+    final equipment = lab?.equipos.isNotEmpty == true
+        ? lab!.equipos
+        : lab?.layoutJson.expand((row) => row).map((slot) => slot.equipo).whereType<Equipment>().toList() ?? const <Equipment>[];
+    final technicalStates = equipment.map((item) => item.estadoTecnico).toList();
+    final operationalStates = equipment.map((item) => item.estadoOperativo).toList();
     final isFailure = tickets.any((ticket) =>
         !ticket.mantencionProgramada &&
         ticket.tipo == 'FALLA' &&
@@ -437,25 +475,35 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
         !ticket.mantencionProgramada &&
         !estadosTicketTerminales.contains(ticket.estado) &&
         (piso.tipo == 'AULA' ? ticket.aulaId == id : ticket.laboratorioId == id)).length;
-    final hasRepair = technicalStates.contains('EN_REPARACION');
-    final isRepaired = technicalStates.contains('REPARADO');
-    final stateColor = isFailure
-        ? palette.destructive
-        : hasRepair
-            ? const Color(0xFFF59E0B)
-            : isRepaired
-                ? const Color(0xFF22C55E)
-                : const Color(0xFF22C55E);
+    final hasFailureState = technicalStates.contains('FALLA_REPORTADA');
+    final isFailureState = isFailure || hasFailureState;
+    final status = isFailureState
+        ? 'FALLA_REPORTADA'
+        : technicalStates.contains('EN_REPARACION')
+            ? 'EN_REPARACION'
+            : technicalStates.contains('REPARADO')
+                ? 'REPARADO'
+                : operationalStates.contains('DADO_BAJA')
+                    ? 'DADO_BAJA'
+                    : operationalStates.contains('INACTIVO')
+                        ? 'INACTIVO'
+                        : 'ACTIVO';
+    final stateColor = colorEstadoEquipo(status, palette);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final fill = isFailure
+    final fill = isFailureState
         ? palette.destructive.withValues(alpha: .12)
-        : isDark
-            ? palette.card
-            : const Color(0xFFF0FDF4);
+        : status == 'EN_REPARACION'
+            ? const Color(0xFFF59E0B).withValues(alpha: .14)
+            : status == 'REPARADO'
+                ? const Color(0xFF16805D).withValues(alpha: .14)
+                : status == 'INACTIVO' || status == 'DADO_BAJA'
+                    ? palette.secondary
+                    : (isDark ? const Color(0xFF14251C) : const Color(0xFFF0FDF4));
     final shortName = name.isEmpty ? '$label $id' : name;
+    final number = RegExp(r'\d+').firstMatch(shortName)?.group(0);
     return Semantics(
       button: true,
-      label: '$shortName${isFailure ? ', con falla activa' : ', operativo'}${openTicketCount > 0 ? ', $openTicketCount tickets abiertos' : ''}',
+      label: '$shortName${isFailureState ? ', con falla activa' : ', ${humanizarEstado(status)}'}, ${equipment.length} equipos${openTicketCount > 0 ? ', $openTicketCount tickets abiertos' : ''}',
       child: Material(
         color: fill,
         borderRadius: BorderRadius.circular(22),
@@ -463,7 +511,7 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
           onTap: () => _navigateToLab(id, piso.tipo),
           borderRadius: BorderRadius.circular(22),
           child: Container(
-            height: 62,
+            height: size,
             alignment: Alignment.center,
             padding: const EdgeInsets.symmetric(horizontal: 6),
             decoration: BoxDecoration(
@@ -472,15 +520,14 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
             ),
             child: Stack(
               children: [
-                Center(child: Text(
-                  shortName,
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: isFailure ? palette.destructive : palette.foreground,
-                    fontWeight: FontWeight.w600,
-                  ),
+                Center(child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(fontSize: 10, color: stateColor)),
+                    Text(number ?? shortName, maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(fontSize: 12, color: stateColor, fontWeight: FontWeight.w700)),
+                  ],
                 )),
                 if (openTicketCount > 0)
                   Positioned(

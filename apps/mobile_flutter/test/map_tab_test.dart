@@ -40,7 +40,14 @@ class _MapApi extends ApiService {
             ],
           ],
         },
-        {'id': 402, 'nombre': 'Laboratorio 402', 'layoutJson': []},
+        {
+          'id': 402,
+          'nombre': 'Laboratorio 402',
+          'layoutJson': [],
+          'equipos': [
+            {'id': 4, 'estadoOperativo': 'ACTIVO', 'estadoTecnico': 'OK'},
+          ],
+        },
       ],
     },
   ];
@@ -76,12 +83,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(find.text('Piso 4'), findsOneWidget);
-    expect(find.text('2 laboratorios disponibles'), findsOneWidget);
-    expect(find.text('Laboratorio 401'), findsOneWidget);
-    expect(find.text('Laboratorio 402'), findsOneWidget);
-    expect(find.text('Laboratorio 401'), findsOneWidget);
-    expect(find.text('Laboratorio 402'), findsOneWidget);
+    expect(find.text('Piso 4 - Laboratorio'), findsOneWidget);
+    expect(find.text('2 laboratorios'), findsOneWidget);
+    expect(find.text('Selecciona un laboratorio o casilla para ver su información.'), findsOneWidget);
+    expect(find.text('Laboratorio'), findsNWidgets(2));
+    expect(find.text('401'), findsOneWidget);
+    expect(find.text('402'), findsOneWidget);
     expect(find.text('1'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Laboratorio 402.*1 equipos')), findsOneWidget);
   });
 }
