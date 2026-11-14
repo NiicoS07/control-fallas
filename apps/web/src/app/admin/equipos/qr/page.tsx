@@ -450,21 +450,52 @@ export default function QREquiposPage() {
         </div>
       </div>
 
-      <section className="rounded-xl border bg-white p-4 shadow-sm" aria-label="Opciones de impresión">
+      <section
+        className="rounded-xl border bg-white p-4 shadow-sm"
+        aria-label="Opciones de impresión"
+      >
         <h2 className="font-semibold text-gray-900">Opciones de impresión</h2>
         <div className="mt-3 flex flex-wrap items-center gap-4 text-sm">
-          <label className="flex items-center gap-2">Tamaño
-            <select value={tamanoQr} onChange={(event) => setTamanoQr(event.target.value as typeof tamanoQr)} className="rounded border px-2 py-1">
-              <option value="grande">Grande · 2 × 3</option><option value="mediana">Mediana · 3 × 4</option><option value="pequena">Pequeña · 4 × 5</option>
+          <label className="flex items-center gap-2">
+            Tamaño
+            <select
+              value={tamanoQr}
+              onChange={(event) => setTamanoQr(event.target.value as typeof tamanoQr)}
+              className="rounded border px-2 py-1"
+            >
+              <option value="grande">Grande · 2 × 3</option>
+              <option value="mediana">Mediana · 3 × 4</option>
+              <option value="pequena">Pequeña · 4 × 5</option>
             </select>
           </label>
-          <label className="flex items-center gap-2">Orden
-            <select value={ordenQr} onChange={(event) => setOrdenQr(event.target.value as typeof ordenQr)} className="rounded border px-2 py-1">
-              <option value="ubicacion">Fila y puesto</option><option value="codigo">Código</option><option value="tipo">Tipo</option>
+          <label className="flex items-center gap-2">
+            Orden
+            <select
+              value={ordenQr}
+              onChange={(event) => setOrdenQr(event.target.value as typeof ordenQr)}
+              className="rounded border px-2 py-1"
+            >
+              <option value="ubicacion">Fila y puesto</option>
+              <option value="codigo">Código</option>
+              <option value="tipo">Tipo</option>
             </select>
           </label>
-          <label className="flex items-center gap-2"><input type="checkbox" checked={agruparQr} onChange={(event) => setAgruparQr(event.target.checked)} />Agrupar por laboratorio</label>
-          <label className="flex items-center gap-2"><input type="checkbox" checked={logoQr} onChange={(event) => setLogoQr(event.target.checked)} />Incluir logo</label>
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={agruparQr}
+              onChange={(event) => setAgruparQr(event.target.checked)}
+            />
+            Agrupar por laboratorio
+          </label>
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={logoQr}
+              onChange={(event) => setLogoQr(event.target.checked)}
+            />
+            Incluir logo
+          </label>
         </div>
       </section>
 

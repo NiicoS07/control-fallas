@@ -674,8 +674,15 @@ export default function LaboratorioViewPage() {
                       {generatingQr ? "Generando..." : `Generar QR (${equiposSinQr.length})`}
                     </button>
                   )}
-                  <select aria-label="Tamaño de etiqueta QR" value={qrTamano} onChange={(event) => setQrTamano(event.target.value as typeof qrTamano)} className="rounded border px-2 text-sm">
-                    <option value="grande">Grande</option><option value="mediana">Mediana</option><option value="pequena">Pequeña</option>
+                  <select
+                    aria-label="Tamaño de etiqueta QR"
+                    value={qrTamano}
+                    onChange={(event) => setQrTamano(event.target.value as typeof qrTamano)}
+                    className="rounded border px-2 text-sm"
+                  >
+                    <option value="grande">Grande</option>
+                    <option value="mediana">Mediana</option>
+                    <option value="pequena">Pequeña</option>
                   </select>
                   <button
                     onClick={descargarQrPdf}
