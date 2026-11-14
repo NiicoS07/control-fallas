@@ -6,6 +6,9 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Monitor, Search, RefreshCcw, ExternalLink, Activity, Clock, AlertCircle } from "lucide-react";
 import { Pagination, usePagination } from "@/app/components/Pagination";
+import FiltroUbicacionEquipos from "@/components/equipos/FiltroUbicacionEquipos";
+import { usePisosUbicacion } from "@/hooks/usePisosUbicacion";
+import { SIN_FILTRO_UBICACION, coincideUbicacion, type FiltroUbicacion } from "@/lib/equipos/ubicacion";
 import { formatearFechaHoraOGuion } from "@/lib/fechas";
 import { SkeletonTable } from "@/components/ui/Skeleton";
 
@@ -49,6 +52,8 @@ export default function BuscadorEquiposPage() {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [estadoFilter, setEstadoFilter] = useState<string>("TODOS");
+  const [ubicacion, setUbicacion] = useState<FiltroUbicacion>(SIN_FILTRO_UBICACION);
+  const pisos = usePisosUbicacion();
 
   useEffect(() => {
     fetchEquipos();
@@ -84,7 +89,9 @@ export default function BuscadorEquiposPage() {
 
     const matchEstado = estadoFilter === "TODOS" || equipo.estadoTecnico === estadoFilter || equipo.estadoOperativo === estadoFilter;
 
-    return matchSearch && matchEstado;
+    const matchUbicacion = coincideUbicacion(equipo, ubicacion, pisos);
+
+    return matchSearch && matchEstado && matchUbicacion;
   });
 
   // Paginación usando el hook personalizado - DEBE estar antes de los returns condicionales
@@ -101,7 +108,7 @@ export default function BuscadorEquiposPage() {
   // Resetear a página 0 cuando cambien los filtros
   useEffect(() => {
     resetPage();
-  }, [searchTerm, estadoFilter, resetPage]);
+  }, [searchTerm, estadoFilter, ubicacion, resetPage]);
 
   const formatFecha = formatearFechaHoraOGuion;
 
@@ -166,6 +173,9 @@ export default function BuscadorEquiposPage() {
                 </optgroup>
               </select>
             </div>
+
+            {/* Ubicación: piso y sala */}
+            <FiltroUbicacionEquipos pisos={pisos} valor={ubicacion} onChange={setUbicacion} />
 
             {/* Refresh Button */}
             <button

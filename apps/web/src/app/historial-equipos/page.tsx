@@ -6,6 +6,9 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Monitor, Search, RefreshCcw, ExternalLink, Activity, Clock, AlertCircle } from "lucide-react";
 import { Pagination, usePagination } from "@/app/components/Pagination";
+import FiltroUbicacionEquipos from "@/components/equipos/FiltroUbicacionEquipos";
+import { usePisosUbicacion } from "@/hooks/usePisosUbicacion";
+import { SIN_FILTRO_UBICACION, coincideUbicacion, type FiltroUbicacion } from "@/lib/equipos/ubicacion";
 import { formatearFechaHoraOGuion } from "@/lib/fechas";
 import { EstadoError } from "@/components/ui/EstadoError";
 import { EstadoVacio } from "@/components/ui/EstadoVacio";
@@ -57,6 +60,8 @@ export default function HistorialEquiposPublicPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [estadoFilter, setEstadoFilter] = useState<string>("TODOS");
+  const [ubicacion, setUbicacion] = useState<FiltroUbicacion>(SIN_FILTRO_UBICACION);
+  const pisos = usePisosUbicacion();
 
   useEffect(() => {
     fetchEquipos();
@@ -93,7 +98,9 @@ export default function HistorialEquiposPublicPage() {
 
     const matchEstado = estadoFilter === "TODOS" || equipo.estadoTecnico === estadoFilter || equipo.estadoOperativo === estadoFilter;
 
-    return matchSearch && matchEstado;
+    const matchUbicacion = coincideUbicacion(equipo, ubicacion, pisos);
+
+    return matchSearch && matchEstado && matchUbicacion;
   });
 
   const {
@@ -108,7 +115,7 @@ export default function HistorialEquiposPublicPage() {
 
   useEffect(() => {
     resetPage();
-  }, [searchTerm, estadoFilter, resetPage]);
+  }, [searchTerm, estadoFilter, ubicacion, resetPage]);
 
   const formatFecha = formatearFechaHoraOGuion;
 
@@ -172,6 +179,9 @@ export default function HistorialEquiposPublicPage() {
               </select>
             </div>
 
+            {/* Ubicación: piso y sala */}
+            <FiltroUbicacionEquipos pisos={pisos} valor={ubicacion} onChange={setUbicacion} />
+
             <button
               onClick={fetchEquipos}
               disabled={loading}
@@ -209,6 +219,7 @@ export default function HistorialEquiposPublicPage() {
               <Boton variant="outline" size="sm" onClick={() => {
                 setSearchTerm("");
                 setEstadoFilter("TODOS");
+                setUbicacion(SIN_FILTRO_UBICACION);
               }}>
                 Limpiar filtros
               </Boton>
