@@ -334,7 +334,7 @@ export default function PanelMantencionesPage() {
             </p>
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <select
             aria-label="Formato de exportación"
             value={formatoExport}
@@ -369,7 +369,7 @@ export default function PanelMantencionesPage() {
             href="/mantenciones/nueva"
             className={[
               "inline-flex h-10 items-center justify-center gap-2 rounded-xl",
-              "bg-[var(--theme-button-primary-bg)] px-4 text-sm font-medium",
+              "whitespace-nowrap bg-[var(--theme-button-primary-bg)] px-4 text-sm font-medium",
               "text-[var(--theme-button-primary-text)] transition",
               "hover:bg-[var(--theme-button-primary-hover-bg)]",
             ].join(" ")}

@@ -434,14 +434,63 @@ export default function EstadisticasPage() {
     }
   };
 
+  // El encabezado (con el switch) es el mismo en carga, error y contenido:
+  // así el switch no se desmonta al cambiar de tipo y su píldora se anima.
+  const encabezado = (
+    <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <div>
+        <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">
+          Estadísticas del Sistema
+        </h1>
+        <p className="text-gray-600 dark:text-gray-400">
+          Vista general del estado de tickets y equipos
+        </p>
+      </div>
+
+      <SwitchSegmentado
+        etiqueta="Tipo de estadísticas"
+        valor={vista}
+        onChange={cambiarVista}
+        opciones={[
+          { valor: "fallas", etiqueta: "Fallas" },
+          { valor: "solicitudes", etiqueta: "Solicitudes" },
+          ...(puedeVerMantenciones
+            ? [{ valor: "mantenciones" as const, etiqueta: "Mantenciones" }]
+            : []),
+        ]}
+      />
+
+      {/* Un solo control de exportación: el formato se elige en el modal (RF047) */}
+      {vista !== "mantenciones" && (
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => setExportModal({ open: true })}
+            disabled={exporting}
+            className={[
+              "inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2.5",
+              "text-sm font-semibold text-gray-800 transition hover:bg-gray-50 focus:outline-none",
+              "focus:ring-2 focus:ring-[var(--brand-primary)]/30 disabled:cursor-not-allowed",
+              "disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-800 dark:text-gray-100",
+              "dark:hover:bg-zinc-700",
+            ].join(" ")}
+          >
+            {exporting ? (
+              <Loader2 className="h-5 w-5 animate-spin" />
+            ) : (
+              <Download className="h-5 w-5" />
+            )}
+            Exportar
+          </button>
+        </div>
+      )}
+    </div>
+  );
+
   if (loading) {
     return (
-      <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6" aria-busy="true">
-        <div className="space-y-2">
-          <div className="h-8 w-72 animate-pulse motion-reduce:animate-none rounded bg-slate-200 dark:bg-zinc-700" />
-          <div className="h-4 w-96 max-w-full animate-pulse motion-reduce:animate-none rounded bg-slate-200 dark:bg-zinc-700" />
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="max-w-7xl mx-auto p-6" aria-busy="true">
+        {encabezado}
+        <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {Array.from({ length: 4 }, (_, index) => (
             <SkeletonCard className="h-28" key={index} />
           ))}
@@ -456,7 +505,8 @@ export default function EstadisticasPage() {
 
   if (error || !stats) {
     return (
-      <div className="mx-auto max-w-4xl p-6">
+      <div className="max-w-7xl mx-auto p-6">
+        {encabezado}
         <EstadoError
           mensaje={error || "Error al cargar estadísticas"}
           onReintentar={() => window.location.reload()}
@@ -467,54 +517,7 @@ export default function EstadisticasPage() {
 
   return (
     <div className="max-w-7xl mx-auto p-6">
-      {/* Header + control de exportación */}
-      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">
-            Estadísticas del Sistema
-          </h1>
-          <p className="text-gray-600 dark:text-gray-400">
-            Vista general del estado de tickets y equipos
-          </p>
-        </div>
-
-        <SwitchSegmentado
-          etiqueta="Tipo de estadísticas"
-          valor={vista}
-          onChange={cambiarVista}
-          opciones={[
-            { valor: "fallas", etiqueta: "Fallas" },
-            { valor: "solicitudes", etiqueta: "Solicitudes" },
-            ...(puedeVerMantenciones
-              ? [{ valor: "mantenciones" as const, etiqueta: "Mantenciones" }]
-              : []),
-          ]}
-        />
-
-        {/* Un solo control de exportación: el formato se elige en el modal (RF047) */}
-        {vista !== "mantenciones" && (
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => setExportModal({ open: true })}
-              disabled={exporting}
-              className={[
-                "inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2.5",
-                "text-sm font-semibold text-gray-800 transition hover:bg-gray-50 focus:outline-none",
-                "focus:ring-2 focus:ring-[var(--brand-primary)]/30 disabled:cursor-not-allowed",
-                "disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-800 dark:text-gray-100",
-                "dark:hover:bg-zinc-700",
-              ].join(" ")}
-            >
-              {exporting ? (
-                <Loader2 className="h-5 w-5 animate-spin" />
-              ) : (
-                <Download className="h-5 w-5" />
-              )}
-              Exportar
-            </button>
-          </div>
-        )}
-      </div>
+      {encabezado}
 
       {/* Modal de filtros para exportar */}
       <Modal
