@@ -36,4 +36,30 @@ void main() {
     expect(provider.realtimeAddedTickets.map((ticket) => ticket.id), ['3']);
     provider.dispose();
   });
+  test('aplica cambios de items aunque la versión y estado del ticket no cambien', () async {
+    final api = _Api();
+    Map<String, dynamic> row(String estado, int version) => {
+      ..._ticket('1'),
+      'estado': 'EN_REVISION',
+      'version': 3,
+      'itemsEquipo': [
+        {'id': 11, 'equipoId': 7, 'estado': estado, 'version': version},
+        {'id': 12, 'equipoId': 8, 'estado': 'EN_REVISION', 'version': 1},
+      ],
+    };
+    api.rows = [row('PENDIENTE', 1)];
+    final provider = TicketsProvider(apiService: api);
+    addTearDown(provider.dispose);
+    await provider.loadTickets(forceRefresh: true);
+    var updates = 0;
+    provider.addListener(() => updates++);
+    api.rows = [row('EN_REVISION', 2)];
+    await provider.loadTickets(forceRefresh: true, silent: true);
+    expect(provider.tickets.single.itemsEquipo.first.estado, 'EN_REVISION');
+    api.rows = [row('REPARADO', 3)];
+    await provider.loadTickets(forceRefresh: true, silent: true);
+    expect(provider.tickets.single.itemsEquipo.first.estado, 'REPARADO');
+    expect(updates, 2);
+  });
+
 }

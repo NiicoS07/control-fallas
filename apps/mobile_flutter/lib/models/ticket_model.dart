@@ -30,7 +30,7 @@ class Ticket {
       esSolicitud && mantencionesDerivadas.isNotEmpty;
   bool participa(String? usuarioId) =>
       usuarioId != null && asignaciones.any((a) => a.usuarioId == usuarioId);
-  bool get abierta => estado != 'CERRADO' && estado != 'CANCELADO';
+  bool get abierta => esTicketAbierto(estado);
 
   /// Solo en SOLICITUD: se pidió para el laboratorio o aula completo, no
   /// equipos sueltos.
@@ -285,6 +285,8 @@ class EquipmentInfo {
   final int id;
   final String? codigoQR;
   final String estado;
+  final String estadoTecnico;
+  final String estadoOperativo;
   final String? tipo;
   final String? marca;
   final String? modelo;
@@ -294,6 +296,8 @@ class EquipmentInfo {
     required this.id,
     this.codigoQR,
     required this.estado,
+    this.estadoTecnico = 'OK',
+    this.estadoOperativo = 'ACTIVO',
     this.tipo,
     this.marca,
     this.modelo,
@@ -304,7 +308,9 @@ class EquipmentInfo {
     return EquipmentInfo(
       id: json['id'],
       codigoQR: json['codigoQR'],
-      estado: json['estado'] ?? 'ACTIVO',
+      estado: json['estadoOperativo'] ?? json['estado'] ?? 'ACTIVO',
+      estadoTecnico: json['estadoTecnico'] ?? 'OK',
+      estadoOperativo: json['estadoOperativo'] ?? json['estado'] ?? 'ACTIVO',
       tipo: json['tipo'] != null
           ? (json['tipo'] is Map ? json['tipo']['nombre'] : json['tipo'])
           : null,

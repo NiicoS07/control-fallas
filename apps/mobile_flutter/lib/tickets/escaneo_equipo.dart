@@ -7,6 +7,8 @@
 /// códigos crudos del servidor (400/404/409) ni nombres de campo.
 library;
 
+import 'estados.dart';
+
 /// Normaliza un código escrito a mano: sin espacios alrededor y en
 /// mayúsculas, como lo genera el servidor (`generarCodigoQR` termina en
 /// `.toUpperCase()`). También colapsa los espacios internos, que es lo que
@@ -81,9 +83,39 @@ String mensajeNoAdmiteIniciarReparacion({
   if (estadoItem == 'REPARADO' || estadoItem == 'CERRADO') {
     return 'Este equipo ya quedó reparado: no hay reparación que iniciar.';
   }
-  if (estadoTicket == 'CERRADO' || estadoTicket == 'CANCELADO') {
+  if (estadoTicket != null && esTicketCerrado(estadoTicket)) {
     return 'El ticket ya está cerrado: no se puede iniciar una reparación.';
   }
   return 'Este equipo ya no admite iniciar reparación. Recarga el ticket '
       'para ver cómo quedó.';
 }
+
+/// Los items usan estados de ticket, el equipo usa estados técnicos.
+/// Coincide con PATCH /tickets/items/:id; cerrar normaliza Reparado a OK.
+enum AccionReparacion { iniciar, resolver }
+
+AccionReparacion? accionReparacionDisponible({
+  required String estadoItem,
+  required String estadoTicket,
+  required bool esPropietario,
+  bool esSolicitud = false,
+}) {
+  if (!esPropietario || esSolicitud || esTicketCerrado(estadoTicket)) {
+    return null;
+  }
+  if (estadoItem == 'PENDIENTE' &&
+      (estadoTicket == 'PENDIENTE' || estadoTicket == 'EN_REVISION')) {
+    return AccionReparacion.iniciar;
+  }
+  if (estadoItem == 'EN_REVISION' && estadoTicket == 'EN_REVISION') {
+    return AccionReparacion.resolver;
+  }
+  return null;
+}
+
+String estadoTecnicoDelItem(String estadoItem) => switch (estadoItem) {
+  'PENDIENTE' => 'FALLA_REPORTADA',
+  'EN_REVISION' => 'EN_REPARACION',
+  'REPARADO' => 'REPARADO',
+  _ => 'OK',
+};

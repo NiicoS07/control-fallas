@@ -1270,7 +1270,7 @@ class ApiService {
       final response = await http.patch(
         Uri.parse(url),
         headers: {...await _getHeaders(), 'Idempotency-Key': _idempotencyKey()},
-        body: jsonEncode({'estado': newStatus}),
+        body: jsonEncode({'estadoTecnico': newStatus}),
       );
 
       if (response.statusCode == 200) {

@@ -166,7 +166,7 @@ void main() {
   testWidgets('closed section follows the empty-open state and expands/collapses', (tester) async {
     await _pumpTab(tester, [
       _ticket(id: '1', tipo: 'FALLA', estado: 'CERRADO'),
-      _ticket(id: '2', tipo: 'FALLA', estado: 'REPARADO'),
+      _ticket(id: '2', tipo: 'FALLA', estado: 'CANCELADO'),
     ]);
     expect(find.text('No hay fallas abiertas'), findsOneWidget);
     expect(find.text('Cerrados · 2'), findsOneWidget);

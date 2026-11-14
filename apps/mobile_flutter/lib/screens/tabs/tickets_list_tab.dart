@@ -897,7 +897,7 @@ class TicketsListTabState extends State<TicketsListTab> {
 
   void _handleRealtimeTickets(List<Ticket> added, String? userId) {
     final candidates = added.where((ticket) {
-      if (ticket.mantencionProgramada || estadosTicketTerminales.contains(ticket.estado)) return false;
+      if (ticket.mantencionProgramada || esTicketCerrado(ticket.estado)) return false;
       return switch (widget.mode) {
         TicketListMode.available => ticket.estado == 'PENDIENTE' && ticket.asignado == null,
         TicketListMode.myTickets => ticket.asignado?.id == userId,
@@ -1273,7 +1273,7 @@ class TicketsListTabState extends State<TicketsListTab> {
                 Text(
                   ticket.titulo,
                   style: textTheme.titleMedium?.copyWith(
-                    color: estadosTicketTerminales.contains(ticket.estado)
+                    color: esTicketCerrado(ticket.estado)
                         ? palette.mutedForeground
                         : palette.foreground,
                     fontSize: 18,

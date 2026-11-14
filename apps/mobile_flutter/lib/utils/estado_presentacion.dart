@@ -1,5 +1,8 @@
+import '../tickets/estados.dart';
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
+
+export '../tickets/estados.dart';
 
 String humanizarEstado(String? value) {
   final raw = (value ?? '').trim();
@@ -44,17 +47,16 @@ String humanizarEstadoTicket(String? estado, {String tipo = 'FALLA'}) {
   return humanizarEstado(estado);
 }
 
-const estadosTicketTerminales = {'REPARADO', 'CERRADO', 'CANCELADO'};
 
 ({List<T> abiertos, List<T> cerrados}) particionarTickets<T>(
   List<T> tickets,
   String Function(T) estado,
 ) {
   final cerrados = tickets
-      .where((ticket) => estadosTicketTerminales.contains(estado(ticket)))
+      .where((ticket) => esTicketCerrado(estado(ticket)))
       .toList();
   final abiertos = tickets
-      .where((ticket) => !estadosTicketTerminales.contains(estado(ticket)))
+      .where((ticket) => !esTicketCerrado(estado(ticket)))
       .toList();
   return (abiertos: abiertos, cerrados: cerrados);
 }

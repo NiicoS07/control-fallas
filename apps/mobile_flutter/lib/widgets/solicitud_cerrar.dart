@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/ticket_model.dart';
+import '../tickets/estados.dart';
 import '../providers/auth_provider.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../tickets/solicitud_ejecucion.dart' as reglas;
 
-const List<String> _estadosSinCierre = ['CERRADO', 'CANCELADO'];
 
 /// Botón de cierre de una SOLICITUD, con las reglas del servidor
 /// (`assertSolicitudCerrable` / `close/route.ts`): bloqueado mientras queden
@@ -107,7 +107,7 @@ class _SolicitudCerrarState extends State<SolicitudCerrar> {
       userRol: usuario?.rol,
       asignadoAId: ticket.asignado?.id,
     );
-    if (ticket.solicitudConvertida || !puedeCerrar || _estadosSinCierre.contains(ticket.estado)) {
+    if (ticket.solicitudConvertida || !puedeCerrar || esTicketCerrado(ticket.estado)) {
       return const SizedBox.shrink();
     }
 

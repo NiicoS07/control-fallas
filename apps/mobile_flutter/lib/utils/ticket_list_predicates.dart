@@ -54,11 +54,11 @@ class TicketListPredicates {
   }) => tickets.where((ticket) {
     if (!matchesScope(ticket, scope: scope, userId: userId)) return false;
     if (category != null && !matchesCategory(ticket, category)) return false;
-    return !estadosTicketTerminales.contains(ticket.estado);
+    return esTicketAbierto(ticket.estado);
   }).length;
 
   static bool isOpen(Ticket ticket) =>
-      !estadosTicketTerminales.contains(ticket.estado);
+      esTicketAbierto(ticket.estado);
 
   static String categorySegment(Ticket ticket, {bool team = false}) {
     final category = ticket.tipo == 'SOLICITUD' ? 'solicitudes' : 'fallas';

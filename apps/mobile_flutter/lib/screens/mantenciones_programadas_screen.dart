@@ -97,7 +97,7 @@ class _MantencionesProgramadasScreenState
     final coincideEstado = switch (_estadoFiltro) {
       'Sin tomar' => estado == 'PENDIENTE',
       'En curso' => estado == 'EN_REVISION',
-      'Completas' => estado == 'REPARADO' || estado == 'CERRADO',
+      'Completas' => estado == 'CERRADO',
       'Canceladas' => estado == 'CANCELADO',
       _ => true,
     };
@@ -126,10 +126,10 @@ class _MantencionesProgramadasScreenState
     final soloCerradas = _estadoFiltro == 'Completas' || _estadoFiltro == 'Canceladas';
     final abiertas = soloCerradas
         ? <_Programada>[]
-        : visibles.where((row) => !{'REPARADO', 'CERRADO', 'CANCELADO'}.contains(row.ticket.estado)).toList();
+        : visibles.where((row) => esTicketAbierto(row.ticket.estado)).toList();
     final cerradas = soloCerradas
         ? visibles
-        : visibles.where((row) => {'REPARADO', 'CERRADO', 'CANCELADO'}.contains(row.ticket.estado)).toList();
+        : visibles.where((row) => esTicketCerrado(row.ticket.estado)).toList();
 
     return Scaffold(
       backgroundColor: palette.background,

@@ -78,4 +78,17 @@ void main() {
       1,
     );
   });
+  test('Reparado/Completado sigue abierto en mis tickets y en el badge de cada tipo', () {
+    for (final tipo in ['FALLA', 'SOLICITUD', 'MANTENCION']) {
+      final rows = ['PENDIENTE', 'EN_REVISION', 'REPARADO', 'CERRADO', 'CANCELADO']
+          .map((state) => _ticket(id: state, type: tipo, state: state, assigned: 'support'))
+          .toList();
+      expect(TicketListPredicates.countOpen(
+        rows, scope: TicketListScope.mine, userId: 'support',
+      ), 3);
+      expect(rows.where(TicketListPredicates.isOpen).map((ticket) => ticket.estado),
+          ['PENDIENTE', 'EN_REVISION', 'REPARADO']);
+    }
+  });
+
 }

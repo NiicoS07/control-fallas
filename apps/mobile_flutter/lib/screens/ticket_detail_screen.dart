@@ -86,6 +86,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
 
     // Cargar usuario actual y verificar si es propietario
     _loadCurrentUser();
+    _reloadTicket(showLoading: false);
     _cargarPlano();
 
     // Inicializar controladores para cada equipo EN_REVISION
@@ -138,6 +139,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
     try {
       final currentUser = await _apiService.getCurrentUser();
       final userId = currentUser['id'];
+      if (!mounted) return;
 
       setState(() {
         _currentUserId = userId.toString();
@@ -228,7 +230,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
             codigo: item.equipo?.codigoQR,
             estado: _ticket.esSolicitud
                 ? reglas.resultadoLabel(item.resultado)
-                : item.getEstadoDisplay(),
+                : humanizarEstado(estadoTecnicoDelItem(item.estado)),
             color: _ticket.esSolicitud
                 ? const Color(0xFF7AA7E8)
                 : _getItemStatusColor(palette, item.estado),
@@ -432,8 +434,6 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
         }
       }
 
-      // Recargar ticket con un pequeño delay para asegurar que el servidor actualizó
-      await Future.delayed(const Duration(milliseconds: 500));
       await _reloadTicket();
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -2027,6 +2027,12 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
     AppColorPalette palette,
     TicketEquipmentItem item,
   ) {
+    final accion = accionReparacionDisponible(
+      estadoItem: item.estado,
+      estadoTicket: _ticket.estado,
+      esPropietario: _isOwner,
+      esSolicitud: _ticket.esSolicitud,
+    );
     final statusColor = _getItemStatusColor(palette, item.estado);
     final seleccionado = _equipoSeleccionado == item.equipoId;
     final posicion = _plano?.posicionDe(item.equipoId);
@@ -2104,7 +2110,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
-                      item.getEstadoDisplay(),
+                      humanizarEstado(estadoTecnicoDelItem(item.estado)),
                       style: TextStyle(
                         color: statusColor,
                         fontSize: 11,
@@ -2149,7 +2155,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
                 ],
 
                 // Acciones según el estado del item (solo para propietario)
-                if (_isOwner && item.estado == 'PENDIENTE') ...[
+                if (accion == AccionReparacion.iniciar) ...[
                   // Botón escanear QR
                   SizedBox(
                     width: double.infinity,
@@ -2160,7 +2166,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
                         icon: Icon(Icons.qr_code_scanner, size: 18),
                         // El escáner también acepta el código escrito a mano,
                         // y así se puede marcar un equipo sin cámara.
-                        label: Text('Escanear o escribir el código'),
+                        label: Text('En reparación · escanear o escribir código'),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: palette.primary,
                           foregroundColor: palette.primaryForeground,
@@ -2174,7 +2180,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
                       ),
                     ),
                   ),
-                ] else if (_isOwner && item.estado == 'EN_REVISION') ...[
+                ] else if (accion == AccionReparacion.resolver) ...[
                   // Campo de notas y botón marcar resuelto
                   Container(
                     padding: const EdgeInsets.all(12),
@@ -2244,7 +2250,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
                       child: ElevatedButton.icon(
                         onPressed: null,
                         icon: Icon(Icons.check_circle, size: 18),
-                        label: Text('Marcar Resuelto'),
+                        label: Text('Marcar reparado'),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.green.shade600,
                           foregroundColor: Colors.white,

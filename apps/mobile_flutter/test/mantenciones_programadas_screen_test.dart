@@ -190,7 +190,7 @@ void main() {
   testWidgets('filter sheet applies a status and active chips remove it', (tester) async {
     final api = _FakeApi(() async => [
       _row(id: 1, status: 'EN_REVISION'),
-      _row(id: 2, status: 'REPARADO'),
+      _row(id: 2, status: 'CERRADO'),
     ]);
     await _pumpScreen(tester, api);
     await tester.pumpAndSettle();
@@ -237,7 +237,7 @@ void main() {
   testWidgets('closed maintenances collapse by default and status filters reveal them', (tester) async {
     final api = _FakeApi(() async => [
       _row(id: 1, status: 'EN_REVISION'),
-      _row(id: 2, status: 'REPARADO'),
+      _row(id: 2, status: 'CERRADO'),
       _row(id: 3, status: 'CANCELADO'),
     ]);
     await _pumpScreen(tester, api);

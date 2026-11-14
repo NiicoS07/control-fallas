@@ -21,10 +21,9 @@ void main() {
       {'estado': 'CANCELADO'},
     ];
     final grupos = particionarTickets(tickets, (t) => t['estado']!);
-    expect(grupos.abiertos.map((t) => t['estado']), ['PENDIENTE']);
+    expect(grupos.abiertos.map((t) => t['estado']), ['PENDIENTE', 'REPARADO']);
     expect(grupos.cerrados.map((t) => t['estado']), [
       'CERRADO',
-      'REPARADO',
       'CANCELADO',
     ]);
   });

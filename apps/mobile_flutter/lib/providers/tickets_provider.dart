@@ -4,6 +4,7 @@ import '../services/api_service.dart';
 import '../services/notification_service.dart';
 import '../utils/ticket_list_predicates.dart';
 import '../services/realtime_service.dart';
+import '../tickets/estados.dart';
 
 class TicketsProvider with ChangeNotifier {
   final ApiService _apiService;
@@ -44,7 +45,9 @@ class TicketsProvider with ChangeNotifier {
     ) async {
       if (dirtyAll ||
           queryKeys.any(
-            (key) => key.contains(':tickets:') || key.contains(':ticket:'),
+            (key) => key.contains(':tickets:') ||
+                key.contains(':ticket:') ||
+                key.contains(':equipment:'),
           )) {
         await loadTickets(forceRefresh: true, silent: true, countRealtimeNew: true);
       }
@@ -85,8 +88,9 @@ class TicketsProvider with ChangeNotifier {
     return _tickets
         .where(
           (t) =>
-              t.asignado != null ||
-              ['EN_REVISION', 'REPARADO', 'CERRADO'].contains(t.estado),
+              esTicketAbierto(t.estado) &&
+              (t.asignado != null ||
+                  ['EN_REVISION', 'REPARADO'].contains(t.estado)),
         )
         .toList();
   }
@@ -131,11 +135,11 @@ class TicketsProvider with ChangeNotifier {
         _realtimeAddedTickets = const [];
       }
 
-      // Verificar si hubo cambios reales antes de notificar
+      _lastFetch = DateTime.now();
+      _error = null;
+      // Un item puede cambiar sin incrementar la versión del ticket padre.
       if (!_areTicketListsEqual(_tickets, newTickets)) {
         _tickets = newTickets;
-        _lastFetch = DateTime.now();
-        _error = null;
         notifyListeners();
       }
     } catch (e) {
@@ -174,12 +178,29 @@ class TicketsProvider with ChangeNotifier {
           t1.mantencionProgramada != t2.mantencionProgramada ||
           t1.tipo != t2.tipo ||
           t1.fechaCreacion != t2.fechaCreacion ||
-          t1.fechaCierre != t2.fechaCierre) {
+          t1.fechaCierre != t2.fechaCierre ||
+          !_sameItems(t1.itemsEquipo, t2.itemsEquipo)) {
         return false;
       }
     }
 
     return true;
+  }
+
+  bool _sameItems(List<TicketEquipmentItem> previous, List<TicketEquipmentItem> next) {
+    if (previous.length != next.length) return false;
+    final byId = {for (final item in previous) item.id: item};
+    return next.every((item) {
+      final old = byId[item.id];
+      return old != null &&
+          old.version == item.version &&
+          old.estado == item.estado &&
+          old.resultado == item.resultado &&
+          old.detalle == item.detalle &&
+          old.notasTecnico == item.notasTecnico &&
+          old.equipo?.estadoTecnico == item.equipo?.estadoTecnico &&
+          old.equipo?.estadoOperativo == item.equipo?.estadoOperativo;
+    });
   }
 
   /// Refrescar tickets (siempre recarga)
@@ -216,7 +237,7 @@ class TicketsProvider with ChangeNotifier {
   /// Obtener un ticket por ID del cache
   Ticket? getTicketById(int id) {
     try {
-      return _tickets.firstWhere((t) => t.id == id);
+      return _tickets.firstWhere((t) => t.id == id.toString());
     } catch (e) {
       return null;
     }

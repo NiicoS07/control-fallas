@@ -180,7 +180,7 @@ class FallaDerivadaResumen {
 FallaDerivadaResumen? fallaAbiertaDe(List<FallaDerivadaResumen>? fallasDerivadas) {
   if (fallasDerivadas == null) return null;
   for (final falla in fallasDerivadas) {
-    if (falla.estado != 'CERRADO' && falla.estado != 'CANCELADO') return falla;
+    if (esTicketAbierto(falla.estado)) return falla;
   }
   return null;
 }
@@ -211,8 +211,6 @@ enum MotivoSolicitud {
   terminada,
 }
 
-const List<String> _estadosTerminados = ['CERRADO', 'CANCELADO'];
-
 MotivoSolicitud motivoSolicitud({
   required String? userId,
   required String? userRol,
@@ -226,7 +224,7 @@ MotivoSolicitud motivoSolicitud({
   )) {
     return MotivoSolicitud.ninguno;
   }
-  if (_estadosTerminados.contains(estado)) return MotivoSolicitud.terminada;
+  if (esTicketCerrado(estado)) return MotivoSolicitud.terminada;
   if (asignadoAId == null) return MotivoSolicitud.sinAsignar;
   if (asignadoAId != userId) return MotivoSolicitud.asignadaAOtro;
   return MotivoSolicitud.noEjecutaPorRol;
