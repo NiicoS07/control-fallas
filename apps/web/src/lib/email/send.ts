@@ -13,13 +13,14 @@ interface SendEmailParams {
 
 export async function sendEmail({ to, subject, react }: SendEmailParams) {
   try {
-    const html = await render(react);
+    const [html, text] = await Promise.all([render(react), render(react, { plainText: true })]);
 
     const info = await transporter.sendMail({
       from: EMAIL_FROM,
       to,
       subject,
       html,
+      text,
     });
 
     console.log('Email enviado:', info.messageId);
