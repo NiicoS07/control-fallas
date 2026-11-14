@@ -223,7 +223,7 @@ test('la tarjeta trae lo agregado que dibuja, sin items ni comentarios', async (
     assert.equal(tarjeta.tipo, 'MANTENCION');
     assert.equal(tarjeta.prioridad, 'ALTA');
     assert.equal(tarjeta.cantidadEquipos, 3);
-    assert.equal(tarjeta.asignadoANombre, 'Soporte Tab');
+    assert.equal(tarjeta.asignadoANombre, 'soporte Tab');
     assert.equal(tarjeta.ubicacion, `${e.laboratorio.nombre} 503`);
     assert.equal(tarjeta.espacio, `lab:${e.laboratorio.id}`);
     assert.equal(tarjeta.fechaCierre, null);

@@ -71,7 +71,9 @@
     "test:logo-branding": "cross-env NODE_ENV=test tsx --test tests/logo-branding.test.ts",
     "test:credencial-laboratorio-migracion": "cross-env NODE_ENV=test tsx --test tests/credencial-laboratorio-migracion.test.ts",
     "test:mantenciones-programadas": "cross-env NODE_ENV=test tsx --test tests/mantenciones-programadas-integration.test.ts",
-    "test:mantenciones-programadas-migracion": "cross-env NODE_ENV=test tsx --test tests/mantenciones-programadas-migracion.test.ts"
+    "test:mantenciones-programadas-migracion": "cross-env NODE_ENV=test tsx --test tests/mantenciones-programadas-migracion.test.ts",
+    "test:perfil": "cross-env NODE_ENV=test tsx --test tests/perfil.test.ts",
+    "test:perfil-integration": "cross-env NODE_ENV=test TZ=UTC tsx --test tests/perfil-integration.test.ts"
   },
   "prisma": {
     "seed": "tsx ../../prisma/seed.ts"
