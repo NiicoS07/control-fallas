@@ -33,6 +33,7 @@ export async function POST(request: NextRequest) {
             reason: RevocationReason.LOGOUT,
           },
         });
+        if (principal.kind === 'USER') await tx.$executeRaw`UPDATE "user_sessions" SET "revocadaEn" = NOW() WHERE "sessionId" = ${principal.sessionId} AND "principalKind" = 'USER' AND "principalId" = ${principal.id}`;
         return emptyOutcome();
       },
     });

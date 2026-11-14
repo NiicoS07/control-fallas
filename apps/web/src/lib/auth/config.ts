@@ -4,6 +4,7 @@ import CredentialsProvider from 'next-auth/providers/credentials';
 import { PrincipalKind, RevocationReason } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { verifyPassword } from './password';
+import { registerUserSession } from './user-sessions';
 
 export const authOptions: NextAuthOptions = {
   secret: process.env.NEXTAUTH_SECRET,
@@ -88,6 +89,10 @@ export const authOptions: NextAuthOptions = {
             : undefined;
       if (!userId || !sessionId || typeof token.authEpoch !== 'number') return null as never;
 
+      if (user) {
+        await registerUserSession(prisma, { sessionId, principalId: userId, tenantId: typeof token.tenantId === 'string' ? token.tenantId : null, expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000) });
+      }
+
       const [current, revoked] = await Promise.all([
         prisma.usuario.findUnique({
           where: { id: userId },
@@ -157,6 +162,7 @@ export const authOptions: NextAuthOptions = {
           reason: RevocationReason.LOGOUT,
         },
       }).catch(() => undefined);
+      await prisma.$executeRaw`UPDATE "user_sessions" SET "revocadaEn" = NOW() WHERE "sessionId" = ${sessionId} AND "principalKind" = 'USER' AND "principalId" = ${userId}`.catch(() => undefined);
     },
   },
 };

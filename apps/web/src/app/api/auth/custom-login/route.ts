@@ -6,6 +6,7 @@ import { ApiError, jsonError, successOutcome } from '@/lib/api/rest';
 import { normalizeEmail } from '@/lib/auth/crypto';
 import { verifyPassword } from '@/lib/auth/password';
 import { issueAccessSession } from '@/lib/auth/session';
+import { registerUserSession } from '@/lib/auth/user-sessions';
 
 export async function POST(request: NextRequest) {
   let body: { email?: string; password?: string };
@@ -56,6 +57,7 @@ export async function POST(request: NextRequest) {
         authEpoch: user.authEpoch,
         email: user.email,
       });
+      await registerUserSession(tx, { sessionId: session.sessionId, principalId: user.id, tenantId: user.tenantId, expiresAt: new Date(session.expiresAt), userAgent: request.headers.get('user-agent') });
       await tx.usuario.update({ where: { id: user.id }, data: { ultimoAcceso: new Date() } });
       return successOutcome(
         {

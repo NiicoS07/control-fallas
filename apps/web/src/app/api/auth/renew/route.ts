@@ -6,6 +6,7 @@ import { withIdempotency } from '@/lib/api/idempotency';
 import { ApiError, jsonError, successOutcome, toApiError } from '@/lib/api/rest';
 import { principalName } from '@/lib/api/ticket-command';
 import { enforceAuthRateLimit } from '@/lib/auth/rate-limit';
+import { registerUserSession } from '@/lib/auth/user-sessions';
 import {
   assertTenantAccessible,
   authenticateRequest,
@@ -133,6 +134,9 @@ export async function POST(request: NextRequest) {
         });
         if (revocation.count === 0) {
           throw new ApiError(409, 'RENEW_CONFLICT', 'Esta sesión ya fue renovada por otra solicitud, reintenta');
+        }
+        if (principal.kind === 'USER') {
+          await registerUserSession(tx, { sessionId: session.sessionId, principalId: principal.id, tenantId: principal.tenantId, expiresAt: new Date(session.expiresAt), userAgent: request.headers.get('user-agent'), replacedSessionId: principal.sessionId });
         }
         // Registro explícito (sin el token) de cada renovación hecha con un
         // token ya vencido: solo puede pasar dentro de la ventana de gracia
