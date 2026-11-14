@@ -1,0 +1,2 @@
+import { Skeleton, SkeletonCard } from '@/components/ui/Skeleton';
+export default function Loading(){return <main className="mx-auto max-w-5xl space-y-5 p-6" aria-busy="true"><Skeleton className="h-8 w-48"/><div className="grid gap-5 md:grid-cols-[16rem_1fr]"><SkeletonCard className="h-64"/><div className="space-y-4"><SkeletonCard className="h-72"/><SkeletonCard className="h-32"/></div></div></main>}

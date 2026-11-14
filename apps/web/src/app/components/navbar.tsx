@@ -292,6 +292,9 @@ export default function Navbar() {
               </div>
               <ul className="py-2" aria-labelledby="dropdownUserButton">
                 <li>
+                  <a href="/perfil" className="block px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-zinc-600">Mi perfil</a>
+                </li>
+                <li>
                   <a
                     href="/perfil/cambiar-contrasena"
                     className="block px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-zinc-600"
