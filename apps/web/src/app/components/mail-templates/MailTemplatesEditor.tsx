@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   getMailTemplates, previewMailTemplate, saveMailTemplate, RestClientError,
 } from '@/app/platform/_lib/api';
@@ -16,14 +16,22 @@ const DEFAULT_PRESETS: Record<MailTemplateType, MailTemplateFields> = {
   ACTIVATION: {
     subject: '¡Activa tu cuenta en el Sistema de Control de Fallas!',
     greeting: 'Hola, {{nombre}},',
-    body: 'Se ha creado una cuenta para ti en el Sistema de Control de Fallas con el rol de {{rol}}. Para activar tu cuenta y establecer tu contraseña, haz clic en el siguiente botón. Este enlace expirará en {{expiraEn}}.',
+    body: [
+      'Se ha creado una cuenta para ti en el Sistema de Control de Fallas con el rol de {{rol}}.',
+      'Para activar tu cuenta y establecer tu contraseña, haz clic en el siguiente botón.',
+      'Este enlace expirará en {{expiraEn}}.',
+    ].join(' '),
     buttonText: 'Activar mi cuenta',
     footer: 'Este es un correo automático, por favor no respondas a este mensaje.',
   },
   RESET_PASSWORD: {
     subject: 'Reseteo de contraseña - Sistema de Control de Fallas',
     greeting: 'Hola, {{nombre}},',
-    body: 'Hemos recibido una solicitud para resetear la contraseña de tu cuenta. Para crear una nueva contraseña, haz clic en el siguiente botón. Este enlace expirará en {{expiraEn}}.',
+    body: [
+      'Hemos recibido una solicitud para resetear la contraseña de tu cuenta.',
+      'Para crear una nueva contraseña, haz clic en el siguiente botón.',
+      'Este enlace expirará en {{expiraEn}}.',
+    ].join(' '),
     buttonText: 'Resetear mi contraseña',
     footer: 'Este es un correo automático, por favor no respondas a este mensaje. Si no solicitaste este cambio, ignora este correo.',
   },
@@ -52,13 +60,15 @@ export default function MailTemplatesEditor({ tenantId }: { tenantId: string }) 
   const [saving, setSaving] = useState(false);
   const [preview, setPreview] = useState<{ subject: string; html: string } | null>(null);
   const [previewing, setPreviewing] = useState(false);
+  const previewRequest = useRef(0);
 
   const reload = useCallback(async () => {
     setLoading(true);
     try {
       const res = await getMailTemplates(tenantId);
       setData(res);
-      setDraft(fieldsOf(res.templates[activeType]));
+      const row = res.templates[activeType];
+      setDraft(row ? fieldsOf(row) : DEFAULT_PRESETS[activeType]);
     } catch (error) {
       setBanner({ tone: 'error', text: error instanceof RestClientError ? error.message : 'No se pudo cargar las plantillas' });
     } finally {
@@ -73,7 +83,7 @@ export default function MailTemplatesEditor({ tenantId }: { tenantId: string }) 
     setActiveType(type);
     setPreview(null);
     setBanner(null);
-    setDraft(fieldsOf(data?.templates[type] ?? null));
+    setDraft(data?.templates[type] ? fieldsOf(data.templates[type]) : DEFAULT_PRESETS[type]);
   }
 
   function useDefaultPreset() {
@@ -82,17 +92,34 @@ export default function MailTemplatesEditor({ tenantId }: { tenantId: string }) 
   }
 
   async function handlePreview() {
+    const requestId = ++previewRequest.current;
     setPreviewing(true);
     setBanner(null);
     try {
       const result = await previewMailTemplate(tenantId, { template: activeType, ...draft });
-      setPreview(result);
+      if (requestId === previewRequest.current) setPreview(result);
     } catch (error) {
-      setBanner({ tone: 'error', text: error instanceof RestClientError ? error.message : 'No se pudo generar la vista previa' });
+      if (requestId === previewRequest.current) {
+        setBanner({
+          tone: 'error',
+          text: error instanceof RestClientError ? error.message : 'No se pudo generar la vista previa',
+        });
+      }
     } finally {
-      setPreviewing(false);
+      if (requestId === previewRequest.current) setPreviewing(false);
     }
   }
+
+  useEffect(() => {
+    if (!data || !draft.subject || !draft.greeting || !draft.body || !draft.buttonText || !draft.footer) return;
+    const currentRequest = ++previewRequest.current;
+    const timer = window.setTimeout(() => { void handlePreview(); }, 600);
+    return () => {
+      window.clearTimeout(timer);
+      previewRequest.current = Math.max(previewRequest.current, currentRequest) + 1;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, activeType, draft]);
 
   useEffect(() => {
     if (!data || !draft.subject || !draft.greeting || !draft.body || !draft.buttonText || !draft.footer) return;
@@ -122,7 +149,14 @@ export default function MailTemplatesEditor({ tenantId }: { tenantId: string }) 
     }
   }
 
-  if (loading && !data) return <div className="grid gap-5 lg:grid-cols-2" aria-busy="true"><SkeletonForm fields={5} /><SkeletonCard className="min-h-96" /></div>;
+  if (loading && !data) {
+    return (
+      <div className="grid gap-5 lg:grid-cols-2" aria-busy="true">
+        <SkeletonForm fields={5} />
+        <SkeletonCard className="min-h-96" />
+      </div>
+    );
+  }
   if (!data) return null;
 
   const currentRow = data.templates[activeType];
@@ -197,7 +231,7 @@ export default function MailTemplatesEditor({ tenantId }: { tenantId: string }) 
                 <div className="border-b border-[var(--cf-borde)] bg-[var(--cf-fondo)] px-3 py-1.5 text-xs text-[var(--cf-gris-texto)]">
                   Asunto: {preview.subject}
                 </div>
-              <iframe
+                <iframe
                   title="Vista previa del correo"
                   srcDoc={preview.html}
                   sandbox=""

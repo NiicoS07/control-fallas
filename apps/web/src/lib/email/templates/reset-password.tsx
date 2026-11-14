@@ -1,13 +1,26 @@
-import * as React from 'react';
-import { DEFAULT_BRANDING } from '@/lib/branding/defaults';
-import { TenantMailEmail } from './tenant-mail';
+import * as React from "react";
+import { DEFAULT_BRANDING } from "@/lib/branding/defaults";
+import { TenantMailEmail } from "./tenant-mail";
 
-interface ResetPasswordEmailProps { nombre: string; resetUrl: string }
+interface ResetPasswordEmailProps {
+  nombre: string;
+  resetUrl: string;
+}
 
-export const ResetPasswordEmail: React.FC<ResetPasswordEmailProps> = ({ nombre, resetUrl }) => (
+const resetBody = [
+  "Hemos recibido una solicitud para resetear la contraseña de tu cuenta.",
+  "Para crear una nueva contraseña, haz clic en el siguiente botón.",
+  "Este enlace expirará en 1 hora.",
+  "Si no solicitaste este cambio, ignora este correo y tu contraseña permanecerá sin cambios.",
+].join(" ");
+
+export const ResetPasswordEmail: React.FC<ResetPasswordEmailProps> = ({
+  nombre,
+  resetUrl,
+}) => (
   <TenantMailEmail
     greeting={`Hola ${nombre},`}
-    bodyText="Hemos recibido una solicitud para resetear la contraseña de tu cuenta. Para crear una nueva contraseña, haz clic en el siguiente botón. Este enlace expirará en 1 hora. Si no solicitaste este cambio, ignora este correo y tu contraseña permanecerá sin cambios."
+    bodyText={resetBody}
     buttonText="Resetear mi contraseña"
     buttonUrl={resetUrl}
     footer={`Este es un correo automático, por favor no respondas a este mensaje.\nControl de Fallas © ${new Date().getFullYear()}`}
