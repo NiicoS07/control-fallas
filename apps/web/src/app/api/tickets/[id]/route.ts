@@ -5,6 +5,7 @@ import { numericId } from '@/lib/api/ticket-command';
 import { authorize } from '@/lib/auth/authorize';
 import { authenticateRequest } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
+import { resolverNombresUsuarios } from '@/lib/usuarios/nombres';
 
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   try {
@@ -35,7 +36,8 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     if (puedeComentar) {
       try { authorize(principal, 'TICKET_COMMENT', ticket); } catch { puedeComentar = false; }
     }
-    return jsonSuccess({ ...ticket, puedeComentar });
+    const nombres = await resolverNombresUsuarios(ticket.tenantId, [ticket.asignadoA, ticket.reportadoPor, ...ticket.comentarios.map((c) => c.autorId), ...ticket.asignaciones.map((a) => a.usuarioId)]);
+    return jsonSuccess({ ...ticket, asignadoANombre: (ticket.asignadoA && nombres.get(ticket.asignadoA)) || ticket.asignadoANombre, reportadoPorNombre: (ticket.reportadoPor && nombres.get(ticket.reportadoPor)) || ticket.reportadoPorNombre, asignaciones: ticket.asignaciones.map((a) => ({ ...a, nombre: nombres.get(a.usuarioId) || a.nombre })), comentarios: ticket.comentarios.map((c) => ({ ...c, autorNombre: (c.autorId && nombres.get(c.autorId)) || c.autorNombre })), puedeComentar });
   } catch (error) { return jsonError(toApiError(error)); }
 }
 

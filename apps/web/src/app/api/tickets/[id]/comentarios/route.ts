@@ -6,6 +6,7 @@ import { AggregateType, DomainEventType, actorFromPrincipal, emitDomainEvents, q
 import { authorize, requireTenant } from '@/lib/auth/authorize';
 import { authenticateRequest, principalKind } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
+import { resolverNombresUsuarios } from '@/lib/usuarios/nombres';
 
 /**
  * Refetch liviano para RF024: cuando el único cambio de un evento es
@@ -31,7 +32,8 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       where: { tenantId: ticket.tenantId, ticketId },
       orderBy: { createdAt: 'desc' },
     });
-    return jsonSuccess(comentarios);
+    const nombres = await resolverNombresUsuarios(ticket.tenantId, comentarios.map((c) => c.autorId));
+    return jsonSuccess(comentarios.map((c) => ({ ...c, autorNombre: (c.autorId && nombres.get(c.autorId)) || c.autorNombre })));
   } catch (error) { return jsonError(toApiError(error)); }
 }
 
