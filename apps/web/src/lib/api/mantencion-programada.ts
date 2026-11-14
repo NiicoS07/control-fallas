@@ -17,6 +17,7 @@ import {
 } from "./rest";
 import { numericId } from "./ticket-command";
 import { autorNombre } from "./maintenance-command";
+import { resolverNombresUsuarios } from "@/lib/usuarios/nombres";
 import {
   evaluarCierreSolicitud,
   estadoItemPorResultado,
@@ -428,6 +429,10 @@ export async function listarProgramadas(req: NextRequest) {
       include: programadaInclude,
       orderBy: { fechaReporte: "desc" },
     });
+    const nombres = await resolverNombresUsuarios(tenantId, tickets.flatMap((ticket) => [
+      ticket.reportadoPor,
+      ...ticket.asignaciones.map((asignacion) => asignacion.usuarioId),
+    ]));
     const laboratorios = await prisma.laboratorio.findMany({
       where: { tenantId },
       select: { id: true, nombre: true, numero: true },
@@ -435,6 +440,8 @@ export async function listarProgramadas(req: NextRequest) {
     return jsonSuccess(
       tickets.map((t) => ({
         ...t,
+        reportadoPorNombre: (t.reportadoPor && nombres.get(t.reportadoPor)) || t.reportadoPorNombre,
+        asignaciones: t.asignaciones.map((asignacion) => ({ ...asignacion, nombre: nombres.get(asignacion.usuarioId) || asignacion.nombre })),
         laboratorio: laboratorios.find((l) => l.id === t.laboratorioId),
         progreso: {
           total: t.itemsEquipo.length,

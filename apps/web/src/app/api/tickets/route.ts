@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { resolverNombresUsuarios } from '@/lib/usuarios/nombres';
 import { PrincipalKind } from '@prisma/client';
 import { parsePrioridad, parseTipoReporte } from '@/lib/api/ticket-clasificacion';
 import { withIdempotency } from '@/lib/api/idempotency';
@@ -482,6 +483,12 @@ export async function GET(req: NextRequest) {
       orderBy: { fechaReporte: 'desc' },
     });
 
+    const nombresUsuarios = await resolverNombresUsuarios(principal.tenantId!, tickets.flatMap((ticket) => [
+      ticket.reportadoPor,
+      ticket.asignadoA,
+      ...ticket.asignaciones.map((asignacion) => asignacion.usuarioId),
+      ...ticket.comentarios.map((comentario) => comentario.autorId),
+    ]));
     // Obtener laboratorios y aulas para enriquecer los datos
     const labIds = tickets.map(t => t.laboratorioId).filter((id): id is number => id !== null);
     const aulaIds = tickets.map(t => t.aulaId).filter((id): id is number => id !== null);
@@ -503,6 +510,10 @@ export async function GET(req: NextRequest) {
     // Enriquecer tickets con datos de laboratorio/aula
     const enrichedTickets = tickets.map(ticket => ({
       ...ticket,
+      reportadoPorNombre: (ticket.reportadoPor && nombresUsuarios.get(ticket.reportadoPor)) || ticket.reportadoPorNombre,
+      asignadoANombre: (ticket.asignadoA && nombresUsuarios.get(ticket.asignadoA)) || ticket.asignadoANombre,
+      asignaciones: ticket.asignaciones.map((asignacion) => ({ ...asignacion, nombre: nombresUsuarios.get(asignacion.usuarioId) || asignacion.nombre })),
+      comentarios: ticket.comentarios.map((comentario) => ({ ...comentario, autorNombre: (comentario.autorId && nombresUsuarios.get(comentario.autorId)) || comentario.autorNombre })),
       laboratorio: ticket.laboratorioId ? labMap.get(ticket.laboratorioId) : null,
       aula: ticket.aulaId ? aulaMap.get(ticket.aulaId) : null,
     }));

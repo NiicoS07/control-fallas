@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { withIdempotency, PrincipalKind } from '@/lib/api/idempotency';
 import { ApiError, jsonError, jsonSuccess, successOutcome, toApiError } from '@/lib/api/rest';
-import { loadTicketForCommand, numericId, principalAuthorType, principalName } from '@/lib/api/ticket-command';
+import { loadTicketForCommand, numericId, principalAuthorType, displayNameFor } from '@/lib/api/ticket-command';
 import { AggregateType, DomainEventType, actorFromPrincipal, emitDomainEvents, queryKeys, supportFcmTargetsForUser, ticketScopes } from '@/lib/api/realtime-events';
 import { authorize, requireTenant } from '@/lib/auth/authorize';
 import { authenticateRequest, principalKind } from '@/lib/auth/session';
@@ -33,7 +33,11 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       orderBy: { createdAt: 'desc' },
     });
     const nombres = await resolverNombresUsuarios(ticket.tenantId, comentarios.map((c) => c.autorId));
-    return jsonSuccess(comentarios.map((c) => ({ ...c, autorNombre: (c.autorId && nombres.get(c.autorId)) || c.autorNombre })));
+    return jsonSuccess(comentarios.map((comentario) => ({
+      ...comentario,
+      autorNombre:
+        (comentario.autorId && nombres.get(comentario.autorId)) || comentario.autorNombre,
+    })));
   } catch (error) { return jsonError(toApiError(error)); }
 }
 
@@ -60,7 +64,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         // El cliente no puede marcar un comentario humano como aviso de sistema: el
         // body no trae `esSistema`, se escribe siempre false.
         const comment = await tx.comentarioTicket.create({ data: { tenantId, ticketId,
-          autorId: principal.id, autorNombre: principalName(principal), autorTipo: principalAuthorType(principal), mensaje, esSistema: false } });
+          autorId: principal.id, autorNombre: await displayNameFor(tx, principal), autorTipo: principalAuthorType(principal), mensaje, esSistema: false } });
 
         const cas = await tx.ticket.updateMany({ where: { tenantId, id: ticketId, version: ticket.version }, data: { version: { increment: 1 } } });
         if (cas.count !== 1) throw new ApiError(409, 'CONFLICT', 'El ticket fue modificado por otra operacion, reintente');

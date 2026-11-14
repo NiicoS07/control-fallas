@@ -24,6 +24,7 @@ import { ApiError, jsonError, jsonSuccess, successOutcome, toApiError } from '@/
 import { authorize, requireTenant } from '@/lib/auth/authorize';
 import { authenticateRequest } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
+import { resolverNombresUsuarios } from '@/lib/usuarios/nombres';
 
 export const dynamic = 'force-dynamic';
 
@@ -50,7 +51,17 @@ export async function GET(req: NextRequest) {
       prisma.registroMantencion.count({ where }),
     ]);
 
-    return jsonSuccess({ registros, total, pagina, limite, totalPaginas: Math.ceil(total / limite) });
+    const nombres = await resolverNombresUsuarios(tenantId, registros.map((registro) => registro.autorId));
+    return jsonSuccess({
+      registros: registros.map((registro) => ({
+        ...registro,
+        autorNombre: (registro.autorId && nombres.get(registro.autorId)) || registro.autorNombre,
+      })),
+      total,
+      pagina,
+      limite,
+      totalPaginas: Math.ceil(total / limite),
+    });
   } catch (error) {
     return jsonError(toApiError(error));
   }

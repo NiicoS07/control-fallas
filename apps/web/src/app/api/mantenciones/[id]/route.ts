@@ -24,6 +24,7 @@ import { numericId } from '@/lib/api/ticket-command';
 import { authorize, requireTenant } from '@/lib/auth/authorize';
 import { authenticateRequest } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
+import { resolverNombresUsuarios } from '@/lib/usuarios/nombres';
 import { idsEquiposResaltados, seleccionarMantencionesRelacionadas } from '@/lib/mantenciones/detalle';
 
 /**
@@ -106,8 +107,10 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       principal.role === 'ADMIN' ||
       (principal.role === 'SOPORTE_TECNICO' && registro.autorId === principal.id)
     );
+    const nombres = await resolverNombresUsuarios(tenantId, [registro.autorId]);
     return jsonSuccess({
       ...registro,
+      autorNombre: (registro.autorId && nombres.get(registro.autorId)) || registro.autorNombre,
       autorRol: autor?.rol ?? null,
       puedeEditar,
       equiposResaltados: idsEquiposResaltados(registro.equipoId, registro.laboratorio.equipos),

@@ -6,6 +6,7 @@ import { authorize, isAuthorized, requireTenant } from '@/lib/auth/authorize';
 import { authenticateRequest, type AuthenticatedPrincipal } from '@/lib/auth/session';
 import { inicioDeDia, inicioDelDiaSiguiente } from '@/lib/fechas';
 import { prisma } from '@/lib/prisma';
+import { resolverNombresUsuarios } from '@/lib/usuarios/nombres';
 import {
   ESTADOS_TABLERO,
   ESTADOS_TERMINALES,
@@ -195,6 +196,7 @@ async function tableroReportes(req: NextRequest, principal: AuthenticatedPrincip
   ]);
 
   const filas = porColumna.flat();
+  const nombresUsuarios = await resolverNombresUsuarios(tenantId, filas.map((fila) => fila.asignadoA));
   const labIds = [...new Set(filas.map((f) => f.laboratorioId).filter((id): id is number => id !== null))];
   const aulaIds = [...new Set(filas.map((f) => f.aulaId).filter((id): id is number => id !== null))];
   const [laboratorios, aulas] = await Promise.all([
@@ -232,7 +234,7 @@ async function tableroReportes(req: NextRequest, principal: AuthenticatedPrincip
       ubicacion: lugar ? [lugar.nombre, lugar.numero].filter(Boolean).join(' ') : 'Sin ubicación',
       espacio: espacioClave,
       asignadoA: fila.asignadoA,
-      asignadoANombre: fila.asignadoANombre,
+      asignadoANombre: (fila.asignadoA && nombresUsuarios.get(fila.asignadoA)) || fila.asignadoANombre,
       cantidadEquipos: fila._count.itemsEquipo,
       fechaReporte: fila.fechaReporte.toISOString(),
       fechaCierre: fila.fechaCierre?.toISOString() ?? null,
@@ -384,6 +386,7 @@ async function tableroMantenciones(req: NextRequest, principal: AuthenticatedPri
   ]);
 
   const filas = porColumna.flat();
+  const nombresUsuarios = await resolverNombresUsuarios(tenantId, filas.flatMap((fila) => fila.asignaciones.map((asignacion) => asignacion.usuarioId)));
   const ids = filas.map((f) => f.id);
   const labIds = [...new Set(filas.map((f) => f.laboratorioId).filter((id): id is number => id !== null))];
 
@@ -434,7 +437,7 @@ async function tableroMantenciones(req: NextRequest, principal: AuthenticatedPri
       progreso: { total: fila._count.itemsEquipo, listos, resueltos: listos + omitidos },
       conFalla,
       omitidos,
-      asignados: fila.asignaciones,
+      asignados: fila.asignaciones.map((asignacion) => ({ ...asignacion, nombre: nombresUsuarios.get(asignacion.usuarioId) || asignacion.nombre })),
       fechaReporte: fila.fechaReporte.toISOString(),
       fechaCierre: fila.fechaCierre?.toISOString() ?? null,
       // Todo ADMIN/SOPORTE_TECNICO ve el detalle de cualquier mantención

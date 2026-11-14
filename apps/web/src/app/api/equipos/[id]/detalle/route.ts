@@ -6,6 +6,7 @@ import { numericId } from '@/lib/api/ticket-command';
 import { authorize } from '@/lib/auth/authorize';
 import { authenticateRequest } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
+import { resolverNombresUsuarios } from '@/lib/usuarios/nombres';
 
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   try {
@@ -38,13 +39,37 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
         })
       : [];
 
-    const openTickets = equipment.ticketItems.filter(
+    const nombres = await resolverNombresUsuarios(equipment.tenantId, [
+      ...maintenance.map((row) => row.autorId),
+      ...equipment.ticketItems.flatMap(({ ticket }) => [
+        ticket.asignadoA,
+        ticket.reportadoPor,
+        ...ticket.comentarios.map((comment) => comment.autorId),
+      ]),
+    ]);
+    const tickets = equipment.ticketItems.map((item) => ({
+      ...item,
+      ticket: {
+        ...item.ticket,
+        asignadoANombre: (item.ticket.asignadoA && nombres.get(item.ticket.asignadoA)) || item.ticket.asignadoANombre,
+        reportadoPorNombre: (item.ticket.reportadoPor && nombres.get(item.ticket.reportadoPor)) || item.ticket.reportadoPorNombre,
+        comentarios: item.ticket.comentarios.map((comment) => ({
+          ...comment,
+          autorNombre: (comment.autorId && nombres.get(comment.autorId)) || comment.autorNombre,
+        })),
+      },
+    }));
+    const maintenanceActual = maintenance.map((row) => ({
+      ...row,
+      autorNombre: (row.autorId && nombres.get(row.autorId)) || row.autorNombre,
+    }));
+    const openTickets = tickets.filter(
       ({ ticket }) => !['CERRADO', 'CANCELADO'].includes(ticket.estado),
     ).length;
-    return jsonSuccess({ equipment, maintenance, statistics: {
-      historyCount: equipment.historial.length, ticketCount: equipment.ticketItems.length,
+    return jsonSuccess({ equipment: { ...equipment, ticketItems: tickets }, maintenance: maintenanceActual, statistics: {
+      historyCount: equipment.historial.length, ticketCount: tickets.length,
       openTickets,
-      closedTickets: equipment.ticketItems.length - openTickets,
+      closedTickets: tickets.length - openTickets,
       // El panel de estadísticas de la vista de detalle pedía estos dos
       // contadores desde antes, pero la API nunca los devolvía.
       statusChanges: equipment.historial.filter((row) => row.accion.startsWith('CAMBIO_ESTADO')).length,
@@ -57,7 +82,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       // ticket: contar por el Item evita depender de en qué estadoTecnico
       // quedó el equipo en ese momento.
       repairs:
-        equipment.ticketItems.filter((item) => item.estado === 'REPARADO').length +
+        tickets.filter((item) => item.estado === 'REPARADO').length +
         maintenance.filter((row) => row.clase === 'REPARACION').length,
       maintenanceCount: maintenance.length,
     } });

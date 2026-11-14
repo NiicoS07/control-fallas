@@ -13,6 +13,7 @@ import { numericId, principalName } from '@/lib/api/ticket-command';
 import { authorize, requireTenant } from '@/lib/auth/authorize';
 import { authenticateRequest } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
+import { resolverNombresUsuarios } from '@/lib/usuarios/nombres';
 
 /** Authz resolves before any Idempotency-Key lookup or claim; a rejected principal contributes zero command outcomes. */
 async function authorizeLaboratoryCommand(tenantId: string, id: number) {
@@ -25,11 +26,43 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   try { const principal = await authenticateRequest(req); const id = numericId(params.id); const item = await prisma.laboratorio.findUnique({ where: { id }, include: {
       piso: principal.kind === 'DESKTOP_CREDENTIAL' ? { select: desktopFloorSelect } : true,
       credencialDocente: { select: { id: true, username: true, activo: true } },
-      equipos: { include: { tipo: true, marca: true, modelo: true, credencialDocente: { select: { id: true, username: true } } } },
+      equipos: { include: {
+        tipo: true,
+        marca: true,
+        modelo: true,
+        credencialDocente: { select: { id: true, username: true } },
+        ticketItems: {
+          ...(principal.kind === 'DESKTOP_CREDENTIAL' ? { where: { ticket: { reportadoPor: principal.id, tenantId: principal.tenantId } } } : {}),
+          include: { ticket: { include: { comentarios: { orderBy: { createdAt: 'desc' }, take: 3 } } },
+            tipoFalla: true },
+          orderBy: { createdAt: 'desc' },
+        },
+      } },
     } });
     if (!item) throw new ApiError(404, 'NOT_FOUND', 'Laboratorio no encontrado'); authorize(principal, 'SPACE_READ', { tenantId: item.tenantId, laboratorioId: item.id });
-    const equiposById = new Map(item.equipos.map((equipo) => [equipo.id, equipo]));
-    return jsonSuccess({ ...item, layoutJson: hydrateLayoutEquipos(item.layoutJson, equiposById) });
+    const idsUsuario = item.equipos.flatMap((equipo) => equipo.ticketItems.flatMap(({ ticket }) => [
+      ticket.asignadoA,
+      ticket.reportadoPor,
+      ...ticket.comentarios.map((comentario) => comentario.autorId),
+    ]));
+    const nombres = await resolverNombresUsuarios(item.tenantId, idsUsuario);
+    const equipos = item.equipos.map((equipo) => ({
+      ...equipo,
+      ticketItems: equipo.ticketItems.map((itemTicket) => ({
+        ...itemTicket,
+        ticket: {
+          ...itemTicket.ticket,
+          asignadoANombre: (itemTicket.ticket.asignadoA && nombres.get(itemTicket.ticket.asignadoA)) || itemTicket.ticket.asignadoANombre,
+          reportadoPorNombre: (itemTicket.ticket.reportadoPor && nombres.get(itemTicket.ticket.reportadoPor)) || itemTicket.ticket.reportadoPorNombre,
+          comentarios: itemTicket.ticket.comentarios.map((comentario) => ({
+            ...comentario,
+            autorNombre: (comentario.autorId && nombres.get(comentario.autorId)) || comentario.autorNombre,
+          })),
+        },
+      })),
+    }));
+    const equiposById = new Map(equipos.map((equipo) => [equipo.id, equipo]));
+    return jsonSuccess({ ...item, equipos, layoutJson: hydrateLayoutEquipos(item.layoutJson, equiposById) });
   } catch (error) { return jsonError(toApiError(error)); }
 }
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
