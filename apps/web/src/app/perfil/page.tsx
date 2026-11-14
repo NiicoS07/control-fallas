@@ -10,6 +10,7 @@ import { apiFetch } from "@/lib/api/client";
 import { newUuid } from "@/lib/uuid";
 import { etiquetaRol, inicialesPerfil } from "@/lib/usuarios/perfil";
 import { useEtiquetaBreadcrumb } from "@/app/components/BreadcrumbsContext";
+import { SesionesActivasSeccion } from "@/components/perfil/SesionesActivasSeccion";
 
 type RolUsuario = "ADMIN" | "SOPORTE_TECNICO" | "DOCENTE" | "SUPERADMIN" | string;
 type Perfil = {
@@ -182,15 +183,6 @@ function PerfilSeguridad() {
       <Link className="mt-3 block rounded-xl border p-4 text-sm hover:border-[var(--brand-primary)]" href="/perfil/cambiar-contrasena">
         Contraseña <span className="float-right">Cambiar →</span>
       </Link>
-    </section>
-  );
-}
-
-function SesionesActivasSeccion() {
-  return (
-    <section className={CARD}>
-      <h2 className="font-semibold">Sesiones activas</h2>
-      <p className="mt-1 text-sm text-slate-600 dark:text-zinc-400">Pronto podrás revisar los dispositivos donde has iniciado sesión.</p>
     </section>
   );
 }
