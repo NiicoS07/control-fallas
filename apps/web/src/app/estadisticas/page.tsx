@@ -5,6 +5,13 @@ import { fechaParaNombreArchivo } from "@/lib/fechas";
 import { EstadoError } from "@/components/ui/EstadoError";
 import { SkeletonCard, SkeletonChart } from "@/components/ui/Skeleton";
 import SwitchSegmentado from "@/components/ui/SwitchSegmentado";
+import { useSession } from "next-auth/react";
+import PanelMantenciones from "@/app/components/estadisticas/PanelMantenciones";
+import {
+  normalizarVistaEstadisticas,
+  tipoDashboardDeVista,
+  type VistaEstadisticas,
+} from "@/lib/estadisticas/vista";
 
 import { useEffect, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
@@ -188,7 +195,10 @@ function Modal({
 }
 
 export default function EstadisticasPage() {
-  const [vista, setVista] = useState<"fallas" | "solicitudes">("fallas");
+  const { data: session } = useSession();
+  const rol = (session?.user as { rol?: string } | undefined)?.rol;
+  const puedeVerMantenciones = rol === "ADMIN" || rol === "SOPORTE_TECNICO";
+  const [vista, setVista] = useState<VistaEstadisticas>("fallas");
   const [stats, setStats] = useState<EstadisticasData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -209,8 +219,8 @@ export default function EstadisticasPage() {
 
   useEffect(() => {
     const raw = new URLSearchParams(window.location.search).get("vista");
-    setVista(raw === "solicitudes" ? "solicitudes" : "fallas");
-  }, []);
+    setVista(normalizarVistaEstadisticas(raw, puedeVerMantenciones));
+  }, [puedeVerMantenciones]);
 
   useEffect(() => {
     async function fetchEstadisticas() {
@@ -218,7 +228,8 @@ export default function EstadisticasPage() {
         setLoading(true);
         setError(null);
 
-        const tipo = vista === "solicitudes" ? "SOLICITUD" : "FALLA";
+        const tipo = tipoDashboardDeVista(vista);
+        if (!tipo) return;
         const response = await apiFetch(`/api/estadisticas/dashboard?tipo=${tipo}`, {
           cache: 'no-store'
         });
@@ -244,7 +255,8 @@ export default function EstadisticasPage() {
     fetchEstadisticas();
   }, [vista]);
 
-  const cambiarVista = (valor: "fallas" | "solicitudes") => {
+  const cambiarVista = (valor: VistaEstadisticas) => {
+    if (valor === "mantenciones" && !puedeVerMantenciones) return;
     setVista(valor);
     const url = new URL(window.location.href);
     if (valor === "fallas") url.searchParams.delete("vista");
@@ -404,6 +416,9 @@ export default function EstadisticasPage() {
           opciones={[
             { valor: "fallas", etiqueta: "Fallas" },
             { valor: "solicitudes", etiqueta: "Solicitudes" },
+            ...(puedeVerMantenciones
+              ? [{ valor: "mantenciones" as const, etiqueta: "Mantenciones" }]
+              : []),
           ]}
         />
 
@@ -423,7 +438,7 @@ export default function EstadisticasPage() {
       {/* Modal de filtros para exportar */}
       <Modal
         open={exportModal.open}
-        title={`Exportar reporte de ${vista === "fallas" ? "fallas" : "solicitudes"}`}
+        title={`Exportar reporte de ${vista}`}
         description={
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="flex flex-col gap-1 sm:col-span-2">
@@ -552,6 +567,8 @@ export default function EstadisticasPage() {
         }
       />
 
+      {vista === "mantenciones" ? <PanelMantenciones /> : <>
+
       <Modal
         open={modal.open}
         title={modal.title}
@@ -592,7 +609,7 @@ export default function EstadisticasPage() {
         <div className="bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg shadow-sm p-6">
           <div className="flex items-center justify-between mb-2">
             <h3 className="text-sm font-medium text-gray-600 dark:text-gray-400">
-              En Revisión
+              {vista === "solicitudes" ? "En curso" : "En revisión"}
             </h3>
             <AlertCircle className="w-5 h-5 text-blue-600 dark:text-blue-400" />
           </div>
@@ -605,7 +622,7 @@ export default function EstadisticasPage() {
         <div className="bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg shadow-sm p-6">
           <div className="flex items-center justify-between mb-2">
             <h3 className="text-sm font-medium text-gray-600 dark:text-gray-400">
-              Resueltos
+              {vista === "solicitudes" ? "Completadas" : "Resueltos"}
             </h3>
             <CheckCircle className="w-5 h-5 text-green-600 dark:text-green-400" />
           </div>
@@ -638,6 +655,7 @@ export default function EstadisticasPage() {
       </div>
 
       <GraficosEstadisticas
+        vista={vista === "solicitudes" ? "solicitudes" : "fallas"}
         chartMode={chartMode}
         estadisticasMensuales={stats.estadisticasMensuales}
         estadisticasSemanales={stats.estadisticasSemanales}
@@ -647,6 +665,8 @@ export default function EstadisticasPage() {
         distribucionEstados={stats.distribucionEstados}
         ubicaciones={stats.ubicaciones}
       />
+
+      </>}
 
     </div>
   );

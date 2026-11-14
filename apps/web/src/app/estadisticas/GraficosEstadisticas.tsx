@@ -24,9 +24,11 @@ type SerieTemporal = {
   total: number;
   cerrados: number;
   pendientes: number;
+  reparados?: number;
 };
 
 type EstadisticasGraficosProps = {
+  vista?: "fallas" | "solicitudes";
   chartMode: ModoGrafico;
   estadisticasMensuales: SerieTemporal[];
   estadisticasSemanales?: SerieTemporal[];
@@ -69,7 +71,7 @@ export default function GraficosEstadisticas(props: EstadisticasGraficosProps) {
 
   return (
     <div className="space-y-5">
-      <PanelGrafico titulo="Evolución de tickets">
+      <PanelGrafico titulo={`Evolución de ${props.vista ?? "fallas"}`}>
         {serieTemporal?.length ? (
           <div className="overflow-x-auto">
             <div className="h-[300px] min-w-[320px]">
@@ -80,7 +82,13 @@ export default function GraficosEstadisticas(props: EstadisticasGraficosProps) {
                   <YAxis tick={{ fontSize: 12 }} />
                   <Tooltip contentStyle={TOOLTIP_ESTILO} />
                   <Line type="monotone" dataKey="total" stroke="#3b82f6" strokeWidth={2} name="Total" />
-                  <Line type="monotone" dataKey="cerrados" stroke="#10b981" strokeWidth={2} name="Cerrados" />
+                  <Line
+                    type="monotone"
+                    dataKey={props.vista === "solicitudes" ? "reparados" : "cerrados"}
+                    stroke="#10b981"
+                    strokeWidth={2}
+                    name={props.vista === "solicitudes" ? "Completadas" : "Cerrados"}
+                  />
                   <Line type="monotone" dataKey="pendientes" stroke="#f59e0b" strokeWidth={2} name="Pendientes" />
                 </LineChart>
               </ResponsiveContainer>
@@ -94,7 +102,7 @@ export default function GraficosEstadisticas(props: EstadisticasGraficosProps) {
       </PanelGrafico>
 
       <div className="grid gap-5 lg:grid-cols-2">
-        <PanelGrafico titulo="Tickets por piso">
+        <PanelGrafico titulo={`${props.vista === "solicitudes" ? "Solicitudes" : "Fallas"} por piso`}>
           <div className="overflow-x-auto">
             <div className="h-[300px] min-w-[320px]">
               <ResponsiveContainer width="100%" height="100%">
@@ -110,7 +118,7 @@ export default function GraficosEstadisticas(props: EstadisticasGraficosProps) {
           </div>
         </PanelGrafico>
 
-        <PanelGrafico titulo="Tipos de equipo con más fallas">
+        <PanelGrafico titulo="Tipos de equipo con más reportes">
           <div className="overflow-x-auto">
             <div className="h-[300px] min-w-[320px]">
               <ResponsiveContainer width="100%" height="100%">
@@ -128,7 +136,7 @@ export default function GraficosEstadisticas(props: EstadisticasGraficosProps) {
       </div>
 
       <div className="grid gap-5 lg:grid-cols-2">
-        <PanelGrafico titulo="Distribución por estado de tickets">
+        <PanelGrafico titulo="Distribución por estado">
           <div className="grid items-center gap-4 sm:grid-cols-2">
             <div className="h-[200px] min-w-0">
               <ResponsiveContainer width="100%" height="100%">
@@ -147,7 +155,11 @@ export default function GraficosEstadisticas(props: EstadisticasGraficosProps) {
                 <li className="flex items-center justify-between gap-3 text-sm" key={item.estado}>
                   <span className="flex min-w-0 items-center gap-2 text-slate-700 dark:text-zinc-300">
                     <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: COLORES_DISTRIBUCION[index % COLORES_DISTRIBUCION.length] }} />
-                    <span className="truncate">{etiquetaEstado(item.estado)}</span>
+                    <span className="truncate">
+                      {props.vista === "solicitudes" && item.estado === "Reparados"
+                        ? "Completadas"
+                        : etiquetaEstado(item.estado)}
+                    </span>
                   </span>
                   <span className="shrink-0 font-medium text-slate-900 dark:text-slate-100">{item.cantidad} <span className="text-xs font-normal text-slate-500">({item.porcentaje}%)</span></span>
                 </li>
@@ -156,7 +168,7 @@ export default function GraficosEstadisticas(props: EstadisticasGraficosProps) {
           </div>
         </PanelGrafico>
 
-        <PanelGrafico titulo="Ubicaciones con más fallas">
+        <PanelGrafico titulo="Ubicaciones con más reportes">
           <div className="overflow-x-auto">
             <div className="h-[300px] min-w-[320px]">
               <ResponsiveContainer width="100%" height="100%">

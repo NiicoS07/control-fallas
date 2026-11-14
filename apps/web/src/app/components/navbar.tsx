@@ -106,16 +106,12 @@ const NAV_ENTRADAS: NavEntrada[] = [
     ]],
   },
   {
-    tipo: "menu",
+    tipo: "enlace",
     id: "estadisticas",
     label: "Estadísticas",
     icon: BarChart3,
-    activo: [],
-    acceso: "todos",
-    columnas: [[{ enlaces: [
-      { href: "/estadisticas", label: "Resumen general", icon: BarChart3 },
-      { href: "/mantenciones", label: "Mantenciones", icon: Wrench, acceso: "mantenciones" },
-    ] }]],
+    href: "/estadisticas",
+    activo: ["/estadisticas"],
   },
   {
     tipo: "menu",
