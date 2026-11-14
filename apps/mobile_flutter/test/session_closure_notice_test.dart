@@ -34,6 +34,7 @@ void main() {
       );
       expect(SessionClosureNotice.reasonFor('AUTH_REVOKED'), 'La sesión ya no es válida');
       expect(SessionClosureNotice.reasonFor('AUTH_REQUIRED'), 'El servidor requiere autenticar la sesión');
+      expect(SessionClosureNotice.reasonFor('LOGOUT'), 'Cerrada desde otro dispositivo');
       await SessionClosureNotice.clear();
       expect(await SessionClosureNotice.load(), isNull);
     },
