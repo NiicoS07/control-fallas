@@ -15,9 +15,22 @@ export async function GET(req: NextRequest) {
     const principal = await authenticateRequest(req);
     if (!principal.tenantId) throw new ApiError(403, 'FORBIDDEN', 'Operacion no autorizada');
 
+    const tipo = new URL(req.url).searchParams.get('tipo');
+    if (tipo && tipo !== 'FALLA' && tipo !== 'SOLICITUD') {
+      throw new ApiError(400, 'BAD_REQUEST', 'El tipo debe ser FALLA o SOLICITUD');
+    }
+
     // Obtener todos los tickets con relaciones
     const tickets = await prisma.ticket.findMany({
-      where: { tenantId: principal.tenantId, ...(principal.kind === 'DESKTOP_CREDENTIAL' ? { reportadoPor: principal.id } : {}) },
+      where: {
+        tenantId: principal.tenantId,
+        ...(principal.kind === 'DESKTOP_CREDENTIAL' ? { reportadoPor: principal.id } : {}),
+        ...(tipo === 'FALLA'
+          ? { tipo: { in: ['FALLA', 'MANTENCION'] }, mantencionProgramada: false }
+          : tipo === 'SOLICITUD'
+            ? { tipo: 'SOLICITUD' }
+            : {}),
+      },
       include: {
         itemsEquipo: {
           include: {

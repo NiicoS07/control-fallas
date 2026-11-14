@@ -58,15 +58,26 @@ export async function GET(req: NextRequest) {
     const fechaInicio = searchParams.get('fechaInicio'); // Fecha inicio (opcional)
     const fechaFin = searchParams.get('fechaFin'); // Fecha fin (opcional)
     const laboratorioId = searchParams.get('laboratorioId'); // Filtrar por laboratorio (opcional)
+    const tipo = searchParams.get('tipo');
     const preview = searchParams.get('preview') === 'true';
 
     // csv | xlsx | pdf; sin el parámetro se mantiene el comportamiento anterior
     const formato = resolveFormatoExport(searchParams);
     if (!formato) throw new ApiError(400, 'BAD_REQUEST', 'Formato no valido');
+    if (tipo && tipo !== 'FALLA' && tipo !== 'SOLICITUD') {
+      throw new ApiError(400, 'BAD_REQUEST', 'El tipo debe ser FALLA o SOLICITUD');
+    }
 
     // Construir filtros
     const where: any = { tenantId: principal.tenantId,
       ...(principal.kind === 'DESKTOP_CREDENTIAL' ? { reportadoPor: principal.id } : {}) };
+
+    if (tipo === 'FALLA') {
+      where.tipo = { in: ['FALLA', 'MANTENCION'] };
+      where.mantencionProgramada = false;
+    } else if (tipo === 'SOLICITUD') {
+      where.tipo = 'SOLICITUD';
+    }
 
     if (estado) {
       where.estado = estado;

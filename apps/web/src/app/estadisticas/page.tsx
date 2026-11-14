@@ -188,6 +188,7 @@ function Modal({
 }
 
 export default function EstadisticasPage() {
+  const [vista, setVista] = useState<"fallas" | "solicitudes">("fallas");
   const [stats, setStats] = useState<EstadisticasData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -207,12 +208,18 @@ export default function EstadisticasPage() {
   const [chartMode, setChartMode] = useState<'meses' | 'semanas' | 'dias'>('meses');
 
   useEffect(() => {
+    const raw = new URLSearchParams(window.location.search).get("vista");
+    setVista(raw === "solicitudes" ? "solicitudes" : "fallas");
+  }, []);
+
+  useEffect(() => {
     async function fetchEstadisticas() {
       try {
         setLoading(true);
         setError(null);
 
-        const response = await apiFetch('/api/estadisticas/dashboard', {
+        const tipo = vista === "solicitudes" ? "SOLICITUD" : "FALLA";
+        const response = await apiFetch(`/api/estadisticas/dashboard?tipo=${tipo}`, {
           cache: 'no-store'
         });
 
@@ -235,7 +242,15 @@ export default function EstadisticasPage() {
     }
 
     fetchEstadisticas();
-  }, []);
+  }, [vista]);
+
+  const cambiarVista = (valor: "fallas" | "solicitudes") => {
+    setVista(valor);
+    const url = new URL(window.location.href);
+    if (valor === "fallas") url.searchParams.delete("vista");
+    else url.searchParams.set("vista", valor);
+    window.history.replaceState({}, "", url);
+  };
 
   useEffect(() => {
     const cargarLaboratorios = async () => {
@@ -266,7 +281,8 @@ export default function EstadisticasPage() {
 
       setLoadingPreview(true);
       try {
-        const params = paramsFiltros(filtrosExport, { preview: 'true' });
+        const tipo = vista === "solicitudes" ? "SOLICITUD" : "FALLA";
+        const params = paramsFiltros(filtrosExport, { preview: 'true', tipo });
 
         const res = await apiFetch(`/api/reportes/tickets/export?${params.toString()}`, { signal: controller.signal });
         if (!res.ok) throw new Error(String(res.status));
@@ -284,7 +300,7 @@ export default function EstadisticasPage() {
 
     fetchPreview();
     return () => controller.abort();
-  }, [exportModal.open, filtrosExport]);
+  }, [exportModal.open, filtrosExport, vista]);
 
   const handleExport = async (formato: FormatoExport) => {
     setExporting(true);
@@ -303,7 +319,8 @@ export default function EstadisticasPage() {
     }
 
     try {
-      const params = paramsFiltros(filtrosExport, { format: formato });
+      const tipo = vista === "solicitudes" ? "SOLICITUD" : "FALLA";
+      const params = paramsFiltros(filtrosExport, { format: formato, tipo });
 
       const response = await apiFetch(`/api/reportes/tickets/export?${params.toString()}`);
 
@@ -320,7 +337,7 @@ export default function EstadisticasPage() {
       a.download = nombreArchivoDeRespuesta(
         response,
         // Mismo día chileno que arma la API, por si no viene el nombre.
-        `reporte-tickets-${fechaParaNombreArchivo()}.${formato}`,
+        `reporte-${vista}-${fechaParaNombreArchivo()}.${formato}`,
       );
       document.body.appendChild(a);
       a.click();
@@ -380,6 +397,16 @@ export default function EstadisticasPage() {
           </p>
           </div>
 
+        <SwitchSegmentado
+          etiqueta="Tipo de estadísticas"
+          valor={vista}
+          onChange={cambiarVista}
+          opciones={[
+            { valor: "fallas", etiqueta: "Fallas" },
+            { valor: "solicitudes", etiqueta: "Solicitudes" },
+          ]}
+        />
+
         {/* Un solo control de exportación: el formato se elige en el modal (RF047) */}
         <div className="flex items-center gap-3">
           <button
@@ -396,7 +423,7 @@ export default function EstadisticasPage() {
       {/* Modal de filtros para exportar */}
       <Modal
         open={exportModal.open}
-        title="Exportar reporte de tickets"
+        title={`Exportar reporte de ${vista === "fallas" ? "fallas" : "solicitudes"}`}
         description={
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="flex flex-col gap-1 sm:col-span-2">
@@ -539,7 +566,7 @@ export default function EstadisticasPage() {
         <div className="bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 rounded-lg shadow-sm p-6">
           <div className="flex items-center justify-between mb-2">
             <h3 className="text-sm font-medium text-gray-600 dark:text-gray-400">
-              Total Tickets
+              Total {vista === "fallas" ? "fallas" : "solicitudes"}
             </h3>
             <BarChart3 className="w-5 h-5 text-blue-600 dark:text-blue-400" />
           </div>
@@ -591,10 +618,10 @@ export default function EstadisticasPage() {
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
           {chartMode === "meses"
-            ? "Evolución mensual de tickets"
+            ? `Evolución mensual de ${vista}`
             : chartMode === "semanas"
-              ? "Evolución semanal de tickets"
-              : "Evolución diaria de tickets"}
+              ? `Evolución semanal de ${vista}`
+              : `Evolución diaria de ${vista}`}
         </h2>
         <div className="w-full shrink-0 sm:w-auto">
           <SwitchSegmentado
