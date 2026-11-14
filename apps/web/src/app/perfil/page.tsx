@@ -186,7 +186,7 @@ function PerfilSeguridad() {
   );
 }
 
-export function SesionesActivasSeccion() {
+function SesionesActivasSeccion() {
   return (
     <section className={CARD}>
       <h2 className="font-semibold">Sesiones activas</h2>
