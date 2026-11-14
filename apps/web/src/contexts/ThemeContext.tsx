@@ -25,7 +25,8 @@ function systemTheme(): Theme {
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setTheme] = useState<Theme>("light");
-  const [preference, setPreference] = useState<ThemePreference>("light");
+  // Sin preferencia guardada se sigue el sistema, como antes de existir la opción.
+  const [preference, setPreference] = useState<ThemePreference>("system");
 
   const applyTheme = (nextTheme: Theme) => {
     if (typeof document === "undefined") return;
