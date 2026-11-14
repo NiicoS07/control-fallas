@@ -19,12 +19,7 @@ export default function MiDia({ mapa }: Props) {
   const { data: session, status } = useSession();
   const usuario = session?.user as UsuarioSession | undefined;
   if (status === "loading") {
-    return (
-      <div className="space-y-4 p-4" aria-label="Cargando inicio">
-        <div className="skeleton-shimmer h-10 w-52 rounded-full" />
-        <div className="skeleton-shimmer h-28 rounded-2xl" />
-      </div>
-    );
+    return <>{mapa}</>;
   }
   if (usuario?.rol !== "SOPORTE_TECNICO") return <>{mapa}</>;
   return <MiDiaSoporte mapa={mapa} usuario={usuario} />;
@@ -52,9 +47,12 @@ function MiDiaSoporte({ mapa, usuario }: Props & { usuario: UsuarioSession }) {
 
   if (!miDia.preferenciaLista) {
     return (
-      <div className="space-y-4 p-4" aria-label="Cargando inicio">
-        <div className="skeleton-shimmer h-10 w-52 rounded-full" />
-        <div className="skeleton-shimmer h-28 rounded-2xl" />
+      <div
+        className="space-y-5 rounded-3xl bg-slate-100 p-4 dark:bg-zinc-950 sm:p-6"
+        aria-label="Cargando inicio"
+      >
+        <div className="skeleton-shimmer h-9 w-52 rounded-full" />
+        <div className="skeleton-shimmer h-96 rounded-2xl" />
       </div>
     );
   }
