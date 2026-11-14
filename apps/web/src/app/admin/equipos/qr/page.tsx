@@ -88,6 +88,10 @@ export default function QREquiposPage() {
   const [loading, setLoading] = useState(true);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [generatingPDF, setGeneratingPDF] = useState(false);
+  const [tamanoQr, setTamanoQr] = useState<"grande" | "mediana" | "pequena">("mediana");
+  const [ordenQr, setOrdenQr] = useState<"ubicacion" | "codigo" | "tipo">("ubicacion");
+  const [agruparQr, setAgruparQr] = useState(true);
+  const [logoQr, setLogoQr] = useState(false);
   const [filtro, setFiltro] = useState<"todos" | "pendientes" | "impresos" | "sin_qr">("todos");
 
   // Filtros de ubicación
@@ -236,7 +240,7 @@ export default function QREquiposPage() {
       const res = await apiFetch("/api/equipos_api/generar-qr-pdf", {
         method: "POST",
         headers: { "Content-Type": "application/json", "Idempotency-Key": newUuid() },
-        body: JSON.stringify({ equipoIds: ids }),
+        body: JSON.stringify({ equipoIds: ids, tamano: tamanoQr }),
       });
 
       if (!res.ok) {
@@ -323,7 +327,7 @@ export default function QREquiposPage() {
       const res = await apiFetch("/api/equipos_api/generar-qr-pdf", {
         method: "POST",
         headers: { "Content-Type": "application/json", "Idempotency-Key": newUuid() },
-        body: JSON.stringify({ equipoIds: Array.from(selectedIds) }),
+        body: JSON.stringify({ equipoIds: Array.from(selectedIds), tamano: tamanoQr, orden: ordenQr, agrupar: agruparQr, logo: logoQr }),
       });
 
       if (!res.ok) {
@@ -445,6 +449,24 @@ export default function QREquiposPage() {
           </button>
         </div>
       </div>
+
+      <section className="rounded-xl border bg-white p-4 shadow-sm" aria-label="Opciones de impresión">
+        <h2 className="font-semibold text-gray-900">Opciones de impresión</h2>
+        <div className="mt-3 flex flex-wrap items-center gap-4 text-sm">
+          <label className="flex items-center gap-2">Tamaño
+            <select value={tamanoQr} onChange={(event) => setTamanoQr(event.target.value as typeof tamanoQr)} className="rounded border px-2 py-1">
+              <option value="grande">Grande · 2 × 3</option><option value="mediana">Mediana · 3 × 4</option><option value="pequena">Pequeña · 4 × 5</option>
+            </select>
+          </label>
+          <label className="flex items-center gap-2">Orden
+            <select value={ordenQr} onChange={(event) => setOrdenQr(event.target.value as typeof ordenQr)} className="rounded border px-2 py-1">
+              <option value="ubicacion">Fila y puesto</option><option value="codigo">Código</option><option value="tipo">Tipo</option>
+            </select>
+          </label>
+          <label className="flex items-center gap-2"><input type="checkbox" checked={agruparQr} onChange={(event) => setAgruparQr(event.target.checked)} />Agrupar por laboratorio</label>
+          <label className="flex items-center gap-2"><input type="checkbox" checked={logoQr} onChange={(event) => setLogoQr(event.target.checked)} />Incluir logo</label>
+        </div>
+      </section>
 
       <div className="bg-white border rounded-xl p-5 shadow-sm">
         {/* Filtros de estado de impresión */}

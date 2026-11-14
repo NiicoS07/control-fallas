@@ -214,6 +214,7 @@ export default function LaboratorioViewPage() {
   const [selectedTicket, setSelectedTicket] = useState<any | null>(null);
   const [generatingPdf, setGeneratingPdf] = useState(false);
   const [generatingQr, setGeneratingQr] = useState(false);
+  const [qrTamano, setQrTamano] = useState<"grande" | "mediana" | "pequena">("mediana");
   const { data: session } = useSession();
   const esAdmin = (session?.user as { rol?: string } | undefined)?.rol === "ADMIN";
   const [pdfStatus, setPdfStatus] = useState<{ type: "success" | "error" | "info" | ""; message: string }>({ type: "", message: "" });
@@ -369,7 +370,7 @@ export default function LaboratorioViewPage() {
       const res = await apiFetch("/api/equipos_api/generar-qr-pdf", {
         method: "POST",
         headers: { "Content-Type": "application/json", "Idempotency-Key": newUuid() },
-        body: JSON.stringify({ equipoIds: equiposIds }),
+        body: JSON.stringify({ equipoIds: equiposIds, tamano: qrTamano }),
       });
 
       if (!res.ok) {
@@ -673,6 +674,9 @@ export default function LaboratorioViewPage() {
                       {generatingQr ? "Generando..." : `Generar QR (${equiposSinQr.length})`}
                     </button>
                   )}
+                  <select aria-label="Tamaño de etiqueta QR" value={qrTamano} onChange={(event) => setQrTamano(event.target.value as typeof qrTamano)} className="rounded border px-2 text-sm">
+                    <option value="grande">Grande</option><option value="mediana">Mediana</option><option value="pequena">Pequeña</option>
+                  </select>
                   <button
                     onClick={descargarQrPdf}
                     disabled={generatingPdf}
