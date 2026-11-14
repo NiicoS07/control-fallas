@@ -6,7 +6,7 @@ import { ApiError, jsonError, successOutcome } from '@/lib/api/rest';
 import { normalizeEmail } from '@/lib/auth/crypto';
 import { verifyPassword } from '@/lib/auth/password';
 import { issueAccessSession } from '@/lib/auth/session';
-import { registerUserSession } from '@/lib/auth/user-sessions';
+import { registerSessionResponseBestEffort } from '@/lib/auth/user-sessions';
 
 export async function POST(request: NextRequest) {
   let body: { email?: string; password?: string };
@@ -41,7 +41,7 @@ export async function POST(request: NextRequest) {
     return jsonError(new ApiError(401, 'PRINCIPAL_INACTIVE', 'Credenciales incorrectas'));
   }
 
-  return withIdempotency({
+  const response = await withIdempotency({
     request,
     routeId: 'auth.mobileLogin',
     principalKind: PrincipalKind.ANONYMOUS,
@@ -57,7 +57,6 @@ export async function POST(request: NextRequest) {
         authEpoch: user.authEpoch,
         email: user.email,
       });
-      await registerUserSession(tx, { sessionId: session.sessionId, principalId: user.id, tenantId: user.tenantId, expiresAt: new Date(session.expiresAt), userAgent: request.headers.get('user-agent') });
       await tx.usuario.update({ where: { id: user.id }, data: { ultimoAcceso: new Date() } });
       return successOutcome(
         {
@@ -70,4 +69,11 @@ export async function POST(request: NextRequest) {
       );
     },
   });
+  await registerSessionResponseBestEffort({
+    response,
+    principalId: user.id,
+    tenantId: user.tenantId,
+    userAgent: request.headers.get('user-agent'),
+  });
+  return response;
 }

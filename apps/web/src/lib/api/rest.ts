@@ -42,6 +42,7 @@ export type ErrorCode =
   // igual que un 5xx (reintentar, nunca como el 401 que cerraria sesion).
   | 'RENEW_CONFLICT'
   | 'RATE_LIMITED'
+  | 'SERVICE_UNAVAILABLE'
   | 'ENDPOINT_RETIRED'
   | 'GLOBAL_IDENTITY_CONFLICT'
   | 'TENANT_SUSPENDED'

@@ -6,7 +6,7 @@ import { withIdempotency } from '@/lib/api/idempotency';
 import { ApiError, jsonError, successOutcome, toApiError } from '@/lib/api/rest';
 import { principalName } from '@/lib/api/ticket-command';
 import { enforceAuthRateLimit } from '@/lib/auth/rate-limit';
-import { registerUserSession } from '@/lib/auth/user-sessions';
+import { registerSessionResponseBestEffort } from '@/lib/auth/user-sessions';
 import {
   assertTenantAccessible,
   authenticateRequest,
@@ -75,7 +75,7 @@ export async function POST(request: NextRequest) {
     } catch {
       throw new ApiError(400, 'BAD_REQUEST', 'JSON invalido');
     }
-    return await withIdempotency({
+    const response = await withIdempotency({
       request,
       routeId: 'auth.renew',
       principalKind: principalKind(principal),
@@ -135,9 +135,6 @@ export async function POST(request: NextRequest) {
         if (revocation.count === 0) {
           throw new ApiError(409, 'RENEW_CONFLICT', 'Esta sesión ya fue renovada por otra solicitud, reintenta');
         }
-        if (principal.kind === 'USER') {
-          await registerUserSession(tx, { sessionId: session.sessionId, principalId: principal.id, tenantId: principal.tenantId, expiresAt: new Date(session.expiresAt), userAgent: request.headers.get('user-agent'), replacedSessionId: principal.sessionId });
-        }
         // Registro explícito (sin el token) de cada renovación hecha con un
         // token ya vencido: solo puede pasar dentro de la ventana de gracia
         // que corresponda a este principal, y es la señal a vigilar si se
@@ -185,9 +182,30 @@ export async function POST(request: NextRequest) {
             });
           }
         }
-        return successOutcome({ session, ...(principal.kind === 'DESKTOP_CREDENTIAL' ? { credential: await desktopCredentialView(tx, principal.tenantId, principal.id), tenantSlug: tenant?.slug } : {}) }, context.meta);
+        const outcome = principal.kind === 'DESKTOP_CREDENTIAL'
+          ? {
+              session,
+              credential: await desktopCredentialView(
+                tx,
+                principal.tenantId,
+                principal.id,
+              ),
+              tenantSlug: tenant?.slug,
+            }
+          : { session };
+        return successOutcome(outcome, context.meta);
       },
     });
+    if (principal.kind === 'USER') {
+      await registerSessionResponseBestEffort({
+        response,
+        principalId: principal.id,
+        tenantId: principal.tenantId,
+        userAgent: request.headers.get('user-agent'),
+        replacedSessionId: principal.sessionId,
+      });
+    }
+    return response;
   } catch (error) {
     return jsonError(toApiError(error));
   }

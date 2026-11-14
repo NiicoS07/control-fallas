@@ -1,8 +1,9 @@
 import { NextRequest } from 'next/server';
 import { RevocationReason } from '@prisma/client';
 import { withIdempotency } from '@/lib/api/idempotency';
-import { ApiError, emptyOutcome, jsonError, toApiError } from '@/lib/api/rest';
+import { ApiError, jsonError, successOutcome, toApiError } from '@/lib/api/rest';
 import { authenticateRequest, principalKind } from '@/lib/auth/session';
+import { markUserSessionRevokedBestEffort } from '@/lib/auth/user-sessions';
 
 export async function POST(request: NextRequest) {
   try {
@@ -13,13 +14,13 @@ export async function POST(request: NextRequest) {
     } catch {
       throw new ApiError(400, 'BAD_REQUEST', 'JSON invalido');
     }
-    return withIdempotency({
+    const response = await withIdempotency({
       request,
       routeId: 'auth.logout',
       principalKind: principalKind(principal),
       principalId: principal.id,
       body,
-      execute: async (tx) => {
+      execute: async (tx, context) => {
         if (Object.keys(body).length > 0) {
           throw new ApiError(400, 'BAD_REQUEST', 'El body de auth.logout debe ser {}');
         }
@@ -33,10 +34,16 @@ export async function POST(request: NextRequest) {
             reason: RevocationReason.LOGOUT,
           },
         });
-        if (principal.kind === 'USER') await tx.$executeRaw`UPDATE "user_sessions" SET "revocadaEn" = NOW() WHERE "sessionId" = ${principal.sessionId} AND "principalKind" = 'USER' AND "principalId" = ${principal.id}`;
-        return emptyOutcome();
+        return successOutcome({ cerrada: true }, context.meta);
       },
     });
+    if (principal.kind === 'USER' && response.ok) {
+      await markUserSessionRevokedBestEffort({
+        sessionId: principal.sessionId,
+        principalId: principal.id,
+      });
+    }
+    return response;
   } catch (error) {
     return jsonError(toApiError(error));
   }
