@@ -49,7 +49,7 @@ export const rutasBreadcrumb: RutaBreadcrumb[] = [
   { patron: '/admin/laboratorios/[id]/equipos', etiqueta: 'Equipos del laboratorio', padre: '/admin/laboratorios/gestion', navegable: false },
   { patron: '/admin/laboratorios/[id]/layout', etiqueta: 'Plano', padre: '/admin/laboratorios/gestion', navegable: false },
   { patron: '/admin/equipos', etiqueta: 'Equipos', padre: '/admin', navegable: true },
-  { patron: '/admin/equipos/catalogo', etiqueta: 'Catálogo', padre: '/admin/equipos', navegable: true },
+  { patron: '/admin/equipos/catalogo', etiqueta: 'Catálogo de equipos', padre: '/admin', navegable: true },
   { patron: '/admin/equipos/baja', etiqueta: 'Baja de equipos', padre: '/admin/equipos', navegable: true },
   { patron: '/admin/equipos/qr', etiqueta: 'QR', padre: '/admin/equipos', navegable: true },
   { patron: '/admin/equipos/detalle/[id]', etiqueta: 'Detalle', padre: '/admin/equipos', navegable: false },

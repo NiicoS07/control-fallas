@@ -50,8 +50,14 @@ test('tablero representa la vista seleccionada', () => {
 });
 
 test('administración queda visible y los padres sin página no se enlazan', () => {
-  const items = resolverBreadcrumb('/admin/equipos/catalogo');
+  const items = resolverBreadcrumb('/admin/equipos/baja');
   assert.ok(items.some((item) => item.etiqueta === 'Administración' && !item.href));
   assert.ok(items.some((item) => item.etiqueta === 'Equipos' && item.href === '/admin/equipos'));
-  assert.equal(items.at(-1)?.etiqueta, 'Catálogo');
+});
+
+test('el catálogo de equipos cuelga de Administración, junto a los otros catálogos', () => {
+  const items = resolverBreadcrumb('/admin/equipos/catalogo');
+  assert.ok(items.some((item) => item.etiqueta === 'Administración' && !item.href));
+  assert.equal(items.at(-1)?.etiqueta, 'Catálogo de equipos');
+  assert.ok(!items.some((item) => item.etiqueta === 'Equipos'));
 });

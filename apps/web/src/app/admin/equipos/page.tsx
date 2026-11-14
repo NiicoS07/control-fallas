@@ -5,13 +5,12 @@ import { apiFetch } from "@/lib/api/client";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { createPortal } from "react-dom";
-import { Settings2, Trash2, RefreshCcw, Package, Hash, Tag, Cpu, Activity, GraduationCap, Edit2, TrendingUp, QrCode, X, Info, Zap, CheckCircle2, AlertCircle } from "lucide-react";
+import { Trash2, RefreshCcw, Package, Hash, Tag, Cpu, Activity, GraduationCap, Edit2, TrendingUp, QrCode, X, Info, Zap, CheckCircle2, AlertCircle } from "lucide-react";
 import { Pagination, usePagination } from "@/app/components/Pagination";
 import { EstadoVacio } from "@/components/ui/EstadoVacio";
 import { Skeleton, SkeletonTable } from "@/components/ui/Skeleton";
 
 /* ---------- rutas ---------- */
-const RUTA_GESTION_CATALOGO = "/admin/equipos/catalogo";
 const RUTA_DADOS_BAJA = "/admin/equipos/baja";
 const RUTA_QR_EQUIPOS = "/admin/equipos/qr";
 
@@ -483,10 +482,6 @@ export default function GestionEquiposPage() {
           <Link href={RUTA_QR_EQUIPOS} className={btnPrimary}>
             <QrCode className="w-4 h-4" />
             <span className="hidden sm:inline">Códigos QR</span>
-          </Link>
-          <Link href={RUTA_GESTION_CATALOGO} className={btnPrimary}>
-            <Settings2 className="w-4 h-4" />
-            <span className="hidden sm:inline">Catálogo</span>
           </Link>
           <Link href={RUTA_DADOS_BAJA} className={btnSecondary}>
             <Trash2 className="w-4 h-4" />
