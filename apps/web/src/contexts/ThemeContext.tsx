@@ -1,15 +1,18 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
-
-type Theme = "light" | "dark";
-type ThemePreference = Theme | "system";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import {
+  normalizarPreferenciaTema,
+  resolverTema,
+  type PreferenciaTema,
+  type Tema,
+} from "@/lib/tema";
 
 interface ThemeContextType {
-  theme: Theme;
-  preference: ThemePreference;
+  theme: Tema;
+  preference: PreferenciaTema;
   toggleTheme: () => void;
-  setThemePreference: (preference: ThemePreference) => void;
+  setThemePreference: (preference: PreferenciaTema) => void;
 }
 
 const ThemeContext = createContext<ThemeContextType>({
@@ -19,54 +22,71 @@ const ThemeContext = createContext<ThemeContextType>({
   setThemePreference: () => {},
 });
 
-function systemTheme(): Theme {
-  return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+const CONSULTA_OSCURO = "(prefers-color-scheme: dark)";
+
+function sistemaPrefiereOscuro(): boolean {
+  return window.matchMedia?.(CONSULTA_OSCURO).matches ?? false;
+}
+
+function leerPreferenciaGuardada(): PreferenciaTema {
+  try {
+    return normalizarPreferenciaTema(localStorage.getItem("theme"));
+  } catch {
+    // Acceder a localStorage puede fallar en modo privado.
+    return "system";
+  }
+}
+
+function aplicarTema(tema: Tema): void {
+  const raiz = document.documentElement;
+  raiz.classList.toggle("dark", tema === "dark");
+  raiz.style.colorScheme = tema;
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setTheme] = useState<Theme>("light");
-  // Sin preferencia guardada se sigue el sistema, como antes de existir la opción.
-  const [preference, setPreference] = useState<ThemePreference>("system");
+  const [theme, setTheme] = useState<Tema>("light");
+  const [preference, setPreference] = useState<PreferenciaTema>("system");
 
-  const applyTheme = (nextTheme: Theme) => {
-    if (typeof document === "undefined") return;
-    const root = document.documentElement;
-    root.classList.toggle("dark", nextTheme === "dark");
-    root.style.colorScheme = nextTheme === "dark" ? "dark" : "light";
-  };
-
+  // Al montar solo se SINCRONIZA el estado con lo que el script del <head> ya
+  // pintó. Aplicar aquí un tema calculado con la preferencia inicial (antes de
+  // leer lo guardado) hacía parpadear el sitio: con el sistema en oscuro y el
+  // tema guardado en claro, pasaba por oscuro y volvía a claro.
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem("theme");
-      if (stored === "light" || stored === "dark" || stored === "system") setPreference(stored);
-    } catch {}
+    const guardada = leerPreferenciaGuardada();
+    const resuelto = resolverTema(guardada, sistemaPrefiereOscuro());
+    setPreference(guardada);
+    setTheme(resuelto);
+    aplicarTema(resuelto);
   }, []);
 
+  // Con «Sistema», sigue los cambios del sistema operativo.
   useEffect(() => {
-    const resolved = preference === "system" ? systemTheme() : preference;
-    setTheme(resolved);
-    applyTheme(resolved);
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const onChange = () => {
-      if (preference === "system") {
-        const next = systemTheme();
-        setTheme(next);
-        applyTheme(next);
-      }
+    if (preference !== "system") return undefined;
+    const media = window.matchMedia(CONSULTA_OSCURO);
+    const alCambiar = () => {
+      const siguiente = resolverTema("system", media.matches);
+      setTheme(siguiente);
+      aplicarTema(siguiente);
     };
-    media.addEventListener("change", onChange);
-    return () => media.removeEventListener("change", onChange);
+    media.addEventListener("change", alCambiar);
+    return () => media.removeEventListener("change", alCambiar);
   }, [preference]);
 
-  const setThemePreference = (next: ThemePreference) => {
-    setPreference(next);
-    try { localStorage.setItem("theme", next); } catch {}
-    const resolved = next === "system" ? systemTheme() : next;
-    setTheme(resolved);
-    applyTheme(resolved);
-  };
+  const setThemePreference = useCallback((siguiente: PreferenciaTema) => {
+    setPreference(siguiente);
+    try {
+      localStorage.setItem("theme", siguiente);
+    } catch {
+      // Ignorar errores de almacenamiento (modo incógnito, etc.).
+    }
+    const resuelto = resolverTema(siguiente, sistemaPrefiereOscuro());
+    setTheme(resuelto);
+    aplicarTema(resuelto);
+  }, []);
 
-  const toggleTheme = () => setThemePreference(theme === "light" ? "dark" : "light");
+  const toggleTheme = useCallback(() => {
+    setThemePreference(theme === "light" ? "dark" : "light");
+  }, [theme, setThemePreference]);
 
   return (
     <ThemeContext.Provider value={{ theme, preference, toggleTheme, setThemePreference }}>

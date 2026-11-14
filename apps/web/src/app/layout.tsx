@@ -13,7 +13,8 @@ const themeScript = `
   try {
     var stored = localStorage.getItem('theme');
     var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    var nextTheme = stored === 'dark' || (!stored && prefersDark) ? 'dark' : 'light';
+    // Misma regla que lib/tema.ts: sin valor guardado, o con 'system', manda el sistema.
+    var nextTheme = stored === 'dark' || ((!stored || stored === 'system') && prefersDark) ? 'dark' : 'light';
     document.documentElement.classList.toggle('dark', nextTheme === 'dark');
     document.documentElement.style.colorScheme = nextTheme === 'dark' ? 'dark' : 'light';
   } catch (error) {
