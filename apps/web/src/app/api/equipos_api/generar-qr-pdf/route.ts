@@ -2,7 +2,13 @@ import { createHash } from 'crypto';
 import { Buffer } from 'buffer';
 import { NextRequest } from 'next/server';
 import { PrincipalKind } from '@prisma/client';
-import { agruparYOrdenarEquipos, validarOpcionesQr, type EquipoQr, type LaboratorioQr, type OpcionesQr } from '@/lib/equipos/qr-hoja';
+import {
+  agruparYOrdenarEquipos,
+  validarOpcionesQr,
+  type EquipoQr,
+  type LaboratorioQr,
+  type OpcionesQr,
+} from '@/lib/equipos/qr-hoja';
 import { generarPdfQr } from '@/lib/equipos/qr-pdf';
 import { withIdempotency } from '@/lib/api/idempotency';
 import { runQrRenderTestHook } from '@/lib/api/qr-render-coordination';
@@ -33,7 +39,7 @@ function renderFieldsHash(item: {
 type RenderSnapshot = { id: number; version: number; hash: string };
 
 function parseEquipmentIds(body: { equipoIds?: unknown }): number[] {
-  if (!Array.isArray(body.equipoIds) || body.equipoIds.length < 1 || body.equipoIds.length > 50) {
+  if (!Array.isArray(body.equipoIds) || body.equipoIds.length < 1 || body.equipoIds.length > 500) {
     throw new ApiError(400, 'BAD_REQUEST', 'equipoIds debe contener entre 1 y 500 IDs');
   }
   const equipmentIds = body.equipoIds.map(Number);
@@ -43,9 +49,15 @@ function parseEquipmentIds(body: { equipoIds?: unknown }): number[] {
   return equipmentIds;
 }
 
-async function renderEquipmentPdf(items: EquipoQr[], labs: LaboratorioQr[], options: OpcionesQr, logo?: string): Promise<Uint8Array> {
+async function renderEquipmentPdf(
+  items: EquipoQr[],
+  labs: LaboratorioQr[],
+  options: OpcionesQr,
+  colorPrimario: string | null,
+  logo?: string,
+): Promise<Uint8Array> {
   const groups = agruparYOrdenarEquipos(items, labs, options);
-  return generarPdfQr(groups, labs, options, logo);
+  return generarPdfQr(groups, labs, options, colorPrimario, logo);
 }
 
 export async function POST(request: NextRequest) {
@@ -83,22 +95,20 @@ export async function POST(request: NextRequest) {
         orderBy: { id: 'asc' },
       });
       if (preread.length === equipmentIds.length) {
-        const branding = options.logo ? await prisma.tenantBranding.findUnique({
-          where: { tenantId }, include: { logoPngAsset: { select: { bytes: true, mimeType: true } } },
-        }) : null;
+        const branding = await prisma.tenantBranding.findUnique({
+          where: { tenantId },
+          include: { logoPngAsset: { select: { bytes: true, mimeType: true } } },
+        });
         const logo = branding?.logoPngAsset?.mimeType === 'image/png'
-          ? `data:image/png;base64,${Buffer.from(branding.logoPngAsset.bytes).toString('base64')}` : undefined;
+          && options.logo
+          ? `data:image/png;base64,${Buffer.from(branding.logoPngAsset.bytes).toString('base64')}`
+          : undefined;
+        const labs: LaboratorioQr[] = preread.flatMap((item) => item.laboratorio
+          ? [{ ...item.laboratorio, piso: item.laboratorio.piso?.nombre, layoutJson: item.laboratorio.layoutJson }]
+          : []).filter((lab, index, all) => all.findIndex((candidate) => candidate.id === lab.id) === index);
         prerendered = {
           snapshot: preread.map((item) => ({ id: item.id, version: item.version, hash: renderFieldsHash(item) })),
-          bytes: await renderEquipmentPdf(
-            preread,
-            preread.flatMap((item) => item.laboratorio
-              ? [{ ...item.laboratorio, piso: item.laboratorio.piso?.nombre, layoutJson: item.laboratorio.layoutJson }]
-              : [])
-              .filter((lab, index, all) => all.findIndex((candidate) => candidate.id === lab.id) === index),
-            options,
-            logo,
-          ),
+          bytes: await renderEquipmentPdf(preread, labs, options, branding?.primaryColor ?? null, logo),
         };
         await runQrRenderTestHook();
       }
