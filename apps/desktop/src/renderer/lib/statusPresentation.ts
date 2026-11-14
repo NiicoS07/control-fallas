@@ -24,8 +24,8 @@ export function getStatusMeta(status?: string | null, ticketType?: string | null
   return META[raw.toUpperCase()] ?? (raw ? { ...UNKNOWN, label: raw.toLowerCase().replace(/[_-]+/g, " ").replace(/^\p{L}/u, c => c.toUpperCase()) } : UNKNOWN);
 }
 export function statusLabel(status?: string | null, ticketType?: string | null): string { return getStatusMeta(status, ticketType).label; }
-export const CLOSED_TICKET_STATES = ["REPARADO", "CERRADO", "CANCELADO"] as const;
-export function isClosedTicket(status: string): boolean { return (CLOSED_TICKET_STATES as readonly string[]).includes(status.toUpperCase()); }
+export const CLOSED_TICKET_STATES = ["CERRADO", "CANCELADO"] as const;
+export function isClosedTicket(status: string): boolean { return (CLOSED_TICKET_STATES as readonly string[]).includes(status.trim().toUpperCase()); }
 export function partitionTickets<T extends { estado: string }>(tickets: T[]) {
   return { open: tickets.filter(t => !isClosedTicket(t.estado)), closed: tickets.filter(t => isClosedTicket(t.estado)) };
 }

@@ -19,8 +19,8 @@ test("presenta CERRADO con una paleta pizarra neutra", () => {
 
 test("particiona tickets terminales", () => {
   const grupos = partitionTickets([{ estado: "PENDIENTE" }, { estado: "CERRADO" }, { estado: "REPARADO" }]);
-  assert.deepEqual(grupos.open.map(t => t.estado), ["PENDIENTE"]);
-  assert.deepEqual(grupos.closed.map(t => t.estado), ["CERRADO", "REPARADO"]);
+  assert.deepEqual(grupos.open.map(t => t.estado), ["PENDIENTE", "REPARADO"]);
+  assert.deepEqual(grupos.closed.map(t => t.estado), ["CERRADO"]);
 });
 
 test("REPARADO se presenta como Completado solo en solicitudes", () => {
@@ -34,3 +34,13 @@ test("particiona tickets por tipo y asume FALLA en tipos ausentes", () => {
   assert.equal(groups.MANTENCION.length, 1);
   assert.equal(groups.FALLA.length, 2);
 });
+
+for (const tipo of ["FALLA", "SOLICITUD", "MANTENCION"]) {
+  test(`reparado sigue activo en ${tipo} hasta cierre o cancelación`, () => {
+    const tickets = ["PENDIENTE", "EN_REVISION", "REPARADO", "CERRADO", "CANCELADO"]
+      .map(estado => ({ tipo, estado }));
+    const { open, closed } = partitionTickets(tickets);
+    assert.deepEqual(open.map(ticket => ticket.estado), ["PENDIENTE", "EN_REVISION", "REPARADO"]);
+    assert.deepEqual(closed.map(ticket => ticket.estado), ["CERRADO", "CANCELADO"]);
+  });
+}

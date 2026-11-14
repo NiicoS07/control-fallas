@@ -1,3 +1,4 @@
+import { isClosedTicket } from "../lib/statusPresentation";
 import { getStatusMeta } from "../lib/statusPresentation";
 import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { X, Clock, Cpu, Users, MessageSquare, Edit3, XCircle, AlertTriangle, AlertCircle, Send, Check, CheckCheck, RotateCcw } from 'lucide-react';
@@ -213,7 +214,7 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, credentialId, on
     localTicket.createdAt;
 
   const isPending = localTicket.estado?.toUpperCase() === 'PENDIENTE';
-  const isClosed = localTicket.estado?.toUpperCase() === 'CERRADO' || localTicket.estado?.toUpperCase() === 'CANCELADO';
+  const isClosed = isClosedTicket(localTicket.estado ?? "");
   const isCerrado = localTicket.estado?.toUpperCase() === 'CERRADO'; // Solo CERRADO, no CANCELADO (para reabrir)
   // Una SOLICITUD no se edita ni se reabre desde el escritorio: editar aqui
   // asume la forma de una falla (tipo de falla por equipo) y reabrir lo
