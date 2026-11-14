@@ -3,19 +3,29 @@
 import { createContext, useContext, useEffect, useState } from "react";
 
 type Theme = "light" | "dark";
+type ThemePreference = Theme | "system";
 
 interface ThemeContextType {
   theme: Theme;
+  preference: ThemePreference;
   toggleTheme: () => void;
+  setThemePreference: (preference: ThemePreference) => void;
 }
 
 const ThemeContext = createContext<ThemeContextType>({
   theme: "light",
+  preference: "light",
   toggleTheme: () => {},
+  setThemePreference: () => {},
 });
+
+function systemTheme(): Theme {
+  return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setTheme] = useState<Theme>("light");
+  const [preference, setPreference] = useState<ThemePreference>("light");
 
   const applyTheme = (nextTheme: Theme) => {
     if (typeof document === "undefined") return;
@@ -25,36 +35,40 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   };
 
   useEffect(() => {
-    let stored: Theme | null = null;
     try {
-      stored = (localStorage.getItem("theme") as Theme | null) ?? null;
-    } catch (error) {
-      // Ignored: acceder a localStorage puede fallar en modo privado
-    }
-
-    const systemPrefersDark =
-      typeof window !== "undefined" && typeof window.matchMedia === "function"
-        ? window.matchMedia("(prefers-color-scheme: dark)").matches
-        : false;
-
-    const nextTheme: Theme = stored ?? (systemPrefersDark ? "dark" : "light");
-    setTheme(nextTheme);
-    applyTheme(nextTheme);
+      const stored = localStorage.getItem("theme");
+      if (stored === "light" || stored === "dark" || stored === "system") setPreference(stored);
+    } catch {}
   }, []);
 
-  const toggleTheme = () => {
-    const newTheme = theme === "light" ? "dark" : "light";
-    setTheme(newTheme);
-    try {
-      localStorage.setItem("theme", newTheme);
-    } catch (error) {
-      // Ignorar errores de almacenamiento (modo incognito, etc.)
-    }
-    applyTheme(newTheme);
+  useEffect(() => {
+    const resolved = preference === "system" ? systemTheme() : preference;
+    setTheme(resolved);
+    applyTheme(resolved);
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = () => {
+      if (preference === "system") {
+        const next = systemTheme();
+        setTheme(next);
+        applyTheme(next);
+      }
+    };
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, [preference]);
+
+  const setThemePreference = (next: ThemePreference) => {
+    setPreference(next);
+    try { localStorage.setItem("theme", next); } catch {}
+    const resolved = next === "system" ? systemTheme() : next;
+    setTheme(resolved);
+    applyTheme(resolved);
   };
 
+  const toggleTheme = () => setThemePreference(theme === "light" ? "dark" : "light");
+
   return (
-    <ThemeContext.Provider value={{ theme, toggleTheme }}>
+    <ThemeContext.Provider value={{ theme, preference, toggleTheme, setThemePreference }}>
       {children}
     </ThemeContext.Provider>
   );

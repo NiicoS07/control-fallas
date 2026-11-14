@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useSession, signOut } from "next-auth/react";
 import { usePathname } from "next/navigation";
 import { BrandedLogo } from "@/components/branding/BrandedLogo";
@@ -158,6 +158,18 @@ export default function Navbar() {
   const pathname = usePathname();
   const { theme, toggleTheme } = useTheme();
   const branding = useBranding();
+  const sessionName = session?.user?.name || "Usuario";
+  const [displayName, setDisplayName] = useState(sessionName);
+
+  useEffect(() => setDisplayName(sessionName), [sessionName]);
+  useEffect(() => {
+    const actualizarNombre = (event: Event) => {
+      const nombre = (event as CustomEvent<string>).detail;
+      if (nombre) setDisplayName(nombre);
+    };
+    window.addEventListener("perfil:nombre-actualizado", actualizarNombre);
+    return () => window.removeEventListener("perfil:nombre-actualizado", actualizarNombre);
+  }, []);
 
   useEffect(() => {
     // Inicializar Flowbite dinámicamente
@@ -284,7 +296,7 @@ export default function Navbar() {
             >
               <div className="px-4 py-3">
                 <span className="block text-sm text-gray-900 dark:text-white font-medium">
-                  {session?.user?.name || "Usuario"}
+                  {displayName}
                 </span>
                 <span className="block text-sm text-gray-500 dark:text-gray-400 truncate">
                   {session?.user?.email || "Sin email"}

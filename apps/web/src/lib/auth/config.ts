@@ -114,6 +114,7 @@ export const authOptions: NextAuthOptions = {
       }
 
       token.rol = current.rol;
+      token.name = [current.nombre, current.apellido].filter(Boolean).join(" ").trim() || current.email;
       token.tenantSlug = current.tenant?.slug ?? null;
       token.tenantAccessEpoch = current.tenant?.accessEpoch ?? null;
       return token;
