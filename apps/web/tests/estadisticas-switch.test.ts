@@ -11,9 +11,15 @@ test("normaliza vista desconocida y vacía a fallas", () => {
 });
 
 test("solicitudes está disponible para todos y mantenciones requiere permiso", () => {
-  assert.equal(normalizarVistaEstadisticas("solicitudes", false), "solicitudes");
+  assert.equal(
+    normalizarVistaEstadisticas("solicitudes", false),
+    "solicitudes",
+  );
   assert.equal(normalizarVistaEstadisticas("mantenciones", false), "fallas");
-  assert.equal(normalizarVistaEstadisticas("mantenciones", true), "mantenciones");
+  assert.equal(
+    normalizarVistaEstadisticas("mantenciones", true),
+    "mantenciones",
+  );
 });
 
 test("cada pestaña usa el tipo correspondiente del dashboard", () => {

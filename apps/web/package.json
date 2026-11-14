@@ -36,6 +36,8 @@
     "test:comentario-es-sistema": "cross-env NODE_ENV=test tsx --test tests/ticket-comentario-es-sistema-integration.test.ts",
     "test:fechas": "cross-env NODE_ENV=test tsx --test tests/fechas.test.ts",
     "test:estadisticas": "cross-env NODE_ENV=test tsx --test tests/estadisticas.test.ts",
+    "test:estadisticas-switch": "cross-env NODE_ENV=test tsx --test tests/estadisticas-switch.test.ts",
+    "test:estadisticas-switch-integration": "cross-env NODE_ENV=test TZ=UTC tsx --test tests/estadisticas-switch-integration.test.ts",
     "test:svg-sanitizer": "cross-env NODE_ENV=test tsx --test tests/svg-sanitizer.test.ts",
     "test:admin-management-integration": "cross-env NODE_ENV=test tsx --test tests/admin-management-integration.test.ts",
     "test:mantenciones": "cross-env NODE_ENV=test tsx --test tests/mantenciones-integration.test.ts",

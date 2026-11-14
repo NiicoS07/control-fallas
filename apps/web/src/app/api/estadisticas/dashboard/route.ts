@@ -1,34 +1,44 @@
-import { NextRequest } from 'next/server';
-import { prisma } from '@/lib/prisma';
-import { ApiError, jsonError, jsonSuccess, toApiError } from '@/lib/api/rest';
-import { authenticateRequest } from '@/lib/auth/session';
+import { NextRequest } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { ApiError, jsonError, jsonSuccess, toApiError } from "@/lib/api/rest";
+import { authenticateRequest } from "@/lib/auth/session";
 import {
   resumenPorEstado,
   seriesDiarias,
   seriesMensuales,
   seriesSemanales,
-} from '@/lib/estadisticas';
+} from "@/lib/estadisticas";
 
 // GET /api/estadisticas/dashboard - Estadísticas avanzadas para dashboard (RF010)
 export async function GET(req: NextRequest) {
   try {
     const principal = await authenticateRequest(req);
-    if (!principal.tenantId) throw new ApiError(403, 'FORBIDDEN', 'Operacion no autorizada');
+    if (!principal.tenantId)
+      throw new ApiError(403, "FORBIDDEN", "Operacion no autorizada");
 
-    const tipo = new URL(req.url).searchParams.get('tipo');
-    if (tipo && tipo !== 'FALLA' && tipo !== 'SOLICITUD') {
-      throw new ApiError(400, 'BAD_REQUEST', 'El tipo debe ser FALLA o SOLICITUD');
+    const tipo = new URL(req.url).searchParams.get("tipo");
+    if (tipo && tipo !== "FALLA" && tipo !== "SOLICITUD") {
+      throw new ApiError(
+        400,
+        "BAD_REQUEST",
+        "El tipo debe ser FALLA o SOLICITUD",
+      );
     }
 
     // Obtener todos los tickets con relaciones
     const tickets = await prisma.ticket.findMany({
       where: {
         tenantId: principal.tenantId,
-        ...(principal.kind === 'DESKTOP_CREDENTIAL' ? { reportadoPor: principal.id } : {}),
-        ...(tipo === 'FALLA'
-          ? { tipo: { in: ['FALLA', 'MANTENCION'] }, mantencionProgramada: false }
-          : tipo === 'SOLICITUD'
-            ? { tipo: 'SOLICITUD' }
+        ...(principal.kind === "DESKTOP_CREDENTIAL"
+          ? { reportadoPor: principal.id }
+          : {}),
+        ...(tipo === "FALLA"
+          ? {
+              tipo: { in: ["FALLA", "MANTENCION"] },
+              mantencionProgramada: false,
+            }
+          : tipo === "SOLICITUD"
+            ? { tipo: "SOLICITUD" }
             : {}),
       },
       include: {
@@ -65,13 +75,19 @@ export async function GET(req: NextRequest) {
     const ticketsCancelados = porEstado.cancelados;
 
     // Calcular promedio de días de resolución
-    const ticketsResueltos = tickets.filter(t => t.estado === 'CERRADO' || t.estado === 'REPARADO');
+    const ticketsResueltos = tickets.filter(
+      (t) => t.estado === "CERRADO" || t.estado === "REPARADO",
+    );
     let promedioDiasResolucion = 0;
     if (ticketsResueltos.length > 0) {
       const totalDias = ticketsResueltos.reduce((acc, ticket) => {
         const fechaInicio = new Date(ticket.createdAt);
-        const fechaFin = ticket.fechaCierre ? new Date(ticket.fechaCierre) : new Date();
-        const dias = Math.floor((fechaFin.getTime() - fechaInicio.getTime()) / (1000 * 60 * 60 * 24));
+        const fechaFin = ticket.fechaCierre
+          ? new Date(ticket.fechaCierre)
+          : new Date();
+        const dias = Math.floor(
+          (fechaFin.getTime() - fechaInicio.getTime()) / (1000 * 60 * 60 * 24),
+        );
         return acc + dias;
       }, 0);
       promedioDiasResolucion = Math.round(totalDias / ticketsResueltos.length);
@@ -79,11 +95,12 @@ export async function GET(req: NextRequest) {
 
     // Estadísticas por piso
     const ticketsPorPiso: Record<string, number> = {};
-    tickets.forEach(ticket => {
-      ticket.itemsEquipo.forEach(item => {
-        const piso = item.equipo?.laboratorio?.piso?.nombre ||
-                    item.equipo?.aula?.piso?.nombre ||
-                    'Sin piso';
+    tickets.forEach((ticket) => {
+      ticket.itemsEquipo.forEach((item) => {
+        const piso =
+          item.equipo?.laboratorio?.piso?.nombre ||
+          item.equipo?.aula?.piso?.nombre ||
+          "Sin piso";
         ticketsPorPiso[piso] = (ticketsPorPiso[piso] || 0) + 1;
       });
     });
@@ -95,9 +112,9 @@ export async function GET(req: NextRequest) {
 
     // Estadísticas por tipo de equipo
     const ticketsPorTipo: Record<string, number> = {};
-    tickets.forEach(ticket => {
-      ticket.itemsEquipo.forEach(item => {
-        const tipo = item.equipo?.tipo?.nombre || 'Sin tipo';
+    tickets.forEach((ticket) => {
+      ticket.itemsEquipo.forEach((item) => {
+        const tipo = item.equipo?.tipo?.nombre || "Sin tipo";
         ticketsPorTipo[tipo] = (ticketsPorTipo[tipo] || 0) + 1;
       });
     });
@@ -109,12 +126,14 @@ export async function GET(req: NextRequest) {
 
     // Estadísticas por ubicación (laboratorio/aula)
     const ticketsPorUbicacion: Record<string, number> = {};
-    tickets.forEach(ticket => {
-      ticket.itemsEquipo.forEach(item => {
-        const ubicacion = item.equipo?.laboratorio?.nombre ||
-                         item.equipo?.aula?.nombre ||
-                         'Sin ubicación';
-        ticketsPorUbicacion[ubicacion] = (ticketsPorUbicacion[ubicacion] || 0) + 1;
+    tickets.forEach((ticket) => {
+      ticket.itemsEquipo.forEach((item) => {
+        const ubicacion =
+          item.equipo?.laboratorio?.nombre ||
+          item.equipo?.aula?.nombre ||
+          "Sin ubicación";
+        ticketsPorUbicacion[ubicacion] =
+          (ticketsPorUbicacion[ubicacion] || 0) + 1;
       });
     });
 
@@ -134,11 +153,46 @@ export async function GET(req: NextRequest) {
 
     // Distribución por estado
     const distribucionEstados = [
-      { estado: 'Pendientes', cantidad: ticketsPendientes, porcentaje: totalTickets > 0 ? Math.round((ticketsPendientes / totalTickets) * 100) : 0 },
-      { estado: 'En Revisión', cantidad: ticketsEnRevision, porcentaje: totalTickets > 0 ? Math.round((ticketsEnRevision / totalTickets) * 100) : 0 },
-      { estado: 'Reparados', cantidad: ticketsReparados, porcentaje: totalTickets > 0 ? Math.round((ticketsReparados / totalTickets) * 100) : 0 },
-      { estado: 'Cerrados', cantidad: ticketsCerrados, porcentaje: totalTickets > 0 ? Math.round((ticketsCerrados / totalTickets) * 100) : 0 },
-      { estado: 'Cancelados', cantidad: ticketsCancelados, porcentaje: totalTickets > 0 ? Math.round((ticketsCancelados / totalTickets) * 100) : 0 },
+      {
+        estado: "Pendientes",
+        cantidad: ticketsPendientes,
+        porcentaje:
+          totalTickets > 0
+            ? Math.round((ticketsPendientes / totalTickets) * 100)
+            : 0,
+      },
+      {
+        estado: tipo === "SOLICITUD" ? "En curso" : "En Revisión",
+        cantidad: ticketsEnRevision,
+        porcentaje:
+          totalTickets > 0
+            ? Math.round((ticketsEnRevision / totalTickets) * 100)
+            : 0,
+      },
+      {
+        estado: tipo === "SOLICITUD" ? "Completadas" : "Reparados",
+        cantidad: ticketsReparados,
+        porcentaje:
+          totalTickets > 0
+            ? Math.round((ticketsReparados / totalTickets) * 100)
+            : 0,
+      },
+      {
+        estado: "Cerrados",
+        cantidad: ticketsCerrados,
+        porcentaje:
+          totalTickets > 0
+            ? Math.round((ticketsCerrados / totalTickets) * 100)
+            : 0,
+      },
+      {
+        estado: "Cancelados",
+        cantidad: ticketsCancelados,
+        porcentaje:
+          totalTickets > 0
+            ? Math.round((ticketsCancelados / totalTickets) * 100)
+            : 0,
+      },
     ];
 
     return jsonSuccess({

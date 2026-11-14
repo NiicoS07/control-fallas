@@ -9,7 +9,9 @@ export function normalizarVistaEstadisticas(
   return "fallas";
 }
 
-export function tipoDashboardDeVista(vista: VistaEstadisticas): "FALLA" | "SOLICITUD" | null {
+export function tipoDashboardDeVista(
+  vista: VistaEstadisticas,
+): "FALLA" | "SOLICITUD" | null {
   if (vista === "mantenciones") return null;
   return vista === "solicitudes" ? "SOLICITUD" : "FALLA";
 }
