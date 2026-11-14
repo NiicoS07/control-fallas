@@ -34,7 +34,8 @@ test('CSV: con plantilla, las columnas salen en el orden guardado, no en el del 
   const csv = buildCsv(encabezados(columnas), filasParaCsv(columnas, TICKETS));
   const [cabecera, primeraFila] = csv.replace(/^﻿/, '').split('\r\n');
   assert.equal(cabecera, 'Estado;ID Ticket');
-  assert.equal(primeraFila, 'PENDIENTE;1');
+  // El export muestra el estado legible, no el código (etiquetaEstado).
+  assert.equal(primeraFila, 'Pendiente;1');
 });
 
 test('XLSX: con plantilla, las columnas y sus anchos salen en el orden guardado', () => {
@@ -69,8 +70,8 @@ test('XLSX con plantilla: titulo y encabezado arriba de la tabla, que sigue sien
   assert.deepEqual(filas[1], ['Depto. Informatica']);
   assert.deepEqual(filas[2], []);
   assert.deepEqual(filas[3], ['ID Ticket', 'Estado']);
-  assert.deepEqual(filas[4], [1, 'PENDIENTE']);
-  assert.deepEqual(filas[5], [2, 'EN_REVISION']);
+  assert.deepEqual(filas[4], [1, 'Pendiente']);
+  assert.deepEqual(filas[5], [2, 'En revisión']);
 
   // El autofiltro apunta solo a la tabla (fila 4 a la 6), no a las filas de arriba.
   assert.equal(hoja['!autofilter']?.ref, 'A4:B6');
