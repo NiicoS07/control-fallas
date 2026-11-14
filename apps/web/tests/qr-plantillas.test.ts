@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { generarPdfQr } from "../src/lib/equipos/qr-pdf";
-import { agruparYOrdenarEquipos, calcularGeometria, validarOpcionesQr, type EquipoQr } from "../src/lib/equipos/qr-hoja";
+import {
+  agruparYOrdenarEquipos,
+  calcularGeometria,
+  colorPrimarioRgb,
+  etiquetaOrdenQr,
+  validarOpcionesQr,
+  type EquipoQr,
+} from "../src/lib/equipos/qr-hoja";
 
 const equipo = (id: number, codigoQR: string, laboratorioId: number | null = 1): EquipoQr => ({
   id, codigoQR, tipo: { nombre: id === 3 ? "Monitor" : "PC" }, laboratorioId, aulaId: null,
@@ -38,6 +45,23 @@ test("rechaza opciones desconocidas y aplica valores predeterminados", () => {
   assert.deepEqual(validarOpcionesQr({ equipoIds: [1] }), { orden: "ubicacion", agrupar: true, tamano: "mediana", logo: false });
   assert.equal(validarOpcionesQr({ equipoIds: [1], extra: true }), null);
   assert.equal(validarOpcionesQr({ equipoIds: [1], tamano: "extra" }), null);
+});
+
+test("muestra el orden, color de marca y laboratorio por id", () => {
+  assert.equal(etiquetaOrdenQr({ orden: "ubicacion", agrupar: true, tamano: "mediana", logo: false }), "Ordenado por fila y puesto");
+  assert.equal(etiquetaOrdenQr({ orden: "codigo", agrupar: true, tamano: "mediana", logo: false }), "Ordenado por código");
+  assert.equal(etiquetaOrdenQr({ orden: "tipo", agrupar: false, tamano: "mediana", logo: false }), "Ordenado por tipo y código");
+  assert.deepEqual(colorPrimarioRgb("#123456"), [18, 52, 86]);
+  assert.deepEqual(colorPrimarioRgb(null), [220, 38, 38]);
+
+  const labs = [
+    { id: 1, nombre: "Lab repetido", piso: "Piso A", layoutJson: [[{ equipoId: 1 }]] },
+    { id: 2, nombre: "Lab repetido", piso: "Piso B", layoutJson: [[{ equipoId: 2 }]] },
+  ];
+  const groups = agruparYOrdenarEquipos([equipo(1, "A"), equipo(2, "B", 2)], labs, {
+    orden: "ubicacion", agrupar: true, tamano: "mediana", logo: false,
+  });
+  assert.deepEqual(groups.map((group) => [group.laboratorioId, group.piso]), [[1, "Piso A"], [2, "Piso B"]]);
 });
 
 test("genera PDF con páginas y grupos según tamaño y orden", async () => {
