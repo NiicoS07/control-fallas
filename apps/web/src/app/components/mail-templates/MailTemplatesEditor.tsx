@@ -94,6 +94,14 @@ export default function MailTemplatesEditor({ tenantId }: { tenantId: string }) 
     }
   }
 
+  useEffect(() => {
+    if (!data || !draft.subject || !draft.greeting || !draft.body || !draft.buttonText || !draft.footer) return;
+    const timer = window.setTimeout(() => { void handlePreview(); }, 600);
+    return () => window.clearTimeout(timer);
+    // Preview follows every complete draft edit, including the default preset.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, activeType, draft]);
+
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
@@ -189,11 +197,11 @@ export default function MailTemplatesEditor({ tenantId }: { tenantId: string }) 
                 <div className="border-b border-[var(--cf-borde)] bg-[var(--cf-fondo)] px-3 py-1.5 text-xs text-[var(--cf-gris-texto)]">
                   Asunto: {preview.subject}
                 </div>
-                <iframe
+              <iframe
                   title="Vista previa del correo"
                   srcDoc={preview.html}
                   sandbox=""
-                  className="h-[480px] w-full bg-white"
+                  className="mx-auto h-[520px] max-w-[600px] bg-white"
                 />
               </div>
             )
