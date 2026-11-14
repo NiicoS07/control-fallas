@@ -28,8 +28,8 @@ test("presenta CERRADO con una paleta pizarra legible", () => {
 
 test("particiona estados terminales sin alterar el orden", () => {
   const grupos = partitionTickets([{ estado: "CERRADO" }, { estado: "PENDIENTE" }, { estado: "REPARADO" }, { estado: "CANCELADO" }]);
-  assert.deepEqual(grupos.open.map(t => t.estado), ["PENDIENTE"]);
-  assert.deepEqual(grupos.closed.map(t => t.estado), ["CERRADO", "REPARADO", "CANCELADO"]);
+  assert.deepEqual(grupos.open.map(t => t.estado), ["PENDIENTE", "REPARADO"]);
+  assert.deepEqual(grupos.closed.map(t => t.estado), ["CERRADO", "CANCELADO"]);
 });
 
 test("OK y ACTIVO van en verde (no en el teal de Reparado)", () => {

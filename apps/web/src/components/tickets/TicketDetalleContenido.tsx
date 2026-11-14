@@ -1,5 +1,7 @@
 "use client";
 
+import { esTicketCerrado } from "@/lib/tickets/estados";
+
 import Link from "next/link";
 import { useSession } from "next-auth/react";
 import {
@@ -94,7 +96,7 @@ export default function TicketDetalleContenido({
 
   return (
     <div>
-      {esSolicitud && !ticket.mantencionesDerivadas?.length && usuario?.rol === 'ADMIN' && ticket.laboratorioId && !['CERRADO', 'CANCELADO'].includes(ticket.estado) && !!ticket.itemsEquipo?.length && ticket.itemsEquipo.every(i => i.resultado === 'PENDIENTE') && <Link href={`/mantenciones/programadas/nueva?solicitudOrigenId=${ticket.id}`} className="mb-4 inline-block rounded-xl bg-[var(--brand-primary)] px-4 py-2 text-sm text-white">Convertir en mantención</Link>}
+      {esSolicitud && !ticket.mantencionesDerivadas?.length && usuario?.rol === 'ADMIN' && ticket.laboratorioId && !esTicketCerrado(ticket.estado) && !!ticket.itemsEquipo?.length && ticket.itemsEquipo.every(i => i.resultado === 'PENDIENTE') && <Link href={`/mantenciones/programadas/nueva?solicitudOrigenId=${ticket.id}`} className="mb-4 inline-block rounded-xl bg-[var(--brand-primary)] px-4 py-2 text-sm text-white">Convertir en mantención</Link>}
       {!!ticket.mantencionesDerivadas?.length && <div className="mb-4 rounded-xl border p-4 text-sm">Convertida en {ticket.mantencionesDerivadas.map(m => <Link key={m.id} className="ml-2 underline" href={`/mantenciones/programadas/${m.id}`}>mantención #{m.id}</Link>)}</div>}
       {accesoPerdido && (
         <div className="mb-4 flex items-center gap-2 rounded-lg border border-amber-200 dark:border-amber-900/40 bg-amber-50 dark:bg-amber-900/20 px-3 py-2">

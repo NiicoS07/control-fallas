@@ -1,5 +1,7 @@
 "use client";
 
+import { esTicketCerrado } from "@/lib/tickets/estados";
+
 import { Monitor } from "lucide-react";
 import Link from "next/link";
 import { esClicNormal } from "@/lib/esClicNormal";
@@ -9,7 +11,7 @@ import {
   TipoReporteBadge,
   type PrioridadTicket,
 } from "@/components/ui/ClasificacionTicket";
-import { ESTADOS_TERMINALES, type TarjetaTablero } from "@/lib/tablero/columnas";
+import { type TarjetaTablero } from "@/lib/tablero/columnas";
 import TomadoPor from "@/components/tickets/TomadoPor";
 import { usaPrioridad } from "@/lib/tickets/clasificacion-labels";
 
@@ -45,7 +47,7 @@ export default function TarjetaTicket({
 }) {
   // La API responde 409 a un cambio de prioridad en un ticket cerrado o
   // cancelado, así que ahí el control no se ofrece.
-  const puedeRepriorizar = !ESTADOS_TERMINALES.includes(tarjeta.estado) && usaPrioridad(tarjeta.tipo);
+  const puedeRepriorizar = !esTicketCerrado(tarjeta.estado) && usaPrioridad(tarjeta.tipo);
   // Sin enlace si el usuario no puede abrir el detalle (lo calcula el
   // servidor con la misma regla de `authorize()`): el tablero no promete una
   // tarjeta que después responde 403.
@@ -98,7 +100,7 @@ export default function TarjetaTicket({
             {tarjeta.cantidadEquipos} {tarjeta.cantidadEquipos === 1 ? "equipo" : "equipos"}
           </dd>
         </div>
-        {tarjeta.tipo !== "MANTENCION" && <div className="flex min-w-0 items-center gap-1"><dt className="sr-only">Tomado por</dt><dd className="truncate"><TomadoPor nombre={tarjeta.asignadoANombre} compacto ocultarSinTomar={ESTADOS_TERMINALES.includes(tarjeta.estado)} /></dd></div>}
+        {tarjeta.tipo !== "MANTENCION" && <div className="flex min-w-0 items-center gap-1"><dt className="sr-only">Tomado por</dt><dd className="truncate"><TomadoPor nombre={tarjeta.asignadoANombre} compacto ocultarSinTomar={esTicketCerrado(tarjeta.estado)} /></dd></div>}
         <div className="flex items-center gap-1">
           <dt className="sr-only">Antigüedad</dt>
           <dd>{antiguedad(tarjeta.fechaReporte)}</dd>

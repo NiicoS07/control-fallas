@@ -1,3 +1,4 @@
+import { ESTADOS_TICKET_TERMINALES, esTicketCerrado } from "@/lib/tickets/estados";
 import { NextRequest } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { ApiError, jsonError, jsonSuccess, toApiError } from '@/lib/api/rest';
@@ -93,7 +94,7 @@ const TOPE_TERMINALES = 15;
 const TOPE_ABIERTAS = 400;
 
 const ESTADOS_ABIERTOS = ESTADOS_TABLERO.filter(
-  (estado) => !ESTADOS_TERMINALES.includes(estado),
+  (estado) => !esTicketCerrado(estado),
 );
 
 /** `lab:12` / `aula:3`, la misma clave que usa el filtro en la URL. */
@@ -287,8 +288,8 @@ const TOPE_ABIERTAS_MANTENCION = 400;
  * segundo pise al primero.
  */
 const WHERE_COLUMNA_MANTENCION: Record<ColumnaMantencion, Prisma.TicketWhereInput> = {
-  SIN_TOMAR: { estado: { notIn: ['CERRADO', 'CANCELADO'] }, asignaciones: { none: {} } },
-  EN_CURSO: { estado: { notIn: ['CERRADO', 'CANCELADO'] }, asignaciones: { some: {} } },
+  SIN_TOMAR: { estado: { notIn: [...ESTADOS_TICKET_TERMINALES] }, asignaciones: { none: {} } },
+  EN_CURSO: { estado: { notIn: [...ESTADOS_TICKET_TERMINALES] }, asignaciones: { some: {} } },
   COMPLETAS: { estado: 'CERRADO' },
   CANCELADAS: { estado: 'CANCELADO' },
 };

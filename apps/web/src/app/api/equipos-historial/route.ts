@@ -1,3 +1,4 @@
+import { esTicketCerrado } from "@/lib/tickets/estados";
 import { desktopSpaceSelect } from '@/lib/api/desktop-space-metadata';
 import { NextRequest } from 'next/server';
 import { RolUsuario } from '@prisma/client';
@@ -60,7 +61,7 @@ export async function GET(req: NextRequest) {
             ? { accion: ultimoEvento.accion, fecha: ultimoEvento.fecha }
             : null;
       const ticketsAbiertos = item.ticketItems.filter(
-        ({ ticket }) => !['CERRADO', 'CANCELADO'].includes(ticket.estado),
+        ({ ticket }) => !esTicketCerrado(ticket.estado),
       ).length;
       return {
         ...item,

@@ -1,4 +1,6 @@
 "use client";
+
+import { esTicketCerrado } from "@/lib/tickets/estados";
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -69,7 +71,7 @@ export default function NuevaProgramada() {
           if (
             o.mantencionesDerivadas?.length ||
             o.tipo !== "SOLICITUD" ||
-            ["CERRADO", "CANCELADO"].includes(o.estado) ||
+            esTicketCerrado(o.estado) ||
             !o.laboratorioId ||
             !o.itemsEquipo.length ||
             o.itemsEquipo.some((i) => i.resultado !== "PENDIENTE")

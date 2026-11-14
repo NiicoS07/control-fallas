@@ -1,3 +1,4 @@
+import { ESTADOS_TICKET_TERMINALES } from "@/lib/tickets/estados";
 import { assertSolicitudNoConvertida } from '@/lib/api/solicitud-conversion';
 import { marcarProgramada } from '@/lib/api/mantencion-programada';
 import { NextRequest } from 'next/server';
@@ -63,7 +64,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
         // dejaría la falla huérfana de su motivo: primero se cierra la falla.
         if (resultado !== ResultadoSolicitud.CON_FALLA) {
           const fallaAbierta = await tx.ticket.findFirst({
-            where: { tenantId, solicitudItemOrigenId: itemId, estado: { notIn: ['CERRADO', 'CANCELADO'] } },
+            where: { tenantId, solicitudItemOrigenId: itemId, estado: { notIn: [...ESTADOS_TICKET_TERMINALES] } },
             select: { id: true },
           });
           if (fallaAbierta) {

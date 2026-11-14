@@ -38,7 +38,7 @@ export const COLUMNA_MANTENCION_LABEL: Record<ColumnaMantencion, string> = {
 };
 
 /** El estado crudo del ticket, solo para decidir la columna terminal y la fecha de cierre. */
-export type EstadoTicketMantencion = 'PENDIENTE' | 'EN_REVISION' | 'CERRADO' | 'CANCELADO';
+export type EstadoTicketMantencion = 'PENDIENTE' | 'EN_REVISION' | 'REPARADO' | 'CERRADO' | 'CANCELADO';
 
 export type ProgresoMantencion = {
   /** Cantidad de equipos del alcance (`itemsEquipo`). */

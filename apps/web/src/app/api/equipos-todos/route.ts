@@ -1,3 +1,4 @@
+import { esTicketCerrado } from "@/lib/tickets/estados";
 import { desktopSpaceSelect } from '@/lib/api/desktop-space-metadata';
 import { NextRequest } from 'next/server';
 import { ApiError, jsonError, jsonSuccess, toApiError } from '@/lib/api/rest';
@@ -29,7 +30,7 @@ export async function GET(req: NextRequest) {
           ultimaAccion: ultimoEvento?.accion,
           ultimaFecha: ultimoEvento?.fecha,
           ticketsTotal: item.ticketItems.length,
-          ticketsAbiertos: item.ticketItems.filter(({ ticket }) => !['CERRADO', 'CANCELADO'].includes(ticket.estado)).length,
+          ticketsAbiertos: item.ticketItems.filter(({ ticket }) => !esTicketCerrado(ticket.estado)).length,
         },
       };
     });

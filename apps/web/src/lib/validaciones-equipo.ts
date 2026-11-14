@@ -1,3 +1,5 @@
+import { esTicketAbierto } from "./tickets/estados";
+
 /**
  * Validaciones de negocio para equipos
  * Centraliza todas las reglas de negocio relacionadas con estados de equipos
@@ -69,6 +71,7 @@ export function validarPuedeDarDeBaja(
     estadoOperativo: EstadoOperativo;
     ticketItems?: Array<{
       estado: string;
+      ticket?: { estado: string };
     }>;
   }
 ): void {
@@ -80,7 +83,7 @@ export function validarPuedeDarDeBaja(
   // Verificar si tiene tickets activos
   if (equipo.ticketItems) {
     const ticketsActivos = equipo.ticketItems.filter(
-      item => item.estado === 'PENDIENTE' || item.estado === 'EN_REPARACION'
+      item => esTicketAbierto(item.ticket?.estado ?? item.estado)
     );
 
     if (ticketsActivos.length > 0) {
@@ -138,7 +141,7 @@ export function determinarEstadoTecnicoPorTickets(
   switch (itemMasReciente.estado) {
     case 'PENDIENTE':
       return 'FALLA_REPORTADA';
-    case 'EN_REPARACION':
+    case 'EN_REVISION':
       return 'EN_REPARACION';
     case 'REPARADO':
       return 'REPARADO';

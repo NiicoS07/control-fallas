@@ -1,3 +1,4 @@
+import { esTicketAbierto } from "@/lib/tickets/estados";
 /**
  * Reglas de la ejecución de una SOLICITUD en la web: qué botón ofrecer por
  * equipo, cuándo exige el `detalle`, quién puede ejecutar, cerrar o
@@ -153,7 +154,7 @@ type FallaDerivada = { id: number; estado: string };
 
 /** La única falla enlazada todavía abierta de un equipo, si tiene una. */
 export function fallaAbiertaDe(fallasDerivadas: FallaDerivada[] | undefined): FallaDerivada | null {
-  return fallasDerivadas?.find((falla) => falla.estado !== "CERRADO" && falla.estado !== "CANCELADO") ?? null;
+  return fallasDerivadas?.find((falla) => esTicketAbierto(falla.estado)) ?? null;
 }
 
 export const TEXTO_CERRADO_CON_EXCEPCIONES = "Cerrada con excepciones: hubo equipos omitidos.";

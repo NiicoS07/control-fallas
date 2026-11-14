@@ -1,3 +1,4 @@
+import { ESTADOS_TICKET_TERMINALES } from "@/lib/tickets/estados";
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { resolverNombresUsuarios } from '@/lib/usuarios/nombres';
@@ -207,7 +208,7 @@ export async function POST(req: NextRequest) {
             where: {
               tenantId: principal.tenantId,
               equipoId: { in: ids },
-              ticket: { estado: { notIn: ['CERRADO', 'CANCELADO'] }, tipo: { not: 'SOLICITUD' }, mantencionProgramada: false },
+              ticket: { estado: { notIn: [...ESTADOS_TICKET_TERMINALES] }, tipo: { not: 'SOLICITUD' }, mantencionProgramada: false },
             },
             select: {
               equipoId: true,

@@ -1,5 +1,7 @@
 "use client";
 
+import { esTicketCerrado } from "@/lib/tickets/estados";
+
 import { useState } from "react";
 import { useSession } from "next-auth/react";
 import { Loader2 } from "lucide-react";
@@ -21,8 +23,6 @@ import { PRIORIDAD_LABEL, esPrioridad, type PrioridadTicket } from "@/components
  * control es solo para no ofrecer algo que va a fallar.
  */
 
-const ESTADOS_SIN_REPRIORIZAR = ["CERRADO", "CANCELADO"];
-
 export default function CambiarPrioridad({
   ticketId,
   prioridad,
@@ -40,7 +40,7 @@ export default function CambiarPrioridad({
 
   const rol = (session?.user as { rol?: string } | undefined)?.rol;
   if (rol !== "ADMIN" && rol !== "SOPORTE_TECNICO") return null;
-  if (ESTADOS_SIN_REPRIORIZAR.includes(estado)) return null;
+  if (esTicketCerrado(estado)) return null;
 
   const actual = esPrioridad(prioridad) ? prioridad : "MEDIA";
 

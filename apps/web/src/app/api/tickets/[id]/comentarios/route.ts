@@ -1,3 +1,4 @@
+import { esTicketCerrado } from "@/lib/tickets/estados";
 import { NextRequest } from 'next/server';
 import { withIdempotency, PrincipalKind } from '@/lib/api/idempotency';
 import { ApiError, jsonError, jsonSuccess, successOutcome, toApiError } from '@/lib/api/rest';
@@ -57,7 +58,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         // sobre Ticket.version, asi un cierre concurrente no deja pasar el
         // comentario. Los avisos de sistema de close/cancelar/reabrir no pasan
         // por esta ruta: los escriben esas rutas directamente.
-        if (ticket.estado === 'CERRADO' || ticket.estado === 'CANCELADO') {
+        if (esTicketCerrado(ticket.estado)) {
           throw new ApiError(409, 'TICKET_CLOSED', 'El ticket esta cerrado; reabrelo para seguir conversando',
             { estadoActual: ticket.estado });
         }

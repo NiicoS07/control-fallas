@@ -1,4 +1,6 @@
 "use client";
+
+import { esTicketAbierto } from "@/lib/tickets/estados";
 import { etiquetaEstado } from "@/lib/estados/presentacion";
 import { apiFetch, apiJson } from "@/lib/api/client";
 
@@ -271,7 +273,7 @@ export default function AsignarEquiposPage() {
         if (ticketsRes.ok) {
           const tickets = await ticketsRes.json();
           const abiertos = (tickets || []).filter(
-            (t: any) => t.estado !== "CERRADO" && t.estado !== "CANCELADO"
+            (t: any) => esTicketAbierto(t.estado)
           );
           if (abiertos.length > 0) {
             setBloqueoTickets({

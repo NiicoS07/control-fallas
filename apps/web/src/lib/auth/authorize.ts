@@ -1,3 +1,4 @@
+import { esTicketCerrado } from "@/lib/tickets/estados";
 import { EstadoTicket, RolUsuario } from '@prisma/client';
 import { resolveTenant, TenantResolutionError } from '@control-fallas/realtime-server';
 import { ApiError } from '@/lib/api/rest';
@@ -168,7 +169,7 @@ export function authorize(
         (isSupport && resource.asignadoA === principal.id) ||
         (isSupport && !resource.asignadoA && resource.estado === EstadoTicket.PENDIENTE) ||
         (isSupport &&
-          (resource.estado === EstadoTicket.CERRADO || resource.estado === EstadoTicket.CANCELADO)) ||
+          esTicketCerrado(resource.estado ?? "")) ||
         (isCredential && resource.reportadoPor === principal.id);
       break;
   }

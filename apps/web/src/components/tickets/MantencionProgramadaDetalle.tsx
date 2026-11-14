@@ -1,4 +1,6 @@
 "use client";
+
+import { esTicketCerrado } from "@/lib/tickets/estados";
 import { etiquetaEstado } from "@/lib/estados/presentacion";
 import { useState } from "react";
 import Link from "next/link";
@@ -39,7 +41,7 @@ export default function MantencionProgramadaDetalle({
   const resueltos = items.filter(
     (i) => i.resultado === "APLICADO" || i.resultado === "OMITIDO",
   ).length;
-  const abierta = !["CERRADO", "CANCELADO"].includes(ticket.estado);
+  const abierta = !esTicketCerrado(ticket.estado);
   const conExcepciones = items.some((i) => i.resultado !== "APLICADO");
   async function abrir(accion: "editar" | "cerrar" | "cancelar") {
     setError("");

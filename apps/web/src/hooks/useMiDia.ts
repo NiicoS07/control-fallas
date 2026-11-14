@@ -1,5 +1,7 @@
 "use client";
 
+import { esTicketAbierto } from "@/lib/tickets/estados";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiFetch } from "@/lib/api/client";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
@@ -18,7 +20,7 @@ type EquipoApi = { id: number };
 type UsuarioMiDia = { id?: string; name?: string | null };
 
 const estaAbierto = (ticket: TicketMiDia) =>
-  !["CERRADO", "CANCELADO", "REPARADO"].includes(ticket.estado);
+  esTicketAbierto(ticket.estado);
 
 export function useMiDia(usuario?: UsuarioMiDia) {
   const [vista, setVista] = useState<"mi-dia" | "mapa">("mi-dia");

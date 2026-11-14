@@ -1,3 +1,4 @@
+import { esTicketCerrado } from "@/lib/tickets/estados";
 import { NextRequest } from 'next/server';
 import { withIdempotency } from '@/lib/api/idempotency';
 import { ApiError, jsonError, successOutcome, toApiError } from '@/lib/api/rest';
@@ -40,7 +41,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
         // tiene sobre una falla, y se le niega si ese equipo tiene una falla
         // derivada (mas abajo).
         const ticket = await loadTicketForCommand(tx, principal, ticketId, 'TICKET_EDIT', true);
-        if (['CERRADO', 'CANCELADO'].includes(ticket.estado)) throw new ApiError(409, 'CONFLICT', 'El ticket no admite edicion');
+        if (esTicketCerrado(ticket.estado)) throw new ApiError(409, 'CONFLICT', 'El ticket no admite edicion');
         const currentIds = new Set(ticket.itemsEquipo.map((item) => item.id));
         if ([...removeIds, ...editedIds].some((id) => !currentIds.has(id))) {
           throw new ApiError(404, 'NOT_FOUND', 'Item del ticket no encontrado');

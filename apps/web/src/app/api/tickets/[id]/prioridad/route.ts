@@ -1,3 +1,4 @@
+import { esTicketCerrado } from "@/lib/tickets/estados";
 import { NextRequest } from 'next/server';
 import { PrincipalKind } from '@prisma/client';
 import { withIdempotency } from '@/lib/api/idempotency';
@@ -31,7 +32,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
         const prioridad = parsePrioridad(body.prioridad);
         if (!prioridad) throw new ApiError(400, 'BAD_REQUEST', 'Debes indicar la prioridad');
         const ticket = await loadTicketForCommand(tx, principal, ticketId, 'SUPPORT_OR_ADMIN');
-        if (['CERRADO', 'CANCELADO'].includes(ticket.estado)) {
+        if (esTicketCerrado(ticket.estado)) {
           throw new ApiError(409, 'CONFLICT', 'El ticket no admite cambios de prioridad');
         }
         // La respuesta tiene la misma forma en los dos caminos. `loadTicketForCommand`

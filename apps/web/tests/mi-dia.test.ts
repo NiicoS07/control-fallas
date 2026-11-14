@@ -85,3 +85,20 @@ test("el éxito asigna el ticket y vuelve a cargar los datos", async () => {
   assert.equal(llamadasRefresco, 1);
   assert.deepEqual(resultado, { ok: true });
 });
+
+test("reparados propios cuentan abiertos, reparados sin asignar no son para tomar", () => {
+  assert.deepEqual(contarIndicadores([
+    { prioridad: "MEDIA", estado: "REPARADO", asignadoA: "u1" },
+    { prioridad: "ALTA", estado: "REPARADO", asignadoA: null },
+    { prioridad: "MEDIA", estado: "EN_REVISION", asignadoA: null },
+    { prioridad: "BAJA", estado: "PENDIENTE", asignadoA: null },
+    { prioridad: "ALTA", estado: "CANCELADO", asignadoA: "u1" },
+  ], "u1"), { paraTomar: 1, propios: 1 });
+});
+
+test("mantenciones cerradas asignadas no permanecen en Mi día", () => {
+  assert.deepEqual(mantencionesPendientes([
+    { columna: "COMPLETAS", asignados: [{ usuarioId: "u1" }] },
+    { columna: "CANCELADAS", asignados: [{ usuarioId: "u1" }] },
+  ], "u1"), []);
+});

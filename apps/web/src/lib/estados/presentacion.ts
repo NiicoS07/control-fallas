@@ -31,14 +31,7 @@ export function colorEstado(value: string | null | undefined): string {
   }
 }
 
-export const ESTADOS_TICKET_TERMINALES = ["REPARADO", "CERRADO", "CANCELADO"] as const;
-export function partitionTickets<T extends { estado: string }>(tickets: T[]) {
-  const terminales = new Set<string>(ESTADOS_TICKET_TERMINALES);
-  return {
-    open: tickets.filter(ticket => !terminales.has(ticket.estado.toUpperCase())),
-    closed: tickets.filter(ticket => terminales.has(ticket.estado.toUpperCase())),
-  };
-}
+export { ESTADOS_TICKET_TERMINALES, partitionTickets } from "../tickets/estados";
 
 const ACCIONES_EQUIPO: Record<string, string> = {
   CREADO: "Creado",

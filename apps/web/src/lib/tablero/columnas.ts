@@ -1,3 +1,4 @@
+import { ESTADOS_TICKET_TERMINALES, esTicketCerrado } from "@/lib/tickets/estados";
 /**
  * Tablero de reportes (RF041): columnas y orden de las tarjetas.
  *
@@ -23,7 +24,7 @@ export const ESTADOS_TABLERO = [
 export type EstadoTablero = (typeof ESTADOS_TABLERO)[number];
 
 /** Estados cuyas columnas se muestran recortadas a las últimas N, por fecha de cierre. */
-export const ESTADOS_TERMINALES: readonly EstadoTablero[] = ['CERRADO', 'CANCELADO'];
+export const ESTADOS_TERMINALES = ESTADOS_TICKET_TERMINALES;
 
 export const ESTADO_LABEL = Object.fromEntries(
   ESTADOS_TABLERO.map(estado => [estado, etiquetaEstado(estado)]),
@@ -93,6 +94,6 @@ export function compararTerminales(a: TarjetaTablero, b: TarjetaTablero): number
 }
 
 export function ordenarColumna(estado: EstadoTablero, tarjetas: TarjetaTablero[]): TarjetaTablero[] {
-  const comparador = ESTADOS_TERMINALES.includes(estado) ? compararTerminales : compararAbiertas;
+  const comparador = esTicketCerrado(estado) ? compararTerminales : compararAbiertas;
   return [...tarjetas].sort(comparador);
 }

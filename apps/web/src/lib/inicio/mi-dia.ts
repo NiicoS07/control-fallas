@@ -1,3 +1,5 @@
+import { esTicketAbierto } from "../tickets/estados";
+
 export type TicketMiDia = {
   id: number;
   titulo: string | null;
@@ -48,7 +50,8 @@ export function mantencionesPendientes<
   return items.filter(
     (item) =>
       item.columna === "SIN_TOMAR" ||
-      item.asignados.some((asignado) => asignado.usuarioId === usuarioId),
+      (item.columna === "EN_CURSO" &&
+        item.asignados.some((asignado) => asignado.usuarioId === usuarioId)),
   );
 }
 
@@ -75,12 +78,13 @@ export function contarIndicadores(
   usuarioId: string,
 ) {
   const activos = tickets.filter(
-    (ticket) => !["REPARADO", "CERRADO", "CANCELADO"].includes(ticket.estado),
+    (ticket) => esTicketAbierto(ticket.estado),
   );
   return {
     paraTomar: activos.filter(
       (ticket) =>
         !ticket.asignadoA &&
+        ["PENDIENTE", "EN_REVISION"].includes(ticket.estado) &&
         (ticket.prioridad === "ALTA" || ticket.prioridad === "MEDIA"),
     ).length,
     propios: activos.filter((ticket) => ticket.asignadoA === usuarioId).length,

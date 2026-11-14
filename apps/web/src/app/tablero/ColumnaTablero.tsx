@@ -1,4 +1,5 @@
-import { ESTADO_LABEL, ESTADOS_TERMINALES, type EstadoTablero } from "@/lib/tablero/columnas";
+import { esTicketCerrado } from "@/lib/tickets/estados";
+import { ESTADO_LABEL, type EstadoTablero } from "@/lib/tablero/columnas";
 
 /**
  * Una columna del tablero: solo lectura. Las tarjetas no se mueven entre
@@ -19,7 +20,7 @@ export default function ColumnaTablero({
   tipoFiltro?: string;
   children: React.ReactNode;
 }) {
-  const terminal = ESTADOS_TERMINALES.includes(estado);
+  const terminal = esTicketCerrado(estado);
   const tituloEstado = estado === "REPARADO" && tipoFiltro === "SOLICITUD"
     ? "Completado"
     : ESTADO_LABEL[estado];

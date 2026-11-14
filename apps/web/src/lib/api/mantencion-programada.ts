@@ -1,3 +1,4 @@
+import { ESTADOS_TICKET_TERMINALES, esTicketCerrado } from "@/lib/tickets/estados";
 import { assertSolicitudNoConvertida } from "./solicitud-conversion";
 import { Prisma, PrincipalKind, Ticket } from "@prisma/client";
 import { NextRequest } from "next/server";
@@ -70,7 +71,7 @@ type Programada = Prisma.TicketGetPayload<{
   include: typeof programadaInclude;
 }>;
 const abierta = (ticket: Ticket) =>
-  !["CERRADO", "CANCELADO"].includes(ticket.estado);
+  !esTicketCerrado(ticket.estado);
 function texto(raw: unknown, nombre: string, max: number) {
   if (typeof raw !== "string" || !raw.trim() || raw.trim().length > max)
     throw new ApiError(
@@ -738,7 +739,7 @@ export async function marcarProgramada(
         where: {
           tenantId: ticket.tenantId,
           solicitudItemOrigenId: itemId,
-          estado: { notIn: ["CERRADO", "CANCELADO"] },
+          estado: { notIn: [...ESTADOS_TICKET_TERMINALES] },
         },
       }))
     ) {

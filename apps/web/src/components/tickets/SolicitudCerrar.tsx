@@ -1,5 +1,7 @@
 "use client";
 
+import { esTicketCerrado } from "@/lib/tickets/estados";
+
 import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import { CheckCircle, Loader2 } from "lucide-react";
@@ -14,8 +16,6 @@ import {
 import type { TicketDetalle } from "./ticket-detalle-types";
 
 type Categoria = { id: number; nombre: string };
-
-const ESTADOS_SIN_CIERRE = ["CERRADO", "CANCELADO"];
 
 /**
  * Botón de cierre de una SOLICITUD, con las reglas del servidor
@@ -71,7 +71,7 @@ export default function SolicitudCerrar({
   }, [abierto, necesitaCategoria, categorias.length]);
 
   if (!puedeCerrarSolicitud(usuario, ticket)) return null;
-  if (ESTADOS_SIN_CIERRE.includes(ticket.estado)) return null;
+  if (esTicketCerrado(ticket.estado)) return null;
 
   async function confirmar() {
     if (bloqueados.length) return;

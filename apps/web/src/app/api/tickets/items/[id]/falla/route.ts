@@ -1,3 +1,4 @@
+import { ESTADOS_TICKET_TERMINALES, esTicketCerrado } from "@/lib/tickets/estados";
 import { assertSolicitudNoConvertida } from '@/lib/api/solicitud-conversion';
 import { atomico } from '@/lib/api/mantencion-programada';
 import { autorNombre } from '@/lib/api/maintenance-command';
@@ -71,7 +72,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
             resultado: item.resultado,
           });
         }
-        if (['CERRADO', 'CANCELADO'].includes(item.ticket.estado)) {
+        if (esTicketCerrado(item.ticket.estado)) {
           throw new ApiError(409, 'CONFLICT', 'La solicitud ya esta cerrada');
         }
         if (tipoFallaId !== null) {
@@ -90,7 +91,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         // contado dos veces. Las ya cerradas no estorban (se puede reintentar,
         // volver a fallar y abrir otra).
         const yaAbierta = await tx.ticket.findFirst({
-          where: { tenantId, solicitudItemOrigenId: itemId, estado: { notIn: ['CERRADO', 'CANCELADO'] } },
+          where: { tenantId, solicitudItemOrigenId: itemId, estado: { notIn: [...ESTADOS_TICKET_TERMINALES] } },
           select: { id: true },
         });
         if (yaAbierta) {
@@ -102,7 +103,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         const conflicto = await tx.ticketEquipoItem.findFirst({
           where: {
             tenantId, equipoId: item.equipoId,
-            ticket: { estado: { notIn: ['CERRADO', 'CANCELADO'] }, tipo: { not: 'SOLICITUD' }, mantencionProgramada: false },
+            ticket: { estado: { notIn: [...ESTADOS_TICKET_TERMINALES] }, tipo: { not: 'SOLICITUD' }, mantencionProgramada: false },
           },
           select: { ticket: { select: { id: true, estado: true } } },
         });

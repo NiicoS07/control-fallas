@@ -1,3 +1,4 @@
+import { esTicketCerrado } from "@/lib/tickets/estados";
 import { NextRequest } from 'next/server';
 import { PrincipalKind } from '@prisma/client';
 import { withIdempotency } from '@/lib/api/idempotency';
@@ -37,7 +38,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         let omitidos: { id: number; equipoId: number }[] = [];
         let categoriaId: number | null = null;
         if (solicitud) {
-          if (['CERRADO', 'CANCELADO'].includes(ticket.estado)) {
+          if (esTicketCerrado(ticket.estado)) {
             throw new ApiError(409, 'CONFLICT', 'La solicitud ya esta cerrada');
           }
           omitidos = assertSolicitudCerrable(ticket.itemsEquipo).omitidos;

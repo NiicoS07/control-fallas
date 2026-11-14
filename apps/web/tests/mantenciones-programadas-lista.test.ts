@@ -16,8 +16,8 @@ const filas = [
 test("la lista entra con el filtro Todos y separa cerradas al final", () => {
   assert.equal(ESTADO_FILTRO_PROGRAMADAS_DEFAULT, "todos");
   const resultado = distribuirMantencionesProgramadas(filas, ESTADO_FILTRO_PROGRAMADAS_DEFAULT);
-  assert.deepEqual(resultado.visibles.map((fila) => fila.id), [1, 2]);
-  assert.deepEqual(resultado.cerradas.map((fila) => fila.id), [3, 4, 5]);
+  assert.deepEqual(resultado.visibles.map((fila) => fila.id), [1, 2, 5]);
+  assert.deepEqual(resultado.cerradas.map((fila) => fila.id), [3, 4]);
   assert.equal(resultado.contraerCerradas, true);
 });
 
@@ -32,7 +32,7 @@ test("los filtros explícitos de estado cerrado muestran resultados sin colapsar
 
 test("el filtro Abiertas no incluye estados terminales", () => {
   const resultado = distribuirMantencionesProgramadas(filas, "abiertas");
-  assert.deepEqual(resultado.visibles.map((fila) => fila.id), [1, 2]);
+  assert.deepEqual(resultado.visibles.map((fila) => fila.id), [1, 2, 5]);
   assert.deepEqual(resultado.cerradas, []);
   assert.equal(resultado.contraerCerradas, false);
 });

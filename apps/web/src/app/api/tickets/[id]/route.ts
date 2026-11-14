@@ -1,3 +1,4 @@
+import { esTicketAbierto } from "@/lib/tickets/estados";
 import { desktopSpaceSelect } from '@/lib/api/desktop-space-metadata';
 import { NextRequest } from 'next/server';
 import { ApiError, jsonError, jsonSuccess, toApiError } from '@/lib/api/rest';
@@ -32,7 +33,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     authorize(principal, 'TICKET_VIEW', ticket);
     // Los clientes no replican la regla: el servidor dice si quien mira puede
     // escribir (soporte asignado o quien reporto, y solo con el ticket abierto).
-    let puedeComentar = !ticket.mantencionesDerivadas.length && ticket.estado !== 'CERRADO' && ticket.estado !== 'CANCELADO';
+    let puedeComentar = !ticket.mantencionesDerivadas.length && esTicketAbierto(ticket.estado);
     if (puedeComentar) {
       try { authorize(principal, 'TICKET_COMMENT', ticket); } catch { puedeComentar = false; }
     }

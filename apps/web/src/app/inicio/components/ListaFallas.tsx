@@ -1,5 +1,7 @@
 "use client";
 
+import { esTicketCerrado } from "@/lib/tickets/estados";
+
 import { useCallback, useEffect, useState } from "react";
 import { ChevronDown, RefreshCw } from "lucide-react";
 import { Pagination, usePagination } from "@/app/components/Pagination";
@@ -38,7 +40,6 @@ interface Ticket {
 
 type TipoPlanificado = "SOLICITUD" | "MANTENCION";
 
-const ESTADOS_TERMINADOS = ["REPARADO", "CERRADO", "CANCELADO"];
 const OPCIONES_PRIORIDAD = [
   { valor: "", etiqueta: "Todas" },
   { valor: "ALTA", etiqueta: PRIORIDAD_LABEL.ALTA },
@@ -115,7 +116,7 @@ function Clasificacion({
 }
 
 function TicketItem({ ticket, onOpen }: { ticket: Ticket; onOpen: (id: number) => void }) {
-  const terminado = ESTADOS_TERMINADOS.includes(ticket.estado);
+  const terminado = esTicketCerrado(ticket.estado);
   const esGrupo = ticket.cantidadEquipos > 1;
   const titulo = ticket.titulo || (esGrupo
     ? `${etiquetaTipo(ticket.tipo)} en ${ticket.laboratorio}`

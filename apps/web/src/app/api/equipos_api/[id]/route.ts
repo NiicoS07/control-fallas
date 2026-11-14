@@ -1,3 +1,4 @@
+import { ESTADOS_TICKET_TERMINALES } from "@/lib/tickets/estados";
 import { desktopSpaceSelect } from '@/lib/api/desktop-space-metadata';
 import { NextRequest } from 'next/server';
 import { EstadoOperativo, EstadoTecnico, PrincipalKind, RolEquipo } from '@prisma/client';
@@ -55,7 +56,10 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
         if ('tenantId' in body || 'tenantSlug' in body || '_allowSetActive' in body || 'credencialDocenteId' in body) throw new ApiError(400, 'BAD_REQUEST', 'Body invalido');
         const current = await tx.equipo.findUnique({
           where: { tenantId_id: { tenantId, id } },
-          include: { ...withSpaceFloors, ticketItems: { where: { estado: { in: ['PENDIENTE', 'EN_REVISION'] } } } },
+          include: { ...withSpaceFloors, ticketItems: {
+            where: { ticket: { estado: { notIn: [...ESTADOS_TICKET_TERMINALES] } } },
+            include: { ticket: { select: { estado: true } } },
+          } },
         });
         if (!current) throw new ApiError(404, 'NOT_FOUND', 'Equipo no encontrado');
         const tipoId = body.tipoId !== undefined ? Number(body.tipoId) : current.tipoId;

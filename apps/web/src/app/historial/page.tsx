@@ -1,4 +1,6 @@
 "use client";
+
+import { esTicketCerrado } from "@/lib/tickets/estados";
 import { apiFetch } from "@/lib/api/client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -317,7 +319,7 @@ export default function HistorialPage() {
                         Reportado por: {ticket.reportadoPor}
                       </div>
                     </div>
-                    {ticket.tipo !== "MANTENCION" && <div className="mt-2"><TomadoPor nombre={ticket.asignadoANombre} compacto ocultarSinTomar={["REPARADO", "CERRADO", "CANCELADO"].includes(ticket.estado)} /></div>}
+                    {ticket.tipo !== "MANTENCION" && <div className="mt-2"><TomadoPor nombre={ticket.asignadoANombre} compacto ocultarSinTomar={esTicketCerrado(ticket.estado)} /></div>}
                   </div>
 
                   <span className={`px-3 py-1 rounded-full text-sm font-medium whitespace-nowrap ${getEstadoBadge(ticket.estado)}`}>
