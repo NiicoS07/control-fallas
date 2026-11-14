@@ -18,6 +18,7 @@ import {
   TipoReporteBadge,
 } from "@/components/ui/ClasificacionTicket";
 import { etiquetaEstado } from "@/lib/estados/presentacion";
+import { usaPrioridad } from "@/lib/tickets/clasificacion-labels";
 import { formatearFechaHoraOGuion } from "@/lib/fechas";
 import TomadoPor from "@/components/tickets/TomadoPor";
 import { SkeletonList } from "@/components/ui/Skeleton";
@@ -58,7 +59,7 @@ export default function HistorialPage() {
       const params = new URLSearchParams();
       if (filtroEstado) params.append("estado", filtroEstado);
       if (filtroTipo) params.append("tipo", filtroTipo);
-      if (filtroPrioridad) params.append("prioridad", filtroPrioridad);
+      if (filtroPrioridad && usaPrioridad(filtroTipo)) params.append("prioridad", filtroPrioridad);
       if (busquedaAplicada) params.append("search", busquedaAplicada);
 
       const response = await apiFetch(`/api/tickets?${params.toString()}`, {
@@ -240,8 +241,8 @@ export default function HistorialPage() {
             ))}
           </div>
 
-          {/* Filtro por prioridad (RF043) */}
-          <div className="relative">
+          {/* Filtro por prioridad (RF043): las solicitudes no tienen prioridad */}
+          {usaPrioridad(filtroTipo) && <div className="relative">
             <Filter className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
             <select
               value={filtroPrioridad}
@@ -254,7 +255,7 @@ export default function HistorialPage() {
               <option value="MEDIA">{PRIORIDAD_LABEL.MEDIA}</option>
               <option value="BAJA">{PRIORIDAD_LABEL.BAJA}</option>
             </select>
-          </div>
+          </div>}
         </div>
       </div>
 
@@ -289,7 +290,7 @@ export default function HistorialPage() {
                         {ticket.titulo || `Ticket #${ticket.id}`}
                       </h3>
                       <TipoReporteBadge tipo={ticket.tipo} />
-                      <PrioridadBadge prioridad={ticket.prioridad} />
+                      {usaPrioridad(ticket.tipo) && <PrioridadBadge prioridad={ticket.prioridad} />}
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-2 text-sm text-gray-600 dark:text-gray-400">

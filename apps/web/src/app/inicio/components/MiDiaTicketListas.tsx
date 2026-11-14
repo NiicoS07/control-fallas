@@ -1,5 +1,6 @@
 "use client";
 
+import { usaPrioridad } from "@/lib/tickets/clasificacion-labels";
 import Link from "next/link";
 import { etiquetaEstado } from "@/lib/estados/presentacion";
 import type { TicketMiDia } from "@/lib/inicio/mi-dia";
@@ -35,7 +36,7 @@ function TicketRow({
           {ticket.ubicacion} · {haceCuanto(ticket.fechaReporte)}
           {propio
             ? ` · ${etiquetaEstado(ticket.estado, ticket.tipo)}`
-            : ` · ${ticket.prioridad?.toLowerCase()}`}
+            : ` · ${usaPrioridad(ticket.tipo) ? ticket.prioridad?.toLowerCase() : "solicitud"}`}
         </span>
       </Link>
       {!propio && onTomar && (

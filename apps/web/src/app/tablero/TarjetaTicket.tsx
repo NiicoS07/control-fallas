@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/ClasificacionTicket";
 import { ESTADOS_TERMINALES, type TarjetaTablero } from "@/lib/tablero/columnas";
 import TomadoPor from "@/components/tickets/TomadoPor";
+import { usaPrioridad } from "@/lib/tickets/clasificacion-labels";
 
 /**
  * Una tarjeta del tablero (RF041), de solo lectura: el clic (o Enter) abre el
@@ -44,7 +45,7 @@ export default function TarjetaTicket({
 }) {
   // La API responde 409 a un cambio de prioridad en un ticket cerrado o
   // cancelado, así que ahí el control no se ofrece.
-  const puedeRepriorizar = !ESTADOS_TERMINALES.includes(tarjeta.estado);
+  const puedeRepriorizar = !ESTADOS_TERMINALES.includes(tarjeta.estado) && usaPrioridad(tarjeta.tipo);
   // Sin enlace si el usuario no puede abrir el detalle (lo calcula el
   // servidor con la misma regla de `authorize()`): el tablero no promete una
   // tarjeta que después responde 403.
@@ -86,7 +87,7 @@ export default function TarjetaTicket({
 
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         <TipoReporteBadge tipo={tarjeta.tipo} />
-        <PrioridadBadge prioridad={tarjeta.prioridad} />
+        {usaPrioridad(tarjeta.tipo) && <PrioridadBadge prioridad={tarjeta.prioridad} />}
       </div>
 
       <dl className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500 dark:text-gray-400">

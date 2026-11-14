@@ -112,6 +112,9 @@ export function normalizarFiltros(params: URLSearchParams): FiltrosLeidos {
     soloMios: params.get('soloMios') === '1',
   };
 
+  // Las solicitudes no tienen prioridad: un filtro de prioridad no aplica.
+  if (filtros.tipo === 'SOLICITUD') filtros.prioridad = '';
+
   if (filtros.desde && filtros.hasta && filtros.desde > filtros.hasta) {
     descartados.push('hasta');
     filtros.hasta = '';

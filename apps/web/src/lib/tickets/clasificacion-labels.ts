@@ -34,3 +34,12 @@ export function esTipoReporte(value: unknown): value is TipoReporte {
 export function esPrioridad(value: unknown): value is PrioridadTicket {
   return value === "BAJA" || value === "MEDIA" || value === "ALTA";
 }
+
+/**
+ * Las solicitudes no tienen prioridad: se crean con MEDIA por omisión, así que
+ * mostrarla o filtrar por ella no significa nada (Alta y Baja nunca traerían
+ * resultados). Solo las fallas (y las mantenciones históricas) la usan.
+ */
+export function usaPrioridad(tipo?: string | null): boolean {
+  return tipo !== 'SOLICITUD';
+}

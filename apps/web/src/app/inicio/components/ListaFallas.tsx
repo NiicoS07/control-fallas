@@ -16,6 +16,7 @@ import {
   TIPO_REPORTE_LABEL,
   esPrioridad,
   esTipoReporte,
+  usaPrioridad,
 } from "@/lib/tickets/clasificacion-labels";
 
 interface Ticket {
@@ -88,7 +89,7 @@ function Clasificacion({
   terminado: boolean;
 }) {
   const tipoLabel = esTipoReporte(tipo) ? TIPO_REPORTE_LABEL[tipo] : null;
-  const prioLabel = esPrioridad(prioridad) ? PRIORIDAD_LABEL[prioridad] : null;
+  const prioLabel = esPrioridad(prioridad) && usaPrioridad(tipo) ? PRIORIDAD_LABEL[prioridad] : null;
   if (!tipoLabel && !prioLabel) return null;
 
   return (

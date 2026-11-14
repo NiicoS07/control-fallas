@@ -26,6 +26,7 @@ import {
 } from "@/lib/tickets/solicitud-ejecucion";
 import MantencionProgramadaDetalle from './MantencionProgramadaDetalle';
 import CambiarPrioridad from "./CambiarPrioridad";
+import { usaPrioridad } from "@/lib/tickets/clasificacion-labels";
 import ChatTicket from "./ChatTicket";
 import SolicitudCerrar from "./SolicitudCerrar";
 import SolicitudEquipos from "./SolicitudEquipos";
@@ -140,13 +141,17 @@ export default function TicketDetalleContenido({
           </h1>
           <div className="mb-2 flex flex-wrap items-center gap-2">
             <TipoReporteBadge tipo={ticket.tipo} />
-            <PrioridadBadge prioridad={ticket.prioridad} />
-            <CambiarPrioridad
-              ticketId={ticket.id}
-              prioridad={ticket.prioridad}
-              estado={ticket.estado}
-              onPrioridadChange={onPrioridadChange}
-            />
+            {usaPrioridad(ticket.tipo) && (
+              <>
+                <PrioridadBadge prioridad={ticket.prioridad} />
+                <CambiarPrioridad
+                  ticketId={ticket.id}
+                  prioridad={ticket.prioridad}
+                  estado={ticket.estado}
+                  onPrioridadChange={onPrioridadChange}
+                />
+              </>
+            )}
           </div>
           <p className="text-gray-600 dark:text-gray-400">
             {ticket.tipoFalla} - {ticket.tipoEquipo}

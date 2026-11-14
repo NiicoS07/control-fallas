@@ -1,3 +1,4 @@
+import { usaPrioridad } from '../src/lib/tickets/clasificacion-labels';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -29,10 +30,10 @@ test('una URL vacia no filtra nada', () => {
 
 test('los valores validos pasan tal cual', () => {
   const { filtros, descartados } = leer(
-    'tipo=SOLICITUD&prioridad=ALTA&espacio=lab:12&desde=2026-03-01&hasta=2026-03-31&soloMios=1',
+    'tipo=FALLA&prioridad=ALTA&espacio=lab:12&desde=2026-03-01&hasta=2026-03-31&soloMios=1',
   );
   assert.deepEqual(filtros, {
-    tipo: 'SOLICITUD',
+    tipo: 'FALLA',
     prioridad: 'ALTA',
     espacio: 'lab:12',
     desde: '2026-03-01',
@@ -143,4 +144,20 @@ test('los validadores sueltos responden lo mismo que el lector', () => {
   assert.equal(esEspacio('lab:4x'), false);
   assert.equal(esFecha('2026-12-31'), true);
   assert.equal(esFecha('2026-12-32'), false);
+});
+
+test('las solicitudes no tienen prioridad: se descarta el filtro de prioridad', () => {
+  const { filtros, descartados } = leer('tipo=SOLICITUD&prioridad=ALTA');
+  assert.equal(filtros.tipo, 'SOLICITUD');
+  assert.equal(filtros.prioridad, '');
+  assert.deepEqual(descartados, []);
+  // En fallas, la prioridad se conserva.
+  assert.equal(leer('tipo=FALLA&prioridad=ALTA').filtros.prioridad, 'ALTA');
+});
+
+test('usaPrioridad: solo las solicitudes no la usan', () => {
+  assert.equal(usaPrioridad('SOLICITUD'), false);
+  assert.equal(usaPrioridad('FALLA'), true);
+  assert.equal(usaPrioridad('MANTENCION'), true);
+  assert.equal(usaPrioridad(null), true);
 });

@@ -2,6 +2,8 @@
 
 import { RefreshCw, X } from "lucide-react";
 import { PRIORIDAD_LABEL } from "@/components/ui/ClasificacionTicket";
+import { usaPrioridad } from "@/lib/tickets/clasificacion-labels";
+
 import { hayFiltro, type FiltrosTablero } from "@/lib/tablero/filtros";
 import SwitchSegmentado from "@/components/ui/SwitchSegmentado";
 
@@ -40,7 +42,7 @@ export default function FiltrosTablero({
       <SwitchSegmentado
         etiqueta="Tipo de reporte"
         valor={filtros.tipo || "FALLA"}
-        onChange={(tipo) => onCambiar({ tipo })}
+        onChange={(tipo) => onCambiar({ tipo, ...(usaPrioridad(tipo) ? {} : { prioridad: "" }) })}
         tamano="compacto"
         opciones={[
           { valor: "FALLA", etiqueta: "Fallas" },
@@ -48,18 +50,20 @@ export default function FiltrosTablero({
         ]}
       />
 
-      <SwitchSegmentado
-        etiqueta="Prioridad"
-        valor={filtros.prioridad || ""}
-        onChange={(prioridad) => onCambiar({ prioridad })}
-        tamano="compacto"
-        opciones={[
-          { valor: "", etiqueta: "Todas" },
-          { valor: "ALTA", etiqueta: PRIORIDAD_LABEL.ALTA },
-          { valor: "MEDIA", etiqueta: PRIORIDAD_LABEL.MEDIA },
-          { valor: "BAJA", etiqueta: PRIORIDAD_LABEL.BAJA },
-        ]}
-      />
+      {usaPrioridad(filtros.tipo) && (
+        <SwitchSegmentado
+          etiqueta="Prioridad"
+          valor={filtros.prioridad || ""}
+          onChange={(prioridad) => onCambiar({ prioridad })}
+          tamano="compacto"
+          opciones={[
+            { valor: "", etiqueta: "Todas" },
+            { valor: "ALTA", etiqueta: PRIORIDAD_LABEL.ALTA },
+            { valor: "MEDIA", etiqueta: PRIORIDAD_LABEL.MEDIA },
+            { valor: "BAJA", etiqueta: PRIORIDAD_LABEL.BAJA },
+          ]}
+        />
+      )}
 
       <select
         aria-label="Filtrar por sala o laboratorio"
