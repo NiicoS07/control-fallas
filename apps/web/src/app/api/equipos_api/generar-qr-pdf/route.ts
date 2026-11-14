@@ -1,8 +1,9 @@
 import { createHash } from 'crypto';
+import { Buffer } from 'buffer';
 import { NextRequest } from 'next/server';
 import { PrincipalKind } from '@prisma/client';
-import QRCode from 'qrcode';
-import { jsPDF } from 'jspdf';
+import { agruparYOrdenarEquipos, validarOpcionesQr, type EquipoQr, type LaboratorioQr, type OpcionesQr } from '@/lib/equipos/qr-hoja';
+import { generarPdfQr } from '@/lib/equipos/qr-pdf';
 import { withIdempotency } from '@/lib/api/idempotency';
 import { runQrRenderTestHook } from '@/lib/api/qr-render-coordination';
 import { ApiError, jsonError, StoredHttpOutcome, toApiError } from '@/lib/api/rest';
@@ -18,8 +19,14 @@ import { prisma } from '@/lib/prisma';
 function renderFieldsHash(item: {
   id: number; codigoQR: string | null;
   tipo: { nombre: string }; marca: { nombre: string } | null; modelo: { nombre: string } | null;
+  laboratorioId: number | null; aulaId: number | null;
+  laboratorio?: { layoutJson: unknown } | null; aula?: { nombre: string } | null;
 }): string {
-  const canonical = JSON.stringify([item.id, item.codigoQR, item.tipo.nombre, item.marca?.nombre ?? null, item.modelo?.nombre ?? null]);
+  const canonical = JSON.stringify([
+    item.id, item.codigoQR, item.tipo.nombre, item.marca?.nombre ?? null,
+    item.modelo?.nombre ?? null, item.laboratorioId, item.aulaId,
+    item.laboratorio?.layoutJson ?? null, item.aula?.nombre ?? null,
+  ]);
   return createHash('sha256').update(canonical, 'utf8').digest('hex');
 }
 
@@ -27,7 +34,7 @@ type RenderSnapshot = { id: number; version: number; hash: string };
 
 function parseEquipmentIds(body: { equipoIds?: unknown }): number[] {
   if (!Array.isArray(body.equipoIds) || body.equipoIds.length < 1 || body.equipoIds.length > 50) {
-    throw new ApiError(400, 'BAD_REQUEST', 'equipoIds debe contener entre 1 y 50 IDs');
+    throw new ApiError(400, 'BAD_REQUEST', 'equipoIds debe contener entre 1 y 500 IDs');
   }
   const equipmentIds = body.equipoIds.map(Number);
   if (equipmentIds.some((id) => !Number.isInteger(id)) || new Set(equipmentIds).size !== equipmentIds.length) {
@@ -36,50 +43,9 @@ function parseEquipmentIds(body: { equipoIds?: unknown }): number[] {
   return equipmentIds;
 }
 
-async function renderPdf(items: {
-  codigoQR: string | null; tipo: { nombre: string }; marca: { nombre: string } | null; modelo: { nombre: string } | null;
-}[]): Promise<Uint8Array> {
-  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  const pageHeight = pdf.internal.pageSize.getHeight();
-  const margin = 15;
-  const qrSize = 60;
-  let currentX = margin;
-  let currentY = margin;
-  let count = 0;
-  for (const item of items) {
-    const qr = await QRCode.toDataURL(item.codigoQR!, { width: 500, margin: 1 });
-    if (currentY + qrSize + 30 > pageHeight - margin) {
-      pdf.addPage();
-      currentX = margin;
-      currentY = margin;
-      count = 0;
-    }
-    pdf.addImage(qr, 'PNG', currentX, currentY, qrSize, qrSize);
-    pdf.setFontSize(10);
-    pdf.setFont('helvetica', 'bold');
-    pdf.text(item.codigoQR!, currentX + qrSize / 2, currentY + qrSize + 5, { align: 'center' });
-    pdf.setFontSize(8);
-    pdf.setFont('helvetica', 'normal');
-    pdf.text(`Tipo: ${item.tipo.nombre}`, currentX + qrSize / 2, currentY + qrSize + 10, {
-      align: 'center',
-    });
-    if (item.marca) {
-      pdf.text(
-        `${item.marca.nombre}${item.modelo ? ` - ${item.modelo.nombre}` : ''}`,
-        currentX + qrSize / 2,
-        currentY + qrSize + 15,
-        { align: 'center' },
-      );
-    }
-    count += 1;
-    if (count % 2 === 0) {
-      currentX = margin;
-      currentY += qrSize + 30;
-    } else {
-      currentX += qrSize + 10;
-    }
-  }
-  return new Uint8Array(pdf.output('arraybuffer'));
+async function renderEquipmentPdf(items: EquipoQr[], labs: LaboratorioQr[], options: OpcionesQr, logo?: string): Promise<Uint8Array> {
+  const groups = agruparYOrdenarEquipos(items, labs, options);
+  return generarPdfQr(groups, labs, options, logo);
 }
 
 export async function POST(request: NextRequest) {
@@ -87,7 +53,9 @@ export async function POST(request: NextRequest) {
     const principal = await authenticateRequest(request);
     const tenantId = requireTenant(principal);
     authorize(principal, 'ADMIN', { tenantId });
-    const body = (await request.json().catch(() => ({}))) as { equipoIds?: unknown };
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    const options = validarOpcionesQr(body);
+    if (!options) throw new ApiError(400, 'BAD_REQUEST', 'Opciones de impresión inválidas');
 
     // The QR contract renders first, then validates the render inputs under CAS:
     // read `(equipmentId, version, renderFieldsHash)`, render bytes outside the
@@ -103,13 +71,34 @@ export async function POST(request: NextRequest) {
     if (equipmentIds) {
       const preread = await prisma.equipo.findMany({
         where: { tenantId, id: { in: equipmentIds }, codigoQR: { not: null } },
-        include: { tipo: true, marca: true, modelo: true },
+        include: {
+          tipo: true,
+          marca: true,
+          modelo: true,
+          laboratorio: {
+            select: { id: true, nombre: true, pisoId: true, piso: { select: { nombre: true } }, layoutJson: true },
+          },
+          aula: { select: { id: true, nombre: true, pisoId: true } },
+        },
         orderBy: { id: 'asc' },
       });
       if (preread.length === equipmentIds.length) {
+        const branding = options.logo ? await prisma.tenantBranding.findUnique({
+          where: { tenantId }, include: { logoPngAsset: { select: { bytes: true, mimeType: true } } },
+        }) : null;
+        const logo = branding?.logoPngAsset?.mimeType === 'image/png'
+          ? `data:image/png;base64,${Buffer.from(branding.logoPngAsset.bytes).toString('base64')}` : undefined;
         prerendered = {
           snapshot: preread.map((item) => ({ id: item.id, version: item.version, hash: renderFieldsHash(item) })),
-          bytes: await renderPdf(preread),
+          bytes: await renderEquipmentPdf(
+            preread,
+            preread.flatMap((item) => item.laboratorio
+              ? [{ ...item.laboratorio, piso: item.laboratorio.piso?.nombre, layoutJson: item.laboratorio.layoutJson }]
+              : [])
+              .filter((lab, index, all) => all.findIndex((candidate) => candidate.id === lab.id) === index),
+            options,
+            logo,
+          ),
         };
         await runQrRenderTestHook();
       }
@@ -120,12 +109,20 @@ export async function POST(request: NextRequest) {
       routeId: 'equipment.qrPdf',
       principalKind: PrincipalKind.USER,
       principalId: principal.id,
-      body: equipmentIds ? { equipoIds: equipmentIds } : body,
+      body: equipmentIds ? { equipoIds: equipmentIds, ...options } : body,
       execute: async (tx, context): Promise<StoredHttpOutcome> => {
-        const ids = parseEquipmentIds(body);
+        const ids = parseEquipmentIds(body as { equipoIds?: unknown });
         const equipment = await tx.equipo.findMany({
           where: { tenantId, id: { in: ids }, codigoQR: { not: null } },
-          include: { tipo: true, marca: true, modelo: true, laboratorio: { select: { pisoId: true } }, aula: { select: { pisoId: true } } },
+          include: {
+          tipo: true,
+          marca: true,
+          modelo: true,
+          laboratorio: {
+            select: { id: true, nombre: true, pisoId: true, piso: { select: { nombre: true } }, layoutJson: true },
+          },
+          aula: { select: { id: true, nombre: true, pisoId: true } },
+        },
           orderBy: { id: 'asc' },
         });
         if (equipment.length !== ids.length) {
