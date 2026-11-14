@@ -91,3 +91,39 @@ test("decide CID para logo privado y URL para público", () => {
   });
   assert.equal(resolverLogoParaCorreo(null), null);
 });
+
+test("las plantillas por omisión usan el logo y los colores de la institución cuando se entregan", async () => {
+  const conMarca = [
+    React.createElement(ActivationEmail, {
+      nombre: "Ana",
+      activationUrl: "https://example.org/activate",
+      rol: "Soporte",
+      branding,
+    }),
+    React.createElement(ResetPasswordEmail, {
+      nombre: "Ana",
+      resetUrl: "https://example.org/reset",
+      branding,
+    }),
+  ];
+
+  for (const plantilla of conMarca) {
+    const html = await render(plantilla);
+    assert.match(html, /#123456/, "usa el color primario de la institución");
+    assert.match(html, /#234567/, "usa el color de acento de la institución");
+    assert.match(html, /Instituto Demo/);
+    assert.match(html, /https:\/\/example\.org\/logo\.png/);
+  }
+});
+
+test("sin marca entregada las plantillas por omisión siguen siendo genéricas", async () => {
+  const html = await render(
+    React.createElement(ActivationEmail, {
+      nombre: "Ana",
+      activationUrl: "https://example.org/activate",
+      rol: "Soporte",
+    }),
+  );
+  assert.doesNotMatch(html, /Instituto Demo/);
+  assert.doesNotMatch(html, /<img/);
+});

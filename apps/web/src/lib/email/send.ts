@@ -43,11 +43,34 @@ export async function sendEmail({
   }
 }
 
+/**
+ * Deja el logo en una forma que el cliente de correo pueda mostrar: URL pública
+ * tal cual, o adjunto inline (CID) cuando la URL es privada/local, porque los
+ * clientes no pueden descargar una IP privada.
+ */
+async function prepararMarcaParaCorreo(branding: TenantMailBranding) {
+  const logo = resolverLogoParaCorreo(branding.logoUrl);
+  const inlineAsset =
+    logo?.tipo === "cid" ? await obtenerAdjuntoLogo(logo.assetId) : null;
+  const logoUrl =
+    logo?.tipo === "cid" && inlineAsset
+      ? `cid:${logo.cid}`
+      : logo?.tipo === "url"
+        ? logo.src
+        : null;
+  const attachments =
+    logo?.tipo === "cid" && inlineAsset
+      ? [{ ...inlineAsset, cid: logo.cid }]
+      : undefined;
+  return { branding: { ...branding, logoUrl }, attachments };
+}
+
 export async function sendActivationEmail(
   email: string,
   nombre: string,
   activationToken: string,
   rol: string,
+  branding?: TenantMailBranding,
 ) {
   const baseUrl = process.env.NEXTAUTH_URL || "http://localhost:3000";
   const activationUrl = `${baseUrl}/auth/activate?token=${activationToken}`;
@@ -57,6 +80,8 @@ export async function sendActivationEmail(
     SOPORTE_TECNICO: "Soporte Técnico",
   };
 
+  const marca = branding ? await prepararMarcaParaCorreo(branding) : null;
+
   return sendEmail({
     to: email,
     subject: "¡Activa tu cuenta en el Sistema de Control de Fallas!",
@@ -64,7 +89,9 @@ export async function sendActivationEmail(
       nombre,
       activationUrl,
       rol: rolNames[rol] || rol,
+      branding: marca?.branding,
     }) as ReactElement,
+    attachments: marca?.attachments,
   });
 }
 
@@ -72,9 +99,12 @@ export async function sendPasswordResetEmail(
   email: string,
   nombre: string,
   resetToken: string,
+  branding?: TenantMailBranding,
 ) {
   const baseUrl = process.env.NEXTAUTH_URL || "http://localhost:3000";
   const resetUrl = `${baseUrl}/auth/reset-password?token=${resetToken}`;
+
+  const marca = branding ? await prepararMarcaParaCorreo(branding) : null;
 
   return sendEmail({
     to: email,
@@ -82,7 +112,9 @@ export async function sendPasswordResetEmail(
     react: ResetPasswordEmail({
       nombre,
       resetUrl,
+      branding: marca?.branding,
     }) as ReactElement,
+    attachments: marca?.attachments,
   });
 }
 
@@ -103,19 +135,7 @@ export async function sendTenantMailTemplate(input: {
   footer: string;
   branding: TenantMailBranding;
 }) {
-  const logo = resolverLogoParaCorreo(input.branding.logoUrl);
-  const inlineAsset =
-    logo?.tipo === "cid" ? await obtenerAdjuntoLogo(logo.assetId) : null;
-  // Email clients cannot fetch private/local URLs; embed the published bytes using CID.
-  const branding = {
-    ...input.branding,
-    logoUrl:
-      logo?.tipo === "cid" && inlineAsset
-        ? `cid:${logo.cid}`
-        : logo?.tipo === "url"
-          ? logo.src
-          : null,
-  };
+  const marca = await prepararMarcaParaCorreo(input.branding);
   return sendEmail({
     to: input.to,
     subject: input.subject,
@@ -125,11 +145,8 @@ export async function sendTenantMailTemplate(input: {
       buttonText: input.buttonText,
       buttonUrl: input.buttonUrl,
       footer: input.footer,
-      branding,
+      branding: marca.branding,
     }) as ReactElement,
-    attachments:
-      logo?.tipo === "cid" && inlineAsset
-        ? [{ ...inlineAsset, cid: logo.cid }]
-        : undefined,
+    attachments: marca.attachments,
   });
 }

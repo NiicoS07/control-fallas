@@ -1,11 +1,13 @@
 import * as React from "react";
 import { DEFAULT_BRANDING } from "@/lib/branding/defaults";
-import { TenantMailEmail } from "./tenant-mail";
+import { TenantMailEmail, type TenantMailBranding } from "./tenant-mail";
 
 interface ActivationEmailProps {
   nombre: string;
   activationUrl: string;
   rol: string;
+  /** Logo y colores de la institución; sin ellos, la marca genérica. */
+  branding?: TenantMailBranding;
 }
 
 const activationBody = [
@@ -20,6 +22,7 @@ export const ActivationEmail: React.FC<ActivationEmailProps> = ({
   nombre,
   activationUrl,
   rol,
+  branding,
 }) => (
   <TenantMailEmail
     greeting={`Hola ${nombre},`}
@@ -27,6 +30,6 @@ export const ActivationEmail: React.FC<ActivationEmailProps> = ({
     buttonText="Activar mi cuenta"
     buttonUrl={activationUrl}
     footer={`Este es un correo automático, por favor no respondas a este mensaje.\nControl de Fallas © ${new Date().getFullYear()}`}
-    branding={{ ...DEFAULT_BRANDING, logoUrl: null }}
+    branding={branding ?? { ...DEFAULT_BRANDING, logoUrl: null }}
   />
 );

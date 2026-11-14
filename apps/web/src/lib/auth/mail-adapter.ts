@@ -37,12 +37,16 @@ export const authMailAdapter: AuthMailAdapter = {
       return;
     }
 
+    // Sin plantilla propia se usan los textos por omisión, pero con el logo y los
+    // colores de la institución del destinatario (si se conoce).
+    const branding = usuario?.tenantId ? await resolveMailBranding(usuario.tenantId) : undefined;
+
     switch (template) {
       case AuthMailTemplate.ACTIVATION:
-        await sendActivationEmail(recipient, nombre, token, usuario?.rol ?? 'SOPORTE_TECNICO');
+        await sendActivationEmail(recipient, nombre, token, usuario?.rol ?? 'SOPORTE_TECNICO', branding);
         return;
       case AuthMailTemplate.RESET_PASSWORD:
-        await sendPasswordResetEmail(recipient, nombre, token);
+        await sendPasswordResetEmail(recipient, nombre, token, branding);
         return;
       default:
         throw new Error(`Unsupported AuthMailTemplate: ${template satisfies never}`);

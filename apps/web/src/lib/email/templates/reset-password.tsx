@@ -1,10 +1,12 @@
 import * as React from "react";
 import { DEFAULT_BRANDING } from "@/lib/branding/defaults";
-import { TenantMailEmail } from "./tenant-mail";
+import { TenantMailEmail, type TenantMailBranding } from "./tenant-mail";
 
 interface ResetPasswordEmailProps {
   nombre: string;
   resetUrl: string;
+  /** Logo y colores de la institución; sin ellos, la marca genérica. */
+  branding?: TenantMailBranding;
 }
 
 const resetBody = [
@@ -17,6 +19,7 @@ const resetBody = [
 export const ResetPasswordEmail: React.FC<ResetPasswordEmailProps> = ({
   nombre,
   resetUrl,
+  branding,
 }) => (
   <TenantMailEmail
     greeting={`Hola ${nombre},`}
@@ -24,6 +27,6 @@ export const ResetPasswordEmail: React.FC<ResetPasswordEmailProps> = ({
     buttonText="Resetear mi contraseña"
     buttonUrl={resetUrl}
     footer={`Este es un correo automático, por favor no respondas a este mensaje.\nControl de Fallas © ${new Date().getFullYear()}`}
-    branding={{ ...DEFAULT_BRANDING, logoUrl: null }}
+    branding={branding ?? { ...DEFAULT_BRANDING, logoUrl: null }}
   />
 );
