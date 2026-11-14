@@ -52,7 +52,7 @@ interface Laboratorio {
 
 const PRESETS = [
   {
-    name: "Estándar Inacap (4x8)",
+    name: "Estándar (4x8)",
     config: {
       rows: 5,
       cols: 9,
@@ -68,7 +68,7 @@ const PRESETS = [
     },
   },
   {
-    name: "Estándar Inacap Espejo (4x8)",
+    name: "Estándar espejo (4x8)",
     config: {
       rows: 5,
       cols: 9,
@@ -84,7 +84,7 @@ const PRESETS = [
     },
   },
   {
-    name: "Estándar Inacap Pequeño (3+2)",
+    name: "Pequeño (3+2)",
     config: {
       rows: 5,
       cols: 6,
@@ -99,7 +99,7 @@ const PRESETS = [
     },
   },
   {
-    name: "Estándar Inacap Pequeño Espejo (2+3)",
+    name: "Pequeño espejo (2+3)",
     config: {
       rows: 5,
       cols: 6,
@@ -543,7 +543,7 @@ export default function LayoutLaboratorioPage() {
           {/* Plantillas - IZQUIERDA EN PC */}
           <div className="lg:col-span-1 space-y-4 order-1">
             <div className="bg-white dark:bg-zinc-900 rounded-xl shadow-sm border border-gray-200 dark:border-zinc-700 p-4">
-              <h3 className="font-semibold text-sm mb-3">Plantillas Inacap</h3>
+              <h3 className="font-semibold text-sm mb-3">Plantillas de distribución</h3>
               <div className="space-y-2">
                 {PRESETS.map((preset) => (
                   <button
