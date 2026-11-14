@@ -100,3 +100,20 @@ bool isEquipmentGrayedOut(String estadoOperativo) {
 double getEquipmentOpacity(String estadoOperativo) {
   return estadoOperativo == 'DADO_BAJA' ? 0.4 : 1.0;
 }
+
+/// El color del espacio describe sus equipos; los tickets abiertos se cuentan
+/// aparte. Reparado sigue abierto, pero no significa que el equipo tenga falla.
+String estadoDelEspacio({
+  required Iterable<String> estadosTecnicos,
+  required Iterable<String> estadosOperativos,
+  bool tieneFallaAbierta = false,
+}) {
+  final tecnicos = estadosTecnicos.toSet();
+  for (final estado in ['FALLA_REPORTADA', 'EN_REPARACION', 'REPARADO']) {
+    if (tecnicos.contains(estado)) return estado;
+  }
+  if (tecnicos.isEmpty && tieneFallaAbierta) return 'FALLA_REPORTADA';
+  if (estadosOperativos.contains('DADO_BAJA')) return 'DADO_BAJA';
+  if (estadosOperativos.contains('INACTIVO')) return 'INACTIVO';
+  return 'ACTIVO';
+}

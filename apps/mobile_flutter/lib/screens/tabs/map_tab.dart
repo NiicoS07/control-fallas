@@ -10,6 +10,7 @@ import '../../models/ticket_model.dart';
 import '../../providers/tickets_provider.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/estado_presentacion.dart';
+import '../../utils/estado_helpers.dart';
 import '../../widgets/animated_widgets.dart';
 import '../../widgets/map_skeleton.dart';
 import '../lab_map_screen.dart';
@@ -49,6 +50,7 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
                 key.contains(':map:') ||
                 key.contains(':floor:') ||
                 key.contains(':lab:') ||
+                key.contains(':classroom:') ||
                 key.contains(':equipment:'),
           )) {
         await _refreshPisos();
@@ -140,6 +142,11 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
       // Guardar en cache
       await _saveToCache(response);
 
+      if (!mounted ||
+          requestEpoch != _cacheEpoch ||
+          requestSequence != _requestSequence) {
+        return;
+      }
       setState(() {
         _pisos = response.map((json) => Piso.fromJson(json)).toList();
         _isLoading = false;
@@ -147,7 +154,11 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
         _error = null;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted ||
+          requestEpoch != _cacheEpoch ||
+          requestSequence != _requestSequence) {
+        return;
+      }
 
       setState(() {
         _error = e.toString();
@@ -158,7 +169,7 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
   }
 
   Future<void> _refreshPisos() async {
-    if (_isRefreshing || !mounted) return;
+    if (!mounted) return;
 
     setState(() {
       _isRefreshing = true;
@@ -192,14 +203,15 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
   }
 
   // Navegar al detalle del laboratorio/aula
-  void _navigateToLab(int id, String tipo) {
-    Navigator.of(context).push(
+  Future<void> _navigateToLab(int id, String tipo) async {
+    await Navigator.of(context).push(
       MaterialPageRoute(
         // Un piso de aulas lleva ids de aula: el plano se pide a la ruta de
         // aulas, no a la de laboratorios.
         builder: (_) => LabMapScreen(laboratorioId: id, esAula: tipo == 'AULA'),
       ),
     );
+    await _refreshPisos();
   }
 
   @override
@@ -473,25 +485,18 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
     final isFailure = tickets.any((ticket) =>
         !ticket.mantencionProgramada &&
         ticket.tipo == 'FALLA' &&
-        !estadosTicketTerminales.contains(ticket.estado) &&
+        esTicketAbierto(ticket.estado) &&
         (piso.tipo == 'AULA' ? ticket.aulaId == id : ticket.laboratorioId == id));
     final openTicketCount = tickets.where((ticket) =>
         !ticket.mantencionProgramada &&
-        !estadosTicketTerminales.contains(ticket.estado) &&
+        esTicketAbierto(ticket.estado) &&
         (piso.tipo == 'AULA' ? ticket.aulaId == id : ticket.laboratorioId == id)).length;
-    final hasFailureState = technicalStates.contains('FALLA_REPORTADA');
-    final isFailureState = isFailure || hasFailureState;
-    final status = isFailureState
-        ? 'FALLA_REPORTADA'
-        : technicalStates.contains('EN_REPARACION')
-            ? 'EN_REPARACION'
-            : technicalStates.contains('REPARADO')
-                ? 'REPARADO'
-                : operationalStates.contains('DADO_BAJA')
-                    ? 'DADO_BAJA'
-                    : operationalStates.contains('INACTIVO')
-                        ? 'INACTIVO'
-                        : 'ACTIVO';
+    final status = estadoDelEspacio(
+      estadosTecnicos: technicalStates,
+      estadosOperativos: operationalStates,
+      tieneFallaAbierta: isFailure,
+    );
+    final isFailureState = status == 'FALLA_REPORTADA';
     final stateColor = colorEstadoEquipo(status, palette);
     final fill = fondoEstadoEquipo(status, palette);
     final shortName = name.isEmpty ? '$label $id' : name;
@@ -538,7 +543,7 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
                       constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
                       alignment: Alignment.center,
                       padding: const EdgeInsets.symmetric(horizontal: 4),
-                      decoration: BoxDecoration(color: isFailure ? palette.destructive : palette.mutedForeground, shape: BoxShape.circle),
+                      decoration: BoxDecoration(color: isFailureState ? palette.destructive : palette.mutedForeground, shape: BoxShape.circle),
                       child: Text('$openTicketCount', style: TextStyle(fontSize: 9, color: palette.primaryForeground, fontWeight: FontWeight.w700)),
                     ),
                   ),

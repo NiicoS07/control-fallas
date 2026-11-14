@@ -10,6 +10,8 @@ import 'package:mobile_flutter/theme/app_theme.dart';
 import 'package:mobile_flutter/utils/estado_presentacion.dart';
 
 class _MapApi extends ApiService {
+  _MapApi({this.estadoTecnico = 'FALLA_REPORTADA'});
+  final String estadoTecnico;
   @override
   Future<List<dynamic>> getFloors() async => [
     {
@@ -32,7 +34,7 @@ class _MapApi extends ApiService {
             [
               {
                 'id': 'eq-1', 'x': 0, 'y': 0, 'type': 'ESTUDIANTE',
-                'equipo': {'id': 1, 'tipo': 'Computador', 'estadoOperativo': 'ACTIVO', 'estadoTecnico': 'OK'},
+                'equipo': {'id': 1, 'tipo': 'Computador', 'estadoOperativo': 'ACTIVO', 'estadoTecnico': estadoTecnico},
               },
               {
                 'id': 'eq-2', 'x': 1, 'y': 0, 'type': 'ESTUDIANTE',
@@ -55,12 +57,14 @@ class _MapApi extends ApiService {
 }
 
 class _Tickets extends TicketsProvider {
+  _Tickets({this.estado = 'PENDIENTE'});
+  final String estado;
   @override
   List<Ticket> get tickets => [
     Ticket(
       id: 'falla-1',
       titulo: 'Falla en equipo',
-      estado: 'PENDIENTE',
+      estado: estado,
       tipo: 'FALLA',
       prioridad: 'MEDIA',
       fechaCreacion: DateTime(2026, 10, 1),
@@ -103,4 +107,23 @@ void main() {
     expect(find.text('1'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('Laboratorio 402.*1 equipos')), findsOneWidget);
   });
+  testWidgets('el ticket reparado sigue contado sin ocultar el estado técnico vivo', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    for (final estado in ['EN_REPARACION', 'REPARADO', 'OK']) {
+      await tester.pumpWidget(ChangeNotifierProvider<TicketsProvider>(
+        key: ValueKey(estado),
+        create: (_) => _Tickets(estado: 'REPARADO'),
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: Scaffold(body: MapTab(apiService: _MapApi(estadoTecnico: estado))),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      final label = tester.widget<Text>(find.text('Lab').first);
+      expect(label.style?.color, colorEstadoEquipo(estado == 'OK' ? 'ACTIVO' : estado, AppTheme.lightPalette));
+      expect(find.bySemanticsLabel(RegExp('Laboratorio 401.*1 tickets abiertos')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
 }

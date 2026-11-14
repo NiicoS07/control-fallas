@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
+import '../services/realtime_service.dart';
 import '../models/laboratorio_model.dart';
 import '../models/equipment_model.dart';
 import '../models/ticket_model.dart';
@@ -46,6 +47,9 @@ class LabMapScreen extends StatefulWidget {
 
 class _LabMapScreenState extends State<LabMapScreen> {
   late final ApiService _apiService = widget.apiService ?? ApiService();
+  late final String _realtimeOwner = 'lab-map-${identityHashCode(this)}';
+  int _labRequest = 0;
+  int _ticketsRequest = 0;
   Laboratorio? _laboratorio;
   List<Ticket> _tickets = [];
   bool _isLoading = true;
@@ -62,11 +66,51 @@ class _LabMapScreenState extends State<LabMapScreen> {
     super.initState();
     _loadLaboratorio();
     _loadTickets();
+    RealtimeService.instance.registerInvalidator(_realtimeOwner, (keys, dirtyAll) async {
+      final kind = widget.esAula ? 'classroom' : 'lab';
+      if (dirtyAll || keys.any((key) =>
+          key.contains(':$kind:${widget.laboratorioId}') ||
+          key.contains(':equipment:') ||
+          key.contains(':tickets:') ||
+          key.contains(':ticket:'))) {
+        await _refresh();
+      }
+    });
+    RealtimeService.instance.registerScope(
+      _realtimeOwner,
+      widget.esAula ? 'classroom' : 'lab',
+      resourceId: widget.laboratorioId.toString(),
+    );
+    RealtimeService.instance.registerCacheClearer(_realtimeOwner, (isCurrent) async {
+      _labRequest++;
+      _ticketsRequest++;
+      if (mounted && isCurrent()) {
+        setState(() {
+          _laboratorio = null;
+          _tickets = [];
+        });
+      }
+    });
   }
 
-  Future<void> _loadLaboratorio() async {
+  @override
+  void dispose() {
+    RealtimeService.instance.unregisterInvalidator(_realtimeOwner);
+    RealtimeService.instance.unregisterScope(_realtimeOwner);
+    RealtimeService.instance.unregisterCacheClearer(_realtimeOwner);
+    super.dispose();
+  }
+
+  Future<void> _refresh() async {
+    if (!mounted) return;
+    await Future.wait([_loadLaboratorio(showLoading: false), _loadTickets()]);
+  }
+
+  Future<void> _loadLaboratorio({bool showLoading = true}) async {
+    if (!mounted) return;
+    final request = ++_labRequest;
     setState(() {
-      _isLoading = true;
+      if (showLoading) _isLoading = true;
       _error = null;
     });
 
@@ -74,11 +118,13 @@ class _LabMapScreenState extends State<LabMapScreen> {
       final response = widget.esAula
           ? await _apiService.getAulaById(widget.laboratorioId)
           : await _apiService.getLaboratorioById(widget.laboratorioId);
+      if (!mounted || request != _labRequest) return;
       setState(() {
         _laboratorio = Laboratorio.fromJson(response);
         _isLoading = false;
       });
     } catch (e) {
+      if (!mounted || request != _labRequest) return;
       setState(() {
         _error = e.toString();
         _isLoading = false;
@@ -87,6 +133,7 @@ class _LabMapScreenState extends State<LabMapScreen> {
   }
 
   Future<void> _loadTickets() async {
+    final request = ++_ticketsRequest;
     try {
       final allTickets = await _apiService.getAssignedTickets();
       final labTickets = allTickets
@@ -98,6 +145,7 @@ class _LabMapScreenState extends State<LabMapScreen> {
           .map((t) => Ticket.fromJson(t))
           .toList();
 
+      if (!mounted || request != _ticketsRequest) return;
       setState(() {
         _tickets = labTickets;
       });
@@ -141,7 +189,7 @@ class _LabMapScreenState extends State<LabMapScreen> {
         actions: [
           IconButton(
             icon: Icon(Icons.refresh, color: palette.foreground),
-            onPressed: _loadLaboratorio,
+            onPressed: _refresh,
             tooltip: 'Recargar',
           ),
         ],
@@ -187,7 +235,7 @@ class _LabMapScreenState extends State<LabMapScreen> {
                   ),
                   const SizedBox(height: 24),
                   FilledButton.icon(
-                    onPressed: _loadLaboratorio,
+                    onPressed: _refresh,
                     icon: const Icon(Icons.refresh),
                     label: const Text('Reintentar'),
                     style: FilledButton.styleFrom(
@@ -200,8 +248,7 @@ class _LabMapScreenState extends State<LabMapScreen> {
             )
           : RefreshIndicator(
               onRefresh: () async {
-                await _loadLaboratorio();
-                await _loadTickets();
+                await _refresh();
               },
               color: palette.primary,
               backgroundColor: palette.background,
@@ -410,7 +457,7 @@ class _LabMapScreenState extends State<LabMapScreen> {
                         builder: (_) =>
                             EquipmentDetailScreen(equipoId: equipment.id),
                       ),
-                    ).then((_) => _loadLaboratorio()); // Reload on return
+                    ).then((_) => _refresh()); // Reload on return
                   },
                   icon: const Icon(Icons.info_outline),
                   label: const Text('Ver Detalles Completos'),
@@ -563,7 +610,7 @@ class _LabMapScreenState extends State<LabMapScreen> {
   }
 
   Widget _buildTicketItem(AppColorPalette palette, Ticket ticket) {
-    final isOpen = !estadosTicketTerminales.contains(ticket.estado);
+    final isOpen = esTicketAbierto(ticket.estado);
     final statusColor = colorEstadoTicket(ticket.estado, palette, tipo: ticket.tipo);
     final statusLabel = humanizarEstadoTicket(ticket.estado, tipo: ticket.tipo);
     final meta = '#${ticket.id} · ${ticket.itemsEquipo.length} equipo${ticket.itemsEquipo.length == 1 ? '' : 's'}';
@@ -574,7 +621,10 @@ class _LabMapScreenState extends State<LabMapScreen> {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: BorderSide(color: palette.border)),
       child: InkWell(
         borderRadius: BorderRadius.circular(20),
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => TicketDetailScreen(ticket: ticket))),
+        onTap: () async {
+          await Navigator.push(context, MaterialPageRoute(builder: (_) => TicketDetailScreen(ticket: ticket)));
+          await _refresh();
+        },
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           child: Row(children: [
