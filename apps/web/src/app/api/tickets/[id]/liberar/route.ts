@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { PrincipalKind } from '@prisma/client';
 import { withIdempotency } from '@/lib/api/idempotency';
 import { ApiError, jsonError, successOutcome, toApiError } from '@/lib/api/rest';
-import { loadTicketForCommand, numericId, principalName } from '@/lib/api/ticket-command';
+import { loadTicketForCommand, numericId, principalName, displayNameFor } from '@/lib/api/ticket-command';
 import { AggregateType, DomainEventType, actorFromPrincipal, emitDomainEvents, ticketQueryKeys, ticketScopes } from '@/lib/api/realtime-events';
 import { requireTenant } from '@/lib/auth/authorize';
 import { authenticateRequest } from '@/lib/auth/session';
@@ -27,7 +27,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
         if (cas.count !== 1) throw new ApiError(409, 'CONFLICT', 'El ticket fue modificado por otra operacion, reintente');
         const updated = await tx.ticket.findUniqueOrThrow({ where: { tenantId_id: { tenantId, id: ticket.id } } });
         await tx.comentarioTicket.create({ data: { tenantId, ticketId, autorId: principal.id,
-          autorNombre: principalName(principal), autorTipo: 'SOPORTE_TECNICO', mensaje: `${principalName(principal)} libero este ticket.`, esSistema: true } });
+          autorNombre: await displayNameFor(tx, principal), autorTipo: 'SOPORTE_TECNICO', mensaje: `${await displayNameFor(tx, principal)} liberó este ticket.`, esSistema: true } });
 
         // Before-scopes keep the previous assignee U(old) so they still learn the release; after drops it per the matrix.
         await emitDomainEvents(tx, tenantId, context, actorFromPrincipal(principal), [{

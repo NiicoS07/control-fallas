@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { PrincipalKind } from '@prisma/client';
 import { withIdempotency } from '@/lib/api/idempotency';
 import { ApiError, jsonError, successOutcome, toApiError } from '@/lib/api/rest';
-import { loadTicketForCommand, numericId, principalName } from '@/lib/api/ticket-command';
+import { loadTicketForCommand, numericId, principalName, displayNameFor } from '@/lib/api/ticket-command';
 import { assertSolicitudCerrable, esSolicitud } from '@/lib/api/solicitud-command';
 import { autorNombre } from '@/lib/api/maintenance-command';
 import { spaceCredentialId, spaceRefOf } from '@/lib/api/equipment-command';
@@ -88,7 +88,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         if (cas.count !== 1) throw new ApiError(409, 'CONFLICT', 'El ticket fue modificado por otra operacion, reintente');
         const updated = await tx.ticket.findUniqueOrThrow({ where: { tenantId_id: { tenantId, id: ticketId } } });
         if (comment) await tx.comentarioTicket.create({ data: { tenantId, ticketId, autorId: principal.id,
-          autorNombre: principalName(principal), autorTipo: 'SOPORTE_TECNICO', mensaje: `[Cierre] ${comment}`, esSistema: true } });
+          autorNombre: await displayNameFor(tx, principal), autorTipo: 'SOPORTE_TECNICO', mensaje: `[Cierre] ${comment}`, esSistema: true } });
 
         const events: any[] = [];
 

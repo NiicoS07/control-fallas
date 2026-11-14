@@ -16,6 +16,27 @@ export function principalName(principal: AuthenticatedPrincipal): string {
   return principal.kind === 'USER' ? principal.email : principal.username;
 }
 
+const displayNameCache = new WeakMap<object, Map<string, Promise<string>>>();
+
+export function displayNameFor(
+  tx: Prisma.TransactionClient,
+  principal: AuthenticatedPrincipal,
+): Promise<string> {
+  if (principal.kind !== "USER") return Promise.resolve(principal.username);
+  const cache = displayNameCache.get(tx) ?? new Map<string, Promise<string>>();
+  displayNameCache.set(tx, cache);
+  const cached = cache.get(principal.id);
+  if (cached) return cached;
+  const pending = tx.usuario.findFirst({
+    where: { id: principal.id, tenantId: principal.tenantId },
+    select: { nombre: true, apellido: true, email: true },
+  }).then((user) => user
+    ? [user.nombre, user.apellido].filter(Boolean).join(" ").trim() || user.email
+    : principal.email);
+  cache.set(principal.id, pending);
+  return pending;
+}
+
 export function principalAuthorType(principal: AuthenticatedPrincipal): string {
   return principal.kind === 'DESKTOP_CREDENTIAL' ? 'DOCENTE' : principal.role;
 }

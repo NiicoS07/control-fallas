@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { withIdempotency } from '@/lib/api/idempotency';
 import { ApiError, jsonError, successOutcome, toApiError } from '@/lib/api/rest';
-import { loadTicketForCommand, numericId, principalAuthorType, principalName } from '@/lib/api/ticket-command';
+import { loadTicketForCommand, numericId, principalAuthorType, principalName, displayNameFor } from '@/lib/api/ticket-command';
 import { esSolicitud } from '@/lib/api/solicitud-command';
 import {
   AggregateType, DomainEventType, actorFromPrincipal, emitDomainEvents,
@@ -35,7 +35,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
           ? []
           : items.filter((item) => ['FALLA_REPORTADA', 'EN_REPARACION', 'REPARADO'].includes(item.equipo.estadoTecnico));
         await tx.comentarioTicket.create({ data: { tenantId, ticketId, autorId: principal.id,
-          autorNombre: principalName(principal), autorTipo: principalAuthorType(principal), mensaje: `[Cancelacion] ${motivo}`, esSistema: true } });
+          autorNombre: await displayNameFor(tx, principal), autorTipo: principalAuthorType(principal), mensaje: `[Cancelacion] ${motivo}`, esSistema: true } });
         const ticketCas = await tx.ticket.updateMany({ where: { tenantId, id: ticketId, version: ticket.version }, data: { estado: 'CANCELADO', fechaCierre: new Date(), version: { increment: 1 } } });
         if (ticketCas.count !== 1) throw new ApiError(409, 'CONFLICT', 'El ticket fue modificado por otra operacion, reintente');
         const updated = await tx.ticket.findUniqueOrThrow({ where: { tenantId_id: { tenantId, id: ticketId } } });

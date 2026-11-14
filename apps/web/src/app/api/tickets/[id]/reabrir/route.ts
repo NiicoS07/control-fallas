@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { withIdempotency } from '@/lib/api/idempotency';
 import { ApiError, jsonError, successOutcome, toApiError } from '@/lib/api/rest';
-import { loadTicketForTypedCommand, numericId, principalAuthorType, principalName } from '@/lib/api/ticket-command';
+import { loadTicketForTypedCommand, numericId, principalAuthorType, principalName, displayNameFor } from '@/lib/api/ticket-command';
 import { esSolicitud } from '@/lib/api/solicitud-command';
 import {
   AggregateType, DomainEventType, actorFromPrincipal, emitDomainEvents,
@@ -42,10 +42,10 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         const descriptions = new Map<number, string>(equipmentData.map((item: any) => [Number(item.itemId), String(item.nuevaDescripcion || '').trim()]));
         const descriptionJson = Object.fromEntries([...descriptions].filter(([id, value]) => selected.includes(id) && value).map(([id, value]) => [String(id), value]));
         const reopening = await tx.ticketReapertura.create({ data: { tenantId, ticketId, reabiertoPor: principal.id,
-          reabiertoPorNombre: principalName(principal), reabiertoPorTipo: principalAuthorType(principal), motivo,
+          reabiertoPorNombre: await displayNameFor(tx, principal), reabiertoPorTipo: principalAuthorType(principal), motivo,
           equiposReabiertos: selected, descripcionesFallas: Object.keys(descriptionJson).length ? descriptionJson : undefined } });
         await tx.comentarioTicket.create({ data: { tenantId, ticketId, autorId: principal.id,
-          autorNombre: principalName(principal), autorTipo: principalAuthorType(principal), mensaje: `[Reapertura] ${motivo}`, esSistema: true } });
+          autorNombre: await displayNameFor(tx, principal), autorTipo: principalAuthorType(principal), mensaje: `[Reapertura] ${motivo}`, esSistema: true } });
 
         const solicitud = esSolicitud(ticket);
         const ticketCas = await tx.ticket.updateMany({ where: { tenantId, id: ticketId, version: ticket.version }, data: { estado: 'PENDIENTE', fechaCierre: null, ...(solicitud ? { cerradoConExcepciones: false } : {}), version: { increment: 1 } } });

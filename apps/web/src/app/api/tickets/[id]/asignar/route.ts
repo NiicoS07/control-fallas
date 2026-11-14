@@ -3,7 +3,7 @@ import { AggregateType, DomainEventType, EventActorKind, PrincipalKind } from '@
 import { appendDomainEvents, type EventScope } from '@control-fallas/realtime-server';
 import { withIdempotency } from '@/lib/api/idempotency';
 import { ApiError, jsonError, successOutcome, toApiError } from '@/lib/api/rest';
-import { assertTicketState, loadTicketForCommand, numericId, principalName } from '@/lib/api/ticket-command';
+import { assertTicketState, loadTicketForCommand, numericId, displayNameFor, principalName } from '@/lib/api/ticket-command';
 import { requireTenant } from '@/lib/auth/authorize';
 import { authenticateRequest } from '@/lib/auth/session';
 
@@ -58,7 +58,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
           where: { tenantId, id: ticket.id, version: ticket.version },
           data: {
             asignadoA: principal.id,
-            asignadoANombre: principalName(principal),
+            asignadoANombre: await displayNameFor(tx, principal),
             estado: 'EN_REVISION',
             version: { increment: 1 },
           },
@@ -73,8 +73,8 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
         if (wasUnassigned) {
           await tx.comentarioTicket.create({ data: {
             tenantId, ticketId, autorId: principal.id,
-            autorNombre: principalName(principal), autorTipo: 'SOPORTE_TECNICO',
-            mensaje: `${principalName(principal)} tomo este ticket.`, esSistema: true,
+            autorNombre: await displayNameFor(tx, principal), autorTipo: 'SOPORTE_TECNICO',
+            mensaje: `${await displayNameFor(tx, principal)} tomó este ticket.`, esSistema: true,
           }});
         }
 

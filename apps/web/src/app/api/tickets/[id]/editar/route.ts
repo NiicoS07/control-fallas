@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { withIdempotency } from '@/lib/api/idempotency';
 import { ApiError, jsonError, successOutcome, toApiError } from '@/lib/api/rest';
-import { loadTicketForCommand, numericId, principalAuthorType, principalName } from '@/lib/api/ticket-command';
+import { loadTicketForCommand, numericId, principalAuthorType, principalName, displayNameFor } from '@/lib/api/ticket-command';
 import { esSolicitud } from '@/lib/api/solicitud-command';
 import {
   AggregateType, DomainEventType, actorFromPrincipal, emitDomainEvents,
@@ -221,7 +221,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
             detalle: `Equipo agregado al ticket #${ticketId}`, responsable: principalName(principal), estadoTecnicoAnterior: item.estadoTecnico, estadoTecnicoNuevo: 'FALLA_REPORTADA' })) });
         }
         await tx.comentarioTicket.create({ data: { tenantId, ticketId, autorId: principal.id,
-          autorNombre: principalName(principal), autorTipo: principalAuthorType(principal), mensaje: '[Edicion] Ticket actualizado', esSistema: true } });
+          autorNombre: await displayNameFor(tx, principal), autorTipo: principalAuthorType(principal), mensaje: '[Edicion] Ticket actualizado', esSistema: true } });
 
         const updatedEquipment = [...updatedRemovedEquipment, ...updatedAddedEquipment];
         await emitDomainEvents(tx, tenantId, context, actorFromPrincipal(principal), [
