@@ -472,6 +472,23 @@ model SessionRevocation {
   @@map("session_revocations")
 }
 
+model UserSession {
+  sessionId          String   @id
+  tenantId           String?
+  principalKind      PrincipalKind
+  principalId        String
+  creadoEn           DateTime @default(now())
+  ultimaActividadEn  DateTime @default(now())
+  venceEn            DateTime
+  etiquetaDispositivo String
+  reemplazadaPor     String?
+  revocadaEn         DateTime?
+
+  @@index([principalKind, principalId, tenantId, revocadaEn, venceEn])
+  @@index([venceEn])
+  @@map("user_sessions")
+}
+
 model PrincipalRevocation {
   controlId      String           @id @default(cuid())
   principalKind  PrincipalKind
