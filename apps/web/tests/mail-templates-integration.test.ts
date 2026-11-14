@@ -88,12 +88,25 @@ const VALID_FIELDS = {
 
 /** Captura lo que realmente se le pasa a `transporter.sendMail`, sin tocar red real. */
 function spyOnSendMail() {
-  const calls: Array<{ to: string; subject: string; html: string }> = [];
+  const calls: Array<{
+    to: string;
+    subject: string;
+    html: string;
+    text?: string;
+    attachments?: Array<{ cid?: string }>;
+  }> = [];
   const original = transporter.sendMail.bind(transporter);
-  (transporter as unknown as { sendMail: typeof transporter.sendMail }).sendMail = (async (opts: { to: string; subject: string; html: string }) => {
-    calls.push(opts);
-    return original(opts as never);
-  }) as typeof transporter.sendMail;
+  (transporter as unknown as { sendMail: typeof transporter.sendMail }).sendMail =
+    (async (opts: {
+      to: string;
+      subject: string;
+      html: string;
+      text?: string;
+      attachments?: Array<{ cid?: string }>;
+    }) => {
+      calls.push(opts);
+      return original(opts as never);
+    }) as typeof transporter.sendMail;
   return { calls, restore: () => { (transporter as unknown as { sendMail: typeof transporter.sendMail }).sendMail = original; } };
 }
 
@@ -359,7 +372,8 @@ test('RF046: render sin plantilla es identico al correo actual; con plantilla us
     assert.match(spy.calls[1].html, /#123456/);
     assert.match(spy.calls[1].html, new RegExp(tenantCustom.nombre));
     // El logo del correo usa la variante PNG, nunca el SVG original (Outlook y otros clientes no lo renderizan).
-    assert.match(spy.calls[1].html, new RegExp(`/api/public/branding-assets/${pngVariantAsset.id}"`));
+    assert.match(spy.calls[1].html, new RegExp(`cid:branding-${pngVariantAsset.id}@control-fallas`));
+    assert.equal(spy.calls[1].attachments?.[0]?.cid, `branding-${pngVariantAsset.id}@control-fallas`);
     assert.ok(!spy.calls[1].html.includes(svgAsset.id), 'el correo no debe apuntar al asset SVG original');
 
     // --- Aislamiento por tenant: tenantPlain nunca ve la plantilla de tenantCustom. ---
@@ -400,8 +414,7 @@ test('fondo-logo-correo-footer: el logo del correo respeta logoFondoActivo/logoF
     );
     assert.equal(offResponse.status, 200);
     const offBody = await offResponse.json();
-    assert.match(offBody.data.html, /class="logo"/);
-    assert.doesNotMatch(offBody.data.html, /<table/);
+    assert.match(offBody.data.html, /<img[^>]+style="display:block/);
 
     // Fondo encendido: el logo va en un recuadro armado con tabla + estilos en
     // linea (no con una clase del <style> del head), pintado con logoFondoColor.
