@@ -36,12 +36,24 @@ export async function OPTIONS() {
   return NextResponse.json({}, { headers: corsHeaders });
 }
 
-function cabecerasDescarga(formato: FormatoExport, tenantSlug: string | null) {
+function cabecerasDescarga(
+  formato: FormatoExport,
+  tenantSlug: string | null,
+  tipo: string | null,
+) {
   return {
     ...corsHeaders,
     'Content-Type': CONTENT_TYPE_POR_FORMATO[formato],
     'Content-Disposition': contentDispositionAdjunto(
-      nombreArchivoExport('reporte-tickets', tenantSlug, formato),
+      nombreArchivoExport(
+        tipo === 'SOLICITUD'
+          ? 'reporte-solicitudes'
+          : tipo === 'FALLA'
+            ? 'reporte-fallas'
+            : 'reporte-tickets',
+        tenantSlug,
+        formato,
+      ),
     ),
   };
 }
@@ -146,9 +158,12 @@ export async function GET(req: NextRequest) {
         reportTemplates: { where: { tipo: 'TICKETS' }, take: 1 },
       },
     });
-    const cabeceras = cabecerasDescarga(formato, tenant?.slug ?? null);
+    const cabeceras = cabecerasDescarga(formato, tenant?.slug ?? null, tipo);
     const plantilla = tenant?.reportTemplates?.[0] ?? null;
-    const columnas = columnasEfectivasTickets(plantilla);
+    const columnasConfiguradas = columnasEfectivasTickets(plantilla);
+    const columnas = tipo === 'SOLICITUD'
+      ? columnasConfiguradas.filter((columna) => columna.key !== 'prioridad')
+      : columnasConfiguradas;
 
     if (formato === 'csv') {
       return generateCSV(ticketsFiltrados, cabeceras, columnas);
