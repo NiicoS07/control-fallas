@@ -37,10 +37,10 @@ type Mode = 'socket' | 'rest_only';
 type LiveState = 'connecting' | 'resyncing' | 'live' | 'rest_only' | 'disconnected';
 
 const RESYNC_BUFFER_LIMIT = 1000;
+const RECENT_EVENT_LIMIT = 500;
 const RESYNC_TIMEOUT_MS = 30_000;
 const REST_POLL_MS = 30_000;
 const CONFIG_POLL_MS = 60_000;
-const CONFIG_STALE_TIMEOUT_MS = 8_000;
 
 function jitter(baseMs: number): number {
   return baseMs + Math.random() * baseMs * 0.5;
@@ -77,8 +77,19 @@ function scopeKey(scope: ScopeRef): string {
   return scope.resourceId ? `${scope.scopeType}:${scope.resourceId}` : scope.scopeType;
 }
 
-export function createSocketProvider(): RealtimeClient {
+interface SocketProviderDependencies {
+  createSocket?: typeof io;
+  loadConfig?: typeof fetchRealtimeConfig;
+  loadToken?: () => Promise<string | null>;
+}
+
+export function createSocketProvider(dependencies: SocketProviderDependencies = {}): RealtimeClient {
+  const openSocket = dependencies.createSocket ?? io;
+  const loadConfig = dependencies.loadConfig ?? fetchRealtimeConfig;
   const subscribers = new Map<string, Set<Callback>>();
+  // localStorage es compartido entre pestañas, sus vistas React no lo son.
+  // APPLIED en el diario durable no demuestra que esta ventana se actualizó.
+  const appliedInThisClient = new Set<string>();
   // Varios canales distintos (queryKeys) pueden resolver al mismo scope del
   // worker (ver `inferScope`): `scopeJoins` cuenta esa demanda y guarda qué
   // quedó realmente unido, resolviendo también la carrera entre un
@@ -131,8 +142,12 @@ export function createSocketProvider(): RealtimeClient {
 
   /** Applies the journal algorithm for a single frame. Idempotent per eventId. */
   function applyFrame(frame: EventFrame) {
-    const { entry, duplicate } = journalReceive(frame);
-    if (duplicate) return;
+    if (appliedInThisClient.has(frame.eventId)) return;
+    const { entry } = journalReceive(frame);
+    appliedInThisClient.add(frame.eventId);
+    if (appliedInThisClient.size > RECENT_EVENT_LIMIT) {
+      appliedInThisClient.delete(appliedInThisClient.values().next().value!);
+    }
     journalSetState(entry.eventId, 'PENDING');
 
     // Invalidate ALL queryKeys idempotently, even on a stale/old version.
@@ -335,14 +350,14 @@ export function createSocketProvider(): RealtimeClient {
       await enterRestOnly('no-ws-url');
       return;
     }
-    const token = await getSocketToken();
+    const token = await (dependencies.loadToken ?? getSocketToken)();
     if (!token) {
       await enterRestOnly('auth-unavailable');
       return;
     }
     const epoch = sessionEpoch;
     liveState = 'connecting';
-    const s = io(base, {
+    const s = openSocket(base, {
       path: '/socket.io/',
       auth: { token },
       transports: ['websocket', 'polling'],
@@ -381,6 +396,7 @@ export function createSocketProvider(): RealtimeClient {
   async function handleAuthRejected(reason: 'revoked' | 'tenant-suspended' = 'revoked'): Promise<void> {
     sessionEpoch++;
     clearJournal();
+    appliedInThisClient.clear();
     subscribers.clear();
     // `subscribers` se vacía sin pasar por los cleanup de `subscribe()`
     // (las páginas siguen montadas, solo cambia la sesión), así que la
@@ -419,7 +435,7 @@ export function createSocketProvider(): RealtimeClient {
   }
 
   async function pollConfig() {
-    const config = await fetchRealtimeConfig();
+    const config = await loadConfig();
     if (!config) {
       if (!getCachedConfig()) await enterRestOnly('config-unavailable');
       return;
@@ -440,10 +456,6 @@ export function createSocketProvider(): RealtimeClient {
 
   replayJournalOnResume();
   startConfigLifecycle();
-  void Promise.race([
-    fetchRealtimeConfig(),
-    new Promise((resolve) => setTimeout(resolve, CONFIG_STALE_TIMEOUT_MS)),
-  ]);
 
   return {
     subscribe(channel: string, callback: Callback): () => void {
@@ -481,6 +493,7 @@ export function createSocketProvider(): RealtimeClient {
         socket = null;
       }
       subscribers.clear();
+      appliedInThisClient.clear();
       scopeJoins.clear();
     },
   };

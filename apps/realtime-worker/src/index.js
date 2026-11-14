@@ -9,6 +9,10 @@ if (!process.env.CF_INTERNAL_EVENT_KEYS) {
 const { createServer } = require('http');
 const { createHmac, createHash, randomUUID, timingSafeEqual } = require('crypto');
 const { Server } = require('socket.io');
+const cors = require('cors');
+const { realtimeCorsOptions } = require('./realtime-cors');
+const corsOptions = realtimeCorsOptions();
+const configCors = cors(corsOptions);
 const { PrismaClient } = require('@prisma/client');
 const { decode } = require('next-auth/jwt');
 const { decryptPushToken, hasFcmCredentials, sendFcmDataOnly } = require('./fcm');
@@ -150,7 +154,18 @@ async function pruneCredentialSubscribers(destination) {
 const httpServer = createServer(async (req, res) => {
   if (req.url === '/livez') return json(res, 200, { status:'ok' });
   if (req.url === '/readyz' || req.url === '/ws/health') return json(res, ready ? 200 : 503, { status: ready ? 'ready' : 'not_ready', contractVersion: 1, checkedAt: new Date().toISOString() });
-  if (req.method === 'GET' && req.url === '/realtime/config') return json(res, 200, { schemaVersion:1, configVersion:currentConfig?.configVersion ?? configVersion, mode:currentConfig?.mode ?? realtimeMode, effectiveAt:(currentConfig?.effectiveAt ?? effectiveAt).toISOString?.() ?? effectiveAt, serverTime:new Date().toISOString(), maxAgeSeconds:300, pollSeconds:30 });
+  if (req.url === '/realtime/config') return configCors(req, res, () => {
+    if (req.method !== 'GET') return reject(res, 404, 'NOT_FOUND');
+    return json(res, 200, {
+      schemaVersion: 1,
+      configVersion: currentConfig?.configVersion ?? configVersion,
+      mode: currentConfig?.mode ?? realtimeMode,
+      effectiveAt: (currentConfig?.effectiveAt ?? effectiveAt).toISOString?.() ?? effectiveAt,
+      serverTime: new Date().toISOString(),
+      maxAgeSeconds: 300,
+      pollSeconds: 30,
+    });
+  });
   if (req.url === '/metrics') return json(res, 200, metrics);
   if (req.method !== 'POST' || req.url !== '/internal/events') return reject(res, 404, 'NOT_FOUND');
   try {
@@ -169,7 +184,12 @@ const httpServer = createServer(async (req, res) => {
   } catch (e) { return reject(res, e.status || 503, e.status===413?'PAYLOAD_TOO_LARGE':'DEPENDENCY_UNAVAILABLE'); }
 });
 
-const io = new Server(httpServer, { path:'/socket.io/', cors:{ origin: process.env.NEXTAUTH_URL || false, credentials:true }, transports:['websocket','polling'], maxHttpBufferSize:64*1024 });
+const io = new Server(httpServer, {
+  path: '/socket.io/',
+  cors: corsOptions,
+  transports: ['websocket', 'polling'],
+  maxHttpBufferSize: 64 * 1024,
+});
 io.use(authenticate);
 io.on('connection', socket => {
   const p=socket.data.principal; const automatic=[p.role==='ADMIN' ? room(p.tenantId,'role','admin') : p.role==='SOPORTE_TECNICO' ? room(p.tenantId,'role','support') : null, room(p.tenantId,p.kind==='USER'?'user':'credential',p.id)].filter(Boolean); socket.join(automatic);

@@ -28,6 +28,39 @@ session.revoked para RENEW. LOGOUT, cambio de contraseña, desactivación y
 suspensión mantienen la revocación y desconexión normales. Los clientes
 confirman con la API antes de borrar una sesión ante señales del socket.
 
+## Varias ventanas y orígenes web
+
+El diario durable del navegador usa `localStorage`, compartido entre ventanas
+con el mismo origen. La deduplicación de invalidaciones pertenece a cada
+instancia del cliente: que otra ventana haya marcado un evento como aplicado
+no significa que esta haya actualizado sus vistas. Cada ventana procesa el
+frame una vez y vuelve a pedir sus datos sin esperar foco o visibilidad.
+
+`/realtime/config` y Socket.IO comparten una política CORS de orígenes
+explícitos. El worker admite `NEXTAUTH_URL` y los orígenes adicionales de
+`CF_REALTIME_ALLOWED_ORIGINS`, separados por comas. Por ejemplo, con Next detrás
+de nginx en 3000 y otro Next en 3011:
+
+```sh
+CF_REALTIME_ALLOWED_ORIGINS=http://192.168.1.5:3011 WS_PORT=3002 npm run dev
+```
+
+Esto se exporta en el proceso del **worker**, junto con el entorno descrito
+arriba. Reinícielo después de actualizar el código o esta variable. El
+`NEXTAUTH_URL` del worker puede seguir en `http://192.168.1.5:3000`;
+`NEXT_PUBLIC_WS_URL` de ambos Next apunta a `http://192.168.1.5:3000`. Los
+`NEXT_PUBLIC_*` se incorporan al bundle: reinicie el dev server o reconstruya
+Next si los cambia. Un origen incluye esquema, host y puerto: si abre
+`localhost` en vez de la IP, añada también esos orígenes exactos.
+
+Un 200 en `/socket.io` solo verifica el transporte. El navegador primero debe
+poder leer `/realtime/config`; antes este endpoint no emitía CORS y bloqueaba
+la conexión desde 3011. Compruebe su GET con `Origin` y que la respuesta
+incluya `Access-Control-Allow-Origin` con ese mismo origen. La lista no usa
+comodines ni modifica la autenticación del token o la autorización de scopes.
+Los eventos de reparación y cambio técnico ya materializan EquipmentChanged,
+TicketChanged o TicketItemChanged en la misma transacción que los datos.
+
 ## Recuperación y diagnóstico de clientes
 
 En móvil, una señal de revocación cuya confirmación falla por red o 5xx queda
