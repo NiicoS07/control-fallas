@@ -31,17 +31,19 @@ import 'mantencion_detail_screen.dart';
 
 class TicketDetailScreen extends StatelessWidget {
   final Ticket ticket;
-  const TicketDetailScreen({super.key, required this.ticket});
+  final ApiService? apiService;
+  const TicketDetailScreen({super.key, required this.ticket, this.apiService});
   @override
   Widget build(BuildContext context) => ticket.mantencionProgramada
       ? MantencionDetailScreen(ticket: ticket)
-      : _TicketDetalleLegacy(ticket: ticket);
+      : _TicketDetalleLegacy(ticket: ticket, apiService: apiService);
 }
 
 class _TicketDetalleLegacy extends StatefulWidget {
   final Ticket ticket;
+  final ApiService? apiService;
 
-  const _TicketDetalleLegacy({Key? key, required this.ticket})
+  const _TicketDetalleLegacy({Key? key, required this.ticket, this.apiService})
     : super(key: key);
 
   @override
@@ -49,7 +51,7 @@ class _TicketDetalleLegacy extends StatefulWidget {
 }
 
 class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
-  final ApiService _apiService = ApiService();
+  late final ApiService _apiService = widget.apiService ?? ApiService();
   late Ticket _ticket;
   bool _isLoading = false;
   Map<int, TextEditingController> _notesControllers = {};
@@ -102,8 +104,16 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
       'ticket-detail-${widget.ticket.id}',
       (queryKeys, dirtyAll) async {
         if (dirtyAll ||
-            RealtimeService.invalidatesTicket(queryKeys, widget.ticket.id)) {
+            RealtimeService.invalidatesTicket(queryKeys, widget.ticket.id) ||
+            RealtimeService.invalidatesEquipment(
+              queryKeys, _ticket.itemsEquipo.map((item) => item.equipoId),
+            )) {
           await _reloadTicket(showLoading: false);
+        }
+        if (dirtyAll || RealtimeService.invalidatesSpace(
+          queryKeys, laboratorioId: _ticket.laboratorioId, aulaId: _ticket.aulaId,
+        )) {
+          await _cargarPlano(refrescar: true);
         }
       },
     );
@@ -112,6 +122,14 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
       'ticket',
       resourceId: widget.ticket.id.toString(),
     );
+    final spaceId = _ticket.laboratorioId ?? _ticket.aulaId;
+    if (spaceId != null) {
+      RealtimeService.instance.registerScope(
+        'ticket-space-${widget.ticket.id}',
+        _ticket.laboratorioId != null ? 'lab' : 'classroom',
+        resourceId: spaceId.toString(),
+      );
+    }
   }
 
   // Cargar usuario actual y verificar si es propietario del ticket
@@ -154,7 +172,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
   /// Pide el plano del espacio del ticket (si tiene uno). Sale del caché
   /// cuando ya se cargó hace poco, así que volver al ticket o recargarlo no
   /// cuesta otra petición.
-  Future<void> _cargarPlano() async {
+  Future<void> _cargarPlano({bool refrescar = false}) async {
     final laboratorioId = _ticket.laboratorioId;
     final aulaId = _ticket.aulaId;
     if (laboratorioId == null && aulaId == null) return;
@@ -163,7 +181,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
       laboratorioId: laboratorioId,
       aulaId: aulaId,
     );
-    if (enCache != null) {
+    if (enCache != null && !refrescar) {
       setState(() => _plano = enCache);
       return;
     }
@@ -172,6 +190,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
     final plano = await EspacioPlanoService.instance.cargar(
       laboratorioId: laboratorioId,
       aulaId: aulaId,
+      refrescar: refrescar,
     );
     if (!mounted) return;
     setState(() {
@@ -228,6 +247,8 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
             equipoId: item.equipoId,
             nombre: _nombreEquipo(item),
             codigo: item.equipo?.codigoQR,
+            estadoTecnico: item.equipo?.estadoTecnico ?? estadoTecnicoDelItem(item.estado),
+            estadoOperativo: item.equipo?.estadoOperativo ?? 'ACTIVO',
             estado: _ticket.esSolicitud
                 ? reglas.resultadoLabel(item.resultado)
                 : humanizarEstado(estadoTecnicoDelItem(item.estado)),
@@ -256,6 +277,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
     RealtimeService.instance.unregisterScope(
       'ticket-detail-${widget.ticket.id}',
     );
+    RealtimeService.instance.unregisterScope('ticket-space-${widget.ticket.id}');
     // Liberar controladores
     for (var controller in _notesControllers.values) {
       controller.dispose();

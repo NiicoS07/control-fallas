@@ -816,6 +816,18 @@ class RealtimeService with WidgetsBindingObserver {
     );
   }
 
+  static bool invalidatesEquipment(Iterable<String> keys, Iterable<int> ids) {
+    final suffixes = ids.map((id) => ':equipment:detail:$id').toSet();
+    return keys.any((key) => suffixes.any(key.endsWith));
+  }
+
+  static bool invalidatesSpace(Iterable<String> keys, {int? laboratorioId, int? aulaId}) {
+    final suffix = laboratorioId != null
+        ? ':lab:$laboratorioId:layout'
+        : aulaId != null ? ':classroom:$aulaId:layout' : null;
+    return suffix != null && keys.any((key) => key.endsWith(suffix));
+  }
+
   /// The worker emits `domain.event` as a raw Buffer (see
   /// `apps/realtime-worker/src/index.js` emitBatch, `io.to(...).emit(...,
   /// Buffer.from(...))`), not a JSON object — the same binary frame the web

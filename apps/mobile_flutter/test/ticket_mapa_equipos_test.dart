@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_flutter/models/laboratorio_model.dart';
 import 'package:mobile_flutter/theme/app_theme.dart';
+import 'package:mobile_flutter/utils/estado_presentacion.dart';
+import 'package:mobile_flutter/services/realtime_service.dart';
 import 'package:mobile_flutter/tickets/plano_equipos.dart';
 import 'package:mobile_flutter/widgets/lab_map_view.dart';
 import 'package:mobile_flutter/widgets/mini_plano.dart';
@@ -263,4 +265,34 @@ void main() {
       expect(find.text('No hay layout disponible'), findsOneWidget);
     });
   });
+  testWidgets('el minimapa actualiza colores vivos sobre el mismo plano cacheado', (tester) async {
+    final plano = _plano();
+    for (final estado in ['FALLA_REPORTADA', 'EN_REPARACION', 'REPARADO', 'OK']) {
+      await tester.pumpWidget(_app(TicketMapaEquipos(
+        plano: plano,
+        laboratorioId: 1,
+        seleccionado: 10,
+        equipos: [EquipoEnPlano(
+          equipoId: 10, nombre: 'PC', estado: estado, color: Colors.blue,
+          estadoTecnico: estado, estadoOperativo: 'ACTIVO',
+        )],
+        onSeleccionar: (_) {},
+      )));
+      await tester.pump();
+      final mini = find.byType(MiniPlano);
+      expect(find.descendant(of: mini, matching: find.byWidgetPredicate((widget) =>
+        widget is Material && widget.color == fondoEstadoEquipo(estado, AppTheme.lightPalette))), findsWidgets);
+      expect(find.descendant(of: mini, matching: find.byWidgetPredicate((widget) =>
+        widget is Icon && widget.color == colorEstadoEquipo(estado, AppTheme.lightPalette))), findsWidgets);
+      expect(plano.layout.first.first.equipo!.estadoTecnico, 'FALLA_REPORTADA');
+    }
+  });
+
+  test('un evento técnico invalida el ticket aunque no cambie el padre', () {
+    expect(RealtimeService.invalidatesEquipment(['tenant:T:equipment:detail:10'], [10]), isTrue);
+    expect(RealtimeService.invalidatesEquipment(['tenant:T:equipment:detail:100'], [10]), isFalse);
+    expect(RealtimeService.invalidatesSpace(['tenant:T:lab:4:layout'], laboratorioId: 4), isTrue);
+    expect(RealtimeService.invalidatesSpace(['tenant:T:classroom:4:layout'], aulaId: 4), isTrue);
+  });
+
 }

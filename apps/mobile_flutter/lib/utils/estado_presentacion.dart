@@ -193,3 +193,12 @@ Color bordeEstadoEquipo(String estado, AppColorPalette palette) {
 
 bool _esOscuro(AppColorPalette palette) =>
     palette.background.computeLuminance() < .5;
+
+/// Estados técnicos vivos que pueden superponerse a un plano cacheado.
+typedef EstadoVivoEquipo = ({String tecnico, String operativo});
+
+String estadoVisualEquipo(String tecnico, String operativo) {
+  if (operativo == 'DADO_BAJA') return 'DADO_BAJA';
+  if (tecnico == 'OK' && operativo != 'ACTIVO') return 'INACTIVO';
+  return tecnico;
+}

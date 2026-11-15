@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/laboratorio_model.dart';
 import '../theme/app_theme.dart';
+import '../utils/estado_presentacion.dart';
 import '../utils/icon_mapper.dart';
 
 /// El plano de un laboratorio o aula, dibujado desde `layoutJson`.
@@ -175,38 +176,10 @@ class LabMapView extends StatelessWidget {
     } else if (hasEquipment) {
       final equipo = slot.equipo!;
 
-      // Determine color based on status - matching desktop colors adapted for dark mode
-      Color bgColor;
-      Color borderColorValue;
-      Color iconColorValue;
-
-      // Priority: estadoOperativo DADO_BAJA > estadoTecnico - Colores pastel
-      if (equipo.estadoOperativo == 'DADO_BAJA') {
-        bgColor = const Color(0xFFE5E7EB); // gray-200 - pastel
-        borderColorValue = const Color(0xFF6B7280); // gray-500 - oscuro para contraste
-        iconColorValue = const Color(0xFF9CA3AF); // gray-400 - más suave
-      } else if (equipo.estadoTecnico == 'FALLA_REPORTADA') {
-        bgColor = const Color(0xFFFECDD3); // red-200 - pastel
-        borderColorValue = const Color(0xFFDC2626); // red-600 - oscuro para contraste
-        iconColorValue = const Color(0xFFEF4444); // red-500 - más suave
-      } else if (equipo.estadoTecnico == 'EN_REPARACION') {
-        bgColor = const Color(0xFFFED7AA); // amber-200 - pastel
-        borderColorValue = const Color(0xFFD97706); // amber-600 - oscuro para contraste
-        iconColorValue = const Color(0xFFF59E0B); // amber-500 - más suave
-      } else if (equipo.estadoTecnico == 'REPARADO') {
-        bgColor = const Color(0xFF99F6E4); // teal-200 - pastel
-        borderColorValue = const Color(0xFF0D9488); // teal-600 - oscuro para contraste
-        iconColorValue = const Color(0xFF14B8A6); // teal-500 - más suave
-      } else {
-        // Default: Active (OK)
-        bgColor = const Color(0xFFBBF7D0); // green-200 - pastel
-        borderColorValue = const Color(0xFF16A34A); // green-600 - oscuro para contraste
-        iconColorValue = const Color(0xFF22C55E); // green-500 - más suave
-      }
-
-      borderColor = borderColorValue;
-      iconColor = iconColorValue;
-      slotColor = bgColor;
+      final estado = estadoVisualEquipo(equipo.estadoTecnico, equipo.estadoOperativo);
+      borderColor = bordeEstadoEquipo(estado, palette);
+      iconColor = colorEstadoEquipo(estado, palette);
+      slotColor = fondoEstadoEquipo(estado, palette);
 
       // Icon from mapper
       icon = IconMapper.getIconForTipo(equipo.iconoTipo);

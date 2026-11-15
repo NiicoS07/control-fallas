@@ -18,6 +18,7 @@ enum MiniPlanoTamano { mini, medio, grande }
 /// Plano compacto para ubicar equipos en detalles y para elegir equipos.
 class MiniPlano extends StatefulWidget {
   final List<List<Slot>> layout;
+  final Map<int, EstadoVivoEquipo> estadosVivos;
   final List<int> equiposResaltados;
   final int? equipoMarcado;
   final List<int> seleccion;
@@ -31,6 +32,7 @@ class MiniPlano extends StatefulWidget {
   const MiniPlano({
     super.key,
     required this.layout,
+    this.estadosVivos = const {},
     this.equiposResaltados = const [],
     this.equipoMarcado,
     this.seleccion = const [],
@@ -195,14 +197,12 @@ class _MiniPlanoState extends State<MiniPlano>
               final selected = id != null && widget.seleccion.contains(id);
               final passage = slot.type == SlotType.pasillo;
               final equipment = slot.equipo;
-              final equipmentStatus = equipment == null
+              final live = widget.estadosVivos[id];
+              final technical = live?.tecnico ?? equipment?.estadoTecnico;
+              final operational = live?.operativo ?? equipment?.estadoOperativo;
+              final equipmentStatus = technical == null || operational == null
                   ? null
-                  : equipment.estadoOperativo == 'DADO_BAJA'
-                      ? 'DADO_BAJA'
-                      : equipment.estadoTecnico == 'OK' &&
-                              equipment.estadoOperativo != 'ACTIVO'
-                          ? 'INACTIVO'
-                          : equipment.estadoTecnico;
+                  : estadoVisualEquipo(technical, operational);
               const knownStatuses = {
                 'OK',
                 'ACTIVO',
@@ -318,8 +318,8 @@ class _MiniPlanoState extends State<MiniPlano>
                                   ? Container(
                                       width: cellSize < 24 ? 7 : 10,
                                       height: cellSize < 24 ? 7 : 10,
-                                      decoration: const BoxDecoration(
-                                        color: Color(0xFF4B8FE8),
+                                      decoration: BoxDecoration(
+                                        color: hasEquipmentStatus ? equipmentColor : const Color(0xFF4B8FE8),
                                         shape: BoxShape.circle,
                                       ),
                                     )
@@ -334,9 +334,7 @@ class _MiniPlanoState extends State<MiniPlano>
                                           : cellSize < 38
                                               ? 17
                                               : 21,
-                                      color: slot.type == SlotType.proyector
-                                          ? const Color(0xFF8B68B7)
-                                          : iconColor,
+                                      color: iconColor,
                                     ),
                         ),
                         ),

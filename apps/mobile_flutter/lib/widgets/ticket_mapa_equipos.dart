@@ -19,6 +19,8 @@ class EquipoEnPlano {
 
   /// El color de ese estado: es el único color de la tarjeta.
   final Color color;
+  final String? estadoTecnico;
+  final String? estadoOperativo;
 
   const EquipoEnPlano({
     required this.equipoId,
@@ -26,6 +28,8 @@ class EquipoEnPlano {
     required this.estado,
     required this.color,
     this.codigo,
+    this.estadoTecnico,
+    this.estadoOperativo,
   });
 }
 
@@ -179,6 +183,14 @@ class TicketMapaEquipos extends StatelessWidget {
               const SizedBox(height: 12),
               MiniPlano(
                 layout: plano!.layout,
+                estadosVivos: {
+                  for (final equipo in equipos)
+                    if (equipo.estadoTecnico != null)
+                      equipo.equipoId: (
+                        tecnico: equipo.estadoTecnico!,
+                        operativo: equipo.estadoOperativo ?? 'ACTIVO',
+                      ),
+                },
                 equiposResaltados: ubicados
                     .map((equipo) => equipo.equipoId)
                     .toList(),
