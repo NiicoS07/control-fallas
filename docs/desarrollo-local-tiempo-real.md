@@ -61,6 +61,22 @@ comodines ni modifica la autenticación del token o la autorización de scopes.
 Los eventos de reparación y cambio técnico ya materializan EquipmentChanged,
 TicketChanged o TicketItemChanged en la misma transacción que los datos.
 
+## Prueba de entrega aislada
+
+`apps/web/tests/realtime-web-delivery-integration.test.ts` requiere Postgres
+efímero ya migrado, `DATABASE_URL` en `127.0.0.1` con puerto distinto de 5433,
+`CF_TEST_EPHEMERAL_POSTGRES=1`, `NODE_ENV=test` y `TZ=UTC`. Se ejecuta desde
+`apps/web` con `npx tsx --test tests/realtime-web-delivery-integration.test.ts`.
+
+La prueba genera sus claves de sesión y despacho; inicia y detiene su propio
+worker en un puerto libre, con entorno explícito y directorio temporal vacío
+para impedir la carga de un `.env` local. No necesita Next, nginx ni el worker
+de desarrollo, y descarta sus URLs, modos y credenciales heredadas. Antes
+dependía accidentalmente de `CF_INTERNAL_EVENT_KEYS` en la shell: sin ella el
+socket conectaba, pero el outbox no se despachaba y terminaba por timeout en
+`EN_REPARACION`. El timeout sigue siendo de 12 s; si falla, informa solo
+contadores de entrega y estado del proceso, sin secretos ni cuerpos.
+
 ## Escritorio, minimapas y refrescos silenciosos
 
 Electron conecta desde **Node en el proceso principal**, no desde el renderer
