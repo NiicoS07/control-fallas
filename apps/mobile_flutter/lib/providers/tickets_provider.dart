@@ -258,6 +258,8 @@ class TicketsProvider with ChangeNotifier {
           old.detalle == item.detalle &&
           old.notasTecnico == item.notasTecnico &&
           old.descripcionFalla == item.descripcionFalla &&
+          old.fallasDerivadasTicketVersion ==
+              item.fallasDerivadasTicketVersion &&
           old.equipo?.codigoQR == item.equipo?.codigoQR &&
           old.equipo?.tipo == item.equipo?.tipo &&
           old.tipoFalla?.nombre == item.tipoFalla?.nombre &&
