@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../providers/tickets_provider.dart';
+import 'async_action_button.dart';
 import 'package:provider/provider.dart';
 import '../models/ticket_model.dart';
 import '../providers/auth_provider.dart';
@@ -18,16 +20,22 @@ import '../tickets/solicitud_ejecucion.dart' as reglas;
 /// Espejo de `apps/web/src/components/tickets/SolicitudReabrir.tsx`.
 class SolicitudReabrir extends StatefulWidget {
   final Ticket ticket;
+  final ApiService? apiService;
   final VoidCallback onCambiado;
 
-  const SolicitudReabrir({super.key, required this.ticket, required this.onCambiado});
+  const SolicitudReabrir({
+    super.key,
+    required this.ticket,
+    required this.onCambiado,
+    this.apiService,
+  });
 
   @override
   State<SolicitudReabrir> createState() => _SolicitudReabrirState();
 }
 
 class _SolicitudReabrirState extends State<SolicitudReabrir> {
-  final ApiService _apiService = ApiService();
+  late final ApiService _apiService = widget.apiService ?? ApiService();
   bool _abierto = false;
   final TextEditingController _motivoController = TextEditingController();
   bool _guardando = false;
@@ -40,17 +48,26 @@ class _SolicitudReabrirState extends State<SolicitudReabrir> {
   }
 
   Future<void> _confirmar() async {
+    if (_guardando) return;
     setState(() {
       _guardando = true;
       _error = null;
     });
     try {
-      final equiposSeleccionados = widget.ticket.itemsEquipo.map((item) => item.id).toList();
+      final equiposSeleccionados = widget.ticket.itemsEquipo
+          .map((item) => item.id)
+          .toList();
       final motivo = _motivoController.text.trim();
-      await _apiService.reabrirTicket(
+      final response = await _apiService.reabrirTicket(
         widget.ticket.id,
         equiposSeleccionados: equiposSeleccionados,
         motivo: motivo.isEmpty ? null : motivo,
+      );
+      if (!mounted) return;
+      await context.read<TicketsProvider>().applyMutationResponse(
+        widget.ticket,
+        response,
+        apiService: _apiService,
       );
       if (!mounted) return;
       setState(() {
@@ -105,7 +122,9 @@ class _SolicitudReabrirState extends State<SolicitudReabrir> {
           foregroundColor: palette.foreground,
           side: BorderSide(color: palette.border),
           padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
         ),
       ),
     );
@@ -117,7 +136,11 @@ class _SolicitudReabrirState extends State<SolicitudReabrir> {
       children: [
         Text(
           'Reabrir solicitud',
-          style: TextStyle(color: palette.foreground, fontSize: 16, fontWeight: FontWeight.bold),
+          style: TextStyle(
+            color: palette.foreground,
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+          ),
         ),
         const SizedBox(height: 8),
         Text(
@@ -127,7 +150,11 @@ class _SolicitudReabrirState extends State<SolicitudReabrir> {
         const SizedBox(height: 12),
         Text(
           'Motivo (opcional)',
-          style: TextStyle(color: palette.foreground, fontSize: 13, fontWeight: FontWeight.w600),
+          style: TextStyle(
+            color: palette.foreground,
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
         ),
         const SizedBox(height: 6),
         TextField(
@@ -143,12 +170,18 @@ class _SolicitudReabrirState extends State<SolicitudReabrir> {
               borderRadius: BorderRadius.circular(8),
               borderSide: BorderSide(color: palette.border),
             ),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 10,
+              vertical: 8,
+            ),
           ),
         ),
         if (_error != null) ...[
           const SizedBox(height: 8),
-          Text(_error!, style: TextStyle(color: palette.destructive, fontSize: 13)),
+          Text(
+            _error!,
+            style: TextStyle(color: palette.destructive, fontSize: 13),
+          ),
         ],
         const SizedBox(height: 12),
         // Wrap y no Row: en una pantalla angosta los botones pasan a la
@@ -158,7 +191,7 @@ class _SolicitudReabrirState extends State<SolicitudReabrir> {
           runSpacing: 8,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            ElevatedButton(
+            AsyncActionButton(
               onPressed: _guardando ? null : _confirmar,
               style: ElevatedButton.styleFrom(
                 backgroundColor: palette.primary,
@@ -166,19 +199,15 @@ class _SolicitudReabrirState extends State<SolicitudReabrir> {
                 // Sin esto el botón pide ancho infinito dentro del Row y no
                 // se pinta: ver `botonEnFila`.
                 minimumSize: context.botonEnFila,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 10,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
               ),
-              child: _guardando
-                  ? SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        valueColor: AlwaysStoppedAnimation(palette.primaryForeground),
-                      ),
-                    )
-                  : const Text('Confirmar reapertura'),
+              label: const Text('Confirmar reapertura'),
             ),
             TextButton(
               onPressed: _guardando
@@ -188,7 +217,10 @@ class _SolicitudReabrirState extends State<SolicitudReabrir> {
                       _error = null;
                     }),
               style: TextButton.styleFrom(minimumSize: context.botonEnFila),
-              child: Text('Cancelar', style: TextStyle(color: palette.mutedForeground)),
+              child: Text(
+                'Cancelar',
+                style: TextStyle(color: palette.mutedForeground),
+              ),
             ),
           ],
         ),

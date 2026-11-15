@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../providers/tickets_provider.dart';
+import 'async_action_button.dart';
 import 'package:provider/provider.dart';
 import '../models/ticket_model.dart';
 import '../tickets/estados.dart';
@@ -6,7 +8,6 @@ import '../providers/auth_provider.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../tickets/solicitud_ejecucion.dart' as reglas;
-
 
 /// Botón de cierre de una SOLICITUD, con las reglas del servidor
 /// (`assertSolicitudCerrable` / `close/route.ts`): bloqueado mientras queden
@@ -18,16 +19,22 @@ import '../tickets/solicitud_ejecucion.dart' as reglas;
 /// Espejo de `apps/web/src/components/tickets/SolicitudCerrar.tsx`.
 class SolicitudCerrar extends StatefulWidget {
   final Ticket ticket;
+  final ApiService? apiService;
   final VoidCallback onCambiado;
 
-  const SolicitudCerrar({super.key, required this.ticket, required this.onCambiado});
+  const SolicitudCerrar({
+    super.key,
+    required this.ticket,
+    required this.onCambiado,
+    this.apiService,
+  });
 
   @override
   State<SolicitudCerrar> createState() => _SolicitudCerrarState();
 }
 
 class _SolicitudCerrarState extends State<SolicitudCerrar> {
-  final ApiService _apiService = ApiService();
+  late final ApiService _apiService = widget.apiService ?? ApiService();
   bool _abierto = false;
   final TextEditingController _comentarioController = TextEditingController();
   int? _categoriaId;
@@ -61,14 +68,20 @@ class _SolicitudCerrarState extends State<SolicitudCerrar> {
     bool necesitaComentario,
     bool necesitaCategoria,
   ) async {
-    if (bloqueados.isNotEmpty) return;
+    if (_guardando || bloqueados.isNotEmpty) return;
     final comentario = _comentarioController.text.trim();
     if (necesitaComentario && comentario.isEmpty) {
-      setState(() => _error = 'Para cerrar con equipos omitidos hay que dejar un comentario de cierre');
+      setState(
+        () => _error =
+            'Para cerrar con equipos omitidos hay que dejar un comentario de cierre',
+      );
       return;
     }
     if (necesitaCategoria && _categoriaId == null) {
-      setState(() => _error = 'Indica la categoría de mantención con la que se anota el cierre');
+      setState(
+        () => _error =
+            'Indica la categoría de mantención con la que se anota el cierre',
+      );
       return;
     }
     setState(() {
@@ -76,10 +89,16 @@ class _SolicitudCerrarState extends State<SolicitudCerrar> {
       _error = null;
     });
     try {
-      await _apiService.closeTicket(
+      final response = await _apiService.closeTicket(
         widget.ticket.id,
         comentario: comentario.isEmpty ? null : comentario,
         categoriaId: _categoriaId,
+      );
+      if (!mounted) return;
+      await context.read<TicketsProvider>().applyMutationResponse(
+        widget.ticket,
+        response,
+        apiService: _apiService,
       );
       if (!mounted) return;
       setState(() {
@@ -107,12 +126,20 @@ class _SolicitudCerrarState extends State<SolicitudCerrar> {
       userRol: usuario?.rol,
       asignadoAId: ticket.asignado?.id,
     );
-    if (ticket.solicitudConvertida || !puedeCerrar || esTicketCerrado(ticket.estado)) {
+    if (ticket.solicitudConvertida ||
+        !puedeCerrar ||
+        esTicketCerrado(ticket.estado)) {
       return const SizedBox.shrink();
     }
 
     final items = ticket.itemsEquipo
-        .map((item) => reglas.ItemResultado(id: item.id, equipoId: item.equipoId, resultado: item.resultado))
+        .map(
+          (item) => reglas.ItemResultado(
+            id: item.id,
+            equipoId: item.equipoId,
+            resultado: item.resultado,
+          ),
+        )
         .toList();
     final evaluacion = reglas.evaluarCierreSolicitud(items);
     final bloqueados = evaluacion.bloqueados;
@@ -132,7 +159,12 @@ class _SolicitudCerrarState extends State<SolicitudCerrar> {
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: _abierto
-            ? _buildFormulario(palette, bloqueados, necesitaComentario, necesitaCategoria)
+            ? _buildFormulario(
+                palette,
+                bloqueados,
+                necesitaComentario,
+                necesitaCategoria,
+              )
             : _buildBoton(palette, bloqueados, omitidos),
       ),
     );
@@ -160,7 +192,9 @@ class _SolicitudCerrarState extends State<SolicitudCerrar> {
             foregroundColor: palette.primaryForeground,
             disabledBackgroundColor: palette.primary.withValues(alpha: 0.4),
             padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
           ),
         ),
         if (bloqueados.isNotEmpty)
@@ -194,13 +228,21 @@ class _SolicitudCerrarState extends State<SolicitudCerrar> {
       children: [
         Text(
           'Cerrar solicitud',
-          style: TextStyle(color: palette.foreground, fontSize: 16, fontWeight: FontWeight.bold),
+          style: TextStyle(
+            color: palette.foreground,
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+          ),
         ),
         const SizedBox(height: 12),
         if (necesitaCategoria) ...[
           Text(
             'Categoría de mantención',
-            style: TextStyle(color: palette.foreground, fontSize: 13, fontWeight: FontWeight.w600),
+            style: TextStyle(
+              color: palette.foreground,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
           ),
           const SizedBox(height: 6),
           DropdownButtonFormField<int>(
@@ -213,19 +255,32 @@ class _SolicitudCerrarState extends State<SolicitudCerrar> {
                 borderRadius: BorderRadius.circular(8),
                 borderSide: BorderSide(color: palette.border),
               ),
-              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              hintText: _cargandoCategorias ? 'Cargando…' : 'Selecciona una categoría',
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 8,
+              ),
+              hintText: _cargandoCategorias
+                  ? 'Cargando…'
+                  : 'Selecciona una categoría',
             ),
             items: _categorias
-                .map((c) => DropdownMenuItem(value: c.id, child: Text(c.nombre)))
+                .map(
+                  (c) => DropdownMenuItem(value: c.id, child: Text(c.nombre)),
+                )
                 .toList(),
-            onChanged: _guardando ? null : (value) => setState(() => _categoriaId = value),
+            onChanged: _guardando
+                ? null
+                : (value) => setState(() => _categoriaId = value),
           ),
           const SizedBox(height: 12),
         ],
         Text(
           'Comentario de cierre ${necesitaComentario ? "(obligatorio)" : "(opcional)"}',
-          style: TextStyle(color: palette.foreground, fontSize: 13, fontWeight: FontWeight.w600),
+          style: TextStyle(
+            color: palette.foreground,
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
         ),
         const SizedBox(height: 6),
         TextField(
@@ -236,17 +291,25 @@ class _SolicitudCerrarState extends State<SolicitudCerrar> {
           decoration: InputDecoration(
             filled: true,
             fillColor: palette.secondary,
-            hintText: necesitaComentario ? 'Explica por qué quedaron equipos omitidos' : null,
+            hintText: necesitaComentario
+                ? 'Explica por qué quedaron equipos omitidos'
+                : null,
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
               borderSide: BorderSide(color: palette.border),
             ),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 10,
+              vertical: 8,
+            ),
           ),
         ),
         if (_error != null) ...[
           const SizedBox(height: 8),
-          Text(_error!, style: TextStyle(color: palette.destructive, fontSize: 13)),
+          Text(
+            _error!,
+            style: TextStyle(color: palette.destructive, fontSize: 13),
+          ),
         ],
         const SizedBox(height: 12),
         // Wrap y no Row: en una pantalla angosta los botones pasan a la
@@ -256,29 +319,29 @@ class _SolicitudCerrarState extends State<SolicitudCerrar> {
           runSpacing: 8,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            ElevatedButton(
+            AsyncActionButton(
               onPressed: _guardando
                   ? null
-                  : () => _confirmar(bloqueados, necesitaComentario, necesitaCategoria),
+                  : () => _confirmar(
+                      bloqueados,
+                      necesitaComentario,
+                      necesitaCategoria,
+                    ),
               style: ElevatedButton.styleFrom(
                 backgroundColor: palette.primary,
                 foregroundColor: palette.primaryForeground,
                 // Sin esto el botón pide ancho infinito dentro del Row y no
                 // se pinta: ver `botonEnFila`.
                 minimumSize: context.botonEnFila,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 10,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
               ),
-              child: _guardando
-                  ? SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        valueColor: AlwaysStoppedAnimation(palette.primaryForeground),
-                      ),
-                    )
-                  : const Text('Confirmar cierre'),
+              label: const Text('Confirmar cierre'),
             ),
             TextButton(
               onPressed: _guardando
@@ -288,7 +351,10 @@ class _SolicitudCerrarState extends State<SolicitudCerrar> {
                       _error = null;
                     }),
               style: TextButton.styleFrom(minimumSize: context.botonEnFila),
-              child: Text('Cancelar', style: TextStyle(color: palette.mutedForeground)),
+              child: Text(
+                'Cancelar',
+                style: TextStyle(color: palette.mutedForeground),
+              ),
             ),
           ],
         ),

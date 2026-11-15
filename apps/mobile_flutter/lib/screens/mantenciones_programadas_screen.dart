@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../models/ticket_model.dart';
 import '../providers/auth_provider.dart';
+import '../providers/tickets_provider.dart';
 import '../services/api_service.dart';
 import '../services/realtime_service.dart';
 import '../theme/app_theme.dart';
@@ -21,7 +22,12 @@ class MantencionesProgramadasScreen extends StatefulWidget {
   final bool embedded;
   final TicketNoveltyStore? novelties;
 
-  const MantencionesProgramadasScreen({super.key, this.api, this.embedded = false, this.novelties});
+  const MantencionesProgramadasScreen({
+    super.key,
+    this.api,
+    this.embedded = false,
+    this.novelties,
+  });
 
   @override
   State<MantencionesProgramadasScreen> createState() =>
@@ -92,29 +98,40 @@ class _MantencionesProgramadasScreenState
     }
   }
 
-  List<_Programada> _visibles(String? userId) => _mantenciones.where((row) {
-    final estado = row.ticket.estado.toUpperCase();
-    final coincideEstado = switch (_estadoFiltro) {
-      'Sin tomar' => estado == 'PENDIENTE',
-      'En curso' => estado == 'EN_REVISION',
-      'Completas' => estado == 'CERRADO',
-      'Canceladas' => estado == 'CANCELADO',
-      _ => true,
-    };
-    final query = _searchQuery.trim().toLowerCase();
-    final coincideBusqueda = query.isEmpty ||
-        row.ticket.titulo.toLowerCase().contains(query) ||
-        (row.laboratorioNombre ?? '').toLowerCase().contains(query) ||
-        (row.periodo ?? '').toLowerCase().contains(query);
-    return coincideBusqueda && coincideEstado &&
-        (_periodo == null || row.periodo == _periodo) &&
-        (_laboratorioId == null || row.laboratorioId == _laboratorioId) &&
-        (!_soloMias || row.ticket.participa(userId));
-  }).toList();
+  List<_Programada> _visibles(String? userId) => _mantenciones
+      .map((row) {
+        final cached = context.read<TicketsProvider?>()?.ticketById(
+          row.ticket.id,
+        );
+        return cached == null ? row : row.withTicket(cached);
+      })
+      .where((row) {
+        final estado = row.ticket.estado.toUpperCase();
+        final coincideEstado = switch (_estadoFiltro) {
+          'Sin tomar' => estado == 'PENDIENTE',
+          'En curso' => estado == 'EN_REVISION',
+          'Completas' => estado == 'CERRADO',
+          'Canceladas' => estado == 'CANCELADO',
+          _ => true,
+        };
+        final query = _searchQuery.trim().toLowerCase();
+        final coincideBusqueda =
+            query.isEmpty ||
+            row.ticket.titulo.toLowerCase().contains(query) ||
+            (row.laboratorioNombre ?? '').toLowerCase().contains(query) ||
+            (row.periodo ?? '').toLowerCase().contains(query);
+        return coincideBusqueda &&
+            coincideEstado &&
+            (_periodo == null || row.periodo == _periodo) &&
+            (_laboratorioId == null || row.laboratorioId == _laboratorioId) &&
+            (!_soloMias || row.ticket.participa(userId));
+      })
+      .toList();
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    context.watch<TicketsProvider?>();
     final userId = context.watch<AuthProvider>().user?.id;
     final laboratorios = <int, String>{};
     for (final row in _mantenciones) {
@@ -123,7 +140,8 @@ class _MantencionesProgramadasScreenState
       }
     }
     final visibles = _visibles(userId);
-    final soloCerradas = _estadoFiltro == 'Completas' || _estadoFiltro == 'Canceladas';
+    final soloCerradas =
+        _estadoFiltro == 'Completas' || _estadoFiltro == 'Canceladas';
     final abiertas = soloCerradas
         ? <_Programada>[]
         : visibles.where((row) => esTicketAbierto(row.ticket.estado)).toList();
@@ -163,16 +181,28 @@ class _MantencionesProgramadasScreenState
                   runSpacing: 4,
                   children: [
                     if (_periodo != null)
-                      ActiveFilterChip(label: _periodo!, onRemove: () => setState(() => _periodo = null)),
+                      ActiveFilterChip(
+                        label: _periodo!,
+                        onRemove: () => setState(() => _periodo = null),
+                      ),
                     if (_laboratorioId != null)
-                      ActiveFilterChip(label: laboratorios[_laboratorioId] ?? 'Laboratorio', onRemove: () => setState(() => _laboratorioId = null)),
+                      ActiveFilterChip(
+                        label: laboratorios[_laboratorioId] ?? 'Laboratorio',
+                        onRemove: () => setState(() => _laboratorioId = null),
+                      ),
                     if (_soloMias)
-                      ActiveFilterChip(label: 'Solo las que tomé', onRemove: () => setState(() => _soloMias = false)),
+                      ActiveFilterChip(
+                        label: 'Solo las que tomé',
+                        onRemove: () => setState(() => _soloMias = false),
+                      ),
                     if (_estadoFiltro != 'Todos')
-                      ActiveFilterChip(label: _estadoFiltro, onRemove: () => setState(() {
-                        _estadoFiltro = 'Todos';
-                        _cerradasExpandidas = false;
-                      })),
+                      ActiveFilterChip(
+                        label: _estadoFiltro,
+                        onRemove: () => setState(() {
+                          _estadoFiltro = 'Todos';
+                          _cerradasExpandidas = false;
+                        }),
+                      ),
                   ],
                 ),
               ),
@@ -185,14 +215,24 @@ class _MantencionesProgramadasScreenState
             else ...[
               for (final row in abiertas) _programadaCard(row, userId),
               if (cerradas.isNotEmpty && !soloCerradas) ...[
-                if (abiertas.isNotEmpty) const SizedBox(height: AppSpacing.section),
+                if (abiertas.isNotEmpty)
+                  const SizedBox(height: AppSpacing.section),
                 _closedHeader(cerradas.length, palette),
                 AnimatedSize(
-                  duration: Duration(milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 180),
+                  duration: Duration(
+                    milliseconds: MediaQuery.disableAnimationsOf(context)
+                        ? 0
+                        : 180,
+                  ),
                   curve: Curves.easeInOut,
                   alignment: Alignment.topCenter,
                   child: _cerradasExpandidas
-                      ? Column(children: [for (final row in cerradas) _programadaCard(row, userId)])
+                      ? Column(
+                          children: [
+                            for (final row in cerradas)
+                              _programadaCard(row, userId),
+                          ],
+                        )
                       : const SizedBox(width: double.infinity),
                 ),
               ],
@@ -217,9 +257,12 @@ class _MantencionesProgramadasScreenState
   Widget _programadaCard(_Programada row, String? userId) => _ProgramadaCard(
     row: row,
     userId: userId,
-    highlighted: widget.novelties?.contains(2, 'programadas', row.ticket.id) ?? false,
+    highlighted:
+        widget.novelties?.contains(2, 'programadas', row.ticket.id) ?? false,
     onTap: () => Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => MantencionDetailScreen(ticket: row.ticket)),
+      MaterialPageRoute<void>(
+        builder: (_) => MantencionDetailScreen(ticket: row.ticket),
+      ),
     ),
   );
 
@@ -235,23 +278,40 @@ class _MantencionesProgramadasScreenState
           height: 48,
           margin: const EdgeInsets.only(top: 4),
           padding: const EdgeInsets.symmetric(horizontal: 8),
-          decoration: BoxDecoration(border: Border(top: BorderSide(color: palette.border))),
-          child: Row(children: [
-            Text('Cerradas · $count', style: TextStyle(color: palette.mutedForeground)),
-            const Spacer(),
-            AnimatedRotation(
-              turns: _cerradasExpandidas ? 0.25 : 0,
-              duration: Duration(milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 180),
-              child: Icon(Icons.chevron_right, color: palette.mutedForeground),
-            ),
-          ]),
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: palette.border)),
+          ),
+          child: Row(
+            children: [
+              Text(
+                'Cerradas · $count',
+                style: TextStyle(color: palette.mutedForeground),
+              ),
+              const Spacer(),
+              AnimatedRotation(
+                turns: _cerradasExpandidas ? 0.25 : 0,
+                duration: Duration(
+                  milliseconds: MediaQuery.disableAnimationsOf(context)
+                      ? 0
+                      : 180,
+                ),
+                child: Icon(
+                  Icons.chevron_right,
+                  color: palette.mutedForeground,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     ),
   );
 
   bool get _hasActiveFilters =>
-      _periodo != null || _laboratorioId != null || _soloMias || _estadoFiltro != 'Todos';
+      _periodo != null ||
+      _laboratorioId != null ||
+      _soloMias ||
+      _estadoFiltro != 'Todos';
 
   int get _activeFilterCount =>
       (_periodo == null ? 0 : 1) +
@@ -264,55 +324,138 @@ class _MantencionesProgramadasScreenState
     var laboratorioId = _laboratorioId;
     var soloMias = _soloMias;
     var estado = _estadoFiltro;
-    final periodos = _mantenciones.map((row) => row.periodo).whereType<String>().where((value) => value.isNotEmpty).toSet().toList()..sort();
+    final periodos =
+        _mantenciones
+            .map((row) => row.periodo)
+            .whereType<String>()
+            .where((value) => value.isNotEmpty)
+            .toSet()
+            .toList()
+          ..sort();
     final laboratorios = <int, String>{};
     for (final row in _mantenciones) {
-      if (row.laboratorioId != null && row.laboratorioNombre != null) laboratorios[row.laboratorioId!] = row.laboratorioNombre!;
+      if (row.laboratorioId != null && row.laboratorioNombre != null) {
+        laboratorios[row.laboratorioId!] = row.laboratorioNombre!;
+      }
     }
     final aplicar = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
       backgroundColor: palette.background,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (sheetContext) => StatefulBuilder(builder: (context, updateSheet) {
-        Widget section(String title, Widget child) => Padding(
-          padding: const EdgeInsets.only(bottom: 18),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(title, style: Theme.of(context).textTheme.titleSmall?.copyWith(color: palette.mutedForeground, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 9),
-            child,
-          ]),
-        );
-        Widget selectChip(String label, bool selected, VoidCallback onTap) => ChoiceChip(
-          label: Text(label), selected: selected, onSelected: (_) => updateSheet(onTap),
-          backgroundColor: palette.card, selectedColor: palette.primary.withValues(alpha: .18),
-          side: BorderSide(color: selected ? palette.primary : palette.border),
-        );
-        return FilterSheetContent(
-          title: 'Filtros',
-          onClear: () => Navigator.pop(sheetContext, false),
-          onApply: () => Navigator.pop(sheetContext, true),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-              section('Período', Wrap(spacing: 8, runSpacing: 6, children: [
-                selectChip('Todos', periodo == null, () => periodo = null),
-                for (final value in periodos) selectChip(value, periodo == value, () => periodo = value),
-              ])),
-              section('Laboratorio', Wrap(spacing: 8, runSpacing: 6, children: [
-                selectChip('Todos', laboratorioId == null, () => laboratorioId = null),
-                for (final entry in laboratorios.entries) selectChip(entry.value, laboratorioId == entry.key, () => laboratorioId = entry.key),
-              ])),
-              SwitchListTile.adaptive(
-                contentPadding: EdgeInsets.zero, title: const Text('Solo las que tomé'),
-                value: soloMias, onChanged: (value) => updateSheet(() => soloMias = value),
-              ),
-              section('Estado', Wrap(spacing: 8, runSpacing: 6, children: [
-                for (final value in ['Todos', 'Sin tomar', 'En curso', 'Completas', 'Canceladas'])
-                  selectChip(value, estado == value, () => estado = value),
-              ])),
-          ]),
-        );
-      }),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, updateSheet) {
+          Widget section(String title, Widget child) => Padding(
+            padding: const EdgeInsets.only(bottom: 18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    color: palette.mutedForeground,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 9),
+                child,
+              ],
+            ),
+          );
+          Widget selectChip(String label, bool selected, VoidCallback onTap) =>
+              ChoiceChip(
+                label: Text(label),
+                selected: selected,
+                onSelected: (_) => updateSheet(onTap),
+                backgroundColor: palette.card,
+                selectedColor: palette.primary.withValues(alpha: .18),
+                side: BorderSide(
+                  color: selected ? palette.primary : palette.border,
+                ),
+              );
+          return FilterSheetContent(
+            title: 'Filtros',
+            onClear: () => Navigator.pop(sheetContext, false),
+            onApply: () => Navigator.pop(sheetContext, true),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                section(
+                  'Período',
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      selectChip(
+                        'Todos',
+                        periodo == null,
+                        () => periodo = null,
+                      ),
+                      for (final value in periodos)
+                        selectChip(
+                          value,
+                          periodo == value,
+                          () => periodo = value,
+                        ),
+                    ],
+                  ),
+                ),
+                section(
+                  'Laboratorio',
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      selectChip(
+                        'Todos',
+                        laboratorioId == null,
+                        () => laboratorioId = null,
+                      ),
+                      for (final entry in laboratorios.entries)
+                        selectChip(
+                          entry.value,
+                          laboratorioId == entry.key,
+                          () => laboratorioId = entry.key,
+                        ),
+                    ],
+                  ),
+                ),
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Solo las que tomé'),
+                  value: soloMias,
+                  onChanged: (value) => updateSheet(() => soloMias = value),
+                ),
+                section(
+                  'Estado',
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      for (final value in [
+                        'Todos',
+                        'Sin tomar',
+                        'En curso',
+                        'Completas',
+                        'Canceladas',
+                      ])
+                        selectChip(
+                          value,
+                          estado == value,
+                          () => estado = value,
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
     );
     if (!mounted || aplicar == null) return;
     setState(() {
@@ -327,7 +470,8 @@ class _MantencionesProgramadasScreenState
         _soloMias = false;
         _estadoFiltro = 'Todos';
       }
-      _cerradasExpandidas = _estadoFiltro == 'Completas' || _estadoFiltro == 'Canceladas';
+      _cerradasExpandidas =
+          _estadoFiltro == 'Completas' || _estadoFiltro == 'Canceladas';
     });
   }
 
@@ -342,13 +486,31 @@ class _MantencionesProgramadasScreenState
             Container(
               width: 72,
               height: 72,
-              decoration: BoxDecoration(color: palette.secondary, shape: BoxShape.circle),
-              child: Icon(Icons.event_busy_outlined, color: palette.mutedForeground, size: 40),
+              decoration: BoxDecoration(
+                color: palette.secondary,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.event_busy_outlined,
+                color: palette.mutedForeground,
+                size: 40,
+              ),
             ),
             const SizedBox(height: 14),
-            Text('No hay mantenciones con estos filtros.', textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontSize: 19, fontWeight: FontWeight.w600)),
+            Text(
+              'No hay mantenciones con estos filtros.',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                fontSize: 19,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
             const SizedBox(height: 6),
-            Text('Ajusta los filtros para ver otras mantenciones.', textAlign: TextAlign.center, style: TextStyle(color: palette.mutedForeground)),
+            Text(
+              'Ajusta los filtros para ver otras mantenciones.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: palette.mutedForeground),
+            ),
           ],
         ),
       ),
@@ -395,6 +557,20 @@ class _Programada {
 
   String? get periodo => ticket.periodo;
 
+  _Programada withTicket(Ticket cached) {
+    if (cached.version < ticket.version) return this;
+    return _Programada(
+      ticket: cached,
+      laboratorioId: laboratorioId,
+      laboratorioNombre: laboratorioNombre,
+      total: cached.itemsEquipo.length,
+      listos: cached.itemsEquipo.where((i) => i.resultado == 'APLICADO').length,
+      resueltos: cached.itemsEquipo
+          .where((i) => i.resultado == 'APLICADO' || i.resultado == 'OMITIDO')
+          .length,
+    );
+  }
+
   factory _Programada.fromJson(Map<String, dynamic> json) {
     final lab = json['laboratorio'] is Map
         ? Map<String, dynamic>.from(json['laboratorio'] as Map)
@@ -439,7 +615,11 @@ class _ProgramadaCard extends StatelessWidget {
     final status = colorEstadoTicket(row.ticket.estado, palette);
     return Card(
       color: highlighted
-          ? Color.lerp(palette.card, Theme.of(context).colorScheme.primary, 0.10)
+          ? Color.lerp(
+              palette.card,
+              Theme.of(context).colorScheme.primary,
+              0.10,
+            )
           : palette.card,
       elevation: 0,
       margin: const EdgeInsets.only(bottom: 10),

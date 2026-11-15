@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../providers/tickets_provider.dart';
 import '../services/api_service.dart';
 import '../services/realtime_service.dart';
 import '../models/laboratorio_model.dart';
@@ -51,7 +53,23 @@ class _LabMapScreenState extends State<LabMapScreen> {
   int _labRequest = 0;
   int _ticketsRequest = 0;
   Laboratorio? _laboratorio;
-  List<Ticket> _tickets = [];
+  List<Ticket> _loadedTickets = [];
+  List<Ticket> get _tickets {
+    final combined = {for (final ticket in _loadedTickets) ticket.id: ticket};
+    for (final ticket
+        in context.read<TicketsProvider?>()?.tickets ?? <Ticket>[]) {
+      final sameSpace = widget.esAula
+          ? ticket.aulaId == widget.laboratorioId
+          : ticket.laboratorioId == widget.laboratorioId;
+      if (!sameSpace) continue;
+      final previous = combined[ticket.id];
+      if (previous == null || ticket.version >= previous.version) {
+        combined[ticket.id] = ticket;
+      }
+    }
+    return combined.values.toList();
+  }
+
   bool _isLoading = true;
   bool _closedTicketsExpanded = false;
   _LabTicketCategory _ticketCategory = _LabTicketCategory.failures;
@@ -66,13 +84,19 @@ class _LabMapScreenState extends State<LabMapScreen> {
     super.initState();
     _loadLaboratorio();
     _loadTickets();
-    RealtimeService.instance.registerInvalidator(_realtimeOwner, (keys, dirtyAll) async {
+    RealtimeService.instance.registerInvalidator(_realtimeOwner, (
+      keys,
+      dirtyAll,
+    ) async {
       final kind = widget.esAula ? 'classroom' : 'lab';
-      if (dirtyAll || keys.any((key) =>
-          key.contains(':$kind:${widget.laboratorioId}') ||
-          key.contains(':equipment:') ||
-          key.contains(':tickets:') ||
-          key.contains(':ticket:'))) {
+      if (dirtyAll ||
+          keys.any(
+            (key) =>
+                key.contains(':$kind:${widget.laboratorioId}') ||
+                key.contains(':equipment:') ||
+                key.contains(':tickets:') ||
+                key.contains(':ticket:'),
+          )) {
         await _refresh();
       }
     });
@@ -81,13 +105,15 @@ class _LabMapScreenState extends State<LabMapScreen> {
       widget.esAula ? 'classroom' : 'lab',
       resourceId: widget.laboratorioId.toString(),
     );
-    RealtimeService.instance.registerCacheClearer(_realtimeOwner, (isCurrent) async {
+    RealtimeService.instance.registerCacheClearer(_realtimeOwner, (
+      isCurrent,
+    ) async {
       _labRequest++;
       _ticketsRequest++;
       if (mounted && isCurrent()) {
         setState(() {
           _laboratorio = null;
-          _tickets = [];
+          _loadedTickets = [];
         });
       }
     });
@@ -147,7 +173,7 @@ class _LabMapScreenState extends State<LabMapScreen> {
 
       if (!mounted || request != _ticketsRequest) return;
       setState(() {
-        _tickets = labTickets;
+        _loadedTickets = labTickets;
       });
     } catch (e) {
       // Error cargando tickets - no afecta la UI principal
@@ -156,6 +182,7 @@ class _LabMapScreenState extends State<LabMapScreen> {
 
   @override
   Widget build(BuildContext context) {
+    context.watch<TicketsProvider?>();
     final palette = context.palette;
     final textTheme = Theme.of(context).textTheme;
 
@@ -179,7 +206,12 @@ class _LabMapScreenState extends State<LabMapScreen> {
               ),
             ),
             if (!_isLoading && _laboratorio != null)
-              Text(_getEquipmentSummary(), style: textTheme.bodySmall?.copyWith(color: palette.mutedForeground)),
+              Text(
+                _getEquipmentSummary(),
+                style: textTheme.bodySmall?.copyWith(
+                  color: palette.mutedForeground,
+                ),
+              ),
           ],
         ),
         leading: IconButton(
@@ -299,7 +331,9 @@ class _LabMapScreenState extends State<LabMapScreen> {
       equiposResaltados: _marcasActivas.toList(),
       tipoMarca: widget.marcaFalla ? 'FALLA' : 'INFO',
       onEquipoTap: (id) {
-        if (_marcasActivas.contains(id)) setState(() => _marcasActivas.remove(id));
+        if (_marcasActivas.contains(id)) {
+          setState(() => _marcasActivas.remove(id));
+        }
         Equipment? equipment;
         for (final slot in _laboratorio!.layoutJson.expand((row) => row)) {
           if (slot.equipo?.id == id) {
@@ -315,7 +349,14 @@ class _LabMapScreenState extends State<LabMapScreen> {
             }
           }
         }
-        if (equipment != null) _showEquipmentDetails(equipment);
+        if (equipment != null) {
+          final confirmed = context.read<TicketsProvider?>()?.equipmentById(id);
+          _showEquipmentDetails(
+            confirmed == null
+                ? equipment
+                : equipment.withConfirmedState(confirmed),
+          );
+        }
       },
     );
   }
@@ -333,9 +374,11 @@ class _LabMapScreenState extends State<LabMapScreen> {
         : allSlots.map((slot) => slot.equipo).whereType<Equipment>().toList();
     final totalEquipment = equipment.map((item) => item.id).toSet().length;
     final activeEquipment = equipment
-        .where((item) =>
-            item.estadoTecnico != 'FALLA_REPORTADA' &&
-            item.estadoOperativo == 'ACTIVO')
+        .where(
+          (item) =>
+              item.estadoTecnico != 'FALLA_REPORTADA' &&
+              item.estadoOperativo == 'ACTIVO',
+        )
         .map((item) => item.id)
         .toSet()
         .length;
@@ -525,21 +568,47 @@ class _LabMapScreenState extends State<LabMapScreen> {
   Widget _buildTicketsSection(AppColorPalette palette) {
     final categorized = _tickets.where((ticket) {
       return switch (_ticketCategory) {
-        _LabTicketCategory.failures => TicketListPredicates.matchesCategory(ticket, TicketListCategory.failures),
-        _LabTicketCategory.requests => TicketListPredicates.matchesCategory(ticket, TicketListCategory.requests),
+        _LabTicketCategory.failures => TicketListPredicates.matchesCategory(
+          ticket,
+          TicketListCategory.failures,
+        ),
+        _LabTicketCategory.requests => TicketListPredicates.matchesCategory(
+          ticket,
+          TicketListCategory.requests,
+        ),
         _LabTicketCategory.maintenance => ticket.mantencionProgramada,
       };
     }).toList();
     final active = categorized.where(TicketListPredicates.isOpen).toList();
-    final closed = categorized.where((ticket) => !TicketListPredicates.isOpen(ticket)).toList();
+    final closed = categorized
+        .where((ticket) => !TicketListPredicates.isOpen(ticket))
+        .toList();
     final failureCount = _tickets
-        .where((ticket) => TicketListPredicates.matchesCategory(ticket, TicketListCategory.failures) && TicketListPredicates.isOpen(ticket))
+        .where(
+          (ticket) =>
+              TicketListPredicates.matchesCategory(
+                ticket,
+                TicketListCategory.failures,
+              ) &&
+              TicketListPredicates.isOpen(ticket),
+        )
         .length;
     final requestCount = _tickets
-        .where((ticket) => TicketListPredicates.matchesCategory(ticket, TicketListCategory.requests) && TicketListPredicates.isOpen(ticket))
+        .where(
+          (ticket) =>
+              TicketListPredicates.matchesCategory(
+                ticket,
+                TicketListCategory.requests,
+              ) &&
+              TicketListPredicates.isOpen(ticket),
+        )
         .length;
     final maintenanceCount = _tickets
-        .where((ticket) => ticket.mantencionProgramada && TicketListPredicates.isOpen(ticket))
+        .where(
+          (ticket) =>
+              ticket.mantencionProgramada &&
+              TicketListPredicates.isOpen(ticket),
+        )
         .length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -553,26 +622,57 @@ class _LabMapScreenState extends State<LabMapScreen> {
               _closedTicketsExpanded = false;
             }),
             segments: [
-              AnimatedSegment(value: _LabTicketCategory.failures, label: 'Fallas', semanticsLabel: 'Fallas', count: failureCount),
-              AnimatedSegment(value: _LabTicketCategory.requests, label: 'Solicitudes', semanticsLabel: 'Solicitudes', count: requestCount),
-              AnimatedSegment(value: _LabTicketCategory.maintenance, label: 'Mantenciones', semanticsLabel: 'Mantenciones', count: maintenanceCount),
+              AnimatedSegment(
+                value: _LabTicketCategory.failures,
+                label: 'Fallas',
+                semanticsLabel: 'Fallas',
+                count: failureCount,
+              ),
+              AnimatedSegment(
+                value: _LabTicketCategory.requests,
+                label: 'Solicitudes',
+                semanticsLabel: 'Solicitudes',
+                count: requestCount,
+              ),
+              AnimatedSegment(
+                value: _LabTicketCategory.maintenance,
+                label: 'Mantenciones',
+                semanticsLabel: 'Mantenciones',
+                count: maintenanceCount,
+              ),
             ],
             activeColor: palette.primary,
             countColor: palette.mutedForeground,
             countBackgroundColor: palette.secondary,
           ),
         ),
-        if (closed.isNotEmpty)
-          const SizedBox(height: AppSpacing.section),
+        if (closed.isNotEmpty) const SizedBox(height: AppSpacing.section),
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
-          child: Row(children: [
-            Icon(Icons.assignment_outlined, size: 18, color: palette.mutedForeground),
-            const SizedBox(width: 8),
-            Text('Tickets activos', style: Theme.of(context).textTheme.titleSmall?.copyWith(color: palette.foreground, fontWeight: FontWeight.w600)),
-            const Spacer(),
-            Text('${active.length}', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.mutedForeground)),
-          ]),
+          child: Row(
+            children: [
+              Icon(
+                Icons.assignment_outlined,
+                size: 18,
+                color: palette.mutedForeground,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'Tickets activos',
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  color: palette.foreground,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                '${active.length}',
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: palette.mutedForeground),
+              ),
+            ],
+          ),
         ),
         ...active.map((ticket) => _buildTicketItem(palette, ticket)),
         if (closed.isNotEmpty) ...[
@@ -581,27 +681,50 @@ class _LabMapScreenState extends State<LabMapScreen> {
             expanded: _closedTicketsExpanded,
             label: 'Cerrados · ${closed.length}',
             child: InkWell(
-              onTap: () => setState(() => _closedTicketsExpanded = !_closedTicketsExpanded),
+              onTap: () => setState(
+                () => _closedTicketsExpanded = !_closedTicketsExpanded,
+              ),
               child: SizedBox(
                 height: 48,
-                child: Row(children: [
-                  Text('Cerrados · ${closed.length}', style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: palette.mutedForeground)),
-                  const Spacer(),
-                  AnimatedRotation(
-                    turns: _closedTicketsExpanded ? .25 : 0,
-                    duration: Duration(milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 180),
-                    child: Icon(Icons.chevron_right, color: palette.mutedForeground),
-                  ),
-                ]),
+                child: Row(
+                  children: [
+                    Text(
+                      'Cerrados · ${closed.length}',
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: palette.mutedForeground,
+                      ),
+                    ),
+                    const Spacer(),
+                    AnimatedRotation(
+                      turns: _closedTicketsExpanded ? .25 : 0,
+                      duration: Duration(
+                        milliseconds: MediaQuery.disableAnimationsOf(context)
+                            ? 0
+                            : 180,
+                      ),
+                      child: Icon(
+                        Icons.chevron_right,
+                        color: palette.mutedForeground,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
           AnimatedSize(
-            duration: Duration(milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 180),
+            duration: Duration(
+              milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 180,
+            ),
             curve: Curves.easeInOut,
             alignment: Alignment.topCenter,
             child: _closedTicketsExpanded
-                ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: closed.map((ticket) => _buildTicketItem(palette, ticket)).toList())
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: closed
+                        .map((ticket) => _buildTicketItem(palette, ticket))
+                        .toList(),
+                  )
                 : const SizedBox(width: double.infinity),
           ),
         ],
@@ -611,37 +734,86 @@ class _LabMapScreenState extends State<LabMapScreen> {
 
   Widget _buildTicketItem(AppColorPalette palette, Ticket ticket) {
     final isOpen = esTicketAbierto(ticket.estado);
-    final statusColor = colorEstadoTicket(ticket.estado, palette, tipo: ticket.tipo);
+    final statusColor = colorEstadoTicket(
+      ticket.estado,
+      palette,
+      tipo: ticket.tipo,
+    );
     final statusLabel = humanizarEstadoTicket(ticket.estado, tipo: ticket.tipo);
-    final meta = '#${ticket.id} · ${ticket.itemsEquipo.length} equipo${ticket.itemsEquipo.length == 1 ? '' : 's'}';
+    final meta =
+        '#${ticket.id} · ${ticket.itemsEquipo.length} equipo${ticket.itemsEquipo.length == 1 ? '' : 's'}';
     return Card(
       color: palette.card,
       elevation: 0,
       margin: const EdgeInsets.only(bottom: 8),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: BorderSide(color: palette.border)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: palette.border),
+      ),
       child: InkWell(
         borderRadius: BorderRadius.circular(20),
         onTap: () async {
-          await Navigator.push(context, MaterialPageRoute(builder: (_) => TicketDetailScreen(ticket: ticket)));
+          await Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => TicketDetailScreen(ticket: ticket),
+            ),
+          );
           await _refresh();
         },
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          child: Row(children: [
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(ticket.titulo, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600, color: isOpen ? palette.foreground : palette.mutedForeground)),
-                const SizedBox(height: 3),
-                Text(meta, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.mutedForeground)),
-              ]),
-            ),
-            const SizedBox(width: 10),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(color: fondoEstadoTicket(ticket.estado, palette, opacidad: .22), borderRadius: BorderRadius.circular(20)),
-              child: Text(statusLabel, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: statusColor, fontWeight: FontWeight.w600)),
-            ),
-          ]),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      ticket.titulo,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: isOpen
+                            ? palette.foreground
+                            : palette.mutedForeground,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      meta,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: palette.mutedForeground,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: fondoEstadoTicket(
+                    ticket.estado,
+                    palette,
+                    opacidad: .22,
+                  ),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  statusLabel,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: statusColor,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -649,20 +821,50 @@ class _LabMapScreenState extends State<LabMapScreen> {
 
   Widget _buildLegend(AppColorPalette palette) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-    child: Wrap(spacing: 16, runSpacing: 8, children: [
-      _buildLegendItem(palette, 'Activo', colorIndicadorEstadoEquipo('ACTIVO', palette)),
-      _buildLegendItem(palette, 'Falla', colorIndicadorEstadoEquipo('FALLA_REPORTADA', palette)),
-      _buildLegendItem(palette, 'Reparación', colorIndicadorEstadoEquipo('EN_REPARACION', palette)),
-      _buildLegendItem(palette, 'Reparado', colorIndicadorEstadoEquipo('REPARADO', palette)),
-    ]),
+    child: Wrap(
+      spacing: 16,
+      runSpacing: 8,
+      children: [
+        _buildLegendItem(
+          palette,
+          'Activo',
+          colorIndicadorEstadoEquipo('ACTIVO', palette),
+        ),
+        _buildLegendItem(
+          palette,
+          'Falla',
+          colorIndicadorEstadoEquipo('FALLA_REPORTADA', palette),
+        ),
+        _buildLegendItem(
+          palette,
+          'Reparación',
+          colorIndicadorEstadoEquipo('EN_REPARACION', palette),
+        ),
+        _buildLegendItem(
+          palette,
+          'Reparado',
+          colorIndicadorEstadoEquipo('REPARADO', palette),
+        ),
+      ],
+    ),
   );
 
-  Widget _buildLegendItem(AppColorPalette palette, String label, Color color) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
-      const SizedBox(width: 6),
-      Text(label, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.mutedForeground)),
-    ],
-  );
+  Widget _buildLegendItem(AppColorPalette palette, String label, Color color) =>
+      Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: palette.mutedForeground),
+          ),
+        ],
+      );
 }

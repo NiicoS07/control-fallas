@@ -10,6 +10,7 @@ import '../theme/app_theme.dart';
 import '../utils/estado_presentacion.dart';
 import '../utils/message_helper.dart';
 import '../widgets/animated_widgets.dart';
+import '../widgets/async_action_button.dart';
 import '../providers/tickets_provider.dart';
 import '../tickets/escaneo_equipo.dart';
 import '../tickets/orden_equipos.dart';
@@ -34,9 +35,13 @@ class TicketDetailScreen extends StatelessWidget {
   final ApiService? apiService;
   const TicketDetailScreen({super.key, required this.ticket, this.apiService});
   @override
-  Widget build(BuildContext context) => ticket.mantencionProgramada
-      ? MantencionDetailScreen(ticket: ticket)
-      : _TicketDetalleLegacy(ticket: ticket, apiService: apiService);
+  Widget build(BuildContext context) {
+    final current =
+        context.watch<TicketsProvider?>()?.ticketById(ticket.id) ?? ticket;
+    return current.mantencionProgramada
+        ? MantencionDetailScreen(ticket: current, apiService: apiService)
+        : _TicketDetalleLegacy(ticket: current, apiService: apiService);
+  }
 }
 
 class _TicketDetalleLegacy extends StatefulWidget {
@@ -54,6 +59,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
   late final ApiService _apiService = widget.apiService ?? ApiService();
   late Ticket _ticket;
   bool _isLoading = false;
+  TicketsProvider? _ticketsProvider;
   Map<int, TextEditingController> _notesControllers = {};
   String? _currentUserId;
   bool _isOwner = false;
@@ -106,13 +112,17 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
         if (dirtyAll ||
             RealtimeService.invalidatesTicket(queryKeys, widget.ticket.id) ||
             RealtimeService.invalidatesEquipment(
-              queryKeys, _ticket.itemsEquipo.map((item) => item.equipoId),
+              queryKeys,
+              _ticket.itemsEquipo.map((item) => item.equipoId),
             )) {
           await _reloadTicket(showLoading: false);
         }
-        if (dirtyAll || RealtimeService.invalidatesSpace(
-          queryKeys, laboratorioId: _ticket.laboratorioId, aulaId: _ticket.aulaId,
-        )) {
+        if (dirtyAll ||
+            RealtimeService.invalidatesSpace(
+              queryKeys,
+              laboratorioId: _ticket.laboratorioId,
+              aulaId: _ticket.aulaId,
+            )) {
           await _cargarPlano(refrescar: true);
         }
       },
@@ -130,6 +140,51 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
         resourceId: spaceId.toString(),
       );
     }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final provider = context.read<TicketsProvider?>();
+    if (identical(provider, _ticketsProvider)) return;
+    _ticketsProvider?.removeListener(_syncCachedTicket);
+    _ticketsProvider = provider;
+    provider?.addListener(_syncCachedTicket);
+  }
+
+  void _syncCachedTicket() {
+    if (!mounted) return;
+    final cached = _ticketsProvider?.ticketById(_ticket.id);
+    if (cached == null || identical(cached, _ticket)) return;
+    _reloadSequence++;
+    setState(() {
+      _ticket = cached;
+      _isOwner =
+          cached.asignado != null && cached.asignado!.id == _currentUserId;
+      _isLoading = false;
+    });
+    _syncNotes();
+  }
+
+  void _syncNotes() {
+    for (final item in _ticket.itemsEquipo) {
+      if (item.estado == 'EN_REVISION') {
+        _notesControllers.putIfAbsent(
+          item.id,
+          () => TextEditingController(text: item.notasTecnico ?? ''),
+        );
+      }
+    }
+  }
+
+  Future<void> _applyResponse(Map<String, dynamic> response) async {
+    if (!mounted) return;
+    _reloadSequence++;
+    await _ticketsProvider!.applyMutationResponse(
+      _ticket,
+      response,
+      apiService: _apiService,
+    );
   }
 
   // Cargar usuario actual y verificar si es propietario del ticket
@@ -247,7 +302,8 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
             equipoId: item.equipoId,
             nombre: _nombreEquipo(item),
             codigo: item.equipo?.codigoQR,
-            estadoTecnico: item.equipo?.estadoTecnico ?? estadoTecnicoDelItem(item.estado),
+            estadoTecnico:
+                item.equipo?.estadoTecnico ?? estadoTecnicoDelItem(item.estado),
             estadoOperativo: item.equipo?.estadoOperativo ?? 'ACTIVO',
             estado: _ticket.esSolicitud
                 ? reglas.resultadoLabel(item.resultado)
@@ -271,13 +327,16 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
 
   @override
   void dispose() {
+    _ticketsProvider?.removeListener(_syncCachedTicket);
     RealtimeService.instance.unregisterInvalidator(
       'ticket-detail-${widget.ticket.id}',
     );
     RealtimeService.instance.unregisterScope(
       'ticket-detail-${widget.ticket.id}',
     );
-    RealtimeService.instance.unregisterScope('ticket-space-${widget.ticket.id}');
+    RealtimeService.instance.unregisterScope(
+      'ticket-space-${widget.ticket.id}',
+    );
     // Liberar controladores
     for (var controller in _notesControllers.values) {
       controller.dispose();
@@ -329,7 +388,8 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
       );
 
       if (updatedTicket != null && mounted) {
-        var ticket = Ticket.fromJson(updatedTicket);
+        var ticketJson = Map<String, dynamic>.from(updatedTicket);
+        var ticket = Ticket.fromJson(ticketJson);
         // Una SOLICITUD necesita `itemsEquipo[].fallasDerivadas` para saber
         // si un equipo CON_FALLA tiene la falla enlazada todavía abierta
         // (bloquea sus botones); la lista de tickets no lo trae, solo el
@@ -340,6 +400,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
         if (ticket.esSolicitud) {
           try {
             final detalle = await _apiService.getTicketById(ticket.id);
+            ticketJson = detalle;
             ticket = Ticket.fromJson(detalle);
           } catch (_) {
             // Sin detalle extra: se usa el ticket tal como vino de la lista.
@@ -354,8 +415,15 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
         if (!mounted || !esRecargaVigente(reloadSequence, _reloadSequence)) {
           return;
         }
+        final accepted =
+            _ticketsProvider?.applyTicketJson(
+              ticketJson,
+              fallback: _ticket,
+              invalidatePendingReads: false,
+            ) ??
+            _ticket.mergeServerJson(ticketJson);
         setState(() {
-          _ticket = ticket;
+          _ticket = accepted;
           // Recalcular si es propietario cuando se actualiza el ticket
           _isOwner =
               _ticket.asignado != null &&
@@ -432,10 +500,6 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
       return;
     }
 
-    setState(() {
-      _isLoading = true;
-    });
-
     try {
       final response = await _apiService.startItemRepair(item.id, codigo);
 
@@ -456,12 +520,9 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
         }
       }
 
-      await _reloadTicket();
+      await _applyResponse(response);
     } on ApiException catch (e) {
       if (!mounted) return;
-      setState(() {
-        _isLoading = false;
-      });
       // Qué significa cada error lo decide `interpretarFalloIniciarReparacion`
       // (probado aparte): el servidor compara el código contra el equipo del
       // item, así que un 400 es "ese código no es de este equipo" y nunca un
@@ -490,9 +551,6 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
       }
     } catch (e) {
       if (!mounted) return;
-      setState(() {
-        _isLoading = false;
-      });
       MessageHelper.showErrorFromException(
         context,
         e,
@@ -589,10 +647,6 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
       return;
     }
 
-    setState(() {
-      _isLoading = true;
-    });
-
     try {
       final response = await _apiService.markItemResolved(
         item.id,
@@ -608,13 +662,8 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
         );
       }
 
-      // Recargar ticket con un pequeño delay
-      await Future.delayed(const Duration(milliseconds: 500));
-      await _reloadTicket();
+      await _applyResponse(response);
     } catch (e) {
-      setState(() {
-        _isLoading = false;
-      });
       if (mounted) {
         MessageHelper.showErrorFromException(
           context,
@@ -706,27 +755,16 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
     );
 
     if (confirm == true) {
-      setState(() {
-        _isLoading = true;
-      });
-
       try {
-        await _apiService.liberarTicket(_ticket.id);
+        final response = await _apiService.liberarTicket(_ticket.id);
+        await _applyResponse(response);
 
         if (mounted) {
           // Recargar el ticket para reflejar el cambio (sin mostrar loading extra)
-          await _reloadTicket(showLoading: false);
-
-          setState(() {
-            _isLoading = false;
-          });
 
           MessageHelper.showSuccess(context, 'Ticket liberado exitosamente');
         }
       } catch (e) {
-        setState(() {
-          _isLoading = false;
-        });
         if (mounted) {
           MessageHelper.showErrorFromException(context, e);
         }
@@ -792,39 +830,22 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
 
     if (confirm != true) return;
 
-    setState(() {
-      _isLoading = true;
-    });
-
     try {
-      await _apiService.asignarTicket(_ticket.id.toString());
+      final response = await _apiService.asignarTicket(_ticket.id);
+      await _applyResponse(response);
 
       if (mounted) {
-        // Refrescar lista de tickets
-        final ticketsProvider = Provider.of<TicketsProvider>(
-          context,
-          listen: false,
-        );
-        ticketsProvider.refreshTickets();
-
         // Actualizar este mismo ticket en la pantalla actual, sin cerrarla ni
         // abrir una nueva instancia: hacer pop() y luego reusar el mismo
         // BuildContext para push()/showSnackBar() opera sobre un widget que
         // ya se está desmontando y deja la app en un estado inconsistente
         // (overlays que no responden a toques).
-        await _reloadTicket(showLoading: false);
-        setState(() {
-          _isLoading = false;
-        });
 
         if (mounted) {
           MessageHelper.showSuccess(context, 'Ticket asignado exitosamente');
         }
       }
     } catch (e) {
-      setState(() {
-        _isLoading = false;
-      });
       if (mounted) {
         MessageHelper.showErrorFromException(context, e, onRetry: _tomarTicket);
       }
@@ -924,32 +945,18 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
     );
 
     if (confirm == true) {
-      setState(() {
-        _isLoading = true;
-      });
-
       try {
         // Refrescar ticket antes de cerrar para asegurar datos actualizados
-        await _reloadTicket(showLoading: false);
 
-        await _apiService.closeTicket(_ticket.id);
+        final response = await _apiService.closeTicket(_ticket.id);
+        await _applyResponse(response);
 
         if (mounted) {
-          // Refrescar lista de tickets
-          final ticketsProvider = Provider.of<TicketsProvider>(
-            context,
-            listen: false,
-          );
-          ticketsProvider.refreshTickets();
-
           MessageHelper.showSuccess(context, 'Ticket cerrado exitosamente');
           // Volver a la pantalla anterior
           Navigator.of(context).pop();
         }
       } catch (e) {
-        setState(() {
-          _isLoading = false;
-        });
         if (mounted) {
           MessageHelper.showErrorFromException(
             context,
@@ -1108,13 +1115,19 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
                                       vertical: 5,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: fondoEstadoTicket(_ticket.estado, palette),
+                                      color: fondoEstadoTicket(
+                                        _ticket.estado,
+                                        palette,
+                                      ),
                                       borderRadius: BorderRadius.circular(8),
                                     ),
                                     child: Text(
                                       _ticket.getEstadoDisplay(),
                                       style: TextStyle(
-                                        color: _getStatusColor(palette, _ticket.estado),
+                                        color: _getStatusColor(
+                                          palette,
+                                          _ticket.estado,
+                                        ),
                                         fontSize: 11,
                                         fontWeight: FontWeight.bold,
                                       ),
@@ -1606,6 +1619,8 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
                       ),
                     SolicitudEquipos(
                       ticketId: _ticket.id,
+                      ticket: _ticket,
+                      apiService: _apiService,
                       items: ordenarEquiposSolicitud(
                         _ticket.itemsEquipo,
                         resultado: (item) => item.resultado,
@@ -1635,31 +1650,19 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
                       seleccionado: _equipoSeleccionado,
                       claveDe: _claveItem,
                       onSeleccionar: _seleccionarEquipo,
-                      onCambiado: () => _reloadTicket(showLoading: false),
+                      onCambiado: _syncCachedTicket,
                     ),
                     SizedBox(height: 16),
                     SolicitudCerrar(
                       ticket: _ticket,
-                      onCambiado: () {
-                        final ticketsProvider = Provider.of<TicketsProvider>(
-                          context,
-                          listen: false,
-                        );
-                        ticketsProvider.refreshTickets();
-                        _reloadTicket(showLoading: false);
-                      },
+                      apiService: _apiService,
+                      onCambiado: _syncCachedTicket,
                     ),
                     SizedBox(height: 16),
                     SolicitudReabrir(
                       ticket: _ticket,
-                      onCambiado: () {
-                        final ticketsProvider = Provider.of<TicketsProvider>(
-                          context,
-                          listen: false,
-                        );
-                        ticketsProvider.refreshTickets();
-                        _reloadTicket(showLoading: false);
-                      },
+                      apiService: _apiService,
+                      onCambiado: _syncCachedTicket,
                     ),
                   ]
                   // EQUIPOS con seguimiento individual (FALLA)
@@ -1864,21 +1867,18 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
                       !tomarDentroDelAviso)
                     SizedBox(
                       width: double.infinity,
-                      child: AnimatedScaleButton(
-                        onTap: _tomarTicket,
-                        child: ElevatedButton.icon(
-                          onPressed: null,
-                          icon: Icon(Icons.add_task),
-                          label: Text('Tomar Ticket'),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: palette.chart2,
-                            foregroundColor: Colors.white,
-                            disabledBackgroundColor: palette.chart2,
-                            disabledForegroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
-                            ),
+                      child: AsyncActionButton(
+                        onPressed: _tomarTicket,
+                        icon: Icon(Icons.add_task),
+                        label: Text('Tomar Ticket'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: palette.chart2,
+                          foregroundColor: Colors.white,
+                          disabledBackgroundColor: palette.chart2,
+                          disabledForegroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
                           ),
                         ),
                       ),
@@ -1894,21 +1894,18 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
                       _ticket.estado != 'CERRADO')
                     SizedBox(
                       width: double.infinity,
-                      child: AnimatedScaleButton(
-                        onTap: _closeTicket,
-                        child: ElevatedButton.icon(
-                          onPressed: null,
-                          icon: Icon(Icons.check_circle),
-                          label: Text('Cerrar Ticket'),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.green,
-                            foregroundColor: Colors.white,
-                            disabledBackgroundColor: Colors.green,
-                            disabledForegroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
-                            ),
+                      child: AsyncActionButton(
+                        onPressed: _closeTicket,
+                        icon: Icon(Icons.check_circle),
+                        label: Text('Cerrar Ticket'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.green,
+                          foregroundColor: Colors.white,
+                          disabledBackgroundColor: Colors.green,
+                          disabledForegroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
                           ),
                         ),
                       ),
@@ -1924,20 +1921,18 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
                     SizedBox(height: 12),
                     SizedBox(
                       width: double.infinity,
-                      child: AnimatedScaleButton(
-                        onTap: _unassignTicket,
-                        child: OutlinedButton.icon(
-                          onPressed: null,
-                          icon: Icon(Icons.lock_open),
-                          label: Text('Liberar Ticket'),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: Colors.orange[700],
-                            disabledForegroundColor: Colors.orange[700],
-                            side: BorderSide(color: Colors.orange[700]!),
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
-                            ),
+                      child: AsyncActionButton(
+                        onPressed: _unassignTicket,
+                        variant: ActionButtonVariant.outlined,
+                        icon: Icon(Icons.lock_open),
+                        label: Text('Liberar Ticket'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.orange[700],
+                          disabledForegroundColor: Colors.orange[700],
+                          side: BorderSide(color: Colors.orange[700]!),
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
                           ),
                         ),
                       ),
@@ -2098,7 +2093,8 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
                             fontWeight: FontWeight.w600,
                           ),
                         ),
-                        if (posicion != null || item.equipo?.codigoQR != null) ...[
+                        if (posicion != null ||
+                            item.equipo?.codigoQR != null) ...[
                           const SizedBox(height: 4),
                           Wrap(
                             spacing: 6,
@@ -2107,7 +2103,10 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
                               if (posicion != null)
                                 Text(
                                   posicion.descripcion,
-                                  style: TextStyle(color: palette.mutedForeground, fontSize: 11),
+                                  style: TextStyle(
+                                    color: palette.mutedForeground,
+                                    fontSize: 11,
+                                  ),
                                 ),
                               if (item.equipo?.codigoQR != null)
                                 Text(
@@ -2126,7 +2125,10 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
                   ),
                   const SizedBox(width: 8),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 5,
+                    ),
                     decoration: BoxDecoration(
                       color: statusColor.withValues(alpha: .14),
                       borderRadius: BorderRadius.circular(20),
@@ -2169,7 +2171,10 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
                       if (item.tipoFalla != null) const SizedBox(height: 2),
                       Text(
                         item.descripcionFalla!,
-                        style: TextStyle(color: palette.mutedForeground, fontSize: 13),
+                        style: TextStyle(
+                          color: palette.mutedForeground,
+                          fontSize: 13,
+                        ),
                       ),
                     ],
                   ),
@@ -2181,23 +2186,20 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
                   // Botón escanear QR
                   SizedBox(
                     width: double.infinity,
-                    child: AnimatedScaleButton(
-                      onTap: () => _scanQRForItem(item),
-                      child: ElevatedButton.icon(
-                        onPressed: null,
-                        icon: Icon(Icons.qr_code_scanner, size: 18),
-                        // El escáner también acepta el código escrito a mano,
-                        // y así se puede marcar un equipo sin cámara.
-                        label: Text('En reparación · escanear o escribir código'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: palette.primary,
-                          foregroundColor: palette.primaryForeground,
-                          disabledBackgroundColor: palette.primary,
-                          disabledForegroundColor: palette.primaryForeground,
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
+                    child: AsyncActionButton(
+                      onPressed: () => _scanQRForItem(item),
+                      icon: Icon(Icons.qr_code_scanner, size: 18),
+                      // El escáner también acepta el código escrito a mano,
+                      // y así se puede marcar un equipo sin cámara.
+                      label: Text('En reparación · escanear o escribir código'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: palette.primary,
+                        foregroundColor: palette.primaryForeground,
+                        disabledBackgroundColor: palette.primary,
+                        disabledForegroundColor: palette.primaryForeground,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
                         ),
                       ),
                     ),
@@ -2267,21 +2269,18 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
                   SizedBox(height: 10),
                   SizedBox(
                     width: double.infinity,
-                    child: AnimatedScaleButton(
-                      onTap: () => _markItemResolved(item),
-                      child: ElevatedButton.icon(
-                        onPressed: null,
-                        icon: Icon(Icons.check_circle, size: 18),
-                        label: Text('Marcar reparado'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.green.shade600,
-                          foregroundColor: Colors.white,
-                          disabledBackgroundColor: Colors.green.shade600,
-                          disabledForegroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
+                    child: AsyncActionButton(
+                      onPressed: () => _markItemResolved(item),
+                      icon: Icon(Icons.check_circle, size: 18),
+                      label: Text('Marcar reparado'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.green.shade600,
+                        foregroundColor: Colors.white,
+                        disabledBackgroundColor: Colors.green.shade600,
+                        disabledForegroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
                         ),
                       ),
                     ),

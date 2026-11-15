@@ -480,8 +480,13 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
     final equipment = lab?.equipos.isNotEmpty == true
         ? lab!.equipos
         : lab?.layoutJson.expand((row) => row).map((slot) => slot.equipo).whereType<Equipment>().toList() ?? const <Equipment>[];
-    final technicalStates = equipment.map((item) => item.estadoTecnico).toList();
-    final operationalStates = equipment.map((item) => item.estadoOperativo).toList();
+    final cache = context.read<TicketsProvider?>();
+    final confirmedEquipment = equipment.map((item) {
+      final confirmed = cache?.equipmentById(item.id);
+      return confirmed == null ? item : item.withConfirmedState(confirmed);
+    }).toList();
+    final technicalStates = confirmedEquipment.map((item) => item.estadoTecnico).toList();
+    final operationalStates = confirmedEquipment.map((item) => item.estadoOperativo).toList();
     final isFailure = tickets.any((ticket) =>
         !ticket.mantencionProgramada &&
         ticket.tipo == 'FALLA' &&

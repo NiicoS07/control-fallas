@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../providers/tickets_provider.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
 import '../services/api_service.dart';
 import '../models/equipment_model.dart';
@@ -36,11 +38,13 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
 
     try {
       final response = await _apiService.getEquipmentById(widget.equipoId);
+      if (!mounted) return;
       setState(() {
         _equipment = Equipment.fromJson(response);
         _isLoading = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _error = e.toString();
         _isLoading = false;
@@ -52,6 +56,13 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tickets = context.watch<TicketsProvider?>();
+    final confirmed = _equipment == null
+        ? null
+        : tickets?.equipmentById(_equipment!.id);
+    final equipment = confirmed == null
+        ? _equipment
+        : _equipment?.withConfirmedState(confirmed);
     final palette = context.palette;
     final textTheme = Theme.of(context).textTheme;
     return Scaffold(
@@ -124,7 +135,7 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
                 ],
               ),
             )
-          : _equipment == null
+          : equipment == null
           ? Center(
               child: Text(
                 'Equipo no encontrado',
@@ -155,15 +166,15 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
                               padding: const EdgeInsets.all(12),
                               decoration: BoxDecoration(
                                 color: getEstadoTecnicoColor(
-                                  _equipment!.estadoTecnico,
+                                  equipment.estadoTecnico,
                                   palette,
                                 ).withOpacity(0.2),
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: Icon(
-                                getEstadoTecnicoIcon(_equipment!.estadoTecnico),
+                                getEstadoTecnicoIcon(equipment.estadoTecnico),
                                 color: getEstadoTecnicoColor(
-                                  _equipment!.estadoTecnico,
+                                  equipment.estadoTecnico,
                                   palette,
                                 ),
                                 size: 32,
@@ -183,10 +194,10 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
                                   ),
                                   SizedBox(height: 4),
                                   Text(
-                                    _equipment!.getEstadoTecnicoDisplay(),
+                                    equipment.getEstadoTecnicoDisplay(),
                                     style: TextStyle(
                                       color: getEstadoTecnicoColor(
-                                        _equipment!.estadoTecnico,
+                                        equipment.estadoTecnico,
                                         palette,
                                       ),
                                       fontSize: 20,
@@ -218,11 +229,9 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
                         child: Row(
                           children: [
                             Icon(
-                              getEstadoOperativoIcon(
-                                _equipment!.estadoOperativo,
-                              ),
+                              getEstadoOperativoIcon(equipment.estadoOperativo),
                               color: getEstadoOperativoColor(
-                                _equipment!.estadoOperativo,
+                                equipment.estadoOperativo,
                                 palette,
                               ),
                               size: 20,
@@ -236,10 +245,10 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
                               ),
                             ),
                             Text(
-                              _equipment!.getEstadoOperativoDisplay(),
+                              equipment.getEstadoOperativoDisplay(),
                               style: TextStyle(
                                 color: getEstadoOperativoColor(
-                                  _equipment!.estadoOperativo,
+                                  equipment.estadoOperativo,
                                   palette,
                                 ),
                                 fontSize: 14,
@@ -277,28 +286,28 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
                             _buildInfoRow(
                               palette,
                               'Tipo',
-                              _equipment!.tipo,
+                              equipment.tipo,
                               Icons.category,
                             ),
-                            if (_equipment!.marca != null)
+                            if (equipment.marca != null)
                               _buildInfoRow(
                                 palette,
                                 'Marca',
-                                _equipment!.marca!,
+                                equipment.marca!,
                                 Icons.business,
                               ),
-                            if (_equipment!.modelo != null)
+                            if (equipment.modelo != null)
                               _buildInfoRow(
                                 palette,
                                 'Modelo',
-                                _equipment!.modelo!,
+                                equipment.modelo!,
                                 Icons.inventory,
                               ),
-                            if (_equipment!.numeroSerie != null)
+                            if (equipment.numeroSerie != null)
                               _buildInfoRow(
                                 palette,
                                 'N° de Serie',
-                                _equipment!.numeroSerie!,
+                                equipment.numeroSerie!,
                                 Icons.numbers,
                               ),
                           ],
@@ -309,7 +318,7 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
                     SizedBox(height: 16),
 
                     // Ubicación
-                    if (_equipment!.ubicacion != null)
+                    if (equipment.ubicacion != null)
                       Card(
                         color: palette.secondary,
                         shape: RoundedRectangleBorder(
@@ -344,17 +353,16 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
                                           CrossAxisAlignment.start,
                                       children: [
                                         Text(
-                                          _equipment!.ubicacion!
-                                              .getDisplayName(),
+                                          equipment.ubicacion!.getDisplayName(),
                                           style: TextStyle(
                                             color: palette.foreground,
                                             fontSize: 16,
                                             fontWeight: FontWeight.w600,
                                           ),
                                         ),
-                                        if (_equipment!.ubicacion!.piso != null)
+                                        if (equipment.ubicacion!.piso != null)
                                           Text(
-                                            'Piso ${_equipment!.ubicacion!.piso!.numero}',
+                                            'Piso ${equipment.ubicacion!.piso!.numero}',
                                             style: TextStyle(
                                               color: palette.mutedForeground,
                                               fontSize: 14,
@@ -370,22 +378,22 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
                         ),
                       ),
 
-                    if (_equipment!.ubicacion?.laboratorio != null ||
-                        _equipment!.ubicacion?.aula != null)
+                    if (equipment.ubicacion?.laboratorio != null ||
+                        equipment.ubicacion?.aula != null)
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 4),
                         child: MiniPlanoUbicacionEquipo(
                           espacioId:
-                              _equipment!.ubicacion!.laboratorio?.id ??
-                              _equipment!.ubicacion!.aula!.id,
-                          esAula: _equipment!.ubicacion!.laboratorio == null,
-                          equipoId: _equipment!.id,
+                              equipment.ubicacion!.laboratorio?.id ??
+                              equipment.ubicacion!.aula!.id,
+                          esAula: equipment.ubicacion!.laboratorio == null,
+                          equipoId: equipment.id,
                         ),
                       ),
                     SizedBox(height: 16),
 
                     // Historial de tickets
-                    if (_equipment!.historialTickets.isNotEmpty)
+                    if (equipment.historialTickets.isNotEmpty)
                       Card(
                         color: palette.secondary,
                         shape: RoundedRectangleBorder(
@@ -418,7 +426,7 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
                                       borderRadius: BorderRadius.circular(12),
                                     ),
                                     child: Text(
-                                      '${_equipment!.historialTickets.length}',
+                                      '${equipment.historialTickets.length}',
                                       style: TextStyle(
                                         color: palette.background,
                                         fontSize: 12,
@@ -429,7 +437,7 @@ class _EquipmentDetailScreenState extends State<EquipmentDetailScreen> {
                                 ],
                               ),
                               SizedBox(height: 16),
-                              ...(_equipment!.historialTickets.take(5).map((
+                              ...(equipment.historialTickets.take(5).map((
                                 ticket,
                               ) {
                                 return Padding(

@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:math' show pi, sin;
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../providers/tickets_provider.dart';
 
 import '../models/laboratorio_model.dart';
 import '../theme/app_theme.dart';
@@ -140,6 +142,7 @@ class _MiniPlanoState extends State<MiniPlano>
 
   @override
   Widget build(BuildContext context) {
+    final tickets = context.watch<TicketsProvider?>();
     final palette = context.palette;
     if (!widget.layout.any((row) => row.isNotEmpty)) {
       return Text(
@@ -191,15 +194,28 @@ class _MiniPlanoState extends State<MiniPlano>
               final slot = byPosition['$x,$y'];
               if (slot == null) return const SizedBox.shrink();
               final id = slot.equipoId ?? slot.equipo?.id;
-              final isMarked = id != null &&
+              final isMarked =
+                  id != null &&
                   (_marcasVisibles.contains(id) ||
-                      (widget.modo == MiniPlanoModo.marcar && _marcaActiva == id));
+                      (widget.modo == MiniPlanoModo.marcar &&
+                          _marcaActiva == id));
               final selected = id != null && widget.seleccion.contains(id);
               final passage = slot.type == SlotType.pasillo;
               final equipment = slot.equipo;
               final live = widget.estadosVivos[id];
-              final technical = live?.tecnico ?? equipment?.estadoTecnico;
-              final operational = live?.operativo ?? equipment?.estadoOperativo;
+              final cached = id == null ? null : tickets?.equipmentById(id);
+              final confirmed =
+                  cached != null && cached.version >= (equipment?.version ?? 0)
+                  ? cached
+                  : null;
+              final technical =
+                  confirmed?.estadoTecnico ??
+                  live?.tecnico ??
+                  equipment?.estadoTecnico;
+              final operational =
+                  confirmed?.estadoOperativo ??
+                  live?.operativo ??
+                  equipment?.estadoOperativo;
               final equipmentStatus = technical == null || operational == null
                   ? null
                   : estadoVisualEquipo(technical, operational);
@@ -214,24 +230,27 @@ class _MiniPlanoState extends State<MiniPlano>
                 'DADO_BAJA',
               };
               final hasEquipmentStatus =
-                  equipmentStatus != null && knownStatuses.contains(equipmentStatus);
+                  equipmentStatus != null &&
+                  knownStatuses.contains(equipmentStatus);
               final equipmentColor = hasEquipmentStatus
                   ? colorEstadoEquipo(equipmentStatus, palette)
                   : palette.mutedForeground;
-            final dark = Theme.of(context).brightness == Brightness.dark;
-            final color = passage
-                ? palette.secondary.withValues(alpha: .45)
-                : palette.card;
+              final dark = Theme.of(context).brightness == Brightness.dark;
+              final color = passage
+                  ? palette.secondary.withValues(alpha: .45)
+                  : palette.card;
               final fill = selected && !widget.marcaEstatica
-                ? dark ? const Color(0xFF16385B) : const Color(0xFFE7F0FF)
+                  ? dark
+                        ? const Color(0xFF16385B)
+                        : const Color(0xFFE7F0FF)
                   : hasEquipmentStatus
-                      ? fondoEstadoEquipo(equipmentStatus, palette)
-                      : color;
+                  ? fondoEstadoEquipo(equipmentStatus, palette)
+                  : color;
               final border = isMarked || selected
                   ? const Color(0xFF7AA7E8)
                   : hasEquipmentStatus
-                      ? bordeEstadoEquipo(equipmentStatus, palette)
-                      : palette.border;
+                  ? bordeEstadoEquipo(equipmentStatus, palette)
+                  : palette.border;
               final iconColor = selected && !widget.marcaEstatica
                   ? const Color(0xFF2563A6)
                   : equipmentColor;
@@ -249,97 +268,101 @@ class _MiniPlanoState extends State<MiniPlano>
                   final pulse = isMarked && _marcasTemporales.contains(id)
                       ? sin(_pulso.value * 2 * pi).abs()
                       : 0.0;
-                  final width = isMarked
-                      ? (selected ? 1.8 : 1.5)
-                      : 1.0;
+                  final width = isMarked ? (selected ? 1.8 : 1.5) : 1.0;
                   final ringColor = isMarked || selected
                       ? const Color(0xFF7AA7E8).withValues(
                           alpha: isMarked && !widget.marcaEstatica && !reduced
                               ? .15 + pulse * .3
                               : widget.marcaEstatica
-                                  ? (selected ? .72 : .6)
-                                  : reduced
-                                      ? .4
-                                      : 1,
+                              ? (selected ? .72 : .6)
+                              : reduced
+                              ? .4
+                              : 1,
                         )
                       : border;
                   return KeyedSubtree(
                     key: cellKey,
                     child: Semantics(
-                    button: id != null && widget.modo != MiniPlanoModo.ver,
-                    label: id == null
-                        ? name
-                        : '$name ${slot.equipo?.numeroSerie ?? 'Equipo $id'}${selected || isMarked ? ', marcado' : ''}',
-                    child: Material(
-                      color: fill,
-                      borderRadius: BorderRadius.circular(8),
-                      child: InkWell(
-                        onTap: id == null
-                            ? null
-                            : () {
-                                if (widget.modo == MiniPlanoModo.marcar) {
-                                  setState(() => _marcaActiva = null);
-                                }
-                                if (isMarked && !widget.marcaEstatica) {
-                                  setState(() {
-                                    _marcasVisibles.remove(id);
-                                    _marcasTemporales.remove(id);
-                                  });
-                                }
-                                widget.onEquipoTap?.call(id);
-                                if (widget.modo == MiniPlanoModo.uno ||
-                                    widget.modo == MiniPlanoModo.varios) {
-                                  final next = [...widget.seleccion];
-                                  if (next.contains(id)) {
-                                    next.remove(id);
-                                  } else if (widget.modo == MiniPlanoModo.uno) {
-                                    next
-                                      ..clear()
-                                      ..add(id);
-                                  } else {
-                                    next.add(id);
-                                  }
-                                  widget.onSeleccionar?.call(next);
-                                }
-                              },
+                      button: id != null && widget.modo != MiniPlanoModo.ver,
+                      label: id == null
+                          ? name
+                          : '$name ${slot.equipo?.numeroSerie ?? 'Equipo $id'}${selected || isMarked ? ', marcado' : ''}',
+                      child: Material(
+                        color: fill,
                         borderRadius: BorderRadius.circular(8),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 170),
-                          width: cellSize,
-                          height: cellSize,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: ringColor, width: width),
-                          ),
-                        child: Center(
-                          child: passage
-                              ? const SizedBox.shrink()
-                              : slot.type == SlotType.docente
+                        child: InkWell(
+                          onTap: id == null
+                              ? null
+                              : () {
+                                  if (widget.modo == MiniPlanoModo.marcar) {
+                                    setState(() => _marcaActiva = null);
+                                  }
+                                  if (isMarked && !widget.marcaEstatica) {
+                                    setState(() {
+                                      _marcasVisibles.remove(id);
+                                      _marcasTemporales.remove(id);
+                                    });
+                                  }
+                                  widget.onEquipoTap?.call(id);
+                                  if (widget.modo == MiniPlanoModo.uno ||
+                                      widget.modo == MiniPlanoModo.varios) {
+                                    final next = [...widget.seleccion];
+                                    if (next.contains(id)) {
+                                      next.remove(id);
+                                    } else if (widget.modo ==
+                                        MiniPlanoModo.uno) {
+                                      next
+                                        ..clear()
+                                        ..add(id);
+                                    } else {
+                                      next.add(id);
+                                    }
+                                    widget.onSeleccionar?.call(next);
+                                  }
+                                },
+                          borderRadius: BorderRadius.circular(8),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 170),
+                            width: cellSize,
+                            height: cellSize,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: ringColor,
+                                width: width,
+                              ),
+                            ),
+                            child: Center(
+                              child: passage
+                                  ? const SizedBox.shrink()
+                                  : slot.type == SlotType.docente
                                   ? Container(
                                       width: cellSize < 24 ? 7 : 10,
                                       height: cellSize < 24 ? 7 : 10,
                                       decoration: BoxDecoration(
-                                        color: hasEquipmentStatus ? equipmentColor : const Color(0xFF4B8FE8),
+                                        color: hasEquipmentStatus
+                                            ? equipmentColor
+                                            : const Color(0xFF4B8FE8),
                                         shape: BoxShape.circle,
                                       ),
                                     )
                                   : id == null
-                                      ? const SizedBox.shrink()
-                                      : Icon(
+                                  ? const SizedBox.shrink()
+                                  : Icon(
                                       slot.type == SlotType.proyector
                                           ? Icons.videocam_outlined
                                           : Icons.computer,
                                       size: cellSize < 24
                                           ? 12
                                           : cellSize < 38
-                                              ? 17
-                                              : 21,
+                                          ? 17
+                                          : 21,
                                       color: iconColor,
                                     ),
-                        ),
+                            ),
+                          ),
                         ),
                       ),
-                    ),
                     ),
                   );
                 },
@@ -410,11 +433,7 @@ class _MiniPlanoUbicacionEquipoState extends State<MiniPlanoUbicacionEquipo> {
     if (_cargando) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 8),
-        child: MapSkeleton(
-          filas: 2,
-          columnas: 6,
-          densidad: 0.55,
-        ),
+        child: MapSkeleton(filas: 2, columnas: 6, densidad: 0.55),
       );
     }
     if (_layout.isEmpty) {

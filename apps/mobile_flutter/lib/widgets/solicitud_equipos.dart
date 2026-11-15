@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../providers/tickets_provider.dart';
+import 'async_action_button.dart';
 import '../models/ticket_model.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/estado_presentacion.dart';
 import '../tickets/solicitud_ejecucion.dart' as reglas;
 
 /// Lista de equipos de una SOLICITUD, con su resultado y (solo para el
@@ -14,6 +18,8 @@ import '../tickets/solicitud_ejecucion.dart' as reglas;
 /// la tarjeta queda en gris neutro.
 class SolicitudEquipos extends StatelessWidget {
   final String ticketId;
+  final ApiService? apiService;
+  final Ticket? ticket;
   final bool esMantencion;
 
   /// Ya ordenados por el detalle (`ordenarEquiposSolicitud`): con falla,
@@ -31,7 +37,7 @@ class SolicitudEquipos extends StatelessWidget {
   final String? userRol;
 
   /// Tomar el ticket desde el aviso, cuando está sin asignar.
-  final VoidCallback? onTomar;
+  final Future<void> Function()? onTomar;
 
   /// Dónde está cada equipo en el plano, si el espacio tiene uno.
   final String? Function(int equipoId)? posicionDe;
@@ -45,6 +51,8 @@ class SolicitudEquipos extends StatelessWidget {
   const SolicitudEquipos({
     super.key,
     required this.ticketId,
+    this.apiService,
+    this.ticket,
     this.esMantencion = false,
     required this.items,
     required this.alcanceEspacioCompleto,
@@ -83,7 +91,9 @@ class SolicitudEquipos extends StatelessWidget {
               runSpacing: 8,
               children: [
                 Text(
-                  esMantencion ? 'Equipos de la mantención' : 'Equipos de la solicitud',
+                  esMantencion
+                      ? 'Equipos de la mantención'
+                      : 'Equipos de la solicitud',
                   style: TextStyle(
                     color: palette.foreground,
                     fontSize: 16,
@@ -158,7 +168,7 @@ class SolicitudEquipos extends StatelessWidget {
                       const SizedBox(height: 10),
                       SizedBox(
                         width: double.infinity,
-                        child: ElevatedButton.icon(
+                        child: AsyncActionButton(
                           onPressed: onTomar,
                           icon: const Icon(Icons.add_task, size: 18),
                           label: const Text('Tomar ticket'),
@@ -184,6 +194,8 @@ class SolicitudEquipos extends StatelessWidget {
                 padding: const EdgeInsets.only(bottom: 10),
                 child: _SolicitudEquipoItem(
                   ticketId: ticketId,
+                  apiService: apiService,
+                  ticket: ticket,
                   esMantencion: esMantencion,
                   item: item,
                   puedeEjecutar: puedeEjecutar,
@@ -203,18 +215,8 @@ class SolicitudEquipos extends StatelessWidget {
   }
 }
 
-Color _resultadoColor(AppColorPalette palette, String? resultado) {
-  switch (resultado) {
-    case 'APLICADO':
-      return Colors.green.shade600;
-    case 'CON_FALLA':
-      return Colors.red.shade600;
-    case 'OMITIDO':
-      return Colors.amber.shade700;
-    default:
-      return palette.mutedForeground;
-  }
-}
+Color _resultadoColor(AppColorPalette palette, String? resultado) =>
+    colorEstadoTicket(resultado ?? 'PENDIENTE', palette);
 
 String _nombreEquipo(TicketEquipmentItem item) {
   final partes = [
@@ -227,6 +229,8 @@ String _nombreEquipo(TicketEquipmentItem item) {
 
 class _SolicitudEquipoItem extends StatefulWidget {
   final String ticketId;
+  final ApiService? apiService;
+  final Ticket? ticket;
   final bool esMantencion;
   final TicketEquipmentItem item;
   final bool puedeEjecutar;
@@ -237,6 +241,8 @@ class _SolicitudEquipoItem extends StatefulWidget {
 
   const _SolicitudEquipoItem({
     required this.ticketId,
+    this.apiService,
+    this.ticket,
     this.esMantencion = false,
     required this.item,
     required this.puedeEjecutar,
@@ -251,7 +257,7 @@ class _SolicitudEquipoItem extends StatefulWidget {
 }
 
 class _SolicitudEquipoItemState extends State<_SolicitudEquipoItem> {
-  final ApiService _apiService = ApiService();
+  late final ApiService _apiService = widget.apiService ?? ApiService();
   reglas.AccionItemSolicitud? _accionAbierta;
   late TextEditingController _textoController;
   bool _guardando = false;
@@ -285,6 +291,7 @@ class _SolicitudEquipoItemState extends State<_SolicitudEquipoItem> {
   }
 
   Future<void> _confirmar() async {
+    if (_guardando) return;
     final accion = _accionAbierta;
     if (accion == null) return;
     final texto = _textoController.text.trim();
@@ -301,10 +308,12 @@ class _SolicitudEquipoItemState extends State<_SolicitudEquipoItem> {
         _error = null;
       });
       try {
-        await _apiService.abrirFallaEnlazada(
+        final response = await _apiService.abrirFallaEnlazada(
           widget.item.id,
           descripcion: texto,
         );
+        if (!mounted) return;
+        await _applyResponse(response);
         if (!mounted) return;
         setState(() => _accionAbierta = null);
         widget.onCambiado();
@@ -330,12 +339,14 @@ class _SolicitudEquipoItemState extends State<_SolicitudEquipoItem> {
       _error = null;
     });
     try {
-      await _apiService.marcarResultadoItem(
+      final response = await _apiService.marcarResultadoItem(
         widget.item.id,
         resultado: resultadoNuevo,
         detalle: texto,
         version: widget.esMantencion ? widget.item.version : null,
       );
+      if (!mounted) return;
+      await _applyResponse(response);
       if (!mounted) return;
       setState(() => _accionAbierta = null);
       widget.onCambiado();
@@ -346,6 +357,17 @@ class _SolicitudEquipoItemState extends State<_SolicitudEquipoItem> {
     } finally {
       if (mounted) setState(() => _guardando = false);
     }
+  }
+
+  Future<void> _applyResponse(Map<String, dynamic> response) async {
+    final provider = context.read<TicketsProvider?>();
+    final previous = provider?.ticketById(widget.ticketId) ?? widget.ticket;
+    if (provider == null || previous == null) return;
+    await provider.applyMutationResponse(
+      previous,
+      response,
+      apiService: _apiService,
+    );
   }
 
   @override
@@ -454,7 +476,9 @@ class _SolicitudEquipoItemState extends State<_SolicitudEquipoItem> {
                                 borderRadius: BorderRadius.circular(20),
                               ),
                               child: Text(
-                                widget.esMantencion && resultado == 'APLICADO' ? 'Listo' : reglas.resultadoLabel(resultado),
+                                widget.esMantencion && resultado == 'APLICADO'
+                                    ? 'Listo'
+                                    : reglas.resultadoLabel(resultado),
                                 style: TextStyle(
                                   color: color,
                                   fontSize: 10,
@@ -466,9 +490,16 @@ class _SolicitudEquipoItemState extends State<_SolicitudEquipoItem> {
                         ),
                       ),
 
-                      if (widget.esMantencion && item.resultadoPorNombre != null) ...[
+                      if (widget.esMantencion &&
+                          item.resultadoPorNombre != null) ...[
                         const SizedBox(height: 6),
-                        Text('Marcado por ${item.resultadoPorNombre}', style: TextStyle(color: palette.mutedForeground, fontSize: 12)),
+                        Text(
+                          'Marcado por ${item.resultadoPorNombre}',
+                          style: TextStyle(
+                            color: palette.mutedForeground,
+                            fontSize: 12,
+                          ),
+                        ),
                       ],
                       if (item.detalle != null &&
                           item.detalle!.isNotEmpty &&
@@ -536,7 +567,11 @@ class _SolicitudEquipoItemState extends State<_SolicitudEquipoItem> {
                                 ),
                               ),
                               child: Text(
-                                widget.esMantencion && accion is reglas.AccionResultado && accion.resultado == 'APLICADO' ? 'Listo' : accion.etiqueta,
+                                widget.esMantencion &&
+                                        accion is reglas.AccionResultado &&
+                                        accion.resultado == 'APLICADO'
+                                    ? 'Listo'
+                                    : accion.etiqueta,
                                 style: const TextStyle(fontSize: 12),
                               ),
                             );
@@ -604,7 +639,7 @@ class _SolicitudEquipoItemState extends State<_SolicitudEquipoItem> {
                           runSpacing: 8,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            ElevatedButton(
+                            AsyncActionButton(
                               onPressed: _guardando ? null : _confirmar,
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: palette.primary,
@@ -621,22 +656,11 @@ class _SolicitudEquipoItemState extends State<_SolicitudEquipoItem> {
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                               ),
-                              child: _guardando
-                                  ? SizedBox(
-                                      width: 14,
-                                      height: 14,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        valueColor: AlwaysStoppedAnimation(
-                                          palette.primaryForeground,
-                                        ),
-                                      ),
-                                    )
-                                  : Text(
-                                      _accionAbierta is reglas.AccionAbrirFalla
-                                          ? 'Abrir falla'
-                                          : 'Guardar',
-                                    ),
+                              label: Text(
+                                _accionAbierta is reglas.AccionAbrirFalla
+                                    ? 'Abrir falla'
+                                    : 'Guardar',
+                              ),
                             ),
                             TextButton(
                               onPressed: _guardando ? null : _cancelar,

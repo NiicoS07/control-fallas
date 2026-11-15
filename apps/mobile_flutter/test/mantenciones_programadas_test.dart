@@ -61,7 +61,9 @@ void main() {
           ticket: ticket(),
           usuarioId: 'uno',
           rol: 'SOPORTE_TECNICO',
-          onParticipar: (v) => tomar = v,
+          onParticipar: (v) async {
+            tomar = v;
+          },
         ),
       ),
     );
@@ -80,7 +82,9 @@ void main() {
           ticket: ticket(asignada: true),
           usuarioId: 'uno',
           rol: 'SOPORTE_TECNICO',
-          onParticipar: (v) => tomar = v,
+          onParticipar: (v) async {
+            tomar = v;
+          },
         ),
       ),
     );
@@ -92,7 +96,7 @@ void main() {
           ticket: ticket(estado: 'CERRADO'),
           usuarioId: 'uno',
           rol: 'SOPORTE_TECNICO',
-          onParticipar: (_) {},
+          onParticipar: (_) async {},
         ),
       ),
     );
@@ -104,7 +108,7 @@ void main() {
           ticket: ticket(),
           usuarioId: 'admin',
           rol: 'ADMIN',
-          onParticipar: (_) {},
+          onParticipar: (_) async {},
         ),
       ),
     );
@@ -148,7 +152,7 @@ void main() {
           ticket: ticket(),
           usuarioId: 'uno',
           rol: 'SOPORTE_TECNICO',
-          onParticipar: (_) {},
+          onParticipar: (_) async {},
         ),
       ),
     );
