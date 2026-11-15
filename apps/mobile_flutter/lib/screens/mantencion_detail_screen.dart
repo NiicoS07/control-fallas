@@ -33,6 +33,7 @@ class MantencionDetailScreen extends StatefulWidget {
 class _MantencionDetailScreenState extends State<MantencionDetailScreen> {
   late final _api = widget.apiService ?? ApiService();
   TicketsProvider? _ticketsProvider;
+  TicketCacheSession? _cacheSession;
   late Ticket _ticket;
   bool _ocupado = false;
   bool _actualizada = false;
@@ -72,10 +73,19 @@ class _MantencionDetailScreenState extends State<MantencionDetailScreen> {
     if (identical(provider, _ticketsProvider)) return;
     _ticketsProvider?.removeListener(_syncCachedTicket);
     _ticketsProvider = provider;
+    _cacheSession = provider?.cacheSession;
     provider?.addListener(_syncCachedTicket);
   }
 
   void _syncCachedTicket() {
+    if (!mounted) return;
+    final session = _ticketsProvider?.cacheSession;
+    if (!identical(session, _cacheSession)) {
+      _cacheSession = session;
+      _secuencia++;
+      setState(() => _actualizada = false);
+      return;
+    }
     final cached = _ticketsProvider?.ticketById(_ticket.id);
     if (!mounted || cached == null || identical(cached, _ticket)) return;
     _secuencia++;
@@ -95,24 +105,36 @@ class _MantencionDetailScreenState extends State<MantencionDetailScreen> {
   }
 
   Future<void> _recargar() async {
+    final provider = context.read<TicketsProvider?>();
+    final session = provider?.cacheSession;
     final secuencia = ++_secuencia;
     try {
       final json = await _api.getTicketById(_ticket.id);
-      if (!mounted || secuencia != _secuencia) return;
+      if (!mounted ||
+          secuencia != _secuencia ||
+          (provider != null && !provider.isSessionCurrent(session!))) {
+        return;
+      }
       final accepted =
-          _ticketsProvider?.applyTicketJson(
+          provider?.applyTicketJson(
             json,
+            session: session!,
             fallback: _ticket,
             invalidatePendingReads: false,
           ) ??
-          _ticket.mergeServerJson(json);
+          (provider == null ? _ticket.mergeServerJson(json) : null);
+      if (accepted == null) return;
       setState(() {
         _ticket = accepted;
         _actualizada = true;
         _error = null;
       });
     } catch (e) {
-      if (!mounted || secuencia != _secuencia) return;
+      if (!mounted ||
+          secuencia != _secuencia ||
+          (provider != null && !provider.isSessionCurrent(session!))) {
+        return;
+      }
       setState(() {
         _actualizada = false;
         _error = e.toString().replaceFirst('Exception: ', '');
@@ -122,17 +144,19 @@ class _MantencionDetailScreenState extends State<MantencionDetailScreen> {
 
   Future<void> _participar(bool tomar) async {
     if (_ocupado) return;
+    final session = _ticketsProvider!.cacheSession;
     setState(() => _ocupado = true);
     try {
       final response = await _api.participarMantencion(
         _ticket.id,
         tomar: tomar,
       );
-      if (!mounted) return;
+      if (!mounted || !_ticketsProvider!.isSessionCurrent(session)) return;
       _secuencia++;
       await _ticketsProvider!.applyMutationResponse(
         _ticket,
         response,
+        session: session,
         apiService: _api,
       );
     } catch (e) {

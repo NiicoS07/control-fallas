@@ -48,6 +48,8 @@ class _SolicitudReabrirState extends State<SolicitudReabrir> {
   }
 
   Future<void> _confirmar() async {
+    final provider = context.read<TicketsProvider>();
+    final session = provider.cacheSession;
     if (_guardando) return;
     setState(() {
       _guardando = true;
@@ -63,20 +65,27 @@ class _SolicitudReabrirState extends State<SolicitudReabrir> {
         equiposSeleccionados: equiposSeleccionados,
         motivo: motivo.isEmpty ? null : motivo,
       );
-      if (!mounted) return;
-      await context.read<TicketsProvider>().applyMutationResponse(
+      if (!mounted || !provider.isSessionCurrent(session)) {
+        return;
+      }
+      await provider.applyMutationResponse(
         widget.ticket,
         response,
+        session: session,
         apiService: _apiService,
       );
-      if (!mounted) return;
+      if (!mounted || !provider.isSessionCurrent(session)) {
+        return;
+      }
       setState(() {
         _abierto = false;
         _motivoController.clear();
       });
       widget.onCambiado();
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || !provider.isSessionCurrent(session)) {
+        return;
+      }
       setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted) setState(() => _guardando = false);

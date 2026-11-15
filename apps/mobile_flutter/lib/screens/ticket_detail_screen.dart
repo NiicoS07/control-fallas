@@ -60,6 +60,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
   late Ticket _ticket;
   bool _isLoading = false;
   TicketsProvider? _ticketsProvider;
+  TicketCacheSession? _cacheSession;
   Map<int, TextEditingController> _notesControllers = {};
   String? _currentUserId;
   bool _isOwner = false;
@@ -149,11 +150,22 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
     if (identical(provider, _ticketsProvider)) return;
     _ticketsProvider?.removeListener(_syncCachedTicket);
     _ticketsProvider = provider;
+    _cacheSession = provider?.cacheSession;
     provider?.addListener(_syncCachedTicket);
   }
 
   void _syncCachedTicket() {
     if (!mounted) return;
+    final session = _ticketsProvider?.cacheSession;
+    if (!identical(session, _cacheSession)) {
+      _cacheSession = session;
+      _reloadSequence++;
+      setState(() {
+        _isOwner = false;
+        _isLoading = false;
+      });
+      return;
+    }
     final cached = _ticketsProvider?.ticketById(_ticket.id);
     if (cached == null || identical(cached, _ticket)) return;
     _reloadSequence++;
@@ -177,12 +189,16 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
     }
   }
 
-  Future<void> _applyResponse(Map<String, dynamic> response) async {
-    if (!mounted) return;
+  Future<void> _applyResponse(
+    Map<String, dynamic> response,
+    TicketCacheSession session,
+  ) async {
+    if (!mounted || !_ticketsProvider!.isSessionCurrent(session)) return;
     _reloadSequence++;
     await _ticketsProvider!.applyMutationResponse(
       _ticket,
       response,
+      session: session,
       apiService: _apiService,
     );
   }
@@ -209,10 +225,15 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
   }
 
   Future<void> _loadCurrentUser() async {
+    final provider = context.read<TicketsProvider?>();
+    final session = provider?.cacheSession;
     try {
       final currentUser = await _apiService.getCurrentUser();
       final userId = currentUser['id'];
-      if (!mounted) return;
+      if (!mounted ||
+          (provider != null && !provider.isSessionCurrent(session!))) {
+        return;
+      }
 
       setState(() {
         _currentUserId = userId.toString();
@@ -367,6 +388,8 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
 
   // Recargar ticket desde el servidor
   Future<void> _reloadTicket({bool showLoading = true}) async {
+    final provider = context.read<TicketsProvider?>();
+    final session = provider?.cacheSession;
     final reloadSequence = ++_reloadSequence;
     if (showLoading) {
       setState(() {
@@ -379,7 +402,9 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
 
     try {
       final tickets = await _apiService.getAssignedTickets();
-      if (!mounted || !esRecargaVigente(reloadSequence, _reloadSequence)) {
+      if (!mounted ||
+          !esRecargaVigente(reloadSequence, _reloadSequence) ||
+          (provider != null && !provider.isSessionCurrent(session!))) {
         return;
       }
       final updatedTicket = tickets.firstWhere(
@@ -412,16 +437,20 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
         // nuevos. Sin esto, el `catch` de una petición lenta que finalmente
         // falla pisaría ese resultado más nuevo con el snapshot viejo de la
         // lista (ver esRecargaVigente).
-        if (!mounted || !esRecargaVigente(reloadSequence, _reloadSequence)) {
+        if (!mounted ||
+            !esRecargaVigente(reloadSequence, _reloadSequence) ||
+            (provider != null && !provider.isSessionCurrent(session!))) {
           return;
         }
         final accepted =
-            _ticketsProvider?.applyTicketJson(
+            provider?.applyTicketJson(
               ticketJson,
+              session: session!,
               fallback: _ticket,
               invalidatePendingReads: false,
             ) ??
-            _ticket.mergeServerJson(ticketJson);
+            (provider == null ? _ticket.mergeServerJson(ticketJson) : null);
+        if (accepted == null) return;
         setState(() {
           _ticket = accepted;
           // Recalcular si es propietario cuando se actualiza el ticket
@@ -450,6 +479,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
         }
       }
     } catch (e) {
+      if (provider != null && !provider.isSessionCurrent(session!)) return;
       if (showLoading && mounted) {
         setState(() {
           _isLoading = false;
@@ -488,6 +518,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
     TicketEquipmentItem item,
     String codigoCrudo,
   ) async {
+    final session = _ticketsProvider!.cacheSession;
     final codigo = normalizarCodigoEquipo(codigoCrudo);
     final esperado = item.equipo?.codigoQR;
 
@@ -501,7 +532,10 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
     }
 
     try {
+      if (!_ticketsProvider!.isSessionCurrent(session)) return;
       final response = await _apiService.startItemRepair(item.id, codigo);
+
+      if (!mounted || !_ticketsProvider!.isSessionCurrent(session)) return;
 
       // Si ya estaba en reparación, solo mostrar mensaje
       if (response['alreadyInRepair'] == true) {
@@ -520,7 +554,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
         }
       }
 
-      await _applyResponse(response);
+      await _applyResponse(response, session);
     } on ApiException catch (e) {
       if (!mounted) return;
       // Qué significa cada error lo decide `interpretarFalloIniciarReparacion`
@@ -635,6 +669,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
 
   // Marcar item como resuelto
   Future<void> _markItemResolved(TicketEquipmentItem item) async {
+    final session = _ticketsProvider!.cacheSession;
     // Validar que existan notas técnicas
     final notas = _notesControllers[item.id]?.text.trim();
     if (notas == null || notas.isEmpty) {
@@ -648,12 +683,13 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
     }
 
     try {
+      if (!_ticketsProvider!.isSessionCurrent(session)) return;
       final response = await _apiService.markItemResolved(
         item.id,
         notasTecnico: notas,
       );
 
-      if (mounted) {
+      if (mounted && _ticketsProvider!.isSessionCurrent(session)) {
         MessageHelper.showSuccess(
           context,
           response['allItemsResolved'] == true
@@ -662,7 +698,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
         );
       }
 
-      await _applyResponse(response);
+      await _applyResponse(response, session);
     } catch (e) {
       if (mounted) {
         MessageHelper.showErrorFromException(
@@ -678,6 +714,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
 
   // Liberar ticket para que otro técnico pueda tomarlo
   Future<void> _unassignTicket() async {
+    final session = _ticketsProvider!.cacheSession;
     final palette = context.palette;
 
     // Verificar que el técnico actual sea el asignado al ticket
@@ -687,7 +724,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
 
       // Si el ticket no está asignado o está asignado a otro técnico
       if (_ticket.asignado == null || _ticket.asignado!.id != currentUserId) {
-        if (mounted) {
+        if (mounted && _ticketsProvider!.isSessionCurrent(session)) {
           MessageHelper.showError(
             context,
             'Acceso denegado',
@@ -697,7 +734,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
         return;
       }
     } catch (e) {
-      if (mounted) {
+      if (mounted && _ticketsProvider!.isSessionCurrent(session)) {
         MessageHelper.showErrorFromException(context, e);
       }
       return;
@@ -756,16 +793,17 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
 
     if (confirm == true) {
       try {
+        if (!_ticketsProvider!.isSessionCurrent(session)) return;
         final response = await _apiService.liberarTicket(_ticket.id);
-        await _applyResponse(response);
+        await _applyResponse(response, session);
 
-        if (mounted) {
+        if (mounted && _ticketsProvider!.isSessionCurrent(session)) {
           // Recargar el ticket para reflejar el cambio (sin mostrar loading extra)
 
           MessageHelper.showSuccess(context, 'Ticket liberado exitosamente');
         }
       } catch (e) {
-        if (mounted) {
+        if (mounted && _ticketsProvider!.isSessionCurrent(session)) {
           MessageHelper.showErrorFromException(context, e);
         }
       }
@@ -774,6 +812,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
 
   // Tomar ticket (asignar al técnico actual)
   Future<void> _tomarTicket() async {
+    final session = _ticketsProvider!.cacheSession;
     final palette = context.palette;
 
     // Mostrar confirmación
@@ -831,22 +870,23 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
     if (confirm != true) return;
 
     try {
+      if (!_ticketsProvider!.isSessionCurrent(session)) return;
       final response = await _apiService.asignarTicket(_ticket.id);
-      await _applyResponse(response);
+      await _applyResponse(response, session);
 
-      if (mounted) {
+      if (mounted && _ticketsProvider!.isSessionCurrent(session)) {
         // Actualizar este mismo ticket en la pantalla actual, sin cerrarla ni
         // abrir una nueva instancia: hacer pop() y luego reusar el mismo
         // BuildContext para push()/showSnackBar() opera sobre un widget que
         // ya se está desmontando y deja la app en un estado inconsistente
         // (overlays que no responden a toques).
 
-        if (mounted) {
+        if (mounted && _ticketsProvider!.isSessionCurrent(session)) {
           MessageHelper.showSuccess(context, 'Ticket asignado exitosamente');
         }
       }
     } catch (e) {
-      if (mounted) {
+      if (mounted && _ticketsProvider!.isSessionCurrent(session)) {
         MessageHelper.showErrorFromException(context, e, onRetry: _tomarTicket);
       }
     }
@@ -854,11 +894,12 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
 
   // Cerrar ticket (solo cuando todos los items están REPARADO)
   Future<void> _closeTicket() async {
+    final session = _ticketsProvider!.cacheSession;
     final palette = context.palette;
 
     // Verificar que el técnico actual sea el asignado al ticket
     if (!_isOwner) {
-      if (mounted) {
+      if (mounted && _ticketsProvider!.isSessionCurrent(session)) {
         showDialog(
           context: context,
           barrierColor: Colors.black.withOpacity(0.6),
@@ -948,16 +989,17 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
       try {
         // Refrescar ticket antes de cerrar para asegurar datos actualizados
 
+        if (!_ticketsProvider!.isSessionCurrent(session)) return;
         final response = await _apiService.closeTicket(_ticket.id);
-        await _applyResponse(response);
+        await _applyResponse(response, session);
 
-        if (mounted) {
+        if (mounted && _ticketsProvider!.isSessionCurrent(session)) {
           MessageHelper.showSuccess(context, 'Ticket cerrado exitosamente');
           // Volver a la pantalla anterior
           Navigator.of(context).pop();
         }
       } catch (e) {
-        if (mounted) {
+        if (mounted && _ticketsProvider!.isSessionCurrent(session)) {
           MessageHelper.showErrorFromException(
             context,
             e,

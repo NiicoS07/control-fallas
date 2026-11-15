@@ -291,6 +291,8 @@ class _SolicitudEquipoItemState extends State<_SolicitudEquipoItem> {
   }
 
   Future<void> _confirmar() async {
+    final provider = context.read<TicketsProvider?>();
+    final session = provider?.cacheSession;
     if (_guardando) return;
     final accion = _accionAbierta;
     if (accion == null) return;
@@ -312,13 +314,22 @@ class _SolicitudEquipoItemState extends State<_SolicitudEquipoItem> {
           widget.item.id,
           descripcion: texto,
         );
-        if (!mounted) return;
-        await _applyResponse(response);
-        if (!mounted) return;
+        if (!mounted ||
+            (provider != null && !provider.isSessionCurrent(session!))) {
+          return;
+        }
+        await _applyResponse(response, provider, session);
+        if (!mounted ||
+            (provider != null && !provider.isSessionCurrent(session!))) {
+          return;
+        }
         setState(() => _accionAbierta = null);
         widget.onCambiado();
       } catch (e) {
-        if (!mounted) return;
+        if (!mounted ||
+            (provider != null && !provider.isSessionCurrent(session!))) {
+          return;
+        }
         setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
       } finally {
         if (mounted) setState(() => _guardando = false);
@@ -345,13 +356,22 @@ class _SolicitudEquipoItemState extends State<_SolicitudEquipoItem> {
         detalle: texto,
         version: widget.esMantencion ? widget.item.version : null,
       );
-      if (!mounted) return;
-      await _applyResponse(response);
-      if (!mounted) return;
+      if (!mounted ||
+          (provider != null && !provider.isSessionCurrent(session!))) {
+        return;
+      }
+      await _applyResponse(response, provider, session);
+      if (!mounted ||
+          (provider != null && !provider.isSessionCurrent(session!))) {
+        return;
+      }
       setState(() => _accionAbierta = null);
       widget.onCambiado();
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted ||
+          (provider != null && !provider.isSessionCurrent(session!))) {
+        return;
+      }
       setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
       if (widget.esMantencion) widget.onCambiado();
     } finally {
@@ -359,13 +379,17 @@ class _SolicitudEquipoItemState extends State<_SolicitudEquipoItem> {
     }
   }
 
-  Future<void> _applyResponse(Map<String, dynamic> response) async {
-    final provider = context.read<TicketsProvider?>();
+  Future<void> _applyResponse(
+    Map<String, dynamic> response,
+    TicketsProvider? provider,
+    TicketCacheSession? session,
+  ) async {
     final previous = provider?.ticketById(widget.ticketId) ?? widget.ticket;
     if (provider == null || previous == null) return;
     await provider.applyMutationResponse(
       previous,
       response,
+      session: session!,
       apiService: _apiService,
     );
   }

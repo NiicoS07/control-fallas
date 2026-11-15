@@ -164,7 +164,7 @@ void main() {
         final api = Api(row(maintenance: maintenance));
         final provider = TicketsProvider(apiService: api);
         addTearDown(provider.dispose);
-        provider.applyTicketJson(api.snapshot);
+        provider.applyTicketJson(api.snapshot, session: provider.cacheSession)!;
         await tester.pumpWidget(
           app(
             provider,
@@ -226,7 +226,10 @@ void main() {
     final api = Api(row());
     final provider = TicketsProvider(apiService: api);
     addTearDown(provider.dispose);
-    final ticket = provider.applyTicketJson(api.snapshot);
+    final ticket = provider.applyTicketJson(
+      api.snapshot,
+      session: provider.cacheSession,
+    )!;
     await tester.pumpWidget(
       app(
         provider,
@@ -273,7 +276,10 @@ void main() {
         );
         final provider = TicketsProvider(apiService: api);
         addTearDown(provider.dispose);
-        final ticket = provider.applyTicketJson(api.snapshot);
+        final ticket = provider.applyTicketJson(
+          api.snapshot,
+          session: provider.cacheSession,
+        )!;
         await tester.pumpWidget(
           app(
             provider,
@@ -325,7 +331,7 @@ void main() {
   ) async {
     final provider = TicketsProvider(apiService: Api(row()));
     addTearDown(provider.dispose);
-    provider.applyTicketJson(row());
+    provider.applyTicketJson(row(), session: provider.cacheSession)!;
     final layout = parseLayoutJson([
       [
         {
@@ -347,7 +353,10 @@ void main() {
       app(provider, MiniPlano(layout: layout, marcaEstatica: true)),
     );
     await tester.pumpAndSettle();
-    provider.applyTicketJson(row(technical: 'REPARADO', version: 2));
+    provider.applyTicketJson(
+      row(technical: 'REPARADO', version: 2),
+      session: provider.cacheSession,
+    )!;
     await tester.pumpAndSettle();
     expect(
       find.descendant(
@@ -394,7 +403,10 @@ void main() {
       final api = Api(row(tipo: 'FALLA'));
       final provider = TicketsProvider(apiService: api);
       addTearDown(provider.dispose);
-      final ticket = provider.applyTicketJson(api.snapshot);
+      final ticket = provider.applyTicketJson(
+        api.snapshot,
+        session: provider.cacheSession,
+      )!;
       await tester.pumpWidget(
         app(provider, TicketDetailScreen(ticket: ticket, apiService: api)),
       );

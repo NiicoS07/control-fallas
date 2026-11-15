@@ -70,7 +70,10 @@ void main() {
       final api = Api();
       final provider = TicketsProvider(apiService: api);
       addTearDown(provider.dispose);
-      final initial = provider.applyTicketJson(row());
+      final initial = provider.applyTicketJson(
+        row(),
+        session: provider.cacheSession,
+      )!;
       var changes = 0;
       provider.addListener(() => changes++);
       await provider.applyMutationResponse(initial, {
@@ -82,7 +85,7 @@ void main() {
           result: 'APLICADO',
           technical: 'OK',
         ),
-      });
+      }, session: provider.cacheSession);
       final ticket = provider.ticketById('7')!;
       expect(ticket.estado, 'CERRADO');
       expect(ticket.itemsEquipo.single.resultado, 'APLICADO');
@@ -99,7 +102,7 @@ void main() {
       addTearDown(provider.dispose);
       await provider.applyMutationResponse(Ticket.fromJson(row()), {
         'ticket': row(version: 2),
-      });
+      }, session: provider.cacheSession);
       expect(provider.tickets.single.version, 2);
     },
   );
@@ -111,7 +114,10 @@ void main() {
         ..snapshot = row(version: 2, itemVersion: 2, result: 'APLICADO');
       final provider = TicketsProvider(apiService: api);
       addTearDown(provider.dispose);
-      final initial = provider.applyTicketJson(row());
+      final initial = provider.applyTicketJson(
+        row(),
+        session: provider.cacheSession,
+      )!;
       await provider.applyMutationResponse(initial, {
         'ticket': {'id': 7, 'estado': 'REPARADO', 'version': 2},
         'item': {
@@ -120,7 +126,7 @@ void main() {
           'resultado': 'APLICADO',
           'version': 2,
         },
-      });
+      }, session: provider.cacheSession);
       expect(api.detailCalls, 1);
       expect(
         provider.tickets.single.itemsEquipo.single.equipo!.codigoQR,
@@ -134,13 +140,14 @@ void main() {
     final api = Api();
     final provider = TicketsProvider(apiService: api);
     addTearDown(provider.dispose);
-    provider.applyTicketJson(row());
+    provider.applyTicketJson(row(), session: provider.cacheSession)!;
     final pending = Completer<List<dynamic>>();
     api.pending = pending.future;
     final refresh = provider.loadTickets(forceRefresh: true, silent: true);
     provider.applyTicketJson(
       row(version: 3, itemVersion: 3, state: 'CERRADO', result: 'APLICADO'),
-    );
+      session: provider.cacheSession,
+    )!;
     pending.complete([row()]);
     await refresh;
     expect(provider.tickets.single.estado, 'CERRADO');
@@ -162,7 +169,8 @@ void main() {
           result: 'APLICADO',
           technical: 'OK',
         ),
-      );
+        session: provider.cacheSession,
+      )!;
       api.snapshot = row(version: 4, itemVersion: 4, equipmentVersion: 4);
       await provider.loadTickets(forceRefresh: true, silent: true);
       expect(provider.tickets.single.estado, 'CERRADO');
@@ -178,7 +186,8 @@ void main() {
           result: 'OMITIDO',
           technical: 'FALLA_REPORTADA',
         ),
-      );
+        session: provider.cacheSession,
+      )!;
       expect(provider.tickets.single.itemsEquipo.single.resultado, 'OMITIDO');
       expect(provider.equipmentById(5)!.version, 6);
     },
@@ -187,10 +196,16 @@ void main() {
   test('confirmación idéntica no provoca otra notificación ni parpadeo', () {
     final provider = TicketsProvider(apiService: Api());
     addTearDown(provider.dispose);
-    final initial = provider.applyTicketJson(row());
+    final initial = provider.applyTicketJson(
+      row(),
+      session: provider.cacheSession,
+    )!;
     var notifications = 0;
     provider.addListener(() => notifications++);
-    final confirmed = provider.applyTicketJson(row());
+    final confirmed = provider.applyTicketJson(
+      row(),
+      session: provider.cacheSession,
+    )!;
     expect(identical(initial, confirmed), isTrue);
     expect(notifications, 0);
   });
@@ -209,7 +224,8 @@ void main() {
           result: 'APLICADO',
           technical: 'OK',
         ),
-      );
+        session: provider.cacheSession,
+      )!;
       provider.applyTicketJson(
         row(
           version: 4,
@@ -219,7 +235,8 @@ void main() {
           result: 'PENDIENTE',
           technical: 'FALLA_REPORTADA',
         ),
-      );
+        session: provider.cacheSession,
+      )!;
       expect(provider.tickets.single.estado, 'CERRADO');
       expect(provider.tickets.single.itemsEquipo.single.resultado, 'APLICADO');
       expect(provider.equipmentById(5)!.estadoTecnico, 'FALLA_REPORTADA');
@@ -248,10 +265,13 @@ void main() {
       final api = _PendingDetail(pending.future);
       final provider = TicketsProvider(apiService: api);
       addTearDown(provider.dispose);
-      final initial = provider.applyTicketJson(row());
+      final initial = provider.applyTicketJson(
+        row(),
+        session: provider.cacheSession,
+      )!;
       final apply = provider.applyMutationResponse(initial, {
         'item': {'id': 11},
-      });
+      }, session: provider.cacheSession);
       provider.clearCache();
       pending.complete(row(version: 2));
       await apply;

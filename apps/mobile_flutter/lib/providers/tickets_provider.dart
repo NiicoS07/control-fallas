@@ -6,6 +6,12 @@ import '../utils/ticket_list_predicates.dart';
 import '../services/realtime_service.dart';
 import '../tickets/estados.dart';
 
+/// Opaque identity for the cache session in which a request starts.
+/// A response may only write while this exact token is still current.
+class TicketCacheSession {
+  TicketCacheSession._();
+}
+
 class TicketsProvider with ChangeNotifier {
   final ApiService _apiService;
   final NotificationService _notificationService = NotificationService();
@@ -16,6 +22,10 @@ class TicketsProvider with ChangeNotifier {
   String? _error;
   DateTime? _lastFetch;
   int _cacheEpoch = 0;
+  TicketCacheSession _cacheSession = TicketCacheSession._();
+  TicketCacheSession get cacheSession => _cacheSession;
+  bool isSessionCurrent(TicketCacheSession session) =>
+      identical(session, _cacheSession);
   int _requestSequence = 0;
   int _realtimeSequence = 0;
   List<Ticket> _realtimeAddedTickets = const [];
@@ -66,6 +76,7 @@ class TicketsProvider with ChangeNotifier {
   @override
   void dispose() {
     _cacheEpoch++;
+    _cacheSession = TicketCacheSession._();
     _requestSequence++;
     _notificationService.clearOnNewTicketCallback();
     RealtimeService.instance.unregisterInvalidator('tickets');
@@ -268,11 +279,13 @@ class TicketsProvider with ChangeNotifier {
   /// Aplicar datos confirmados sin depender de eventos realtime.
   /// Invalida lecturas que empezaron antes de la mutación. Las versiones de
   /// ticket, item y equipo se comprueban por separado al mezclar respuestas.
-  Ticket applyTicketJson(
+  Ticket? applyTicketJson(
     Map<String, dynamic> json, {
+    required TicketCacheSession session,
     Ticket? fallback,
     bool invalidatePendingReads = true,
   }) {
+    if (!isSessionCurrent(session)) return null;
     final id = json['id'].toString();
     final previous = ticketById(id) ?? fallback;
     final ticket = previous?.mergeServerJson(json) ?? Ticket.fromJson(json);
@@ -297,12 +310,13 @@ class TicketsProvider with ChangeNotifier {
 
   /// El servidor anterior puede devolver un ticket escalar o solo un item.
   /// En ese caso obtenemos su detalle puntual, sin inventar estados/versiones.
-  Future<Ticket> applyMutationResponse(
+  Future<Ticket?> applyMutationResponse(
     Ticket previous,
     Map<String, dynamic> response, {
+    required TicketCacheSession session,
     ApiService? apiService,
   }) async {
-    final epoch = _cacheEpoch;
+    if (!isSessionCurrent(session)) return null;
     final raw = response['ticket'];
     final item = response['item'];
     final patch = raw is Map
@@ -320,12 +334,16 @@ class TicketsProvider with ChangeNotifier {
       ];
     }
     if (raw is Map || item is Map) {
-      applyTicketJson(patch, fallback: previous);
+      applyTicketJson(patch, fallback: previous, session: session);
     }
     final linkedFailure = response['falla'];
     if (linkedFailure is Map) {
-      applyTicketJson(Map<String, dynamic>.from(linkedFailure));
+      applyTicketJson(
+        Map<String, dynamic>.from(linkedFailure),
+        session: session,
+      );
     }
+    if (!isSessionCurrent(session)) return null;
     final hasItems =
         raw is Map &&
         raw['itemsEquipo'] is List &&
@@ -337,22 +355,21 @@ class TicketsProvider with ChangeNotifier {
         );
     if (!hasItems) {
       final json = await (apiService ?? _apiService).getTicketById(previous.id);
-      if (epoch != _cacheEpoch) return previous;
-      return applyTicketJson(json, fallback: previous);
+      return applyTicketJson(json, fallback: previous, session: session);
     }
-    return ticketById(previous.id)!;
+    return ticketById(previous.id);
   }
 
   Future<void> asignarTicket(String ticketId) async {
-    final epoch = _cacheEpoch;
+    final session = cacheSession;
     final response = await _apiService.asignarTicket(ticketId);
-    if (epoch != _cacheEpoch) return;
+    if (!isSessionCurrent(session)) return;
     final raw = response['ticket'];
     final previous =
         ticketById(ticketId) ??
         (raw is Map ? Ticket.fromJson(Map<String, dynamic>.from(raw)) : null);
     if (previous != null) {
-      await applyMutationResponse(previous, response);
+      await applyMutationResponse(previous, response, session: session);
     } else {
       await loadTickets(forceRefresh: true, silent: true);
     }
@@ -378,6 +395,7 @@ class TicketsProvider with ChangeNotifier {
   /// Limpiar cache de la sesión.
   void clearCache() {
     _cacheEpoch++;
+    _cacheSession = TicketCacheSession._();
     _requestSequence++;
     _tickets = [];
     _isLoading = false;

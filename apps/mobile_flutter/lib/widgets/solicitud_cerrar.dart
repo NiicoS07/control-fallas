@@ -68,6 +68,8 @@ class _SolicitudCerrarState extends State<SolicitudCerrar> {
     bool necesitaComentario,
     bool necesitaCategoria,
   ) async {
+    final provider = context.read<TicketsProvider>();
+    final session = provider.cacheSession;
     if (_guardando || bloqueados.isNotEmpty) return;
     final comentario = _comentarioController.text.trim();
     if (necesitaComentario && comentario.isEmpty) {
@@ -94,13 +96,18 @@ class _SolicitudCerrarState extends State<SolicitudCerrar> {
         comentario: comentario.isEmpty ? null : comentario,
         categoriaId: _categoriaId,
       );
-      if (!mounted) return;
-      await context.read<TicketsProvider>().applyMutationResponse(
+      if (!mounted || !provider.isSessionCurrent(session)) {
+        return;
+      }
+      await provider.applyMutationResponse(
         widget.ticket,
         response,
+        session: session,
         apiService: _apiService,
       );
-      if (!mounted) return;
+      if (!mounted || !provider.isSessionCurrent(session)) {
+        return;
+      }
       setState(() {
         _abierto = false;
         _comentarioController.clear();
@@ -108,7 +115,9 @@ class _SolicitudCerrarState extends State<SolicitudCerrar> {
       });
       widget.onCambiado();
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || !provider.isSessionCurrent(session)) {
+        return;
+      }
       setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted) setState(() => _guardando = false);
