@@ -205,7 +205,8 @@ class _MiniPlanoState extends State<MiniPlano>
               final live = widget.estadosVivos[id];
               final cached = id == null ? null : tickets?.equipmentById(id);
               final confirmed =
-                  cached != null && cached.version >= (equipment?.version ?? 0)
+                  cached != null &&
+                      (cached.version ?? -1) >= (equipment?.version ?? -1)
                   ? cached
                   : null;
               final technical =

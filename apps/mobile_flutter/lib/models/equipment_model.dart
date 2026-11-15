@@ -2,7 +2,7 @@ import '../utils/estado_presentacion.dart';
 import 'ticket_model.dart' show EquipmentInfo;
 
 class Equipment {
-  final int version;
+  final int? version;
   final int id;
   final String tipo;
   final String
@@ -20,7 +20,7 @@ class Equipment {
   String get estado => estadoTecnico;
 
   Equipment({
-    this.version = 1,
+    this.version,
     required this.id,
     required this.tipo,
     required this.iconoTipo,
@@ -35,7 +35,7 @@ class Equipment {
   });
 
   Equipment withConfirmedState(EquipmentInfo confirmed) {
-    if (confirmed.version < version) return this;
+    if ((confirmed.version ?? -1) < (version ?? -1)) return this;
     return Equipment(
       id: id,
       version: confirmed.version,
@@ -89,7 +89,7 @@ class Equipment {
     }
 
     return Equipment(
-      version: json['version'] ?? 1,
+      version: json['version'] as int?,
       id: json['id'],
       // El tipo puede venir como relación, como texto o no venir: el plano de
       // un espacio lo muestra tal cual, así que nunca puede quedar en null.

@@ -464,7 +464,7 @@ class TicketEquipmentItem {
 }
 
 class EquipmentInfo {
-  final int version;
+  final int? version;
   final int id;
   final String? codigoQR;
   final String estado;
@@ -476,7 +476,7 @@ class EquipmentInfo {
   final String? numeroSerie;
 
   EquipmentInfo({
-    this.version = 1,
+    this.version,
     required this.id,
     this.codigoQR,
     required this.estado,
@@ -489,7 +489,12 @@ class EquipmentInfo {
   });
 
   EquipmentInfo mergeServerJson(Map<String, dynamic> json) {
-    if ((json['version'] as int? ?? version) < version) return this;
+    final incomingVersion = json['version'] as int?;
+    // An absent version is unknown, never confirmation of the cached version.
+    if (version != null &&
+        (incomingVersion == null || incomingVersion < version!)) {
+      return this;
+    }
     final incoming = EquipmentInfo.fromJson({'id': id, ...json});
     return EquipmentInfo(
       version: json['version'] ?? version,
@@ -513,7 +518,7 @@ class EquipmentInfo {
 
   factory EquipmentInfo.fromJson(Map<String, dynamic> json) {
     return EquipmentInfo(
-      version: json['version'] ?? 1,
+      version: json['version'] as int?,
       id: json['id'],
       codigoQR: json['codigoQR'],
       estado: json['estadoOperativo'] ?? json['estado'] ?? 'ACTIVO',

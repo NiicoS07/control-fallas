@@ -455,6 +455,7 @@ export async function GET(req: NextRequest) {
               select: {
                 id: true,
                 codigoQR: true,
+                version: true,
                 descripcion: true,
                 estadoOperativo: true,
                 estadoTecnico: true,

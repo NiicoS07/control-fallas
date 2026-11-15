@@ -16,7 +16,7 @@ import { RolUsuario, TenantStatus, UserAccountState } from '@prisma/client';
 import { NextRequest } from 'next/server';
 import { issueAccessSession } from '../src/lib/auth/session';
 import { prisma } from '../src/lib/prisma';
-import { POST as createTicket } from '../src/app/api/tickets/route';
+import { POST as createTicket, GET as listTickets } from '../src/app/api/tickets/route';
 import { GET as getTicket } from '../src/app/api/tickets/[id]/route';
 import { POST as closeTicket } from '../src/app/api/tickets/[id]/close/route';
 import { POST as reopenTicket } from '../src/app/api/tickets/[id]/reabrir/route';
@@ -846,6 +846,30 @@ test('contrato aditivo de falla enlazada conserva falla/solicitud y devuelve tic
     assert.equal(data.falla.itemsEquipo.length, 1);
     assertMutationSnapshot(data, ticketId, 'FALLA_REPORTADA');
     assert.equal(data.ticket.itemsEquipo[0].fallasDerivadas[0].id, data.falla.id);
+  } finally {
+    await limpiar(e);
+  }
+});
+
+
+test('GET /tickets conserva la proyección de equipo y agrega su versión real', async () => {
+  const e = await crearEscenario('contrato-lista-equipo');
+  try {
+    const { ticketId } = await crearSolicitud(e, { equipos: [{ equipoId: e.equipoA.id }] });
+    const response = await listTickets(pedir('/api/tickets', 'GET', e.supportToken));
+    assert.equal(response.status, 200);
+    const rows = await response.json();
+    const equipo = rows.find((ticket: { id: number }) => ticket.id === ticketId).itemsEquipo[0].equipo;
+    const stored = await prisma.equipo.findUniqueOrThrow({ where: { id: e.equipoA.id } });
+    assert.equal(equipo.version, stored.version);
+    assert.equal(equipo.estadoTecnico, stored.estadoTecnico);
+    assert.equal(equipo.estadoOperativo, stored.estadoOperativo);
+    assert.equal(equipo.codigoQR, stored.codigoQR);
+    assert.equal(equipo.id, stored.id);
+    assert.ok(Object.hasOwn(equipo, 'descripcion'));
+    assert.ok(Object.hasOwn(equipo, 'tipo'));
+    assert.ok(Object.hasOwn(equipo, 'marca'));
+    assert.ok(Object.hasOwn(equipo, 'modelo'));
   } finally {
     await limpiar(e);
   }

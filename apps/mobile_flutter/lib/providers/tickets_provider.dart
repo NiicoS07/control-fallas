@@ -140,7 +140,28 @@ class TicketsProvider with ChangeNotifier {
       if (requestEpoch != _cacheEpoch || requestSequence != _requestSequence) {
         return;
       }
-      final newTickets = response.map((json) {
+      // Older list deployments omit equipment versions. Obtain a point
+      // snapshot before merging; if it fails, known versions stay protected.
+      final snapshots = await Future.wait(
+        response.map((raw) async {
+          final json = Map<String, dynamic>.from(raw as Map);
+          final items = json['itemsEquipo'] as List? ?? const [];
+          final needsConfirmation = items.any(
+            (item) =>
+                item['equipo'] is Map && item['equipo']['version'] is! int,
+          );
+          if (!needsConfirmation) return json;
+          try {
+            return await _apiService.getTicketById(json['id'].toString());
+          } catch (_) {
+            return json;
+          }
+        }),
+      );
+      if (requestEpoch != _cacheEpoch || requestSequence != _requestSequence) {
+        return;
+      }
+      final newTickets = snapshots.map((json) {
         final id = json['id'].toString();
         final previous = ticketById(id);
         return previous?.mergeServerJson(json) ?? Ticket.fromJson(json);
@@ -383,7 +404,8 @@ class TicketsProvider with ChangeNotifier {
       for (final item in ticket.itemsEquipo) {
         final equipment = item.equipo;
         if (equipment?.id == id &&
-            (latest == null || equipment!.version > latest.version)) {
+            (latest == null ||
+                (equipment!.version ?? -1) > (latest.version ?? -1))) {
           latest = equipment;
         }
       }
