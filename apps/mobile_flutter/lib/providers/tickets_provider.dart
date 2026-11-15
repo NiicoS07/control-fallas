@@ -104,12 +104,12 @@ class TicketsProvider with ChangeNotifier {
     bool countRealtimeNew = false,
   }) async {
     final requestEpoch = _cacheEpoch;
-    final requestSequence = ++_requestSequence;
     // Si el cache es válido y no se fuerza refresh, no hacer nada
     if (!forceRefresh && isCacheValid && _tickets.isNotEmpty) {
       return;
     }
 
+    final requestSequence = ++_requestSequence;
     if (!silent) {
       _isLoading = true;
       _error = null;
