@@ -160,11 +160,13 @@ class _MantencionDetailScreenState extends State<MantencionDetailScreen> {
         apiService: _api,
       );
     } catch (e) {
-      if (mounted) {
+      if (mounted && _ticketsProvider!.isSessionCurrent(session)) {
         setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
       }
     } finally {
-      if (mounted) setState(() => _ocupado = false);
+      if (mounted && _ticketsProvider!.isSessionCurrent(session)) {
+        setState(() => _ocupado = false);
+      }
     }
   }
 
