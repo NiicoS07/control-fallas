@@ -61,7 +61,7 @@ export const programadaInclude = {
   itemsEquipo: {
     include: {
       equipo: { include: { tipo: true, marca: true, modelo: true } },
-      fallasDerivadas: { select: { id: true, estado: true } },
+      fallasDerivadas: { select: { id: true, version: true, estado: true } },
     },
     orderBy: { id: "asc" as const },
   },

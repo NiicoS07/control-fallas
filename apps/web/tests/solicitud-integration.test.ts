@@ -846,6 +846,21 @@ test('contrato aditivo de falla enlazada conserva falla/solicitud y devuelve tic
     assert.equal(data.falla.itemsEquipo.length, 1);
     assertMutationSnapshot(data, ticketId, 'FALLA_REPORTADA');
     assert.equal(data.ticket.itemsEquipo[0].fallasDerivadas[0].id, data.falla.id);
+    const storedFailure = await prisma.ticket.findUniqueOrThrow({ where: { id: data.falla.id } });
+    const detailResponse = await getTicket(pedir(`/api/tickets/${ticketId}`, 'GET', e.supportToken), {
+      params: { id: String(ticketId) },
+    });
+    assert.equal(detailResponse.status, 200);
+    const detail = (await detailResponse.json()).data;
+    for (const linked of [data.ticket.itemsEquipo[0].fallasDerivadas[0], detail.itemsEquipo[0].fallasDerivadas[0]]) {
+      assert.deepEqual(linked, {
+        id: storedFailure.id,
+        version: storedFailure.version,
+        titulo: storedFailure.titulo,
+        estado: storedFailure.estado,
+        fechaReporte: storedFailure.fechaReporte.toISOString(),
+      });
+    }
   } finally {
     await limpiar(e);
   }

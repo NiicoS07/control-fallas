@@ -379,6 +379,24 @@ class TicketEquipmentItem {
             ? fallasDerivadasTicketVersion == null
             : fallasDerivadasTicketVersion == null ||
                   ticketVersion >= fallasDerivadasTicketVersion!);
+    final failurePatches = {
+      for (final raw in json['fallasDerivadas'] as List? ?? const [])
+        raw['id'] as int: Map<String, dynamic>.from(raw as Map),
+    };
+    final previousFailures = {
+      for (final failure in fallasDerivadas) failure.id: failure,
+    };
+    final failureIds = acceptFailures
+        ? failurePatches.keys
+        : previousFailures.keys;
+    final nextFailures = failureIds.map((id) {
+      final previous = previousFailures[id];
+      final patch = failurePatches[id];
+      if (previous == null) return FallaDerivadaInfo.fromJson(patch!);
+      return patch == null
+          ? previous
+          : previous.mergeServerJson(patch, allowUnversioned: acceptFailures);
+    }).toList();
     return TicketEquipmentItem(
       id: itemJson.containsKey('id') ? incoming.id : id,
       version: itemJson.containsKey('version') ? incoming.version : version,
@@ -414,11 +432,7 @@ class TicketEquipmentItem {
           ? incoming.resultado
           : resultado,
       detalle: itemJson.containsKey('detalle') ? incoming.detalle : detalle,
-      fallasDerivadas: acceptFailures
-          ? (json['fallasDerivadas'] as List)
-                .map((raw) => FallaDerivadaInfo.fromJson(raw))
-                .toList()
-          : fallasDerivadas,
+      fallasDerivadas: nextFailures,
       fallasDerivadasTicketVersion: acceptFailures
           ? ticketVersion
           : fallasDerivadasTicketVersion,
@@ -699,20 +713,44 @@ class SolicitudItemOrigenInfo {
 /// lo trae el detalle del ticket (`GET /api/tickets/[id]`).
 class FallaDerivadaInfo {
   final int id;
+  final int? version;
   final String titulo;
   final String estado;
   final DateTime fechaReporte;
 
   const FallaDerivadaInfo({
     required this.id,
+    this.version,
     required this.titulo,
     required this.estado,
     required this.fechaReporte,
   });
 
+  FallaDerivadaInfo mergeServerJson(
+    Map<String, dynamic> json, {
+    required bool allowUnversioned,
+  }) {
+    final incomingVersion = json['version'] as int?;
+    if (incomingVersion == null) {
+      if (version != null || !allowUnversioned) return this;
+    } else if (version != null && incomingVersion < version!) {
+      return this;
+    }
+    return FallaDerivadaInfo(
+      id: id,
+      version: incomingVersion ?? version,
+      titulo: json.containsKey('titulo') ? json['titulo'] : titulo,
+      estado: json.containsKey('estado') ? json['estado'] : estado,
+      fechaReporte: json['fechaReporte'] == null
+          ? fechaReporte
+          : DateTime.parse(json['fechaReporte']),
+    );
+  }
+
   factory FallaDerivadaInfo.fromJson(Map<String, dynamic> json) {
     return FallaDerivadaInfo(
       id: json['id'],
+      version: json['version'] as int?,
       titulo: json['titulo'] ?? '',
       estado: json['estado'] ?? 'PENDIENTE',
       fechaReporte: json['fechaReporte'] != null

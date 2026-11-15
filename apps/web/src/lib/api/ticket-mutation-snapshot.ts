@@ -21,7 +21,7 @@ export function ticketMutationSnapshot(
           equipo: { include: { tipo: true, marca: true, modelo: true } },
           tipoFalla: true,
           fallasDerivadas: {
-            select: { id: true, titulo: true, estado: true, fechaReporte: true },
+            select: { id: true, version: true, titulo: true, estado: true, fechaReporte: true },
             orderBy: { id: 'desc' },
           },
         },

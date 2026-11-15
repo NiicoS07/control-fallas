@@ -20,7 +20,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
         // Solo en una solicitud: las fallas que soporte abrio desde este equipo
         // cuando quedo CON_FALLA. El cliente las necesita para enlazarlas y
         // para no ofrecer abrir una segunda mientras haya una abierta.
-        fallasDerivadas: { select: { id: true, titulo: true, estado: true, fechaReporte: true }, orderBy: { id: 'desc' } } } },
+        fallasDerivadas: { select: { id: true, version: true, titulo: true, estado: true, fechaReporte: true }, orderBy: { id: 'desc' } } } },
       // Y al reves: una falla que nacio de una solicitud dice de cual.
       solicitudItemOrigen: { select: { id: true, ticketId: true, equipoId: true } },
       categoriaMantencion: { select: { id: true, nombre: true } },

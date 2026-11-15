@@ -296,8 +296,12 @@ class TicketsProvider with ChangeNotifier {
           old.equipo?.tipo == item.equipo?.tipo &&
           old.tipoFalla?.nombre == item.tipoFalla?.nombre &&
           listEquals(
-            old.fallasDerivadas.map((f) => (f.id, f.estado)).toList(),
-            item.fallasDerivadas.map((f) => (f.id, f.estado)).toList(),
+            old.fallasDerivadas
+                .map((f) => (f.id, f.estado, f.version))
+                .toList(),
+            item.fallasDerivadas
+                .map((f) => (f.id, f.estado, f.version))
+                .toList(),
           ) &&
           old.equipo?.version == item.equipo?.version &&
           old.equipo?.estadoTecnico == item.equipo?.estadoTecnico &&
