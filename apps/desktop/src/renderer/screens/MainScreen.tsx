@@ -36,6 +36,7 @@ import {
   LogOut,
 } from "lucide-react";
 import { getRealtimeClient } from "../lib/realtime";
+import { createRefreshQueue, staleRefreshDue, invalidatedDatasets } from "../lib/realtimeRefresh";
 import NotificationCenter, { type Notification } from "../components/NotificationCenter";
 import type { Branding } from "../App";
 
@@ -231,6 +232,14 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
 
   const userRef = useRef(user);
   const ticketsRef = useRef<Ticket[]>([]);
+  const labRef = useRef<Laboratorio | null>(null);
+  const labUpdatedAt = useRef(0);
+  const labLastAttempt = useRef(0);
+  const ticketsLastAttempt = useRef(0);
+  const ticketsFetchedAt = useRef(0);
+  const ticketsLoaded = useRef(false);
+  const labQueue = useRef<ReturnType<typeof createRefreshQueue<boolean>> | null>(null);
+  const ticketsQueue = useRef<ReturnType<typeof createRefreshQueue<boolean>> | null>(null);
 
   // Estado para manejar notificaciones pendientes de abrir
   const pendingNotificationRef = useRef<{ ticketId: number; openChat?: boolean } | null>(null);
@@ -255,71 +264,94 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
     fetchTiposFalla();
   }, []);
 
-  const fetchLaboratorio = useCallback(async () => {
-    setLoadingLab(true);
+  const fetchLaboratorio = useCallback((silent = false): Promise<void> => {
+    labQueue.current ??= createRefreshQueue(async (quiet: boolean) => {
+      labLastAttempt.current = Date.now();
+      if (!quiet && !labRef.current) setLoadingLab(true);
 
-    try {
+      try {
+        const currentUser = userRef.current;
+
+        const labId = laboratorioIdDeSesion(currentUser);
+        if (labId === null) {
+          setErrorLab(describirErrorLaboratorio('CREDENCIAL_SIN_LABORATORIO'));
+          setLaboratorio(null);
+          return;
+        }
+
+        const data = await invoke<Laboratorio>('lab.desktopDetail', { id: labId });
+        labRef.current = data;
+        labUpdatedAt.current = Date.now();
+        setLaboratorio(data);
+        // Reconcile selected cells without clearing their ids or remounting the map.
+        const cells = data.layoutJson?.flat() ?? [];
+        const currentCell = (previous: any) => previous == null ? null :
+          cells.find((cell: any) => previous.equipo?.id
+            ? cell?.equipo?.id === previous.equipo.id
+            : cell?.id === previous.id && cell?.x === previous.x && cell?.y === previous.y) ?? previous;
+        setSelectedSlot(currentCell);
+        setSelectedSlots(previous => previous.map(currentCell));
+        setErrorLab(null);
+      } catch (error: any) {
+        console.error("[MainScreen] error al cargar laboratorio:", error);
+        if (error.status === 401 || error.status === 403) {
+          labRef.current = null;
+          setLaboratorio(null);
+        }
+        if (!quiet || !labRef.current) setErrorLab(describirErrorLaboratorio(error.code));
+        if (quiet) throw error;
+      } finally {
+        setLoadingLab(false);
+      }
+    });
+    return labQueue.current.request(silent);
+  }, []);
+
+  const fetchTickets = useCallback((silent = false): Promise<void> => {
+    ticketsQueue.current ??= createRefreshQueue(async (quiet: boolean) => {
+      ticketsLastAttempt.current = Date.now();
       const currentUser = userRef.current;
 
-      const labId = laboratorioIdDeSesion(currentUser);
-      if (labId === null) {
-        setErrorLab(describirErrorLaboratorio('CREDENCIAL_SIN_LABORATORIO'));
-        setLaboratorio(null);
+      if (!currentUser?.id) {
+        ticketsRef.current = [];
+        setTickets([]);
+        setSelectedTicketId(null);
+        setLoadingTickets(false);
+        setRefreshingTickets(false);
         return;
       }
 
-      const data = await invoke<Laboratorio>('lab.desktopDetail', { id: labId });
-      setLaboratorio(data);
-      setErrorLab(null);
-    } catch (error: any) {
-      console.error("[MainScreen] error al cargar laboratorio:", error);
-      setErrorLab(describirErrorLaboratorio(error.code));
-    } finally {
-      setLoadingLab(false);
-    }
-  }, []);
+      if (!quiet) {
+        setTicketsError(null);
+        if (!ticketsLoaded.current) setLoadingTickets(true);
+        else setRefreshingTickets(true);
+      }
 
-  const fetchTickets = useCallback(async () => {
-    const currentUser = userRef.current;
+      try {
+        const data = await invoke('ticket.listMine');
+        const parsed: Ticket[] = Array.isArray(data) ? data : [];
 
-    if (!currentUser?.id) {
-      ticketsRef.current = [];
-      setTickets([]);
-      setSelectedTicketId(null);
-      setLoadingTickets(false);
-      setRefreshingTickets(false);
-      return;
-    }
-
-    setTicketsError(null);
-
-    const hasExisting = ticketsRef.current.length > 0;
-    if (!hasExisting) {
-      setLoadingTickets(true);
-    } else {
-      setRefreshingTickets(true);
-    }
-
-    try {
-      const data = await invoke('ticket.listMine');
-      const parsed: Ticket[] = Array.isArray(data) ? data : [];
-
-      ticketsRef.current = parsed;
-      setTickets(parsed);
-      setTicketsUpdatedAt(Date.now());
-      setSelectedTicketId((prev) => {
-        if (prev && parsed.some((ticket) => ticket.id === prev)) {
-          return prev;
-        }
-        return parsed[0]?.id ?? null;
-      });
-    } catch (error: any) {
-      console.error("[MainScreen] error al cargar tickets:", error);
-      setTicketsError(describirErrorAccionTicket(error));
-    } finally {
-      setLoadingTickets(false);
-      setRefreshingTickets(false);
-    }
+        ticketsRef.current = parsed;
+        ticketsLoaded.current = true;
+        ticketsFetchedAt.current = Date.now();
+        setTickets(parsed);
+        setTicketsUpdatedAt(Date.now());
+        setSelectedTicketId((prev) => {
+          if (prev && parsed.some((ticket) => ticket.id === prev)) {
+            return prev;
+          }
+          return parsed[0]?.id ?? null;
+        });
+      } catch (error: any) {
+        console.error("[MainScreen] error al cargar tickets:", error);
+        if (!quiet) setTicketsError(describirErrorAccionTicket(error));
+        if (quiet) throw error;
+      } finally {
+        setLoadingTickets(false);
+        setRefreshingTickets(false);
+      }
+    });
+    return ticketsQueue.current.request(silent);
   }, []);
 
   useEffect(() => {
@@ -329,68 +361,6 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
   useEffect(() => {
     fetchTickets();
   }, [fetchTickets]);
-
-  // Función para actualizar solo un equipo específico en el layout (sin fetch)
-  const updateEquipoInLayout = useCallback((equipoId: number, estadoOperativo?: string, estadoTecnico?: string) => {
-    console.log(`✨ Actualizando equipo ${equipoId} en estado local (sin fetch)`, { estadoOperativo, estadoTecnico });
-
-    setLaboratorio((prev) => {
-      if (!prev || !prev.layoutJson) return prev;
-
-      let updated = false;
-
-      const newLayout = prev.layoutJson.map((fila) =>
-        fila.map((slot) => {
-          if (slot.equipo?.id === equipoId) {
-            updated = true;
-            return {
-              ...slot,
-              equipo: {
-                ...slot.equipo,
-                ...(estadoOperativo && { estadoOperativo }),
-                ...(estadoTecnico && { estadoTecnico }),
-              },
-            };
-          }
-          return slot;
-        })
-      );
-
-      if (updated) {
-        console.log(`✅ Equipo ${equipoId} actualizado en estado local`);
-        return {
-          ...prev,
-          layoutJson: newLayout,
-        };
-      }
-
-      console.log(`⚠️ Equipo ${equipoId} no encontrado en layout, ignorando`);
-      return prev;
-    });
-  }, []);
-
-  // Función para actualizar solo un ticket específico
-  const updateTicket = useCallback(async (ticketId: number) => {
-    try {
-      const result = await invoke<Ticket | Ticket[]>('ticket.detail', { id: ticketId });
-      const ticketActualizado = Array.isArray(result) ? result[0] : result;
-      if (!ticketActualizado) return;
-
-      setTickets((prev) => {
-        const index = prev.findIndex((t) => t.id === ticketId);
-        if (index === -1) {
-          // Ticket nuevo, agregarlo
-          return [...prev, ticketActualizado];
-        }
-        // Ticket existente, actualizarlo
-        const newTickets = [...prev];
-        newTickets[index] = ticketActualizado;
-        return newTickets;
-      });
-    } catch (error) {
-      console.error("[MainScreen] Error al actualizar ticket:", error);
-    }
-  }, []);
 
   // Función para agregar notificación interna
   const addNotification = useCallback((
@@ -516,157 +486,40 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
   }, []);
 
   useEffect(() => {
-    const realtimeClient = getRealtimeClient();
-
-    const unsubscribe = realtimeClient.subscribe("query-keys", async (data: any) => {
-      console.log(`🔔 [Realtime] Evento recibido:`, data);
-
-      // EventFrame v1 carries canonical tenant-prefixed query keys. The
-      // renderer never reconstructs tenant routing or legacy channel names.
-      if (Array.isArray(data?.queryKeys)) {
-        await Promise.all([fetchTickets(), fetchLaboratorio()]);
-        await notifyFromEventFrame(data);
-        return;
-      }
-
-      // Si no hay data o type, solo logueamos y no hacemos nada
-      if (!data || !data.type) {
-        console.warn('[Realtime] Evento sin tipo, ignorando');
-        return;
-      }
-
-      // Actualización granular basada en el tipo de evento
-      switch (data.type) {
-        case 'item-repair-started':
-          // Cuando se inicia la reparación, el equipo pasa a EN_REPARACION
-          if (data.equipoId) {
-            updateEquipoInLayout(data.equipoId, undefined, 'EN_REPARACION');
-          }
-          // Actualizar el ticket relacionado
-          if (data.ticketId) {
-            updateTicket(data.ticketId);
-          }
-          break;
-
-        case 'equipo-updated':
-          // Actualizar solo el equipo específico sin hacer fetch
-          if (data.equipoId) {
-            updateEquipoInLayout(data.equipoId, data.estadoOperativo, data.estadoTecnico);
-          }
-          // Actualizar el ticket relacionado si existe
-          if (data.ticketId) {
-            updateTicket(data.ticketId);
-          }
-          break;
-
-        case 'ticket-created':
-          // Recargar solo tickets
-          console.log(`🎫 Ticket creado, recargando tickets`);
-          fetchTickets();
-          // Actualizar equipos afectados sin fetch
-          if (data.equipoIds && Array.isArray(data.equipoIds)) {
-            data.equipoIds.forEach((equipoId: number) => {
-              // Marcar como FALLA_REPORTADA (estado técnico al crear ticket)
-              updateEquipoInLayout(equipoId, undefined, 'FALLA_REPORTADA');
-            });
-          }
-          break;
-
-        case 'ticket-closed':
-        case 'ticket-cancelled':
-          // Recargar tickets
-          console.log(`🎫 Ticket cerrado/cancelado, recargando tickets`);
-          fetchTickets();
-          // Actualizar equipos afectados
-          if (data.equipoIds && Array.isArray(data.equipoIds)) {
-            data.equipoIds.forEach((equipoId: number) => {
-              // Al cerrar/cancelar, los equipos vuelven a OK
-              updateEquipoInLayout(equipoId, undefined, 'OK');
-            });
-          }
-          if (data.ticketId) {
-            updateTicket(data.ticketId);
-          }
-          break;
-
-        case 'ticket-reopened':
-          // RF029: Ticket reabierto - marcar equipos como FALLA_REPORTADA nuevamente
-          console.log(`🔄 Ticket reabierto, recargando tickets`);
-          fetchTickets();
-          // Actualizar equipos afectados
-          if (data.equipoIds && Array.isArray(data.equipoIds)) {
-            data.equipoIds.forEach((equipoId: number) => {
-              // Al reabrir, los equipos vuelven a FALLA_REPORTADA
-              updateEquipoInLayout(equipoId, undefined, 'FALLA_REPORTADA');
-            });
-          }
-          if (data.ticketId) {
-            updateTicket(data.ticketId);
-          }
-          break;
-
-        case 'messages-read':
-          // Mensajes marcados como leídos - solo actualizar el ticket específico
-          // No necesitamos hacer nada aquí porque el TicketDetailModal ya maneja esto
-          if (data.ticketId) {
-            console.log(`✅ Mensajes del ticket ${data.ticketId} marcados como leídos por ${data.readBy}`);
-          }
-          break;
-
-        case 'ticket-updated':
-        case 'ticket-assigned':
-        case 'ticket-released':
-          // Solo actualizar el ticket específico o recargar todos si se liberó
-          if (data.ticketId) {
-            if (data.type === 'ticket-released') {
-              // Recargar todos los tickets cuando se libera uno para actualizar listas
-              console.log('🔓 Ticket liberado, recargando lista completa');
-              fetchTickets();
-            } else {
-              updateTicket(data.ticketId);
-            }
-          }
-          break;
-
-        case 'laboratorio-updated':
-        case 'aula-updated':
-          // Solo recargar si hay cambio de layout (drag & drop)
-          if (data.hasLayoutChange) {
-            console.log(`🏗️ Layout actualizado, recargando laboratorio`);
-            fetchLaboratorio();
-          }
-          break;
-
-        case 'equipo-deleted':
-          // Recargar laboratorio cuando se elimina un equipo
-          console.log(`🗑️ Equipo eliminado, recargando laboratorio`);
-          fetchLaboratorio();
-          break;
-
-        default:
-          // Para eventos desconocidos, solo logueamos
-          console.warn(`⚠️ Tipo de evento desconocido: ${data.type}`);
-          break;
-      }
+    return getRealtimeClient().subscribe('query-keys', async (frame: any) => {
+      const invalidated = invalidatedDatasets(frame, laboratorioIdDeSesion(userRef.current));
+      await Promise.all([
+        ...(invalidated.tickets ? [fetchTickets(true)] : []),
+        ...(invalidated.lab ? [fetchLaboratorio(true)] : []),
+      ]);
+      await notifyFromEventFrame(frame);
     });
-
-    return () => {
-      unsubscribe();
-    };
-  }, [fetchLaboratorio, fetchTickets, updateEquipoInLayout, updateTicket, addNotification, notifyFromEventFrame]);
+  }, [fetchLaboratorio, fetchTickets, notifyFromEventFrame]);
 
   useEffect(() => {
-    let restOnlyTimer: ReturnType<typeof setInterval> | null = null;
-    const refetchAll = () => void Promise.all([fetchTickets(), fetchLaboratorio()]);
-    const applyStatus = (value: any) => {
-      if (restOnlyTimer) { clearInterval(restOnlyTimer); restOnlyTimer = null; }
-      if (value?.status === 'REST_ONLY') { refetchAll(); restOnlyTimer = setInterval(refetchAll, 30_000); }
+    let fallbackTimer: ReturnType<typeof setInterval> | null = null;
+    const refreshStale = () => {
+      if (document.visibilityState === 'hidden') return;
+      const now = Date.now();
+      if (staleRefreshDue(labUpdatedAt.current, labLastAttempt.current, now)) void fetchLaboratorio(true).catch(() => {});
+      if (staleRefreshDue(ticketsFetchedAt.current, ticketsLastAttempt.current, now)) void fetchTickets(true).catch(() => {});
     };
-    const unsubscribeStatus = window.controlFallas.onRealtimeStatus(applyStatus);
+    const applyStatus = (value: any) => {
+      if (fallbackTimer) clearInterval(fallbackTimer);
+      fallbackTimer = null;
+      if (value?.status === 'CONNECTED') {
+        void Promise.all([fetchTickets(true), fetchLaboratorio(true)]).catch(() => {});
+      } else {
+        refreshStale();
+        fallbackTimer = setInterval(refreshStale, 30_000);
+      }
+    };
+    const unsubscribe = window.controlFallas.onRealtimeStatus(applyStatus);
     void window.controlFallas.invoke('realtime.status').then(applyStatus);
-    const onFocus = () => refetchAll();
-    window.addEventListener('focus', onFocus);
-    return () => { unsubscribeStatus(); if (restOnlyTimer) clearInterval(restOnlyTimer); window.removeEventListener('focus', onFocus); };
+    return () => {
+      unsubscribe();
+      if (fallbackTimer) clearInterval(fallbackTimer);
+    };
   }, [fetchTickets, fetchLaboratorio]);
 
   // Efecto para abrir ticket cuando se hace clic en una notificación
@@ -927,8 +780,8 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
 
     // Recargar todo para asegurar sincronización
     await Promise.all([
-      fetchTickets(),
-      fetchLaboratorio()
+      fetchTickets(true),
+      fetchLaboratorio(true)
     ]);
 
     console.log('✅ Ticket cancelado y datos actualizados');
@@ -949,20 +802,18 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
   const handleEditTicketFromReporte = useCallback(async (ticketId: number) => {
     setSelectedSlot(null);
     setSelectedSlots([]);
-    await fetchTickets();
+    await fetchTickets(true);
     setSelectedTicketId(ticketId);
     setShowEditModal(true);
   }, [fetchTickets]);
 
   const handleEditSuccess = useCallback(() => {
     // Recargar tickets después de editar
-    fetchTickets();
-    fetchLaboratorio();
+    void Promise.all([fetchTickets(true), fetchLaboratorio(true)]).catch(() => {});
   }, [fetchTickets, fetchLaboratorio]);
 
   const handleSolicitudSuccess = useCallback(() => {
-    fetchTickets();
-    fetchLaboratorio();
+    void Promise.all([fetchTickets(true), fetchLaboratorio(true)]).catch(() => {});
   }, [fetchTickets, fetchLaboratorio]);
 
   const handleOpenTicketDetail = useCallback((ticketId: number) => {
@@ -980,19 +831,15 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
 
   const handleMessageSent = useCallback(() => {
     // Actualizar el ticket cuando se envía un mensaje para que aparezca inmediatamente
-    if (selectedTicketId) {
-      updateTicket(selectedTicketId);
-    }
-  }, [selectedTicketId, updateTicket]);
+    if (selectedTicketId) void fetchTickets(true).catch(() => {});
+  }, [selectedTicketId, fetchTickets]);
 
   function handleReporteSuccess() {
-    setLoadingLab(true);
     setSelectedSlot(null);
     setSelectedSlots([]);
     setSelectedEquipos([]);
     setSelectionMode(false);
-    fetchLaboratorio();
-    fetchTickets();
+    void Promise.all([fetchLaboratorio(true), fetchTickets(true)]).catch(() => {});
   }
   return (
     <div className="relative flex h-screen flex-col bg-gradient-to-br from-gray-100 via-white to-gray-100 text-gray-900">
@@ -1259,7 +1106,7 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
                           <p className="mt-1 text-xs text-gray-400 truncate">Actualizado: {ticketsUpdatedLabel}</p>
                         </div>
                         <button
-                          onClick={fetchTickets}
+                          onClick={() => void fetchTickets()}
                           disabled={refreshingTickets}
                           className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-600 transition hover:border-red-300 hover:text-red-600 focus:outline-none focus:ring-2 focus:ring-red-500/30 focus:ring-offset-2 focus:ring-offset-white disabled:cursor-not-allowed disabled:opacity-60 flex-shrink-0"
                         >
@@ -1441,6 +1288,7 @@ function MainScreen({ user, onLogout, branding }: MainScreenProps) {
           onEdit={handleEditTicket}
           credentialId={user.id}
           credentialLaboratoryId={laboratorioIdDeSesion(user)}
+          laboratorySnapshot={laboratorio}
           onMessageSent={handleMessageSent}
           openChat={shouldOpenChat}
           onChatOpened={() => {

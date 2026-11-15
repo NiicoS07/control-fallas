@@ -172,12 +172,6 @@ export default function MapaPisos() {
 
     fetchPisos();
 
-    // Refetch al volver el foco (con debounce)
-    const onVis = () => {
-      if (document.visibilityState === "visible") debouncedFetch();
-    };
-    document.addEventListener("visibilitychange", onVis);
-
     // Obtener cliente de tiempo real (Firebase o BroadcastChannel según config)
     const client = getRealtimeClient();
     console.log("📡 Listeners activos en MapaPisos");
@@ -232,7 +226,6 @@ export default function MapaPisos() {
     return () => {
       mounted = false;
       if (fetchTimeout) clearTimeout(fetchTimeout);
-      document.removeEventListener("visibilitychange", onVis);
       unsubsLabs.forEach((unsub) => unsub());
       unsubsPisos.forEach((unsub) => unsub());
       unsubsEquipos.forEach((unsub) => unsub());

@@ -66,6 +66,7 @@ interface TicketDetailModalProps {
   onMessageSent?: () => void; // Callback para actualizar el ticket después de enviar mensaje
   openChat?: boolean; // Nueva prop para abrir el chat automáticamente
   onChatOpened?: () => void; // Callback para limpiar notificaciones cuando se abre el chat
+  laboratorySnapshot?: any;
   credentialLaboratoryId?: number | null;
 }
 
@@ -139,11 +140,15 @@ function formatRelativeTime(input?: string | number | Date | null) {
     : `En ${years} año${yearSuffix}`;
 }
 
-function TicketDetailModal({ ticket, onClose, onCancel, onEdit, credentialId, onMessageSent, openChat = false, onChatOpened, credentialLaboratoryId }: TicketDetailModalProps) {
+function TicketDetailModal({ ticket, onClose, onCancel, onEdit, credentialId, onMessageSent, openChat = false, onChatOpened, credentialLaboratoryId, laboratorySnapshot }: TicketDetailModalProps) {
   const [cancelling, setCancelling] = useState(false);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [ticketLaboratory, setTicketLaboratory] = useState<{ id?: number; nombre?: string; layoutJson?: unknown; equipos?: Array<{ id: number; codigoQR?: string | null; nombre?: string | null }> } | null>(null);
+
+  useEffect(() => {
+    if (laboratorySnapshot?.id === credentialLaboratoryId) setTicketLaboratory(laboratorySnapshot);
+  }, [laboratorySnapshot, credentialLaboratoryId]);
 
   // Estados para reabrir ticket (RF029)
   const [reopening, setReopening] = useState(false);
@@ -166,7 +171,7 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, credentialId, on
 
   useEffect(() => {
     let active = true;
-    setTicketLaboratory(null);
+    if (!laboratorySnapshot) setTicketLaboratory(null);
     (async () => {
       try {
         const response = await invoke<any>('ticket.detail', { id: ticket.id });
@@ -176,6 +181,7 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, credentialId, on
         // lab.desktopDetail is scoped by the authenticated desktop credential. Never
         // request or render a different laboratory than the credential owns.
         if (!Number.isSafeInteger(ticketLabId) || ticketLabId <= 0 || ticketLabId !== credentialLaboratoryId) return;
+        if (laboratorySnapshot?.id === credentialLaboratoryId) return;
         const lab = await invoke<any>('lab.desktopDetail', { id: credentialLaboratoryId });
         if (active && lab?.id === credentialLaboratoryId) setTicketLaboratory(lab);
       } catch {
@@ -184,6 +190,14 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, credentialId, on
     })();
     return () => { active = false; };
   }, [ticket.id, ticket.laboratorioId, ticket.laboratorio?.id, credentialLaboratoryId]);
+
+  useEffect(() => {
+    setLocalTicket({
+      ...ticket,
+      comentarios: [...(ticket.comentarios ?? [])].sort((a, b) =>
+        new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()),
+    });
+  }, [ticket]);
 
   // Estados del chat
   const [mensajeNuevo, setMensajeNuevo] = useState('');
@@ -441,6 +455,9 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, credentialId, on
 
     const unsubscribe = realtimeClient.subscribe("query-keys", async (data: any) => {
       if (Array.isArray(data?.queryKeys)) {
+        const relevant = data.gapDetected || data.queryKeys.some((key: string) =>
+          key.endsWith(`:tickets:detail:${localTicket.id}`));
+        if (!relevant) return;
         const tickets = await invoke<any>('ticket.detail', { id: localTicket.id });
         const fresh = Array.isArray(tickets) ? tickets[0] : tickets;
         if (!fresh) return;
@@ -483,28 +500,6 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, credentialId, on
     return () => {
       unsubscribe();
     };
-  }, [localTicket.id]);
-
-  // Polling de respaldo para actualizar el ticket cada 15 segundos (reducido para disminuir carga)
-  useEffect(() => {
-    const interval = setInterval(async () => {
-      try {
-        const tickets: any = await invoke('ticket.detail', { id: localTicket.id });
-          if (tickets && tickets.length > 0) {
-            setLocalTicket(prevTicket => ({
-              ...tickets[0],
-              comentarios: tickets[0].comentarios ? [...tickets[0].comentarios].sort((a, b) =>
-                new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
-              ) : []
-            }));
-          }
-      } catch (error) {
-        console.error('Error al actualizar ticket:', error);
-        // Silenciar errores de polling para no interrumpir la UX
-      }
-    }, 15000); // Actualizar cada 15 segundos (reducido de 5s para disminuir carga en Vercel)
-
-    return () => clearInterval(interval);
   }, [localTicket.id]);
 
   const handleEnviarMensaje = async (e: React.FormEvent) => {

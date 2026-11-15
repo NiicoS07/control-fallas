@@ -184,19 +184,12 @@ useEffect(() => {
         : [];
       const labsData: Laboratorio[] = Array.isArray(allLabs) ? allLabs : [];
 
-      const initial: Record<number, number> = {};
-      pisosData.forEach((p) => (initial[p.id] = 0));
-
       setPisos(pisosData);
       setLabs(labsData);
-      setPageByPiso(initial);
+      setPageByPiso(previous => Object.fromEntries(pisosData.map(piso => [piso.id, previous[piso.id] ?? 0])));
       setLoading(false);
 
-      // Marcar carga inicial como completada después de un pequeño delay
-      setTimeout(() => {
-        initialLoadComplete.current = true;
-        console.log('✅ Carga inicial completada, eventos en tiempo real ahora activos');
-      }, 1000);
+      initialLoadComplete.current = true;
     } catch (error) {
       console.error('❌ Error crítico al cargar datos:', error);
       toast.error('Error crítico al cargar la aplicación. Por favor recarga la página.');
@@ -207,11 +200,6 @@ useEffect(() => {
   }
 
   fetchData();
-
-  const onVis = () => {
-    if (document.visibilityState === "visible") fetchData();
-  };
-  document.addEventListener("visibilitychange", onVis);
 
   // Sincronización en tiempo real con Firebase o BroadcastChannel
   const client = getRealtimeClient();
@@ -239,7 +227,7 @@ useEffect(() => {
       // 2. Está guardando actualmente
       // 3. Guardó hace menos de 3 segundos (evita recargar inmediatamente después de guardar)
 
-      if (!initialLoadComplete.current) {
+      if (!isSocket && !initialLoadComplete.current) {
         console.log('⏸️ Ignorando evento labs: Carga inicial no completada');
         return;
       }
@@ -263,7 +251,7 @@ useEffect(() => {
   const unsubsPisos = pisosChannels.map((channel) => client.subscribe(channel, (data) => {
     console.log('🔔 Evento pisos-updated recibido en /admin/laboratorios:', data);
 
-    if (!initialLoadComplete.current) {
+    if (!isSocket && !initialLoadComplete.current) {
       console.log('⏸️ Ignorando evento pisos: Carga inicial no completada');
       return;
     }
@@ -284,7 +272,6 @@ useEffect(() => {
   }));
 
   return () => {
-    document.removeEventListener("visibilitychange", onVis);
     if (debounceTimerRef.current) {
       clearTimeout(debounceTimerRef.current);
     }

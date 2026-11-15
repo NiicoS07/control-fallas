@@ -61,6 +61,57 @@ comodines ni modifica la autenticación del token o la autorización de scopes.
 Los eventos de reparación y cambio técnico ya materializan EquipmentChanged,
 TicketChanged o TicketItemChanged en la misma transacción que los datos.
 
+## Escritorio, minimapas y refrescos silenciosos
+
+Electron conecta desde **Node en el proceso principal**, no desde el renderer
+`file://`. Su WebSocket y su GET `/realtime/config` no llevan el Origin del
+renderer ni están sometidos al CORS del navegador. No añada `null`, `file://`,
+`app://` o `*` a la allowlist: el token y la autorización del scope siguen siendo
+obligatorios. El servidor configurado en desktop debe exponer `/socket.io/` y
+`/realtime/config` (en local, nginx :3000; un Next aislado :3011 no lo hace).
+No necesita nuevas variables de entorno respecto de la configuración anterior.
+
+El escritorio une el scope de su propio laboratorio al conectar y lo vuelve a
+unir después de reconectar. Así recibe también los cambios de equipos de alumnos
+sin credencial propia; las salas automáticas siguen entregando sus tickets.
+La reconexión de transporte usa 0,5–5 s; los rechazos transitorios de handshake
+se reintentan tras 1 s con el token vigente. CONNECTED, tras aceptar el scope,
+resincroniza silenciosamente. El inbox durable se recupera cuando React se
+suscribe y solo se confirma después de aplicar sus lecturas, evitando perder
+un ticket creado antes de que Inicio termine de montar.
+
+Inventario de recargas:
+
+- Desktop `MainScreen`: carga inicial al montar por usuario; eventos canónicos
+  refrescan solo lab o tickets según queryKeys. Ráfagas se agrupan y un evento
+  durante una lectura provoca una última lectura fresca. Se conserva el mapa,
+  selección, página y scroll; las lecturas silenciosas no activan spinner ni
+  esqueleto. Se eliminó el listener de foco.
+- Desktop, fallback del renderer: cada 30 s **solo comprueba** antigüedad si el
+  socket no está conectado; lee datos visibles de al menos 2 min y no reintenta
+  una lectura fallida antes de 30 s. No lee datos de una ventana oculta ni hay
+  listeners de blur/visibilitychange o efectos de ruta que recarguen el lab.
+- Desktop `TicketDetailModal`: eliminó polling de 15 s; recibe snapshots del
+  padre y filtra eventos del ticket abierto. El laboratorio ya cargado se
+  comparte con el modal, sin pedirlo otra vez al abrirlo.
+- Desktop `main`: conserva el ciclo de 60 s para sesión, branding y configuración;
+  no carga laboratorios ni listas de tickets. `App` monta MainScreen por usuario;
+  abrir/cerrar modales no lo vuelve a montar.
+- Web `MapaPisos` y `admin/laboratorios`: se quitaron sus recargas por
+  visibilitychange. El detalle `laboratorios/[id]` carga al entrar a un espacio
+  y escucha realtime; no tiene polling de datos ni foco. `useSessionValidation`
+  sigue validando autenticación al recuperar foco, y el provider revalida su
+  configuración: ninguna de esas consultas es una recarga del laboratorio.
+
+En Flutter, el minimapa del ticket superpone los estados técnicos vivos que
+traen sus items sobre el layout cacheado. Los eventos del equipo y del espacio
+invalidan ese detalle aunque el ticket padre no cambie de versión. MiniPlano y
+LabMapView comparten estado_presentacion.dart: activo verde, falla rojo,
+reparación ámbar y reparado teal. Los resultados de una solicitud no sustituyen
+el estado técnico. Una lectura servida desde la caché de tickets tampoco
+invalida una petición realtime pendiente: esa carrera podía ocultar un ticket
+nuevo hasta el refresh manual.
+
 ## Recuperación y diagnóstico de clientes
 
 En móvil, una señal de revocación cuya confirmación falla por red o 5xx queda
