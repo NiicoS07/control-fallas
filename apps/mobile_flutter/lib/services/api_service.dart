@@ -122,6 +122,10 @@ class ApiService {
   );
   static final _serverChanges = StreamController<void>.broadcast(sync: true);
   static Stream<void> get serverChanges => _serverChanges.stream;
+  // Login/manual credential replacement and local logout are cache boundaries.
+  // Renewing credentials for the same account is deliberately not one.
+  static final _accountChanges = StreamController<void>.broadcast(sync: true);
+  static Stream<void> get accountChanges => _accountChanges.stream;
   static String get publicOrigin => _publicOrigin;
   static set publicOrigin(String value) {
     if (_publicOrigin == value) return;
@@ -251,6 +255,7 @@ class ApiService {
   Future<void> saveToken(String token) {
     unawaited(cancelSessionRequests());
     final generation = ++_authGeneration;
+    _accountChanges.add(null);
     final origin = publicOrigin;
     _lastSessionRejectionCode = null;
     _lastSessionRejectionIdentity = null;
@@ -273,10 +278,12 @@ class ApiService {
     required Map<String, dynamic> info,
     required int expectedGeneration,
     required String origin,
+    bool replacesAccount = false,
   }) {
     if (!_sessionMutationIsCurrent(expectedGeneration, origin)) return Future.value(false);
     unawaited(cancelSessionRequests());
     final generation = ++_authGeneration;
+    if (replacesAccount) _accountChanges.add(null);
     return _withSessionStorageLock(() async {
       if (!_sessionMutationIsCurrent(generation, origin)) return false;
       try {
@@ -304,6 +311,7 @@ class ApiService {
           unawaited(cancelSessionRequests());
           _authGeneration++;
           _sessionCleared = true;
+          _accountChanges.add(null);
           invalidatedIdentity = AuthSessionIdentity(_authGeneration, origin, null);
         }
         try { await _deleteNativeSession(); }
@@ -346,6 +354,7 @@ class ApiService {
     unawaited(cancelSessionRequests());
     _authGeneration++;
     _sessionCleared = true;
+    _accountChanges.add(null);
     // Do not wait for a stuck native write to finish before allowing local
     // logout. Eager deletion clears current bytes; the queued fence waits
     // for it and clears again after all older writes. Later logins cannot
@@ -389,7 +398,8 @@ class ApiService {
 
         final user = data['user'] as Map<String, dynamic>?;
         final committed = await _commitSession(token: session['accessToken'] as String,
-          expectedGeneration: generation, origin: origin, info: {
+          expectedGeneration: generation, origin: origin,
+          replacesAccount: true, info: {
           'id': session['principalId'],
           'email': user?['email'] ?? email,
           'nombre': user?['nombre'],

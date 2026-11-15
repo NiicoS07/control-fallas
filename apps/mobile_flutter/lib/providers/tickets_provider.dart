@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../models/ticket_model.dart';
 import '../services/api_service.dart';
@@ -14,6 +15,8 @@ class TicketCacheSession {
 
 class TicketsProvider with ChangeNotifier {
   final ApiService _apiService;
+  late final StreamSubscription<void> _serverChanges;
+  late final StreamSubscription<void> _accountChanges;
   final NotificationService _notificationService = NotificationService();
 
   // Cache de tickets
@@ -49,6 +52,8 @@ class TicketsProvider with ChangeNotifier {
   // Constructor para iniciar polling si es necesario
   TicketsProvider({ApiService? apiService})
     : _apiService = apiService ?? ApiService() {
+    _serverChanges = ApiService.serverChanges.listen((_) => clearCache());
+    _accountChanges = ApiService.accountChanges.listen((_) => clearCache());
     _setupNotificationListener();
     RealtimeService.instance.registerInvalidator('tickets', (
       queryKeys,
@@ -75,6 +80,8 @@ class TicketsProvider with ChangeNotifier {
 
   @override
   void dispose() {
+    unawaited(_serverChanges.cancel());
+    unawaited(_accountChanges.cancel());
     _cacheEpoch++;
     _cacheSession = TicketCacheSession._();
     _requestSequence++;
