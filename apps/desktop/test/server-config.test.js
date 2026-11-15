@@ -147,7 +147,7 @@ test('ninguna petición hacia el servidor configurado usa fetch directo: todas p
   assert.doesNotMatch(main, /\bfetch\(/);
   assert.match(main, /fetchNoRedirect\(`\$\{base\}\/api\/public\/institutions/); // refreshBranding
   assert.match(main, /fetchNoRedirect\(`\$\{base\}\/api\/auth\/renew/); // refreshLifecycle (renovación)
-  assert.match(main, /fetchNoRedirect\(`\$\{base\}\/api\/realtime\/config/); // refreshLifecycle (config)
+  assert.match(main, /fetchNoRedirect\(`\$\{base\}\$\{REALTIME_CONFIG_PATH\}/); // refreshLifecycle (config)
   assert.match(main, /fetchNoRedirect\(`\$\{base\}\$\{operation\.path\(input\)\}`/); // dispatcher genérico
   assert.match(main, /fetchNoRedirect\(`\$\{validation\.url\}\/api\/health`/); // config.server.check
 });

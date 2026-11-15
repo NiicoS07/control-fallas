@@ -8,6 +8,8 @@ import { PRESET_SERVERS, validateServerUrl, resolveServerUrl } from './serverUrl
 import { fetchNoRedirect, RedirectNotAllowedError } from './serverHealth';
 import { createRealtimeSessionConfirmation, isRealtimeAuthRejection } from './realtimeSession';
 import { createRequestEpochGuard } from './requestEpoch';
+import { REALTIME_CONFIG_PATH, desktopSocketOptions, subscribeDesktopLaboratory } from './realtimeTransport';
+import { laboratorioIdDeSesion } from '../renderer/lib/desktopLaboratory';
 import { resolveTheme, validateTenantTheme } from '@shared/theme';
 import { validateTicketCreateBody } from './ticketCreateValidation';
 import { isValidLogoPadding, isValidLogoRadiusPercent, isValidLogoSizeDesktop, LOGO_PADDING_DEFAULT, LOGO_RADIUS_PERCENT_DEFAULT, LOGO_SIZE_DESKTOP_DEFAULT } from '@shared/branding';
@@ -37,6 +39,19 @@ const store = new Store();
 let mainWindow: BrowserWindow | null = null;
 let realtimeSocket: Socket | null = null;
 let lifecycleTimer: NodeJS.Timeout | null = null;
+let realtimeRetry: NodeJS.Timeout | null = null;
+let socketModeEnabled = true;
+function stopRealtimeRetry() {
+  if (realtimeRetry) clearTimeout(realtimeRetry);
+  realtimeRetry = null;
+}
+function retryRealtime(socket: Socket) {
+  if (realtimeRetry || !socketModeEnabled || !session()?.accessToken) return;
+  realtimeRetry = setTimeout(() => {
+    realtimeRetry = null;
+    if (realtimeSocket === socket && socketModeEnabled && session()?.accessToken) socket.connect();
+  }, 1000);
+}
 let currentRealtimeStatus: { status: string; detail?: string } = { status: 'DISCONNECTED' };
 let brandingOffline = false;
 // Se incrementa en cada config.server.set. Las operaciones en vuelo (renovación,
@@ -60,7 +75,7 @@ const allowedOperations: Record<string, { method: string; path: (input: any) => 
   'ticket.cancel': { method: 'PATCH', path: (i) => `/api/tickets/${encodeURIComponent(i.id)}/cancelar`, auth: true },
   'ticket.create': { method: 'POST', path: () => '/api/tickets', auth: true },
   'ticket.edit': { method: 'PATCH', path: (i) => `/api/tickets/${encodeURIComponent(i.id)}/editar`, auth: true },
-  'realtime.config.get': { method: 'GET', path: () => '/api/realtime/config', auth: true },
+  'realtime.config.get': { method: 'GET', path: () => REALTIME_CONFIG_PATH, auth: true },
 };
 
 function resolvedServerUrl() { return resolveServerUrl({ saved: store.get('serverUrl') as string | undefined, envUrl: process.env.CONTROL_FALLAS_API_URL, packaged: app.isPackaged }); }
@@ -76,7 +91,14 @@ function session(): any {
   if (typeof encoded !== 'string' || !safeStorage.isEncryptionAvailable()) return null;
   try { return JSON.parse(safeStorage.decryptString(Buffer.from(encoded, 'base64'))); } catch { return null; }
 }
-function clearSession() { store.delete('encryptedSession'); store.delete('principal'); }
+function clearSession() {
+  stopRealtimeRetry();
+  store.delete('encryptedSession');
+  store.delete('principal');
+  store.delete('realtimePendingInvalidations');
+  store.delete('realtimeSeenEventIds');
+  store.delete('realtimeAggregateVersions');
+}
 
 /**
  * A diferencia de `session()` (usado en el resto del archivo, que trata
@@ -227,28 +249,49 @@ async function handleRealtimeSessionSignal(reason?: string) {
   if (!serverEpoch.isStale(epoch) && result !== 'REJECTED' && realtimeSocket === socket) {
     realtimeSocket?.disconnect();
     emitStatus('REST_ONLY');
+    if (socket) retryRealtime(socket);
   }
 }
 
 function connectRealtime(urlOverride?: string) {
-  const current = session(); if (!current?.accessToken) return;
+  const current = session();
+  if (!current?.accessToken || !socketModeEnabled) return;
+  stopRealtimeRetry();
+  const epoch = serverEpoch.current();
   realtimeSocket?.removeAllListeners();
   realtimeSocket?.disconnect();
-  realtimeSocket = io(urlOverride ?? apiBase(), { path: '/socket.io/', transports: ['websocket'], reconnection: false, auth: { token: current.accessToken, accessToken: current.accessToken, clientKind: 'ELECTRON', contractVersion: 1 } });
-  realtimeSocket.on('connect', () => emitStatus('CONNECTED'));
-  const socket = realtimeSocket;
-  realtimeSocket.on('disconnect', reason => {
+  const socket = io(urlOverride ?? apiBase(), desktopSocketOptions(() => session()?.accessToken));
+  realtimeSocket = socket;
+  const isCurrent = () => realtimeSocket === socket && !serverEpoch.isStale(epoch);
+  socket.on('connect', async () => {
+    if (!isCurrent()) return;
+    stopRealtimeRetry();
+    try {
+      await subscribeDesktopLaboratory(socket, laboratorioIdDeSesion((store.get('principal') as any) ?? {}));
+      if (isCurrent() && socket.connected) emitStatus('CONNECTED');
+    } catch (error) {
+      if (isCurrent()) {
+        emitStatus('REST_ONLY', error instanceof Error ? error.message : 'SCOPE_UNAVAILABLE');
+        socket.disconnect();
+        retryRealtime(socket);
+      }
+    }
+  });
+  socket.on('disconnect', reason => {
+    if (!isCurrent()) return;
     emitStatus('DISCONNECTED', reason);
-    // A renew may still be writing S2 when the worker drops S1.
     void Promise.resolve(renewInFlight).then(() => {
-      if (realtimeSocket === socket && session()?.accessToken && session()?.accessToken !== current.accessToken) connectRealtime();
+      if (isCurrent() && !socket.active) retryRealtime(socket);
     });
   });
-  realtimeSocket.on('connect_error', (error: Error & { data?: { code?: string } }) => {
+  socket.on('connect_error', (error: Error & { data?: { code?: string } }) => {
+    if (!isCurrent()) return;
     emitStatus('REST_ONLY', error.data?.code || error.message);
     if (isRealtimeAuthRejection(error)) void handleRealtimeSessionSignal(error.data?.code || error.message);
+    else if (!socket.active) retryRealtime(socket);
   });
   realtimeSocket.on('domain.event', raw => {
+    if (!isCurrent() || !session()?.accessToken) return;
     try {
       if (Buffer.isBuffer(raw) && raw.byteLength > 64 * 1024) throw new Error('EVENT_FRAME_TOO_LARGE');
       const frame = Buffer.isBuffer(raw) ? JSON.parse(raw.toString('utf8')) : raw;
@@ -373,18 +416,22 @@ async function refreshLifecycle() {
       // sigue abajo con el chequeo de realtime; el próximo tick (60s)
       // vuelve a intentar la renovación.
     }
-    const configResponse = await fetchNoRedirect(`${base}/api/realtime/config`, { headers: authHeaders });
+    const configResponse = await fetchNoRedirect(`${base}${REALTIME_CONFIG_PATH}`, { headers: authHeaders, signal: AbortSignal.timeout(8000) });
     if (serverEpoch.isStale(epoch)) return;
     if (!configResponse.ok) return;
     const config: any = await configResponse.json();
     if (serverEpoch.isStale(epoch)) return;
     const value = config.data ?? config;
     const effective = new Date(value.effectiveAt).getTime() <= Date.now();
-    if (value.mode === 'rest_only' && effective) { realtimeSocket?.disconnect(); emitStatus('REST_ONLY'); }
-    else if (!realtimeSocket?.connected) connectRealtime(base);
+    if (effective) socketModeEnabled = value.mode === 'socket';
+    if (!socketModeEnabled) {
+      stopRealtimeRetry();
+      realtimeSocket?.disconnect();
+      emitStatus('REST_ONLY');
+    } else if (!realtimeSocket?.connected && !realtimeSocket?.active) connectRealtime(base);
   } catch (error: any) {
     if (serverEpoch.isStale(epoch)) return;
-    emitStatus('ERROR', error?.message || 'LIFECYCLE_UNAVAILABLE');
+    if (!realtimeSocket?.connected) emitStatus('ERROR', error?.message || 'LIFECYCLE_UNAVAILABLE');
   }
 }
 
@@ -430,6 +477,10 @@ ipcMain.handle('control-fallas:invoke', async (_event, operationId: string, inpu
 async function handleInvoke(operationId: string, input: any) {
   if (operationId === 'auth.session') return (await readSessionState()).kind === 'PRESENT' ? (store.get('principal') || null) : null;
   if (operationId === 'realtime.status') return currentRealtimeStatus;
+  if (operationId === 'realtime.pending') {
+    if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).length) throw new Error('INVALID_INPUT');
+    return session()?.accessToken ? Object.values((store.get('realtimePendingInvalidations') as object) ?? {}) : [];
+  }
   if (operationId === 'tenant.branding.get') return brandingSnapshot();
   if (operationId === 'config.server.get') {
     if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).length !== 0) throw new Error('INVALID_INPUT');
@@ -463,6 +514,8 @@ async function handleInvoke(operationId: string, input: any) {
       store.delete('serverUrl');
     }
     serverEpoch.next();
+    stopRealtimeRetry();
+    socketModeEnabled = true;
     realtimeSocket?.disconnect();
     realtimeSocket = null;
     emitStatus('DISCONNECTED');

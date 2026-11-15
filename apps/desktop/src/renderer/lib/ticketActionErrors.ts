@@ -22,7 +22,7 @@ export function puedeActuarEnTicket(ticket: TicketActionAccess, credentialId: st
     return { allowed: false, reason: `Este ticket ya lo tomó soporte${quien}; ya no se puede editar ni cancelar. Puedes escribir en el chat.` };
   }
   const estado = ticket.estado?.toUpperCase();
-  if (isClosedTicket(estado)) {
+  if (isClosedTicket(estado ?? "")) {
     return { allowed: false, reason: 'Este ticket ya está cerrado o cancelado; no se puede editar ni cancelar.' };
   }
   if (!credentialId || ticket.reportadoPor !== credentialId) {

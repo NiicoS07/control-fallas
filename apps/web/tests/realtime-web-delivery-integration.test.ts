@@ -9,6 +9,7 @@ import { NextRequest } from 'next/server';
 import { io, type Socket } from 'socket.io-client';
 import { prisma } from '../src/lib/prisma';
 import { issueAccessSession } from '../src/lib/auth/session';
+import { POST as createTicket } from '../src/app/api/tickets/route';
 import { POST as mintSocketToken } from '../src/app/api/realtime/socket-token/route';
 import { PATCH as repairItem } from '../src/app/api/tickets/items/[id]/route';
 import { POST as closeTicket } from '../src/app/api/tickets/[id]/close/route';
@@ -17,6 +18,7 @@ import { GET as laboratory } from '../src/app/api/laboratorios/[id]/route';
 import { GET as floors } from '../src/app/api/pisos/route';
 import { createSocketProvider } from '../src/lib/realtime/providers/socket';
 import { queryKeys } from '../src/lib/realtime/query-keys';
+import { desktopSocketOptions, subscribeDesktopLaboratory } from '../../desktop/src/main/realtimeTransport';
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 async function until(predicate: () => boolean | Promise<boolean>, label: string) {
@@ -118,6 +120,33 @@ test('cookie web → token → scopes → API/outbox/worker → lab y mapa sin f
       assert.equal(response.status, 200, 'la cookie web debe permitir emitir el token de socket');
       return (await response.json()).data.accessToken as string;
     }
+    // The actual Electron main transport has no browser Origin. A lab-only
+    // credential must hear changes to student equipment with no owner credential.
+    const credential = await prisma.credencialDocente.create({ data: {
+      tenantId: tenant.id, laboratorioId: lab.id, username: `desktop-${suffix}`, passwordHash: 'not-used',
+    } });
+    const desktopSession = await issueAccessSession({
+      kind: 'DESKTOP_CREDENTIAL', id: credential.id, tenantId: tenant.id,
+      tenantAccessEpoch: 0, role: 'DESKTOP_CREDENTIAL', authEpoch: credential.authEpoch,
+      username: credential.username,
+    });
+    const desktopEvents = new Set<string>();
+    const desktopCreatedTickets = new Set<string>();
+    const desktop = io(base, desktopSocketOptions(() => desktopSession.accessToken));
+    sockets.push(desktop);
+    desktop.on('domain.event', payload => {
+      const event = JSON.parse(Buffer.from(payload).toString('utf8'));
+      if (event.type === 'EquipmentChanged') desktopEvents.add(event.eventId);
+      if (event.type === 'TicketChanged' && event.changeKinds.includes('created')) {
+        desktopCreatedTickets.add(String(event.aggregate.id));
+      }
+    });
+    await new Promise<void>((resolve, reject) => {
+      desktop.once('connect', () => resolve());
+      desktop.once('connect_error', reject);
+    });
+    await subscribeDesktopLaboratory(desktop, lab.id);
+
     const states: (string | undefined)[] = [undefined, undefined];
     const connected = [false, false];
     const equipmentEvents = [new Set<string>(), new Set<string>()];
@@ -177,8 +206,25 @@ test('cookie web → token → scopes → API/outbox/worker → lab y mapa sin f
     }), { params: { id: String(equipment.id) } })).status, 200);
     await until(() => states.every(state => state === 'FALLA_REPORTADA'), 'cambio técnico directo');
     await until(() => ticketEvents.every(events => events.size === 3), 'eventos de inicio, reparación y cierre');
+    await until(() => desktopEvents.size === 4, 'Electron recibe todos los cambios de equipos del laboratorio');
     assert.deepEqual(errors, []);
     assert.deepEqual(equipmentEvents.map(events => events.size), [4, 4]);
+    const created = await createTicket(new NextRequest('http://web.example.test/api/tickets', {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${desktopSession.accessToken}`,
+        'content-type': 'application/json',
+        'Idempotency-Key': randomUUID(),
+      },
+      body: JSON.stringify({
+        tipo: 'SOLICITUD', titulo: 'Solicitud nueva', descripcionGeneral: 'Instalar software',
+        alcanceEspacioCompleto: true,
+      }),
+    }));
+    assert.equal(created.status, 201);
+    const newTicket = (await created.json()).data;
+    await until(() => desktopCreatedTickets.has(String(newTicket.id)), 'ticket recién creado llega a Electron');
+
     const events = await prisma.domainEvent.findMany({
       where: { tenantId: tenant.id, aggregateType: 'EQUIPMENT', aggregateId: String(equipment.id) },
       include: { deliveries: true },
