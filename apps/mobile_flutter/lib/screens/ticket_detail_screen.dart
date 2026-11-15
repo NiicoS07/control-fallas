@@ -221,14 +221,14 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
         mounted && (provider == null || provider.isSessionCurrent(session!));
     try {
       final json = await _apiService.getTicketById(id.toString());
-      if (!isCurrent()) return;
+      if (!mounted || !isCurrent()) return;
       await Navigator.of(context).push(
         MaterialPageRoute(
           builder: (_) => TicketDetailScreen(ticket: Ticket.fromJson(json)),
         ),
       );
     } catch (e) {
-      if (isCurrent()) {
+      if (mounted && isCurrent()) {
         await MessageHelper.showError(
           context,
           'No se pudo abrir la mantención',
@@ -436,7 +436,10 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
         // llamada con 403 cuando el ticket está asignado a OTRO soporte (el
         // caso de "Tickets del equipo", de solo lectura), y ahí seguimos con los
         // datos de la lista -- sin botones que ofrecer de todos modos.
-        if (ticket.esSolicitud) {
+        final needsEquipmentVersions = ticket.itemsEquipo.any(
+          (item) => item.equipo != null && item.equipo!.version == null,
+        );
+        if (ticket.esSolicitud || needsEquipmentVersions) {
           try {
             final detalle = await _apiService.getTicketById(ticket.id);
             ticketJson = detalle;
@@ -576,7 +579,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
 
       await _applyResponse(response, session);
     } on ApiException catch (e) {
-      if (!_isCurrentSession(session)) return;
+      if (!mounted || !_isCurrentSession(session)) return;
       // Qué significa cada error lo decide `interpretarFalloIniciarReparacion`
       // (probado aparte): el servidor compara el código contra el equipo del
       // item, así que un 400 es "ese código no es de este equipo" y nunca un
@@ -595,8 +598,9 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
             'No se puede iniciar la reparación',
             mensaje,
           );
-          if (_isCurrentSession(session))
+          if (mounted && _isCurrentSession(session)) {
             await _reloadTicket(showLoading: false);
+          }
         case FalloInesperado():
           MessageHelper.showErrorFromException(
             context,
@@ -608,7 +612,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
           );
       }
     } catch (e) {
-      if (!_isCurrentSession(session)) return;
+      if (!mounted || !_isCurrentSession(session)) return;
       MessageHelper.showErrorFromException(
         context,
         e,
@@ -657,7 +661,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
         );
       },
     );
-    if (!_isCurrentSession(session)) return;
+    if (!mounted || !_isCurrentSession(session)) return;
 
     final esDeOtroItem = reconocido is CodigoDeOtroItem;
     final mensaje = switch (reconocido) {
@@ -703,7 +707,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
     // Validar que existan notas técnicas
     final notas = _notesControllers[item.id]?.text.trim();
     if (notas == null || notas.isEmpty) {
-      if (_isCurrentSession(session)) {
+      if (mounted && _isCurrentSession(session)) {
         MessageHelper.showWarning(
           context,
           'Debes escribir una nota técnica antes de marcar como resuelto',
@@ -730,7 +734,7 @@ class _TicketDetailScreenState extends State<_TicketDetalleLegacy> {
 
       await _applyResponse(response, session);
     } catch (e) {
-      if (_isCurrentSession(session)) {
+      if (mounted && _isCurrentSession(session)) {
         MessageHelper.showErrorFromException(
           context,
           e,

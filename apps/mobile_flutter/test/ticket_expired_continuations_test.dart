@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mobile_flutter/models/ticket_model.dart';
 import 'package:mobile_flutter/providers/tickets_provider.dart';
 import 'package:mobile_flutter/screens/mantencion_detail_screen.dart';
 import 'package:mobile_flutter/screens/ticket_detail_screen.dart';
@@ -79,8 +78,9 @@ void main() {
           tipo: 'FALLA',
           maintenance: operation == 'participate',
         );
-        if (operation.startsWith('start'))
+        if (operation.startsWith('start')) {
           (json['itemsEquipo'] as List).single['estado'] = 'PENDIENTE';
+        }
         final api = Api(json);
         final provider = TicketsProvider(apiService: api);
         addTearDown(provider.dispose);

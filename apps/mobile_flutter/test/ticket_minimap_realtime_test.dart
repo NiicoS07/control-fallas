@@ -19,6 +19,7 @@ import 'fake_shared_preferences_async.dart';
 
 class _Api extends ApiService {
   String technical = 'FALLA_REPORTADA';
+  int detailCalls = 0;
   Map<String, dynamic> row() => {
     'id': 1, 'titulo': 'Sin señal', 'estado': 'EN_REVISION', 'tipo': 'FALLA',
     'asignadoA': 'support', 'laboratorioId': 1, 'version': 2,
@@ -33,6 +34,12 @@ class _Api extends ApiService {
   };
   @override
   Future<List<dynamic>> getAssignedTickets() async => [row()];
+  @override
+  Future<Map<String, dynamic>> getTicketById(String ticketId) async {
+    final detail = row();
+    (detail['itemsEquipo'] as List).single['equipo']['version'] = ++detailCalls;
+    return detail;
+  }
   @override
   Future<Map<String, dynamic>> getCurrentUser() async => {'id': 'support'};
 }

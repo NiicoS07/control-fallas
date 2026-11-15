@@ -147,28 +147,11 @@ class TicketsProvider with ChangeNotifier {
       if (requestEpoch != _cacheEpoch || requestSequence != _requestSequence) {
         return;
       }
-      // Older list deployments omit equipment versions. Obtain a point
-      // snapshot before merging; if it fails, known versions stay protected.
-      final snapshots = await Future.wait(
-        response.map((raw) async {
-          final json = Map<String, dynamic>.from(raw as Map);
-          final items = json['itemsEquipo'] as List? ?? const [];
-          final needsConfirmation = items.any(
-            (item) =>
-                item['equipo'] is Map && item['equipo']['version'] is! int,
-          );
-          if (!needsConfirmation) return json;
-          try {
-            return await _apiService.getTicketById(json['id'].toString());
-          } catch (_) {
-            return json;
-          }
-        }),
-      );
-      if (requestEpoch != _cacheEpoch || requestSequence != _requestSequence) {
-        return;
-      }
-      final newTickets = snapshots.map((json) {
+      // Lists never hydrate every ticket. Unknown equipment versions can
+      // populate an empty cache, but cannot replace confirmed states. The
+      // visible detail and affected mutations obtain point snapshots.
+      final newTickets = response.map((raw) {
+        final json = Map<String, dynamic>.from(raw as Map);
         final id = json['id'].toString();
         final previous = ticketById(id);
         return previous?.mergeServerJson(json) ?? Ticket.fromJson(json);

@@ -80,15 +80,15 @@ void main() {
           await list;
         } else {
           api.list.complete([legacyListRow()]);
-          // The legacy-server fallback may itself be waiting for this detail.
+          // Lists do not wait for or fan out into point detail requests.
           await Future<void>.delayed(Duration.zero);
           api.detail.complete(confirmed);
           await Future.wait([list, detail]);
         }
         expect(
           api.detailCalls,
-          2,
-          reason: 'la proyección antigua requiere confirmación puntual',
+          1,
+          reason: 'solo el detalle solicitado obtiene confirmación puntual',
         );
         expect(provider.equipmentById(5)!.version, 6);
         expect(provider.equipmentById(5)!.estadoTecnico, 'REPARADO');
