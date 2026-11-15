@@ -205,9 +205,10 @@ export default function MiniPlano({
             const unavailable = (modo === "uno" || modo === "varios")
               && slot.equipo?.estadoOperativo === "DADO_BAJA";
             const disabled = bloqueado || unavailable;
-            const cellState = modo === "ver"
-              ? estadoCeldaMiniPlano({ selected, activo: equipoActivoMiniPlano(slot.equipo) })
-              : estadoCeldaMiniPlano({ selected });
+            const cellState = estadoCeldaMiniPlano({
+              selected,
+              activo: equipoActivoMiniPlano(slot.equipo),
+            });
             const isPulsing = marked && !marcaEstatica;
             const title = `${label} · Fila ${y + 1}, posición ${x + 1}`;
             const iconSize = tamano === "mini" ? 14 : tamano === "grande" ? 24 : 20;
