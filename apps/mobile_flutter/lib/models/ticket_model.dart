@@ -80,6 +80,88 @@ class Ticket {
 
   bool get esSolicitud => tipo == 'SOLICITUD';
 
+  Ticket mergeServerJson(Map<String, dynamic> json) {
+    // Las relaciones se mezclan por agregado debajo; un patch de item puede
+    // traer solo su id y los campos confirmados.
+    final incoming = Ticket.fromJson({...json, 'itemsEquipo': null});
+    final currentVersion = version;
+    final incomingVersion = json['version'] as int?;
+    if (incomingVersion != null && incomingVersion < currentVersion) {
+      return json.containsKey('itemsEquipo')
+          ? mergeServerJson({'itemsEquipo': json['itemsEquipo']})
+          : this;
+    }
+    return Ticket(
+      id: json.containsKey('id') ? incoming.id : id,
+      titulo: json.containsKey('titulo') ? incoming.titulo : titulo,
+      descripcion: json.containsKey('descripcion')
+          ? incoming.descripcion
+          : descripcion,
+      estado: json.containsKey('estado') ? incoming.estado : estado,
+      prioridad: json.containsKey('prioridad') ? incoming.prioridad : prioridad,
+      fechaCreacion: json.containsKey('fechaReporte')
+          ? incoming.fechaCreacion
+          : fechaCreacion,
+      asignado: json.containsKey('asignadoA') ? incoming.asignado : asignado,
+      reportadoPorNombre: json.containsKey('reportadoPorNombre')
+          ? incoming.reportadoPorNombre
+          : reportadoPorNombre,
+      itemsEquipo: json.containsKey('itemsEquipo')
+          ? (json['itemsEquipo'] as List).map((raw) {
+              final patch = Map<String, dynamic>.from(raw as Map);
+              final old = itemsEquipo
+                  .where((i) => i.id == patch['id'])
+                  .firstOrNull;
+              return old?.mergeServerJson(patch) ??
+                  TicketEquipmentItem.fromJson(patch);
+            }).toList()
+          : itemsEquipo,
+      laboratorioId: json.containsKey('laboratorioId')
+          ? incoming.laboratorioId
+          : laboratorioId,
+      aulaId: json.containsKey('aulaId') ? incoming.aulaId : aulaId,
+      comentarios: json.containsKey('comentarios')
+          ? incoming.comentarios
+          : comentarios,
+      reaperturas: json.containsKey('reaperturas')
+          ? incoming.reaperturas
+          : reaperturas,
+      fechaCierre: json.containsKey('fechaCierre')
+          ? incoming.fechaCierre
+          : fechaCierre,
+      tipo: json.containsKey('tipo') ? incoming.tipo : tipo,
+      mantencionProgramada: json.containsKey('mantencionProgramada')
+          ? incoming.mantencionProgramada
+          : mantencionProgramada,
+      periodo: json.containsKey('periodo') ? incoming.periodo : periodo,
+      version: json.containsKey('version') ? incoming.version : version,
+      asignaciones: json.containsKey('asignaciones')
+          ? incoming.asignaciones
+          : asignaciones,
+      solicitudOrigenId: json.containsKey('solicitudOrigenId')
+          ? incoming.solicitudOrigenId
+          : solicitudOrigenId,
+      mantencionesDerivadas: json.containsKey('mantencionesDerivadas')
+          ? incoming.mantencionesDerivadas
+          : mantencionesDerivadas,
+      alcanceEspacioCompleto: json.containsKey('alcanceEspacioCompleto')
+          ? incoming.alcanceEspacioCompleto
+          : alcanceEspacioCompleto,
+      cerradoConExcepciones: json.containsKey('cerradoConExcepciones')
+          ? incoming.cerradoConExcepciones
+          : cerradoConExcepciones,
+      categoriaMantencionId: json.containsKey('categoriaMantencionId')
+          ? incoming.categoriaMantencionId
+          : categoriaMantencionId,
+      categoriaMantencion: json.containsKey('categoriaMantencion')
+          ? incoming.categoriaMantencion
+          : categoriaMantencion,
+      solicitudItemOrigen: json.containsKey('solicitudItemOrigen')
+          ? incoming.solicitudItemOrigen
+          : solicitudItemOrigen,
+    );
+  }
+
   factory Ticket.fromJson(Map<String, dynamic> json) {
     return Ticket(
       id: json['id'].toString(),
@@ -249,6 +331,54 @@ class TicketEquipmentItem {
     this.fallasDerivadas = const [],
   });
 
+  TicketEquipmentItem mergeServerJson(Map<String, dynamic> json) {
+    final incoming = TicketEquipmentItem.fromJson({
+      'id': id,
+      'equipoId': equipoId,
+      ...json,
+    });
+    final currentVersion = version;
+    final incomingVersion = json['version'] as int?;
+    if (incomingVersion != null && incomingVersion < currentVersion) {
+      return json['equipo'] is Map
+          ? mergeServerJson({'equipo': json['equipo']})
+          : this;
+    }
+    return TicketEquipmentItem(
+      id: json.containsKey('id') ? incoming.id : id,
+      version: json.containsKey('version') ? incoming.version : version,
+      resultadoPorNombre: json.containsKey('resultadoPorNombre')
+          ? incoming.resultadoPorNombre
+          : resultadoPorNombre,
+      equipoId: json.containsKey('equipoId') ? incoming.equipoId : equipoId,
+      tipoFallaId: json.containsKey('tipoFallaId')
+          ? incoming.tipoFallaId
+          : tipoFallaId,
+      descripcionFalla: json.containsKey('descripcionFalla')
+          ? incoming.descripcionFalla
+          : descripcionFalla,
+      estado: json.containsKey('estado') ? incoming.estado : estado,
+      notasTecnico: json.containsKey('notasTecnico')
+          ? incoming.notasTecnico
+          : notasTecnico,
+      fechaResolucion: json.containsKey('fechaResolucion')
+          ? incoming.fechaResolucion
+          : fechaResolucion,
+      equipo: json['equipo'] is Map
+          ? equipo?.mergeServerJson(
+                  Map<String, dynamic>.from(json['equipo']),
+                ) ??
+                incoming.equipo
+          : equipo,
+      tipoFalla: json.containsKey('tipoFalla') ? incoming.tipoFalla : tipoFalla,
+      resultado: json.containsKey('resultado') ? incoming.resultado : resultado,
+      detalle: json.containsKey('detalle') ? incoming.detalle : detalle,
+      fallasDerivadas: json.containsKey('fallasDerivadas')
+          ? incoming.fallasDerivadas
+          : fallasDerivadas,
+    );
+  }
+
   factory TicketEquipmentItem.fromJson(Map<String, dynamic> json) {
     return TicketEquipmentItem(
       id: json['id'],
@@ -282,6 +412,7 @@ class TicketEquipmentItem {
 }
 
 class EquipmentInfo {
+  final int version;
   final int id;
   final String? codigoQR;
   final String estado;
@@ -293,6 +424,7 @@ class EquipmentInfo {
   final String? numeroSerie;
 
   EquipmentInfo({
+    this.version = 1,
     required this.id,
     this.codigoQR,
     required this.estado,
@@ -304,8 +436,32 @@ class EquipmentInfo {
     this.numeroSerie,
   });
 
+  EquipmentInfo mergeServerJson(Map<String, dynamic> json) {
+    if ((json['version'] as int? ?? version) < version) return this;
+    final incoming = EquipmentInfo.fromJson({'id': id, ...json});
+    return EquipmentInfo(
+      version: json['version'] ?? version,
+      id: json.containsKey('id') ? incoming.id : id,
+      codigoQR: json.containsKey('codigoQR') ? incoming.codigoQR : codigoQR,
+      estado: json.containsKey('estado') ? incoming.estado : estado,
+      estadoTecnico: json.containsKey('estadoTecnico')
+          ? incoming.estadoTecnico
+          : estadoTecnico,
+      estadoOperativo: json.containsKey('estadoOperativo')
+          ? incoming.estadoOperativo
+          : estadoOperativo,
+      tipo: json.containsKey('tipo') ? incoming.tipo : tipo,
+      marca: json.containsKey('marca') ? incoming.marca : marca,
+      modelo: json.containsKey('modelo') ? incoming.modelo : modelo,
+      numeroSerie: json.containsKey('numeroSerie')
+          ? incoming.numeroSerie
+          : numeroSerie,
+    );
+  }
+
   factory EquipmentInfo.fromJson(Map<String, dynamic> json) {
     return EquipmentInfo(
+      version: json['version'] ?? 1,
       id: json['id'],
       codigoQR: json['codigoQR'],
       estado: json['estadoOperativo'] ?? json['estado'] ?? 'ACTIVO',

@@ -1,14 +1,17 @@
 import '../utils/estado_presentacion.dart';
+import 'ticket_model.dart' show EquipmentInfo;
 
 class Equipment {
+  final int version;
   final int id;
   final String tipo;
-  final String iconoTipo; // Icono del tipo de equipo (monitor-speaker, laptop, etc.)
+  final String
+  iconoTipo; // Icono del tipo de equipo (monitor-speaker, laptop, etc.)
   final String? marca;
   final String? modelo;
   final String? numeroSerie;
-  final String estadoOperativo;  // ACTIVO, INACTIVO, DADO_BAJA
-  final String estadoTecnico;     // OK, FALLA_REPORTADA, EN_REPARACION, REPARADO
+  final String estadoOperativo; // ACTIVO, INACTIVO, DADO_BAJA
+  final String estadoTecnico; // OK, FALLA_REPORTADA, EN_REPARACION, REPARADO
   final String? rol;
   final Location? ubicacion;
   final List<TicketHistory> historialTickets;
@@ -17,6 +20,7 @@ class Equipment {
   String get estado => estadoTecnico;
 
   Equipment({
+    this.version = 1,
     required this.id,
     required this.tipo,
     required this.iconoTipo,
@@ -29,6 +33,24 @@ class Equipment {
     this.ubicacion,
     required this.historialTickets,
   });
+
+  Equipment withConfirmedState(EquipmentInfo confirmed) {
+    if (confirmed.version < version) return this;
+    return Equipment(
+      id: id,
+      version: confirmed.version,
+      tipo: tipo,
+      iconoTipo: iconoTipo,
+      marca: marca,
+      modelo: modelo,
+      numeroSerie: numeroSerie,
+      estadoOperativo: confirmed.estadoOperativo,
+      estadoTecnico: confirmed.estadoTecnico,
+      rol: rol,
+      ubicacion: ubicacion,
+      historialTickets: historialTickets,
+    );
+  }
 
   factory Equipment.fromJson(Map<String, dynamic> json) {
     // Handle both new and old API responses
@@ -67,13 +89,14 @@ class Equipment {
     }
 
     return Equipment(
+      version: json['version'] ?? 1,
       id: json['id'],
       // El tipo puede venir como relación, como texto o no venir: el plano de
       // un espacio lo muestra tal cual, así que nunca puede quedar en null.
       tipo:
           (json['tipo'] is Map ? json['tipo']['nombre'] : json['tipo'])
-                  ?.toString() ??
-              'Equipo',
+              ?.toString() ??
+          'Equipo',
       iconoTipo: iconoTipo,
       marca: json['marca'] != null
           ? (json['marca'] is Map ? json['marca']['nombre'] : json['marca'])
@@ -88,17 +111,17 @@ class Equipment {
       ubicacion: json['ubicacion'] != null
           ? Location.fromJson(json['ubicacion'])
           : null,
-      historialTickets: (json['historialTickets'] as List?)
-          ?.map((ticket) => TicketHistory.fromJson(ticket))
-          .toList() ?? [],
+      historialTickets:
+          (json['historialTickets'] as List?)
+              ?.map((ticket) => TicketHistory.fromJson(ticket))
+              .toList() ??
+          [],
     );
   }
 
   String getEstadoOperativoDisplay() => humanizarEstado(estadoOperativo);
 
-
   String getEstadoTecnicoDisplay() => humanizarEstado(estadoTecnico);
-
 
   // Legacy method for backward compatibility
   String getEstadoDisplay() {
@@ -111,11 +134,7 @@ class Location {
   final LaboratorioInfo? laboratorio;
   final PisoInfo? piso;
 
-  Location({
-    this.aula,
-    this.laboratorio,
-    this.piso,
-  });
+  Location({this.aula, this.laboratorio, this.piso});
 
   factory Location.fromJson(Map<String, dynamic> json) {
     return Location(
@@ -141,10 +160,7 @@ class AulaInfo {
   AulaInfo({required this.id, required this.nombre});
 
   factory AulaInfo.fromJson(Map<String, dynamic> json) {
-    return AulaInfo(
-      id: json['id'],
-      nombre: json['nombre'],
-    );
+    return AulaInfo(id: json['id'], nombre: json['nombre']);
   }
 }
 
@@ -155,10 +171,7 @@ class LaboratorioInfo {
   LaboratorioInfo({required this.id, required this.nombre});
 
   factory LaboratorioInfo.fromJson(Map<String, dynamic> json) {
-    return LaboratorioInfo(
-      id: json['id'],
-      nombre: json['nombre'],
-    );
+    return LaboratorioInfo(id: json['id'], nombre: json['nombre']);
   }
 }
 
@@ -169,10 +182,7 @@ class PisoInfo {
   PisoInfo({required this.id, required this.numero});
 
   factory PisoInfo.fromJson(Map<String, dynamic> json) {
-    return PisoInfo(
-      id: json['id'],
-      numero: json['numero'],
-    );
+    return PisoInfo(id: json['id'], numero: json['numero']);
   }
 }
 
@@ -200,7 +210,9 @@ class TicketHistory {
       id: json['id'].toString(),
       titulo: json['titulo'],
       estado: json['estado'],
-      fechaCreacion: DateTime.parse(json['fechaReporte'] ?? json['fechaCreacion']),
+      fechaCreacion: DateTime.parse(
+        json['fechaReporte'] ?? json['fechaCreacion'],
+      ),
       descripcion: json['descripcion'],
       prioridad: json['prioridad'],
       reportadoPorNombre: json['reportadoPorNombre'],

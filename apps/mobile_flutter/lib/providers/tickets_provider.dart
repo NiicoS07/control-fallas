@@ -37,7 +37,8 @@ class TicketsProvider with ChangeNotifier {
   }
 
   // Constructor para iniciar polling si es necesario
-  TicketsProvider({ApiService? apiService}) : _apiService = apiService ?? ApiService() {
+  TicketsProvider({ApiService? apiService})
+    : _apiService = apiService ?? ApiService() {
     _setupNotificationListener();
     RealtimeService.instance.registerInvalidator('tickets', (
       queryKeys,
@@ -45,11 +46,16 @@ class TicketsProvider with ChangeNotifier {
     ) async {
       if (dirtyAll ||
           queryKeys.any(
-            (key) => key.contains(':tickets:') ||
+            (key) =>
+                key.contains(':tickets:') ||
                 key.contains(':ticket:') ||
                 key.contains(':equipment:'),
           )) {
-        await loadTickets(forceRefresh: true, silent: true, countRealtimeNew: true);
+        await loadTickets(
+          forceRefresh: true,
+          silent: true,
+          countRealtimeNew: true,
+        );
       }
     });
     RealtimeService.instance.registerCacheClearer('tickets', (isCurrent) async {
@@ -59,6 +65,8 @@ class TicketsProvider with ChangeNotifier {
 
   @override
   void dispose() {
+    _cacheEpoch++;
+    _requestSequence++;
     _notificationService.clearOnNewTicketCallback();
     RealtimeService.instance.unregisterInvalidator('tickets');
     RealtimeService.instance.unregisterCacheClearer('tickets');
@@ -121,7 +129,11 @@ class TicketsProvider with ChangeNotifier {
       if (requestEpoch != _cacheEpoch || requestSequence != _requestSequence) {
         return;
       }
-      final newTickets = response.map((json) => Ticket.fromJson(json)).toList();
+      final newTickets = response.map((json) {
+        final id = json['id'].toString();
+        final previous = ticketById(id);
+        return previous?.mergeServerJson(json) ?? Ticket.fromJson(json);
+      }).toList();
       if (countRealtimeNew) {
         final oldById = {for (final ticket in _tickets) ticket.id: ticket};
         _realtimeAddedTickets = newTickets.where((ticket) {
@@ -143,13 +155,16 @@ class TicketsProvider with ChangeNotifier {
         notifyListeners();
       }
     } catch (e) {
+      if (requestEpoch != _cacheEpoch || requestSequence != _requestSequence) {
+        return;
+      }
       _error = e.toString();
       // Si falla en modo silencioso, no notificamos error para no interrumpir UI
       if (!silent) {
         notifyListeners();
       }
     } finally {
-      if (!silent) {
+      if (!silent && requestSequence == _requestSequence) {
         _isLoading = false;
         notifyListeners();
       }
@@ -172,13 +187,43 @@ class TicketsProvider with ChangeNotifier {
       if (t2 == null) return false; // Ticket eliminado
 
       // Comparar campos críticos que afectan la UI
-      if (t1!.estado != t2.estado ||
+      if (t1!.titulo != t2.titulo ||
+          t1.descripcion != t2.descripcion ||
+          t1.prioridad != t2.prioridad ||
+          t1.estado != t2.estado ||
           t1.version != t2.version ||
           t1.asignado?.id != t2.asignado?.id ||
           t1.mantencionProgramada != t2.mantencionProgramada ||
           t1.tipo != t2.tipo ||
           t1.fechaCreacion != t2.fechaCreacion ||
           t1.fechaCierre != t2.fechaCierre ||
+          t1.asignado?.fullName != t2.asignado?.fullName ||
+          t1.cerradoConExcepciones != t2.cerradoConExcepciones ||
+          t1.categoriaMantencionId != t2.categoriaMantencionId ||
+          !listEquals(
+            t1.asignaciones.map((a) => (a.usuarioId, a.nombre)).toList(),
+            t2.asignaciones.map((a) => (a.usuarioId, a.nombre)).toList(),
+          ) ||
+          !listEquals(
+            t1.comentarios
+                .map((c) => (c.id, c.mensaje, c.autorNombre))
+                .toList(),
+            t2.comentarios
+                .map((c) => (c.id, c.mensaje, c.autorNombre))
+                .toList(),
+          ) ||
+          !listEquals(
+            t1.reaperturas.map((r) => r.id).toList(),
+            t2.reaperturas.map((r) => r.id).toList(),
+          ) ||
+          !listEquals(
+            t1.mantencionesDerivadas
+                .map((m) => (m.id, m.estado, m.periodo))
+                .toList(),
+            t2.mantencionesDerivadas
+                .map((m) => (m.id, m.estado, m.periodo))
+                .toList(),
+          ) ||
           !_sameItems(t1.itemsEquipo, t2.itemsEquipo)) {
         return false;
       }
@@ -187,7 +232,10 @@ class TicketsProvider with ChangeNotifier {
     return true;
   }
 
-  bool _sameItems(List<TicketEquipmentItem> previous, List<TicketEquipmentItem> next) {
+  bool _sameItems(
+    List<TicketEquipmentItem> previous,
+    List<TicketEquipmentItem> next,
+  ) {
     if (previous.length != next.length) return false;
     final byId = {for (final item in previous) item.id: item};
     return next.every((item) {
@@ -198,6 +246,15 @@ class TicketsProvider with ChangeNotifier {
           old.resultado == item.resultado &&
           old.detalle == item.detalle &&
           old.notasTecnico == item.notasTecnico &&
+          old.descripcionFalla == item.descripcionFalla &&
+          old.equipo?.codigoQR == item.equipo?.codigoQR &&
+          old.equipo?.tipo == item.equipo?.tipo &&
+          old.tipoFalla?.nombre == item.tipoFalla?.nombre &&
+          listEquals(
+            old.fallasDerivadas.map((f) => (f.id, f.estado)).toList(),
+            item.fallasDerivadas.map((f) => (f.id, f.estado)).toList(),
+          ) &&
+          old.equipo?.version == item.equipo?.version &&
           old.equipo?.estadoTecnico == item.equipo?.estadoTecnico &&
           old.equipo?.estadoOperativo == item.equipo?.estadoOperativo;
     });
@@ -208,27 +265,123 @@ class TicketsProvider with ChangeNotifier {
     return loadTickets(forceRefresh: true);
   }
 
-  /// Asignar un ticket
-  Future<void> asignarTicket(String ticketId) async {
-    await _apiService.asignarTicket(ticketId);
-    // Invalidar cache y recargar inmediatamente
-    await refreshTickets();
+  /// Aplicar datos confirmados sin depender de eventos realtime.
+  /// Invalida lecturas que empezaron antes de la mutación. Las versiones de
+  /// ticket, item y equipo se comprueban por separado al mezclar respuestas.
+  Ticket applyTicketJson(
+    Map<String, dynamic> json, {
+    Ticket? fallback,
+    bool invalidatePendingReads = true,
+  }) {
+    final id = json['id'].toString();
+    final previous = ticketById(id) ?? fallback;
+    final ticket = previous?.mergeServerJson(json) ?? Ticket.fromJson(json);
+    if (invalidatePendingReads) _requestSequence++;
+    final wasLoading = invalidatePendingReads && _isLoading;
+    if (invalidatePendingReads) _isLoading = false;
+    final index = _tickets.indexWhere((t) => t.id == id);
+    if (index != -1 && _areTicketListsEqual([_tickets[index]], [ticket])) {
+      if (wasLoading) notifyListeners();
+      return _tickets[index];
+    }
+    if (index == -1) {
+      _tickets = [..._tickets, ticket];
+    } else {
+      _tickets = [..._tickets]..[index] = ticket;
+    }
+    _error = null;
+    _lastFetch = null;
+    notifyListeners();
+    return ticket;
   }
 
-  /// Actualizar un ticket localmente (optimista)
-  void updateTicketLocally(Ticket updatedTicket) {
-    final index = _tickets.indexWhere((t) => t.id == updatedTicket.id);
-    if (index != -1) {
-      _tickets[index] = updatedTicket;
-      notifyListeners();
+  /// El servidor anterior puede devolver un ticket escalar o solo un item.
+  /// En ese caso obtenemos su detalle puntual, sin inventar estados/versiones.
+  Future<Ticket> applyMutationResponse(
+    Ticket previous,
+    Map<String, dynamic> response, {
+    ApiService? apiService,
+  }) async {
+    final epoch = _cacheEpoch;
+    final raw = response['ticket'];
+    final item = response['item'];
+    final patch = raw is Map
+        ? Map<String, dynamic>.from(raw)
+        : <String, dynamic>{'id': previous.id};
+    if (item is Map && (raw is! Map || raw['itemsEquipo'] is! List)) {
+      final current = ticketById(previous.id) ?? previous;
+      patch['itemsEquipo'] = [
+        for (final cached in current.itemsEquipo)
+          cached.id == item['id']
+              ? Map<String, dynamic>.from(item)
+              : {'id': cached.id, 'equipoId': cached.equipoId},
+        if (!current.itemsEquipo.any((cached) => cached.id == item['id']))
+          Map<String, dynamic>.from(item),
+      ];
+    }
+    if (raw is Map || item is Map) {
+      applyTicketJson(patch, fallback: previous);
+    }
+    final linkedFailure = response['falla'];
+    if (linkedFailure is Map) {
+      applyTicketJson(Map<String, dynamic>.from(linkedFailure));
+    }
+    final hasItems =
+        raw is Map &&
+        raw['itemsEquipo'] is List &&
+        (raw['itemsEquipo'] as List).every(
+          (item) =>
+              item['equipo'] is Map &&
+              item['equipo']['estadoTecnico'] != null &&
+              item['equipo']['version'] != null,
+        );
+    if (!hasItems) {
+      final json = await (apiService ?? _apiService).getTicketById(previous.id);
+      if (epoch != _cacheEpoch) return previous;
+      return applyTicketJson(json, fallback: previous);
+    }
+    return ticketById(previous.id)!;
+  }
+
+  Future<void> asignarTicket(String ticketId) async {
+    final epoch = _cacheEpoch;
+    final response = await _apiService.asignarTicket(ticketId);
+    if (epoch != _cacheEpoch) return;
+    final raw = response['ticket'];
+    final previous =
+        ticketById(ticketId) ??
+        (raw is Map ? Ticket.fromJson(Map<String, dynamic>.from(raw)) : null);
+    if (previous != null) {
+      await applyMutationResponse(previous, response);
+    } else {
+      await loadTickets(forceRefresh: true, silent: true);
     }
   }
+
+  EquipmentInfo? equipmentById(int id) {
+    EquipmentInfo? latest;
+    for (final ticket in _tickets) {
+      for (final item in ticket.itemsEquipo) {
+        final equipment = item.equipo;
+        if (equipment?.id == id &&
+            (latest == null || equipment!.version > latest.version)) {
+          latest = equipment;
+        }
+      }
+    }
+    return latest;
+  }
+
+  Ticket? ticketById(String id) =>
+      _tickets.where((ticket) => ticket.id == id).firstOrNull;
 
   /// Limpiar cache de la sesión.
   void clearCache() {
     _cacheEpoch++;
     _requestSequence++;
     _tickets = [];
+    _isLoading = false;
+    _realtimeAddedTickets = const [];
     _lastFetch = null;
     _error = null;
     notifyListeners();
