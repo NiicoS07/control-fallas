@@ -23,8 +23,8 @@
     "electron-store": "^8.1.0",
     "lucide-react": "^0.263.1",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
-    ,"socket.io-client": "^4.8.3"
+    "react-dom": "^18.3.1",
+    "socket.io-client": "^4.8.3"
   },
   "devDependencies": {
     "@types/react": "^18.3.1",
@@ -72,6 +72,22 @@
     "linux": {
       "target": "AppImage",
       "icon": "public/icon.png"
+    },
+    "extraResources": [
+      {
+        "from": "public/icon.ico",
+        "to": "icon.ico"
+      }
+    ],
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Control de Fallas",
+      "installerIcon": "public/icon.ico",
+      "uninstallerIcon": "public/icon.ico",
+      "installerHeaderIcon": "public/icon.ico"
     }
   }
 }
