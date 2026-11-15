@@ -196,7 +196,11 @@ class TicketsProvider with ChangeNotifier {
         notifyListeners();
       }
     } finally {
-      if (!silent && requestSequence == _requestSequence) {
+      // The latest request owns any visible loading already in progress,
+      // including when a silent realtime refresh supersedes a visible one.
+      if (requestEpoch == _cacheEpoch &&
+          requestSequence == _requestSequence &&
+          _isLoading) {
         _isLoading = false;
         notifyListeners();
       }
