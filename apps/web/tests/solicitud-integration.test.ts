@@ -761,3 +761,92 @@ test('solicitud.cancel: cancelarla no normaliza equipos que estan ocupados por o
     await limpiar(e);
   }
 });
+
+function assertScalarContract(actual: Record<string, unknown>, record: object) {
+  const expected = JSON.parse(JSON.stringify(record)) as Record<string, unknown>;
+  for (const [key, value] of Object.entries(expected)) {
+    assert.deepEqual(actual[key], value, `legacy field changed: ${key}`);
+  }
+}
+
+function assertMutationSnapshot(data: any, ticketId: number, technical: string) {
+  assert.equal(data.ticket.id, ticketId);
+  assert.equal(typeof data.ticket.version, 'number');
+  assert.equal(data.ticket.itemsEquipo.length, 1);
+  const item = data.ticket.itemsEquipo[0];
+  assert.equal(typeof item.version, 'number');
+  assert.equal(typeof item.equipo.version, 'number');
+  assert.equal(item.equipo.estadoTecnico, technical);
+  assert.ok(Array.isArray(item.fallasDerivadas));
+}
+
+test('contrato aditivo de reparación, cierre y reapertura conserva campos previos y agrega agregados confirmados', async () => {
+  const e = await crearEscenario('contrato-mutacion');
+  try {
+    const created = await createTicket(pedir('/api/tickets', 'POST', e.credentialToken, {
+      tipo: 'FALLA',
+      equipos: [{ equipoId: e.equipoA.id, tipoFallaId: e.tipoFalla.id, descripcion: 'Sin señal' }],
+    }));
+    assert.equal(created.status, 201);
+    const { data } = await created.json();
+    const ticketId = data.id as number;
+    await prisma.ticket.update({
+      where: { id: ticketId },
+      data: { asignadoA: e.support.id, asignadoANombre: 'Soporte Solic' },
+    });
+    const item = await prisma.ticketEquipoItem.findFirstOrThrow({ where: { ticketId } });
+    for (const [action, technical] of [
+      ['start_repair', 'EN_REPARACION'], ['mark_resolved', 'REPARADO'],
+    ]) {
+      const response = await updateItem(pedir(`/api/tickets/items/${item.id}`, 'PATCH', e.supportToken, {
+        action, qrCode: e.equipoA.codigoQR, notasTecnico: 'Conector reparado',
+      }), { params: { id: String(item.id) } });
+      assert.equal(response.status, 200);
+      const payload = (await response.json()).data;
+      assertScalarContract(payload.item, await prisma.ticketEquipoItem.findUniqueOrThrow({ where: { id: item.id } }));
+      assertMutationSnapshot(payload, ticketId, technical);
+      assert.equal(payload.equipo.id, e.equipoA.id);
+      assert.equal(payload.equipo.estadoTecnico, technical);
+    }
+    const close = await closeTicket(pedir(`/api/tickets/${ticketId}/close`, 'POST', e.supportToken, {}), {
+      params: { id: String(ticketId) },
+    });
+    assert.equal(close.status, 200);
+    const closed = (await close.json()).data;
+    assert.ok(Object.hasOwn(closed, 'registroMantencionId'));
+    assertScalarContract(closed.ticket, await prisma.ticket.findUniqueOrThrow({ where: { id: ticketId } }));
+    assertMutationSnapshot(closed, ticketId, 'OK');
+    const reopen = await reopenTicket(pedir(`/api/tickets/${ticketId}/reabrir`, 'POST', e.supportToken, {
+      equiposSeleccionados: [item.id], motivo: 'La señal vuelve a fallar',
+    }), { params: { id: String(ticketId) } });
+    assert.equal(reopen.status, 200);
+    const reopened = (await reopen.json()).data;
+    assertScalarContract(reopened.reopening, await prisma.ticketReapertura.findUniqueOrThrow({
+      where: { id: reopened.reopening.id },
+    }));
+    assertScalarContract(reopened.ticket, await prisma.ticket.findUniqueOrThrow({ where: { id: ticketId } }));
+    assertMutationSnapshot(reopened, ticketId, 'FALLA_REPORTADA');
+  } finally {
+    await limpiar(e);
+  }
+});
+
+test('contrato aditivo de falla enlazada conserva falla/solicitud y devuelve ticket con equipo actualizado', async () => {
+  const e = await crearEscenario('contrato-enlace');
+  try {
+    const { ticketId, items } = await crearSolicitud(e, { equipos: [{ equipoId: e.equipoA.id }] });
+    assert.equal((await marcar(e, items[0].id, { resultado: 'CON_FALLA', detalle: 'Sin señal' })).status, 200);
+    const response = await linkFailure(pedir(`/api/tickets/items/${items[0].id}/falla`, 'POST', e.supportToken, {
+      descripcion: 'Sin señal al iniciar',
+    }), { params: { id: String(items[0].id) } });
+    assert.equal(response.status, 201);
+    const data = (await response.json()).data;
+    assertScalarContract(data.solicitud, await prisma.ticket.findUniqueOrThrow({ where: { id: ticketId } }));
+    assertScalarContract(data.falla, await prisma.ticket.findUniqueOrThrow({ where: { id: data.falla.id } }));
+    assert.equal(data.falla.itemsEquipo.length, 1);
+    assertMutationSnapshot(data, ticketId, 'FALLA_REPORTADA');
+    assert.equal(data.ticket.itemsEquipo[0].fallasDerivadas[0].id, data.falla.id);
+  } finally {
+    await limpiar(e);
+  }
+});

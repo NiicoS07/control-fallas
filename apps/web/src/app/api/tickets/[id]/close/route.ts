@@ -1,3 +1,4 @@
+import { ticketMutationSnapshot } from '@/lib/api/ticket-mutation-snapshot';
 import { esTicketCerrado } from "@/lib/tickets/estados";
 import { NextRequest } from 'next/server';
 import { PrincipalKind } from '@prisma/client';
@@ -166,7 +167,10 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         });
         await emitDomainEvents(tx, tenantId, context, actorFromPrincipal(principal), events);
 
-        return successOutcome({ ticket: updated, registroMantencionId: registroMantencion?.id ?? null }, context.meta);
+        return successOutcome({
+          ticket: await ticketMutationSnapshot(tx, tenantId, ticketId),
+          registroMantencionId: registroMantencion?.id ?? null,
+        }, context.meta);
       } });
   } catch (error) { return jsonError(toApiError(error)); }
 }

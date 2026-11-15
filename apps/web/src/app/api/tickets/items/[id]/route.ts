@@ -1,3 +1,4 @@
+import { ticketMutationSnapshot } from '@/lib/api/ticket-mutation-snapshot';
 import { NextRequest } from 'next/server';
 import { PrincipalKind } from '@prisma/client';
 import { withIdempotency } from '@/lib/api/idempotency';
@@ -97,7 +98,12 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
           });
 
           await emitDomainEvents(tx, tenantId, context, actor, events);
-          return successOutcome({ item: updated }, context.meta);
+          const ticketSnapshot = await ticketMutationSnapshot(tx, tenantId, item.ticketId);
+          return successOutcome({
+            item: updated,
+            ticket: ticketSnapshot,
+            equipo: ticketSnapshot.itemsEquipo.find((entry) => entry.id === itemId)?.equipo,
+          }, context.meta);
         }
 
         if (item.estado !== 'EN_REVISION' || item.ticket.estado !== 'EN_REVISION') {
@@ -158,7 +164,12 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
         });
 
         await emitDomainEvents(tx, tenantId, context, actor, events);
-        return successOutcome({ item: updated }, context.meta);
+        const ticketSnapshot = await ticketMutationSnapshot(tx, tenantId, item.ticketId);
+        return successOutcome({
+          item: updated,
+          ticket: ticketSnapshot,
+          equipo: ticketSnapshot.itemsEquipo.find((entry) => entry.id === itemId)?.equipo,
+        }, context.meta);
       } });
   } catch (error) { return jsonError(toApiError(error)); }
 }

@@ -1,3 +1,4 @@
+import { ticketMutationSnapshot } from '@/lib/api/ticket-mutation-snapshot';
 import { ESTADOS_TICKET_TERMINALES, esTicketCerrado } from "@/lib/tickets/estados";
 import { assertSolicitudNoConvertida } from '@/lib/api/solicitud-conversion';
 import { atomico } from '@/lib/api/mantencion-programada';
@@ -211,7 +212,11 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         ];
         await emitDomainEvents(tx, tenantId, context, actorFromPrincipal(principal), events);
 
-        return successOutcome({ falla, solicitud }, context.meta, 201);
+        return successOutcome({
+          falla,
+          solicitud,
+          ticket: await ticketMutationSnapshot(tx, tenantId, solicitud.id),
+        }, context.meta, 201);
       }) });
   } catch (error) { return jsonError(toApiError(error)); }
 }

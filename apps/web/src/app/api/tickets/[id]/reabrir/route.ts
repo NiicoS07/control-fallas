@@ -1,3 +1,4 @@
+import { ticketMutationSnapshot } from '@/lib/api/ticket-mutation-snapshot';
 import { NextRequest } from 'next/server';
 import { withIdempotency } from '@/lib/api/idempotency';
 import { ApiError, jsonError, successOutcome, toApiError } from '@/lib/api/rest';
@@ -110,7 +111,10 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
           })),
         ]);
 
-        return successOutcome({ ticket: updated, reopening }, context.meta);
+        return successOutcome({
+          ticket: await ticketMutationSnapshot(tx, tenantId, ticketId),
+          reopening,
+        }, context.meta);
       } });
   } catch (error) { return jsonError(toApiError(error)); }
 }
