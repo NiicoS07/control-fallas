@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { PrincipalKind, RevocationReason, RolUsuario } from '@prisma/client';
+import { DeliveryStatus, Prisma, PrincipalKind, RevocationReason, RolUsuario } from '@prisma/client';
 import { withIdempotency } from '@/lib/api/idempotency';
 import { ApiError, emptyOutcome, jsonError, jsonSuccess, successOutcome, toApiError } from '@/lib/api/rest';
 import {
@@ -183,6 +183,7 @@ export async function DELETE(request: NextRequest, { params }: { params: { id: s
         if (await tx.mantencionAsignacion.count({ where: { tenantId: current.tenantId!, usuarioId: current.id } })) {
           throw new ApiError(409, 'CONFLICT', 'El usuario participa o participó en mantenciones programadas. Desactiva su cuenta para conservar el historial.');
         }
+        await retirarDispositivosPush(tx, current.tenantId!, current.id);
         const cas = await tx.usuario.deleteMany({ where: { tenantId: current.tenantId!, id: current.id, version: current.version } });
         if (cas.count !== 1) throw new ApiError(409, 'CONFLICT', 'El usuario fue modificado por otra operacion, reintente');
         const epoch = current.authEpoch + 1;
@@ -194,10 +195,6 @@ export async function DELETE(request: NextRequest, { params }: { params: { id: s
             authEpoch: epoch,
             reason: RevocationReason.DELETED,
           },
-        });
-        await tx.pushDevice.updateMany({
-          where: { tenantId: current.tenantId!, expectedUserId: current.id, state: 'ACTIVE' },
-          data: { state: 'REVOKED', revokedAt: new Date() },
         });
         await emitDomainEvents(tx, current.tenantId!, context, actorFromPrincipal(principal), [{
           aggregateType: AggregateType.USER, aggregateId: current.id, aggregateVersion: current.version + 1,
@@ -216,4 +213,23 @@ export async function DELETE(request: NextRequest, { params }: { params: { id: s
   } catch (error) {
     return jsonError(toApiError(error));
   }
+}
+
+/**
+ * Los dispositivos push apuntan al usuario con una FK sin cascada, y las
+ * entregas FCM apuntan a su dispositivo: mientras existan, el usuario no se
+ * puede borrar. Se dan por fallidas las entregas pendientes, se desligan todas
+ * (para conservar su historial) y se eliminan los dispositivos, cuyo token ya
+ * no sirve para nadie.
+ */
+async function retirarDispositivosPush(tx: Prisma.TransactionClient, tenantId: string, userId: string) {
+  const dispositivos = await tx.pushDevice.findMany({ where: { tenantId, expectedUserId: userId }, select: { id: true } });
+  if (dispositivos.length === 0) return;
+  const ids = dispositivos.map((dispositivo) => dispositivo.id);
+  await tx.eventDelivery.updateMany({
+    where: { pushDeviceId: { in: ids }, status: DeliveryStatus.PENDING },
+    data: { status: DeliveryStatus.FAILED, expiresAt: new Date(), lastError: 'PUSH_DEVICE_REVOKED' },
+  });
+  await tx.eventDelivery.updateMany({ where: { pushDeviceId: { in: ids } }, data: { pushDeviceId: null } });
+  await tx.pushDevice.deleteMany({ where: { tenantId, id: { in: ids } } });
 }
