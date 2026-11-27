@@ -2,6 +2,7 @@
 import { apiFetch } from "@/lib/api/client";
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Plus, Edit2, Trash2, RefreshCcw, AlertTriangle, CheckCircle, XCircle } from "lucide-react";
 import { SkeletonCard } from "@/components/ui/Skeleton";
 import {
@@ -52,8 +53,8 @@ function Modal({
   if (!open) return null;
   const color =
     variant === "danger" ? "bg-red-600 hover:bg-red-700" : variant === "success" ? "bg-green-600 hover:bg-green-700" : "bg-gray-800 hover:bg-gray-900";
-  return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 backdrop-blur-sm p-4">
+  return createPortal(
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
       <div className="w-full max-w-md rounded-xl bg-white shadow-lg">
         <div className="border-b px-5 py-4">
           <h3 className="text-lg font-semibold">{title}</h3>
@@ -76,7 +77,8 @@ function Modal({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
@@ -392,8 +394,8 @@ export default function TiposFallaPage() {
       </section>
 
       {/* Modal de crear/editar */}
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 backdrop-blur-sm p-4">
+      {modalOpen && createPortal(
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
           <div className="w-full max-w-lg rounded-xl bg-white shadow-lg">
             <div className="border-b px-5 py-4">
               <h3 className="text-lg font-semibold">
@@ -467,7 +469,8 @@ export default function TiposFallaPage() {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
