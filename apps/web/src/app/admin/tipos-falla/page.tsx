@@ -53,7 +53,7 @@ function Modal({
   const color =
     variant === "danger" ? "bg-red-600 hover:bg-red-700" : variant === "success" ? "bg-green-600 hover:bg-green-700" : "bg-gray-800 hover:bg-gray-900";
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 backdrop-blur-sm p-4">
       <div className="w-full max-w-md rounded-xl bg-white shadow-lg">
         <div className="border-b px-5 py-4">
           <h3 className="text-lg font-semibold">{title}</h3>
@@ -393,7 +393,7 @@ export default function TiposFallaPage() {
 
       {/* Modal de crear/editar */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 backdrop-blur-sm p-4">
           <div className="w-full max-w-lg rounded-xl bg-white shadow-lg">
             <div className="border-b px-5 py-4">
               <h3 className="text-lg font-semibold">
