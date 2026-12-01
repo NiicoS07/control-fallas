@@ -144,7 +144,7 @@ npm run seed
 
 El seed recibe la configuración exportada por el proceso; no carga un archivo de entorno de forma implícita. Exige `ADMIN_PASSWORD` antes de conectarse y valida la política de contraseñas del sistema. No imprime la clave ni cambia la credencial de un administrador existente. Escribe datos y crea el administrador inicial: define sus valores antes de ejecutarlo.
 
-La reconciliación de demostración exige `NODE_ENV=development`, `CF_ENVIRONMENT_NAME=development`, `ALLOW_DEMO_RECONCILIATION=1` y una `DEMO_PASSWORD` válida. Solo acepta PostgreSQL en loopback con una base `cf_demo_*`, sin parámetros adicionales y fuera del puerto 5433. Puede restablecer las claves de cuentas ADMIN/SOPORTE de demostración; no crea ni modifica superadministradores. No la utilices para preparar un entorno real.
+La reconciliación de demostración exige `NODE_ENV=development`, `CF_ENVIRONMENT_NAME=development`, `ALLOW_DEMO_RECONCILIATION=1` y una `DEMO_PASSWORD` válida. Solo acepta PostgreSQL en loopback con una base `cf_demo_*`, sin parámetros adicionales y fuera del puerto 5433. Puede restablecer las claves de cuentas ADMIN/SOPORTE de demostración; no crea ni modifica superadministradores. No la utilices para preparar un entorno real. Las bases descartables de demostración creadas con los correos de versiones anteriores deben recrearse antes de ejecutar esta versión: no se migran ni se reasignan cuentas existentes por RUT de forma automática.
 
 ### Web y tiempo real
 
@@ -225,6 +225,10 @@ Las herramientas de aceptación y carga están en [`acceptance/`](acceptance/). 
 - [Mantenciones programadas](docs/mantenciones-programadas.md).
 - [Plantillas de QR](docs/qr-plantillas.md) y [correos HTML](docs/correos-html.md).
 - [Estadísticas por tipo de trabajo](docs/estadisticas-switch.md).
+
+## Contacto de seguridad del despliegue
+
+El contacto de `/.well-known/security.txt` se configura fuera de Git. Si deseas publicarlo, crea `nginx/www/.well-known/security.txt` con tu URI de contacto y una fecha `Expires` vigente. Ese archivo está ignorado por Git; Nginx lo sirve directamente desde el volumen público existente, sin requerir autenticación ni reconstruir la web. Si no existe, el endpoint responde 404. No se publica una dirección personal predeterminada.
 
 ## Alcance y uso del código
 

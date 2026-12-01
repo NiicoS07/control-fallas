@@ -17,12 +17,12 @@ import { solidColorPng1x1 } from '../packages/realtime-server/src/branding-seed-
 
 const INSTITUTIONS = [
   {
-    id: DEFAULT_TENANT_ID, slug: 'inacap', nombre: 'INACAP', adminEmail: 'admin@inacapmail.cl', adminRut: '11111111-1',
-    supportEmail: 'soporte01@inacapmail.cl', supportRut: '11111111-2',
+    id: DEFAULT_TENANT_ID, slug: 'inacap', nombre: 'INACAP', adminEmail: 'admin@inacap.example.test', adminRut: '11111111-1',
+    supportEmail: 'soporte01@inacap.example.test', supportRut: '11111111-2',
   },
   {
-    id: null, slug: 'duoc', nombre: 'DUOC UC', adminEmail: 'admin@duocmail.cl', adminRut: '22222222-2',
-    supportEmail: 'soporte01@duocmail.cl', supportRut: '22222222-3',
+    id: null, slug: 'duoc', nombre: 'DUOC UC', adminEmail: 'admin@duoc.example.test', adminRut: '22222222-2',
+    supportEmail: 'soporte01@duoc.example.test', supportRut: '22222222-3',
   },
 ] as const;
 

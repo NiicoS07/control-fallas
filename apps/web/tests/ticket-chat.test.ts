@@ -22,7 +22,7 @@ function comentario(overrides: Partial<Comentario> = {}): Comentario {
     id: overrides.id ?? 1,
     mensaje: overrides.mensaje ?? 'hola',
     autorId: overrides.autorId ?? 'usuario-soporte',
-    autorNombre: overrides.autorNombre ?? 'soporte@inacapmail.cl',
+    autorNombre: overrides.autorNombre ?? 'soporte@inacap.example.test',
     autorTipo: overrides.autorTipo ?? 'SOPORTE_TECNICO',
     createdAt: overrides.createdAt ?? '2026-10-10T12:00:00.000Z',
     pendiente: overrides.pendiente,
@@ -126,8 +126,8 @@ test('idMaximo ignora los ids temporales', () => {
 
 test('reconoce los avisos de sistema que escriben las rutas de tickets', () => {
   const sistema = [
-    'soporte01@inacapmail.cl tomo este ticket.',
-    'soporte01@inacapmail.cl libero este ticket.',
+    'soporte01@inacap.example.test tomo este ticket.',
+    'soporte01@inacap.example.test libero este ticket.',
     '[Cancelacion] Ya no corresponde',
     '[Edicion] Ticket actualizado',
     '[Reapertura] El problema persiste',

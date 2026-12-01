@@ -220,3 +220,6 @@ acceptance/*.xml
 # Prueba de carga RNF09/RNF10/RNF14: binario local de k6 y salidas de cada corrida
 acceptance/load/.bin/
 acceptance/load/.out/
+
+# Contacto de seguridad del despliegue: puede contener una dirección personal.
+/nginx/www/.well-known/security.txt

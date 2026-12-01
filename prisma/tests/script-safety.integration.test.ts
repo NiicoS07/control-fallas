@@ -137,7 +137,7 @@ test('seed y reconciliación protegidos en PostgreSQL efímero', { timeout: 180_
 
     await t.test('una colisión con SUPERADMIN se rechaza antes de crear DUOC', async () => {
       const user = await db.usuario.create({ data: {
-        tenantId: null, email: 'admin@inacapmail.cl', rol: RolUsuario.SUPERADMIN,
+        tenantId: null, email: 'admin@inacap.example.test', rol: RolUsuario.SUPERADMIN,
         nombre: 'Platform', rut: `collision-${suffix}`, telefono: '900000000',
       } });
       const before = await snapshot();
@@ -167,7 +167,7 @@ test('seed y reconciliación protegidos en PostgreSQL efímero', { timeout: 180_
       assert.deepEqual(await db.usuario.findUniqueOrThrow({ where: { id: platform.id }, include: { authCredential: true, sessions: true } }), platform);
       assert.deepEqual(await db.usuario.findUniqueOrThrow({ where: { id: other.id }, include: { authCredential: true } }), other);
       assert.equal(await db.usuario.count({ where: { rol: RolUsuario.SUPERADMIN } }), 1);
-      for (const email of ['admin@inacapmail.cl', 'soporte01@inacapmail.cl', 'admin@duocmail.cl', 'soporte01@duocmail.cl']) {
+      for (const email of ['admin@inacap.example.test', 'soporte01@inacap.example.test', 'admin@duoc.example.test', 'soporte01@duoc.example.test']) {
         const user = await db.usuario.findUniqueOrThrow({ where: { email }, include: { authCredential: true } });
         assert.equal(user.accountState, UserAccountState.ACTIVE);
         assert.ok(user.tenantId);
