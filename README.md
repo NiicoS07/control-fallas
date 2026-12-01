@@ -43,29 +43,7 @@ Las tres aplicaciones están implementadas. El escritorio se distribuye mediante
 
 El repositorio organiza los clientes, la API y los servicios de tiempo real como un monorepo. La API REST concentra las reglas de negocio y utiliza PostgreSQL como fuente de verdad.
 
-```mermaid
-flowchart TB
-    W[Web · Next.js y React]
-    D[Escritorio · Electron y React]
-    M[Móvil · Flutter]
-    N[Nginx · entrada HTTP y WebSocket]
-    A[API REST · Next.js]
-    P[(PostgreSQL)]
-    O[Outbox y entregas persistentes]
-    R[Worker · Socket.IO]
-    F[Firebase Cloud Messaging]
-
-    W --> N
-    D --> N
-    M --> N
-    N --> A
-    A -->|Prisma · transacciones| P
-    P --- O
-    O -->|Lectura, despacho y reintentos| R
-    N <-->|WebSocket| R
-    R --> F
-    F -->|Push| M
-```
+![Arquitectura de Control de Fallas: clientes, API REST, PostgreSQL, worker y notificaciones push](docs/assets/arquitectura.svg)
 
 ### Consistencia y tiempo real
 

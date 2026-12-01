@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="840" viewBox="0 0 1000 840" role="img" aria-labelledby="title desc">
+  <title id="title">Arquitectura de Control de Fallas</title>
+  <desc id="desc">Web, escritorio y móvil acceden mediante Nginx. La API REST aplica reglas de negocio y guarda datos y eventos en PostgreSQL con Prisma. El worker procesa el outbox, comunica actualizaciones por Socket.IO a través de Nginx y envía notificaciones móviles mediante Firebase Cloud Messaging.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10Z" fill="#64748b"/></marker>
+    <style>
+      text{font-family:Arial,Helvetica,sans-serif}
+      .heading{font-size:23px;font-weight:700;fill:#172b4d}
+      .detail{font-size:17px;fill:#475569}
+      .label{font-size:16px;font-weight:600;fill:#475569}
+      .edge{fill:none;stroke:#64748b;stroke-width:2.5;stroke-linejoin:round;marker-end:url(#arrow)}
+      .box{fill:#fff;stroke:#cbd5e1;stroke-width:1.5}
+    </style>
+  </defs>
+  <rect width="1000" height="840" rx="16" fill="#f8fafc"/>
+  <text x="40" y="39" class="label">CLIENTES</text>
+
+  <g class="edge">
+    <path d="M180 146V183H340V220"/>
+    <path d="M500 146V220"/>
+    <path d="M820 146V183H660V220"/>
+    <path d="M340 308V350H260V403"/>
+    <path d="M740 403V308" marker-start="url(#arrow)"/>
+    <path d="M260 503V625"/>
+    <path d="M570 452H487V685H430" marker-start="url(#arrow)"/>
+    <path d="M740 503V660"/>
+    <path d="M910 705H980V98H960"/>
+  </g>
+
+  <g>
+    <rect x="40" y="58" width="280" height="88" rx="12" class="box"/>
+    <text x="180" y="96" text-anchor="middle" class="heading">Web</text>
+    <text x="180" y="124" text-anchor="middle" class="detail">Next.js y React</text>
+    <rect x="360" y="58" width="280" height="88" rx="12" class="box"/>
+    <text x="500" y="96" text-anchor="middle" class="heading">Escritorio</text>
+    <text x="500" y="124" text-anchor="middle" class="detail">Electron y React</text>
+    <rect x="680" y="58" width="280" height="88" rx="12" class="box"/>
+    <text x="820" y="96" text-anchor="middle" class="heading">Móvil</text>
+    <text x="820" y="124" text-anchor="middle" class="detail">Flutter</text>
+
+    <rect x="210" y="220" width="580" height="88" rx="12" fill="#1d3a6b"/>
+    <text x="500" y="258" text-anchor="middle" font-size="24" font-weight="700" fill="#fff">Nginx</text>
+    <text x="500" y="286" text-anchor="middle" font-size="17" fill="#e2e8f0">Entrada HTTP y WebSocket bajo un mismo origen</text>
+
+    <rect x="90" y="403" width="340" height="100" rx="12" class="box"/>
+    <text x="260" y="444" text-anchor="middle" class="heading">API REST · Next.js</text>
+    <text x="260" y="475" text-anchor="middle" class="detail">Autorización y reglas de negocio</text>
+    <rect x="570" y="403" width="340" height="100" rx="12" class="box"/>
+    <text x="740" y="444" text-anchor="middle" class="heading">Worker · Socket.IO</text>
+    <text x="740" y="475" text-anchor="middle" class="detail">Despacho, entregas y reintentos</text>
+
+    <rect x="90" y="625" width="340" height="130" rx="12" fill="#edf3fb" stroke="#a9bedb" stroke-width="1.5"/>
+    <text x="260" y="666" text-anchor="middle" class="heading">PostgreSQL</text>
+    <text x="260" y="699" text-anchor="middle" class="detail">Datos de negocio</text>
+    <text x="260" y="728" text-anchor="middle" class="detail">Outbox y entregas persistentes</text>
+    <rect x="570" y="660" width="340" height="90" rx="12" class="box"/>
+    <text x="740" y="697" text-anchor="middle" font-size="21" font-weight="700" fill="#172b4d">Firebase Cloud Messaging</text>
+    <text x="740" y="727" text-anchor="middle" class="detail">Notificaciones push</text>
+  </g>
+
+  <g class="label">
+    <text x="283" y="555">Prisma</text>
+    <text x="283" y="579">Transacciones</text>
+    <rect x="654" y="339" width="172" height="28" rx="6" fill="#f8fafc"/>
+    <text x="740" y="359" text-anchor="middle">WebSocket</text>
+    <rect x="438" y="539" width="99" height="29" rx="6" fill="#f8fafc"/>
+    <text x="487" y="560" text-anchor="middle">Outbox</text>
+    <text x="760" y="586">Push</text>
+    <text x="964" y="394" transform="rotate(-90 964 394)" text-anchor="middle">Entrega al móvil</text>
+  </g>
+  <text x="40" y="801" font-size="16" fill="#475569">La API confirma el estado; los eventos indican a los clientes qué información refrescar.</text>
+</svg>
