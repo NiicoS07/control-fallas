@@ -132,12 +132,19 @@ Genera secretos distintos para cada propósito, por ejemplo con `openssl rand -b
 Con `DATABASE_URL` apuntando exclusivamente a la base de desarrollo:
 
 ```bash
+# Carga explícita del archivo de desarrollo, con sintaxis válida de shell.
+set -a
+. ./.env
+set +a
+
 npx prisma generate
 npx prisma migrate deploy
 npm run seed
 ```
 
-El seed escribe datos y crea el administrador inicial. Define sus valores antes de ejecutarlo. No uses los scripts de reconciliación de demostración para preparar un entorno real.
+El seed recibe la configuración exportada por el proceso; no carga un archivo de entorno de forma implícita. Exige `ADMIN_PASSWORD` antes de conectarse y valida la política de contraseñas del sistema. No imprime la clave ni cambia la credencial de un administrador existente. Escribe datos y crea el administrador inicial: define sus valores antes de ejecutarlo.
+
+La reconciliación de demostración exige `NODE_ENV=development`, `CF_ENVIRONMENT_NAME=development`, `ALLOW_DEMO_RECONCILIATION=1` y una `DEMO_PASSWORD` válida. Solo acepta PostgreSQL en loopback con una base `cf_demo_*`, sin parámetros adicionales y fuera del puerto 5433. Puede restablecer las claves de cuentas ADMIN/SOPORTE de demostración; no crea ni modifica superadministradores. No la utilices para preparar un entorno real.
 
 ### Web y tiempo real
 
@@ -194,6 +201,17 @@ cd apps/mobile_flutter
 flutter analyze
 flutter test
 ```
+
+Las protecciones de los scripts tienen comprobaciones específicas:
+
+```bash
+npm run test:script-safety
+npm run test:script-safety:integration
+# Alternativa si se utiliza Podman:
+CF_TEST_CONTAINER_RUNTIME=podman npm run test:script-safety:integration
+```
+
+La prueba de integración crea y elimina su propio PostgreSQL 16, con contraseña, base y puerto aleatorios. No utiliza el `DATABASE_URL` del entorno.
 
 Las pruebas de integración que escriben datos deben ejecutarse con PostgreSQL efímero y migrado, variables de test y credenciales independientes. No apuntes una suite a la base personal o de producción. Consulta los scripts de cada workspace y los requisitos de cada prueba; no existe un único `npm test` raíz que ejecute todas las aplicaciones.
 

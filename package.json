@@ -23,6 +23,8 @@
     "acceptance:manifest": "node acceptance/validate-realtime-manifest.mjs",
     "acceptance:smoke": "node acceptance/smoke-public.mjs",
     "acceptance:cross-tenant": "node acceptance/cross-tenant-smoke.mjs",
+    "test:script-safety": "tsx --test prisma/tests/script-safety.test.ts",
+    "test:script-safety:integration": "tsx --test prisma/tests/script-safety.integration.test.ts",
     "test:cutover-safety": "node acceptance/test/run-ephemeral-postgres.mjs",
     "test:manifest-validator": "node --test acceptance/test/manifest-validator.test.mjs",
     "cf:migrate": "tsx acceptance/cf-migrate.ts",

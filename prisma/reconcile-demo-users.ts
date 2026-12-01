@@ -1,30 +1,20 @@
 /**
- * One-off, idempotent reconciliation for an environment whose database predates
- * the tenant lifecycle migration (Azure demo VM):
- *  - tenant_default (INACAP) and its already-activated users become ACTIVE
- *    (the migration defaults them to PREPARATION / INVITED, which blocks login);
- *  - DUOC is provisioned from the INACAP catalog;
- *  - one ADMIN and one SOPORTE_TECNICO per institution and one platform SUPERADMIN, all with a known
- *    demo password;
- *  - the base maintenance categories (RF040) exist in both institutions: a
- *    database that predates the registro-de-mantenciones migration has none,
- *    and the quick form is unusable without them.
- * Everything runs in one transaction. Usage (from repo root, DATABASE_URL set):
- *   npx tsx prisma/reconcile-demo-users.ts
+ * Reconciliación exclusiva para bases locales de demostración cf_demo_*.
+ * Requiere NODE_ENV=development, CF_ENVIRONMENT_NAME=development,
+ * ALLOW_DEMO_RECONCILIATION=1 y DEMO_PASSWORD explícita y válida.
+ * Solo configura cuentas ADMIN/SOPORTE de las instituciones demo;
+ * nunca crea, convierte ni modifica cuentas SUPERADMIN.
  */
 import { createHash } from 'crypto';
-import { PrismaClient, RolUsuario, TenantStatus, UserAccountState } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
+import { requireDemoConfiguration, ScriptSafetyError } from './script-safety';
 
 import { DEFAULT_TENANT_ID } from '../packages/realtime-server/src/constants';
 import { BASE_FAILURE_TYPES, BASE_MAINTENANCE_CATEGORIES } from '../packages/realtime-server/src/catalog-template';
 import { provisionTenant } from '../packages/realtime-server/src/provision-tenant';
 import { solidColorPng1x1 } from '../packages/realtime-server/src/branding-seed-assets';
 
-const prisma = new PrismaClient();
-
-const DEMO_PASSWORD = process.env.DEMO_PASSWORD ?? '1234';
-const SUPERADMIN_EMAIL = process.env.SUPERADMIN_EMAIL ?? 'nicolas.esparza296@gmail.com';
 const INSTITUTIONS = [
   {
     id: DEFAULT_TENANT_ID, slug: 'inacap', nombre: 'INACAP', adminEmail: 'admin@inacapmail.cl', adminRut: '11111111-1',
@@ -36,11 +26,12 @@ const INSTITUTIONS = [
   },
 ] as const;
 
-async function main() {
-  const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 12);
+async function reconcile(prisma: PrismaClient, password: string) {
+  const passwordHash = await bcrypt.hash(password, 12);
   const now = new Date();
 
   await prisma.$transaction(async (tx) => {
+    await assertDemoUsersAreTenantScoped(tx);
     for (const inst of INSTITUTIONS) {
       let tenant = await tx.tenant.findUnique({ where: { slug: inst.slug } });
       if (!tenant) {
@@ -52,7 +43,7 @@ async function main() {
       tenant = await tx.tenant.update({
         where: { id: tenant.id },
         data: {
-          status: TenantStatus.ACTIVE,
+          status: 'ACTIVE',
           provisionedAt: tenant.provisionedAt ?? now,
           firstActivatedAt: tenant.firstActivatedAt ?? now,
         },
@@ -78,10 +69,10 @@ async function main() {
 
       const admin = await tx.usuario.upsert({
         where: { email: inst.adminEmail },
-        update: { tenantId: tenant.id, rol: RolUsuario.ADMIN, accountState: UserAccountState.ACTIVE, emailVerificado: true, activo: true },
+        update: { tenantId: tenant.id, rol: 'ADMIN', accountState: 'ACTIVE', emailVerificado: true, activo: true },
         create: {
-          tenantId: tenant.id, email: inst.adminEmail, rol: RolUsuario.ADMIN, nombre: 'Administrador', apellido: inst.nombre,
-          rut: inst.adminRut, telefono: '900000000', emailVerificado: true, activo: true, accountState: UserAccountState.ACTIVE,
+          tenantId: tenant.id, email: inst.adminEmail, rol: 'ADMIN', nombre: 'Administrador', apellido: inst.nombre,
+          rut: inst.adminRut, telefono: '900000000', emailVerificado: true, activo: true, accountState: 'ACTIVE',
         },
       });
       await tx.authCredential.upsert({
@@ -93,10 +84,10 @@ async function main() {
 
       const support = await tx.usuario.upsert({
         where: { email: inst.supportEmail },
-        update: { tenantId: tenant.id, rol: RolUsuario.SOPORTE_TECNICO, accountState: UserAccountState.ACTIVE, emailVerificado: true, activo: true },
+        update: { tenantId: tenant.id, rol: 'SOPORTE_TECNICO', accountState: 'ACTIVE', emailVerificado: true, activo: true },
         create: {
-          tenantId: tenant.id, email: inst.supportEmail, rol: RolUsuario.SOPORTE_TECNICO, nombre: 'Soporte', apellido: inst.nombre,
-          rut: inst.supportRut, telefono: '900000000', emailVerificado: true, activo: true, accountState: UserAccountState.ACTIVE,
+          tenantId: tenant.id, email: inst.supportEmail, rol: 'SOPORTE_TECNICO', nombre: 'Soporte', apellido: inst.nombre,
+          rut: inst.supportRut, telefono: '900000000', emailVerificado: true, activo: true, accountState: 'ACTIVE',
         },
       });
       await tx.authCredential.upsert({
@@ -128,54 +119,56 @@ async function main() {
 
     // Users that were already usable before the lifecycle migration.
     const activated = await tx.usuario.updateMany({
-      where: { accountState: UserAccountState.INVITED, emailVerificado: true, activo: true, authCredential: { passwordHash: { not: null } } },
-      data: { accountState: UserAccountState.ACTIVE },
+      where: {
+        tenant: { slug: { in: INSTITUTIONS.map(institution => institution.slug) } },
+        rol: { in: ['ADMIN', 'SOPORTE_TECNICO'] },
+        accountState: 'INVITED',
+        emailVerificado: true,
+        activo: true,
+        authCredential: { passwordHash: { not: null } },
+      },
+      data: { accountState: 'ACTIVE' },
     });
     console.log(`Usuarios existentes activados: ${activated.count}`);
 
-    // Platform identity: tenantId null. PushDevice is tied to (tenantId, user), so
-    // devices registered while the user was a tenant ADMIN must go.
-    const existing = await tx.usuario.findUnique({ where: { email: SUPERADMIN_EMAIL } });
-    let superadminId: string;
-    if (existing) {
-      await tx.pushDevice.deleteMany({ where: { expectedUserId: existing.id } });
-      await tx.session.deleteMany({ where: { userId: existing.id } });
-      const updated = await tx.usuario.update({
-        where: { id: existing.id },
-        data: {
-          tenantId: null, rol: RolUsuario.SUPERADMIN, accountState: UserAccountState.ACTIVE,
-          emailVerificado: true, activo: true, authEpoch: { increment: 1 },
-        },
-      });
-      superadminId = updated.id;
-    } else {
-      const created = await tx.usuario.create({
-        data: {
-          tenantId: null, email: SUPERADMIN_EMAIL, rol: RolUsuario.SUPERADMIN, nombre: 'Nicolás', apellido: 'Esparza',
-          rut: 'superadmin-1', telefono: '900000000', emailVerificado: true, activo: true, accountState: UserAccountState.ACTIVE,
-        },
-      });
-      superadminId = created.id;
-    }
-    await tx.authCredential.upsert({
-      where: { userId: superadminId },
-      update: { passwordHash, passwordChangedAt: now, credentialVersion: { increment: 1 } },
-      create: { userId: superadminId, passwordHash, passwordChangedAt: now },
-    });
-  }, { maxWait: 20_000, timeout: 120_000 });
+  }, { maxWait: 20_000, timeout: 120_000, isolationLevel: 'Serializable' });
 }
 
-async function ensureDuoc() {
+async function ensureDuoc(prisma: PrismaClient) {
   if (await prisma.tenant.findUnique({ where: { slug: 'duoc' } })) return;
   const result = await provisionTenant(prisma, { slug: 'duoc', nombre: 'DUOC UC', sourceTenantId: DEFAULT_TENANT_ID });
   console.log('DUOC provisionado:', JSON.stringify(result.cloned));
 }
 
-ensureDuoc()
-  .then(main)
-  .then(() => console.log('Reconciliación completa'))
-  .catch((error) => {
-    console.error(error);
-    process.exitCode = 1;
-  })
-  .finally(() => prisma.$disconnect());
+async function assertDemoUsersAreTenantScoped(client: Pick<PrismaClient, 'usuario'>) {
+  const users = await client.usuario.findMany({
+    where: { email: { in: INSTITUTIONS.flatMap(institution => [institution.adminEmail, institution.supportEmail]) } },
+    select: { email: true, rol: true, tenant: { select: { slug: true } } },
+  });
+  for (const user of users) {
+    const expected = INSTITUTIONS.find(institution => institution.adminEmail === user.email || institution.supportEmail === user.email);
+    if (user.rol === 'SUPERADMIN' || user.tenant?.slug !== expected?.slug) {
+      throw new ScriptSafetyError('Una cuenta demo coincide con una identidad de plataforma o de otra institución; no se modificará ninguna cuenta.');
+    }
+  }
+}
+
+async function main() {
+  const { password } = requireDemoConfiguration(process.env);
+  const { PrismaClient } = await import('@prisma/client');
+  const prisma = new PrismaClient();
+  try {
+    // Detectar colisiones antes de provisionar o escribir datos.
+    await assertDemoUsersAreTenantScoped(prisma);
+    await ensureDuoc(prisma);
+    await reconcile(prisma, password);
+    console.log('Reconciliación local completa; las identidades de plataforma no se modificaron.');
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
+main().catch((error) => {
+  console.error(error instanceof ScriptSafetyError ? error.message : 'Error durante la reconciliación local; no se completó la operación.');
+  process.exitCode = 1;
+});

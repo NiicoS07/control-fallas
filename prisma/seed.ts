@@ -1,6 +1,7 @@
 import { createHash } from 'crypto';
-import { PrismaClient, RolUsuario } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
+import { requireScriptPassword, ScriptSafetyError } from './script-safety';
 
 import {
   DEFAULT_TENANT_ID,
@@ -10,13 +11,10 @@ import {
 import { seedBaseCatalog } from '../packages/realtime-server/src/catalog-template';
 import { solidColorPng1x1 } from '../packages/realtime-server/src/branding-seed-assets';
 
-const prisma = new PrismaClient();
-
-async function main() {
+async function seed(prisma: PrismaClient, adminPassword: string) {
   console.log('Iniciando seed de base de datos...');
 
   const adminEmail = process.env.ADMIN_EMAIL || 'admin@sistema.com';
-  const adminPassword = process.env.ADMIN_PASSWORD || 'Admin123!';
   const adminNombre = process.env.ADMIN_NOMBRE || 'Administrador';
   const adminApellido = process.env.ADMIN_APELLIDO || 'Sistema';
   const adminRut = process.env.ADMIN_RUT || '12345678-9';
@@ -72,7 +70,7 @@ async function main() {
   });
 
   const adminExistente = await prisma.usuario.findFirst({
-    where: { tenantId: tenant.id, rol: RolUsuario.ADMIN },
+    where: { tenantId: tenant.id, rol: 'ADMIN' },
   });
 
   if (adminExistente) {
@@ -87,7 +85,7 @@ async function main() {
       data: {
         tenantId: tenant.id,
         email: adminEmail,
-        rol: RolUsuario.ADMIN,
+        rol: 'ADMIN',
         nombre: adminNombre,
         apellido: adminApellido,
         rut: adminRut,
@@ -106,7 +104,6 @@ async function main() {
     console.log('Administrador creado exitosamente');
     console.log('-------------------------------------------');
     console.log(`Email: ${admin.email}`);
-    console.log(`Password: ${adminPassword}`);
     console.log(`Nombre: ${admin.nombre} ${admin.apellido}`);
     console.log(`RUT: ${admin.rut}`);
     console.log(`Teléfono: ${admin.telefono}`);
@@ -119,11 +116,19 @@ async function main() {
   console.log('Catálogo base creado exitosamente');
 }
 
-main()
-  .catch((e) => {
-    console.error('Error durante el seed:', e);
-    process.exit(1);
-  })
-  .finally(async () => {
+async function main() {
+  // Validar antes de crear el cliente: nunca aceptar un fallback del entorno.
+  const adminPassword = requireScriptPassword(process.env, 'ADMIN_PASSWORD');
+  const { PrismaClient } = await import('@prisma/client');
+  const prisma = new PrismaClient();
+  try {
+    await seed(prisma, adminPassword);
+  } finally {
     await prisma.$disconnect();
-  });
+  }
+}
+
+main().catch((error) => {
+  console.error(error instanceof ScriptSafetyError ? error.message : 'Error durante el seed; no se completó la operación.');
+  process.exitCode = 1;
+});
