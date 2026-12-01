@@ -232,6 +232,8 @@ El contacto de `/.well-known/security.txt` se configura fuera de Git. Si deseas 
 
 ## Alcance y uso del código
 
+Este repositorio presenta Control de Fallas como proyecto académico y de portafolio, desarrollado con asistencia de herramientas de inteligencia artificial bajo la dirección de Nicolás Esparza. Su publicación no concede permisos adicionales de reutilización. Las dependencias y materiales de terceros conservan sus respectivas licencias.
+
 Este repositorio presenta una implementación académica y su evolución técnica. No incluye cuentas públicas de demostración, credenciales de infraestructura ni datos de producción para ejecutar el sistema.
 
 La identidad visual institucional presente en el proyecto corresponde a su contexto académico; no implica un producto oficial ni una autorización de uso de marcas por terceros.
