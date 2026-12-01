@@ -563,24 +563,78 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, credentialId, on
   return (
     <>
       <style>{`
-        @keyframes slideInLeft {
-          from {
-            transform: translate(calc(-50% + 10rem), -50%);
-            opacity: 0;
+        .ticket-dialog {
+          --ticket-left: calc(50% - 21rem);
+          --chat-left: calc(var(--ticket-left) - 20rem);
+        }
+        .ticket-dialog[data-chat-open="true"] {
+          --ticket-left: max(23.5rem, calc(50% - 21rem));
+        }
+        .ticket-dialog-detail {
+          position: fixed;
+          left: var(--ticket-left);
+          width: 42rem;
+          margin: 0;
+          transition: left 300ms ease-out;
+        }
+        .ticket-dialog-chat {
+          left: var(--chat-left);
+          transition: left 300ms ease-out;
+        }
+        .ticket-dialog-chat-tab {
+          left: calc(var(--ticket-left) - 2.5rem);
+          transition: left 300ms ease-out;
+        }
+        .ticket-dialog[data-chat-open="true"] .ticket-dialog-chat-tab {
+          left: calc(var(--chat-left) - 2.5rem);
+        }
+        .ticket-dialog-views { display: none; }
+        @media (max-width: 1063px) {
+          .ticket-dialog-views {
+            display: flex;
+            position: fixed;
+            top: 5vh;
+            left: max(1rem, calc(50% - 21rem));
+            width: min(42rem, calc(100% - 2rem));
+            height: 2.5rem;
+            gap: .25rem;
+            padding: .25rem;
+            border-radius: .75rem;
+            background: white;
+            z-index: 55;
           }
-          to {
-            transform: translate(calc(-50% - 31rem), -50%);
-            opacity: 1;
+          .ticket-dialog-views button {
+            flex: 1;
+            border-radius: .5rem;
+            font-size: .875rem;
+            font-weight: 600;
+            color: #475569;
+          }
+          .ticket-dialog-views button[aria-pressed="true"] {
+            background: #dc2626;
+            color: white;
+          }
+          .ticket-dialog-chat-tab { display: none; }
+          .ticket-dialog-detail, .ticket-dialog-chat {
+            left: max(1rem, calc(50% - 21rem));
+            top: calc(5vh + 3rem);
+            width: min(42rem, calc(100% - 2rem));
+            max-height: calc(90vh - 3rem);
+            transform: none;
+            transition: none;
+          }
+          .ticket-dialog-chat-panel {
+            width: 100%;
+            height: calc(90vh - 3rem);
+          }
+          .ticket-dialog[data-chat-open="true"] .ticket-dialog-detail,
+          .ticket-dialog[data-chat-open="false"] .ticket-dialog-chat {
+            display: none;
           }
         }
-        @keyframes slideOutRight {
-          from {
-            transform: translate(calc(-50% - 31rem), -50%);
-            opacity: 1;
-          }
-          to {
-            transform: translate(calc(-50% + 10rem), -50%);
-            opacity: 0;
+        @media (prefers-reduced-motion: reduce) {
+          .ticket-dialog-detail, .ticket-dialog-chat, .ticket-dialog-chat-tab {
+            transition: none;
           }
         }
       `}</style>
@@ -851,16 +905,17 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, credentialId, on
         </div>
       )}
 
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+      <div className="ticket-dialog fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm" data-chat-open={chatOpen}>
+        <div className="ticket-dialog-views" role="group" aria-label="Vista del ticket">
+          <button type="button" aria-pressed={!chatOpen} onClick={() => setChatOpen(false)}>Ticket</button>
+          <button type="button" aria-pressed={chatOpen} onClick={() => setChatOpen(true)}>Chat con Soporte</button>
+        </div>
         {/* Botón Tab para abrir/cerrar - Separado del contenedor del chat pero se mueve con él */}
         <button
           onClick={() => setChatOpen(!chatOpen)}
-          className="fixed top-1/2 -translate-y-1/2 bg-red-600 hover:bg-red-700 text-white px-2.5 py-5 rounded-l-xl shadow-xl flex flex-col items-center gap-1.5 transition-all duration-400 ease-out"
+          className="ticket-dialog-chat-tab fixed top-1/2 -translate-y-1/2 bg-red-600 hover:bg-red-700 text-white px-2.5 py-5 rounded-l-xl shadow-xl flex flex-col items-center gap-1.5 transition-all duration-400 ease-out"
           style={{
-            zIndex: 60,
-            left: chatOpen
-              ? 'calc(50% - 41rem - 2.5rem)'
-              : 'calc(50% - 20.5rem - 3rem)'
+            zIndex: 60
           }}
           title={chatOpen ? "Cerrar Chat" : "Abrir Chat con Soporte"}
         >
@@ -886,15 +941,16 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, credentialId, on
 
         {/* Contenedor del Chat - Se mueve independientemente pero sincronizado */}
         <div
-          className="fixed top-1/2 -translate-y-1/2 transition-all duration-400 ease-out"
+          className="ticket-dialog-chat fixed top-1/2 -translate-y-1/2"
+          aria-hidden={!chatOpen}
           style={{
-            left: chatOpen ? 'calc(50% - 41rem)' : 'calc(50% - 20.5rem)',
+            visibility: chatOpen ? 'visible' : 'hidden',
             zIndex: 40
           }}
         >
           {/* Panel Lateral de Chat */}
           <div
-            className={`h-[55vh] w-80 bg-white shadow-2xl flex flex-col rounded-xl overflow-hidden transition-opacity duration-400 ${
+            className={`ticket-dialog-chat-panel h-[55vh] w-80 bg-white shadow-2xl flex flex-col rounded-xl overflow-hidden transition-opacity duration-400 ${
               chatOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'
             }`}
           >
@@ -1023,7 +1079,7 @@ function TicketDetailModal({ ticket, onClose, onCancel, onEdit, credentialId, on
           </div>
         </div>
 
-      <div className="relative mx-4 w-full max-w-2xl max-h-[90vh] flex flex-col rounded-xl bg-white shadow-2xl z-50 overflow-hidden">
+      <div className="ticket-dialog-detail max-h-[90vh] flex flex-col rounded-xl bg-white shadow-2xl z-50 overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between p-4 sm:p-6 bg-gradient-to-r from-red-600 to-red-500 rounded-t-xl">
           <div>
